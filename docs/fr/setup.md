@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: 392c1cb2607a844a25d7f8118e3336a9b8291bf184de3f2d40d931ea8e476b52
+source-sha256: e2162ab798b201d23fd3fbdbf17ef91c0ebdc7361323866b173311fc9ba5aeb5
 ---
 
 # L'installation, pas à pas
@@ -553,6 +553,7 @@ Pour qui code ; éteint par défaut.
 | Fonction | Ce que ça vous donne | Ce qu'il faut | Page |
 |---|---|---|---|
 | Tâches de code | un correctif ou une fonction sur un de vos dépôts GitHub, fait par Claude Code, qui finit en pull request | une discussion ou un canal push, un jeton GitHub limité, un forfait Claude (`compose/coder.yml`) ou l'API d'Anthropic | [jobs.md](../jobs.md) |
+| Automatisations | une consigne envoyée à une session ou à une tâche de code à heure fixe, quand un check échoue, qu'une issue reçoit un label ou qu'un webhook est appelé ; réglées et activées dans l'app | `HUB_AUTOMATIONS=true`, avec les sessions depuis l'app ou les tâches de code | [automations.md](../automations.md) |
 | Revue de nuit | une pull request qui corrige ce qui a fait échouer l'agent la veille | les tâches de code et votre propre copie privée de ce dépôt ; lisez la page d'abord | [review.md](../review.md) |
 
 ### Plein air

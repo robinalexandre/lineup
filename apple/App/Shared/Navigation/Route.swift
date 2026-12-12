@@ -198,6 +198,11 @@ enum SessionsRoute: Hashable, Sendable {
     case newSession
     /// "Droits accordés": the rules, modes and hooks the latest run from the app had (§8.4).
     case rights(id: String)
+    /// Automatisations: prompts sent on a schedule or an event to a session or a coding job
+    /// (hub-api.md §34), behind Sessions as on the web.
+    case automations
+    /// One automation: what it does, when, and its runs.
+    case automation(id: String)
 
     var presentation: Route.Presentation {
         switch self {

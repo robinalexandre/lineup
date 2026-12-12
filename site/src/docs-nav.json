@@ -98,6 +98,7 @@
       "title_fr": "Pour qui code",
       "pages": [
         ["jobs", "Coding jobs", "Travaux de code"],
+        ["automations", "Automations", "Automatisations"],
         ["review", "Nightly review", "Revue de la nuit"]
       ]
     },

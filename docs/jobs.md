@@ -289,6 +289,21 @@ its pull request is merged only where the repository's own rules already merge, 
 a major version change. Without the grant, `start_security_bump` waits for your go like
 any job.
 
+## Automations: jobs on a schedule or an event
+
+With the hub, an [automation](automations.md) can start a job by itself: a prompt of yours
+on a followed repository, sent on a schedule (a nightly dependency bump) or when a check
+fails, an issue gets your label or a signed webhook is called. You create it in the Lineup
+app, off, and turn it on from a trusted device; its runs show there with each job's state
+and pull request, and each job reports as any other.
+
+- It goes through the same `JobRunner.start` as `start_job`, on a repository followed with
+  coding jobs allowed. Its request is written by the code: your prompt, then, for an event,
+  only its facts (the repository, a number, a check's or a label's name) as data, like the
+  security watch's upgrades. An issue's or a pull request's text never reaches the coder.
+- Nothing the agent reads can create, change or turn on an automation: only the app's routes
+  write them. At most six runs an hour each, once per event.
+
 ## Setup
 
 The wizard (`scripts/setup.py`) offers `jobs` in its menu, with Docker and once a chat or a

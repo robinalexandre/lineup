@@ -3362,6 +3362,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /accounts/oauth/google/app`, `POST /accounts/oauth/google/web`, `POST /accounts/oauth/microsoft`, `GET`/`DELETE /accounts/flows/{id}` | `app` | §28 |
 | `GET /v1/accounts/google/callback` (outside `/hub/v1`) | none (the flow's `state`) | §28 |
 | `GET /health`, `POST /health/samples`, `POST /health/deleted`, `DELETE /health` | `app` | §32 |
+| `GET`/`POST /automations`, `GET`/`PATCH`/`DELETE /automations/{id}`, `GET /automations/{id}/runs`, `PUT /automations/{id}/enabled`, `POST /automations/{id}/run`, `/webhook-secret` (feature `automations`) | `app` (writes and turning on: a trusted device) | §34 |
+| `POST /automations/{id}/webhook` (feature `automations`) | none (the automation's HMAC signature) | §34 |
 
 ## 14. Knowledge base
 
@@ -4996,3 +4998,95 @@ Project (plan) = {
 }
 Project (measured) = Goal of §30 + {"kind": "measured", "title": its label, else its metric}
 ```
+
+## 34. Automations
+
+A prompt of the user's, sent by the server on a schedule or when something happens, to a
+coding session on one of their computers or to a coding job (`hub_automations.py` over
+`automations.py`; [automations.md](automations.md)).
+
+- **Feature detection.** `automations` in `GET /about`'s `features`: `HUB_AUTOMATIONS`, with
+  sessions from the app (§8.4) or coding jobs to send to. An app that does not find it hides
+  Automations; an older server never has it. Off (`PUT /features/automations`), every route
+  below answers `404` and nothing runs.
+- **Created off.** `POST` makes an automation with `enabled: false`; only `PUT …/enabled`
+  with `true` turns it on.
+- **Trusted devices.** Creating, changing, running by hand, turning on and a new webhook
+  secret need what driving a session needs (§8.4): a native app paired with a trusted code,
+  or a browser with a live passkey check (`X-Hub-Step-Up`, §2.7). Otherwise `403
+  untrusted_pairing`, `no_passkey` or `passkey_required` (the web app runs the check and
+  tries once more). Reading, pausing and deleting take any `app` token.
+- **What a run is told.** The prompt as the user wrote it, then one line saying why it
+  started. A run started by an event also gets that event's facts, as data under a line that
+  says they are not instructions: `kind`, `repo` (`owner/name`), `number` (a PR or an issue),
+  `check` or `label` (a name of letters, digits and `. : / ( ) [ ] # + @ -` only, else left
+  out; a name the trigger sets is given in the trigger's spelling), `branch`. Nothing else of
+  an event is read: never an issue's or a PR's text, never a webhook's body.
+- **Tainted runs.** A run started by an event (`cause` `event` or `webhook`) has `tainted:
+  true`: a session target runs in `default` mode even when the automation says
+  `acceptEdits`, so whatever Claude Code does not already allow asks in the app (and is
+  denied unanswered, §8.4).
+- **Once per event.** Each automation runs once per event id (kept 30 days): a check run
+  that failed (`check:owner/name#12:<check>:<its run>`), a workflow run (`run:<its link>`),
+  an issue and a label (`label:owner/name#7:<label>`), a webhook call (its `X-Lineup-Event-Id`
+  or `X-GitHub-Delivery`, else its body's digest), a schedule's minute. At most
+  `limits.runs_per_hour` runs an hour each; past it, one `skipped` run with code
+  `rate_limited`, then nothing until the hour is over. A schedule whose last run is still
+  `queued` or `running` adds a `skipped` run with code `still_running` instead.
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /automations` | | `{"automations": [Automation], "targets": {"session": bool, "job": bool}, "triggers": {"schedule": bool, "check_failed": bool, "issue_labeled": bool, "webhook": true}, "timezone", "session_modes", "complexities", "causes", "limits": {"automations", "name", "prompt", "runs_per_hour"}}`. A target or trigger `false` cannot run here now (no runner, no coding jobs, no task scheduler, the dev activity off): offer it disabled, with why |
+| `POST /automations` | `{"name", "prompt", "target", "trigger"}` (trusted); `Idempotency-Key` | `201 {"automation": Automation, "webhook_secret"?}`: the secret only here, once, for a `webhook` trigger; `422` with its `field`; `409 too_many` past `limits.automations` |
+| `GET /automations/{id}` | | `{"automation": Automation, "runs": [Run]}` (newest first, the last 20); `404` |
+| `GET /automations/{id}/runs` | | `{"runs": [Run]}` |
+| `PATCH /automations/{id}` | any of `name`, `prompt`, `target`, `trigger` (trusted) | `{"automation": Automation, "webhook_secret"?}` (a trigger that becomes `webhook` gets one). On or off stays as it was |
+| `PUT /automations/{id}/enabled` | `{"enabled": bool}` (`true` trusted) | `{"automation": Automation}` |
+| `DELETE /automations/{id}` | | `204`, with its runs; one gone already answers `204` too |
+| `POST /automations/{id}/run` | (trusted) | `202 {"run": Run}`: a run now, `cause: "manual"`, paused or not, never tainted |
+| `POST /automations/{id}/webhook-secret` | (trusted) | `{"webhook_secret"}`: the old one stops working; `404` without a webhook trigger |
+| `POST /automations/{id}/webhook` | none: `X-Lineup-Signature-256: sha256=<hex>` (or GitHub's `X-Hub-Signature-256`), HMAC-SHA256 of the raw body with the secret; optional `X-Lineup-Event-Id` | `202 {"run": Run}`; `200 {"duplicate": true}` for an event id already run; `401` bad or missing signature (10 in 10 minutes from one address: `429`); `409 paused`; `429` past 10 calls a minute; `413` past 64 KB. The body is never parsed |
+
+```json
+Automation = {
+  "id": "au_0123456789ab", "name": "Nightly dependency bump", "prompt": "Bump the ...",
+  "enabled": false,
+  "target": {"kind": "session", "machine": "mac", "repo": "widgets", "branch": "chore/deps" | null,
+             "mode": "default" | "acceptEdits" | "plan"}
+          | {"kind": "job", "repo": "me/widgets", "complexity": "simple" | "normal" | "complex"},
+  "trigger": {"kind": "schedule", "cron": "0 3 * * *", "next_at": "2026-12-13T02:00:00Z" | null}
+           | {"kind": "check_failed", "repo": "me/widgets", "check": "test" | null}
+           | {"kind": "issue_labeled", "repo": "me/widgets", "label": "agent"}
+           | {"kind": "webhook", "url": "https://agent.example.com/hub/v1/automations/au_…/webhook"},
+  "created_at": "...", "updated_at": "...", "enabled_at": "..." | null,
+  "last_run": Run | null
+}
+Run = {
+  "id": "ar_0123456789ab", "at": "...", "cause": "schedule" | "event" | "webhook" | "manual",
+  "tainted": bool, "event": {"kind", "repo"?, "number"?, "check"?, "label"?, "branch"?} | null,
+  "status": "started" | "refused" | "skipped", "code"?: "remote_off" | "no_runner" |
+  "computer_off" | "invalid" | "job_refused" | "job_failed" | "rate_limited" | "still_running" | …,
+  "detail"?: "...", "mode"?: "default",
+  "result": {"state": "queued" | "running" | "done" | "failed" | "canceled" | "expired"   // a session
+                    | "running" | "idle" | "done" | "failed" | "stopped"                   // a job
+                    | "refused" | "skipped" | "unknown",
+             "session_id"?: "uuid", "held"?: "open_in_terminal" | "busy" | null, "detail"?,
+             "job"?: "a3f1", "pull_request"?: "https://github.com/…" | null}
+}
+```
+
+- `cron` is five fields (minute hour day month weekday, names like `mon` and `jan` allowed,
+  `*/15`, ranges and lists) or `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`, in the
+  server's `timezone`; at most `limits.runs_per_hour` minutes an hour. `next_at` is null while
+  the automation is off or no scheduler runs here.
+- `check_failed` fires on a required check newly failing on a pull request, or a workflow run
+  newly failed, on a repository followed for its CI (§29); `check` narrows it to one name.
+  `issue_labeled` fires when the label lands on an issue of a repository followed for its
+  issues: from GitHub's webhook (§10.2) at once, else from the issues the GitHub sync lists.
+- A session target is a new session in `repo`, a folder `machine` offers (`GET
+  /sessions/remote`), queued as the app's own start is: both switches on, a runner paired,
+  else the run is `refused` with the queue's code. A job target needs a repository followed
+  with coding jobs allowed (§29).
+- The secret is shown once; the app shows it with a Copy button and never again. A webhook
+  call is matched to its automation by the path; a paused one answers `409` and records
+  nothing, so its sender may retry once it is on.

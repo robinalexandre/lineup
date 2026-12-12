@@ -107,6 +107,7 @@ FORMS: dict[str, re.Pattern[str] | set[str]] = {
     "DEPARTURE_CHECK": {"false"},
     "HUB_DEV": {"true"},
     "HUB_SESSIONS": {"true"},
+    "HUB_AUTOMATIONS": {"true"},
     "HUB_SIGNING": {"true"},
     "WEB_PAGES_ENABLED": {"false"},
     "INVESTIGATIONS_ENABLED": {"true"},

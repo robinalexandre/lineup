@@ -20,6 +20,10 @@ struct SessionsRootView: View {
             NewSessionSheet()
         case .rights(let id):
             SessionRightsScreen(sessionID: id)
+        case .automations:
+            AutomationsListScreen()
+        case .automation(let id):
+            AutomationDetailScreen(id: id)
         }
     }
 }

@@ -631,6 +631,14 @@ GROUPS: tuple[Group, ...] = (
                 doc="jobs.md",
             ),
             Item(
+                "automations",
+                _l("Automations", "Automatisations", "Automatizaciones", "自动化"),
+                hub=("automations",),
+                on={"HUB_AUTOMATIONS": "true"},
+                wizard="automations",
+                doc="automations.md",
+            ),
+            Item(
                 "hosting",
                 _l("Your servers", "Vos serveurs", "Tus servidores", "你的服务器"),
                 hub=("hosting",),

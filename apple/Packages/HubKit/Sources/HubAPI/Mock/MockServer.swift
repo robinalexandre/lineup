@@ -150,6 +150,7 @@ public actor MockServer: HubTransport {
         case "mail" where parts.dropFirst().first == "send": return try mailSendRoute(request, parts: parts)
         case "mail": return try mailAutomationsRoute(request, parts: parts)
         case "watches": return try watchesRoute(request, parts: parts)
+        case "automations": return try automationsRoute(request, parts: parts)
         case "goals", "activity": return try goalsRoute(request, parts: parts)
         case "projects": return try projectsRoute(request, parts: parts)
         case "accounts": return try accountsRoute(request, parts: parts)

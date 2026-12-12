@@ -115,6 +115,8 @@ describe('deep links', () => {
       paths.reminders('pro').split('?')[0]!,
       paths.handoffs(),
       paths.sessions(),
+      paths.automations(),
+      paths.automation('au_0123456789ab'),
       paths.sport(),
       paths.recipes(),
       paths.guides(),

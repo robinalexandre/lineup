@@ -204,12 +204,23 @@ struct SessionsBrowser: View {
     @Environment(SessionsStore.self) private var store
     @Environment(SessionsRemoteStore.self) private var remote
     @Environment(Router.self) private var router
+    @Environment(HubCapabilities.self) private var capabilities
     @State private var searchPresented = SessionsLaunch.searchPresented
 
     var body: some View {
         content
             .navigationTitle(SessionsCopy.title)
             .toolbar {
+                if capabilities.runsAutomations {
+                    ToolbarItem(placement: .secondaryAction) {
+                        Button {
+                            router.open(.sessions(.automations))
+                        } label: {
+                            Label(AutomationsCopy.title, systemImage: AutomationsCopy.symbol)
+                        }
+                        .accessibilityIdentifier("Automations")
+                    }
+                }
                 if remote.isAvailable, remote.overview != nil {
                     ToolbarItem(placement: .primaryAction) {
                         Button {

@@ -304,7 +304,9 @@ async def github_webhook(request: Request) -> Response:
         return no_content()
     event = request.headers.get("x-github-event", "").strip()
     sync = getattr(request.app.state, "hub_github_sync", None)
-    if event != "push" and (sync is None or event not in WEBHOOK_EVENTS):
+    automations = getattr(request.app.state, "hub_automations", None)
+    labeled = event == "issues" and automations is not None
+    if event != "push" and not labeled and (sync is None or event not in WEBHOOK_EVENTS):
         hook.remember(delivery)
         return no_content()
     try:
@@ -313,6 +315,13 @@ async def github_webhook(request: Request) -> Response:
         raise bad_request("The body is not valid JSON.") from exc
     if not isinstance(payload, dict):
         raise bad_request("The body must be a JSON object.")
+    if labeled:
+        # An issue labelled on a followed repository: the automations waiting for that label
+        # get its facts only (automations.github_labeled), never its text.
+        automations.on_github(event, payload)
+        if sync is None:
+            hook.remember(delivery)
+            return respond(request, {"queued": True}, 202)
     if event != "push":
         # A PR, review, comment, check or run on any repo: the GitHub sync reads what it
         # names a few seconds later (hub_github_sync).

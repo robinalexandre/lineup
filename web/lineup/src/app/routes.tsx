@@ -9,6 +9,7 @@ import type { Feature } from '../api/about';
 import { useSession } from '../auth/session';
 import { Offered } from '../features/settings/FeatureGate';
 import { activityRoutes } from '../features/activity/routes';
+import { automationsRoutes } from '../features/automations/routes';
 import { chatRoutes } from '../features/chat/routes';
 import { devRoutes } from '../features/dev/routes';
 import { handoffsRoutes } from '../features/handoffs/routes';
@@ -69,6 +70,7 @@ export const shellRoutes: RouteObject[] = [
   ...gated('reminders', remindersRoutes),
   ...gated('handoffs', handoffsRoutes),
   ...gated('sessions', sessionsRoutes),
+  ...gated('automations', automationsRoutes),
   ...gated('guides', sportRoutes),
   ...gated('meals', mealsRoutes),
   ...gated('goals', activityRoutes),

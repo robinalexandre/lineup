@@ -53,6 +53,8 @@ export const FEATURES = [
   // The live state of terminal sessions (§8.3 `live`), and their informational rows in "Needs
   // you" (§5.1, `live=1`): absent from a hub that predates it.
   'sessions_live_state',
+  // Automations: prompts sent on a schedule or an event to a session or a job (§34); absent before.
+  'automations',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

@@ -45,6 +45,8 @@ from lineup_agent.activity_alerts import (
 from lineup_agent.agent import REPEATING_TAG, TASK_TAG, Agent
 from lineup_agent.apple_health import DB_FILE as HEALTH_DB
 from lineup_agent.apple_health import AppleHealthWorkouts, HealthStore
+from lineup_agent.automations import FILE as AUTOMATIONS_FILE
+from lineup_agent.automations import AutomationRunner, AutomationStore, Jobs
 from lineup_agent.autonomy import Autonomy
 from lineup_agent.browser_door import BrowserDoor
 from lineup_agent.browser_door import hub_router as hub_browser_door_router
@@ -111,6 +113,7 @@ from lineup_agent.hub_accounts import router as hub_accounts_router
 from lineup_agent.hub_apns import build_apns
 from lineup_agent.hub_assistant import open_assistant
 from lineup_agent.hub_assistant import router as hub_assistant_router
+from lineup_agent.hub_automations import router as hub_automations_router
 from lineup_agent.hub_autonomy import router as hub_autonomy_router
 from lineup_agent.hub_browser_exits import router as hub_browser_exits_router
 from lineup_agent.hub_cache import HubCache
@@ -178,7 +181,7 @@ from lineup_agent.hub_session_live import router as hub_session_live_router
 from lineup_agent.hub_session_usage import router as hub_session_usage_router
 from lineup_agent.hub_sessions import open_sessions
 from lineup_agent.hub_sessions import router as hub_sessions_router
-from lineup_agent.hub_sessions_remote import RemoteQueue, waiting_rows
+from lineup_agent.hub_sessions_remote import AutomationSessions, RemoteQueue, waiting_rows
 from lineup_agent.hub_sessions_remote import router as hub_sessions_remote_router
 from lineup_agent.hub_signing import load_key, note_signer
 from lineup_agent.hub_space import open_space_settings
@@ -2841,13 +2844,14 @@ def build_task_folder(settings: Settings, http: httpx.AsyncClient) -> NoteFolder
 
 
 def build_task_runner(app: FastAPI, http: httpx.AsyncClient) -> TaskRunner | None:
+    """The assistant's scheduler: the tasks folder when a report can reach the user, and
+    the hub's automations' schedules (automations.py), which need neither."""
     settings: Settings = app.state.settings
-    if reports_reach(settings) is None:
+    folder = build_task_folder(settings, http) if reports_reach(settings) is not None else None
+    automations: AutomationRunner | None = getattr(app.state, "hub_automations", None)
+    if folder is None and automations is None:
         return None
-    folder = build_task_folder(settings, http)
-    if folder is None:
-        return None
-    return TaskRunner(
+    runner = TaskRunner(
         folder,
         lambda title, body, repeating, fresh=False, jobs="", note="": run_task(
             app, title, body, repeating, fresh=fresh, jobs=jobs, note=note
@@ -2855,13 +2859,19 @@ def build_task_runner(app: FastAPI, http: httpx.AsyncClient) -> TaskRunner | Non
         Path(settings.data_dir) / "tasks-done.json",
         settings.timezone,
         settings.tasks_poll_seconds,
-        folder.close,
-        folder.close_for_day,
+        folder.close if folder is not None else None,
+        folder.close_for_day if folder is not None else None,
         lambda title, body, gathered: run_digest(app, title, body, gathered),
         built_in_tasks(
             strings(settings.language), settings.morning_briefing_at, settings.evening_recap_at
-        ),
+        )
+        if folder is not None
+        else {},
     )
+    if automations is not None:
+        runner.ticks.append(automations.tick)
+        automations.schedules = True
+    return runner
 
 
 def build_mail_watch(app: FastAPI, told: MailTold | None) -> MailWatch | None:
@@ -3207,6 +3217,8 @@ def start_hub(
     app.state.hub_push = None
     app.state.hub_sessions = None
     app.state.hub_sessions_remote = None
+    app.state.hub_automations = None
+    app.state.hub_automation_bad_signatures = None
     app.state.handoff_wakes = None
     app.state.hub_refresh_skips = {}
     if getattr(app.state, "hub", None) is None:
@@ -3277,6 +3289,7 @@ def start_hub(
     app.state.hub_push.unread = functools.partial(unread_counts, app)
     app.state.hub_push.start()
     tasks.extend(start_dev(app, settings, http, registry))
+    app.state.hub_automations = open_automations(app, settings, registry)
     # The agent's own stores the app shows and changes (hub_autonomy.py, hub_followups.py,
     # hub_sentinel.py): each is there when its feature is on.
     app.state.autonomy = getattr(registry, "autonomy", None)
@@ -3355,6 +3368,9 @@ def start_hub(
     if {"sessions", "dev"} <= features:
         # A PR's or a run's failure offered to its session (hub_session_drafts.py).
         features.add("dev_to_session")
+    if app.state.hub_automations is not None:
+        # Prompts run on a schedule or an event, for a session or a job (hub_automations.py).
+        features.add("automations")
     filler = getattr(registry, "password_filler", None)
     if isinstance(filler, Filler):
         features |= {"password_fill"} if filler.phone else set()
@@ -3802,10 +3818,42 @@ def follow_repos(
     return [asyncio.create_task(provider_sync.run_forever())] if provider_sync else []
 
 
+def open_automations(app: FastAPI, settings: Settings, registry: object) -> AutomationRunner | None:
+    """The hub's automations (automations.py): a prompt sent on a schedule or an event to a
+    session on a computer (through the queue's own AutomationSessions) or to a coding job.
+    Their schedules run on the assistant's task runner (build_task_runner), their events on
+    the hub's copy of pr-watch's files and GitHub's webhook. Off without HUB_AUTOMATIONS, or
+    with neither sessions from the app nor coding jobs to send to."""
+    if not settings.hub_automations:
+        return None
+    sessions = AutomationSessions(app) if app.state.hub_sessions_remote is not None else None
+    job_runner = getattr(registry, "job_runner", None)
+    jobs = Jobs(job_runner) if job_runner is not None else None
+    if sessions is None and jobs is None:
+        log.warning("automations: off, they need HUB_SESSIONS or coding jobs (JOBS_RUNNER)")
+        return None
+    feature = next(f for f in hub_features.FEATURES if f.name == "automations")
+    automations = AutomationRunner(
+        AutomationStore(Path(settings.hub_path) / AUTOMATIONS_FILE),
+        settings.timezone,
+        sessions,
+        jobs,
+        followed=lambda: getattr(app.state, "followed_repos", None),
+        is_off=lambda: hub_features.is_off(app, feature),
+    )
+    cache = app.state.hub_cache
+    if settings.hub_dev and cache is not None:
+        cache.subscribe(automations.on_changes)
+        automations.events = True
+    return automations
+
+
 async def stop_hub(app: FastAPI, tasks: list[asyncio.Task]) -> None:
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
+    if (automations := getattr(app.state, "hub_automations", None)) is not None:
+        await automations.aclose()
     if (webhook := getattr(app.state, "hub_webhook", None)) is not None:
         await webhook.aclose()
     if (snapshot := getattr(app.state, "hub_pr_snapshot", None)) is not None:
@@ -4631,7 +4679,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 "activity_alerts": alerts is not None,
                 "departure": app.state.departure is not None,
                 "pet_alerts": pets is not None,
-                "tasks": runner is not None,
+                "tasks": runner is not None and runner.has_tasks,
                 "nightly_review": job_runner is not None and bool(settings.review_repo),
                 "dreams": app.state.dreamer is not None,
                 "foresight": app.state.foresight is not None,
@@ -4648,7 +4696,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         registry.names() if isinstance(registry, ToolRegistry) else set(),
         {
             "Home Assistant": ha is not None,
-            "tasks the agent runs by itself": runner is not None,
+            "tasks the agent runs by itself": runner is not None and runner.has_tasks,
+            "automations": getattr(app.state, "hub_automations", None) is not None,
             "new mail as it arrives (IMAP IDLE)": app.state.mail_watch is not None,
             "coding jobs": job_runner is not None,
             "startup reviews": startup_reviews is not None,
@@ -4763,6 +4812,7 @@ app.include_router(hub_location_router)
 app.include_router(hub_passkeys_router)
 # Before the sessions' own routes: /sessions/remote is no session id.
 app.include_router(hub_sessions_remote_router)
+app.include_router(hub_automations_router)
 app.include_router(hub_session_drafts_router)
 app.include_router(hub_session_usage_router)
 app.include_router(hub_session_live_router)

@@ -1079,6 +1079,14 @@ def ask_sessions(p: Prompter, env: dict[str, str]) -> None:
     turn_on(env, "sessions")
 
 
+def ask_automations(p: Prompter, env: dict[str, str]) -> None:
+    with_hub(p, env)
+    p.say("  Automations: a prompt sent to a session or a coding job on a schedule, or when a")
+    p.say("  check fails, an issue gets a label or a webhook is called; each is set up and")
+    p.say("  turned on in the app. They need coding sessions or coding jobs (docs/automations.md).")
+    turn_on(env, "automations")
+
+
 def ask_dev(p: Prompter, env: dict[str, str]) -> None:
     with_hub(p, env)
     p.say("  Dev activity: your pull requests, review requests, runs and issues in the app,")
@@ -1798,6 +1806,7 @@ GROUPS = [
         ],
     ),
     ("Coding sessions (docs/sessions.md)", ["HUB_SESSIONS"]),
+    ("Automations (docs/automations.md)", ["HUB_AUTOMATIONS"]),
     (
         "Dev activity (docs/dev-activity.md)",
         [
@@ -1970,6 +1979,7 @@ FEATURES = {
     "signing": "handoff notes from the Lineup app that run by themselves on your computers",
     "wake": "your computers at home woken when a handoff or a connector needs them",
     "jobs": "coding jobs on your GitHub repositories, and the nightly review",
+    "automations": "prompts sent to a session or a coding job on a schedule or an event",
     "hosting": "your servers at a hosting provider (Hostinger, Hetzner Cloud)",
     "investments": "your investments at Trade Republic, read-only (an unofficial API)",
     "startups": "startup reviews: a deal's documents checked on the web, a verdict and a memo",
@@ -1987,7 +1997,10 @@ MENU = [
     ("home_car", ["devices", "home-assistant", "sentinel"]),
     ("health_outdoors", ["guides", "meals", "goals", "apple-health", "health", "outdoor"]),
     ("places", ["location", "projects"]),
-    ("work_code", ["github", "dev", "sessions", "signing", "wake", "jobs", "hosting"]),
+    (
+        "work_code",
+        ["github", "dev", "sessions", "signing", "wake", "jobs", "automations", "hosting"],
+    ),
     ("money", ["investments", "startups"]),
     ("web_browser", ["web", "watches", "browser"]),
     ("server", ["access"]),
@@ -2035,6 +2048,7 @@ ASK_ORDER = [
     "apple",
     "browser",
     "jobs",
+    "automations",
     "outdoor",
 ]
 # On by default in a first run, as on the setup page, when what they need is there.
@@ -2207,6 +2221,7 @@ def ask_features(
         "signing": lambda: ask_signing(p, env),
         "wake": lambda: ask_wake(p, env),
         "jobs": lambda: ask_jobs(p, env),
+        "automations": lambda: ask_automations(p, env),
         "hosting": lambda: ask_hosting(p, env),
         "investments": lambda: ask_investments(p, env),
         "startups": lambda: ask_startups(p, env),
