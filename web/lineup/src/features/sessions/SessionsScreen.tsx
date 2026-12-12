@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, typ
 import { useParams, useSearchParams } from 'react-router';
 import type { SearchScope } from '../../api/sessions';
 import { EmptyState, ListDetail } from '../../design/components';
+import { AutomationsLink } from '../automations/entry';
 import { Icon } from '../../design/Icon';
 import { commonCopy } from '../../shared/copy';
 import { useNow } from '../../shared/hooks';
@@ -123,6 +124,7 @@ export function SessionsScreen({ rights = false }: { rights?: boolean } = {}) {
     <div className="sessions-column" ref={column}>
       <h1 className="visually-hidden">{sessionsCopy.title}</h1>
       <SessionsRemoteBar />
+      <AutomationsLink />
       <PlanUsageStrip />
       <div className="sessions-field">
         <Icon name="search" size={14} />

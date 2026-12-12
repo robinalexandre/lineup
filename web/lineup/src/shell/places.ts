@@ -226,7 +226,8 @@ export const PRO_PLACES: Place[] = [
     color: 'var(--tint)',
     to: paths.sessions(),
     space: 'pro',
-    matches: under('/session'),
+    // Automations are reached from Sessions and belong with them.
+    matches: under('/session', '/automations'),
   },
   {
     id: 'proProjects',

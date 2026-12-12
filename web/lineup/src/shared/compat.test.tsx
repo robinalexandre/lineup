@@ -28,6 +28,8 @@ describe('an older or a newer server', () => {
     expect(offers('mail_send')).toBe(false);
     // Talking to a session from the app came later too: no composer, no new session, no badge.
     expect(offers('sessions_remote')).toBe(false);
+    // Automations came later still: no link from Sessions, and their deep link says the feature is off.
+    expect(offers('automations')).toBe(false);
   });
 
   it('takes the level and the release of a newer server, and ignores what it does not know', () => {
