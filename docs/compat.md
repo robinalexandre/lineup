@@ -109,6 +109,14 @@ before); a newer uploader on an older hub gets `404` and asks again a day later,
 `hooks install` only adds hooks Claude Code knows (`StopFailure` and `Interrupt` from 2.1.335
 on).
 
+Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
+off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is
+listed, and an older app never calls them. A session an automation starts is an ordinary
+`start` command of the queue (§8.4), so an older runner runs it as it runs the app's own,
+and an older app lists it in the Sessions screens as any other. A job it starts is an
+ordinary job. Turned off from the app, the routes answer `404` and nothing runs; turned on
+again, the automations come back as they were (paused or on).
+
 Settings that an app can now change keep working from `.env` both ways too. The accounts
 (feature `accounts`, [accounts.md](accounts.md)) are the first: `.env`'s mailboxes,
 calendars and contacts are copied into `DATA_DIR/accounts.json` at each start and never

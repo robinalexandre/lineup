@@ -428,7 +428,12 @@ that it expires and never runs. A run lasts at most 120 minutes (`max_minutes`).
 
 **Only your own messages.** The queue is fed by the app's token only: no tool of the
 assistant, no chat, mail, page or session text can send a message or start a session (one
-module writes the queue, and a test checks nothing else can reach it). And only a trusted
+module writes the queue, and a test checks nothing else can reach it). The one other way in
+is an [automation](automations.md) you created and turned on from a trusted device: on its
+schedule or its event it starts a new session in the folder you chose, through the same
+module and the same checks (both switches on, a runner paired, a mode that never skips a
+prompt; a run started by an event always asks before acting, and gets only the event's
+facts, never its text). And only a trusted
 app drives a computer: the iPhone or Mac app paired with a trusted code, or the web app
 after a passkey check, as for the position history ([location.md](location.md)). A
 browser without that check, or an app paired with a browser's code, may read and cancel,

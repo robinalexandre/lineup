@@ -523,6 +523,7 @@ For people who code; off by default.
 | Feature | Gives you | Needs | Page |
 |---|---|---|---|
 | Coding jobs | a fix or a feature on one of your GitHub repositories, done by Claude Code, ending in a pull request | a chat or push channel, a scoped GitHub token, a Claude plan (`compose/coder.yml`) or Anthropic's API | [jobs.md](jobs.md) |
+| Automations | a prompt sent to a session or a coding job on a schedule, when a check fails, an issue gets a label or a webhook is called; set up and turned on in the app | `HUB_AUTOMATIONS=true`, with sessions from the app or coding jobs | [automations.md](automations.md) |
 | Nightly review | a pull request that fixes what made the agent fail the day before | the coding jobs and your own private copy of this repository; read the page first | [review.md](review.md) |
 
 ### Outdoor

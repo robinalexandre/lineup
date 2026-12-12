@@ -324,7 +324,7 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `car.json` | The car's renewed login. |
 | `trade-republic.session` | With `TRADE_REPUBLIC_SESSION_KEY`: the Trade Republic session, encrypted with that key. |
 | `withings.json` | Withings' current refresh token (it rotates on each use), and the `.env` one it descends from. |
-| `hub/` | The hub (unless `HUB_DIR`): `hub.sqlite` (paired devices, token hashes, push registrations, the last week's notification texts), `settings.json` (the rule set), `features.json` (the features turned off or on in the app, which win over their settings), `main-channels.json` (the main chats chosen in the app, which win over `MAIN_CHANNELS`), `cache.json` (the copy of the notes repository), `push-relay.json` (the relay's secret); with `HUB_SIGNING`, `handoff-key` (the hub's private signing key); with `LOCATION_ENABLED`, `location.json` (the last position and zone crossings), `places.json` (the places added in the app), `location-history.sqlite` (the positions of the days kept) and `location-settings.json` (how many days); with `HUB_SESSIONS`, `sessions.sqlite` (the coding sessions); with `HUB_CHAT`, `chat.sqlite` and `chat-files/` (the app's chat as it shows it). |
+| `hub/` | The hub (unless `HUB_DIR`): `hub.sqlite` (paired devices, token hashes, push registrations, the last week's notification texts), `settings.json` (the rule set), `features.json` (the features turned off or on in the app, which win over their settings), `main-channels.json` (the main chats chosen in the app, which win over `MAIN_CHANNELS`), `cache.json` (the copy of the notes repository), `push-relay.json` (the relay's secret); with `HUB_SIGNING`, `handoff-key` (the hub's private signing key); with `LOCATION_ENABLED`, `location.json` (the last position and zone crossings), `places.json` (the places added in the app), `location-history.sqlite` (the positions of the days kept) and `location-settings.json` (how many days); with `HUB_SESSIONS`, `sessions.sqlite` (the coding sessions); with `HUB_AUTOMATIONS`, `automations.json` (the automations, their webhook secrets, their last 20 runs and the event ids handled in 30 days); with `HUB_CHAT`, `chat.sqlite` and `chat-files/` (the app's chat as it shows it). |
 | `guides/` | The guides (unless `GUIDES_DIR`): `guides.json`, `logs.json` (the sessions logged), `trash.json` (guides deleted in the last 30 days), `images/`. |
 | `meals/` | The food journal (unless `MEALS_DIR`): `meals.json`, `advice.json` (each day's advice), `photos/`. |
 | `watches.json` | With `WATCHES_ENABLED`: the watches, their offers and price histories, the calls they spent this month, the messages waiting for the end of the quiet hours. |
@@ -400,6 +400,14 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 |---|---|---|
 | `HUB_SESSIONS` | `false` | Take the Claude Code sessions each computer's uploader sends, and serve them to Lineup (`HUB_ENABLED`): list, transcript, search, which are open. |
 | `HUB_SESSIONS_LIVE_PUSH_SECONDS` | `60` | A terminal session that waits for you (a permission prompt, a question, a sign-in) pushes once it waited this long, so you are not pinged while at the keyboard ([sessions.md](sessions.md#live-state-of-terminal-sessions)); `0` never pushes. The app's mutes apply. |
+
+### Automations
+
+[automations.md](automations.md).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `HUB_AUTOMATIONS` | `false` | Prompts sent on a schedule, or when a check fails, an issue gets a label or a webhook is called, to a session on one of your computers (`HUB_SESSIONS`) or to a coding job (`JOBS_RUNNER`). Each is created off and turned on from a trusted device; the app may also switch the feature. |
 
 ### Dev activity
 
