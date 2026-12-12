@@ -11,7 +11,8 @@ writes) and the app turns the computer on too. It starts sessions only in the fo
 allowed here (``allow``), and continues only the sessions that worked in one of them.
 A worktree it adds for a branch is made ready first (``setup``, settings kept on this
 computer only): the ignored files ``.worktreeinclude`` names copied, then the folder's
-setup script when the user set one here, else node_modules and .venv linked when safe.
+setup script when the user set one here, else node_modules and .venv linked when safe; a
+run there is told so, and a command that would change them always asks the app first.
 
 Standard library only, Python 3.9 or later, macOS, Linux and Windows (Git Bash, with a
 native Windows Python). docs/sessions.md and docs/hub-api.md §8.4 describe it.
@@ -1300,10 +1301,13 @@ def _quote(value: str) -> str:
     return shlex.quote(value)
 
 
-def hook_command(command_id: str, run_id: str, home: Path, live: str | None = None) -> str:
+def hook_command(
+    command_id: str, run_id: str, home: Path, live: str | None = None, shared: bool = False
+) -> str:
     """The PermissionRequest hook of one Claude Code process: this script, with the
     runner's own folder (its token and hub). ``live`` names the process's state file, which
-    says the command whose turn runs; ``--command`` and ``--run`` are its first one."""
+    says the command whose turn runs; ``--command`` and ``--run`` are its first one.
+    ``shared``: the run's worktree shares node_modules or .venv with the main checkout."""
     script = str(Path(__file__).resolve())
     parts = [
         _quote(sys.executable),
@@ -1317,16 +1321,30 @@ def hook_command(command_id: str, run_id: str, home: Path, live: str | None = No
     ]
     if live is not None:
         parts += ["--live", live]
+    if shared:
+        parts.append("--shared")
+    return " ".join([*parts, "--home", _quote(str(home))])
+
+
+def guard_command(home: Path) -> str:
+    """The PreToolUse hook of a run whose worktree shares node_modules or .venv."""
+    script = str(Path(__file__).resolve())
+    parts = [_quote(sys.executable), "-I", _quote(script), "shared-guard"]
     return " ".join([*parts, "--home", _quote(str(home))])
 
 
 def claude_args(
-    claude: str, command: dict[str, Any], settings_file: Path, resume: bool | None = None
+    claude: str,
+    command: dict[str, Any],
+    settings_file: Path,
+    resume: bool | None = None,
+    shared: bool = False,
 ) -> list[str]:
     """The command line: fixed flags and checked values only. The user's messages go on
     stdin as stream-json lines, never here, so nothing they type is read as an option or
     by a shell. ``resume`` continues the session (a send, or a start whose transcript is
-    already here after a restart)."""
+    already here after a restart). ``shared`` adds the fixed note on the folders the
+    worktree shares with the main checkout to Claude Code's system prompt."""
     mode = command["permission_mode"]
     if mode not in MODES:
         raise RuntimeError(f"permission mode {mode!r} refused")
@@ -1342,6 +1360,8 @@ def claude_args(
     args += ["--permission-prompt-tool", "stdio"]
     args += ["--permission-mode", mode, "--settings", str(settings_file)]
     args += ["--resume", session_id] if resume else ["--session-id", session_id]
+    if shared:
+        args += ["--append-system-prompt", SHARED_NOTE]
     return args
 
 
@@ -1897,9 +1917,11 @@ class Live:
 
     # --- The process -----------------------------------------------------------------
 
-    def _settings(self, cwd: str) -> dict[str, Any]:
-        hook = hook_command(self.first.id, self.first.run_id, self.files.home, live=self.key)
-        hooks = {
+    def _settings(self, cwd: str, shared: bool = False) -> dict[str, Any]:
+        hook = hook_command(
+            self.first.id, self.first.run_id, self.files.home, live=self.key, shared=shared
+        )
+        hooks: dict[str, Any] = {
             "PermissionRequest": [
                 {
                     "matcher": "*",
@@ -1907,6 +1929,11 @@ class Live:
                 }
             ]
         }
+        if shared:
+            # A PreToolUse "ask" outranks the project's allow rules and still goes through
+            # the PermissionRequest hook above (seen with Claude Code 2.1.346).
+            guard = {"type": "command", "command": guard_command(self.files.home), "timeout": 30}
+            hooks["PreToolUse"] = [{"matcher": "Bash", "hooks": [guard]}]
         settings: dict[str, Any] = {"hooks": hooks}
         # What the user allowed "always for this session" from the app, this session only.
         rules = session_rules(self.files, self.session_id)
@@ -1937,14 +1964,17 @@ class Live:
                 self._report()
                 return
             su.private_dir(files.runs)
-            settings = self._settings(cwd)
+            shared = bool(shared_links(files, cwd))
+            settings = self._settings(cwd, shared)
             su.write_json(settings_file, settings)
             resume = self.first.command["kind"] == "send" or has_transcript(
                 self.runner.paths, self.session_id
             )
-            args = claude_args(self.runner.claude, self.first.command, settings_file, resume)
+            args = claude_args(
+                self.runner.claude, self.first.command, settings_file, resume, shared
+            )
             # The rights the session gets from its folder, for the app's page about them.
-            self.rights = rights_of(cwd, self.runner.config, self.mode, settings)
+            self.rights = rights_of(cwd, self.runner.config, self.mode, settings, shared)
             if tell(self.runner, self.first, "started", rights=self.rights):
                 self.stop(self.first.id)
             fd = os.open(str(errors_file), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -2097,11 +2127,16 @@ def _settings_folder(cwd: str, config: dict[str, Any]) -> str:
 
 
 def rights_of(
-    cwd: str, config: dict[str, Any], mode: str, run_settings: dict[str, Any]
+    cwd: str,
+    config: dict[str, Any],
+    mode: str,
+    run_settings: dict[str, Any],
+    shared: bool = False,
 ) -> dict[str, Any]:
     """What the run may do and what runs by itself in it, from the files Claude Code reads
     there (the project's settings and the local ones) and the runner's own settings for the
-    run, each line with the file it comes from. Redacted, bounded."""
+    run, each line with the file it comes from. Redacted, bounded. With ``shared``, the
+    runner's ask on what changes the shared folders comes first among its lines."""
     folder = Path(_settings_folder(cwd, config))
     sources: list[tuple[str, str, Any]] = []
     files = []
@@ -2122,6 +2157,12 @@ def rights_of(
         "truncated": False,
     }
     for source, _, data in sources:
+        if source == "runner" and shared:
+            if len(rights["permissions"]) >= MAX_RULES:
+                rights["truncated"] = True
+            else:
+                entry = {"kind": "ask", "rule": SHARED_RULE, "source": source}
+                rights["permissions"].append(entry)
         permissions = data.get("permissions")
         if isinstance(permissions, dict):
             default = permissions.get("defaultMode")
@@ -2557,16 +2598,276 @@ def risk_of(tool: str, tool_input: Any) -> dict[str, Any]:
     return {"level": "high" if reasons else "normal", "reasons": reasons[:5]}
 
 
+# --- Folders shared with the main checkout -----------------------------------------------
+
+# Told to Claude Code in a worktree whose node_modules or .venv is a link to the main
+# checkout's: anything installed or removed there lands in the main checkout.
+SHARED_NOTE = (
+    "In this worktree, node_modules and/or .venv are links to the main checkout's folders, "
+    "shared with it: installing, upgrading or removing dependencies here changes the main "
+    "checkout too. Do not install, upgrade or remove dependencies (npm, pnpm, yarn, bun, "
+    "pip, uv, poetry, pipenv) and do not delete node_modules or .venv without asking the "
+    "user first. Such commands always ask the user in the Lineup app."
+)
+SHARED_REASON = "changes node_modules/.venv shared with your main checkout"
+# How the rights page lists the rule, among the ask rules the runner adds.
+SHARED_RULE = (
+    "Bash(installs, upgrades and removals with npm, pnpm, yarn, bun, pip, uv, poetry or "
+    "pipenv; rm of node_modules or .venv): shared with the main checkout"
+)
+SHARED_ASK = {
+    "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "ask",
+        "permissionDecisionReason": SHARED_REASON,
+    }
+}
+# A command that mentions none of these cannot change the shared folders.
+_DEPENDENCY_HINT = re.compile(
+    r"\b(npm|pnpm|yarn|bun|pip\w*|uv|poetry|virtualenv)\b|node_modules|\.venv", re.IGNORECASE
+)
+_SEPARATORS = ";&|()<>`\n"
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*", re.DOTALL)
+_KEYWORDS = frozenset({"!", "{", "}", "if", "then", "else", "elif", "do", "while", "until"})
+_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "cmd"})
+_WRAPPERS = frozenset(
+    {"sudo", "doas", "env", "command", "builtin", "exec", "nohup", "time", "nice", "ionice"}
+    | {"timeout", "xargs", "noglob", "stdbuf", "caffeinate", "watch"}
+)
+_PYTHON = re.compile(r"python[0-9.]*w?|py")
+_PIP = re.compile(r"pip[0-9.]*")
+# The subcommands that install, upgrade or remove, aliases and npm's own typos included.
+_JS_CHANGES = {
+    "npm": frozenset(
+        "install i in ins inst insta instal isnt isnta isntal isntall add ci clean-install ic "
+        "install-clean isntall-clean install-test it install-ci-test cit uninstall unlink "
+        "remove rm r un update up upgrade udpate dedupe ddp prune link ln rebuild rb".split()
+    ),
+    "pnpm": frozenset(
+        "install i add remove rm uninstall un update up upgrade link ln unlink dislink prune "
+        "dedupe rebuild rb import install-test it".split()
+    ),
+    "yarn": frozenset(
+        "install add remove upgrade up upgrade-interactive dedupe link unlink import".split()
+    ),
+    "bun": frozenset("install i add a remove rm update link unlink".split()),
+}
+_JS_SCOPES = frozenset({"workspace", "workspaces", "recursive", "multi", "m"})
+_PY_CHANGES = {
+    "pip": frozenset({"install", "uninstall"}),
+    "poetry": frozenset({"install", "add", "remove", "update", "sync"}),
+    "pipenv": frozenset({"install", "uninstall", "sync", "update", "upgrade", "clean"}),
+    "uv": frozenset({"add", "remove", "sync", "venv"}),
+}
+_VERSION_ONLY = frozenset({"-v", "--version", "-h", "--help"})
+
+
+def _program(word: str) -> str:
+    name = re.split(r"[/\\]", word)[-1].lower()
+    for suffix in (".exe", ".cmd", ".bat", ".ps1"):
+        if name.endswith(suffix):
+            return name[: -len(suffix)]
+    return name
+
+
+def _names_shared(word: str) -> bool:
+    return any(part in ("node_modules", ".venv") for part in re.split(r"[/\\]", word))
+
+
+def _subcommand_changes(words: list[str], changes: frozenset) -> bool:
+    """Whether the subcommand in ``words`` (what follows the program) is one of ``changes``.
+    With an option before it, whose value could pass for the subcommand, any word counts."""
+    plain = [w for w in words if not w.startswith("-")]
+    if not plain:
+        return False
+    if words[0].startswith("-"):
+        return any(w in changes for w in plain)
+    return plain[0] in changes
+
+
+def _tool_changes(words: list[str]) -> bool:
+    name, args = _program(words[0]), words[1:]
+    if name in _JS_CHANGES:
+        plain = [w for w in args if not w.startswith("-")]
+        if name == "yarn" and not plain:
+            # A bare `yarn` (options only) installs.
+            return not set(args) & _VERSION_ONLY
+        if (plain and plain[0] in _JS_SCOPES) or any(w in ("-r", "--recursive") for w in args):
+            return any(w in _JS_CHANGES[name] for w in plain)
+        if plain[:2] == ["audit", "fix"]:
+            return True
+        return _subcommand_changes(args, _JS_CHANGES[name])
+    if _PIP.fullmatch(name):
+        return _subcommand_changes(args, _PY_CHANGES["pip"])
+    if name in ("poetry", "pipenv"):
+        return _subcommand_changes(args, _PY_CHANGES[name])
+    if name == "uv":
+        plain = [w for w in args if not w.startswith("-")]
+        if "pip" in plain:
+            after = plain[plain.index("pip") + 1 :]
+            return any(w in ("install", "uninstall", "sync") for w in after)
+        return _subcommand_changes(args, _PY_CHANGES["uv"])
+    if _PYTHON.fullmatch(name):
+        for i, word in enumerate(args):
+            if word == "-m" and i + 1 < len(args):
+                module, rest = args[i + 1], args[i + 2 :]
+            elif word.startswith("-m") and len(word) > 2:
+                module, rest = word[2:], args[i + 1 :]
+            else:
+                continue
+            if _PIP.fullmatch(module):
+                return _subcommand_changes(rest, _PY_CHANGES["pip"])
+            return module in ("venv", "virtualenv") and any(_names_shared(w) for w in rest)
+        return False
+    if name == "virtualenv":
+        return any(_names_shared(w) for w in args)
+    if name in ("rm", "rmdir", "unlink", "mv", "trash"):
+        return any(_names_shared(w) for w in args if not w.startswith("-"))
+    if name == "find":
+        acts = any(w in ("-delete", "-exec", "-execdir") for w in args)
+        return acts and any(_names_shared(w) for w in args)
+    return False
+
+
+def _known(name: str) -> bool:
+    return bool(
+        name in _JS_CHANGES
+        or name in _PY_CHANGES
+        or name in _SHELLS
+        or name in _WRAPPERS
+        or name in ("eval", "virtualenv", "rm", "rmdir", "unlink", "mv", "trash", "find")
+        or _PIP.fullmatch(name)
+        or _PYTHON.fullmatch(name)
+    )
+
+
+def _segment_changes(words: list[str], depth: int) -> list[str]:
+    """What of one simple command changes the shared folders: its own text, what a shell
+    it starts runs (``bash -c``, ``eval``), what a wrapper runs (``sudo``, ``env``)."""
+    words = list(words)
+    while words and (_ASSIGNMENT.fullmatch(words[0]) or words[0] in _KEYWORDS):
+        words.pop(0)
+    if not words:
+        return []
+    name = _program(words[0])
+    if name in _SHELLS:
+        # `bash -c SCRIPT` runs its next word; `cmd /c` and `pwsh -Command` the rest of the
+        # line. A script file a shell runs is not read.
+        for i, word in enumerate(words[1:-1], 1):
+            if name in ("cmd", "pwsh", "powershell"):
+                if word.lower() in ("/c", "/k", "-c", "-command"):
+                    return dependency_commands(" ".join(words[i + 1 :]), depth + 1)
+            elif word.startswith("-") and not word.startswith("--") and "c" in word[1:]:
+                return dependency_commands(words[i + 1], depth + 1)
+        return []
+    if name == "eval":
+        return dependency_commands(" ".join(words[1:]), depth + 1)
+    if name in _WRAPPERS:
+        for i, word in enumerate(words[1:], 1):
+            if _known(_program(word)):
+                return _segment_changes(words[i:], depth + 1)
+        return []
+    return [" ".join(words)] if _tool_changes(words) else []
+
+
+def dependency_commands(command: Any, depth: int = 0) -> list[str]:
+    """The simple commands in a shell command line that install, upgrade or remove
+    dependencies, or delete node_modules or .venv: ``npm i``, ``pip install``, ``uv sync``,
+    ``rm -rf node_modules``, inside ``&&``, ``;``, ``|``, ``$(…)``, ``bash -c`` or ``sudo``.
+    In doubt (a quote left open, a command substituted inside quotes, too deep), the whole
+    line when it mentions one of those tools or folders. Pure."""
+    if not isinstance(command, str) or not _DEPENDENCY_HINT.search(command):
+        return []
+    whole = [command.strip()]
+    if depth > 4 or len(command) > MAX_RISK_TEXT:
+        return whole
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=_SEPARATORS)
+    lexer.whitespace_split = True
+    lexer.whitespace = " \t\r"
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return whole
+    if any(("$(" in t or "`" in t or "<(" in t) and _DEPENDENCY_HINT.search(t) for t in tokens):
+        return whole
+    found: list[str] = []
+    segment: list[str] = []
+    for token in [*tokens, ";"]:
+        if token and all(c in _SEPARATORS for c in token):
+            found += _segment_changes(segment, depth)
+            segment = []
+        else:
+            segment.append(token)
+    return found
+
+
+def _rule_covers(rule: str, command: str, part: str) -> bool:
+    """Whether an allow rule the user chose for the session covers ``part`` of ``command``:
+    ``Bash`` (every call), ``Bash(<the exact command>)``, or a prefix ``Bash(npm install:*)``.
+    Any other pattern covers nothing here."""
+    if rule == "Bash":
+        return True
+    found = re.fullmatch(r"Bash\((.+)\)", rule, re.DOTALL)
+    if not found:
+        return False
+    content = found.group(1)
+    if content.strip() in (command.strip(), part):
+        return True
+    if content.endswith((":*", " *")):
+        prefix = content[:-2].strip()
+        if not prefix or "*" in prefix:
+            return False
+        return part == prefix or part.startswith(prefix + " ")
+    return False
+
+
+def shared_guard(files: Files, request: dict[str, Any]) -> dict[str, Any]:
+    """The PreToolUse hook of a run in a worktree with shared folders: a Bash command that
+    would change them always asks (the PermissionRequest hook then takes it to the app),
+    even when the project's allow rules would let it run, unless what the user allowed
+    "always for this session" from the app covers each such part. Nothing else changes."""
+    if request.get("tool_name") != "Bash":
+        return {}
+    tool_input = request.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    parts = dependency_commands(command)
+    if not parts:
+        return {}
+    session_id = request.get("session_id")
+    rules = session_rules(files, session_id) if isinstance(session_id, str) else []
+    if all(any(_rule_covers(rule, str(command), part) for rule in rules) for part in parts):
+        return {}
+    return SHARED_ASK
+
+
+def shared_links(files: Files, cwd: str) -> list[str]:
+    """The folders shared with the main checkout that are still links in the worktree this
+    runner made around ``cwd``; none for any other folder."""
+    found: list[str] = []
+    for entry in made_worktrees(files).values():
+        if not inside(cwd, entry["path"]):
+            continue
+        _, links = setup_made(entry)
+        for rel in links:
+            path = os.path.join(entry["path"], rel)
+            if link_path(rel) == rel and inside(os.path.dirname(path), entry["path"]):
+                if is_link(path):
+                    found.append(rel)
+    return sorted(set(found))
+
+
 SESSION_RULE = re.compile(r"[A-Za-z0-9_]{1,100}(\(.{1,300}\))?", re.DOTALL)
 SAFE_MODES = ("acceptEdits",)
 
 
 def session_updates(
-    request: dict[str, Any], config: dict[str, Any] | None = None
+    request: dict[str, Any], config: dict[str, Any] | None = None, shared: bool = False
 ) -> list[dict[str, Any]]:
     """Claude Code's own suggestions for this request, kept to what may hold for the
     session only: allow rules, folders inside the allowed ones, and the acceptEdits mode.
-    Every entry's destination is ``session``, never a settings file."""
+    Every entry's destination is ``session``, never a settings file. With ``shared``, a
+    command that changes the shared folders and comes with no allow rule to suggest (the
+    runner's own PreToolUse hook made it ask) gets that exact command as its rule."""
     raw = request.get("permission_suggestions")
     kept: list[dict[str, Any]] = []
     for item in raw if isinstance(raw, list) else []:
@@ -2609,6 +2910,17 @@ def session_updates(
                 )
         elif kind == "setMode" and item.get("mode") in SAFE_MODES:
             kept.append({"type": "setMode", "mode": item["mode"], "destination": "session"})
+    if shared and request.get("tool_name") == "Bash":
+        tool_input = request.get("tool_input")
+        command = tool_input.get("command") if isinstance(tool_input, dict) else None
+        rule = {"toolName": "Bash", "ruleContent": str(command).strip()}
+        if (
+            dependency_commands(command)
+            and not any(item["type"] == "addRules" for item in kept)
+            and SESSION_RULE.fullmatch(rule_text(rule) or "")
+        ):
+            exact = {"type": "addRules", "rules": [rule], "behavior": "allow"}
+            kept.insert(0, {**exact, "destination": "session"})
     return session_offer(kept)[0]
 
 
@@ -2701,9 +3013,12 @@ def session_rules(files: Files, session_id: str) -> list[str]:
     return [r for r in rules or [] if isinstance(r, str) and SESSION_RULE.fullmatch(r)][:MAX_RULES]
 
 
-def prompt_of(request: dict[str, Any], config: dict[str, Any] | None = None) -> dict[str, Any]:
+def prompt_of(
+    request: dict[str, Any], config: dict[str, Any] | None = None, shared: bool = False
+) -> dict[str, Any]:
     """What the app shows of a permission request, redacted here first: with how risky it
-    looks, and what "always for this session" would allow."""
+    looks, and what "always for this session" would allow. With ``shared`` (the run's
+    worktree shares node_modules or .venv), a command that changes them says so."""
     tool = str(request.get("tool_name") or "")
     tool_input = request.get("tool_input")
     tool_input = tool_input if isinstance(tool_input, dict) else {}
@@ -2739,8 +3054,10 @@ def prompt_of(request: dict[str, Any], config: dict[str, Any] | None = None) -> 
             "summary": "Plan",
             "detail": su.clean(plan, MAX_DETAIL) if isinstance(plan, str) else None,
         }
-    updates = session_updates(request, config)
+    updates = session_updates(request, config, shared)
     risk = risk_of(tool, tool_input)
+    if shared and tool == "Bash" and dependency_commands(tool_input.get("command")):
+        risk = {"level": "high", "reasons": [SHARED_REASON, *risk["reasons"]][:5]}
     for name in whole_tool_rules(updates):
         # Shown plainly and flagged: the owner decides; never refused here.
         risk["reasons"] = [*risk["reasons"], f"always would allow every {name} call"][:5]
@@ -2762,6 +3079,7 @@ def decision_of(
     sent: dict[str, Any],
     prompt: dict[str, Any] | None,
     config: dict[str, Any] | None = None,
+    shared: bool = False,
 ) -> dict[str, Any]:
     """The hook's answer to Claude Code: the user's allow (with their answers for a
     question; with Claude Code's own suggestions, kept to this session, for "always for
@@ -2790,7 +3108,7 @@ def decision_of(
             decision["updatedInput"] = tool_input
         elif prompt.get("scope") == "session":
             # Only the very updates shown: the answer carries their digest back.
-            updates = session_updates(request, config)
+            updates = session_updates(request, config, shared)
             digest = offer_digest(updates)
             if digest is not None and prompt.get("session_digest") == digest:
                 decision["updatedPermissions"] = updates
@@ -2814,7 +3132,12 @@ def current_command(
 
 
 def permission(
-    files: Files, command_id: str, run_id: str, stdin: Any = None, live: str | None = None
+    files: Files,
+    command_id: str,
+    run_id: str,
+    stdin: Any = None,
+    live: str | None = None,
+    shared: bool = False,
 ) -> dict[str, Any]:
     """Asks the app, waits for its answer, and always answers Claude Code: a deny when
     anything goes wrong, so nothing is allowed that the user did not allow."""
@@ -2825,7 +3148,7 @@ def permission(
     command_id, run_id = current_command(files, live, command_id, run_id)
     request = request if isinstance(request, dict) else {}
     config = load_config(files)
-    sent = prompt_of(request, config)
+    sent = prompt_of(request, config, shared)
     prompt = None
     try:
         hub = hub_of(files)
@@ -2855,7 +3178,7 @@ def permission(
     except (su.HubError, su.Unreachable, ValueError, KeyError, TypeError) as error:
         log(files, f"permission {command_id}: {error}")
         prompt = None
-    answer = decision_of(request, sent, prompt, config)
+    answer = decision_of(request, sent, prompt, config, shared)
     updates = answer["hookSpecificOutput"]["decision"].get("updatedPermissions")
     if updates:
         with contextlib.suppress(OSError):
@@ -2973,17 +3296,41 @@ def _parser() -> argparse.ArgumentParser:
     pe.add_argument("--run", required=True)
     pe.add_argument("--live", help="the Claude Code process's state file, by its key")
     pe.add_argument("--home", help="the runner's folder, as the runner wrote it")
+    pe.add_argument("--shared", action="store_true", help="the worktree shares node_modules/.venv")
+    gu = commands.add_parser(
+        "shared-guard", help="Claude Code's PreToolUse hook in a worktree with shared folders"
+    )
+    gu.add_argument("--home", help="the runner's folder, as the runner wrote it")
     return parser
+
+
+def _hook_files(files: Files, home: str | None) -> Files:
+    if not home:
+        return files
+    paths = files.paths
+    return Files(su.Paths(claude=paths.claude, home=Path(home), sync=paths.sync))
+
+
+def run_shared_guard(files: Files, stdin: Any = None) -> dict[str, Any]:
+    """The PreToolUse hook's answer: asks on anything unexpected, since a hook that fails
+    lets Claude Code go on with the project's allow rules."""
+    try:
+        request = json.loads((stdin or sys.stdin).read() or "{}")
+        return shared_guard(files, request if isinstance(request, dict) else {})
+    except Exception:  # noqa: BLE001 (any failure asks)
+        return SHARED_ASK
 
 
 def main(argv: list[str] | None = None, files: Files | None = None) -> int:
     args = _parser().parse_args(argv)
     files = files or Files.default()
     if args.command == "permission":
-        if args.home:
-            paths = files.paths
-            files = Files(su.Paths(claude=paths.claude, home=Path(args.home), sync=paths.sync))
-        print(json.dumps(permission(files, args.command_id, args.run, live=args.live)))
+        files = _hook_files(files, args.home)
+        answer = permission(files, args.command_id, args.run, live=args.live, shared=args.shared)
+        print(json.dumps(answer))
+        return 0
+    if args.command == "shared-guard":
+        print(json.dumps(run_shared_guard(_hook_files(files, args.home))))
         return 0
     if args.command == "pair":
         try:

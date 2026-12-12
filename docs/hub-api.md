@@ -2363,7 +2363,11 @@ Prompt = {
   `vercel --prod`), `sudo`, a downloaded script piped to a shell, recursive or 777
   permissions, a disk written, a shutdown, `kill -9`, history rewritten; a write to a
   secrets or git file (`.env`, `.ssh/`, `.git/`…); a connector tool named for deleting,
-  publishing, deploying, merging or sending. Show `reasons` and preselect
+  publishing, deploying, merging or sending; in a worktree whose `node_modules` or `.venv`
+  is linked to the main checkout, a command that would install, upgrade or remove
+  dependencies there ("changes node_modules/.venv shared with your main checkout", first
+  in `reasons`; the runner makes such a command ask even when the project allows it,
+  docs/sessions.md). Show `reasons` and preselect
   `default_decision` (Deny on a risky one). A hint, never a gate: the user decides.
 - **Always for this session.** `session_rules` lists, in words, what Claude Code itself
   suggested with the request (an allow rule, a folder inside the allowed ones, the
@@ -2470,7 +2474,9 @@ for a session no run from the app has reported yet.
 
 - `source`: `project` is the folder's `.claude/settings.json`, `local` its
   `.claude/settings.local.json` (looked for from the run's folder up to the allowed folder
-  holding it), `runner` what the runner adds for the run (its `PermissionRequest` hook).
+  holding it), `runner` what the runner adds for the run (its `PermissionRequest` hook;
+  in a worktree with shared folders also its `PreToolUse` hook and an `ask` line in words,
+  `Bash(installs, upgrades and removals with npm, …): shared with the main checkout`).
   The user's own `~/.claude/settings.json` is not listed.
 - Every text is redacted on the computer and again here; a rule is at most 300
   characters, a matcher 200, a hook's command 500. Rules come in file order, `allow`,
