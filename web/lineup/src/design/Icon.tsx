@@ -6,7 +6,7 @@
 
 import type { CSSProperties, ReactElement, SVGProps } from 'react';
 
-const FILLED = new Set<string>(['attention', 'waiting', 'ready', 'dot']);
+const FILLED = new Set<string>(['attention', 'waiting', 'ready', 'needsYou', 'failed', 'dot']);
 
 const PATHS = {
   today: (
@@ -402,7 +402,31 @@ const PATHS = {
   ),
   expand: <path d="M14.5 4.5h5v5M9.5 19.5h-5v-5M19.5 4.5l-6 6M4.5 19.5l6-6" />,
   grip: <path d="M9 6.5h.01M15 6.5h.01M9 12h.01M15 12h.01M9 17.5h.01M15 17.5h.01" strokeWidth="2.6" />,
-  // Status glyphs (DESIGN §4.2)
+  // Status glyphs (DESIGN §4.2): working, needsYou, ready (done), failed, quiet (idle), and the
+  // idle marks acknowledged and parked. attention and waiting stay for the chat's cards.
+  working: (
+    <>
+      <circle cx="12" cy="12" r="8.5" opacity="0.25" />
+      <path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" strokeWidth="2.4" />
+    </>
+  ),
+  needsYou: (
+    <>
+      <circle cx="12" cy="12" r="9.5" />
+      <path
+        d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6M12 16.6v.4"
+        stroke="var(--glyph-mark, #fff)"
+        strokeWidth="2.2"
+        fill="none"
+      />
+    </>
+  ),
+  failed: (
+    <>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="m8.8 8.8 6.4 6.4M15.2 8.8l-6.4 6.4" stroke="var(--glyph-mark, #fff)" strokeWidth="2.4" fill="none" />
+    </>
+  ),
   attention: (
     <>
       <circle cx="12" cy="12" r="9.5" />

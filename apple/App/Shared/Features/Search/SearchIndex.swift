@@ -113,7 +113,7 @@ enum SearchIndex {
         return overview.attention.prefix(limit).compactMap { row in
             let key = itemKey(row.kind, row.itemID)
             if var item = key.flatMap({ byID[$0] }) {
-                item.status = ItemStatus(searchTone: row.tone)
+                item.status = ItemStatus(row.workStatus)
                 return item
             }
             return attention(row)
@@ -136,11 +136,10 @@ enum SearchIndex {
     // MARK: Mappings
 
     static func pullRequest(_ pr: PullRequest) -> SearchItem {
-        let status: ItemStatus = pr.parked != nil ? .parked : pr.ack != nil && !pr.attention ? .acknowledged : ItemStatus(searchTone: pr.tone)
-        return SearchItem(
+        SearchItem(
             id: "pr:\(pr.id)", group: .pullRequests, title: pr.title, ref: pr.ref,
             context: [waiting(pr)], keywords: [pr.repo, pr.source, pr.target],
-            space: pr.space, status: status, date: pr.updated, isUnread: pr.isUnread, isEnglish: true,
+            space: pr.space, status: pr.devStatus, date: pr.updated, isUnread: pr.isUnread, isEnglish: true,
             route: .dev(.pullRequest(id: pr.id)), webURL: pr.url, link: "hub://pr/\(pr.id)", repo: pr.repo,
             number: pr.number, delegate: .init(kind: .pr, id: pr.id),
             ackRoute: pr.attention ? .dev(.ackPullRequest(id: pr.id)) : nil,
@@ -152,20 +151,18 @@ enum SearchIndex {
         SearchItem(
             id: "review:\(review.id)", group: .pullRequests, title: review.title, ref: review.ref,
             context: [SearchCopy.format("search.context.review \(review.author)")], keywords: [review.repo, review.author],
-            space: review.space, status: .waiting, date: review.updated, isEnglish: true,
+            space: review.space, status: .attention, date: review.updated, isEnglish: true,
             route: .dev(.review(id: review.id)), webURL: review.url, repo: review.repo, number: review.number,
             delegate: .init(kind: .review, id: review.id)
         )
     }
 
     static func build(_ build: Build) -> SearchItem {
-        let status: ItemStatus = build.ack != nil && !build.attention ? .acknowledged
-            : build.status.isRunning ? .running : ItemStatus(searchTone: build.tone)
-        return SearchItem(
+        SearchItem(
             id: "build:\(build.id)", group: .pipelines, title: build.pipeline, ref: "\(build.repo) · \(build.branch)",
             context: [SearchCopy.string("search.build.\(build.status.rawValue.replacingOccurrences(of: " ", with: "_"))")],
             keywords: [build.repo, build.number, build.commit, build.requestedBy],
-            space: build.space, status: status, date: build.ended ?? build.started ?? build.queued,
+            space: build.space, status: build.devStatus, date: build.ended ?? build.started ?? build.queued,
             route: .dev(.run(id: build.id)), webURL: build.url, link: "hub://run/\(build.id)", repo: build.repo,
             delegate: .init(kind: .build, id: build.id),
             ackRoute: build.attention ? .dev(.ackRun(id: build.id)) : nil
@@ -204,14 +201,7 @@ enum SearchIndex {
     }
 
     static func handoff(_ handoff: Handoff) -> SearchItem {
-        let status: ItemStatus = switch (handoff.state, handoff.status) {
-        case (.open, _) where handoff.waitsForYou: .attention
-        case (.open, .some(let run)) where run == .running: .running
-        case (.open, .some(let run)) where run == .failed: .attention
-        case (.open, _): .waiting
-        case (.done, _): .ready
-        default: .quiet
-        }
+        let status = handoff.itemStatus
         var context: [String] = []
         if let repo = handoff.repoName { context.append(repo) }
         if let target = handoff.for { context.append(SearchCopy.format("search.context.for \(target)")) }
@@ -306,7 +296,7 @@ enum SearchIndex {
         }
         return SearchItem(
             id: itemKey(row.kind, row.itemID) ?? row.id, group: group, title: row.title, ref: row.ref,
-            space: row.space, status: ItemStatus(searchTone: row.tone), date: row.at, isUnread: row.unread,
+            space: row.space, status: ItemStatus(row.workStatus), date: row.at, isUnread: row.unread,
             route: route
         )
     }

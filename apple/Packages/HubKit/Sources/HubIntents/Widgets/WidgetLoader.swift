@@ -70,12 +70,7 @@ public struct WidgetLoader: Sendable {
     }
 
     static func status(_ item: AttentionItem) -> ItemStatus {
-        switch item.tone {
-        case .attention: .attention
-        case .pending: item.reason == .running ? .running : .waiting
-        case .ok: .ready
-        case .quiet: .quiet
-        }
+        ItemStatus(item.workStatus)
     }
 
     private func upcoming(in reminders: [Reminder], excluding done: Set<String>, now: Date) -> UpcomingReminder? {

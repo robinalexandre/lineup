@@ -1,96 +1,163 @@
+import HubCore
 import SwiftUI
 
-/// The status vocabulary of DESIGN §4.2. Every state has a symbol and a word, never colour alone.
-public enum ItemStatus: String, CaseIterable, Hashable, Sendable {
-    /// Needs you: conflict, CI to fix, failed run, due reminder, handoff waiting.
-    case attention
-    /// Pending, waiting: review requested from you, updated issue.
-    case waiting
-    /// Pending, running: a pipeline or a handoff in progress.
-    case running
-    /// Mergeable, CI green, done.
-    case ready
-    /// Acknowledged until it changes.
-    case acknowledged
-    /// Waiting for others, upcoming, final.
-    case quiet
-    /// Set aside.
-    case parked
+// The status vocabulary of DESIGN §4.2: five states (`WorkStatus`, HubCore), one glyph each,
+// the same on every screen. Every state has a symbol and a word, never colour alone.
 
+extension WorkStatus {
+    /// Working draws `progress.indicator`, animated by `StatusGlyph` (still under Reduce Motion).
     public var symbol: String {
         switch self {
-        case .attention: "exclamationmark.circle.fill"
-        case .waiting: "clock.fill"
-        case .running: "arrow.triangle.2.circlepath"
-        case .ready: "checkmark.circle.fill"
-        case .acknowledged: "bell.slash.fill"
-        case .quiet: "circle"
-        case .parked: "moon.fill"
+        case .working: "progress.indicator"
+        case .needsYou: "questionmark.circle.fill"
+        case .done: "checkmark.circle.fill"
+        case .failed: "xmark.circle.fill"
+        case .idle: "circle"
         }
     }
 
     /// The outline variant drawn for data "as last seen" (stale Azure DevOps rows, stale builds).
     public var outlineSymbol: String {
         switch self {
-        case .attention: "exclamationmark.circle"
-        case .waiting: "clock"
-        case .running: "arrow.triangle.2.circlepath"
-        case .ready: "checkmark.circle"
-        case .acknowledged: "bell.slash"
-        case .quiet: "circle.dotted"
-        case .parked: "moon"
+        case .working: "progress.indicator"
+        case .needsYou: "questionmark.circle"
+        case .done: "checkmark.circle"
+        case .failed: "xmark.circle"
+        case .idle: "circle.dotted"
         }
     }
 
     public var color: Color {
         switch self {
-        case .attention: .hub.statusAttention
-        case .waiting, .running: .hub.statusPending
-        case .ready: .hub.statusOk
-        case .acknowledged, .quiet, .parked: .hub.statusQuiet
+        case .working: .hub.tint
+        case .needsYou: .hub.statusPending
+        case .done: .hub.statusOk
+        case .failed: .hub.statusAttention
+        case .idle: .hub.statusQuiet
         }
     }
 
-    /// The colour for text in this state: attention, pending and ok use their text tokens.
+    /// The colour of words in this state ("CI à réparer"): the text tokens keep 4.5:1.
     public var textColor: Color {
         switch self {
-        case .attention: .hub.statusAttentionText
-        case .waiting, .running: .hub.statusPendingText
-        case .ready: .hub.statusOkText
-        case .acknowledged, .quiet, .parked: .secondary
+        case .needsYou: .hub.statusPendingText
+        case .done: .hub.statusOkText
+        case .failed: .hub.statusAttentionText
+        case .working, .idle: .secondary
         }
     }
+
+    /// The glyph's accessibility label, and the word a row speaks for its state.
+    public var label: String { CommonCopy.string(String.LocalizationValue(copyKey)) }
+}
+
+extension StatusGroup {
+    /// "À toi", "En cours", "Au repos": the section titles of the sessions list on iPhone.
+    public var title: String { CommonCopy.string(String.LocalizationValue(copyKey)) }
+}
+
+/// A row's state on the screens that already had one (DESIGN §4.2). Each is drawn as one of
+/// the five `WorkStatus` glyphs; an acknowledged or parked item is idle with its own mark.
+public enum ItemStatus: String, CaseIterable, Hashable, Sendable {
+    /// Needs you: conflict, changes requested, review requested, due reminder, handoff waiting.
+    case attention
+    /// Failed or interrupted: CI to fix, failed run or check, failed handoff or command.
+    case failed
+    /// Nothing asked yet: queued, waiting on others, an updated issue. Drawn idle.
+    case waiting
+    /// Working: a pipeline, a CI, a handoff's run, a session's turn.
+    case running
+    /// Done: mergeable, CI green, succeeded.
+    case ready
+    /// Acknowledged until it changes: idle, with `bell.slash.fill`.
+    case acknowledged
+    /// Waiting for others, upcoming, final.
+    case quiet
+    /// Set aside: idle, with `moon.fill`.
+    case parked
+
+    public init(_ work: WorkStatus) {
+        switch work {
+        case .working: self = .running
+        case .needsYou: self = .attention
+        case .done: self = .ready
+        case .failed: self = .failed
+        case .idle: self = .quiet
+        }
+    }
+
+    /// The vocabulary's state this one is drawn and read as.
+    public var work: WorkStatus {
+        switch self {
+        case .attention: .needsYou
+        case .failed: .failed
+        case .running: .working
+        case .ready: .done
+        case .waiting, .acknowledged, .quiet, .parked: .idle
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .acknowledged: "bell.slash.fill"
+        case .parked: "moon.fill"
+        default: work.symbol
+        }
+    }
+
+    public var outlineSymbol: String {
+        switch self {
+        case .acknowledged: "bell.slash"
+        case .parked: "moon"
+        default: work.outlineSymbol
+        }
+    }
+
+    /// The five states, then the two idle ones with a mark of their own.
+    public static var shownInGallery: [ItemStatus] {
+        WorkStatus.allCases.map(ItemStatus.init) + [.acknowledged, .parked]
+    }
+
+    public var color: Color { work.color }
+
+    public var textColor: Color { work.textColor }
 
     public var word: String {
         switch self {
-        case .attention: CommonCopy.string("status.attention")
-        case .waiting: CommonCopy.string("status.waiting")
-        case .running: CommonCopy.string("status.running")
-        case .ready: CommonCopy.string("status.ready")
         case .acknowledged: CommonCopy.string("status.acknowledged")
-        case .quiet: CommonCopy.string("status.quiet")
         case .parked: CommonCopy.string("status.parked")
+        default: work.label
         }
     }
 }
 
 /// A 20 pt status symbol in its colour, scaled with Dynamic Type, labelled for VoiceOver.
+/// Working spins (still under Reduce Motion); the others are solid discs with the mark
+/// knocked out.
 public struct StatusGlyph: View {
     let status: ItemStatus
     let asLastSeen: Bool
     @ScaledMetric(relativeTo: .body) private var size = HubSize.statusGlyph
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(_ status: ItemStatus, asLastSeen: Bool = false) {
         self.status = status
         self.asLastSeen = asLastSeen
     }
 
+    public init(_ work: WorkStatus, asLastSeen: Bool = false) {
+        self.init(ItemStatus(work), asLastSeen: asLastSeen)
+    }
+
     public var body: some View {
-        // Monochrome: a solid disc with the mark knocked out. Hierarchical rendering paled the
-        // discs of attention and ready, so "needs you" was the weakest mark on screen.
+        // Monochrome: hierarchical rendering paled the discs, so "needs you" was the weakest
+        // mark on screen.
         Image(systemName: asLastSeen ? status.outlineSymbol : status.symbol)
             .symbolRenderingMode(.monochrome)
+            .symbolEffect(
+                .variableColor.iterative.dimInactiveLayers.nonReversing, options: .repeating,
+                isActive: spins)
             .font(.system(size: size * 0.86, weight: .semibold))
             .foregroundStyle(glyphColor)
             .opacity(asLastSeen ? 0.6 : 1)
@@ -99,9 +166,11 @@ public struct StatusGlyph: View {
             .accessibilityLabel(label)
     }
 
+    private var spins: Bool { status.work == .working && !reduceMotion && !asLastSeen }
+
     private var glyphColor: Color {
-        // Yellow glyphs lose their shape on white with Increase Contrast; the text tone keeps it.
-        if contrast == .increased, status == .waiting || status == .running { return .hub.statusPendingText }
+        // Amber glyphs lose their shape on white with Increase Contrast; the text tone keeps it.
+        if contrast == .increased, status.work == .needsYou { return .hub.statusPendingText }
         return status.color
     }
 

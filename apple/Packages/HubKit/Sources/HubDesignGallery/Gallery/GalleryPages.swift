@@ -226,12 +226,13 @@ struct ColorPage: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-            GalleryGroup(title: "Status", note: "Always with a symbol and a word. Text uses the darker text tokens, above 4.5:1.", anchor: "status") {
+            GalleryGroup(title: "Status", note: "Five states, always with a symbol and a word. Text uses the darker text tokens, above 4.5:1.", anchor: "status") {
                 LazyVGrid(columns: columns, spacing: Spacing.m) {
-                    StatusSwatch(status: .attention, token: .statusAttention, textToken: .statusAttentionText)
-                    StatusSwatch(status: .waiting, token: .statusPending, textToken: .statusPendingText)
+                    StatusSwatch(status: .attention, token: .statusPending, textToken: .statusPendingText)
+                    StatusSwatch(status: .failed, token: .statusAttention, textToken: .statusAttentionText)
+                    StatusSwatch(status: .running, token: .tint, textToken: nil)
                     StatusSwatch(status: .ready, token: .statusOk, textToken: .statusOkText)
-                    StatusSwatch(status: .acknowledged, token: nil, textToken: nil)
+                    StatusSwatch(status: .quiet, token: nil, textToken: nil)
                 }
             }
             GalleryGroup(title: "Phases", note: "Gradients live in the ring, the Live Activity bar and the effort track only.", anchor: "phases") {
@@ -347,7 +348,7 @@ struct StatusSwatch: View {
     let textToken: HubColors.Token?
 
     private var textLine: String {
-        if let hex = GallerySamples.hexes[textToken ?? token ?? .tint], token != nil {
+        if let textToken, let hex = GallerySamples.hexes[textToken] {
             return "text \(hex.light) · \(hex.dark)"
         }
         return "text secondaryLabel"
@@ -364,7 +365,7 @@ struct StatusSwatch: View {
             RoundedRectangle.hub(Radius.thumbnail)
                 .fill(status.color)
                 .frame(height: 28)
-            Text(verbatim: token.map { "status.\($0.rawValue.dropFirst(6).lowercased())" } ?? "status.quiet")
+            Text(verbatim: "\(status.work.rawValue) · \(token?.rawValue ?? "statusQuiet")")
                 .font(.hub.ref(.caption))
                 .foregroundStyle(.secondary)
             Text(verbatim: textLine)

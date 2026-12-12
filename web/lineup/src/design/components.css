@@ -38,16 +38,33 @@
   display: inline-flex;
   flex: none;
 }
-.glyph--attention {
-  color: var(--status-attention);
+/* The five states of DESIGN §4.2 */
+.glyph--working {
+  color: var(--tint);
 }
-.glyph--pending {
+.glyph--working:not(.glyph--last-seen) .icon {
+  animation: glyph-spin 0.9s linear infinite;
+}
+@keyframes glyph-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glyph--working .icon {
+    animation: none;
+  }
+}
+.glyph--needsYou {
   color: var(--status-pending);
 }
-.glyph--ok {
+.glyph--done {
   color: var(--status-ok);
 }
-.glyph--quiet {
+.glyph--failed {
+  color: var(--status-attention);
+}
+.glyph--idle {
   color: var(--status-quiet);
 }
 .glyph--last-seen {

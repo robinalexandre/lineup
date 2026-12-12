@@ -1,6 +1,8 @@
 import Foundation
 import Testing
 import enum HubCore.HubLanguage
+import enum HubCore.StatusGroup
+import enum HubCore.WorkStatus
 @testable import HubDesign
 
 private let nb = "\u{00A0}"
@@ -284,6 +286,19 @@ struct WordTests {
             #expect(!status.word.hasPrefix("status."))
             #expect(status.symbol != status.outlineSymbol || status == .running)
         }
+    }
+
+    @Test("Five states, each with its own glyph and the shared words")
+    func vocabulary() {
+        #expect(WorkStatus.allCases.map(\.label) == ["En cours", "À toi", "Terminé", "Échec", "Au repos"])
+        #expect(Set(WorkStatus.allCases.map(\.symbol)).count == WorkStatus.allCases.count)
+        #expect(StatusGroup.allCases.map(\.title) == ["À toi", "En cours", "Au repos"])
+        for status in ItemStatus.allCases where status != .acknowledged && status != .parked {
+            #expect(status.word == status.work.label)
+            #expect(status.symbol == status.work.symbol)
+        }
+        #expect(ItemStatus.failed.work == .failed)
+        #expect(ItemStatus(.needsYou) == .attention)
     }
 
     @Test("Cross-space dot is spoken with a plural")

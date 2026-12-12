@@ -258,7 +258,7 @@ function ReviewRow({
       linkState={fromPrList ? { list: 'pr' } : undefined}
       title={review.title}
       titleLang="en"
-      status="waiting"
+      status="attention"
       asLastSeen={asLastSeen && review.host === 'ado'}
       context={[
         { text: `#${review.number}`, mono: true },

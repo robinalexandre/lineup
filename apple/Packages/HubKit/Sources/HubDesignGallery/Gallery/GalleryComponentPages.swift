@@ -333,11 +333,12 @@ struct ControlsPage: View {
                 }
                 .hubCard()
             }
-            GalleryGroup(title: "StatusGlyph", note: "Solid with the mark knocked out for the current state; outlined at 60% as last seen. The chip draws the same symbol.", anchor: "glyphs") {
+            GalleryGroup(title: "StatusGlyph", note: "Five states: working spins, the others are solid with the mark knocked out; outlined at 60% as last seen. Acknowledged and parked are idle with their own mark. The chip draws the same symbol.", anchor: "glyphs") {
                 VStack(alignment: .leading, spacing: Spacing.m) {
-                    ForEach(ItemStatus.allCases, id: \.self) { status in
+                    let shown = ItemStatus.shownInGallery
+                    ForEach(shown, id: \.self) { status in
                         statusLine(status)
-                        if status != ItemStatus.allCases.last { Divider() }
+                        if status != shown.last { Divider() }
                     }
                 }
                 .hubCard()
@@ -362,7 +363,8 @@ struct ControlsPage: View {
                         Chip("feat/hub/a-very-long-branch-name-that-cannot-fit-on-one-line → main", monospaced: true, truncation: .middle)
                     }
                     FlowLayout {
-                        Chip("en échec", symbol: ItemStatus.attention.symbol, tone: .status(.attention))
+                        Chip("attend ta réponse", symbol: ItemStatus.attention.symbol, tone: .status(.attention))
+                        Chip("en échec", symbol: ItemStatus.failed.symbol, tone: .status(.failed))
                         Chip("en attente", symbol: ItemStatus.waiting.symbol, tone: .status(.waiting))
                         Chip("en cours", symbol: ItemStatus.running.symbol, tone: .status(.running))
                         Chip("réussi", symbol: ItemStatus.ready.symbol, tone: .status(.ready))

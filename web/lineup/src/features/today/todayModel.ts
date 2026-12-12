@@ -7,7 +7,8 @@ import type { Feature } from '../../api/about';
 import type { AssistantTask, AttentionItem, Overview, Reminder, SessionSummary } from '../../api/overview';
 import type { Scope, SourceName } from '../../api/types';
 import { paths } from '../../app/links';
-import type { ItemStatus } from '../../design/components';
+import { itemStatusOf, type ItemStatus } from '../../design/components';
+import { itemWorkStatus } from '../../shared/workStatus';
 import { clock, daysBetween, parseInstant, parseMoment, relativeDay, shortDate, spokenTime, timeOfDay } from '../../shared/format';
 import { offers } from '../../shared/assistant';
 import { level, type Freshness } from '../../shared/freshness';
@@ -130,18 +131,9 @@ export function reasonPhrase(reason: string): string | null {
   return (todayCopy.reason as Record<string, string>)[reason] ?? null;
 }
 
-/** DESIGN §4.2 from the server's tone. */
+/** DESIGN §4.2 from the server's tone, sharpened by the reason (`shared/workStatus`). */
 export function itemStatus(item: AttentionItem): ItemStatus {
-  switch (item.tone) {
-    case 'attention':
-      return 'attention';
-    case 'pending':
-      return item.reason === 'running' ? 'running' : 'waiting';
-    case 'ok':
-      return 'ready';
-    default:
-      return 'quiet';
-  }
+  return itemStatusOf(itemWorkStatus(item));
 }
 
 /** Refs of dev items are drawn monospaced (`widgets #412`); the others are plain text. */

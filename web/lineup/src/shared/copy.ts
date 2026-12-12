@@ -103,14 +103,25 @@ const fr = {
   },
 
   status: {
-    attention: 'À traiter',
-    waiting: 'En attente',
-    running: 'En cours',
-    ready: 'Prêt',
-    quiet: 'Rien à faire',
     acknowledged: 'Acquitté',
     parked: 'De côté',
     asLastSeen: 'état vu pour la dernière fois',
+  },
+
+  /** The five states of DESIGN §4.2: each glyph's label, the same words as the native apps. */
+  work: {
+    working: 'En cours',
+    needsYou: 'À toi',
+    done: 'Terminé',
+    failed: 'Échec',
+    idle: 'Au repos',
+  },
+
+  /** The groups of a list grouped by status (DESIGN §6.7). */
+  statusGroup: {
+    needsYou: 'À toi',
+    working: 'En cours',
+    idle: 'Au repos',
   },
 
   space: {
@@ -232,14 +243,23 @@ const en: typeof fr = {
   },
 
   status: {
-    attention: 'To handle',
-    waiting: 'Waiting',
-    running: 'Running',
-    ready: 'Ready',
-    quiet: 'Nothing to do',
     acknowledged: 'Acknowledged',
     parked: 'Set aside',
     asLastSeen: 'state last seen',
+  },
+
+  work: {
+    working: 'Working',
+    needsYou: 'Needs you',
+    done: 'Done',
+    failed: 'Failed',
+    idle: 'Idle',
+  },
+
+  statusGroup: {
+    needsYou: 'Needs you',
+    working: 'Working',
+    idle: 'Idle',
   },
 
   space: {
@@ -362,14 +382,23 @@ const es: typeof fr = {
   },
 
   status: {
-    attention: 'Por atender',
-    waiting: 'En espera',
-    running: 'En curso',
-    ready: 'Listo',
-    quiet: 'Nada que hacer',
     acknowledged: 'Confirmado',
     parked: 'Aparcado',
     asLastSeen: 'estado visto por última vez',
+  },
+
+  work: {
+    working: 'En curso',
+    needsYou: 'Te necesita',
+    done: 'Hecho',
+    failed: 'Fallido',
+    idle: 'Inactivo',
+  },
+
+  statusGroup: {
+    needsYou: 'Te necesitan',
+    working: 'En curso',
+    idle: 'Inactivas',
   },
 
   space: {
@@ -490,14 +519,23 @@ const zh: typeof fr = {
   },
 
   status: {
-    attention: '待处理',
-    waiting: '等待中',
-    running: '进行中',
-    ready: '就绪',
-    quiet: '无事可做',
     acknowledged: '已确认',
     parked: '已搁置',
     asLastSeen: '最后看到的状态',
+  },
+
+  work: {
+    working: '进行中',
+    needsYou: '需要你处理',
+    done: '已完成',
+    failed: '失败',
+    idle: '空闲',
+  },
+
+  statusGroup: {
+    needsYou: '需要你处理',
+    working: '进行中',
+    idle: '空闲',
   },
 
   space: {

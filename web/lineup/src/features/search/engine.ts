@@ -9,11 +9,12 @@
 import type { AttentionItem, Overview, Reminder } from '../../api/overview';
 import type { Scope, Space } from '../../api/types';
 import { paths } from '../../app/links';
-import type { ItemStatus } from '../../design/components';
+import { itemStatusOf, type ItemStatus } from '../../design/components';
 import type { IconName } from '../../design/Icon';
 import { offers } from '../../shared/assistant';
 import { parseInstant, parseMoment, timeOfDay } from '../../shared/format';
 import { locale } from '../../shared/i18n';
+import { handoffRunWorkStatus, runWorkStatus } from '../../shared/workStatus';
 import { ALL_PLACES, offered, type PlaceId } from '../../shell/places';
 import { itemLink, itemStatus } from '../today/todayModel';
 import { addDays, displayTitle, localDay, placeOf, prLabel, resumeCommand } from '../sessions/model';
@@ -252,13 +253,14 @@ export function buildItems(corpus: Corpus, now: Date = new Date()): SearchItem[]
   const items: SearchItem[] = [];
   for (const reminder of corpus.reminders) items.push(reminderItem(reminder, now));
   for (const handoff of corpus.handoffs) {
+    const run = handoffRunWorkStatus(handoff.status);
     const status: ItemStatus =
       handoff.state === 'open'
-        ? handoff.waits_for_you || handoff.status === 'failed'
+        ? handoff.waits_for_you && run === 'idle'
           ? 'attention'
-          : handoff.status === 'running'
-            ? 'running'
-            : 'waiting'
+          : run === 'idle'
+            ? 'waiting'
+            : itemStatusOf(run)
         : handoff.state === 'done'
           ? 'ready'
           : 'quiet';
@@ -297,7 +299,13 @@ export function buildItems(corpus: Corpus, now: Date = new Date()): SearchItem[]
     );
   }
   for (const pr of corpus.prs) {
-    const status: ItemStatus = pr.parked ? 'parked' : pr.ack && !pr.attention ? 'acknowledged' : toneStatus(pr.tone);
+    const status: ItemStatus = pr.parked
+      ? 'parked'
+      : pr.ack && !pr.attention
+        ? 'acknowledged'
+        : pr.tone === 'attention' && pr.waiting_code === 'ci_fix'
+          ? 'failed'
+          : toneStatus(pr.tone);
     const phrase = waiting(pr.waiting_code, pr.waiting, pr.after);
     items.push(
       indexed({
@@ -329,7 +337,7 @@ export function buildItems(corpus: Corpus, now: Date = new Date()): SearchItem[]
         context: [searchCopy.context.review(review.author)],
         keywords: [review.repo, review.author],
         space: review.space,
-        status: 'waiting',
+        status: 'attention',
         date: parseInstant(review.updated),
         english: true,
         to: paths.review(review.id),
@@ -340,7 +348,6 @@ export function buildItems(corpus: Corpus, now: Date = new Date()): SearchItem[]
     );
   }
   for (const build of corpus.builds) {
-    const running = build.status === 'running' || build.status === 'queued';
     items.push(
       indexed({
         id: `build:${build.id}`,
@@ -350,7 +357,7 @@ export function buildItems(corpus: Corpus, now: Date = new Date()): SearchItem[]
         context: [searchCopy.build[build.status.replace(/ /g, '_')] ?? searchCopy.build.unknown!],
         keywords: [build.repo, build.number, build.commit ?? '', build.requested_by ?? ''],
         space: build.space,
-        status: build.ack && !build.attention ? 'acknowledged' : running ? 'running' : toneStatus(build.tone),
+        status: build.ack && !build.attention ? 'acknowledged' : itemStatusOf(runWorkStatus(build.status)),
         date: parseInstant(build.ended ?? build.started ?? build.queued),
         to: paths.run(build.id),
         webUrl: build.url,

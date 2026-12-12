@@ -2,17 +2,19 @@ import HubCore
 import HubDesign
 import SwiftUI
 
-/// A session in the list (DESIGN §6.7), in the grammar of `ItemRow`: title, context
-/// (`repo@worktree · branch · machine`), the last prompt on a third line, the age, PR capsules,
-/// and a green dot while the session is open on a computer.
+/// A session in the list (DESIGN §6.7), in the grammar of `ItemRow`: its status glyph, title,
+/// context (`repo@worktree · branch · machine`), the last prompt on a third line, the age, PR
+/// capsules.
 struct SessionRow: View {
     let session: SessionSummary
+    var status: WorkStatus = .idle
     var showsLastPrompt = true
     /// The capsules open their PR when the row lets inner buttons through (the Mac's list);
     /// otherwise they publish where they are drawn, for `SessionLinkRow` to lay buttons over them.
     var openPR: ((SessionPR) -> Void)?
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var capHalf: CGFloat = 5
     private let ages = RelativeAge()
 
     var body: some View {
@@ -61,13 +63,10 @@ struct SessionRow: View {
 
     private var titleView: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-            if session.open {
-                Circle()
-                    .fill(Color.hub.statusOk)
-                    .frame(width: HubSize.dot, height: HubSize.dot)
-                    .alignmentGuide(.firstTextBaseline) { $0.height + Spacing.xs }
-                    .accessibilityHidden(true)
-            }
+            // The glyph's middle on the title's capitals, not its own symbol baseline.
+            StatusGlyph(status)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capHalf }
+                .accessibilityHidden(true)
             Text(SessionsCopy.title(of: session))
                 .font(.hub.rowTitle)
                 .foregroundStyle(session.displayTitle == nil ? .secondary : .primary)
@@ -151,7 +150,7 @@ struct SessionRow: View {
     /// "Fix the statement importer dates, widgets, fix/importer/paris-dates, mac, ouverte, il y a
     /// 2 heures, PR 412", with the title read in English when it is.
     private var accessibilityText: String {
-        var parts = [SessionsCopy.title(of: session)]
+        var parts = [status.label, SessionsCopy.title(of: session)]
         parts += SessionsCopy.context(of: session).map {
             switch $0 {
             case .text(let text), .ref(let text), .status(let text, _): text

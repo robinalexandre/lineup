@@ -17,10 +17,11 @@ import type {
   Vote,
 } from '../../api/dev';
 import type { Host, SourceFreshness } from '../../api/types';
-import type { ContextPart, ItemStatus } from '../../design/components';
+import { itemStatusOf, statusTone, type ContextPart, type ItemStatus } from '../../design/components';
 import type { Freshness } from '../../shared/freshness';
 import { level } from '../../shared/freshness';
 import { parseInstant, parseMoment, shortDate } from '../../shared/format';
+import { runWorkStatus } from '../../shared/workStatus';
 import { devCopy, formatDuration } from './copy';
 
 /** A detail marks its item read this long after it shows (DESIGN §6.3). */
@@ -59,10 +60,11 @@ function codeTone(code: string): 'attention' | 'pending' | 'ok' | 'quiet' {
   return 'quiet';
 }
 
+/** The server's tone (which already quiets acked and reviewed PRs) in the shared vocabulary. */
 function toneStatus(tone: string, pr: PullRequest): ItemStatus {
   switch (tone) {
     case 'attention':
-      return 'attention';
+      return pr.waiting_code === 'ci_fix' || pr.ci_state === 'failed' ? 'failed' : 'attention';
     case 'ok':
       return 'ready';
     case 'pending':
@@ -75,7 +77,7 @@ function toneStatus(tone: string, pr: PullRequest): ItemStatus {
 export function prStatus(pr: PullRequest): ItemStatus {
   if (pr.parked) return 'parked';
   if (pr.ack && !pr.attention) return 'acknowledged';
-  if (isFinal(pr.status)) return 'quiet';
+  if (isFinal(pr.status)) return isMerged(pr.status) ? 'ready' : 'quiet';
   return toneStatus(pr.tone, pr);
 }
 
@@ -139,19 +141,10 @@ export function approvals(votes: Vote[]): number {
   return votes.filter((vote) => vote.vote === 'approved' || vote.vote === 'approved with suggestions').length;
 }
 
-/** The tone of a status in a row's context line; quiet parts stay secondary. */
+/** The tone of a status in a row's context line; working and idle parts stay secondary. */
 export function partTone(status: ItemStatus): ContextPart['tone'] {
-  switch (status) {
-    case 'attention':
-      return 'attention';
-    case 'waiting':
-    case 'running':
-      return 'pending';
-    case 'ready':
-      return 'ok';
-    default:
-      return undefined;
-  }
+  const tone = statusTone(status);
+  return tone === 'quiet' ? undefined : tone;
 }
 
 function toned(text: string, status: ItemStatus): ContextPart {
@@ -473,19 +466,7 @@ export function changeLine(change: Change, votes: Vote[] = [], issue = false): C
 
 export function runStatus(run: Build): ItemStatus {
   if (run.ack && run.status === 'failed') return 'acknowledged';
-  switch (run.status) {
-    case 'queued':
-      return 'waiting';
-    case 'running':
-      return 'running';
-    case 'succeeded':
-    case 'partially succeeded':
-      return 'ready';
-    case 'failed':
-      return run.attention ? 'attention' : 'quiet';
-    default:
-      return 'quiet';
-  }
+  return itemStatusOf(runWorkStatus(run.status));
 }
 
 export function runWord(status: string): string {

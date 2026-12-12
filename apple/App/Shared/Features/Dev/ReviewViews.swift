@@ -91,7 +91,7 @@ struct ReviewDetailView: View {
                 HostCapsule(host: review.host)
                 Chip(DevCopy.string("dev.review.by \(review.author)"), symbol: "person.fill", tone: .neutral, size: .small)
             }
-            StateCard(status: .waiting, sentence: DevCopy.string("dev.review.sentence")) {
+            StateCard(status: .attention, sentence: DevCopy.string("dev.review.sentence")) {
                 if let updated = review.updated {
                     StateLine(symbol: "clock", text: DevCopy.string("dev.review.updated \(RelativeAge().ago(updated))"))
                 }

@@ -72,6 +72,13 @@ final class SessionsRemoteStore {
         commands(for: sessionID).contains { $0.state == .running }
     }
 
+    /// The session's state in the shared vocabulary, with the prompts and messages known here.
+    func workStatus(of session: SessionSummary) -> WorkStatus {
+        session.workStatus(
+            waitingPrompts: pending.count { $0.sessionID == session.id && $0.state == .pending },
+            commandRunning: isRunning(session.id))
+    }
+
     // MARK: Reads
 
     func refreshOverview() async {

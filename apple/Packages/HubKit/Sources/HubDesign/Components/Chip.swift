@@ -1,3 +1,4 @@
+import HubCore
 import SwiftUI
 
 /// A capsule label: metadata, labels, hosts, filters (DESIGN §12.3: capsule, footnote).
@@ -100,7 +101,7 @@ public struct Chip: View {
     static var quietText: Color { .primary.opacity(quietTextOpacity) }
 
     static func isQuiet(_ status: ItemStatus) -> Bool {
-        status == .acknowledged || status == .quiet || status == .parked
+        status.work == .idle
     }
 
     private var isStatus: Bool {
@@ -112,8 +113,8 @@ public struct Chip: View {
         switch tone {
         case .neutral: .secondary
         case .tint: .hub.tint
-        // A yellow symbol on a yellow-tinted capsule loses its shape: it takes the text tone.
-        case .status(let status): status == .waiting || status == .running ? status.textColor : status.color
+        // An amber symbol on an amber-tinted capsule loses its shape: it takes the text tone.
+        case .status(let status): status.work == .needsYou ? status.textColor : status.color
         case .domain(let color): color
         }
     }
@@ -125,7 +126,7 @@ public struct Chip: View {
         case .tint: return AnyShapeStyle(Color.hub.tint.opacity(0.12))
         case .status(let status):
             if Self.isQuiet(status) { return AnyShapeStyle(Color.primary.opacity(Self.quietFillOpacity)) }
-            return AnyShapeStyle(status.color.opacity(status == .waiting || status == .running ? 0.18 : 0.12))
+            return AnyShapeStyle(status.color.opacity(status.work == .needsYou ? 0.18 : 0.12))
         }
     }
 }

@@ -9,37 +9,103 @@ import { Link } from 'react-router';
 import type { Scope, Space } from '../api/types';
 import { commonCopy } from '../shared/copy';
 import { chipText, detailText, level, type Freshness } from '../shared/freshness';
+import type { WorkStatus } from '../shared/workStatus';
 import { Icon, type IconName } from './Icon';
 
 // --- Status -------------------------------------------------------------------------------
 
-/** DESIGN §4.2. */
-export type ItemStatus = 'attention' | 'waiting' | 'running' | 'ready' | 'acknowledged' | 'quiet' | 'parked';
+/**
+ * A row's state on the screens that had one (DESIGN §4.2). Each is drawn as one of the five
+ * `WorkStatus` glyphs (`shared/workStatus.ts`); acknowledged and parked are idle with their mark.
+ */
+export type ItemStatus = 'attention' | 'failed' | 'waiting' | 'running' | 'ready' | 'acknowledged' | 'quiet' | 'parked';
 
-export function statusWord(status: ItemStatus): string {
-  return commonCopy.status[status];
-}
-
-/** The status colour family of a state: what tints its glyph and its context words. */
-export function statusTone(status: ItemStatus): 'attention' | 'pending' | 'ok' | 'quiet' {
+/** The vocabulary's state a row's state is drawn and read as. */
+export function workStatusOf(status: ItemStatus): WorkStatus {
   switch (status) {
     case 'attention':
-      return 'attention';
-    case 'waiting':
+      return 'needsYou';
+    case 'failed':
+      return 'failed';
     case 'running':
-      return 'pending';
+      return 'working';
     case 'ready':
+      return 'done';
+    default:
+      return 'idle';
+  }
+}
+
+export function itemStatusOf(work: WorkStatus): ItemStatus {
+  switch (work) {
+    case 'needsYou':
+      return 'attention';
+    case 'failed':
+      return 'failed';
+    case 'working':
+      return 'running';
+    case 'done':
+      return 'ready';
+    default:
+      return 'quiet';
+  }
+}
+
+export function statusWord(status: ItemStatus): string {
+  if (status === 'acknowledged') return commonCopy.status.acknowledged;
+  if (status === 'parked') return commonCopy.status.parked;
+  return commonCopy.work[workStatusOf(status)];
+}
+
+/**
+ * The colour of a state's words in a context line: amber for needs you, red for failed, green
+ * for done; working and idle stay secondary (`tone-text--*`).
+ */
+export function statusTone(status: ItemStatus): 'attention' | 'pending' | 'ok' | 'quiet' {
+  switch (workStatusOf(status)) {
+    case 'needsYou':
+      return 'pending';
+    case 'failed':
+      return 'attention';
+    case 'done':
       return 'ok';
     default:
       return 'quiet';
   }
 }
 
-export function StatusGlyph({ status, asLastSeen = false }: { status: ItemStatus; asLastSeen?: boolean }) {
-  const label = asLastSeen ? `${statusWord(status)}, ${commonCopy.status.asLastSeen}` : statusWord(status);
+const WORK_ICONS: Record<WorkStatus, IconName> = {
+  working: 'working',
+  needsYou: 'needsYou',
+  done: 'ready',
+  failed: 'failed',
+  idle: 'quiet',
+};
+
+/**
+ * The status glyph: one of the five states, in its colour, labelled. Working spins (still with
+ * reduced motion); acknowledged and parked keep their own mark in the idle grey.
+ */
+export function StatusGlyph({
+  status,
+  work,
+  asLastSeen = false,
+  decorative = false,
+}: {
+  status?: ItemStatus;
+  work?: WorkStatus;
+  asLastSeen?: boolean;
+  /** The row already says the state in words: the glyph is hidden from screen readers. */
+  decorative?: boolean;
+}) {
+  const shown: ItemStatus = status ?? itemStatusOf(work ?? 'idle');
+  const state = workStatusOf(shown);
+  const icon: IconName = shown === 'acknowledged' || shown === 'parked' ? shown : WORK_ICONS[state];
+  const word = statusWord(shown);
+  const label = decorative ? undefined : asLastSeen ? `${word}, ${commonCopy.status.asLastSeen}` : word;
   return (
-    <span className={`glyph glyph--${statusTone(status)}${asLastSeen ? ' glyph--last-seen' : ''}`}>
-      <Icon name={status} size={16} outline={asLastSeen} label={label} />
+    <span className={`glyph glyph--${state}${asLastSeen ? ' glyph--last-seen' : ''}`} data-status={state}>
+      <Icon name={icon} size={16} outline={asLastSeen} label={label} />
     </span>
   );
 }

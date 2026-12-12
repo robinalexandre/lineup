@@ -22,6 +22,7 @@ struct EnglishCopyTests {
             #expect(CommonCopy.retry == "Retry")
             #expect(CommonCopy.seeAll(8).contains("8"))
             #expect(ScopeKind.allCases.map(\.name) == ["All", "Pro", "Perso"])
+            #expect(ItemStatus.shownInGallery.map(\.word) == ["Working", "Needs you", "Done", "Failed", "Idle", "Acknowledged", "Set aside"])
         }
     }
 

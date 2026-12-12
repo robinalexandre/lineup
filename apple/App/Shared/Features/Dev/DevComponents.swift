@@ -196,11 +196,7 @@ struct CheckRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: Spacing.m) {
-            Image(systemName: Self.symbol(check.state))
-                .symbolRenderingMode(.monochrome)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Self.color(check.state))
-                .frame(width: HubSize.statusGlyph)
+            StatusGlyph(WorkStatus(check: check.state))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(check.name)
@@ -209,7 +205,7 @@ struct CheckRow: View {
                     .truncationMode(.middle)
                 Text("\(DevCopy.check(check.state)) · \(check.required ? DevCopy.string("dev.check.required") : DevCopy.string("dev.check.optional"))")
                     .font(.footnote)
-                    .foregroundStyle(check.state == .failed || check.state == .broken ? Color.hub.statusAttentionText : .secondary)
+                    .foregroundStyle(WorkStatus(check: check.state) == .failed ? Color.hub.statusAttentionText : .secondary)
                 if showsRerun && isOffline {
                     Text(CommonCopy.unavailableOffline)
                         .font(.footnote)
@@ -253,28 +249,6 @@ struct CheckRow: View {
     }
 
     private var showsRerun: Bool { canRerun && check.canRerun }
-
-    static func symbol(_ state: CheckState) -> String {
-        switch state {
-        case .passed: "checkmark.circle.fill"
-        case .failed, .broken: "xmark.circle.fill"
-        case .running: "arrow.triangle.2.circlepath"
-        case .skipped: "minus.circle"
-        case .queued: "circle.dotted"
-        case .expired: "clock.badge.exclamationmark"
-        case .unknown: "questionmark.circle"
-        }
-    }
-
-    static func color(_ state: CheckState) -> Color {
-        switch state {
-        case .passed: .hub.statusOk
-        case .failed, .broken: .hub.statusAttention
-        case .running, .queued: .hub.statusPendingText
-        case .expired: .hub.statusPendingText
-        case .skipped, .unknown: .secondary
-        }
-    }
 }
 
 /// A line of "Nouveautés": symbol, who or what, the file, and someone else's words quoted
