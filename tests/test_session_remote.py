@@ -15,6 +15,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -58,6 +59,9 @@ class FakeHub:
         self.prompts: dict[str, dict[str, Any]] = {}
         self.answer: dict[str, Any] = {"decision": "allow"}
         self.enabled = True
+        # The worktrees reported, and whether the hub says every one may go.
+        self.worktrees: list[dict[str, Any]] = []
+        self.remove_all = True
         hub = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -99,6 +103,13 @@ class FakeHub:
                 if self.path.endswith("/events"):
                     hub.events.append(body)
                     return self._answer(200, {"state": body["event"], "stop": False})
+                if self.path == f"{base}/worktrees":
+                    hub.worktrees.append(body)
+                    answer = [
+                        {"id": w["id"], "remove": hub.remove_all, "kept": None}
+                        for w in body["worktrees"]
+                    ]
+                    return self._answer(200, {"worktrees": answer})
                 if self.path.endswith("/prompts") and self.command == "POST":
                     prompt = {**body, "id": f"rp_{len(hub.prompts):016x}", "state": "pending"}
                     hub.prompts[prompt["id"]] = prompt
@@ -495,6 +506,218 @@ def test_a_branch_gets_its_own_worktree(repo):
     ).samefile(path)
     with pytest.raises(RuntimeError):
         sr.worktree_for(str(repo), "-b")
+
+
+GIT_ID = ("-c", "user.email=a@example.com", "-c", "user.name=A")
+BRANCH = "feat/export/csv"
+
+
+def with_origin(repo: Path, tmp_path: Path) -> None:
+    """The folder as a clone of a remote that holds its main branch."""
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, *GIT_ID, "commit", "-q", "--allow-empty", "-m", "first")
+    _git(repo, "remote", "add", "origin", str(origin))
+    _git(repo, "push", "-q", "origin", "main")
+
+
+def commit_in(path: str, name: str = "a.txt", push: bool = True, text: str = "work\n") -> None:
+    Path(path, name).write_text(text)
+    _git(Path(path), "add", name)
+    _git(Path(path), *GIT_ID, "commit", "-q", "-m", "work")
+    if push:
+        _git(Path(path), "push", "-q", "-u", "origin", "HEAD")
+
+
+@pytest.fixture
+def made(paired, repo, hub, tmp_path):
+    """A worktree the runner made for a new session on a branch, its work pushed."""
+    with_origin(repo, tmp_path)
+    found = runner(paired)
+    path = sr.folder_for(found, command(branch=BRANCH))
+    commit_in(path)
+    return found, path
+
+
+def local_branches(repo: Path) -> list[str]:
+    listed = subprocess.run(
+        ["git", "-C", str(repo), "branch", "--format=%(refname:short)"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return listed.stdout.split()
+
+
+def test_a_merged_prs_clean_worktree_goes_on_the_next_pass(made, hub, repo, paired):
+    found, path = made
+    key = sr.worktree_id(path)
+    assert set(sr.made_worktrees(paired)) == {key}
+    done = sr.tidy(found)
+    assert done == {"reported": 1, "removed": [key]}
+    assert not Path(path).exists() and BRANCH not in local_branches(repo)
+    assert sr.made_worktrees(paired) == {}
+    sent = hub.worktrees[0]
+    assert sent["machine"] == "mac"
+    assert sent["worktrees"] == [
+        {"id": key, "repo": "widgets", "branch": BRANCH, "sessions": [NEW], "local": "clean"}
+    ]
+    # The hub learns no path of this computer.
+    assert str(repo) not in json.dumps(sent) and "worktrees/lineup" not in json.dumps(sent)
+
+
+def test_a_worktree_with_uncommitted_work_is_kept_and_reported(made, hub):
+    found, path = made
+    Path(path, "draft.txt").write_text("not yet\n")
+    # The fake hub says every worktree may go: the runner's own look keeps it.
+    assert sr.tidy(found)["removed"] == []
+    assert Path(path, "draft.txt").exists()
+    assert hub.worktrees[0]["worktrees"][0]["local"] == "uncommitted"
+
+
+def test_a_worktree_with_unpushed_commits_keeps_its_branch(made, hub, repo):
+    found, path = made
+    commit_in(path, "b.txt", push=False)
+    assert sr.tidy(found)["removed"] == []
+    assert Path(path).exists() and BRANCH in local_branches(repo)
+    assert hub.worktrees[0]["worktrees"][0]["local"] == "unpushed"
+
+
+def test_a_worktree_stays_until_the_hub_says_its_prs_ended(made, hub):
+    found, path = made
+    hub.remove_all = False
+    assert sr.tidy(found)["removed"] == [] and Path(path).exists()
+    hub.remove_all = True
+    assert sr.tidy(found)["removed"] == [sr.worktree_id(path)]
+
+
+def test_an_ignored_file_nothing_makes_again_keeps_it(made, hub):
+    found, path = made
+    commit_in(path, ".gitignore", text=".env\nnode_modules/\n__pycache__/\n")
+    for folder in ("node_modules/left-pad", "src/__pycache__"):
+        Path(path, folder).mkdir(parents=True)
+        Path(path, folder, "a.js").write_text("x")
+    Path(path, ".env").write_text("TOKEN=local\n")
+    assert sr.lost_if_removed(path) == [".env"]
+    assert sr.tidy(found)["removed"] == [] and Path(path, ".env").exists()
+    assert hub.worktrees[-1]["worktrees"][0]["local"] == "ignored_files"
+    # What a build makes again goes with it.
+    Path(path, ".env").unlink()
+    assert sr.tidy(found)["removed"] == [sr.worktree_id(path)]
+    assert not Path(path).exists()
+
+
+def test_a_run_still_picking_its_folder_holds_the_removals(made, hub):
+    found, path = made
+    picking = SimpleNamespace(
+        thread=SimpleNamespace(is_alive=lambda: True), cwd=None, session_id=SESSION
+    )
+    found.lives[SESSION] = picking
+    assert sr.tidy(found)["removed"] == [] and Path(path).exists()
+    # Reported clean: only the last look, under the lock, held it back.
+    assert hub.worktrees[-1]["worktrees"][0]["local"] == "clean"
+    picking.cwd = str(Path(path) / "src")
+    assert sr.tidy(found)["removed"] == []
+    assert hub.worktrees[-1]["worktrees"][0]["local"] == "open_session"
+    del found.lives[SESSION]
+    assert sr.tidy(found)["removed"] == [sr.worktree_id(path)]
+
+
+def test_the_removal_waits_for_a_run_picking_its_folder(made, hub):
+    found, path = made
+    taken = threading.Event()
+    release = threading.Event()
+
+    def pick() -> None:
+        with sr.selection_lock:
+            taken.set()
+            release.wait(5)
+
+    picker = threading.Thread(target=pick)
+    picker.start()
+    taken.wait(5)
+    done: dict[str, Any] = {}
+    tidier = threading.Thread(target=lambda: done.update(sr.tidy(found)))
+    tidier.start()
+    time.sleep(0.3)
+    # Reported, and waiting on the lock before its last look.
+    assert hub.worktrees and Path(path).exists() and not done
+    release.set()
+    picker.join(5)
+    tidier.join(10)
+    assert done["removed"] == [sr.worktree_id(path)]
+
+
+def test_a_session_open_in_it_keeps_it(made, hub, paired):
+    found, path = made
+    (paired.paths.registry / "9.json").write_text(
+        json.dumps({"sessionId": SESSION, "pid": os.getpid(), "cwd": str(Path(path) / "src")})
+    )
+    assert sr.tidy(found)["removed"] == [] and Path(path).exists()
+    assert hub.worktrees[0]["worktrees"][0]["local"] == "open_session"
+
+
+def test_a_branch_the_runner_did_not_make_is_left(paired, repo, hub, tmp_path):
+    with_origin(repo, tmp_path)
+    _git(repo, "branch", BRANCH)
+    _git(repo, "push", "-q", "origin", BRANCH)
+    found = runner(paired)
+    path = sr.folder_for(found, command(branch=BRANCH))
+    assert sr.tidy(found)["removed"] == [sr.worktree_id(path)]
+    assert not Path(path).exists() and BRANCH in local_branches(repo)
+
+
+def test_a_worktree_the_runner_did_not_make_is_never_touched(paired, repo, hub, tmp_path):
+    with_origin(repo, tmp_path)
+    mine = repo / ".claude" / "worktrees" / "lineup-feat-mine"
+    _git(repo, "worktree", "add", "-q", "-b", "feat/mine", str(mine))
+    found = runner(paired)
+    assert sr.tidy(found) == {"reported": 0, "removed": []}
+    assert mine.exists() and "feat/mine" in local_branches(repo)
+
+
+def test_a_record_that_points_elsewhere_is_left_alone(made, hub, repo, paired):
+    found, path = made
+    record = json.loads(paired.worktrees.read_text())
+    key = next(iter(record["worktrees"]))
+    for elsewhere in (str(repo), str(Path(path) / ".." / ".." / ".."), str(repo.parent)):
+        record["worktrees"][key]["path"] = elsewhere
+        paired.worktrees.write_text(json.dumps(record))
+        assert sr.tidy(found) == {"reported": 0, "removed": []}
+    assert Path(path).exists() and (repo / ".git").exists()
+
+
+def test_a_linked_worktrees_folder_is_refused(repo, tmp_path):
+    elsewhere = tmp_path / "elsewhere"
+    (elsewhere / "lineup-feat-x").mkdir(parents=True)
+    (repo / ".claude").mkdir()
+    (repo / ".claude" / "worktrees").symlink_to(elsewhere)
+    path = str(repo / ".claude" / "worktrees" / "lineup-feat-x")
+    entry = {"path": path, "folder": str(repo), "repo": "widgets", "branch": "feat/x"}
+    assert sr.safe_target(entry, {"repos": {"widgets": str(repo)}}) is None
+    # Nor a folder no longer allowed here, nor a branch name that is not one.
+    (repo / ".claude" / "worktrees").unlink()
+    (repo / ".claude" / "worktrees" / "lineup-feat-x").mkdir(parents=True)
+    assert sr.safe_target(entry, {"repos": {"widgets": str(repo)}}) is not None
+    assert sr.safe_target(entry, {"repos": {}}) is None
+    assert sr.safe_target({**entry, "branch": "../x"}, {"repos": {"widgets": str(repo)}}) is None
+
+
+def test_a_worktree_removed_by_hand_is_forgotten(made, hub, repo, paired):
+    found, path = made
+    _git(repo, "worktree", "remove", path)
+    assert sr.tidy(found) == {"reported": 0, "removed": []}
+    assert sr.made_worktrees(paired) == {}
+
+
+def test_the_worktrees_command_lists_them(made, paired, capsys):
+    found, path = made
+    Path(path, "draft.txt").write_text("not yet\n")
+    assert sr.main(["worktrees"], files=paired) == 0
+    assert f"widgets  {BRANCH}  uncommitted" in capsys.readouterr().out
+    assert sr.main(["tidy"], files=paired) == 0
+    assert "removed: 0" in capsys.readouterr().out
 
 
 def test_a_session_open_in_a_terminal_is_held(files):

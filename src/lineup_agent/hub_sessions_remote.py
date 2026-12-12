@@ -32,6 +32,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from lineup_agent import hub_session_prs
 from lineup_agent.hub import (
     _MACHINE,
     ROUTE,
@@ -49,6 +50,8 @@ from lineup_agent.hub import (
 from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_push import Event
 from lineup_agent.hub_sessions import (
+    OPEN_LIFETIME,
+    STATE_LIFETIME,
     TITLE_LIMIT,
     SessionStore,
     clean_line,
@@ -134,6 +137,21 @@ _RUN_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
 REPO_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 # A plain branch name: no option, no range, no reflog, nothing git would refuse.
 _BRANCH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}")
+# The worktrees a runner made (API §8.4, "Worktrees"): what its computer sees of one, and
+# why one is kept.
+WORKTREE_ID = re.compile(r"wt_[0-9a-f]{16}")
+WORKTREE_LOCAL = (
+    "clean",
+    "uncommitted",
+    "ignored_files",
+    "unpushed",
+    "open_session",
+    "other_branch",
+    "locked",
+    "unknown",
+)
+MAX_WORKTREES = 200
+MAX_WORKTREE_SESSIONS = 50
 
 
 def valid_branch(name: str) -> bool:
@@ -421,7 +439,105 @@ class RemoteQueue:
             "coder": bool(row and row["coder"]),
             "runner_version": row["runner_version"] if row else None,
             "ready": enabled and computer == "on" and machine in runners,
+            "worktrees": self._kept_worktrees(machine),
         }
+
+    # --- The worktrees a runner made (API §8.4, "Worktrees") ---------------------------
+
+    def _kept_worktrees(self, machine: str) -> list[dict[str, Any]]:
+        rows = self.store.db.execute(
+            "SELECT * FROM remote_worktrees WHERE machine = ? ORDER BY repo, branch, id",
+            (machine,),
+        ).fetchall()
+        return [
+            {
+                "id": row["id"],
+                "repo": row["repo"],
+                "branch": row["branch"],
+                "kept": row["kept"],
+                "sessions": _listed_json(row["sessions"]),
+                "prs": _listed_json(row["prs"]),
+                "reported_at": row["reported_at"],
+            }
+            for row in rows
+        ]
+
+    def _busy(self, machine: str, session_ids: set[str]) -> set[str]:
+        """The sessions of this computer a message from the app waits or runs for, open in a
+        terminal there, or that its computer reports at work."""
+        if not session_ids:
+            return set()
+        db, ids = self.store.db, sorted(session_ids)
+        marks = ", ".join("?" for _ in ids)
+        rows = db.execute(
+            "SELECT session_id FROM remote_commands WHERE machine = ? "  # noqa: S608
+            f"AND state IN ('queued', 'running') AND session_id IN ({marks}) "
+            "UNION SELECT session_id FROM open_sessions WHERE machine = ? "
+            f"AND opened_at >= ? AND session_id IN ({marks}) "
+            "UNION SELECT session_id FROM session_states WHERE machine = ? "
+            f"AND state IN ('running', 'waiting') AND reported_at >= ? AND session_id IN ({marks})",
+            (
+                machine,
+                *ids,
+                machine,
+                iso(self.now - OPEN_LIFETIME),
+                *ids,
+                machine,
+                iso(self.now - STATE_LIFETIME),
+                *ids,
+            ),
+        ).fetchall()
+        return {row["session_id"] for row in rows}
+
+    def worktrees_reported(
+        self,
+        machine: str,
+        reported: list[dict[str, Any]],
+        prs: dict[str, list[dict[str, Any]]],
+    ) -> list[dict[str, Any]]:
+        """Which reported worktrees may go: clean on the computer, none of their sessions at
+        work, and every pull request they work on merged or closed. The others are kept and
+        listed for the app with why; the report replaces the computer's list."""
+
+        def work() -> list[dict[str, Any]]:
+            db, stamp = self.store.db, iso(self.now)
+            busy = self._busy(machine, {s for worktree in reported for s in worktree["sessions"]})
+            answer, kept_rows = [], []
+            for worktree in reported:
+                linked = prs.get(worktree["id"], [])
+                state = hub_session_prs.pr_state(linked)
+                kept: str | None = None
+                if worktree["local"] != "clean":
+                    kept = worktree["local"]
+                elif busy & set(worktree["sessions"]):
+                    kept = "running"
+                elif state == "open":
+                    kept = "pr_open"
+                elif state != "done":
+                    kept = "pr_unknown" if linked else "no_pr"
+                answer.append({"id": worktree["id"], "remove": kept is None, "kept": kept})
+                if kept is not None:
+                    kept_rows.append(
+                        (
+                            machine,
+                            worktree["id"],
+                            worktree["repo"],
+                            worktree["branch"],
+                            json.dumps(worktree["sessions"]),
+                            kept,
+                            json.dumps(linked),
+                            stamp,
+                        )
+                    )
+            db.execute("DELETE FROM remote_worktrees WHERE machine = ?", (machine,))
+            db.executemany(
+                "INSERT INTO remote_worktrees (machine, id, repo, branch, sessions, kept, prs, "
+                "reported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                kept_rows,
+            )
+            return answer
+
+        return self._locked(work)
 
     def machines(self, runners: set[str], known: set[str]) -> list[dict[str, Any]]:
         def work() -> list[dict[str, Any]]:
@@ -1191,7 +1307,51 @@ def _check_answers(answers: Any, questions: list[dict[str, Any]]) -> None:
             raise Refused(422, "invalid", "Each answer is a label or a short text.", "answers")
 
 
+def _listed_json(raw: str | None) -> list[Any]:
+    value = _loads(raw)
+    return value if isinstance(value, list) else []
+
+
 # --- What a runner reports ---------------------------------------------------------------
+
+
+def _worktrees(body: dict[str, Any]) -> list[dict[str, Any]]:
+    """``worktrees`` of a runner's report: the worktrees it made, by an id of its own
+    (never a path), with its folder's id, the branch, the sessions run there and what the
+    computer sees of it (``local``)."""
+    value = body.get("worktrees")
+    if not isinstance(value, list) or len(value) > MAX_WORKTREES:
+        raise invalid("worktrees", f"worktrees is a list of at most {MAX_WORKTREES}.")
+    found, seen = [], set()
+    for index, item in enumerate(value):
+        where = f"worktrees[{index}]"
+        if not isinstance(item, dict):
+            raise invalid(where, 'Each is {"id", "repo", "branch", "sessions", "local"}.')
+        worktree_id, repo, branch = item.get("id"), item.get("repo"), item.get("branch")
+        if not isinstance(worktree_id, str) or not WORKTREE_ID.fullmatch(worktree_id):
+            raise invalid(f"{where}.id", "A worktree id is wt_ and 16 hex digits.")
+        if worktree_id in seen:
+            raise invalid(f"{where}.id", "A worktree is reported once.")
+        seen.add(worktree_id)
+        if not isinstance(repo, str) or not REPO_ID.fullmatch(repo):
+            raise invalid(f"{where}.repo", "repo is a folder's id, as the poll's repos give it.")
+        if not isinstance(branch, str) or not valid_branch(branch):
+            raise invalid(f"{where}.branch", "branch is a plain branch name.")
+        sessions = item.get("sessions", [])
+        if (
+            not isinstance(sessions, list)
+            or len(sessions) > MAX_WORKTREE_SESSIONS
+            or not all(isinstance(s, str) and _SESSION.fullmatch(s) for s in sessions)
+        ):
+            raise invalid(f"{where}.sessions", "sessions lists the session ids run there.")
+        local = item.get("local")
+        if local not in WORKTREE_LOCAL:
+            raise invalid(f"{where}.local", f"local is one of {WORKTREE_LOCAL}.")
+        unique = list(dict.fromkeys(sessions))
+        found.append(
+            {"id": worktree_id, "repo": repo, "branch": branch, "sessions": unique, "local": local}
+        )
+    return found
 
 
 def _report(body: dict[str, Any]) -> dict[str, Any]:
@@ -1581,6 +1741,21 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
         if await request.is_disconnected():
             return respond(request, found)
         await asyncio.sleep(min(1.0, max(0.0, deadline - loop.time())))
+
+
+@router.post("/sessions/remote/runner/worktrees")
+async def runner_worktrees(request: Request, device: RunnerDevice) -> Response:
+    """The worktrees a runner made: which may go now, and the others kept for the app."""
+    body = await read_json(request)
+    machine = _runner_machine(body, device)
+    reported = _worktrees(body)
+    queue = remote_queue(request)
+    index = hub_session_prs.pr_index(request)
+    prs = await run_in_threadpool(
+        hub_session_prs.worktree_prs, queue.store, machine, reported, index
+    )
+    answer = await _call(queue.worktrees_reported, machine, reported, prs)
+    return respond(request, {"worktrees": answer})
 
 
 @router.post("/sessions/remote/runner/commands/{command_id}/claim")

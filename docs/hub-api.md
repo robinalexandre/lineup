@@ -2109,7 +2109,18 @@ RemoteMachine = {
   "repos": [{"id": "widgets", "default": true}], // the folders it allows a new session in
   "coder": false,                // the coder container
   "runner_version": "1.0" | null,
-  "ready": false                 // enabled, computer on and a runner: send and start work
+  "ready": false,                // enabled, computer on and a runner: send and start work
+  "worktrees": [Worktree]        // the worktrees its runner made and keeps, and why
+}
+
+Worktree = {
+  "id": "wt_0123456789abcdef",   // the runner's own id for it, never its path
+  "repo": "widgets", "branch": "feat/export/csv",
+  "kept": "uncommitted" | "ignored_files" | "unpushed" | "open_session" | "other_branch" | "locked" | "unknown"
+        | "running" | "pr_open" | "pr_unknown" | "no_pr",
+  "sessions": ["3f2a…uuid"],     // the sessions run in it
+  "prs": [SessionPR],            // §8.3: the PRs it works on, with their states
+  "reported_at": instant
 }
 
 Command = {
@@ -2277,6 +2288,29 @@ ActivityItem = {
   "activity", "items": [{"kind", "tool"?, "key"?, "text"?}] (1-50)}` while the command runs
   (`409 finished` after); `items` with another event is `422`.
 
+**Worktrees.** A start with a branch runs in a worktree the runner adds
+(`<folder>/.claude/worktrees/lineup-<branch>`), and it keeps a record of those it added: it
+only ever removes one of them, never a worktree or a branch the user made. Every ten minutes
+it reports them (`POST /sessions/remote/runner/worktrees`, below) with what the computer
+sees of each (`local`): `clean`, or why it must stay: `uncommitted` (a change or an untracked
+file), `ignored_files` (a file git ignores that no build makes again, such as a local
+`.env`), `unpushed` (a commit on no remote), `open_session` (a Claude Code process works in
+it), `other_branch` (checked out on another branch or detached), `locked`, `unknown` (git
+could not tell). The hub answers `remove: true` only for a `clean` one whose sessions have
+no message queued or running, none open in a terminal nor reported at work, and whose PRs
+are all merged or closed: the PRs of the sessions run in it (§8.3) and the PRs of its branch
+in that repository. The runner looks once more, then lets `git worktree remove` (without
+`--force`, so git refuses a dirty one too) remove it, and deletes the branch when it made it
+and every commit of it is on a remote. The others are kept and listed under their computer
+(`worktrees`, with `kept`: the computer's reason, else `running`, `pr_open`, `pr_unknown` for
+a PR the dev activity does not follow, `no_pr` when none is linked); each report replaces
+the list. Of the files git ignores, only those under a folder builds make again
+(docs/sessions.md lists them) go with a removed worktree. The runner makes its last look
+and the removal under the lock a run holds while it picks its folder, and skips the pass's
+removals while one of its runs has not picked yet. A branch whose remote copy was deleted
+after its merge and pruned here reads as
+`unpushed`: its worktree stays until removed by hand.
+
 **The rights a run has** (`GET /sessions/{id}/rights`, `app` token): a headless run applies
 the project settings of its folder as `claude` does when you run it there, with no trust
 prompt. So each run says, as it starts, what it may do and what runs by itself in it, for
@@ -2322,6 +2356,7 @@ computer's `machine`; every body carries `machine`, which must be the token's, e
 | `POST /sessions/remote/runner/commands/{id}/events` | `{"machine", "run_id", "event": "started" \| "progress" \| "activity" \| "done" \| "failed" \| "canceled", "detail"?: string, "rights"?: Rights (with `started` only), "items"?: [item] (with `activity` only)}` | `{"state", "stop": bool}`. `409 not_yours` for another run's command |
 | `POST /sessions/remote/runner/commands/{id}/prompts` | `{"machine", "run_id", "kind", "tool"?, "summary"?, "detail"?, "questions"?, "risk"?: {"level", "reasons"}, "session_rules"?: [string] (≤10, kind `permission` only), "session_digest"?: 64 hex (the rules are dropped without it)}` | `201 {"prompt": Prompt}` |
 | `GET /sessions/remote/runner/prompts/{id}?wait=0-25` | | `{"prompt": Prompt}`, at once when answered or ended, else after `wait` seconds |
+| `POST /sessions/remote/runner/worktrees` | `{"machine", "worktrees": [{"id": "wt_" + 16 hex, "repo": a repo id, "branch", "sessions": [session id] (≤50), "local": "clean" \| "uncommitted" \| "ignored_files" \| "unpushed" \| "open_session" \| "other_branch" \| "locked" \| "unknown"}] (≤200)}` | `{"worktrees": [{"id", "remove": bool, "kept": reason \| null}]}`: which may go now ("Worktrees" above). Replaces the computer's list. `422` with the field (`worktrees[i].id`…) for anything else, a worktree reported twice included |
 
 ```json
 RunnerCommand = {"id": "rc_…", "kind": "send" | "start", "session_id": "3f2a…", "repo": "widgets" | null,

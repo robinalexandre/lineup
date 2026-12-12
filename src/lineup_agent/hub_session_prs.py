@@ -206,6 +206,40 @@ def enrich(store: SessionStore, sessions: Iterable[dict[str, Any]], index: PrInd
         with_prs(session, prs_of(session, branches.get(session["id"], []), index, folders))
 
 
+def worktree_prs(
+    store: SessionStore,
+    machine: str,
+    worktrees: list[dict[str, Any]],
+    index: PrIndex | None,
+) -> dict[str, list[dict[str, Any]]]:
+    """For each worktree a runner reported (``id``, ``repo``, ``branch``, ``sessions``),
+    the PRs it works on: those of its sessions on that computer, and those of its branch
+    in its folder's repository."""
+    ids = sorted({session_id for worktree in worktrees for session_id in worktree["sessions"]})
+    summaries = {
+        session_id: summary
+        for session_id, summary in store.summaries_of(ids).items()
+        if summary["machine"] == machine
+    }
+    branches = store.branches_of(list(summaries)) if index is not None else {}
+    folders = store.pr_folders() if index is not None else {}
+    found: dict[str, list[dict[str, Any]]] = {}
+    for worktree in worktrees:
+        prs: dict[str, dict[str, Any]] = {}
+        for session_id in worktree["sessions"]:
+            summary = summaries.get(session_id)
+            if summary is None:
+                continue
+            for pr in prs_of(summary, branches.get(session_id, []), index, folders):
+                prs.setdefault(pr["id"] or f"{pr['repo']}#{pr['number']}", pr)
+        if index is not None:
+            for pr in index.by_branch.get(worktree["branch"], []):
+                if _same_repo(worktree["repo"], pr, folders):
+                    prs.setdefault(pr.id, _entry(None, pr))
+        found[worktree["id"]] = list(prs.values())
+    return found
+
+
 def session_link(session: dict[str, Any]) -> dict[str, Any]:
     """What a PR row shows of a session working on it."""
     return {

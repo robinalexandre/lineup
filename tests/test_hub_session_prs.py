@@ -5,7 +5,7 @@ import pytest
 from lineup_agent import hub_dev, hub_session_prs
 from lineup_agent.hub_github import record_name
 from tests.test_hub_github import ADO_RECORD, ENTRY, PR_ID, RECORD, SEEN, URL
-from tests.test_hub_session_drafts import OTHER, SID, call
+from tests.test_hub_session_drafts import OTHER, SID, call, ready
 from tests.test_hub_session_drafts import routes as drafts_routes  # noqa: F401
 
 URL2 = "https://github.com/acme/widgets/pull/413"
@@ -201,3 +201,125 @@ def test_pr_state(statuses, state):
 )
 def test_pr_status(raw, status):
     assert hub_session_prs.pr_status(raw) == status
+
+
+# --- The worktrees a runner made (API §8.4, "Worktrees") --------------------------------------
+
+WT = "wt_" + "0" * 16
+WT2 = "wt_" + "1" * 16
+
+
+def worktree(worktree_id=WT, branch=BRANCH2, sessions=(SID,), local="clean", repo="widgets"):
+    return {
+        "id": worktree_id,
+        "repo": repo,
+        "branch": branch,
+        "sessions": list(sessions),
+        "local": local,
+    }
+
+
+async def report(routes, *worktrees, machine="mac"):
+    body = {"machine": machine, "worktrees": list(worktrees)}
+    return await call(routes.app, "POST", "/sessions/remote/runner/worktrees", routes.runner, body)
+
+
+async def decided(routes, *worktrees) -> dict[str, object]:
+    """Each reported worktree's fate: True to remove it, else why it is kept."""
+    answer = await report(routes, *worktrees)
+    assert answer.status_code == 200, answer.text
+    return {w["id"]: w["remove"] or w["kept"] for w in answer.json()["worktrees"]}
+
+
+async def kept(routes) -> list[dict]:
+    """The computer's worktrees as GET /sessions/remote lists them (that route is shadowed
+    by GET /sessions/{id} in this fixture's order of routers)."""
+    machines = routes.app.state.hub_sessions_remote.machines({"mac"}, set())
+    return next(m for m in machines if m["machine"] == "mac")["worktrees"]
+
+
+async def test_a_clean_worktree_goes_once_every_pr_of_its_sessions_ended(routes):
+    await a_session(routes, branch=BRANCH2, prs=[LINK2, LINK])
+    assert await decided(routes, worktree()) == {WT: "pr_open"}
+    shown = await kept(routes)
+    assert [(w["id"], w["repo"], w["branch"], w["kept"], w["sessions"]) for w in shown] == [
+        (WT, "widgets", BRANCH2, "pr_open", [SID])
+    ]
+    assert {(pr["id"], pr["status"]) for pr in shown[0]["prs"]} == {(PR2, "open"), (PR_ID, "open")}
+    # One merged while the other is open: still kept.
+    await two_prs(routes.w, second="merged")
+    assert await decided(routes, worktree()) == {WT: "pr_open"}
+    await two_prs(routes.w, first="closed", second="merged")
+    assert await decided(routes, worktree()) == {WT: True}
+    assert await kept(routes) == []
+
+
+async def test_what_the_computer_sees_keeps_it_whatever_the_prs(routes):
+    await a_session(routes, branch=BRANCH2, prs=[LINK2])
+    await two_prs(routes.w, second="merged")
+    reported = [worktree(local=local) for local in ("uncommitted", "unpushed", "open_session")]
+    for one in reported:
+        assert await decided(routes, one) == {WT: one["local"]}
+    assert [w["kept"] for w in await kept(routes)] == ["open_session"]
+
+
+async def test_its_branchs_pr_counts_without_a_session(routes):
+    await two_prs(routes.w, second="merged")
+    found = await decided(
+        routes,
+        worktree(sessions=()),
+        worktree(WT2, sessions=(), repo="gadgets"),
+    )
+    assert found == {WT: True, WT2: "no_pr"}
+    assert [w["id"] for w in await kept(routes)] == [WT2]
+
+
+async def test_a_session_still_at_work_keeps_it(routes):
+    await a_session(routes, branch=BRANCH2, prs=[LINK2])
+    await two_prs(routes.w, second="merged")
+    await ready(routes)
+    sent = {"session_id": SID, "text": "One more thing"}
+    answer = await call(routes.app, "POST", "/sessions/remote/send", routes.token, sent)
+    assert answer.status_code == 201, answer.text
+    assert await decided(routes, worktree()) == {WT: "running"}
+
+
+async def test_a_pr_the_dev_activity_does_not_know_keeps_it(routes):
+    unknown = {"repo": "acme/widgets", "number": 999, "url": URL[:-3] + "999"}
+    await a_session(routes, branch="feat/other", prs=[unknown])
+    assert await decided(routes, worktree(branch="feat/other")) == {WT: "pr_unknown"}
+    routes.app.state.hub_pr_index = None
+    await a_session(routes, branch=BRANCH2, prs=[LINK2])
+    assert await decided(routes, worktree()) == {WT: "pr_unknown"}
+
+
+async def test_the_report_replaces_the_list(routes):
+    await decided(routes, worktree(sessions=(), repo="gadgets"), worktree(WT2, sessions=()))
+    assert len(await kept(routes)) == 2
+    await decided(routes)
+    assert await kept(routes) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        ({"id": "../../etc"}, "worktrees[0].id"),
+        ({"id": "/Users/x/dev/widgets"}, "worktrees[0].id"),
+        ({"repo": "../widgets"}, "worktrees[0].repo"),
+        ({"branch": "-b"}, "worktrees[0].branch"),
+        ({"sessions": ["not-a-session"]}, "worktrees[0].sessions"),
+        ({"local": "gone"}, "worktrees[0].local"),
+    ],
+)
+async def test_a_report_is_validated(routes, change, field):
+    answer = await report(routes, {**worktree(), **change})
+    assert answer.status_code == 422 and answer.json()["field"] == field
+
+
+async def test_a_runner_reports_for_its_own_computer_only(routes):
+    answer = await report(routes, worktree(), machine="other")
+    assert answer.status_code == 422 and answer.json()["field"] == "machine"
+    twice = await report(routes, worktree(), worktree())
+    assert twice.status_code == 422 and twice.json()["field"] == "worktrees[1].id"
+    app = await call(routes.app, "POST", "/sessions/remote/runner/worktrees", routes.token, {})
+    assert app.status_code == 403

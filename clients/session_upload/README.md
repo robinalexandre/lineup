@@ -240,7 +240,9 @@ hub client, the files and the redaction), so the two are installed together.
 | `on` / `off` | This computer's own switch (`remote.json`); says it to the hub once. Off, `run` asks the hub for nothing |
 | `allow FOLDER [--name ID] [--default]` / `disallow ID` | The folders the app may start a session in, by name (`[A-Za-z0-9._-]`); a message goes only to a session that started inside one. The first is the default |
 | `status` | The switch, the hub, the folders |
-| `run [--once]` | Long-polls the hub and runs what comes. Keep it running (launchd, systemd user unit, a scheduled task at logon); not paired or off, it looks again every minute |
+| `run [--once]` | Long-polls the hub and runs what comes. Keep it running (launchd, systemd user unit, a scheduled task at logon); not paired or off, it looks again every minute. Every ten minutes it also tidies its worktrees (below) |
+| `worktrees` | The worktrees this runner made, each with why it stays (`uncommitted`, `unpushed`…) or `clean` |
+| `tidy` | One pass now: reports its worktrees to the hub and removes those the hub says ended |
 | `permission --command ID --run ID [--live KEY] --home DIR` | The `PermissionRequest` hook the runner writes into each process's settings; not for you to call |
 
 What it runs, and nothing else: `claude -p --input-format stream-json --output-format
@@ -262,7 +264,16 @@ the branch has no worktree yet. Each command it gets is checked again here (ids,
 folder, branch) whatever the hub said. As a run starts, it tells the hub the rights the
 session gets in that folder (the permission rules, the default mode and the hooks of
 `.claude/settings.json` and `.claude/settings.local.json`, and its own hook), each with
-its file, redacted, for the app's page about them. The run carries `LINEUP_RUNNER=1`, so
+its file, redacted, for the app's page about them. A worktree it adds is recorded; it is
+removed (`git worktree remove`, never `--force`, then `git branch -D` for a branch it made
+whose commits are all on a remote) only when the hub says every pull request of its sessions
+and of its branch ended and none of them runs, and when, looked at again just before, its
+path is exactly `<allowed folder>/.claude/worktrees/lineup-<branch>` with no link on the
+way, git lists it on that branch, and it has no change, untracked file, unpushed commit,
+ignored file outside the regenerable folders ([docs/sessions.md](../../docs/sessions.md)
+lists them) or Claude Code process in it. That last look and the removal hold the lock a
+run holds while it picks its folder, and wait for a pass where no run is still picking. The hub gets an id (`wt_` and a digest of the path), the
+folder's id, the branch and the sessions, never a path. The run carries `LINEUP_RUNNER=1`, so
 the coder's own permission hook leaves its prompts to the runner; Claude Code starts in a
 process group of its own (`claude.exe` before `claude.cmd` on Windows) and a stop ends its
 whole tree.
@@ -273,6 +284,7 @@ whole tree.
 | `remote.json` | `url`, `machine`, `enabled`, `repos` (name to folder), `default`; optional `claude`, `max_runs` (2, processes at once), `max_minutes` (120, per turn), `keep_alive_seconds` (180) |
 | `remote-runs/` | A process's settings file, its error output and the command its turn is on (for the hook), while it runs only |
 | `remote-session-rules/` | Per session, the allow rules the user chose "always for this session" in the app; read for that session's next processes only |
+| `remote-worktrees.json` | The worktrees this runner added (path, folder, branch, whether it made the branch, the sessions run there): the only ones it may remove |
 | `remote.log` | Errors, one line each |
 
 `tests/test_session_remote.py` runs it against a fake hub, with a stand-in for Claude Code
