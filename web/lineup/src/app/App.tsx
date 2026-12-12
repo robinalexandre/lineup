@@ -4,6 +4,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router';
 import { isHubError } from '../api/errors';
 import { SessionProvider } from '../auth/session';
 import { AboutProvider } from '../shared/AboutProvider';
+import { OutboxRelay } from '../shared/OutboxRelay';
 import { ScopeProvider } from '../shared/scope';
 import { ToastProvider } from '../shared/toast';
 import { BASE_PATH } from './links';
@@ -30,7 +31,10 @@ export function AppProviders({ children, queryClient }: { children: ReactNode; q
       <SessionProvider>
         <AboutProvider>
           <ScopeProvider>
-            <ToastProvider>{children}</ToastProvider>
+            <ToastProvider>
+              <OutboxRelay />
+              {children}
+            </ToastProvider>
           </ScopeProvider>
         </AboutProvider>
       </SessionProvider>

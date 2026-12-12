@@ -1,8 +1,8 @@
 /**
  * The paired device: pairing, signing out, and what a `401` does (back to pairing, with
  * "Cet appareil n’est plus appairé."). Forgetting a session also empties every copy of the
- * last device's data: the query cache, the client's ETag copies and the service worker's
- * API cache.
+ * last device's data: the query cache, the client's ETag copies, the outbox and the service
+ * worker's API cache.
  */
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { revokeDevice, pairDevice, type Device, type PairRequest } from '../api/devices';
 import { isHubError } from '../api/errors';
 import { hub, onUnauthorized } from '../api/hub';
+import { outbox } from '../shared/appOutbox';
 import { forgetStepUp } from './passkey';
 import { tokenStore, type StoredSession } from './tokenStore';
 
@@ -46,6 +47,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     (why: SignedOutReason) => {
       tokenStore.set(null);
       hub.forget();
+      outbox.clear();
       forgetStepUp();
       queryClient.clear();
       forgetServiceWorkerCopies();
@@ -60,6 +62,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (request: PairRequest) => {
       const answer = await pairDevice(hub, request);
       hub.forget();
+      outbox.clear();
       queryClient.clear();
       tokenStore.set({ token: answer.token, device: answer.device });
       return answer.device;

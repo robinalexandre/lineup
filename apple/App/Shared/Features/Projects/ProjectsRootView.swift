@@ -1,6 +1,7 @@
 import HubAPI
 import HubCore
 import HubDesign
+import HubStore
 import Observation
 import SwiftUI
 
@@ -312,32 +313,57 @@ struct PlanScreen: View {
         validation = UUID().uuidString.lowercased()
     }
 
+    /// Ticking a step shows at once; a refusal unticks it with its toast (DESIGN §4.5).
     private func finish(_ step: ProjectStep, done: Bool) async {
-        let client = model.repository.client
-        await run { () async throws(APIError) -> ProjectPlan in
-            try await client.send(Routes.Projects.finishStep(id, step: step.id, done: done)).project
-        }
+        guard plan != nil else { return }
+        let outcome = await model.repository.mutate(
+            ProjectsCopy.string("projects.step.label \(step.title)"), Routes.Projects.finishStep(id, step: step.id, done: done),
+            queues: false,
+            apply: { plan = plan?.finishing(step.id, done: done) },
+            rollback: { plan = plan?.finishing(step.id, done: step.state == .done) },
+            settle: { plan = $0.project })
+        await settled(outcome)
     }
 
+    /// A proposed step leaves at once; a refusal puts it back in its place.
     private func remove(_ step: ProjectStep) async {
-        guard let plan else { return }
-        let client = model.repository.client
-        let kept = plan.drafts.filter { $0.id != step.id }.map(StepInput.init)
-        await run { () async throws(APIError) -> ProjectPlan in
-            try await client.send(Routes.Projects.update(id, PlanInput(steps: kept))).project
-        }
+        guard let before = plan else { return }
+        let kept = before.drafts.filter { $0.id != step.id }.map(StepInput.init)
+        let outcome = await model.repository.mutate(
+            ProjectsCopy.string("projects.step.label \(step.title)"), Routes.Projects.update(id, PlanInput(steps: kept)),
+            queues: false,
+            apply: { plan = plan?.with(steps: (plan?.steps ?? []).filter { $0.id != step.id }) },
+            rollback: { plan = plan?.restoring(step.id, from: before) },
+            settle: { plan = $0.project })
+        await settled(outcome)
     }
 
+    /// The new step shows under the sheet at once; the sheet keeps the typed title until the
+    /// hub took it, and says why there when it did not.
     private func add(_ step: StepInput) async -> APIError? {
-        guard let plan else { return nil }
-        let client = model.repository.client
-        let drafts = plan.drafts.map(StepInput.init) + [step]
-        do throws(APIError) {
-            self.plan = try await client.send(Routes.Projects.update(id, PlanInput(steps: drafts))).project
+        guard let before = plan else { return nil }
+        let drafts = before.drafts.map(StepInput.init) + [step]
+        let shown = ProjectStep(id: "pending-\(UUID().uuidString.lowercased())", title: step.title, on: step.on)
+        let outcome = await model.repository.mutate(
+            ProjectsCopy.string("projects.step.label \(step.title)"), Routes.Projects.update(id, PlanInput(steps: drafts)),
+            queues: false, reports: false,
+            apply: { plan = plan.map { $0.with(steps: $0.steps + [shown]) } },
+            rollback: { plan = plan?.restoring(shown.id, from: before) },
+            settle: { plan = $0.project })
+        await settled(outcome)
+        if case .rolledBack(let error) = outcome { return error }
+        return nil
+    }
+
+    private func settled<Response>(_ outcome: OptimisticOutcome<Response>) async {
+        switch outcome {
+        case .sent, .queued:
             changes.changed()
-            return nil
-        } catch {
-            return error
+        case .rolledBack(.server(409, "steps_changed", _)):
+            changedSinceShown = true
+            await load()
+        case .rolledBack:
+            break
         }
     }
 

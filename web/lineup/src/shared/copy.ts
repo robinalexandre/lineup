@@ -99,6 +99,9 @@ const fr = {
     sendFailed: 'Échec de l’envoi',
     unavailableOffline: 'Indisponible hors ligne',
     rolledBack: (label: string, reason: string) => `${label} : pas enregistré · ${reason}`,
+    queued: (label: string) => `${label} : en attente d’envoi · Hors ligne.`,
+    expired: (label: string) => `${label} : pas envoyé · en attente depuis plus d’un jour.`,
+    pendingWrites: (count: number) => (count === 1 ? '1 envoi en attente' : `${count} envois en attente`),
     inProgress: 'En cours',
   },
 
@@ -239,6 +242,9 @@ const en: typeof fr = {
     sendFailed: 'Couldn’t send',
     unavailableOffline: 'Unavailable offline',
     rolledBack: (label: string, reason: string) => `${label}: not saved · ${reason}`,
+    queued: (label: string) => `${label}: waiting to be sent · Offline.`,
+    expired: (label: string) => `${label}: not sent · waited more than a day.`,
+    pendingWrites: (count: number) => (count === 1 ? '1 change waiting to be sent' : `${count} changes waiting to be sent`),
     inProgress: 'In progress',
   },
 
@@ -378,6 +384,9 @@ const es: typeof fr = {
     sendFailed: 'No se pudo enviar',
     unavailableOffline: 'No disponible sin conexión',
     rolledBack: (label: string, reason: string) => `${label}: no se guardó · ${reason}`,
+    queued: (label: string) => `${label}: pendiente de envío · Sin conexión.`,
+    expired: (label: string) => `${label}: no se envió · esperó más de un día.`,
+    pendingWrites: (count: number) => (count === 1 ? '1 cambio pendiente de envío' : `${count} cambios pendientes de envío`),
     inProgress: 'En curso',
   },
 
@@ -515,6 +524,9 @@ const zh: typeof fr = {
     sendFailed: '发送失败',
     unavailableOffline: '离线时不可用',
     rolledBack: (label: string, reason: string) => `${label}：未保存 · ${reason}`,
+    queued: (label: string) => `${label}：等待发送 · 离线。`,
+    expired: (label: string) => `${label}：未发送 · 等待超过一天。`,
+    pendingWrites: (count: number) => `${count} 项更改等待发送`,
     inProgress: '进行中',
   },
 

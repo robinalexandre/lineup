@@ -5,15 +5,13 @@
  * sessions (`404 not_found`).
  */
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { putWorkoutSchedule, workoutScheduleQuery, type WorkoutSlot } from '../../api/guides';
-import { isHubError } from '../../api/errors';
+import { workoutScheduleQuery, workoutScheduleRequest, type WorkoutSchedule, type WorkoutSlot } from '../../api/guides';
 import { hub } from '../../api/hub';
 import { useSession } from '../../auth/session';
 import { Icon } from '../../design/Icon';
-import { commonCopy, errorMessage } from '../../shared/copy';
-import { useToast } from '../../shared/toast';
+import { useOptimistic } from '../../shared/optimistic';
 import { sportCopy as copy } from './copy';
 import { sortedSlots, timeZone, weekdayName } from './model';
 
@@ -22,32 +20,30 @@ const MAX_SLOTS = 14;
 
 export function ScheduleSection() {
   const { session } = useSession();
-  const queryClient = useQueryClient();
-  const toast = useToast();
+  const optimistic = useOptimistic();
   const query = useQuery({ ...workoutScheduleQuery(hub), enabled: session !== null });
   const [weekday, setWeekday] = useState(() => ((new Date().getDay() + 6) % 7) + 1);
   const [time, setTime] = useState('18:00');
-  const [sending, setSending] = useState(false);
 
   if (!query.data) return null;
   const slots = sortedSlots(query.data.slots);
 
-  const save = async (next: WorkoutSlot[]) => {
-    setSending(true);
-    try {
-      const saved = await putWorkoutSchedule(hub, sortedSlots(next), timeZone());
-      queryClient.setQueryData(workoutScheduleQuery(hub).queryKey, saved);
-      void queryClient.invalidateQueries({ queryKey: ['overview'] });
-    } catch (error) {
-      toast.show({
-        text: `${commonCopy.state.sendFailed} · ${isHubError(error) ? errorMessage(error) : commonCopy.error.unknown}`,
-      });
-    } finally {
-      setSending(false);
-    }
-  };
-
   const label = (slot: WorkoutSlot) => copy.schedule.slot(weekdayName(slot.weekday), slot.time);
+
+  /**
+   * The week shows the change at once (DESIGN §4.5); the whole week is sent each time, so a
+   * change that cannot reach the hub waits in the outbox and a later one goes after it.
+   */
+  const save = (next: WorkoutSlot[], changed: WorkoutSlot) => {
+    const wanted = sortedSlots(next);
+    void optimistic(label(changed), {
+      key: workoutScheduleQuery(hub).queryKey,
+      apply: (schedule: WorkoutSchedule) => ({ ...schedule, slots: wanted }),
+      queue: { request: workoutScheduleRequest(wanted, timeZone()) },
+      settle: (_schedule, saved: WorkoutSchedule) => saved,
+      invalidate: [['overview']],
+    });
+  };
   const known = slots.some((slot) => slot.weekday === weekday && slot.time === time);
 
   return (
@@ -68,8 +64,7 @@ export function ScheduleSection() {
                 type="button"
                 className="button button--plain form-row__end"
                 aria-label={copy.schedule.removeNamed(label(slot))}
-                disabled={sending}
-                onClick={() => void save(slots.filter((other) => other !== slot))}
+                onClick={() => save(slots.filter((other) => other !== slot), slot)}
               >
                 {copy.schedule.remove}
               </button>
@@ -100,8 +95,8 @@ export function ScheduleSection() {
           <button
             type="button"
             className="button form-row__end"
-            disabled={sending || known || slots.length >= MAX_SLOTS}
-            onClick={() => void save([...slots, { weekday, time }])}
+            disabled={known || slots.length >= MAX_SLOTS}
+            onClick={() => save([...slots, { weekday, time }], { weekday, time })}
           >
             <Icon name="plus" size={14} />
             {copy.schedule.add}

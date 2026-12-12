@@ -77,7 +77,9 @@ final class SessionsSnapshots: XCTestCase {
         XCTAssertEqual(remote.overview?.machine("mac")?.ready, true)
         XCTAssertTrue(remote.canDrive(store.summary(importer)))
 
-        _ = try await remote.send(RemoteSend(sessionID: importer, text: "Run the tests again"), key: "snapshot-send")
+        let sent = await remote.send(
+            RemoteSend(sessionID: importer, text: "Run the tests again"), key: "snapshot-send", machine: "mac", label: "Message")
+        XCTAssertNotNil(sent.response)
         // The demo's runner takes a step every 1.5 s of wall time: queued, running, then a prompt.
         for _ in 0..<3 {
             try await Task.sleep(for: .seconds(1.6))
@@ -98,12 +100,15 @@ final class SessionsSnapshots: XCTestCase {
 
         // Allowed for the session; a push then asks again, flagged risky with Deny preselected.
         let asked = try XCTUnwrap(remote.pending(for: importer).first)
-        try await remote.answer(asked, .alwaysForSession(asked))
+        await remote.answer(asked, .alwaysForSession(asked), label: "Réponse à Claude")
+        XCTAssertNil(remote.answerProblem(asked.id))
         for _ in 0..<2 {
             try await Task.sleep(for: .seconds(1.6))
             await remote.refresh(session: importer)
         }
-        _ = try await remote.send(RemoteSend(sessionID: importer, text: "Push the fix to main"), key: "snapshot-push")
+        let pushed = await remote.send(
+            RemoteSend(sessionID: importer, text: "Push the fix to main"), key: "snapshot-push", machine: "mac", label: "Message")
+        XCTAssertNotNil(pushed.response)
         for _ in 0..<3 {
             try await Task.sleep(for: .seconds(1.6))
             await remote.refresh(session: importer)

@@ -44,8 +44,11 @@ export function useWeekLogs(day: string) {
 }
 
 /** After a write: every list of logs, the programmes' last logs and Aujourd'hui read again. */
+/** What a session logged changes. */
+export const LOG_QUERIES = ['logs', 'guide', 'log', 'exercise-history', 'overview'] as const;
+
 export function refreshLogs(queryClient: QueryClient): void {
-  for (const key of ['logs', 'guide', 'log', 'exercise-history', 'overview']) {
+  for (const key of LOG_QUERIES) {
     void queryClient.invalidateQueries({ queryKey: [key] });
   }
 }

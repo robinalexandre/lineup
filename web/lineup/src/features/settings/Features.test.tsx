@@ -76,6 +76,21 @@ describe('optional features', () => {
     expect(await screen.findByRole('switch', { name: 'Repas' })).not.toBeChecked();
   });
 
+  it('puts a switch back with its toast when the hub refuses', async () => {
+    signIn();
+    mockFetch({
+      'GET /hub/v1/overview': { body: fixtures.overview },
+      'GET /hub/v1/about': { body: { assistant_name: 'Sam', languages: ['fr'], features: [...ALL, 'meals'] } },
+      'GET /hub/v1/features': { body: { features: [state('meals', 'Repas'), state('reminders', 'Rappels')] } },
+      'PUT /hub/v1/features/meals': { status: 409, body: { detail: 'Not set up.', code: 'not_set_up' } },
+    });
+    renderApp('/settings/features');
+    await userEvent.click(await screen.findByRole('switch', { name: 'Repas' }));
+    expect(await screen.findByText(/^Repas\s: pas enregistré · /)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Repas' })).toBeChecked());
+    expect(screen.getByRole('switch', { name: 'Rappels' })).toBeChecked();
+  });
+
   it('shows a link to the features in Réglages', async () => {
     signIn();
     hubWithSwitches(true);

@@ -21,7 +21,6 @@ struct SessionRemotePanel: View {
     @State private var draft = ""
     @State private var mode = "default"
     @State private var draftKey = UUID().uuidString.lowercased()
-    @State private var isSending = false
     @State private var problem: String?
     @State private var images: [ChatStore.Attachment] = []
     @State private var showsLibrary = false
@@ -252,7 +251,7 @@ struct SessionRemotePanel: View {
         .menuIndicator(.hidden)
         .buttonStyle(.borderless)
         .fixedSize()
-        .disabled(images.count >= RemoteImage.maxCount || isSending)
+        .disabled(images.count >= RemoteImage.maxCount)
         .help(SessionsRemoteCopy.string("sessions.remote.composer.attach"))
         .accessibilityIdentifier("SessionComposerAttach")
     }
@@ -283,7 +282,6 @@ struct SessionRemotePanel: View {
                 .lineLimit(1...6)
                 .textFieldStyle(.roundedBorder)
                 .focused($composerFocused)
-                .disabled(isSending)
                 .onSubmit { sendDraft() }
                 .accessibilityIdentifier("SessionComposer")
 
@@ -303,7 +301,7 @@ struct SessionRemotePanel: View {
     }
 
     private var canSend: Bool {
-        !isSending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func commandRow(_ command: RemoteCommand) -> some View {
@@ -340,7 +338,7 @@ struct SessionRemotePanel: View {
                 }
             }
             Spacer(minLength: Spacing.s)
-            if command.state.isActive, !command.stopRequested {
+            if command.state.isActive, !command.stopRequested, !command.isShownOnly {
                 Button(SessionsRemoteCopy.string("sessions.remote.command.cancel"), role: .destructive) {
                     cancel(command)
                 }
@@ -369,25 +367,36 @@ struct SessionRemotePanel: View {
 
     // MARK: Actions
 
+    /// The message shows under the transcript at once and the composer empties (DESIGN §4.5).
+    /// Offline, it waits in the outbox. Refused, the composer gets its text and images back with
+    /// the same key, and says why under them.
     private func sendDraft(now: Bool = false) {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend, !text.isEmpty else { return }
-        isSending = true
         problem = nil
         let attachments = takesImages ? images.compactMap { RemoteImage(data: $0.data) } : []
         let message = RemoteSend(
             sessionID: session.id, text: String(text.prefix(20_000)), permissionMode: mode == "default" ? nil : mode,
             attachments: attachments, now: now && offersSendNow)
+        let typed = (draft: draft, images: images, key: draftKey)
+        draft = ""
+        images = []
+        draftKey = UUID().uuidString.lowercased()
         Task {
-            defer { isSending = false }
-            do throws(APIError) {
-                _ = try await remote.send(message, key: draftKey)
-                draft = ""
-                images = []
-                draftKey = UUID().uuidString.lowercased()
-                toasts.show(ToastItem(SessionsRemoteCopy.string("sessions.remote.toast.sent"), symbol: "paperplane", duration: 3))
+            let outcome = await remote.send(
+                message, key: typed.key, machine: session.machine, label: SessionsRemoteCopy.messageLabel(text))
+            switch outcome {
+            case .sent:
                 await remote.refresh(session: session.id)
-            } catch {
+            case .queued:
+                toasts.show(ToastItem(CommonCopy.pendingSend, symbol: "arrow.triangle.2.circlepath", duration: 3))
+            case .rolledBack(let error):
+                guard error != .cancelled else { return }
+                if draft.isEmpty, images.isEmpty {
+                    draft = typed.draft
+                    images = typed.images
+                    draftKey = typed.key
+                }
                 problem = SessionsRemoteCopy.message(for: error)
                 if error.sessionRemoteRefusal != nil { await remote.refreshOverview() }
             }
@@ -439,13 +448,7 @@ struct SessionRemotePanel: View {
     }
 
     private func cancel(_ command: RemoteCommand) {
-        Task {
-            do throws(APIError) {
-                try await remote.cancel(command)
-            } catch {
-                problem = SessionsRemoteCopy.message(for: error)
-            }
-        }
+        Task { await remote.cancel(command, label: SessionsRemoteCopy.messageLabel(command.text ?? "")) }
     }
 
     /// The overview once, then the session's messages and prompts every few seconds; the

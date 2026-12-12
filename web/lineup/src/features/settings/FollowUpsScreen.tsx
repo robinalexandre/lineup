@@ -20,6 +20,7 @@ import {
 import { hub } from '../../api/hub';
 import { ConfirmDialog, Dialog } from '../../design/Dialog';
 import { commonCopy } from '../../shared/copy';
+import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { assistantCopy, followUpsCopy as copy } from './copy';
 import { FormSection, AssistantPage, AssistantProblem, NumberRow, SwitchRow, assistantErrorText, shortDay } from './AssistantParts';
@@ -45,6 +46,7 @@ const who = (item: FollowUp) => item.name ?? item.to;
 export function FollowUpsScreen() {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const optimistic = useOptimistic();
   const settings = useQuery(followUpSettingsQuery(hub));
   const list = useQuery(followUpsQuery(hub));
   const [moving, setMoving] = useState<FollowUp | null>(null);
@@ -52,16 +54,42 @@ export function FollowUpsScreen() {
 
   const failed = (error: unknown) => toast.show({ text: assistantErrorText(error, copy.off) });
 
+  const reason = (error: unknown) => assistantErrorText(error, copy.off);
+
   const update = async (change: Partial<FollowUpSettings>) => {
-    const key = followUpSettingsQuery(hub).queryKey;
-    const before = queryClient.getQueryData(key);
-    if (before) queryClient.setQueryData(key, { ...before, ...change });
-    try {
-      queryClient.setQueryData(key, await updateFollowUpSettings(hub, change));
-    } catch (error) {
-      queryClient.setQueryData(key, before);
-      failed(error);
-    }
+    const before = settings.data;
+    const undo = Object.fromEntries(Object.keys(change).map((field) => [field, before?.[field as keyof FollowUpSettings]]));
+    await optimistic(
+      assistantCopy.followUps,
+      {
+        key: followUpSettingsQuery(hub).queryKey,
+        apply: (data: FollowUpSettings) => ({ ...data, ...change }),
+        send: () => updateFollowUpSettings(hub, change),
+        settle: (_data, answer) => answer,
+        rollback: (data) => ({ ...data, ...undo }),
+      },
+      { reason },
+    );
+  };
+
+  /** "Changer le jour": the dialog closes and the row shows its new day at once. */
+  const move = async (item: FollowUp, body: FollowUpChange) => {
+    const swap = (data: { followups: FollowUp[] }, next: FollowUp) => ({
+      ...data,
+      followups: data.followups.map((entry) => (entry.id === next.id ? next : entry)),
+    });
+    const result = await optimistic(
+      who(item),
+      {
+        key: followUpsQuery(hub).queryKey,
+        apply: (data: { followups: FollowUp[] }) => swap(data, { ...item, ...body }),
+        send: () => changeFollowUp(hub, item.id, body),
+        settle: (data, answer) => swap(data, answer.followup),
+        rollback: (data) => swap(data, item),
+      },
+      { reason },
+    );
+    if (result.ok) toast.show({ text: copy.moved });
   };
 
   const change = async (item: FollowUp, body: FollowUpChange, done: string): Promise<boolean> => {
@@ -130,7 +158,9 @@ export function FollowUpsScreen() {
           item={moving}
           onClose={() => setMoving(null)}
           onSave={async (body) => {
-            if (await change(moving, body, copy.moved)) setMoving(null);
+            const item = moving;
+            setMoving(null);
+            await move(item, body);
           }}
         />
       ) : null}

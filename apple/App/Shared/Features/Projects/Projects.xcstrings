@@ -217,6 +217,15 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "确认“%@”" } }
       }
     },
+    "projects.step.label %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Step “%@”" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Paso «%@»" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Étape « %@ »" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "步骤“%@”" } }
+      }
+    },
     "projects.step.done" : {
       "extractionState" : "manual",
       "localizations" : {

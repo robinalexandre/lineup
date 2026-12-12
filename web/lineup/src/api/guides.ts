@@ -4,6 +4,7 @@
  */
 
 import { queryOptions } from '@tanstack/react-query';
+import type { OutboxRequest } from '../shared/outbox';
 import { newIdempotencyKey, type HubClient, type HubResponse } from './client';
 import type { Instant, LocalDay } from './types';
 
@@ -228,6 +229,12 @@ export function restoreGuide(client: HubClient, id: string) {
 
 // --- Logs ----------------------------------------------------------------------------------
 
+/** The writes of the log form the outbox may replay: a create with its key, an update of the whole log. */
+export const logRequests = {
+  create: (guideId: string, log: LogIn, key: string): OutboxRequest => ({ method: 'POST', path: `${guidePath(guideId)}/logs`, body: log, idempotencyKey: key }),
+  update: (id: string, log: LogIn): OutboxRequest => ({ method: 'PUT', path: logPath(id), body: log }),
+};
+
 export function createLog(client: HubClient, guideId: string, log: LogIn, key = newIdempotencyKey()) {
   return client.request<{ log: Log }>(`${guidePath(guideId)}/logs`, { method: 'POST', body: log, idempotencyKey: key });
 }
@@ -251,10 +258,6 @@ export function getLog(client: HubClient, id: string) {
 
 export function logQuery(client: HubClient, id: string) {
   return queryOptions({ queryKey: ['log', id] as const, queryFn: () => getLog(client, id) });
-}
-
-export function updateLog(client: HubClient, id: string, log: LogIn) {
-  return client.request<{ log: Log }>(logPath(id), { method: 'PUT', body: log });
 }
 
 export function deleteLog(client: HubClient, id: string) {
@@ -282,8 +285,9 @@ export function workoutScheduleQuery(client: HubClient) {
 }
 
 /** Replaces the planned sessions whole, in the device's zone. */
-export function putWorkoutSchedule(client: HubClient, slots: WorkoutSlot[], tz: string) {
-  return client.request<WorkoutSchedule>('/workouts/schedule', { method: 'PUT', body: { slots, tz } });
+/** The whole week each time: the outbox may replay it. */
+export function workoutScheduleRequest(slots: WorkoutSlot[], tz: string): OutboxRequest {
+  return { method: 'PUT', path: '/workouts/schedule', body: { slots, tz } };
 }
 
 export function exerciseHistoryQuery(client: HubClient, name: string, guideId?: string) {

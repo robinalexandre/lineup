@@ -12,6 +12,7 @@ import { EmptyState } from '../../../design/components';
 import { Icon } from '../../../design/Icon';
 import { commonCopy } from '../../../shared/copy';
 import { useNow } from '../../../shared/hooks';
+import { useOptimistic } from '../../../shared/optimistic';
 import { useToast } from '../../../shared/toast';
 import { AssistantPage, FormSection } from '../../settings/AssistantParts';
 import { remoteCopy } from './copy';
@@ -25,32 +26,49 @@ export function RemoteSettingsScreen() {
   const now = useNow(30_000);
   const queryClient = useQueryClient();
   const toast = useToast();
+  const optimistic = useOptimistic();
   const [problem, setProblem] = useState<string | null>(null);
+  const [turningOn, setTurningOn] = useState<ReadonlySet<string>>(new Set());
 
+  const key = [...REMOTE_KEY, 'status'];
+  const put = (status: RemoteStatus | null, machine: string, change: (m: RemoteMachine) => RemoteMachine): RemoteStatus | null =>
+    status && { ...status, machines: status.machines.map((m) => (m.machine === machine ? change(m) : m)) };
+
+  /**
+   * Turning a computer off is any paired app's and shows at once (DESIGN §4.5). Turning it on
+   * needs a trusted app, here a passkey check: confirmed, the switch waits for the hub.
+   */
   const change = async (machine: RemoteMachine, enabled: boolean) => {
-    const key = [...REMOTE_KEY, 'status'];
-    const before = queryClient.getQueryData<RemoteStatus | null>(key);
     setProblem(null);
-    if (before) {
-      queryClient.setQueryData<RemoteStatus>(key, {
-        ...before,
-        machines: before.machines.map((m) => (m.machine === machine.machine ? { ...m, enabled } : m)),
-      });
+    if (!enabled) {
+      const result = await optimistic(
+        machineName(machine),
+        {
+          key,
+          apply: (status: RemoteStatus | null) => put(status, machine.machine, (m) => ({ ...m, enabled: false })),
+          send: () => setMachineEnabled(hub, machine.machine, false),
+          settle: (status, answer) => (answer ? put(status, answer.machine, () => answer) : status),
+          rollback: (status) => put(status, machine.machine, (m) => ({ ...m, enabled: machine.enabled })),
+          invalidate: [REMOTE_KEY],
+        },
+        { reason: remoteErrorText },
+      );
+      if (result.ok) toast.show({ text: copy.turnedOff(machine.machine) });
+      return;
     }
+    setTurningOn((current) => new Set(current).add(machine.machine));
     try {
-      // Turning a computer off is any paired app's; turning it on, a trusted one's.
-      const answer = await (enabled ? trusted(() => setMachineEnabled(hub, machine.machine, true)) : setMachineEnabled(hub, machine.machine, false));
-      toast.show({ text: enabled ? copy.turnedOn(machine.machine) : copy.turnedOff(machine.machine) });
-      if (answer && before) {
-        queryClient.setQueryData<RemoteStatus>(key, {
-          ...before,
-          machines: before.machines.map((m) => (m.machine === answer.machine ? answer : m)),
-        });
-      }
+      const answer = await trusted(() => setMachineEnabled(hub, machine.machine, true));
+      toast.show({ text: copy.turnedOn(machine.machine) });
+      if (answer) queryClient.setQueryData<RemoteStatus | null>(key, (status) => put(status ?? null, answer.machine, () => answer));
     } catch (error) {
-      if (before) queryClient.setQueryData(key, before);
       setProblem(remoteErrorText(error));
     } finally {
+      setTurningOn((current) => {
+        const next = new Set(current);
+        next.delete(machine.machine);
+        return next;
+      });
       void queryClient.invalidateQueries({ queryKey: REMOTE_KEY });
     }
   };
@@ -72,7 +90,13 @@ export function RemoteSettingsScreen() {
     body = (
       <FormSection title={copy.section} footer={copy.footer}>
         {status.data.machines.map((machine) => (
-          <MachineSwitch key={machine.machine} machine={machine} now={now} onChange={(on) => void change(machine, on)} />
+          <MachineSwitch
+            key={machine.machine}
+            machine={machine}
+            now={now}
+            busy={turningOn.has(machine.machine)}
+            onChange={(on) => void change(machine, on)}
+          />
         ))}
       </FormSection>
     );
@@ -91,7 +115,7 @@ export function RemoteSettingsScreen() {
   );
 }
 
-function MachineSwitch({ machine, now, onChange }: { machine: RemoteMachine; now: Date; onChange: (on: boolean) => void }) {
+function MachineSwitch({ machine, now, busy, onChange }: { machine: RemoteMachine; now: Date; busy: boolean; onChange: (on: boolean) => void }) {
   const id = useId();
   const detailId = useId();
   const copy = remoteCopy.settings;
@@ -113,6 +137,8 @@ function MachineSwitch({ machine, now, onChange }: { machine: RemoteMachine; now
           type="checkbox"
           role="switch"
           checked={machine.enabled}
+          disabled={busy}
+          aria-busy={busy}
           aria-describedby={detailId}
           onChange={(event) => onChange(event.target.checked)}
         />

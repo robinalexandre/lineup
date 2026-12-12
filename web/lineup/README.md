@@ -169,8 +169,21 @@ every action on both platforms):
   `shared/optimistic.ts` with `apply`, `send`, `settle` and, when other writes may land on
   the same query meanwhile, `rollback`. Wrap changes of a `HubResponse` with `inResponse`.
   Reversible writes behind an undo toast keep `shared/staging.ts`.
-- **Queued**: the native app keeps writes that may wait in its outbox. The web app has none:
-  a write that cannot reach the hub is rolled back with "Hors ligne".
+- **Queued**: a write that is safe to replay waits in the outbox (`shared/outbox.ts`, in
+  `localStorage`) when it cannot reach the hub, and stays shown; pass its request as `queue: {
+  request }` to `useOptimistic`, or, for a form that waits for the hub's answer, send it with
+  `sendOrQueue` and close the form on `queued`. Safe means a create carrying its
+  `Idempotency-Key` (a `POST` without one is never queued) or a write that sets a value. The
+  rules are the native outbox's (ARCHITECTURE §5): only a request that never got the hub's own
+  answer waits (offline, a timeout, a bare `404`, `408`, `429` or `5xx` from the proxy); a write
+  on an item with a queued write goes after it; `OutboxRelay` replays in order when the app
+  starts, when the browser is back online, when the window comes back and every 30 s. A replay
+  the hub refuses (`412`, `409`, `422`…) is dropped, its screen reads the hub's copy again and
+  the toast says "pas enregistré"; the web has no outbox screen, so nothing stays failed. One
+  rule is the web's own: a write that waited more than a day is dropped unsent ("pas envoyé"),
+  since the hub keeps an `Idempotency-Key` for 24 hours. The sidebar counts what waits;
+  signing out or pairing again empties the outbox. Any other write that cannot reach the hub is
+  rolled back with "Hors ligne".
 - **Confirmed**: merge, approve, a deployment's review, anything sent to a person, to the
   assistant or to a Claude session, destructive or irreversible actions, sign-ins and
   security settings. Nothing changes before the answer; the control follows the feedback
@@ -184,7 +197,8 @@ What the web app does today, action by action:
 |---|---|---|---|
 | Rappels | Fait, Reporter, Supprimer | Optimistic, undo | Staged (`useReminders`) |
 | Rappels | Arrêter, Restaurer | Optimistic | Held |
-| Rappels | Déplacer, Créer, Modifier | Optimistic | Waits, to convert |
+| Rappels | Déplacer vers Pro ou Perso | Optimistic, queued | `useOptimistic`, queued offline |
+| Rappels | Créer, Modifier | Optimistic, queued | Form waits for the hub (a `422` or `412` shows in it); offline `sendOrQueue`: the form closes, the reminder shows as it will be |
 | Aujourd’hui | Row actions, Tout marquer lu | Optimistic, undo | Staged |
 | Aujourd’hui | A row of À traiter opened (read on every device, `POST /overview/seen`) | Optimistic | `mutateOptimistic`, rolled back without a toast |
 | Réglages › À toi | Couper ou réactiver un dépôt ou un ordinateur, son d’une catégorie | Optimistic | `useOptimistic` |
@@ -197,25 +211,32 @@ What the web app does today, action by action:
 | Dev | Fusionner, Approuver, Relancer, Prête ou brouillon, Fermer, Rouvrir | Confirmed | `PendingButton` in the confirmation dialog |
 | Dev | Commenter, Répondre, Approuver ou refuser un déploiement | Confirmed | `PendingButton` |
 | Dev | Réagir, Confier à Claude, Envoyer à la session | Confirmed | Waits |
-| Dépôts suivis | Pause, follow kinds, réseau local | Optimistic | Waits, to convert |
+| Dépôts suivis | Pause (compte ou dépôt), suivre tout, follow kinds, réseau local | Optimistic | `useOptimistic` (a host refused for the local network also shows under its switch) |
+| Dépôts suivis | Autoriser les actions d’un compte | Confirmed (security) | Waits: it may need a new sign-in |
 | Dépôts suivis | Comptes, jetons, retirer | Confirmed | Waits |
 | Sport, Recettes, Repas | Supprimer | Optimistic, undo | Staged |
-| Sport, Repas | Noter, Modifier, Corriger, créneaux | Optimistic | Form waits, to convert |
+| Sport | Créneaux de la semaine | Optimistic, queued | `useOptimistic`, the whole week queued offline |
+| Sport, Repas | Noter, Modifier, Corriger l’estimation | Optimistic, queued | Form waits for the hub (a `422` shows in it); offline `sendOrQueue`: the form closes (a meal shows in its day; a session once sent) |
+| Repas | Relancer l’estimation | Optimistic | `useOptimistic`; not queued: each try asks the model again |
 | Discussion | Envoyer un message | Confirmed | Waits |
 | Discussion | Approuver une carte, envoyer un email | Confirmed | `PendingButton` |
-| Discussion | Répondre à un choix | Optimistic | Waits, to convert |
-| Réglages | Discussion principale; Sentinelle règle, Je le connais, Signaler; Comptes | Optimistic | `useOptimistic` |
-| Réglages | Fonctionnalités, Autorisations, Relances, Envoi de mails, règles de mail, tâches de zone, mode de mise à jour | Optimistic | Cache by hand, to move to `useOptimistic` |
-| Réglages | Sentinelle renommer, déplacer une relance, perte du téléphone, noms confidentiels | Optimistic | Waits, to convert |
+| Discussion | Répondre à un choix | Optimistic | The thread's own state (not a query), the same steps and toast (`rollbackLine`) |
+| Réglages | Discussion principale; Sentinelle règle, Je le connais, Signaler, renommer; Comptes | Optimistic | `useOptimistic` |
+| Réglages | Fonctionnalités, Autorisations et seuil, Relances et délai, déplacer une relance, Envoi de mails, règles de mail, tâches de zone, perte du téléphone, mode de mise à jour | Optimistic | `useOptimistic` (rolled back offline: a setting the hub must check now) |
+| Réglages | Noms confidentiels | Optimistic, queued | `useOptimistic`, the whole list queued offline; a refused name stays in the field |
+| Réglages | Rallumer une fonctionnalité coupée (depuis l’écran qu’elle cache) | Confirmed | Waits: the screen can only open once the hub turned it on |
 | Réglages | Oublier, supprimer, révoquer, retirer, se déconnecter, raccourcir l’historique | Confirmed | Dialog, then waits |
 | Réglages | Mises à jour, redémarrage, connecteurs, mots de passe, confiance, autorisations permanentes | Confirmed | Waits |
 | Veilles | Pause, Reprendre | Optimistic | `useOptimistic` |
 | Veilles | Supprimer | Confirmed | Dialog, then waits |
-| Projets, Objectifs | Terminer ou retirer une étape | Optimistic | Waits, to convert |
+| Projets | Terminer une étape, retirer une étape proposée | Optimistic | `useOptimistic` |
+| Projets | Ajouter une étape (form) | Optimistic | Form waits |
 | Projets, Objectifs | Valider les étapes, Supprimer | Confirmed | Waits |
-| Nuit | Garder ou écarter | Optimistic | Waits, to convert |
+| Nuit | Garder ou écarter | Optimistic | `useOptimistic` |
 | Nuit | Adopter, refuser, oublier | Confirmed | Waits |
-| Sessions | Envoyer, démarrer, annuler, répondre à une demande, autoriser un ordinateur | Confirmed | Waits: to convert after the sessions UI lands |
+| Sessions | Annuler un message | Optimistic, queued | `useOptimistic`, queued offline (a second cancel answers the same) |
+| Sessions | Couper un ordinateur | Optimistic | `useOptimistic` |
+| Sessions | Envoyer, démarrer, répondre à une demande, allumer un ordinateur | Confirmed (passkey) | Waits: a browser passes the hub's trusted-app check with a passkey step (`trusted`), which a write shown early could not wait for |
 
 ## Adding an endpoint
 

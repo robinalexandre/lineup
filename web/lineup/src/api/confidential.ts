@@ -5,6 +5,7 @@
  */
 
 import { queryOptions } from '@tanstack/react-query';
+import type { OutboxRequest } from '../shared/outbox';
 import type { HubClient } from './client';
 
 export const CONFIDENTIAL_KEYS = ['pro_hosts', 'pro_repos', 'pro_machines'] as const;
@@ -26,6 +27,11 @@ export const settingsQuery = (client: HubClient) =>
 /** Replaces one list; the hub keeps the others, in the form it compares them. */
 export function setConfidentialList(client: HubClient, key: ConfidentialKey, names: string[]): Promise<HubSettings> {
   return client.request<HubSettings>('/settings', { method: 'PUT', body: { [key]: names } });
+}
+
+/** The same write for the outbox: it sets the whole list, so a replay answers the same. */
+export function confidentialListRequest(key: ConfidentialKey, names: string[]): OutboxRequest {
+  return { method: 'PUT', path: '/settings', body: { [key]: names } };
 }
 
 /** Whether the hub answered the three lists. */

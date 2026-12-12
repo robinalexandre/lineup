@@ -1,6 +1,7 @@
 /** Reminders (docs/hub-api.md §6.1): the list, one reminder, and every write on them. */
 
 import { queryOptions } from '@tanstack/react-query';
+import type { OutboxRequest } from '../shared/outbox';
 import { newIdempotencyKey, type HubClient, type HubResponse } from './client';
 import type { Reminder } from './overview';
 import type { LocalDay, LocalMoment, Sources, Space } from './types';
@@ -48,13 +49,17 @@ export function getReminder(client: HubClient, id: string) {
   return client.request<{ reminder: Reminder }>(path(id));
 }
 
+/**
+ * The writes the outbox may replay: a create with its key, an update on top of the `rev` the
+ * form was opened on (a change made elsewhere answers `412`).
+ */
+export const reminderRequests = {
+  create: (form: ReminderForm, key: string): OutboxRequest => ({ method: 'POST', path: '/reminders', body: form, idempotencyKey: key }),
+  update: (id: string, form: ReminderForm, rev: string): OutboxRequest => ({ method: 'PUT', path: path(id), body: form, ifMatch: rev }),
+};
+
 export function createReminder(client: HubClient, form: ReminderForm, key = newIdempotencyKey()) {
   return client.request<{ reminder: Reminder }>('/reminders', { method: 'POST', body: form, idempotencyKey: key });
-}
-
-/** Sent with the `rev` the form was opened on: a change made elsewhere answers `412`. */
-export function updateReminder(client: HubClient, id: string, form: ReminderForm, rev: string) {
-  return client.request<{ reminder: Reminder }>(path(id), { method: 'PUT', body: form, ifMatch: rev });
 }
 
 /** One-off or `stop`: moved to Terminés. Repeating: done for today. */

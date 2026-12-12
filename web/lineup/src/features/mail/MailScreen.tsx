@@ -5,7 +5,7 @@
  * undone in a tap when the mailbox can. The sentences and names inside are the hub's: text only.
  */
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
@@ -18,6 +18,7 @@ import {
   type MailAction,
   type MailOffer,
   type MailRule,
+  type MailRules,
 } from '../../api/mailAutomations';
 import { newIdempotencyKey } from '../../api/client';
 import { hub } from '../../api/hub';
@@ -29,14 +30,15 @@ import { offers as hubOffers } from '../../shared/assistant';
 import { commonCopy } from '../../shared/copy';
 import { agoAge, parseInstant, shortDate } from '../../shared/format';
 import { useNow } from '../../shared/hooks';
+import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { AssistantProblem, FormSection, assistantErrorText, sentenceCased } from '../settings/AssistantParts';
 import { mailCopy as copy } from './copy';
 import './mail.css';
 
 export function MailScreen() {
-  const queryClient = useQueryClient();
   const toast = useToast();
+  const optimistic = useOptimistic();
   const now = useNow(30_000);
   const rules = useQuery(mailRulesQuery(hub));
   const activity = useQuery(mailActivityQuery(hub));
@@ -62,20 +64,22 @@ export function MailScreen() {
     }
   };
 
-  const toggle = (rule: MailRule, enabled: boolean) =>
-    working(rule.id, async () => {
-      const key = mailRulesQuery(hub).queryKey;
-      const before = queryClient.getQueryData(key);
-      if (before) queryClient.setQueryData(key, { ...before, rules: before.rules.map((r) => (r.id === rule.id ? { ...r, enabled } : r)) });
-      try {
-        await setMailRuleEnabled(hub, rule.id, enabled);
-      } catch (error) {
-        queryClient.setQueryData(key, before);
-        throw error;
-      }
-      toast.show({ text: enabled ? copy.rules.resumed : copy.rules.pausedToast });
-      await rules.refetch();
-    });
+  /** Pause or resume: the switch moves at once, a refusal puts it back and says why. */
+  const toggle = async (rule: MailRule, enabled: boolean) => {
+    const swap = (data: MailRules, next: MailRule): MailRules => ({ ...data, rules: data.rules.map((r) => (r.id === next.id ? next : r)) });
+    const result = await optimistic(
+      sentenceCased(rule.rule),
+      {
+        key: mailRulesQuery(hub).queryKey,
+        apply: (data: MailRules) => swap(data, { ...rule, enabled }),
+        send: () => setMailRuleEnabled(hub, rule.id, enabled),
+        settle: (data, answer) => swap(data, answer.rule),
+        rollback: (data) => swap(data, rule),
+      },
+      { reason: (error) => assistantErrorText(error, copy.off) },
+    );
+    if (result.ok) toast.show({ text: enabled ? copy.rules.resumed : copy.rules.pausedToast });
+  };
 
   const remove = (rule: MailRule) =>
     working(rule.id, async () => {

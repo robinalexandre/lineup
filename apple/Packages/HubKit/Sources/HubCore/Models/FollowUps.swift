@@ -55,6 +55,22 @@ public struct FollowUp: Codable, Hashable, Identifiable, Sendable {
     /// Who is waited for: the name when the draft had one, else the address.
     public var who: String { name ?? to }
 
+    /// The follow-up as the hub will answer it once `change` is taken, shown before that answer.
+    public func applying(_ change: FollowUpChange, in timeZone: TimeZone = .current) -> FollowUp {
+        var next = self
+        switch change {
+        case .days(let days):
+            next.days = days
+            if let sentAt { next.due = LocalDay(sentAt, in: timeZone).adding(days: days) }
+        case .due(let day):
+            next.due = day
+        case .drop:
+            next.status = .dropped
+            next.closedAt = closedAt ?? Date()
+        }
+        return next
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, to, name, subject, status, days, account, due, space
         case createdAt = "created_at"
@@ -87,6 +103,10 @@ public struct FollowUpSettings: Codable, Hashable, Sendable {
     public init(enabled: Bool, defaultDays: Int) {
         self.enabled = enabled
         self.defaultDays = defaultDays
+    }
+
+    public func applying(_ update: FollowUpSettingsUpdate) -> FollowUpSettings {
+        FollowUpSettings(enabled: update.enabled ?? enabled, defaultDays: update.defaultDays ?? defaultDays)
     }
 
     enum CodingKeys: String, CodingKey {

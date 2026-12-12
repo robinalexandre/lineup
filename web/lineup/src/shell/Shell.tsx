@@ -15,6 +15,7 @@ import { Icon } from '../design/Icon';
 import { commonCopy, errorMessage } from '../shared/copy';
 import { clock, parseInstant } from '../shared/format';
 import { useNarrow, useOnline } from '../shared/hooks';
+import { usePendingWrites } from '../shared/OutboxRelay';
 import { useScope } from '../shared/scope';
 import { useToast } from '../shared/toast';
 import { useOverview } from '../shared/useOverview';
@@ -77,6 +78,7 @@ export function Shell() {
   const dataTime = data ? clock(parseInstant(data.generated_at) ?? new Date(overview.dataUpdatedAt)) : null;
   const servedOffline = overview.data?.offline ?? false;
   const offline = !online || servedOffline || isHubError(overview.error, 'offline');
+  const pendingWrites = usePendingWrites();
 
   const hidden = useMemo(() => {
     if (!data || scope === 'all') return {};
@@ -142,6 +144,7 @@ export function Shell() {
             {offline ? <Icon name="offline" size={12} /> : null}
             {syncLine}
           </p>
+          {pendingWrites > 0 ? <p className="sidebar__sync t-caption">{commonCopy.state.pendingWrites(pendingWrites)}</p> : null}
           {plainHttp(window.location) ? (
             <p className="sidebar__plain-http t-caption" title={shellCopy.plainHttp.detail}>
               <Icon name="warning" size={12} />

@@ -4,14 +4,15 @@
  * badge, and nothing of it on a hub without `sessions_remote`.
  */
 
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetStepUp } from '../../../auth/passkey';
+import { outbox } from '../../../shared/appOutbox';
 import { aboutStore } from '../../../shared/assistant';
 import { dataStrings, frenchLeft, inEnglish } from '../../../test/english';
 import { fixtures } from '../../../test/fixtures';
-import { mockFetch, renderApp, signIn, type FetchCall, type MockRoutes } from '../../../test/renderApp';
+import { mockFetch, renderApp, signIn, unreachable, type FetchCall, type MockRoutes } from '../../../test/renderApp';
 import { b64url, fakeWebAuthn } from '../../../test/webauthn';
 import { SESSION_ID, sessionFixtures } from '../testFixtures';
 import {
@@ -176,6 +177,36 @@ describe('a session from Lineup', () => {
     await user.click(first!);
     expect(await screen.findByText('Message canceled.')).toBeInTheDocument();
     expect(posted(calls, '/hub/v1/sessions/remote/commands/rc_0000000000000001/cancel')).toHaveLength(1);
+  });
+
+  it('shows a cancel at once and puts the message back when the hub refuses it', async () => {
+    const user = userEvent.setup();
+    open(`/session/${SESSION_ID}`, {
+      'POST /hub/v1/sessions/remote/commands/rc_0000000000000001/cancel': { status: 500, body: { code: 'internal', detail: 'Boom.' } },
+    });
+    const list = await screen.findByRole('list', { name: 'Messages from Lineup' });
+    const before = within(list).getAllByRole('button', { name: 'Cancel' }).length;
+    await user.click(within(list).getAllByRole('button', { name: 'Cancel' })[0]!);
+    expect(await screen.findByText(/not saved/)).toBeInTheDocument();
+    await waitFor(() => expect(within(list).getAllByRole('button', { name: 'Cancel' })).toHaveLength(before));
+  });
+
+  it('keeps a cancel waiting offline and sends it once back online', async () => {
+    const user = userEvent.setup();
+    const { calls } = open(`/session/${SESSION_ID}`, {
+      'POST /hub/v1/sessions/remote/commands/rc_0000000000000001/cancel': { body: { command: { ...commands[0], state: 'canceled' } } },
+    });
+    const list = await screen.findByRole('list', { name: 'Messages from Lineup' });
+    const before = within(list).getAllByRole('button', { name: 'Cancel' }).length;
+    const network = unreachable(() => true);
+    await user.click(within(list).getAllByRole('button', { name: 'Cancel' })[0]!);
+    await waitFor(() => expect(within(list).getAllByRole('button', { name: 'Cancel' })).toHaveLength(before - 1));
+    await waitFor(() => expect(outbox.size).toBe(1), { timeout: 5000 });
+
+    network.back();
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(posted(calls, '/hub/v1/sessions/remote/commands/rc_0000000000000001/cancel')).toHaveLength(1));
+    expect(posted(calls, '/hub/v1/sessions/remote/commands/rc_0000000000000001/cancel')[0]?.headers.get('Idempotency-Key')).toBeTruthy();
   });
 
   it('says why a computer turned off on its side cannot take one', async () => {

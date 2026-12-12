@@ -17,7 +17,6 @@ struct RemotePromptCard: View {
     @State private var asksReason = false
     @State private var reason = ""
     @State private var isSending = false
-    @State private var problem: String?
 
     private let ages = RelativeAge()
 
@@ -51,7 +50,7 @@ struct RemotePromptCard: View {
                     questionView(question)
                 }
             }
-            if let problem {
+            if let problem = remote.answerProblem(prompt.id) {
                 Text(SessionsRemoteCopy.markdown(problem))
                     .font(.hub.footnote)
                     .foregroundStyle(Color.hub.statusAttentionText)
@@ -311,22 +310,14 @@ struct RemotePromptCard: View {
     ) {
         let trimmed = message?.trimmingCharacters(in: .whitespacesAndNewlines)
         isSending = true
-        problem = nil
         let answer =
             scope == .session
             ? RemoteAnswer.alwaysForSession(prompt)
             : RemoteAnswer(decision: decision, message: trimmed?.isEmpty == false ? String(trimmed!.prefix(1000)) : nil, answers: answers)
+        // The card leaves at once; refused, the prompt comes back with why (DESIGN §4.5).
         Task {
             defer { isSending = false }
-            do throws(APIError) {
-                try await remote.answer(prompt, answer)
-            } catch {
-                problem = SessionsRemoteCopy.message(for: error)
-                // The rules changed meanwhile: read the prompt again before the user decides.
-                if case .invalid(let field?, _) = error, field == "scope" || field == "session_digest" {
-                    await remote.refresh(session: prompt.sessionID)
-                }
-            }
+            await remote.answer(prompt, answer, label: SessionsRemoteCopy.string("sessions.remote.label.prompt"))
         }
     }
 }

@@ -24,6 +24,8 @@ import {
 } from '../../api/chat';
 import { hub } from '../../api/hub';
 import { tokenStore } from '../../auth/tokenStore';
+import { rollbackLine } from '../../shared/optimistic';
+import { useToast } from '../../shared/toast';
 import { lastSeq, merge } from './chatModel';
 
 /** Timings, shortened by the tests. */
@@ -57,6 +59,7 @@ export function useChat() {
   });
   const seq = useRef<number | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const toast = useToast();
 
   const add = useCallback((incoming: ChatMessage[]) => {
     setChat((current) => {
@@ -206,9 +209,33 @@ export function useChat() {
     [add, refreshThreads],
   );
 
-  const answer = useCallback(async (choiceId: string, selected: string[]) => {
-    await answerChoice(hub, choiceId, selected);
-  }, []);
+  /**
+   * The choice shows as answered at once (DESIGN §4.5); a refusal or a failed request puts it
+   * back with the rollback toast. The thread is this hook's own state, not a query's, so the
+   * steps of `useOptimistic` are written here.
+   */
+  const answer = useCallback(
+    async (choiceId: string, selected: string[]) => {
+      let question = '';
+      const mark = (answered: string[] | null) =>
+        setChat((current) => ({
+          ...current,
+          messages: current.messages.map((message) => {
+            if (message.choice?.id !== choiceId) return message;
+            question = message.choice.question;
+            return { ...message, choice: { ...message.choice, answered } };
+          }),
+        }));
+      mark(selected);
+      try {
+        await answerChoice(hub, choiceId, selected);
+      } catch (error) {
+        mark(null);
+        toast.show({ text: rollbackLine(question, error) });
+      }
+    },
+    [toast],
+  );
 
   const retry = useCallback(() => {
     setChat((current) => ({ ...current, failed: false, loaded: false }));

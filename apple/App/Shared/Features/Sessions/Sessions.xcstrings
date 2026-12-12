@@ -3639,31 +3639,62 @@
         }
       }
     },
-    "sessions.remote.toast.sent" : {
+    "sessions.remote.label.message %@" : {
+      "comment" : "Names a message to a session (its first words) in the outbox and in the line of a write taken back.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sent: it goes as soon as the computer asks."
+            "value" : "Message “%@”"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enviado: saldrá en cuanto el ordenador lo pida."
+            "value" : "Mensaje «%@»"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Envoyé : il partira dès que l’ordinateur le demande."
+            "value" : "Message « %@ »"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已发送：电脑一请求就会送出。"
+            "value" : "消息“%@”"
+          }
+        }
+      }
+    },
+    "sessions.remote.label.prompt" : {
+      "comment" : "Names an answer to a session's prompt in the line of a write taken back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer to Claude"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Respuesta a Claude"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réponse à Claude"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "给 Claude 的回复"
           }
         }
       }

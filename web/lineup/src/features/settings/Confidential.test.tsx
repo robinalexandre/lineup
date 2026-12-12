@@ -67,6 +67,34 @@ describe('Réglages › Travail confidentiel', () => {
     });
     await userEvent.type(await screen.findByLabelText('Dépôts'), 'nope{Enter}');
     expect(await screen.findByText(/Le hub a refusé ce nom/)).toBeInTheDocument();
+    // Shown at once, taken back on the refusal; what was typed stays in the field.
+    expect(screen.queryByText('nope')).toBeNull();
+    expect(screen.getByLabelText('Dépôts')).toHaveValue('nope');
+  });
+
+  it('keeps a name added offline in the outbox, shown, and sends it once back online', async () => {
+    let online = false;
+    const keeping = hubKeeping(START);
+    const put = keeping['PUT /hub/v1/settings'] as (init: RequestInit, url: URL) => { body: unknown };
+    const calls = open({
+      ...keeping,
+      'PUT /hub/v1/settings': (init, url) => {
+        if (!online) throw new TypeError('Failed to fetch');
+        return put(init, url);
+      },
+    });
+    await userEvent.type(await screen.findByLabelText('Dépôts'), 'acme/api{Enter}');
+    expect(await screen.findByText(/^Dépôts\s: en attente d’envoi · Hors ligne\.$/)).toBeInTheDocument();
+    expect(screen.getByText('acme/api')).toBeInTheDocument();
+    expect(screen.getByLabelText('Dépôts')).toHaveValue('');
+    expect(await screen.findByText('1 envoi en attente')).toBeInTheDocument();
+
+    online = true;
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() => expect(screen.queryByText('1 envoi en attente')).toBeNull());
+    const puts = calls.filter((c) => c.method === 'PUT');
+    expect(puts.at(-1)?.body).toEqual({ pro_repos: ['acme/api'] });
+    expect(screen.getByText('acme/api')).toBeInTheDocument();
   });
 
   it('stays hidden on a hub that does not answer the lists', async () => {

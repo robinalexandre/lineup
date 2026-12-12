@@ -8,8 +8,9 @@ import { useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { hub } from '../../api/hub';
 import { isHubError } from '../../api/errors';
-import { MODES, UPDATES_LEVEL, installUpdate, isMode, setUpdateMode, updatesQuery, type UpdateMode } from '../../api/updates';
+import { MODES, UPDATES_LEVEL, installUpdate, isMode, setUpdateMode, updatesQuery, type UpdateMode, type Updates } from '../../api/updates';
 import { apiLevel } from '../../shared/assistant';
+import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { assistantErrorText, FormSection } from './AssistantParts';
 import { updatesCopy as copy } from './copy';
@@ -23,6 +24,7 @@ export function UpdatesSection() {
   const offered = apiLevel() >= UPDATES_LEVEL;
   const queryClient = useQueryClient();
   const toast = useToast();
+  const optimistic = useOptimistic();
   const query = updatesQuery(hub);
   const state = useQuery({ ...query, enabled: offered, retry: false });
   const [working, setWorking] = useState(false);
@@ -31,16 +33,19 @@ export function UpdatesSection() {
   if (!offered || !state.data) return null;
   const updates = state.data;
 
-  const choose = async (mode: UpdateMode) => {
-    const before = queryClient.getQueryData(query.queryKey);
-    if (!before) return;
-    queryClient.setQueryData(query.queryKey, { ...before, mode });
-    try {
-      queryClient.setQueryData(query.queryKey, await setUpdateMode(hub, mode));
-    } catch (error) {
-      queryClient.setQueryData(query.queryKey, before);
-      toast.show({ text: updatesErrorText(error) });
-    }
+  const choose = (mode: UpdateMode) => {
+    const before = updates.mode;
+    return optimistic(
+      copy.title,
+      {
+        key: query.queryKey,
+        apply: (data: Updates): Updates => ({ ...data, mode }),
+        send: () => setUpdateMode(hub, mode),
+        settle: (_data, answer) => answer,
+        rollback: (data) => ({ ...data, mode: before }),
+      },
+      { reason: updatesErrorText },
+    );
   };
 
   const install = async (version: string) => {

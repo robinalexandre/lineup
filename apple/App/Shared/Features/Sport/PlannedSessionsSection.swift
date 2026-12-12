@@ -9,9 +9,7 @@ import SwiftUI
 struct PlannedSessionsSection: View {
     @Environment(GuidesStore.self) private var guides
     @Environment(AppModel.self) private var model
-    @Environment(ToastCenter.self) private var toasts
     @State private var adding = false
-    @State private var saving = false
 
     var body: some View {
         if guides.plansSessions, let schedule = guides.schedule {
@@ -23,10 +21,10 @@ struct PlannedSessionsSection: View {
                         .accessibilityIdentifier("sport.schedule.empty")
                 }
                 ForEach(schedule.slots) { slot in
-                    SlotRow(slot: slot) { remove(slot, from: schedule.slots) }
+                    SlotRow(slot: slot) { remove(slot) }
                         .swipeActions {
                             Button(SportCopy.string("sport.home.schedule.remove"), role: .destructive) {
-                                remove(slot, from: schedule.slots)
+                                remove(slot)
                             }
                         }
                 }
@@ -36,10 +34,9 @@ struct PlannedSessionsSection: View {
                     } label: {
                         Label(SportCopy.string("sport.home.schedule.add"), systemImage: "plus.circle")
                     }
-                    .disabled(saving)
                     .accessibilityIdentifier("sport.schedule.add")
                     .sheet(isPresented: $adding) {
-                        AddSlotSheet { slot in save(schedule.slots + [slot]) }
+                        AddSlotSheet { slot in add(slot) }
                     }
                 }
             } header: {
@@ -52,21 +49,21 @@ struct PlannedSessionsSection: View {
 
     static let maxSlots = 14
 
-    private func remove(_ slot: WorkoutSlot, from slots: [WorkoutSlot]) {
-        save(slots.filter { $0 != slot })
+    /// Slots change at once; a refusal takes the slot back with its toast (DESIGN §4.5).
+    private func add(_ slot: WorkoutSlot) {
+        Task {
+            if await guides.addSlot(slot, label: Self.label(slot)) { await model.overview.refresh() }
+        }
     }
 
-    private func save(_ slots: [WorkoutSlot]) {
-        saving = true
+    private func remove(_ slot: WorkoutSlot) {
         Task {
-            defer { saving = false }
-            do throws(APIError) {
-                try await guides.saveSchedule(Array(Set(slots)))
-                await model.overview.refresh()
-            } catch {
-                toasts.show(SportLogActions.failure(error))
-            }
+            if await guides.removeSlot(slot, label: Self.label(slot)) { await model.overview.refresh() }
         }
+    }
+
+    private static func label(_ slot: WorkoutSlot) -> String {
+        SportCopy.string("sport.home.schedule.slot.label \(SlotRow.label(slot))")
     }
 }
 

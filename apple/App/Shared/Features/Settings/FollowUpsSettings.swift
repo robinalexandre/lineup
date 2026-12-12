@@ -1,6 +1,7 @@
 import HubAPI
 import HubCore
 import HubDesign
+import HubStore
 import SwiftUI
 
 /// Relances: whether the assistant follows up the emails at all and how long she waits by default, then
@@ -64,7 +65,7 @@ struct FollowUpsSettings: View {
         .refreshable { await load() }
         .sheet(item: $moving) { item in
             NavigationStack {
-                FollowUpDayEditor(followUp: item) { await change(item, $0) }
+                FollowUpDayEditor(followUp: item) { change in Task { await move(item, change) } }
             }
             #if os(macOS)
             .frame(minWidth: 420, minHeight: 360)
@@ -75,7 +76,7 @@ struct FollowUpsSettings: View {
             titleVisibility: .visible, presenting: dropping
         ) { item in
             Button(SettingsCopy.string("settings.followups.drop"), role: .destructive) {
-                Task { await change(item, .drop) }
+                Task { await drop(item) }
             }
             Button(CommonCopy.cancel, role: .cancel) {}
         } message: { _ in
@@ -169,43 +170,45 @@ struct FollowUpsSettings: View {
         loaded = true
     }
 
-    /// The switch and the stepper answer at once; a refusal puts them back.
+    /// The switch and the stepper answer at once; a refusal puts them back with its toast.
     private func update(_ update: FollowUpSettingsUpdate) async {
         guard let before = settings else { return }
-        settings?.enabled = update.enabled ?? before.enabled
-        settings?.defaultDays = update.defaultDays ?? before.defaultDays
-        do throws(APIError) {
-            settings = try await client.send(Routes.FollowUps.updateSettings(update))
-        } catch {
-            settings = before
-            withAnimation { self.error = error }
-        }
+        await model.repository.mutate(
+            SettingsCopy.string("settings.followups.title"), Routes.FollowUps.updateSettings(update), queues: false,
+            apply: { settings = before.applying(update) }, rollback: { settings = before }, settle: { settings = $0 })
     }
 
-    @discardableResult
-    private func change(_ item: FollowUp, _ change: FollowUpChange) async -> APIError? {
+    /// A new day shows on the row at once; a refusal puts the old one back with its toast.
+    private func move(_ item: FollowUp, _ change: FollowUpChange) async {
+        func put(_ next: FollowUp) {
+            if let index = followUps.firstIndex(where: { $0.id == item.id }) { followUps[index] = next }
+        }
+        await model.repository.mutate(
+            item.who, Routes.FollowUps.change(item.id, change), queues: false,
+            apply: { put(item.applying(change)) }, rollback: { put(item) }, settle: { put($0.followup) })
+    }
+
+    /// Dropping is confirmed: it waits for the hub's answer.
+    private func drop(_ item: FollowUp) async {
         do throws(APIError) {
-            let answer = try await client.send(Routes.FollowUps.change(item.id, change)).followup
+            let answer = try await client.send(Routes.FollowUps.change(item.id, .drop)).followup
             if let index = followUps.firstIndex(where: { $0.id == item.id }) { followUps[index] = answer }
-            return nil
         } catch {
-            if case .drop = change { withAnimation { self.error = error } }
-            return error
+            withAnimation { self.error = error }
         }
     }
 }
 
 /// Moves the day the assistant asks: a day once the email is sent, else the days she waits after it.
+/// Enregistrer closes at once; the row shows the new day and takes it back if the hub refuses.
 struct FollowUpDayEditor: View {
     let followUp: FollowUp
-    let save: (FollowUpChange) async -> APIError?
+    let save: (FollowUpChange) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var day: Date
     @State private var days: Int
-    @State private var busy = false
-    @State private var error: APIError?
 
-    init(followUp: FollowUp, save: @escaping (FollowUpChange) async -> APIError?) {
+    init(followUp: FollowUp, save: @escaping (FollowUpChange) -> Void) {
         self.followUp = followUp
         self.save = save
         let today = HubClock.today(in: .current)
@@ -239,11 +242,6 @@ struct FollowUpDayEditor: View {
                 SettingsFooter(
                     isSent ? SettingsCopy.string("settings.followups.move.footer") : SettingsCopy.string("settings.followups.move.footer.unsent"))
             }
-            if let error {
-                Section {
-                    AssistantErrorRow(error: error, off: SettingsCopy.string("settings.followups.off")) { self.error = nil }
-                }
-            }
         }
         .settingsForm()
         .navigationTitle(SettingsCopy.string("settings.followups.move"))
@@ -256,14 +254,9 @@ struct FollowUpDayEditor: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(CommonCopy.save) {
-                    busy = true
-                    Task {
-                        let failed = await save(isSent ? .due(LocalDay(day, in: .current)) : .days(days))
-                        busy = false
-                        if let failed { withAnimation { error = failed } } else { dismiss() }
-                    }
+                    save(isSent ? .due(LocalDay(day, in: .current)) : .days(days))
+                    dismiss()
                 }
-                .disabled(busy)
             }
         }
     }

@@ -27,6 +27,14 @@ enum SessionsRemoteCopy {
         return ErrorCopy.message(for: SessionsCopy.errorCase(error))
     }
 
+    /// "Message « Lance les tests »": the first words of a message, for the outbox and the line
+    /// of a write taken back.
+    static func messageLabel(_ text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        let words = line.count > 40 ? String(line.prefix(40)) + "…" : line
+        return string("sessions.remote.label.message \(words)")
+    }
+
     /// The risk's reasons as the runner names them ("force push"), in one line.
     static func riskLine(_ prompt: RemotePrompt) -> String {
         let reasons = (prompt.risk?.reasons ?? []).joined(separator: ", ")

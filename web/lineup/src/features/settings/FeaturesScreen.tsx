@@ -19,11 +19,13 @@ import {
   serverPartsQuery,
   switchFeature,
   toConnectQuery,
+  type FeatureList,
   type FeatureState,
   type ServerJob,
   type ToConnect,
 } from '../../api/features';
 import { commonCopy } from '../../shared/copy';
+import { useOptimistic } from '../../shared/optimistic';
 import { hub } from '../../api/hub';
 import { isHubError } from '../../api/errors';
 import { browserDoor, whatsappLink } from '../../api/services';
@@ -411,25 +413,30 @@ export function FeaturesScreen() {
   const toConnect = useQuery(toConnectQuery(hub));
   const key = featuresQuery(hub).queryKey;
 
-  const put = (after: FeatureState) =>
-    queryClient.setQueryData(key, (old) =>
-      old ? { ...old, features: old.features.map((entry) => (entry.name === after.name ? { ...entry, ...after } : entry)) } : old,
-    );
+  const optimistic = useOptimistic();
+  const swap = (list: FeatureList, after: FeatureState): FeatureList => ({
+    ...list,
+    features: list.features.map((entry) => (entry.name === after.name ? { ...entry, ...after } : entry)),
+  });
+  const put = (after: FeatureState) => queryClient.setQueryData(key, (old) => (old ? swap(old, after) : old));
 
   const change = async (feature: FeatureState, on: boolean) => {
-    const before = queryClient.getQueryData(key);
-    put({ ...feature, on });
-    try {
-      const after = await switchFeature(hub, feature.name, on);
-      put(after);
-      toast.show({ text: on ? copy.turnedOn(after.label) : copy.turnedOff(after.label) });
-      await refreshAbout(queryClient);
-      // Whether something now waits for a restart.
-      void queryClient.invalidateQueries({ queryKey: key });
-    } catch (error) {
-      queryClient.setQueryData(key, before);
-      toast.show({ text: featureErrorText(error) });
-    }
+    const result = await optimistic(
+      feature.label,
+      {
+        key,
+        apply: (list: FeatureList) => swap(list, { ...feature, on }),
+        send: () => switchFeature(hub, feature.name, on),
+        settle: (list, after) => swap(list, after),
+        rollback: (list) => swap(list, feature),
+      },
+      { reason: featureErrorText },
+    );
+    if (!result.ok || result.queued) return;
+    toast.show({ text: on ? copy.turnedOn(result.answer.label) : copy.turnedOff(result.answer.label) });
+    await refreshAbout(queryClient);
+    // Whether something now waits for a restart.
+    void queryClient.invalidateQueries({ queryKey: key });
   };
 
   // The sheet open, and whether saving it turns the feature on (the switch opened it).

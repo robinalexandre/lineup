@@ -5,7 +5,7 @@
  * text only.
  */
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import {
   THRESHOLD,
@@ -14,6 +14,7 @@ import {
   patternKey,
   revokeStanding,
   updateAutonomySettings,
+  type Autonomy,
   type AutonomySettings,
   type DeclinedPattern,
   type StandingGrant,
@@ -23,6 +24,7 @@ import { hub } from '../../api/hub';
 import { ConfirmDialog } from '../../design/Dialog';
 import { commonCopy } from '../../shared/copy';
 import { agoAge, parseInstant } from '../../shared/format';
+import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { approvalsCopy as copy, assistantCopy } from './copy';
 import { FormSection, AssistantPage, AssistantProblem, NumberRow, SwitchRow, assistantErrorText, sentenceCased } from './AssistantParts';
@@ -34,8 +36,8 @@ function uses(grant: StandingGrant, now: Date): string {
 }
 
 export function ApprovalsScreen() {
-  const queryClient = useQueryClient();
   const toast = useToast();
+  const optimistic = useOptimistic();
   const query = useQuery(autonomyQuery(hub));
   const [revoking, setRevoking] = useState<StandingGrant | null>(null);
   const [granting, setGranting] = useState<DeclinedPattern | null>(null);
@@ -47,15 +49,19 @@ export function ApprovalsScreen() {
   const failed = (error: unknown) => toast.show({ text: assistantErrorText(error, copy.off) });
 
   const update = async (change: Partial<AutonomySettings>) => {
-    const before = queryClient.getQueryData(key);
-    if (before) queryClient.setQueryData(key, { ...before, settings: { ...before.settings, ...change } });
-    try {
-      const settings = await updateAutonomySettings(hub, change);
-      queryClient.setQueryData(key, (old) => (old ? { ...old, settings } : old));
-    } catch (error) {
-      queryClient.setQueryData(key, before);
-      failed(error);
-    }
+    const before = query.data?.settings;
+    const undo = Object.fromEntries(Object.keys(change).map((field) => [field, before?.[field as keyof AutonomySettings]]));
+    await optimistic(
+      assistantCopy.approvals,
+      {
+        key,
+        apply: (data: Autonomy) => ({ ...data, settings: { ...data.settings, ...change } }),
+        send: () => updateAutonomySettings(hub, change),
+        settle: (data, settings) => ({ ...data, settings }),
+        rollback: (data) => ({ ...data, settings: { ...data.settings, ...undo } }),
+      },
+      { reason: (error) => assistantErrorText(error, copy.off) },
+    );
   };
 
   const revoke = async (grant: StandingGrant) => {

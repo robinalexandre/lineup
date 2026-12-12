@@ -1,6 +1,7 @@
 import HubAPI
 import HubCore
 import HubDesign
+import HubStore
 import MapKit
 import SwiftUI
 
@@ -278,12 +279,12 @@ struct PlacesSettings: View {
         Binding {
             lostPhoneHours ?? current
         } set: { hours in
+            let before = lostPhoneHours
             Task {
-                do throws(APIError) {
-                    lostPhoneHours = try await client.send(Routes.Location.setLostPhoneHours(hours)).lostPhoneHours
-                } catch {
-                    self.error = error
-                }
+                await model.repository.mutate(
+                    SettingsCopy.string("settings.positions.lostphone"), Routes.Location.setLostPhoneHours(hours), queues: false,
+                    apply: { lostPhoneHours = hours }, rollback: { lostPhoneHours = before },
+                    settle: { lostPhoneHours = $0.lostPhoneHours ?? hours })
             }
         }
     }
@@ -355,16 +356,15 @@ struct PlacesSettings: View {
 
     /// The switch answers at once; the hub's answer replaces the row, a refusal puts it back.
     private func setEnabled(_ id: String, _ on: Bool) async {
-        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
-        let before = tasks[index]
-        tasks[index].enabled = on
-        do throws(APIError) {
-            let answer = try await client.send(Routes.Location.setTaskEnabled(id, on))
-            if let index = tasks.firstIndex(where: { $0.id == id }) { tasks[index] = answer.task }
-        } catch {
-            if let index = tasks.firstIndex(where: { $0.id == id }) { tasks[index] = before }
-            self.error = error
+        guard let before = tasks.first(where: { $0.id == id }) else { return }
+        func put(_ task: ZoneTask) {
+            if let index = tasks.firstIndex(where: { $0.id == id }) { tasks[index] = task }
         }
+        var wanted = before
+        wanted.enabled = on
+        await model.repository.mutate(
+            before.title, Routes.Location.setTaskEnabled(id, on), queues: false,
+            apply: { put(wanted) }, rollback: { put(before) }, settle: { put($0.task) })
     }
 
     private func save(_ draft: ZoneTaskDraft) async -> APIError? {

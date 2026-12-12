@@ -334,6 +334,58 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     }
 
     public var startsSession: Bool { kind == "start" }
+
+    /// The id a message shown before the hub answered carries: its idempotency key.
+    public static func localID(key: String) -> String { "local-\(key)" }
+
+    /// Shown here before the hub answered: it has no id there yet, so nothing can be done to it.
+    public var isShownOnly: Bool { id.hasPrefix("local-") }
+
+    /// A message shown the moment it is sent, queued, until the hub's copy replaces it.
+    public static func shown(_ message: RemoteSend, machine: String, key: String, at date: Date) -> RemoteCommand {
+        RemoteCommand(
+            id: localID(key: key), machine: machine, sessionID: message.sessionID, permissionMode: message.permissionMode ?? "default",
+            text: message.text, state: .queued, createdAt: date, now: message.now ?? false,
+            attachments: (message.attachments ?? []).map { RemoteAttachment(type: $0.type, mediaType: $0.mediaType) })
+    }
+
+    /// Shown before the hub's answer to a cancel: a queued message is canceled, a running one
+    /// asked to stop, as the hub does it.
+    public func cancelling(at date: Date) -> RemoteCommand {
+        var next = self
+        switch state {
+        case .queued:
+            next.state = .canceled
+            next.finishedAt = date
+        case .running:
+            next.stopRequested = true
+        default:
+            break
+        }
+        return next
+    }
+}
+
+extension [RemoteCommand] {
+    /// `command` in place of the one with `id` (its own id by default), or first, newest first.
+    public func upserting(_ command: RemoteCommand, replacing id: String? = nil) -> [RemoteCommand] {
+        var list = self
+        let target = id ?? command.id
+        list.removeAll { $0.id == command.id && $0.id != target }
+        if let index = list.firstIndex(where: { $0.id == target }) {
+            list[index] = command
+        } else {
+            list.insert(command, at: 0)
+        }
+        return list
+    }
+}
+
+extension [RemotePrompt] {
+    /// `prompt` back among the others, newest first, once.
+    public func restoring(_ prompt: RemotePrompt) -> [RemotePrompt] {
+        (filter { $0.id != prompt.id } + [prompt]).sorted { ($0.createdAt ?? .distantPast) > ($1.createdAt ?? .distantPast) }
+    }
 }
 
 /// An image sent with a message, as the app gets it back: its type and size, never its data.

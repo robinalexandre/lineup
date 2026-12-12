@@ -92,7 +92,7 @@ describe('Sending emails', () => {
     });
     const perso = await screen.findByRole('switch', { name: /Perso/ });
     await userEvent.click(perso);
-    expect(await screen.findByText('Cette boîte ne peut pas envoyer d’e-mails depuis le hub.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Perso\s: pas enregistré · Cette boîte ne peut pas envoyer d’e-mails depuis le hub\.$/)).toBeInTheDocument();
     await waitFor(() => expect(perso).not.toBeChecked());
   });
 

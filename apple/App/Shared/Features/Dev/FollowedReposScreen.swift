@@ -1,6 +1,7 @@
 import HubAPI
 import HubCore
 import HubDesign
+import HubStore
 import SwiftUI
 
 /// Followed repositories (docs/hub-api.md §29): the accounts the hub reads GitHub, GitLab and
@@ -264,23 +265,31 @@ struct FollowedReposScreen: View {
         }
     }
 
+    /// The switch shows at once; a refusal puts this switch back (DESIGN §4.5). The local network
+    /// switch says why under itself when the hub names the field, the others in the toast.
     private func change(_ account: DevAccount, _ key: WritableKeyPath<DevAccount, Bool>, to value: Bool, update: DevAccountUpdate) async {
-        guard let index = page?.accounts.firstIndex(where: { $0.id == account.id }) else { return }
-        let before = page?.accounts[index]
-        page?.accounts[index][keyPath: key] = value
-        working.insert(account.id)
-        defer { working.remove(account.id) }
-        do throws(APIError) {
-            let saved = try await client.send(Routes.FollowedRepos.updateAccount(account.id, update)).account
-            if let index = page?.accounts.firstIndex(where: { $0.id == account.id }) { page?.accounts[index] = saved }
-            if key == \DevAccount.localNetwork { localProblems[account.id] = nil }
+        guard let before = page?.accounts.first(where: { $0.id == account.id })?[keyPath: key] else { return }
+        func put(_ change: (inout DevAccount) -> Void) {
+            if let index = page?.accounts.firstIndex(where: { $0.id == account.id }) { change(&page!.accounts[index]) }
+        }
+        let isLocal = key == \DevAccount.localNetwork
+        let outcome = await model.repository.mutate(
+            account.label, Routes.FollowedRepos.updateAccount(account.id, update), queues: false, reports: !isLocal,
+            apply: { put { $0[keyPath: key] = value } },
+            rollback: { put { $0[keyPath: key] = before } },
+            settle: { answer in put { $0 = answer.account } },
+            reason: { ReposCopy.anyMessage(for: $0, host: account.host) })
+        switch outcome {
+        case .sent, .queued:
+            if isLocal { localProblems[account.id] = nil }
             if key == \DevAccount.paused { await reloadRepos() }
-        } catch {
-            if let before, let index = page?.accounts.firstIndex(where: { $0.id == account.id }) { page?.accounts[index] = before }
-            if key == \DevAccount.localNetwork, let problem = ReposCopy.fieldProblem(error, host: account.host) {
+        case .rolledBack(let error):
+            guard isLocal, error != .cancelled else { return }
+            if let problem = ReposCopy.fieldProblem(error, host: account.host) {
                 localProblems[account.id] = problem.text
             } else {
-                showFailure(error, host: account.host)
+                model.repository.rollbacks.report(
+                    Rollback(label: account.label, error: error, reason: ReposCopy.anyMessage(for: error, host: account.host)))
             }
         }
     }

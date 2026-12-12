@@ -5,6 +5,7 @@
  * field is skipped, an unknown value falls back, so a newer hub never breaks the screen.
  */
 
+import type { OutboxRequest } from '../shared/outbox';
 import type { HubClient } from './client';
 import type { Instant } from './types';
 
@@ -475,8 +476,15 @@ export async function listCommands(
     .filter((command): command is RemoteCommand => command !== null);
 }
 
-export async function cancelCommand(client: HubClient, id: string): Promise<RemoteCommand> {
-  return commandOf(await client.request<unknown>(`/sessions/remote/commands/${enc(id)}/cancel`, { method: 'POST' }));
+/** Cancelling twice answers the same (or `409 finished`): the outbox may replay it. */
+export function cancelCommandRequest(id: string, key: string): OutboxRequest {
+  return { method: 'POST', path: `/sessions/remote/commands/${enc(id)}/cancel`, idempotencyKey: key };
+}
+
+export async function cancelCommand(client: HubClient, id: string, key?: string): Promise<RemoteCommand> {
+  return commandOf(
+    await client.request<unknown>(`/sessions/remote/commands/${enc(id)}/cancel`, { method: 'POST', ...(key ? { idempotencyKey: key } : {}) }),
+  );
 }
 
 export async function listPrompts(

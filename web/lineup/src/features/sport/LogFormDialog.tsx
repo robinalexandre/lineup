@@ -1,18 +1,19 @@
 /**
  * The log form (DESIGN §7.6), add or edit, as a sheet: programme and session chips (new logs,
  * when there is a choice), date, time, minutes, rounds per circuit, each exercise's "Fait",
- * reps, load and efforts, the overall feeling and the notes. A 422 shows under its field.
+ * reps, load and efforts, the overall feeling and the notes. A 422 shows under its field. The
+ * form waits for the hub's answer; one that cannot reach the hub goes to the outbox and the form
+ * closes.
  */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { newIdempotencyKey } from '../../api/client';
 import {
-  createLog,
   guideQuery,
   isWorkout,
   logQuery,
-  updateLog,
+  logRequests,
   type Log,
   type LogCircuit,
   type LogSource,
@@ -23,6 +24,7 @@ import { hub } from '../../api/hub';
 import { Dialog, FieldProblem } from '../../design/Dialog';
 import { EmptyState } from '../../design/components';
 import { commonCopy, errorMessage } from '../../shared/copy';
+import { sendOrQueue } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { sportCopy as copy } from './copy';
 import {
@@ -42,7 +44,7 @@ import {
   type LogFormValue,
 } from './model';
 import { EffortPill, EffortSheet, FeelingPicker, RoundPicker, SportSkeleton } from './parts';
-import { refreshLogs, useRecentLogs, useWorkouts } from './useSport';
+import { LOG_QUERIES, refreshLogs, useRecentLogs, useWorkouts } from './useSport';
 
 export type LogFormMode = { kind: 'new'; guideId?: string | null } | { kind: 'edit'; logId: string; log?: Log };
 
@@ -164,10 +166,18 @@ export function LogFormDialog({
     const source: LogSource = editing?.source ?? 'later';
     const body = logInFromForm(form, source);
     try {
-      const answer = editing ? await updateLog(hub, editing.id, body) : await createLog(hub, id, body, key.current);
+      const request = editing ? logRequests.update(editing.id, body) : logRequests.create(id, body, key.current);
+      const label = guide?.title ?? copy.form.titleNew;
+      const sent = await sendOrQueue<{ log: Log }>(request, label, LOG_QUERIES.map((name) => [name]));
+      if ('queued' in sent) {
+        // Offline: the form closes, the session shows once the outbox has sent it.
+        toast.show({ text: commonCopy.state.queued(label) });
+        onClose();
+        return;
+      }
       refreshLogs(queryClient);
       toast.show({ text: editing ? copy.toast.updated : copy.toast.added });
-      onSaved(answer.log, !editing);
+      onSaved(sent.answer.log, !editing);
     } catch (error) {
       if (isHubError(error, 'invalid')) {
         setErrors({ [anchorOf(error.field ?? '', form.circuits.length)]: error.detail });

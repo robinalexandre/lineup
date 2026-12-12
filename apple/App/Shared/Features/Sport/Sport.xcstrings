@@ -2381,6 +2381,16 @@
         }
       }
     },
+    "sport.home.schedule.slot.label %@" : {
+      "comment" : "Names a planned slot (« Mardi · 14:00 ») in the one-line toast of a change taken back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Slot “%@”" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Franja «%@»" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Créneau « %@ »" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "时段“%@”" } }
+      }
+    },
     "sport.home.schedule.remove" : {
       "extractionState" : "manual",
       "localizations" : {

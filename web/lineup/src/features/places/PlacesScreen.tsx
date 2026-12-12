@@ -29,6 +29,7 @@ import {
   setTaskEnabled,
   updateTask,
   updateZone,
+  type LocationSettings,
   type LocationZone,
   type ZoneTask,
 } from '../../api/location';
@@ -36,6 +37,7 @@ import { Banner } from '../../design/components';
 import { ConfirmDialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
 import { commonCopy } from '../../shared/copy';
+import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { AssistantProblem, FormSection } from '../settings/AssistantParts';
 import { placesCopy as copy } from './copy';
@@ -63,6 +65,7 @@ export function PlacesScreen() {
   const titleId = useId();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const optimistic = useOptimistic();
   const zonesQuery = useQuery(locationZonesQuery(hub));
   const tasksQuery = useQuery(locationTasksQuery(hub));
   // An older hub has no history setting: the picker stays hidden.
@@ -99,20 +102,25 @@ export function PlacesScreen() {
     return null;
   };
 
-  const tasksKey = locationTasksQuery(hub).queryKey;
-  const swap = (id: string, next: ZoneTask) =>
-    queryClient.setQueryData(tasksKey, (old) => (old ? { tasks: old.tasks.map((task) => (task.id === id ? next : task)) } : old));
+  const reason = (error: unknown) => placesErrorText(error, copy.off);
+  const swap = (data: { tasks: ZoneTask[] }, id: string, next: ZoneTask) => ({
+    ...data,
+    tasks: data.tasks.map((task) => (task.id === id ? next : task)),
+  });
 
   /** The switch answers at once; the hub's answer replaces the row, a refusal puts it back. */
-  const setEnabled = async (task: ZoneTask, on: boolean) => {
-    swap(task.id, { ...task, enabled: on });
-    try {
-      swap(task.id, (await setTaskEnabled(hub, task.id, on)).task);
-    } catch (error) {
-      swap(task.id, task);
-      failed(error);
-    }
-  };
+  const setEnabled = (task: ZoneTask, on: boolean) =>
+    optimistic(
+      task.title,
+      {
+        key: locationTasksQuery(hub).queryKey,
+        apply: (data: { tasks: ZoneTask[] }) => swap(data, task.id, { ...task, enabled: on }),
+        send: () => setTaskEnabled(hub, task.id, on),
+        settle: (data, answer) => swap(data, task.id, answer.task),
+        rollback: (data) => swap(data, task.id, task),
+      },
+      { reason },
+    );
 
   const keep = async (days: number) => {
     setLowering(null);
@@ -123,15 +131,18 @@ export function PlacesScreen() {
     }
   };
 
-  const watchPhone = async (hours: number) => {
-    const key = locationSettingsQuery(hub).queryKey;
-    try {
-      const answer = await setLostPhoneHours(hub, hours);
-      queryClient.setQueryData(key, (old) => (old ? { ...old, ...answer } : answer));
-    } catch (error) {
-      failed(error);
-    }
-  };
+  const watchPhone = (hours: number) =>
+    optimistic(
+      copy.positions.lostPhone,
+      {
+        key: locationSettingsQuery(hub).queryKey,
+        apply: (data: LocationSettings): LocationSettings => ({ ...data, lost_phone_hours: hours }),
+        send: () => setLostPhoneHours(hub, hours),
+        settle: (data, answer) => ({ ...data, ...answer }),
+        rollback: (data, before) => ({ ...data, lost_phone_hours: before.lost_phone_hours ?? hours }),
+      },
+      { reason },
+    );
 
   const run = async (id: string, title: string): Promise<string | null> => {
     try {

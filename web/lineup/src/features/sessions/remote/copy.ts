@@ -98,7 +98,6 @@ const fr = {
     unknown: 'État inconnu',
     started: 'Nouvelle session',
     cancel: 'Annuler',
-    canceling: 'Annulation…',
     canceledToast: 'Message annulé.',
   },
 
@@ -271,7 +270,6 @@ const en: typeof fr = {
     unknown: 'Unknown state',
     started: 'New session',
     cancel: 'Cancel',
-    canceling: 'Canceling…',
     canceledToast: 'Message canceled.',
   },
 
@@ -444,7 +442,6 @@ const es: typeof fr = {
     unknown: 'Estado desconocido',
     started: 'Nueva sesión',
     cancel: 'Cancelar',
-    canceling: 'Cancelando…',
     canceledToast: 'Mensaje cancelado.',
   },
 
@@ -616,7 +613,6 @@ const zh: typeof fr = {
     unknown: '未知状态',
     started: '新会话',
     cancel: '取消',
-    canceling: '正在取消…',
     canceledToast: '消息已取消。',
   },
 
