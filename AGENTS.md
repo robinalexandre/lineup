@@ -289,6 +289,9 @@ This is a standing rule for every change:
   habit. Where several common ways exist, make it a setting and document the others.
 - Test data stays fictional: `0.0, 0.0` or famous public places, names like "Sam" or
   "Jo", `example.com` addresses, `192.0.2.x` or `192.168.1.50` and up.
+- UI work (native or web): review every new or changed screen against the rubric in
+  `apple/DESIGN.md` §20 (empty states, toast or inline, states, recovery, feedback timing)
+  and say so in the PR.
 - Docs: plain and short; say what works and what doesn't, and what was never run
   against the real service.
 
