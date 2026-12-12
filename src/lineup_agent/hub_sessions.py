@@ -796,6 +796,20 @@ _SCHEMA = (
     INSERT INTO session_branches (session_id, branch, ord)
         SELECT id, branch, 0 FROM sessions WHERE branch IS NOT NULL;
     """,
+    # The worktrees a runner made and keeps, as it last reported them (API §8.4).
+    """
+    CREATE TABLE remote_worktrees (
+        machine TEXT NOT NULL,
+        id TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        sessions TEXT NOT NULL DEFAULT '[]',
+        kept TEXT NOT NULL,
+        prs TEXT NOT NULL DEFAULT '[]',
+        reported_at TEXT NOT NULL,
+        PRIMARY KEY (machine, id)
+    );
+    """,
 )
 
 _SUMMARY_COLUMNS = (
@@ -1327,6 +1341,11 @@ class SessionStore:
         return {row["id"]: _summary(row, open_ids, states, space) for row in rows}
 
     # --- What links sessions and pull requests (hub_session_prs.py) --------------------
+
+    def summaries_of(self, session_ids: list[str]) -> dict[str, dict[str, Any]]:
+        """The summaries of these sessions, by id; an unknown one is left out."""
+        with self._lock:
+            return self._summaries_of(session_ids)
 
     def branches_of(self, session_ids: list[str]) -> dict[str, list[str]]:
         """The branches each session was on, latest last."""
