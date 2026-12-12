@@ -51,19 +51,25 @@ def test_every_language_and_every_page_are_built(tmp_path):
     assert "Il demande avant d&#x27;agir." in (out / "fr" / "index.html").read_text()
 
 
-def test_spanish_and_chinese_lead_to_the_english_features_and_docs(tmp_path):
+def test_spanish_and_chinese_have_their_features_page_and_the_english_docs(tmp_path):
     out = built(tmp_path)
     words = json.loads((SITE / "src" / "strings.json").read_text())
     for lang in ("es", "zh"):
         page = (out / lang / "index.html").read_text()
-        assert 'href="/en/features/"' in page and f'href="/{lang}/features/"' not in page
+        assert f'href="/{lang}/features/"' in page and 'href="/en/features/"' not in page
         assert html.escape(words[lang]["docs_language_note"]) in page
-        assert not (out / lang / "features").exists()
+        assert 'href="/docs/"' in page and f'href="/{lang}/docs/' not in page
+        features = (out / lang / "features" / "index.html").read_text()
+        assert f'<html lang="{lang}">' in features and 'href="/docs/' in features
         assert f'hreflang="{lang}"' in (out / "en" / "index.html").read_text()
+        assert (
+            f'hreflang="{lang}" href="https://lineup-agent.tech/{lang}/features/"'
+            in (out / "en" / "features" / "index.html").read_text()
+        )
     assert words["fr"]["docs_language_note"] == "" and words["en"]["docs_language_note"] == ""
     conf = (SITE / "nginx.conf").read_text()
     assert '"~*^\\s*es" es;' in conf and '"~*^\\s*zh" zh;' in conf
-    assert "try_files /$features_lang/features/index.html" in conf
+    assert "try_files /$site_lang/features/index.html" in conf
 
 
 def test_the_strings_of_every_language_have_the_same_keys():
@@ -110,8 +116,14 @@ def test_no_app_id_no_association_and_a_bad_one_stops_the_build(tmp_path):
 
 
 def test_the_app_store_and_donation_buttons_follow_the_settings(tmp_path):
-    page = (built(tmp_path) / "en" / "index.html").read_text()
-    assert "App Store: coming soon" in page and "apps.apple.com" not in page
+    out = built(tmp_path)
+    page = (out / "en" / "index.html").read_text()
+    assert 'href="https://apps.apple.com/app/id6840442493"' in page
+    assert 'content="app-id=6840442493"' in page
+    for lang in ("en", "fr", "es", "zh"):
+        assert f'src="/assets/app-store-{lang}.svg"' in (out / lang / "index.html").read_text()
+        badge = (out / "assets" / f"app-store-{lang}.svg").read_text()
+        assert badge.startswith("<svg") and "<script" not in badge and "href" not in badge
     assert 'href="https://github.com/sponsors/robinalexandre"' in page
     assert 'href="https://buymeacoffee.com/robinalexandre"' in page
     page = (
@@ -120,6 +132,10 @@ def test_the_app_store_and_donation_buttons_follow_the_settings(tmp_path):
         / "index.html"
     ).read_text()
     assert "buymeacoffee.com" not in page and "github.com/sponsors" not in page
+    out = built(tmp_path, LINEUP_SITE_APP_STORE_ID="off")
+    page = (out / "en" / "index.html").read_text()
+    assert "apps.apple.com" not in page and "apple-itunes-app" not in page
+    assert not (out / "assets" / "app-store-en.svg").exists()
     page = (
         built(tmp_path, LINEUP_SITE_APP_STORE_ID="1234567890", LINEUP_SITE_BUY_ME_A_COFFEE="jo")
         / "en"
@@ -353,9 +369,9 @@ def test_nginx_answers_a_french_address_in_french():
     assert '"~^/fr/" fr;' in errors and "default $site_lang;" in errors
     not_found = re.search(r"location = /404\.html \{(.*?)\}", conf, re.S).group(1)
     assert "/$error_lang/404.html" in not_found
-    slash = re.search(r"location ~ \^/\(\(en\|fr\)/features\|([^ ]+) \{", conf).group(1)
-    pattern = "^/((en|fr)/features|" + slash
-    for path in ("/fr/docs", "/fr/docs/setup", "/docs", "/docs/setup"):
+    slash = re.search(r"location ~ \^/\(\(en\|fr\|es\|zh\)/features\|([^ ]+) \{", conf).group(1)
+    pattern = "^/((en|fr|es|zh)/features|" + slash
+    for path in ("/fr/docs", "/fr/docs/setup", "/docs", "/docs/setup", "/zh/features"):
         assert re.match(pattern, path), path
 
 

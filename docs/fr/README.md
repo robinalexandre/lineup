@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 07b97ce08a768bfc81d28cd5e3fcd01e8c666456b7a9cb30964c802f2e9bcbbb
+source-sha256: 95da32baff4a2d30c7b4dac6a9929a8e9bd7b079dd08f5aa7239e36c6b0cf558
 ---
 
 # Lineup
@@ -13,7 +13,9 @@ satellite vocal, une notification push ou l'app Lineup sont vos moyens de lui pa
 tourne sur une machine à vous, et les règles qui le rendent sûr sont imposées par le code,
 pas par le prompt.
 
-Site : [lineup-agent.tech](https://lineup-agent.tech). Le projet s'appelait
+Site : [lineup-agent.tech](https://lineup-agent.tech). L'app : **Lineup – Assistant
+personnel**, gratuite [sur l'App Store](https://apps.apple.com/app/id6840442493) pour
+iPhone, iPad et Mac, et sur le web depuis votre propre serveur. Le projet s'appelait
 intelligent-home-agent jusqu'en décembre 2026 ; les anciens liens redirigent ici, et une
 installation faite avant le changement de nom se met à jour sur place (voir
 [Anciennement intelligent-home-agent](#anciennement-intelligent-home-agent)).
@@ -36,7 +38,7 @@ avec la vraie discussion du hub, sur des données de démonstration ; le modèle
   <img src="../images/web-today-light.webp" width="400" alt="Lineup sur le web : Aujourd'hui">
   <img src="../images/web-knowledge-dark.webp" width="400" alt="Lineup sur le web : la carte des connaissances, en sombre">
 </p>
-<p align="center"><sub>L'app compagnon Lineup (iPhone, Mac, web) sur ses données de démonstration.</sub></p>
+<p align="center"><sub>L'app compagnon Lineup (iPhone, iPad, Mac, web) sur ses données de démonstration.</sub></p>
 
 ```
  you                                    your server                          what it reaches
@@ -88,13 +90,30 @@ curl -s --retry 10 --retry-all-errors --retry-delay 2 localhost:8000/health
 La dernière ligne attend que l'agent démarre et affiche `{"status":"ok",...}`. Ce parcours
 a été fait de zéro sur un Ubuntu 24.04 tout neuf :
 [le déroulé, étape par étape](clean-install.md). L'image est construite sur votre
-machine ; dès la première version publiée,
-[une image toute prête](setup.md#une-image-toute-prête) pour amd64 et arm64 pourra
-remplacer cette construction.
+machine à partir du code cloné.
 
-Sur un nouveau serveur Debian ou Ubuntu, une seule commande fait tout cela, Docker compris,
-et démarre Lineup à chaque démarrage ; ou collez un seul bloc dans le formulaire de
-l'hébergeur quand vous créez le serveur : [docs/install.md](install.md).
+**Images publiées.** Chaque version depuis la 1.0.0 est aussi publiée sur
+`ghcr.io/robinalexandre/lineup` pour amd64 et arm64 (un Raspberry Pi 4 ou 5 aussi), avec
+sa provenance de construction, plus une variante `full` qui a toutes les parties en
+option ; la base de connaissances, le coder et les autres conteneurs ont les leurs
+(`lineup-kb`, `lineup-coder`...). Pour en télécharger une au lieu de construire, prenez
+une version et nommez-la dans `.env`
+([une image toute prête](setup.md#une-image-toute-prête)) :
+
+```bash
+git checkout v1.6.1                   # a release: github.com/robinalexandre/lineup/releases
+# in .env:
+#   COMPOSE_PATH_SEPARATOR=:
+#   COMPOSE_FILE=docker-compose.yml:compose/prebuilt.yml
+#   LINEUP_IMAGE_TAG=1.6.1
+scripts/dc up -d
+```
+
+Sur un nouveau serveur Debian ou Ubuntu, une seule commande fait tout cela, Docker compris :
+elle prend la dernière version, télécharge ses images publiées (rien à construire ;
+`LINEUP_BUILD=yes` les construit sur place) et démarre Lineup à chaque démarrage. Ou collez
+un seul bloc dans le formulaire de l'hébergeur quand vous créez le serveur :
+[docs/install.md](install.md).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/robinalexandre/lineup/main/deploy/install.sh | sudo sh
@@ -125,12 +144,12 @@ Tout est éteint tant que vous ne l'avez pas configuré, et l'assistant ne conna
 qui est allumé.
 
 <!-- features:start -->
-249 fonctions en 18 catégories, chacune en une ligne ici :
+263 fonctions en 18 catégories, chacune en une ligne ici :
 
 - **Il apprend à vous connaître** (13) : Avec le temps, il apprend comment vous vivez et travaillez, en fait plus avant que vous demandiez et vous demande moins : une pensée chaque matin, des habitudes qu'il vérifie face à ce que vous avez vraiment fait, des idées, de petites tâches qu'il propose de faire seul quand vous dites toujours oui, un portrait de vous que vous lisez puis adoptez ou écartez. Tout reste sur votre ordinateur.<br><img src="../images/features/learns.webp" width="420" alt="Il apprend à vous connaître">
 - **Il se souvient, et vous voyez tout** (14) : Il retient ce que vous lui dites, garde la trace de vos conversations passées et cherche dans vos propres notes avant de dire qu'il ne sait pas. Tout ce qu'il sait tient dans des fichiers que vous pouvez lire et ranger, et dans l'app sous forme de carte.<br><img src="../images/features/memory.webp" width="420" alt="Il se souvient, et vous voyez tout">
 - **Lui parler** (23) : Une discussion dans l'app, Siri, WhatsApp, Telegram, Home Assistant Assist, Google Home et Alexa, des messages vocaux compris et répondus à voix haute, des notifications push, un point du matin, votre propre client.<br><img src="../images/features/talk.webp" width="420" alt="Lui parler">
-- **L'app Lineup** (23) : iPhone, Mac et web : Aujourd'hui, rappels, passations, tâches de l'assistant, espaces Pro et Perso, widgets, activités en direct, Raccourcis, recherche, notifications, une démo sans serveur, en anglais, français, espagnol et chinois simplifié.<br><img src="../images/features/app.webp" width="420" alt="L&#x27;app Lineup">
+- **L'app Lineup** (28) : Sur l'App Store pour iPhone, iPad et Mac, et sur le web : Aujourd'hui et sa boîte unique « À toi », rappels, passations, tâches de l'assistant, espaces Pro et Perso, widgets, activités en direct, Raccourcis, recherche, notifications, une démo sans serveur, en anglais, français, espagnol et chinois simplifié.<br><img src="../images/features/app.webp" width="420" alt="L&#x27;app Lineup">
 - **Mails et agenda** (14) : Toute boîte IMAP lue, fouillée, en brouillons et rangée, un brouillon envoyé seulement sur votre geste, agendas CalDAV, anniversaires, relances, colis, l'heure de partir.<br><img src="../images/features/mail.webp" width="420" alt="Mails et agenda">
 - **Fichiers et espaces de stockage** (18) : Google Drive, iCloud Drive, OneDrive, Dropbox, votre NAS, S3 et bien d'autres via rclone, fouillés par nom et par contenu ; des PDF écrits, des formulaires remplis, des dessins et des images générées.
 - **Maison et appareils** (18) : Deux voies, seules ou ensemble : Hue, Nuki, Netatmo, PetKit, Devialet, Google TV, Apple TV, caméras Aqara et RTSP, votre box, chacun piloté directement sans box domotique à installer, ou tout ce que pilote votre Home Assistant ; une vérification quand vous partez, et une sentinelle qui alerte et n'agit jamais.<br><img src="../images/features/home.webp" width="420" alt="Maison et appareils">
@@ -140,17 +159,18 @@ qui est allumé.
 - **Alimentation et santé** (17) : Un journal alimentaire à partir d'une photo, des programmes d'entraînement et leur lecteur, des recettes avec minuteurs, le poids, le sommeil, le cœur et le sport de Withings, le tout gardé sur votre serveur.<br><img src="../images/features/health.webp" width="420" alt="Alimentation et santé">
 - **Rappels et tâches** (7) : Des tâches programmées qui se taisent quand il n'y a rien de neuf, des rappels sur votre téléphone, dans un dépôt ou dans Rappels d'Apple.<br><img src="../images/features/tasks.webp" width="420" alt="Rappels et tâches">
 - **Web et navigateur** (19) : La recherche avec n'importe quel modèle, des pages lues de site en site, les pages hostiles repérées, des enquêtes, et un vrai Chrome pour les sites derrière votre connexion.<br><img src="../images/features/web.webp" width="420" alt="Web et navigateur">
-- **Travail et code** (19) : Pour qui code : pull requests et dépôts, des tâches de code qui finissent en pull request, une veille de sécurité, vos sessions Claude Code, des passations qui se lancent seules, vos serveurs.<br><img src="../images/features/code.webp" width="420" alt="Travail et code">
+- **Travail et code** (28) : Pour qui code : vos sessions Claude Code suivies et pilotées depuis le téléphone, les pull requests avec leurs fichiers et leur conversation, des déploiements à approuver, des tâches de code qui finissent en pull request, une veille de sécurité, des passations qui se lancent seules, vos serveurs.<br><img src="../images/features/code.webp" width="420" alt="Travail et code">
 - **Argent** (7) : Vos placements, en lecture seule, Qonto et sa paperasse, vos locations, et toute banque ou outil de comptabilité doté d'un serveur MCP.
 - **Apps et services** (3) : Notes d'Apple et la connexion iCloud, tout service doté d'un serveur MCP.
 - **Sécurité** (13) : Tenu par le code, quoi qu'on dise au modèle : ce qu'il lit ne peut pas le faire agir, chaque écriture est montrée d'abord, mot pour mot, et serrures, suppressions et monde extérieur attendent votre oui.<br><img src="../images/features/security.webp" width="420" alt="Sécurité">
 - **Auto-hébergement** (20) : Un assistant d'installation, n'importe quel modèle ou votre abonnement Claude, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
 
-**[Les 249 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
+**[Les 263 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
 <!-- features:end -->
 
-L'app native sur l'iPhone et le Mac : [construisez-la vous-même](#lapp-native-lineup)
-pour l'instant ; une version publiée est prévue.
+L'app native pour iPhone, iPad et Mac est
+[sur l'App Store](https://apps.apple.com/app/id6840442493), gratuite ; vous pouvez aussi
+[la construire vous-même](#lapp-native-lineup).
 
 ## Le modèle de sécurité
 
@@ -319,8 +339,17 @@ qu'au prochain démarrage du serveur, et l'app le dit. Les routes sont
 
 ### L'app native Lineup
 
-L'app pour iPhone et Mac est dans [apple/](../../apple) : construisez-la vous-même pour
-l'instant, une version publiée est prévue. Il vous faut un Mac avec Xcode et
+**Lineup – Assistant personnel** est sur l'App Store pour iPhone, iPad et Mac :
+[apps.apple.com/app/id6840442493](https://apps.apple.com/app/id6840442493), gratuite, en
+anglais, français, espagnol et chinois simplifié. Elle ne parle qu'au serveur avec lequel
+vous l'appairez ([hub.md](hub.md#appairer-le-premier-appareil)), ses push passent par le
+relais gratuit de l'éditeur ([hub.md](hub.md#notifications-push)), et sans serveur elle
+ouvre une démo. Ce qui est fusionné sur `main` arrive sur les serveurs avec la version
+suivante et dans l'app de l'App Store avec sa prochaine mise à jour ; une app plus récente
+avec un serveur plus ancien ne montre que ce que ce serveur sert
+([compat.md](../compat.md)).
+
+Pour la construire vous-même, le code est dans [apple/](../../apple). Il vous faut un Mac avec Xcode et
 [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) ; le fichier de
 projet est généré, jamais versionné. Pour l'installer sur vos propres appareils, copiez
 `apple/Config/Signing.example.xcconfig` vers `apple/Config/Signing.xcconfig` (ignoré par
@@ -416,7 +445,8 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   fournisseur encore ([mail-calendar.md](mail-calendar.md#envoyer-un-mail)).
 - **Comptes Google et Microsoft** : leurs connexions, Google Agenda, Microsoft Graph et le
   mail Outlook (IMAP, et SMTP pour l'envoi) par XOAUTH2 ont été écrits d'après leur documentation et testés seulement face à des
-  réponses enregistrées ([accounts.md](accounts.md)).
+  réponses enregistrées ([accounts.md](accounts.md)). La vérification par Google de l'accès
+  à Google Agenda est encore en cours.
 - **Apple Santé** : le côté serveur (les routes d'envoi, la fusion avec Withings) a tourné
   face à une app simulée seulement ; les lectures HealthKit de l'app et la livraison en
   arrière-plan n'ont jamais tourné sur un appareil depuis ce dépôt
@@ -443,19 +473,47 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   appairée avec le hub de ce dépôt.
 - **Aujourd'hui, la vue d'ensemble** : `GET /hub/v1/overview`, construit à partir de ce que
   sert ce hub, a tourné seulement face aux tests, pas encore avec les apps Lineup.
+- **La boîte « À toi » et la pastille de l'icône** : l'état lu partagé par tous les
+  appareils, les sourdines et les sons, la demande d'une session et un déploiement dans la
+  boîte, et le nombre de non-lus sur l'icône ont tourné seulement face aux tests, aux hubs
+  simulés des apps et à un faux service de push ; pas encore entre de vrais appareils, avec
+  le service de push d'Apple ou le relais, ni avec la demande d'un vrai exécuteur ou un vrai
+  déploiement GitHub.
 - **Liens universels** : le fichier `apple-app-site-association` et les liens
-  `/lineup/...` ont été vérifiés seulement par les tests, pas encore ouverts par une version
-  signée sur un appareil ; les liens partagés par lineup-agent.tech (`LINEUP_LINK_HOST`)
-  non plus.
+  `/lineup/...` ont été vérifiés seulement par les tests ; ouvrir un lien dans l'app de
+  l'App Store sur un appareil, par votre propre domaine ou par lineup-agent.tech
+  (`LINEUP_LINK_HOST`), n'a pas encore été consigné.
 - **La sauvegarde du hub** : l'archive a été testée par les tests ; les commandes de
   restauration ont tourné sur le déploiement privé d'où vient ce code, pas depuis ce dépôt.
 - **Sessions de code** : l'envoyeur et le hub ont tourné ensemble dans un déploiement
   privé ; depuis ce dépôt, seulement face au faux hub et aux fausses transcriptions des
-  tests. Parler à une session depuis l'app (l'exécuteur) n'a tourné que face à un faux hub
-  et à une doublure de Claude Code, jamais face au vrai Claude Code.
+  tests.
+- **Parler à une session depuis l'app** : l'exécuteur a piloté un vrai Claude Code
+  (2.1.346, sur un Mac) face au faux hub des tests : une nouvelle session, un second
+  message avec « Envoyer maintenant », une image, une demande de permission, une question à
+  choix, « toujours pour cette session » et l'activité en direct sont passés. Jamais encore
+  de bout en bout avec un vrai hub, l'app et un téléphone : une demande répondue depuis
+  l'app, son push sur un téléphone, un exécuteur arrêté en plein tour sur un vrai
+  ordinateur. La préparation et le retrait des worktrees ont tourné dans les tests face à de
+  vrais dépôts git (les jonctions de Windows face à une doublure seulement), et les écrans
+  Sessions des apps face à leurs hubs simulés seulement ([sessions.md](../sessions.md)).
+- **L'état en direct des sessions du terminal** : les hooks de l'envoyeur, l'état gardé
+  par le hub et son push après une attente, et les signes et lignes d'Aujourd'hui des apps
+  n'ont tourné que face aux tests et aux hubs simulés des apps, pas encore depuis un vrai
+  Claude Code dans un terminal
+  ([sessions.md](../sessions.md#live-state-of-terminal-sessions)).
+- **Les jauges de l'abonnement Claude et le coût de chaque session** : les comptes ont été
+  vérifiés face à la forme de vraies transcriptions de Claude Code et les fenêtres de
+  l'abonnement face à la documentation de Claude Code, dans les tests seulement ;
+  l'enveloppe de la ligne d'état n'a jamais encore tourné comme vraie ligne d'état
+  ([sessions.md](../sessions.md#the-claude-plan-and-each-sessions-cost)).
 - **Activité de dev** : reprise d'un déploiement privé où elle tourne chaque jour avec
   GitHub et Azure DevOps ; depuis ce dépôt, seulement face à des réponses et des webhooks
-  GitHub simulés, et pas encore avec les apps Lineup.
+  GitHub simulés, et pas encore avec les apps Lineup. Les fichiers d'une pull request et la
+  question sur un changement, sa conversation et ses actions, et les déploiements qui
+  attendent une relecture ont été essayés face à des réponses de GitHub enregistrées
+  seulement ; les appels qui passent une PR prête ou en brouillon n'ont jamais atteint
+  GitHub ([dev-activity.md](../dev-activity.md)).
 - **La mémoire sur la carte des connaissances** : reprise d'un déploiement privé où elle
   tourne avec GitHub et le conteneur kb ; depuis ce dépôt, seulement face à un GitHub et un
   modèle simulés.
@@ -538,11 +596,13 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
 - **Les pensées de la nuit et ce que l'assistant apprend de vous** : repris d'un déploiement privé où ils ont
   tourné avec un vrai modèle ; depuis ce dépôt, ils ont tourné seulement face à un modèle
   scripté.
-- **Images toutes prêtes** : le processus de publication n'a pas encore tourné sur une
-  version, donc aucune image n'est publiée ; l'image a été construite pour amd64 et arm64
-  sur un portable, et `compose/prebuilt.yml` a téléchargé et démarré une image depuis un
-  registre local sur l'Ubuntu 24.04 tout neuf de [clean-install.md](clean-install.md),
-  pas depuis GHCR.
+- **Images toutes prêtes** : chaque version depuis la 1.0.0 est publiée sur
+  `ghcr.io/robinalexandre/lineup` (et les autres images sur `lineup-kb`, `lineup-coder`...) ;
+  le déroulé tout neuf de [clean-install.md](clean-install.md) a téléchargé et démarré
+  l'image de `compose/prebuilt.yml` depuis un registre local, et un essai qui télécharge
+  les images publiées sur une machine neuve n'a pas encore été consigné ici.
+- **Home Assistant** : ses outils n'ont tourné que face à un Home Assistant simulé depuis
+  ce dépôt ([home-devices.md](home-devices.md)).
 - **Un serveur à la maison** : pas de HTTPS sur le réseau local a tourné dans une machine
   virtuelle avec Chrome et Lineup sur le web ; la voie Tailscale s'est arrêtée à son lien de
   connexion (aucun tailnet connecté), et l'app Lineup en HTTP simple n'a tourné que par ses
@@ -559,7 +619,8 @@ documentation aussi : [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ## Feuille de route
 
-- [ ] Les agendas et les boîtes mail qui demandent OAuth (Google Agenda, Microsoft 365, Outlook.com)
+- [x] Les agendas et les boîtes mail qui demandent OAuth (Google Agenda, Microsoft 365, Outlook.com) :
+  construits ([accounts.md](accounts.md)), pas encore essayés face aux vrais services
 - [ ] Des connecteurs pour les serveurs MCP qui tournent en commande locale
 - [ ] En option : le serveur MCP de Home Assistant à la place des outils REST
 - [ ] Un bouton de déploiement qui crée le serveur dans le propre compte d'hébergement de

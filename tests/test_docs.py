@@ -22,6 +22,8 @@ GUIDES = {
     "compat",
     "features",
     "features.fr",
+    "features.es",
+    "features.zh",
     "privacy",
     "terms",
     "support",

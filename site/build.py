@@ -1,5 +1,5 @@
-"""Builds lineup-agent.tech: the landing page in English, French, Spanish and Simplified
-Chinese, the features page in English and French, the docs (/docs/, site/docsite.py), the
+"""Builds lineup-agent.tech: the landing page and the features page in English, French,
+Spanish and Simplified Chinese, the docs in English and French (/docs/, site/docsite.py), the
 page of a shared link (/h/…), a 404, and the apple-app-site-association that hands /h/
 links to the published app. The sponsors come from site/src/sponsors.json. Needs
 site/requirements.txt for the docs' Markdown.
@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 SRC = HERE / "src"
 LINK_HOST_MODULE = HERE.parent / "src" / "lineup_agent" / "link_host.py"
 DOCSITE_MODULE = HERE / "docsite.py"
-# The landing pages speak every language; the features page and the docs, English and French.
+# The landing and features pages speak every language; the docs, English and French.
 LANGUAGES = ("en", "fr", "es", "zh")
 DOC_LANGUAGES = ("en", "fr")
 PAGES = ("index.html", "h.html", "404.html")
@@ -41,7 +41,8 @@ _LOGO_FILE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\.(svg|png|webp)$")
 DEFAULTS = {
     "LINEUP_SITE_URL": "https://lineup-agent.tech",
     "LINEUP_SITE_APP_IDS": "",
-    "LINEUP_SITE_APP_STORE_ID": "",
+    # Lineup on the App Store (iPhone, iPad and Mac). "off": no App Store button.
+    "LINEUP_SITE_APP_STORE_ID": "6840442493",
     "LINEUP_SITE_REPO_URL": "https://github.com/robinalexandre/lineup",
     "LINEUP_SITE_GITHUB_SPONSORS": "robinalexandre",
     "LINEUP_SITE_BUY_ME_A_COFFEE": "robinalexandre",
@@ -53,6 +54,10 @@ DEFAULTS = {
         "https://raw.githubusercontent.com/robinalexandre/lineup/main/deploy/hostinger.yml"
     ),
 }
+# Apple's "Download on the App Store" badges, unaltered (site/src/assets/app-store-<lang>.svg),
+# drawn at this height; each width keeps its file's own proportions.
+APP_STORE_BADGE_HEIGHT = 48
+APP_STORE_BADGE_WIDTHS = {"en": 144, "fr": 152, "es": 144, "zh": 131}
 HOSTINGER = "https://www.hostinger.com/docker-hosting"
 CLOUD_INIT = HERE.parent / "deploy" / "cloud-init.yaml"
 INSTALL_COMMAND = (
@@ -104,6 +109,8 @@ def settings(env: dict[str, str]) -> dict[str, str]:
         values[name] = values[name].rstrip("/")
         if values[name] and not re.match(r"^https://[A-Za-z0-9.-]+(/[^\s\"'<>]*)?$", values[name]):
             raise SettingError(f"{name} must be an https:// address")
+    if values["LINEUP_SITE_APP_STORE_ID"].lower() == OFF:
+        values["LINEUP_SITE_APP_STORE_ID"] = ""
     if values["LINEUP_SITE_APP_STORE_ID"] and not values["LINEUP_SITE_APP_STORE_ID"].isdigit():
         raise SettingError("LINEUP_SITE_APP_STORE_ID is the app's number, digits only")
     for name in ("LINEUP_SITE_GITHUB_SPONSORS", "LINEUP_SITE_BUY_ME_A_COFFEE"):
@@ -250,12 +257,15 @@ def fragments(
     text = words[lang]
     base = values["LINEUP_SITE_URL"]
     store_id = values["LINEUP_SITE_APP_STORE_ID"]
+    app_store = banner = ""
     if store_id:
-        app_store = link(f"https://apps.apple.com/app/id{store_id}", text["cta_app"])
+        width = APP_STORE_BADGE_WIDTHS[lang]
+        app_store = (
+            f'<a class="store-badge" href="https://apps.apple.com/app/id{store_id}">'
+            f'<img src="/assets/app-store-{lang}.svg" alt="{html.escape(text["cta_app"])}"'
+            f' width="{width}" height="{APP_STORE_BADGE_HEIGHT}"></a>'
+        )
         banner = f'<meta name="apple-itunes-app" content="app-id={store_id}">'
-    else:
-        app_store = f'<span class="button soon">{html.escape(text["cta_app_soon"])}</span>'
-        banner = ""
     donate = []
     if values["LINEUP_SITE_GITHUB_SPONSORS"]:
         sponsors = f"https://github.com/sponsors/{values['LINEUP_SITE_GITHUB_SPONSORS']}"
@@ -301,11 +311,11 @@ def feature_fragments(lang: str, words: dict, values: dict[str, str], page, md, 
         f'<a href="/{other}/features/" hreflang="{other}" lang="{other}"'
         + (' aria-current="page"' if other == lang else "")
         + f">{html.escape(words[other]['lang_name'])}</a>"
-        for other in DOC_LANGUAGES
+        for other in LANGUAGES
     )
     alternates = "\n".join(
         f'<link rel="alternate" hreflang="{other}" href="{base}/{other}/features/">'
-        for other in DOC_LANGUAGES
+        for other in LANGUAGES
     )
     return {
         "feature_categories": docsite.categories_html(page),
@@ -375,53 +385,53 @@ def build(
     if shared_host is None:
         raise SettingError("LINEUP_SITE_URL must be https://<a DNS name>, with no path")
     try:
-        feature_pages = {lang: docsite.load_features(lang) for lang in DOC_LANGUAGES}
+        feature_pages = {lang: docsite.load_features(lang) for lang in LANGUAGES}
     except docsite.DocsError as error:
         raise SettingError(f"docs/features: {error}") from error
     md = docsite.markdown()
     links = {
-        lang: docsite.site_links(values["LINEUP_SITE_REPO_URL"], lang, md) for lang in DOC_LANGUAGES
+        lang: docsite.site_links(values["LINEUP_SITE_REPO_URL"], lang, md) for lang in LANGUAGES
     }
     if out.exists():
         shutil.rmtree(out)
     (out / "assets").mkdir(parents=True)
     for lang in LANGUAGES:
-        # A language without docs of its own links to the English features page and docs.
-        content = lang if lang in DOC_LANGUAGES else "en"
-        page = feature_pages[content]
+        page = feature_pages[lang]
         text = {
             **words[lang],
             "lang": lang,
-            "features_lang": content,
+            "features_lang": lang,
             "base_url": values["LINEUP_SITE_URL"],
             "repo_url": values["LINEUP_SITE_REPO_URL"],
             # The docs in the page's language: a link to a page leads to its twin when it
-            # has one, at the same heading.
-            "docs_url": links[content].resolve("README.md", "README.md"),
-            "setup_url": links[content].resolve("docs/setup.md", "README.md"),
-            "install_url": links[content].resolve("docs/install.md", "README.md"),
-            "security_url": links[content].resolve("README.md#security-model", "README.md"),
-            "leaves_url": links[content].resolve("docs/faq.md#what-leaves-my-server", "README.md"),
-            "privacy_url": links[content].resolve("docs/privacy.md", "README.md"),
-            "terms_url": links[content].resolve("docs/terms.md", "README.md"),
+            # has one, at the same heading; a language without docs leads to the English ones.
+            "docs_url": links[lang].resolve("README.md", "README.md"),
+            "setup_url": links[lang].resolve("docs/setup.md", "README.md"),
+            "install_url": links[lang].resolve("docs/install.md", "README.md"),
+            "security_url": links[lang].resolve("README.md#security-model", "README.md"),
+            "leaves_url": links[lang].resolve("docs/faq.md#what-leaves-my-server", "README.md"),
+            "privacy_url": links[lang].resolve("docs/privacy.md", "README.md"),
+            "terms_url": links[lang].resolve("docs/terms.md", "README.md"),
             "shared_host": shared_host,
             "features_all": words[lang]["features_all"].format(count=len(page.features)),
         }
         note = words[lang]["docs_language_note"]
         raw = {
             **fragments(lang, words, values, sponsors),
-            **feature_fragments(content, words, values, page, md, links[content]),
+            **feature_fragments(lang, words, values, page, md, links[lang]),
             "docs_language_note": f'<p class="note">{html.escape(note)}</p>' if note else "",
         }
         (out / lang).mkdir(parents=True)
         for name in PAGES:
             (out / lang / name).write_text(render((SRC / name).read_text(), text, raw))
-        if lang in DOC_LANGUAGES:
-            (out / lang / "features").mkdir()
-            features = render((SRC / "features.html").read_text(), text, raw)
-            (out / lang / "features" / "index.html").write_text(features)
+        (out / lang / "features").mkdir()
+        features = render((SRC / "features.html").read_text(), text, raw)
+        (out / lang / "features" / "index.html").write_text(features)
     build_docs(out, values, (SRC / "mark.svg").read_text().strip())
-    for asset in ("site.css", "docs.css", "h.js", "docs.js", "features.js", "get.js", "copy.js"):
+    assets = ["site.css", "docs.css", "h.js", "docs.js", "features.js", "get.js", "copy.js"]
+    if values["LINEUP_SITE_APP_STORE_ID"]:
+        assets += [f"app-store-{lang}.svg" for lang in LANGUAGES]
+    for asset in assets:
         shutil.copyfile(SRC / "assets" / asset, out / "assets" / asset)
     shutil.copyfile(SRC / "mark.svg", out / "favicon.svg")
     used = sorted({s["logo"] for s in sponsors["sponsors"] if s["logo"]})

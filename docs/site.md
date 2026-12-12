@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **What it does** | A static site in `site/`: the landing page in English, French, Spanish and Simplified Chinese and the page of every feature in English and French (the browser's language at `/` and `/features/`, a switch to `/en/`, `/fr/`, `/es/` and `/zh/`), the docs at `/docs/` (README.md, every `docs/*.md` and `docs/design/*.md`, CONTRIBUTING.md and SECURITY.md, with a search), the page of a shared link (`/h/<hub host>/<kind>/<rest>`), and the `apple-app-site-association` that hands those links to the published app ([hub.md](hub.md#universal-links)). No cookie, no tracker, nothing loaded from elsewhere. |
+| **What it does** | A static site in `site/`: the landing page and the page of every feature in English, French, Spanish and Simplified Chinese (the browser's language at `/` and `/features/`, a switch to `/en/`, `/fr/`, `/es/` and `/zh/`), with the App Store badge of the published app, the docs at `/docs/` (README.md, every `docs/*.md` and `docs/design/*.md`, CONTRIBUTING.md and SECURITY.md, with a search), the page of a shared link (`/h/<hub host>/<kind>/<rest>`), and the `apple-app-site-association` that hands those links to the published app ([hub.md](hub.md#universal-links)). No cookie, no tracker, nothing loaded from elsewhere. |
 | **What you need** | Only whoever publishes the app runs it: a domain whose `A` record points to a server, Docker Compose, and a Traefik already running there with the Docker provider and a certificate resolver. A hub does not run it. |
 | **Settings** | `site/site.env` (copied from `site/site.env.example`): `SITE_DOMAIN`, `LINEUP_SITE_APP_IDS`, `LINEUP_SITE_APP_STORE_ID`, `LINEUP_SITE_GITHUB_SPONSORS`, `LINEUP_SITE_BUY_ME_A_COFFEE`, optionally `LINEUP_SITE_REPO_URL` and the Traefik names. |
 | **Check it works** | `curl -sI https://lineup-agent.tech/.well-known/apple-app-site-association` answers `200` with `content-type: application/json` and no redirect; `https://lineup-agent.tech/h/hub.example.com/meals` shows "Open meals in the Lineup at hub.example.com?"; `https://lineup-agent.tech/docs/setup/` shows the setup guide and the search finds "Ollama"; `https://www.lineup-agent.tech/` redirects to the apex. |
@@ -14,7 +14,7 @@
 |---|---|
 | `/` | The landing page in the browser's language (French, Spanish or Chinese when it comes first, else English), `Vary: Accept-Language`. |
 | `/en/`, `/fr/`, `/es/`, `/zh/` | The landing page in one language; the language switch links there. |
-| `/features/`, `/en/features/`, `/fr/features/` | Every feature, by category, from [features.md](features.md) and [features.fr.md](features.fr.md); `/features/` in the browser's language, English for Spanish and Chinese. |
+| `/features/`, `/en/features/`, `/fr/features/`, `/es/features/`, `/zh/features/` | Every feature, by category, from [features.md](features.md) and its twins `features.fr.md`, `features.es.md` and `features.zh.md`; `/features/` in the browser's language. The Spanish and Chinese pages link to the English docs. |
 | `/docs/`, `/docs/<page>/` | The docs: the README at `/docs/`, `docs/<page>.md` at `/docs/<page>/`, a design note `docs/design/<page>.md` at `/docs/design-<page>/`, `/docs/contributing/` and `/docs/security/`; the docs' images under `/docs/images/`. |
 | `/fr/docs/`, `/fr/docs/<page>/` | The French twin of a page, `docs/fr/<page>.md` (the README's is `docs/fr/README.md`), with French words around it; a page with no twin (the developer pages and the design notes) is listed in the French sidebar under "Pour les techniciens (en anglais)" and leads to the English page. A missing page under `/fr/` answers the French 404. |
 | `/h/<hub host>/<kind>/<rest>` | The page of a shared link, when the app is not installed. It shows the hub's host and the address it would open, `https://<hub host>/lineup/<kind>/<rest>`, behind a button, and never moves on by itself. Not logged: the hub's host is in the path. |
@@ -75,8 +75,9 @@ them, `pip install -e ".[dev]"` does on a computer):
   with no twin), which `site/src/assets/docs.js` loads the first time the
   search field is used; results are built as text, never as HTML. `/` focuses the field.
   The Content-Security-Policy stays `script-src 'self'`.
-- **The features page** reads [features.md](features.md) (and its French twin, line for
-  line): a title, an intro, then per category a heading, one summary line and one line per
+- **The features page** reads [features.md](features.md) (and its French, Spanish and
+  Chinese twins, line for line, which the tests hold to the same lines, links and keys): a
+  title, an intro, then per category a heading, one summary line and one line per
   feature, `- **Name**: what it does. _Built in._` or `_Optional: what it needs._` (or
   `_Coming soon._`), a link to its doc, and a comment naming the tool modules and hub
   features it covers. The README's "What it does" is written from it by
@@ -93,7 +94,7 @@ build.
 |---|---|---|
 | `SITE_DOMAIN` | `lineup-agent.tech` | The domain; `www.<domain>` redirects to it. |
 | `LINEUP_SITE_APP_IDS` | empty | `<team id>.<bundle id>` of the published app, comma-separated. Empty: no association file. |
-| `LINEUP_SITE_APP_STORE_ID` | empty | The app's number on the App Store: the App Store button and Safari's app banner. Empty: "coming soon". |
+| `LINEUP_SITE_APP_STORE_ID` | `6840442493` | The app's number on the App Store: Apple's "Download on the App Store" badge, in the page's language (`site/src/assets/app-store-<lang>.svg`, unaltered), and Safari's app banner. `off`: neither. |
 | `LINEUP_SITE_REPO_URL` | the project's repository | Where GitHub, "Edit on GitHub" and the docs' links to other files of the repository lead. |
 | `LINEUP_SITE_GITHUB_SPONSORS` | `robinalexandre` | The GitHub Sponsors account of the Support button. `off`: no button. |
 | `LINEUP_SITE_BUY_ME_A_COFFEE` | `robinalexandre` | The Buy Me a Coffee handle of the second button. `off`: no button. |

@@ -127,6 +127,7 @@ Little, for the agent itself: one Python process, with the model running at the 
 - **Ways to talk to it**: Siri Shortcuts, Home Assistant Assist, Google Home, Alexa, a
   WhatsApp or Telegram chat, ntfy pushes, and any HTTP client
   ([integrations.md](integrations.md)).
-- **The Lineup app**: for iPhone and Mac, built yourself from [apple/](../apple) for now;
-  Lineup on the App Store is coming ([app-store.md](app-store.md)). On any other device, the hub serves the
+- **The Lineup app**: for iPhone, iPad and Mac, free
+  [on the App Store](https://apps.apple.com/app/id6840442493), or built yourself from
+  [apple/](../apple). On any other device, the hub serves the
   same screens as a web app at `/lineup/` ([lineup-web.md](lineup-web.md)).

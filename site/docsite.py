@@ -12,8 +12,8 @@ by site/build.py.
   was translated from, so a test fails when the English page moves on; its headings follow
   the English ones one for one, which maps the English anchors to the French ones. Pages
   with no twin stay English, listed apart in the French sidebar.
-- docs/features.md and docs/features.fr.md (one line per feature, a fixed structure that
-  parse_features checks) become /en/features/ and /fr/features/, and the README's overview
+- docs/features.md and its twins docs/features.<fr|es|zh>.md (one line per feature, a fixed
+  structure that parse_features checks) become /<lang>/features/, and the README's overview
   between its two markers (python3 site/docsite.py readme writes it, in both READMEs).
 
     python3 site/docsite.py readme [--check]
@@ -45,7 +45,14 @@ TRANSLATIONS = DOCS / "fr"
 README = ROOT / "README.md"
 NAV = HERE / "src" / "docs-nav.json"
 LANGS = ("en", "fr")
-FEATURE_SOURCES = {"en": "docs/features.md", "fr": "docs/features.fr.md"}
+# The features page is in every language of the site; Spanish and Chinese have no docs of
+# their own, so their links lead to the English docs.
+FEATURE_SOURCES = {
+    "en": "docs/features.md",
+    "fr": "docs/features.fr.md",
+    "es": "docs/features.es.md",
+    "zh": "docs/features.zh.md",
+}
 README_START = "<!-- features:start -->"
 README_END = "<!-- features:end -->"
 # Files of docs/ copied next to the pages, for the docs' images and clips. No SVG: opened on
@@ -331,6 +338,8 @@ def inline_html(md: MarkdownIt, text: str, source: str, links: Links) -> str:
 WORDS = {
     "en": {"built_in": "Built in", "optional": "Optional", "soon": "Coming soon"},
     "fr": {"built_in": "Intégré", "optional": "En option", "soon": "Bientôt"},
+    "es": {"built_in": "Integrado", "optional": "Opcional", "soon": "Próximamente"},
+    "zh": {"built_in": "内置", "optional": "可选", "soon": "即将推出"},
 }
 _ITEM = re.compile(
     r"^- \*\*(?P<name>[^*]+)\*\*\s?: (?P<text>.+?) _(?P<tag>[^_:()]+?)"
@@ -815,6 +824,8 @@ def site_links(repo_url: str, lang: str = "en", md: MarkdownIt | None = None) ->
     routes = {source: doc_url(name) for name, source in english.items()}
     if lang == "en":
         return Links(repo_url, routes)
+    if lang not in LANGS:
+        return Links(repo_url, routes, {"docs/features.md": FEATURE_SOURCES[lang]})
     md = md or markdown()
     twins = {"docs/features.md": FEATURE_SOURCES[lang]}
     anchors = {}
