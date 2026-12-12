@@ -70,6 +70,6 @@ extension PushPayload {
     }
 
     public func resolved(with text: NotificationText) -> PushPayload {
-        PushPayload(notificationID: notificationID, kind: text.kind, id: text.id, space: text.space)
+        PushPayload(notificationID: notificationID, kind: text.kind, id: text.id, space: text.space, url: text.url ?? url)
     }
 }

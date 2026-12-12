@@ -21,6 +21,7 @@ from lineup_agent.hub_push import (
     events_between,
     handled_between,
     issue_line,
+    led,
     place_id,
     pr_acked,
     read_world,
@@ -295,10 +296,10 @@ def test_a_pr_ready_to_merge_is_said_once():
 @pytest.mark.parametrize(
     ("status", "title"),
     [
-        ("merged", "widgets #412 merged"),
-        ("completed", "widgets #412 merged"),
-        ("closed", "widgets #412 closed without merging"),
-        ("abandoned", "widgets #412 abandoned"),
+        ("merged", "Done · widgets #412 merged"),
+        ("completed", "Done · widgets #412 merged"),
+        ("closed", "Idle · widgets #412 closed without merging"),
+        ("abandoned", "Idle · widgets #412 abandoned"),
     ],
 )
 def test_a_pr_moved_to_done_is_said_once_with_its_end(status, title):
@@ -306,8 +307,30 @@ def test_a_pr_moved_to_done_is_said_once_with_its_end(status, title):
     before = {PR_PATH: pr_record(checks=GREEN, votes=APPROVED)}
     after = {done: pr_record(status=status, parked="2026-11-20T10:00Z")}
     [event] = diff(before, after)
-    assert (event.kind, event.title) == ("pr.final", title)
+    assert (event.kind, led(event, EN).title) == ("pr.final", title)
     assert diff(after, after) == []
+
+
+@pytest.mark.parametrize(
+    ("record", "state"),
+    [
+        (pr_record(checks=FAILED), "Failed · widgets #412"),
+        (pr_record(conflicts=True), "Needs you · widgets #412"),
+        (pr_record(conflicts=True, checks=FAILED), "Failed · widgets #412"),
+        (pr_record(votes={"Jane": "rejected"}), "Needs you · widgets #412"),
+        (pr_record(unread=[COMMENT]), "Needs you · widgets #412"),
+    ],
+)
+def test_a_pr_needing_attention_says_the_state_its_row_shows(record, state):
+    """A red CI is a failure whatever else the PR waits for, as in WorkStatus(waitingCode:)."""
+    [event] = diff({}, {PR_PATH: record})
+    assert led(event, EN).title == state
+
+
+def test_a_pr_ready_to_merge_reads_done_in_french():
+    before = {PR_PATH: pr_record(checks=GREEN)}
+    [event] = diff(before, {PR_PATH: pr_record(checks=GREEN, votes=APPROVED)}, FR)
+    assert led(event, FR).title == "Terminé · widgets #412 est prête à fusionner"
 
 
 def test_an_azure_devops_pr_is_read_like_any_other():
@@ -377,9 +400,9 @@ RUN = {
 def test_a_watched_run_failing_is_news_unless_acked():
     failed = {**RUN, "status": "failed", "ended": "2026-11-26T13:58Z"}
     [event] = diff({"pr-watch/builds.json": builds(RUN)}, {"pr-watch/builds.json": builds(failed)})
-    assert (event.kind, event.title, event.body) == (
+    assert (event.kind, led(event, EN).title, event.body) == (
         "run.failed",
-        "Pipeline failed",
+        "Failed · Pipeline",
         "proj · deploy · main",
     )
     assert event.url == f"hub://run/{build_id(RUN['url'])}"

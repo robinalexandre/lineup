@@ -3059,8 +3059,11 @@ sent.
   sets `mutable-content` unless the device has `hide_titles`, or the item is Pro and the
   device has `hide_work_titles` (the default): the app's notification service extension
   then calls `GET /notifications/{n}` → `{"title", "subtitle", "body", "kind", "id",
-  "space"}` and swaps the text in. A tap opens the item from that answer. Notification
-  texts are kept 7 days.
+  "space", "url"}` and swaps the text in. A tap opens the item from that answer: `url`
+  first, the link the push would have carried (a `session.prompt`'s is its session,
+  `hub://sessions/<session id>`, while its `id` is the prompt's); without it (an older hub,
+  a notification kept before it), the app builds the link from `kind` and `id`, and a
+  session prompt opens the Sessions list. Notification texts are kept 7 days.
 - **Silent refresh**: `{"aps": {"content-available": 1}, "hub": {"changed": ["reminders",
   "handoffs", "tasks", "guides", "meals"], "cleared": ["n_…"]}}` with `apns-push-type: background`.
   `cleared` lists notifications to remove because the item was handled (done, closed,
@@ -3117,6 +3120,16 @@ sent.
   kept (7 days); a run that is run again and fails again pushes again.
 - The words are the server's `LANGUAGE` (`i18n.py`). A dev item is Perso until its kind
   is in `pro_kinds` (§3); a Pro one carries the generic text of §11.2.
+- **A title leads with its state**, the word the app's row shows (apple/DESIGN.md §4.2):
+  "Needs you · Claude Code on mac asks for your go", "Failed · Pipeline", in the four
+  languages (fr "À toi · …", es "Te necesita · …", zh "需要你处理 · …"). Each kind has one
+  state (`hub_push.STATES`): needs you for `pr.attention`, `pr.comment`,
+  `review.requested`, `deploy.waiting`, `handoff.new`, `handoff.needs_you`, `reminder.due`,
+  `chat.proposal`, `session.prompt`; done for `pr.ready`, `pr.final`, `handoff.done`,
+  `meal.estimated`, `chat.reply`; failed for `run.failed`; idle for `issue.updated`. An item
+  says otherwise where its row does: a PR with a red CI is failed, a PR closed or abandoned
+  idle, a run note that failed failed, a new run note its run's state, a chat question
+  needs you. The generic text of §11.2 says no state.
 - A reminder with a bare date pushes at 09:00. The last minute checked is kept in
   `hub.sqlite`: after a restart, the minutes missed are caught up for at most 15
   minutes, and a reminder's moment is never sent twice.

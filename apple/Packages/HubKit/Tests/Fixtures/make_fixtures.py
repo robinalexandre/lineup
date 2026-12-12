@@ -2030,6 +2030,7 @@ async def generate(
         f"{ado['repo']} #{ado['number']}",
         ado["title"],
         "Conflit à résoudre",
+        url=f"hub://pr/{ado['id']}",
     )
     await get("notification", f"/notifications/{work.id}")
     revoked = (await call(None, "GET", "/devices/me", headers=auth(old_ipad)))["device"]

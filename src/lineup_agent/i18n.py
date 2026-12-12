@@ -601,8 +601,12 @@ class Strings:
     hub_push_session_terminal: str  # {machine}
     hub_push_session_terminal_body: str  # {what}
     hub_push_session_waits: dict[str, str]  # reason -> words
-    hub_push_handoff_failed: str  # {where}
-    hub_push_handoff_done: str  # {where}
+    hub_push_handoff_failed: str  # {where}; led by the Failed state word
+    hub_push_handoff_done: str  # {where}; led by the Done state word
+    # The shared state vocabulary (apple/DESIGN.md §4.2) that leads every push's title, so
+    # a push reads like the row it opens: working, needs_you, done, failed, idle.
+    hub_push_states: dict[str, str]
+    hub_push_led: str  # {state} {title}
     hub_push_hidden_title: str
     hub_push_hidden_body: str
     # Pushes of the dev activity (hub_push.py, docs/dev-activity.md): a PR, a review
@@ -1667,8 +1671,16 @@ LANGUAGES: dict[str, Strings] = {
             "auth": "Needs you to sign in",
             "input": "Waiting for your answer",
         },
-        hub_push_handoff_failed="Failed on {where}",
-        hub_push_handoff_done="Done on {where}",
+        hub_push_handoff_failed="Handoff on {where}",
+        hub_push_handoff_done="Handoff on {where}",
+        hub_push_states={
+            "working": "Working",
+            "needs_you": "Needs you",
+            "done": "Done",
+            "failed": "Failed",
+            "idle": "Idle",
+        },
+        hub_push_led="{state} · {title}",
         hub_push_hidden_title="Lineup",
         hub_push_hidden_body="Something new for you",
         hub_push_ci_fix="CI to fix",
@@ -1688,7 +1700,7 @@ LANGUAGES: dict[str, Strings] = {
             "abandoned": "{ref} abandoned",
         },
         hub_push_review_requested="Review requested",
-        hub_push_run_failed="Pipeline failed",
+        hub_push_run_failed="Pipeline",
         hub_push_deploy_waiting="Deployment waiting for your review",
         hub_push_issue_comment="New comment from {author}",
         hub_push_issue_reopened="Reopened",
@@ -2848,8 +2860,16 @@ LANGUAGES: dict[str, Strings] = {
             "auth": "Connexion requise",
             "input": "Attend ta réponse",
         },
-        hub_push_handoff_failed="Échec sur {where}",
-        hub_push_handoff_done="Terminé sur {where}",
+        hub_push_handoff_failed="Handoff sur {where}",
+        hub_push_handoff_done="Handoff sur {where}",
+        hub_push_states={
+            "working": "En cours",
+            "needs_you": "À toi",
+            "done": "Terminé",
+            "failed": "Échec",
+            "idle": "Au repos",
+        },
+        hub_push_led="{state} · {title}",
         hub_push_hidden_title="Lineup",
         hub_push_hidden_body="Du nouveau pour toi",
         hub_push_ci_fix="CI à réparer",
@@ -2869,7 +2889,7 @@ LANGUAGES: dict[str, Strings] = {
             "abandoned": "{ref} abandonnée",
         },
         hub_push_review_requested="Revue demandée",
-        hub_push_run_failed="Pipeline échoué",
+        hub_push_run_failed="Pipeline",
         hub_push_deploy_waiting="Déploiement en attente de ta revue",
         hub_push_issue_comment="Nouveau commentaire de {author}",
         hub_push_issue_reopened="Rouverte",
@@ -3998,8 +4018,16 @@ LANGUAGES: dict[str, Strings] = {
             "auth": "Hay que iniciar sesión",
             "input": "Espera tu respuesta",
         },
-        hub_push_handoff_failed="Ha fallado en {where}",
-        hub_push_handoff_done="Hecho en {where}",
+        hub_push_handoff_failed="Handoff en {where}",
+        hub_push_handoff_done="Handoff en {where}",
+        hub_push_states={
+            "working": "En curso",
+            "needs_you": "Te necesita",
+            "done": "Hecho",
+            "failed": "Fallido",
+            "idle": "Inactivo",
+        },
+        hub_push_led="{state} · {title}",
         hub_push_hidden_title="Lineup",
         hub_push_hidden_body="Tienes algo nuevo",
         hub_push_ci_fix="CI que arreglar",
@@ -4019,7 +4047,7 @@ LANGUAGES: dict[str, Strings] = {
             "abandoned": "{ref} abandonada",
         },
         hub_push_review_requested="Revisión solicitada",
-        hub_push_run_failed="Pipeline fallido",
+        hub_push_run_failed="Pipeline",
         hub_push_deploy_waiting="Despliegue a la espera de tu revisión",
         hub_push_issue_comment="Nuevo comentario de {author}",
         hub_push_issue_reopened="Reabierta",
@@ -5059,8 +5087,16 @@ LANGUAGES: dict[str, Strings] = {
             "auth": "需要登录",
             "input": "等你回答",
         },
-        hub_push_handoff_failed="在{where}上失败",
-        hub_push_handoff_done="已在{where}上完成",
+        hub_push_handoff_failed="{where}上的交接",
+        hub_push_handoff_done="{where}上的交接",
+        hub_push_states={
+            "working": "进行中",
+            "needs_you": "需要你处理",
+            "done": "已完成",
+            "failed": "失败",
+            "idle": "空闲",
+        },
+        hub_push_led="{state} · {title}",
         hub_push_hidden_title="Lineup",
         hub_push_hidden_body="有你的新消息",
         hub_push_ci_fix="CI 待修复",
@@ -5080,7 +5116,7 @@ LANGUAGES: dict[str, Strings] = {
             "abandoned": "{ref} 已放弃",
         },
         hub_push_review_requested="审查请求",
-        hub_push_run_failed="流水线失败",
+        hub_push_run_failed="流水线",
         hub_push_deploy_waiting="部署正在等待你的审查",
         hub_push_issue_comment="{author} 发表了新评论",
         hub_push_issue_reopened="已重新打开",

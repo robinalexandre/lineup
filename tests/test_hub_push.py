@@ -4,6 +4,7 @@ reminders, and the push routes."""
 
 import asyncio
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -18,6 +19,8 @@ from lineup_agent.hub_cache import CachedFile, Change
 from lineup_agent.hub_push import (
     CATEGORIES,
     HIDDEN_THREAD,
+    LEVELS,
+    STATES,
     Event,
     Prefs,
     PushCenter,
@@ -27,6 +30,7 @@ from lineup_agent.hub_push import (
     collapse_id,
     events_between,
     handled_between,
+    led,
     read_world,
     reminder_events,
     reminder_moments,
@@ -101,9 +105,9 @@ def test_a_new_handoff_pushes_except_to_the_machine_that_wrote_it():
 @pytest.mark.parametrize(
     ("status", "kind", "title"),
     [
-        ("needs-you", "handoff.needs_you", "work-laptop is waiting for your answer"),
-        ("failed", "handoff.needs_you", "Failed on work-laptop"),
-        ("done", "handoff.done", "Done on work-laptop"),
+        ("needs-you", "handoff.needs_you", "Needs you · work-laptop is waiting for your answer"),
+        ("failed", "handoff.needs_you", "Failed · Handoff on work-laptop"),
+        ("done", "handoff.done", "Done · Handoff on work-laptop"),
     ],
 )
 def test_a_run_note_that_changes_state_pushes(status, kind, title):
@@ -111,7 +115,7 @@ def test_a_run_note_that_changes_state_pushes(status, kind, title):
     before = world(files(**{"handoffs/a.md": running}))
     after = world(files(**{"handoffs/a.md": running.replace("running", status)}))
     [event] = events_between(before, after, EN)
-    assert (event.kind, event.title) == (kind, title)
+    assert (event.kind, led(event, EN).title) == (kind, title)
 
 
 def pr_record(unread: list[str] = (), status: str = "open", **fields) -> str:
@@ -391,7 +395,7 @@ def test_a_new_handoff_is_sent_to_the_devices_that_want_it(store):
     transport = asyncio.run(run())
     alerts = [p for p in transport.sent if p.push_type == "alert" and "alert" in p.payload["aps"]]
     assert [p.token for p in alerts] == [TOKEN_A]
-    assert alerts[0].payload["aps"]["alert"]["title"] == "Handoff from mac"
+    assert alerts[0].payload["aps"]["alert"]["title"] == "Needs you · Handoff from mac"
     silent = [p for p in transport.sent if p.push_type == "background"]
     assert {p.token for p in silent} == {TOKEN_A, TOKEN_B}
     assert silent[0].payload["hub"]["changed"] == ["handoffs"]
@@ -437,7 +441,7 @@ def test_a_reminder_is_sent_once_at_its_minute_and_a_dead_token_is_forgotten(sto
         return transport
 
     transport = asyncio.run(run())
-    assert [p.payload["aps"]["alert"]["title"] for p in transport.sent] == ["Call"]
+    assert [p.payload["aps"]["alert"]["title"] for p in transport.sent] == ["Needs you · Call"]
     assert store.push_targets() == []
     assert store.state("push.reminders_checked") is not None
 
@@ -493,7 +497,7 @@ async def test_a_days_meals_are_announced_once_its_last_estimate_lands(store, tm
 
     (alert,) = alerts(transport)
     assert alert.payload["aps"]["alert"] == {
-        "title": "Meals estimated",
+        "title": "Done · Meals estimated",
         "body": "2 estimated · 81 g protein",
     }
     assert alert.payload["aps"]["interruption-level"] == "passive"
@@ -667,6 +671,121 @@ def test_the_app_fetches_a_notifications_text_for_a_week(app, store):
     }
     assert client.get(f"{BASE}/notifications/n_{'0' * 24}", headers=auth).status_code == 404
     assert client.get(f"{BASE}/notifications/../x", headers=auth).status_code == 404
+
+
+PROMPT = Event(
+    kind="session.prompt",
+    item_id="rp_1",
+    space="perso",
+    title="Claude Code on mac asks for your go",
+    body="Bash: ls",
+    thread="sessions",
+    url="hub://sessions/s-1",
+    occurrence="rp_1",
+    machine="mac",
+)
+
+
+def test_a_relayed_session_prompt_tells_the_app_which_session_to_open(app, store):
+    """A relayed push carries its notification's id alone; the text the app reads for it
+    names the session, whose screen shows the prompt (the id is the prompt's)."""
+    register(store, TOKEN_A, badge="none")
+    transport = FakeTransport()
+    center = PushCenter(store, transport, "UTC", relayed=True, clock=lambda: NOW)
+    notification = center.notify(PROMPT)
+    assert notification is not None
+    push = center._queue.get_nowait()[1]
+    assert "sessions" not in json.dumps(push.payload) and push.payload["ref"] == notification
+    auth = device_token(store)
+    answer = TestClient(app).get(f"{BASE}/notifications/{notification}", headers=auth)
+    assert answer.json() == {
+        "title": "Needs you · Claude Code on mac asks for your go",
+        "subtitle": "",
+        "body": "Bash: ls",
+        "kind": "session.prompt",
+        "id": "rp_1",
+        "space": "perso",
+        "url": "hub://sessions/s-1",
+    }
+
+
+def test_a_notification_kept_before_its_link_was_answers_without_one(app, store):
+    kept = store.add_notification("session.prompt", "rp_1", "perso", "Claude Code", "", "")
+    answer = TestClient(app).get(f"{BASE}/notifications/{kept.id}", headers=device_token(store))
+    assert "url" not in answer.json()
+
+
+# The labels of apple/DESIGN.md §4.2, in the order of hub_push_states' states.
+STATE_WORDS = {
+    "en": ("Working", "Needs you", "Done", "Failed", "Idle"),
+    "fr": ("En cours", "À toi", "Terminé", "Échec", "Au repos"),
+    "es": ("En curso", "Te necesita", "Hecho", "Fallido", "Inactivo"),
+    "zh": ("进行中", "需要你处理", "已完成", "失败", "空闲"),
+}
+
+
+@pytest.mark.parametrize("language", sorted(STATE_WORDS))
+def test_the_state_words_are_the_apps_in_every_language(language):
+    words = strings(language).hub_push_states
+    order = ("working", "needs_you", "done", "failed", "idle")
+    assert tuple(words[s] for s in order) == STATE_WORDS[language]
+
+
+def test_every_kind_of_push_maps_to_one_state():
+    assert set(STATES) == set(LEVELS) == {c.replace("_", ".", 1) for c in CATEGORIES}
+    assert set(STATES.values()) <= set(strings("en").hub_push_states)
+
+
+@pytest.mark.parametrize(
+    ("language", "title"),
+    [
+        ("en", "Needs you · Claude Code on mac asks for your go"),
+        ("fr", "À toi · Claude Code sur mac attend ton accord"),
+        ("es", "Te necesita · Claude Code en mac espera tu aprobación"),
+        ("zh", "需要你处理 · mac 上的 Claude Code 等你同意"),
+    ],
+)
+def test_a_push_title_leads_with_its_state_word(language, title):
+    s = strings(language)
+    event = replace(PROMPT, title=s.hub_push_session_prompt.format(machine="mac"))
+    assert led(event, s).title == title
+
+
+@pytest.mark.parametrize(
+    ("language", "failed", "done"),
+    [
+        ("en", "Failed · Handoff on PC", "Done · Handoff on PC"),
+        ("fr", "Échec · Handoff sur PC", "Terminé · Handoff sur PC"),
+        ("es", "Fallido · Handoff en PC", "Hecho · Handoff en PC"),
+        ("zh", "失败 · PC上的交接", "已完成 · PC上的交接"),
+    ],
+)
+def test_a_run_notes_end_says_its_state_once(language, failed, done):
+    s = strings(language)
+    running = note(title="Run it", run="now", status="running", run_by="PC")
+    before = world(files(**{"handoffs/a.md": running}))
+    for status, title in (("failed", failed), ("done", done)):
+        after = world(files(**{"handoffs/a.md": running.replace("running", status)}))
+        [event] = events_between(before, after, s)
+        assert led(event, s).title == title
+
+
+def test_a_new_run_note_says_its_runs_state_and_a_plain_one_needs_you():
+    before = world({})
+    plain = world(files(**{"handoffs/a.md": note(title="Notes", **{"from": "mac"})}))
+    queued = note(title="Run it", run="now", status="queued", run_by="PC", **{"from": "mac"})
+    run = world(files(**{"handoffs/a.md": queued}))
+    running = world(files(**{"handoffs/a.md": queued.replace("queued", "running")}))
+    assert [events_between(before, w, EN)[0].work_state for w in (plain, run, running)] == [
+        "needs_you",
+        "idle",
+        "working",
+    ]
+
+
+def test_a_hidden_push_never_says_a_state(store):
+    payload = alert_payload(led(PROMPT, EN), "n_1", Prefs.of({"hide_titles": True}), None, EN)
+    assert payload["aps"]["alert"] == {"title": "Lineup", "body": "Something new for you"}
 
 
 def test_the_push_routes_answer_503_when_pushes_are_off(app, store):

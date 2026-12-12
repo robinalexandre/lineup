@@ -521,13 +521,20 @@ public struct NotificationText: Codable, Hashable, Sendable {
     public var kind: PushKind
     public var id: String
     public var space: Space
+    /// The link the push would have carried, `hub://sessions/<id>` for a session prompt (whose `id`
+    /// is the prompt's); `nil` from an older hub.
+    public var url: String?
 
-    public init(title: String, subtitle: String = "", body: String = "", kind: PushKind, id: String, space: Space = .pro) {
+    public init(
+        title: String, subtitle: String = "", body: String = "", kind: PushKind, id: String, space: Space = .pro,
+        url: String? = nil
+    ) {
         self.title = title
         self.subtitle = subtitle
         self.body = body
         self.kind = kind
         self.id = id
         self.space = space
+        self.url = url
     }
 }

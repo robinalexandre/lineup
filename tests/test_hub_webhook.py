@@ -497,7 +497,7 @@ async def test_a_push_refreshes_its_paths_and_the_diff_becomes_a_notification(tm
         await push.flush()
         alert = next(p for p in apns.sent if p.push_type == "alert")
         assert alert.payload["aps"]["alert"] == {
-            "title": "Handoff from mac",
+            "title": "Needs you · Handoff from mac",
             "body": "Fix the CI",
         }
         silent = next(p for p in apns.sent if p.push_type == "background")
