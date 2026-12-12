@@ -6,7 +6,7 @@
 | **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. On each computer, Python 3.9 or later and the uploader (`clients/session_upload/session_upload.py`) paired with the hub. To talk to sessions from the app: the runner beside it (`session_remote.py`), paired and turned on, and Claude Code on that computer. |
 | **Settings** | `HUB_SESSIONS=true`; whether sessions are Pro is the rule set's kind `session` (`HUB_PRO_KINDS`, or the app's settings). All of them: [settings.md](settings.md#coding-sessions). Talking from the app has no setting: each computer is turned on in the app and on the computer. |
 | **Check it works** | Pair an uploader (below), work a minute in Claude Code, then `python3 -I ~/.claude/hooks/session_upload.py status --check`: it names the hub and the last send. The session shows in Lineup's Sessions. For the runner: `python3 -I ~/.claude/hooks/session_remote.py status`, then `run --once` with a message waiting. |
-| **Verified** | The test suite only, against a fake hub for the uploader and simulated uploads for the hub. Ported from a private deployment where the uploader runs on several computers and the coder every day. The runner was tested against a fake hub and a stand-in for Claude Code that calls its permission hook. Against a real Claude Code (2.1.346, macOS), with the tests' fake hub: a new session started, a second message sent with "send now" interrupted the first turn in the same process and ran, the transcript kept each message's uuid (an interrupted one listed as dropped), and both ended `done`; a PNG sent with a message reached Claude, which named its colour; a Bash permission prompt went through the `PermissionRequest` hook in `-p` mode to the hub and the allow came back (the command ran); the live activity came through (tool lines, the reply's text as it streamed, the turn's end); an `AskUserQuestion` with three choices reached the hook (only once the run had `--permission-prompt-tool stdio`: without it the tool is not offered headless) and Claude got the choice back; "always for this session" on a `mkdir` prompt was taken (Claude Code's suggestions applied with destination `session`, the second `mkdir` asked nothing). Not seen working yet: the app answering a question or a prompt (the fake hub answered), a push reaching a phone, a runner killed mid-turn on a real computer, and the whole path with a real hub and the app. The runner's worktree removal was run in the tests against real git repositories (a bare remote, worktrees clean, changed, unpushed, made by hand) with a fake hub, never by a runner on a real computer yet. The app's screens for it (web, iPhone, iPad, Mac) were tested against the Apple app's mock hub and the web app's test doubles only, never against a real hub and computer. |
+| **Verified** | The test suite only, against a fake hub for the uploader and simulated uploads for the hub. Ported from a private deployment where the uploader runs on several computers and the coder every day. The runner was tested against a fake hub and a stand-in for Claude Code that calls its permission hook. Against a real Claude Code (2.1.346, macOS), with the tests' fake hub: a new session started, a second message sent with "send now" interrupted the first turn in the same process and ran, the transcript kept each message's uuid (an interrupted one listed as dropped), and both ended `done`; a PNG sent with a message reached Claude, which named its colour; a Bash permission prompt went through the `PermissionRequest` hook in `-p` mode to the hub and the allow came back (the command ran); the live activity came through (tool lines, the reply's text as it streamed, the turn's end); an `AskUserQuestion` with three choices reached the hook (only once the run had `--permission-prompt-tool stdio`: without it the tool is not offered headless) and Claude got the choice back; "always for this session" on a `mkdir` prompt was taken (Claude Code's suggestions applied with destination `session`, the second `mkdir` asked nothing). Not seen working yet: the app answering a question or a prompt (the fake hub answered), a push reaching a phone, a runner killed mid-turn on a real computer, and the whole path with a real hub and the app. The runner's worktree removal was run in the tests against real git repositories (a bare remote, worktrees clean, changed, unpushed, made by hand) with a fake hub, never by a runner on a real computer yet. A new worktree's setup (copies, links, script, and the cleanup that takes the links away first) was run in the tests against real git repositories on macOS, a Node project's test passing with node in a new worktree through its linked `node_modules`; the Windows junction path only against a stand-in, never on Windows. The app's screens for it (web, iPhone, iPad, Mac) were tested against the Apple app's mock hub and the web app's test doubles only, never against a real hub and computer. |
 
 The hub keeps the sessions in `HUB_DIR/sessions.sqlite` (SQLite with full-text search);
 the app reads them through the hub API ([hub-api.md](hub-api.md#8-sessions)). Nothing
@@ -133,6 +133,57 @@ build or an install makes again: whatever sits under `node_modules`, `.venv`, `v
 or `DerivedData`, and the system's `.DS_Store` and `Thumbs.db`. Any other ignored file (a
 local `.env`, notes) keeps the worktree (`ignored_files`). A branch whose remote copy was
 deleted after the merge and pruned here counts as unpushed and stays.
+
+**A new worktree is ready to work.** Before Claude Code starts in a worktree the runner just
+added, two things happen, set per folder on the computer only (`session_remote.py setup
+<name>`, kept in `remote.json` under `worktree_setup`; the hub cannot set or turn on any of
+them):
+
+- **`.worktreeinclude`.** The ignored files of the main checkout that its
+  `.worktreeinclude` (at the folder's root, `.gitignore` syntax) names are copied in: a local
+  `.env`, `config/*.local.json`, a `secrets/` folder. Only ignored files (a tracked file
+  comes with the branch), only plain files inside the checkout (a link is never followed),
+  never over a file the worktree already has, never under `node_modules` and the other
+  folders an install makes unless a line names that folder, at most 500 files and 50 MB.
+  A line with a `..` part, a `~`, a drive letter or a backslash is refused (logged); a
+  leading `/` anchors a line to the folder's root, as in `.gitignore`, and never names a
+  path of the computer. On by default; `setup <name> --no-include` turns it off.
+- **Shared folders**, only when the folder has no setup script. Each `node_modules` and
+  `.venv` git ignores in the main checkout is linked into the worktree (a symbolic link; on
+  Windows a junction when links need rights
+  the account lacks, else skipped with a log line), when that is safe: a real folder of
+  the checkout, nothing at that path in the worktree, its project on that branch, the
+  files it was installed from the same on both sides (`package.json` and the npm, Yarn,
+  pnpm or Bun lockfile; `pyproject.toml`, `setup.py`, `setup.cfg`, `requirements*.txt` and
+  the uv, Poetry, Pipenv or PDM lockfile), and for a `.venv` no editable install of the
+  checkout (the worktree would run the main checkout's code). git sees a link as a file, so
+  a rule like `node_modules/` does not ignore it: the runner then adds `/node_modules` to the
+  repository's `.git/info/exclude` (shared by its checkouts, where that folder is ignored
+  already). The folder is shared, not copied: whatever acts on `node_modules` or `.venv`
+  in the worktree acts on the main checkout's. `npm ci` there empties the main checkout's
+  `node_modules` through the link (seen with npm 10, Node 22), and so would a `pip install`
+  into the `.venv`, an `rm -rf node_modules`, or a session that adds a dependency. Claude
+  Code is not told of it: in a worktree with shared folders, ask it to leave them alone and
+  not to install, or give the folder a setup script. `setup <name> --link web/node_modules`
+  names the folders instead, `--no-link` shares none.
+- **A setup script**, only when you set one for that folder on this computer: `setup
+  <name> --script "npm ci"` (any `sh -c` command; Git's own `sh` on Windows). With a
+  script, no folder is shared: the script installs into the worktree's own folders
+  (`setup` refuses `--link` with a script). It runs in
+  the worktree with `LINEUP_WORKTREE` and `LINEUP_MAIN_CHECKOUT` set, for 600 seconds at
+  most (`--timeout`, up to 3600), stopped with its whole process group at the timeout or a
+  stop from the app; its output goes to `~/.claude/session-upload/remote-setup/<worktree
+  id>.log` and how it ended to `remote.log`. A script that fails is logged and the session
+  starts all the same. What the script runs from the branch's files (an install's
+  scripts, a `scripts/setup.sh` you point it at) is that branch's code. `--no-script` takes
+  it away; `disallow` drops a folder's settings, as does `allow` of another folder under the
+  same name.
+
+The cleanup knows what the setup made: a copied file still as copied, and a shared
+folder's link, do not keep a worktree, and the links are taken away as links before
+`git worktree remove` runs (and put back if git keeps the worktree), so the main checkout's
+folder behind one is never reached. A copied file changed in the worktree keeps it
+(`ignored_files`).
 
 The message goes in on standard input, never on the command line, so nothing typed is read
 as an option or by a shell: Claude Code runs with `--input-format stream-json
