@@ -158,6 +158,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// Automations: a prompt sent on a schedule or on an event to a session or a coding job (§34).
     /// Checked with `HubAbout.runsAutomations`.
     case automations
+    /// Claude's plan on a session: its to-do list or its tasks, the steps ticking as it works
+    /// (§8.3 `plan`). Only with `sessions`; an older hub sends no plan.
+    case sessionsPlan = "sessions_plan"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).

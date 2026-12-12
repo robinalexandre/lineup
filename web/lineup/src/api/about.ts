@@ -55,6 +55,8 @@ export const FEATURES = [
   'sessions_live_state',
   // Automations: prompts sent on a schedule or an event to a session or a job (§34); absent before.
   'automations',
+  // Claude's plan on a session (§8.3 `plan`): absent from a hub that predates it.
+  'sessions_plan',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

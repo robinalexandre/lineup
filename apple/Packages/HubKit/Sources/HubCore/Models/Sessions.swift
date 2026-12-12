@@ -541,11 +541,139 @@ public struct SessionDetail: Codable, Hashable, Sendable {
     public var session: SessionSummary
     public var outline: [OutlineEntry]
     public var agents: [SessionAgent]
+    /// Claude's plan (§8.3 `plan`, feature `sessions_plan`); `nil` from an older hub, before the
+    /// session made one, or when it does not read.
+    public var plan: ClaudePlan?
 
-    public init(session: SessionSummary, outline: [OutlineEntry] = [], agents: [SessionAgent] = []) {
+    public init(
+        session: SessionSummary, outline: [OutlineEntry] = [], agents: [SessionAgent] = [], plan: ClaudePlan? = nil
+    ) {
         self.session = session
         self.outline = outline
         self.agents = agents
+        self.plan = plan
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case session, outline, agents, plan
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        session = try c.decode(SessionSummary.self, forKey: .session)
+        outline = try c.decodeIfPresent([OutlineEntry].self, forKey: .outline) ?? []
+        agents = try c.decodeIfPresent([SessionAgent].self, forKey: .agents) ?? []
+        plan = (try? c.decodeIfPresent(ClaudePlan.self, forKey: .plan)) ?? nil
+    }
+}
+
+/// Where a step of Claude's plan stands.
+public enum PlanStepStatus: String, LenientEnum, CaseIterable {
+    case pending
+    case inProgress = "in_progress"
+    case completed
+    case unknown
+
+    public static let unknownValue = PlanStepStatus.unknown
+}
+
+/// One step of Claude's plan: its words, what Claude says while on it, where it stands.
+public struct PlanStep: Codable, Hashable, Sendable, Identifiable {
+    /// The task's number for a task list; `nil` for a to-do list.
+    public var taskID: String?
+    public var text: String
+    /// "Running the tests": shown in place of the text while the step is in progress.
+    public var active: String?
+    public var status: PlanStepStatus
+    /// Its place in the plan, for identity in a list.
+    public var position: Int = 0
+
+    public init(taskID: String? = nil, text: String, active: String? = nil, status: PlanStepStatus, position: Int = 0) {
+        self.taskID = taskID
+        self.text = text
+        self.active = active
+        self.status = status
+        self.position = position
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case taskID = "id"
+        case text, active, status
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        text = try c.decode(String.self, forKey: .text)
+        taskID = try? c.decodeIfPresent(String.self, forKey: .taskID)
+        active = (try? c.decodeIfPresent(String.self, forKey: .active)).flatMap { $0 }
+        status = (try? c.decodeIfPresent(PlanStepStatus.self, forKey: .status)) ?? .pending
+    }
+
+    public var id: String { taskID.map { "task-\($0)" } ?? "step-\(position)" }
+
+    /// What the row says: what Claude does while the step is in progress, else the step.
+    public var shownText: String {
+        if status == .inProgress, let active, !active.trimmingCharacters(in: .whitespaces).isEmpty { return active }
+        return text
+    }
+}
+
+/// Claude's plan on a coding session (§8.3 `plan`): its to-do list or its tasks, the steps in
+/// order. Not a workout's `SessionPlan`.
+public struct ClaudePlan: Codable, Hashable, Sendable {
+    /// `todo` or `tasks`; another value a later hub adds reads the same.
+    public var source: String
+    public var steps: [PlanStep]
+    /// A run's live activity sent it last, before the uploader's next batch.
+    public var live: Bool
+
+    public init(source: String = "todo", steps: [PlanStep], live: Bool = false) {
+        self.source = source
+        self.steps = steps.enumerated().map { index, step in
+            var step = step
+            step.position = index
+            return step
+        }
+        self.live = live
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case source, steps, live, done, total
+        case inProgress = "in_progress"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let steps = c.lossy(PlanStep.self, .steps).filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+        self.init(
+            source: (try? c.decodeIfPresent(String.self, forKey: .source)) ?? "todo",
+            steps: steps,
+            live: (try? c.decodeIfPresent(Bool.self, forKey: .live)) ?? false
+        )
+    }
+
+    /// The counts the hub sends are written back from the steps, so a plan round-trips.
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(source, forKey: .source)
+        try c.encode(steps, forKey: .steps)
+        try c.encode(live, forKey: .live)
+        try c.encode(done, forKey: .done)
+        try c.encode(inProgress, forKey: .inProgress)
+        try c.encode(total, forKey: .total)
+    }
+
+    public var done: Int { steps.count { $0.status == .completed } }
+    public var inProgress: Int { steps.count { $0.status == .inProgress } }
+    public var total: Int { steps.count }
+
+    /// The step Claude is on: the first in progress.
+    public var current: PlanStep? { steps.first { $0.status == .inProgress } }
+
+    /// The strip's glyph: working while a step is in progress, done once all are, else idle.
+    public var workStatus: WorkStatus {
+        if inProgress > 0 { return .working }
+        return !steps.isEmpty && done == total ? .done : .idle
     }
 }
 

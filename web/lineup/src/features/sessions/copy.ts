@@ -167,6 +167,21 @@ const fr = {
     empty: 'Aucune demande dans cette session.',
   },
 
+  plan: {
+    title: 'Plan',
+    label: 'Plan de Claude',
+    progress: (done: number, total: number) => `${done} sur ${total} ${pluralFr(total, 'terminée', 'terminées')}`,
+    show: 'Voir les étapes',
+    hide: 'Masquer les étapes',
+    steps: 'Étapes du plan',
+    live: 'En direct',
+    status: {
+      completed: 'Terminée',
+      in_progress: 'En cours',
+      pending: 'À faire',
+    },
+  },
+
   info: {
     title: 'Infos de la session',
     version: 'Version',
@@ -383,6 +398,21 @@ const en: typeof fr = {
   outline: {
     title: 'Outline',
     empty: 'No prompt in this session.',
+  },
+
+  plan: {
+    title: 'Plan',
+    label: 'Claude’s plan',
+    progress: (done: number, total: number) => `${done} of ${total} done`,
+    show: 'Show the steps',
+    hide: 'Hide the steps',
+    steps: 'Plan steps',
+    live: 'Live',
+    status: {
+      completed: 'Done',
+      in_progress: 'In progress',
+      pending: 'To do',
+    },
   },
 
   info: {
@@ -603,6 +633,21 @@ const es: typeof fr = {
     empty: 'Ninguna petición en esta sesión.',
   },
 
+  plan: {
+    title: 'Plan',
+    label: 'Plan de Claude',
+    progress: (done: number, total: number) => `${done} de ${total} ${total === 1 ? 'hecho' : 'hechos'}`,
+    show: 'Ver los pasos',
+    hide: 'Ocultar los pasos',
+    steps: 'Pasos del plan',
+    live: 'En directo',
+    status: {
+      completed: 'Hecho',
+      in_progress: 'En curso',
+      pending: 'Por hacer',
+    },
+  },
+
   info: {
     title: 'Información de la sesión',
     version: 'Versión',
@@ -819,6 +864,21 @@ const zh: typeof fr = {
   outline: {
     title: '目录',
     empty: '此会话中没有请求。',
+  },
+
+  plan: {
+    title: '计划',
+    label: 'Claude 的计划',
+    progress: (done: number, total: number) => `已完成 ${done}/${total}`,
+    show: '查看步骤',
+    hide: '隐藏步骤',
+    steps: '计划步骤',
+    live: '实时',
+    status: {
+      completed: '已完成',
+      in_progress: '进行中',
+      pending: '待办',
+    },
   },
 
   info: {

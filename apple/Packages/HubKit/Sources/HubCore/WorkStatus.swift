@@ -115,6 +115,16 @@ extension WorkStatus {
         }
     }
 
+    /// A step of Claude's plan on a session (hub-api.md §8.3 `plan`): done, the one in
+    /// progress working, the ones to come idle.
+    public init(planStep status: PlanStepStatus) {
+        switch status {
+        case .completed: self = .done
+        case .inProgress: self = .working
+        case .pending, .unknown: self = .idle
+        }
+    }
+
     /// A pull request by what it waits for, before acks and parking (which the screens show as
     /// idle with their own mark). A red CI is a failure, whatever else the PR waits for.
     public init(waitingCode code: WaitingCode, ciState: CIState = .unknown) {

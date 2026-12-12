@@ -403,6 +403,7 @@ Web: `shared/workStatus.ts` (the type and the mappings), `StatusGlyph`, `statusW
 |---|---|---|---|---|---|
 | Session, as its computer reports it (a terminal's `live` state first, when the hub lists `sessions_live_state` and sends a known one) | `live.state: working`; `running`, `silent` (mid-turn, quiet) | `live.state: needs_you` (a permission, a question, a plan, a sign-in, an answer: its reason in words, "Attend ton accord · Bash"); `waiting`; a remote prompt waiting for an answer | `live.state: done`; no state and every PR merged or closed (`pr_state: done`) | `live.state: failed`; `cut` (a restart interrupted it) | no live state and no state reported, open or not |
 | Message sent to a session (remote command) | `running` | | `done` | `failed` | `queued` (held or not), `canceled`, `expired` |
+| Step of Claude's plan on a session (`plan`, #412) | `in_progress` | | `completed` | | `pending`, an unknown status |
 | Pull request (after acks and parking, which are idle marks) | `ci` waiting, or CI running | conflict, CI to requeue, changes requested, an unread human comment | mergeable (`merge`), merged | CI to fix, or any red CI | waiting for review, for others, `merge_first`, closed, abandoned |
 | Review requested from the user | | always | | | |
 | CI check, Actions job or step, pipeline step | `running` | | `passed`, `succeeded`, with warnings | `failed`, `broken`, `expired` | `queued`, `skipped`, `canceled` |
@@ -434,6 +435,7 @@ and the glyph it draws now.
 | Handoffs (list, detail, search) | `Handoff.itemStatus`, `WorkStatus(handoffRun:)` | `itemStatus`, `handoffRunWorkStatus` |
 | Sessions list | Was a green "open" dot; now the session's glyph (open stays in the spoken label), a terminal's live state first with its words in the context line (#433). iPhone: grouped À toi / En cours / Au repos (§6.7); Mac: by day | Was the green dot; now the session's glyph; grouped by day |
 | Transcript: messages sent, En direct | `StatusGlyph`, `WorkStatus(command:)` | Was coloured dots; now `StatusGlyph`, `commandWorkStatus` |
+| Transcript: Claude's plan (#412) | A "Plan" strip above the transcript (`SessionPlanStrip`): working while a step is in progress, done once all are; its steps each with `StatusGlyph`, `WorkStatus(planStep:)` | `PlanStrip`, `stepWorkStatus` |
 | Réglages › Sessions: each computer | `StatusGlyph`: done when ready, needs you when blocked, idle when off or away | n/a (text only) |
 | Recherche and the palette | the item's own mapping above | the same (`search/engine.ts`) |
 | Widgets, Mac menu bar | `ItemStatus(item.workStatus)` | n/a |
@@ -1183,8 +1185,9 @@ when it has a session, each keeping the list's order (newest first). On the Mac 
 grouped by day ("Aujourd'hui", "Hier", "lundi 23 novembre"). Search field always visible.
 
 - Row: the session's status glyph (§4.2: what its computer reports, sharpened by a remote
-  prompt waiting or a message from the app running), title (custom title, else AI title,
-  else first prompt), context "`lineup@hub-app` · `feat/hub/native-app` · mac", age. Third
+  prompt waiting or a message from the app running), title (the hub's pick, docs/sessions.md
+  "The session's title": a readable `/rename`, else a readable AI title or agent name, else
+  the first prompt), context "`lineup@hub-app` · `feat/hub/native-app` · mac", age. Third
   line (secondary, one line): the last prompt. Trailing PR capsules ("#135", tappable). A
   session open now on a computer says "ouverte en ce moment" in its spoken label (the green
   dot it had is gone: green now means done).
@@ -1223,6 +1226,17 @@ pt maximum on wide windows, text selectable everywhere.
 - Actions: "Copier la commande de reprise" (`claude --resume <id>`), "Créer un handoff
   depuis cette session", "Copier le message", share as text.
 - Long transcripts load by pages around the anchor, with skeleton rows at both ends.
+- **Claude's plan** (#412, only while the hub serves `sessions_plan` and the session made a
+  plan; main stream only): a strip pinned above the transcript, on the `bar` material, 44 pt
+  high: the plan's glyph (working while a step is in progress, done once all are, else
+  idle), "Plan", then one secondary line "Terminé : 2 sur 4 · Vérification des autres
+  imports" (the step in progress in Claude's own words), truncated at the tail, "En direct"
+  when a run's live activity sent it, and a chevron. Tapped, it opens in place the steps in
+  order, each with `StatusGlyph` (done, working, idle) and its words, the one in progress in
+  semibold, those done in secondary; at most about 260 pt, scrolling past that. VoiceOver
+  reads each step with its state ("Terminée", "En cours", "À faire"). The web app shows the
+  same strip above its transcript. Nothing for a session that never made a plan: no empty
+  state, since nothing the user does fills it.
 
 **Driving a session from the app.** Only while the hub serves `sessions_remote`
 (hub-api.md §8.4): an older hub, or one that answers `404` on `/sessions/remote`, shows none

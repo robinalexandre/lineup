@@ -212,7 +212,8 @@ Device = {
   run notes, §6.2) with `HUB_SIGNING` and a notes repository, `sessions` (§8) and
   `sessions_remote` (talking to a session from the app, §8.4) and `sessions_usage` (the
   Claude plan's gauges and each session's estimated cost, §8.3 and §8.6) and
-  `sessions_live_state` (the live state of terminal sessions, §8.7) with `HUB_SESSIONS`,
+  `sessions_live_state` (the live state of terminal sessions, §8.7) and `sessions_plan`
+  (Claude's plan on a session, §8.3 and §8.4) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) with both
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
   `dev_pr_files` (a GitHub PR's changed files, §7.1), `dev_pr_notes` (review notes pinned
@@ -2030,6 +2031,9 @@ its wrappers do, with no attribute at the start of a line; typed markup
     "title": "Fix the importer" | null,
     "title_source": "custom" | "ai" | null,
     "titles": {"custom": "Fix the importer" | null, "ai": "…" | null, "agent": "…" | null},
+    "plan": {"source": "todo" | "tasks", "line": 1130,
+             "steps": [{"id": "1" | absent, "text": "Run the tests", "active": "Running the tests" | null,
+                        "status": "pending" | "in_progress" | "completed"}]} | absent,
     "last_prompt": "≤140 chars" | null,
     "prs": [{"repo": "acme/widgets", "number": 12, "url": "…"}],
     "branches": ["main", "fix/importer"],
@@ -2095,6 +2099,17 @@ Response `200 {"session_id": "…", "stream": "main", "next_line": 1140, "stored
   sent as `ai`), `null` when the first prompt wins. Without `titles` (an older uploader),
   `title` is kept as the custom or the AI name its `title_source` says. Not an object
   answers `422`, `field: "session.titles"`.
+- **Claude's plan.** `plan` (optional, uploader 1.4 and later; main stream only) is the
+  session's plan as it stands at `to_line`: the latest `TodoWrite` list (`source: "todo"`),
+  or the tasks of `TaskCreate` and `TaskUpdate` (`source: "tasks"`, each with the number
+  Claude Code gave it, read from the call's result), whichever changed last; `line` is the
+  transcript line of its last change. At most 50 steps, each text folded to one line, cut at
+  200 characters and redacted on both sides; an unknown status reads as `pending`, a step
+  without text is skipped, and a plan of any other shape is ignored (never `422`, so it
+  never stalls an upload). The hub keeps the latest: a plan whose `line` is below the one
+  kept (a batch sent again after a gap) changes nothing, and a `reset` of the main stream
+  drops it. The parser is one pure module, `src/lineup_agent/session_plan.py`, that the
+  uploader carries byte for byte.
 - `branches` (optional): every branch the session was on, latest last, at most 20 (the
   last 20 are kept); `HEAD` and what is not a name are skipped, each name folded and cut as
   `branch` is. Not a list answers `422`, `field: "session.branches"`. The hub keeps them
@@ -2224,9 +2239,24 @@ prompts.
 |---|---|---|
 | `GET /sessions` | `kind=interactive\|automation\|all` (default `interactive`), `repo`, `machine`, `from`, `to` (days), `limit`, `cursor` | `{"sessions": [SessionSummary], "next_cursor", "sources": {"sessions": {"machines": [{"machine", "last_upload_at"}]}}}`, newest `last_at` first |
 | `GET /sessions/facets` | | `{"repos": [{"repo", "sessions"}], "machines": [string], "indexed_since": day, "sessions": 412}` |
-| `GET /sessions/{id}` | | `{"session": SessionSummary, "outline": [{"index": 0, "ts", "text": "≤140 chars"}], "agents": [{"stream", "type", "description", "launched_at_index", "messages"}]}`. `outline` lists the prompts |
+| `GET /sessions/{id}` | | `{"session": SessionSummary, "outline": [{"index": 0, "ts", "text": "≤140 chars"}], "agents": [{"stream", "type", "description", "launched_at_index", "messages"}], "plan": SessionPlan \| null}`. `outline` lists the prompts; `plan` (feature `sessions_plan`, absent on an older server) is Claude's plan, below |
 | `GET /sessions/{id}/messages` | `stream=main` (default), and one of `after=<index>`, `before=<index>`, `around=<index>`; `limit` (default 100, maximum 500) | `{"messages": [Message], "first_index", "last_index", "total"}` |
 | `GET /sessions/search` | `q` (required, 1-200 chars), `in=all\|titles\|messages`, `kind`, `repo`, `machine`, `branch`, `from`, `to`, `limit` (sessions, default 20), `cursor` | Below |
+
+```json
+SessionPlan = {
+  "source": "todo" | "tasks",       // its TodoWrite list, or its TaskCreate / TaskUpdate tasks
+  "steps": [{"id": "3" | null, "text": "Run the tests", "active": "Running the tests" | null,
+             "status": "pending" | "in_progress" | "completed"}],   // at most 50, in order
+  "done": 1, "in_progress": 1, "total": 3,
+  "live": false                     // true: a run from the app sent it (§8.4), the uploader's next replaces it
+}
+```
+
+`plan` is `null` until the session made one (an older uploader never sends it). Draw each
+step with the shared status glyphs (`apple/DESIGN.md` §4.2): `completed` done, `in_progress`
+working, `pending` idle; `active` is what Claude says while on the step. An unknown status
+reads as pending.
 
 ```json
 Message = {
@@ -2475,10 +2505,11 @@ command of it is `queued` or `running`; the transcript (§8.3) stays the record.
 ActivityItem = {
   "seq": 812,                         // grows; pass the last one read as `after`
   "command_id": "rc_…",
-  "kind": "tool" | "text" | "turn_end",
+  "kind": "tool" | "text" | "turn_end" | "plan",
   "tool": "Bash" | null,              // kind tool: the tool's name
   "key": "msg_01…:0" | null,          // kind text: the reply block it is the text of
   "text": "Running Bash: npm test" | "All green so far" | null,
+  "plan": SessionPlan,                // kind plan only (feature sessions_plan, §8.3)
   "at": instant
 }
 ```
@@ -2496,11 +2527,20 @@ ActivityItem = {
   so a key or a token still streaming never leaves half-written, past the redaction.
 - `turn_end`: a turn ended; `text` is null, or why it failed ("Claude Code ended:
   error_max_turns"). The command's own `state` still says how it ended.
+- `plan`: Claude's plan changed during the run (a `TodoWrite`, `TaskCreate` or
+  `TaskUpdate`), as §8.3's `SessionPlan`; `text` is null. The hub keeps the latest plan item
+  of a command only, and it becomes the session's `plan` at once (`live: true`) until the
+  uploader's next one replaces it, so the session's screen shows the steps ticking without
+  waiting for the uploader. An app that does not know the kind skips it.
 - The hub keeps the latest 300 items of a command and drops them with the command, 30
   days after it ended.
 - The runner's side: `POST /sessions/remote/runner/commands/{id}/events` with `{"event":
-  "activity", "items": [{"kind", "tool"?, "key"?, "text"?}] (1-50)}` while the command runs
-  (`409 finished` after); `items` with another event is `422`.
+  "activity", "items": [{"kind", "tool"?, "key"?, "text"?, "plan"?}] (1-50)}` while the
+  command runs (`409 finished` after); `items` with another event is `422`, and so is a
+  `plan` item whose plan has no known source or no list of steps. The poll's answer lists
+  the kinds the hub takes (`activity_kinds`); a runner (1.2 and later) sends `plan` items
+  only to a hub that lists `plan`, since an older hub refuses the whole request for an
+  unknown kind.
 
 **Worktrees.** A start with a branch runs in a worktree the runner adds
 (`<folder>/.claude/worktrees/lineup-<branch>`), and it keeps a record of those it added: it
@@ -2567,7 +2607,7 @@ computer's `machine`; every body carries `machine`, which must be the token's, e
 
 | Method + path | Request | Response |
 |---|---|---|
-| `POST /sessions/remote/runner/poll` | `{"machine", "computer": "on" \| "off", "repos"?: [{"id", "default"?}] (≤100), "running"?: [command id], "held"?: {"<command id>": "open_in_terminal" \| "busy"}, "version"?, "coder"?: bool, "wait"?: 0-25}` | `{"enabled": bool, "commands": [RunnerCommand], "stop": [command id]}`. Records the report, then answers at once when a command waits or one is to stop, else after `wait` seconds. Never a command while the app's switch or `computer` is off |
+| `POST /sessions/remote/runner/poll` | `{"machine", "computer": "on" \| "off", "repos"?: [{"id", "default"?}] (≤100), "running"?: [command id], "held"?: {"<command id>": "open_in_terminal" \| "busy"}, "version"?, "coder"?: bool, "wait"?: 0-25}` | `{"enabled": bool, "commands": [RunnerCommand], "stop": [command id], "activity_kinds": ["tool", "text", "turn_end", "plan"]}` (`activity_kinds`: what the activity event takes; absent on an older hub). Records the report, then answers at once when a command waits or one is to stop, else after `wait` seconds. Never a command while the app's switch or `computer` is off |
 | `POST /sessions/remote/runner/commands/{id}/claim` | `{"machine", "run_id": 8-64 letters, digits, dashes}` | `{"command": RunnerCommand}`, now `running`. The same `run_id` again answers the same; any other `409 not_queued`. `409 remote_off`, `computer_off` |
 | `POST /sessions/remote/runner/commands/{id}/events` | `{"machine", "run_id", "event": "started" \| "progress" \| "activity" \| "done" \| "failed" \| "canceled", "detail"?: string, "rights"?: Rights (with `started` only), "items"?: [item] (with `activity` only)}` | `{"state", "stop": bool}`. `409 not_yours` for another run's command |
 | `POST /sessions/remote/runner/commands/{id}/prompts` | `{"machine", "run_id", "kind", "tool"?, "summary"?, "detail"?, "questions"?, "risk"?: {"level", "reasons"}, "session_rules"?: [string] (≤10, kind `permission` only), "session_digest"?: 64 hex (the rules are dropped without it)}` | `201 {"prompt": Prompt}` |

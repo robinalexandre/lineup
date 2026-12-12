@@ -41,7 +41,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.1"
+VERSION = "1.2"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -1616,6 +1616,16 @@ class Activity:
         self.blocks: dict[str, int] = {}
         self.message_id = ""
         self.ended = False
+        # Claude's plan (su.plan_tool_use), seeded from the transcript of a resumed session,
+        # and the commands whose plan changed since the last take.
+        self.plan: dict[str, Any] = su.new_plan()
+        self.planned: set[str] = set()
+
+    def _plan(self, command_id: str, event: dict[str, Any]) -> None:
+        """A TodoWrite, TaskCreate or TaskUpdate call, or a TaskCreate's result, folded
+        into the plan."""
+        if su.fold_plan(event, {"plan": self.plan}, 1):
+            self.planned.add(command_id)
 
     def _text(self, command_id: str, key: str, text: str, append: bool) -> None:
         slot = (command_id, key)
@@ -1626,6 +1636,8 @@ class Activity:
 
     def add(self, command_id: str, event: dict[str, Any]) -> None:
         kind = event.get("type")
+        if kind in ("assistant", "user"):
+            self._plan(command_id, event)
         if kind == "stream_event" and isinstance(event.get("event"), dict):
             inner = event["event"]
             if inner.get("type") == "message_start" and isinstance(inner.get("message"), dict):
@@ -1677,15 +1689,23 @@ class Activity:
             self.items.setdefault(command_id, []).append({"kind": "turn_end", "text": text})
             self.ended = True
 
-    def take(self, force: bool = False) -> dict[str, list[dict[str, Any]]]:
+    def take(self, force: bool = False, plans: bool = False) -> dict[str, list[dict[str, Any]]]:
         """The items to send now, by command; nothing before ACTIVITY_EVERY passed since
-        the last time, unless a turn ended or ``force``."""
+        the last time, unless a turn ended or ``force``. ``plans``: the hub takes the plan
+        as an item (its poll's ``activity_kinds``), so a changed plan goes too."""
         now = self.clock()
         if not (force or self.ended or now - self.last >= ACTIVITY_EVERY):
             return {}
-        if not self.items and not self.dirty:
+        if not plans:
+            self.planned.clear()
+        if not self.items and not self.dirty and not self.planned:
             return {}
         self.last, self.ended = now, False
+        view = su.plan_view(self.plan)
+        for command_id in self.planned if view is not None else ():
+            # The plan first: a turn's end after it reads it as already updated.
+            self.items.setdefault(command_id, []).insert(0, {"kind": "plan", "plan": view})
+        self.planned = set()
         texts: dict[str, list[dict[str, Any]]] = {}
         for slot in sorted(self.dirty):
             raw = self.texts.get(slot, "")
@@ -1852,7 +1872,7 @@ class Live:
         """What Claude did since the last flush, to the hub: at most once per
         ACTIVITY_EVERY seconds, at once when a turn ended or ``force``."""
         with self.lock:
-            due = self.activity.take(force)
+            due = self.activity.take(force, plans="plan" in self.runner.activity_kinds)
             by_id = {d.id: d for d in self.deliveries}
         for command_id, items in due.items():
             delivery = by_id.get(command_id)
@@ -1946,6 +1966,10 @@ class Live:
         settings_file = files.runs / f"{self.key}.settings.json"
         errors_file = files.runs / f"{self.key}.stderr"
         try:
+            # A resumed session's plan so far, so a TaskUpdate of an earlier task is known.
+            plan = su.transcript_plan(self.runner.paths.projects, self.session_id)
+            with self.lock:
+                self.activity.plan = plan
             added: list[tuple[str, str, str]] = []
             with selection_lock:
                 cwd = self.cwd = folder_for(
@@ -2294,6 +2318,9 @@ class Runner:
         self.lives: dict[str, Live] = {}
         self.held: dict[str, str] = {}
         self._uploader = uploader
+        # The live activity kinds the hub takes beyond the first three (its poll answer's
+        # ``activity_kinds``): "plan" from a hub that shows Claude's plan.
+        self.activity_kinds: frozenset[str] = frozenset()
 
     def upload(self) -> None:
         """The reply on its way: the uploader sends what the transcript gained."""
@@ -2345,6 +2372,10 @@ class Runner:
         for command_id in answer.get("stop") or []:
             for live in self.lives.values():
                 live.stop(command_id)
+        kinds = answer.get("activity_kinds")
+        self.activity_kinds = frozenset(
+            k for k in (kinds if isinstance(kinds, list) else []) if isinstance(k, str)
+        )
         self.held = {}
         for command in answer.get("commands") or []:
             if not _sane(command):
