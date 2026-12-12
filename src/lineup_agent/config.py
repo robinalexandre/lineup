@@ -1101,6 +1101,12 @@ class Settings(BaseSettings):
     # this many seconds, so you are not pinged while at the keyboard; 0: never pushes.
     hub_sessions_live_push_seconds: float = 60.0
 
+    # --- Automations in the Lineup app (docs/automations.md) ----------------------------
+    # Prompts sent on a schedule, or when a check fails, an issue gets a label or a webhook
+    # is called, to a session on one of your computers (HUB_SESSIONS) or to a coding job
+    # (JOBS_RUNNER). Each is created off; only a trusted device turns one on.
+    hub_automations: bool = False
+
     # --- Dev activity in the Lineup app (docs/dev-activity.md) -------------------------
     # PRs, review requests, CI runs and issues, from the pr-watch folder of NOTES_REPO (the
     # pr-watch skill of claude-code-kit) and from GitHub with GITHUB_TOKEN. Needs the hub.

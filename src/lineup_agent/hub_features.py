@@ -607,6 +607,31 @@ FEATURES: tuple[Feature, ...] = (
         also=("sessions_remote", "dev_to_session", "sessions_usage", "sessions_live_state"),
     ),
     Feature(
+        "automations",
+        "HUB_AUTOMATIONS",
+        {
+            "en": "Automations",
+            "fr": "Automatisations",
+            "es": "Automatizaciones",
+            "zh": "自动化",
+        },
+        _wizard(
+            "Needs HUB_AUTOMATIONS, with coding sessions (HUB_SESSIONS) or coding jobs",
+            "Il faut HUB_AUTOMATIONS, avec les sessions de code (HUB_SESSIONS) ou les jobs de code",
+            "Necesita HUB_AUTOMATIONS, con las sesiones de código (HUB_SESSIONS) o los trabajos "
+            "de código",
+            "需要 HUB_AUTOMATIONS，并开启编程会话（HUB_SESSIONS）或编程任务",
+        ),
+        _about(
+            "Prompts sent to a session or a job on a schedule or when something happens.",
+            "Des consignes pour une session ou un job, à heure fixe ou sur un événement.",
+            "Instrucciones para una sesión o un trabajo, a una hora fija o ante un evento.",
+            "按计划或在事件发生时，把提示发给编程会话或编程任务。",
+        ),
+        paths=("/automations",),
+        requires=lambda s: s.hub_sessions or s.jobs_runner != "off",
+    ),
+    Feature(
         "dev",
         "HUB_DEV",
         {

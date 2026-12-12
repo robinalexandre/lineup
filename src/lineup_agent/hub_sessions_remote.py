@@ -9,8 +9,9 @@ Three rules hold it:
 
 - **Only the user's own request queues anything.** The routes that queue (send, start)
   take an ``app`` token only. No agent tool, chat, mail or page reaches them: nothing but
-  this module's routes writes ``remote_commands``, and tests/test_hub_sessions_remote.py
-  checks that no other module imports it.
+  this module writes ``remote_commands``, and tests/test_hub_sessions_remote.py checks
+  that no other module imports it. The one other way in is ``AutomationSessions``: the run
+  of an automation the user turned on from a trusted device, handed over by main.py.
 - **Both switches on.** The hub's switch per computer (the app's) and the computer's own
   (``session_remote.py on``, a local file the hub never writes). A computer turned off
   in the app gets nothing; one turned off locally never asks.
@@ -33,6 +34,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from lineup_agent import hub_needs_you, hub_session_prs
+from lineup_agent.automations import TargetRefused
 from lineup_agent.hub import (
     _MACHINE,
     ROUTE,
@@ -2117,3 +2119,66 @@ async def runner_answer(prompt_id: str, request: Request, device: RunnerDevice) 
         if await request.is_disconnected():
             return respond(request, {"prompt": found})
         await asyncio.sleep(min(1.0, max(0.0, deadline - loop.time())))
+
+
+# --- An automation's runs (automations.py) ---------------------------------------------------
+
+
+class AutomationSessions:
+    """The one way into the queue besides the app's routes: the run of an automation the
+    user set up and turned on from a trusted device (automations.py, hub_automations.py).
+    main.py hands it to the automations' runner, which never imports this module.
+
+    It only starts a new session in a folder the computer offers, in a mode that never
+    skips a prompt, and every rule of the app's own start holds: both switches on, a runner
+    paired, its prompts answered in the app or denied unanswered."""
+
+    def __init__(self, app: Any) -> None:
+        self._app = app
+
+    def _queue(self) -> RemoteQueue:
+        queue: RemoteQueue | None = getattr(self._app.state, "hub_sessions_remote", None)
+        if queue is None:
+            raise TargetRefused("sessions_off", "Sessions from the app are off on this hub.")
+        return queue
+
+    def _runners(self) -> set[str]:
+        store = getattr(self._app.state, "hub", None)
+        if store is None:
+            return set()
+        return {
+            device.machine
+            for device in store.devices()
+            if device.kind == "runner" and device.revoked_at is None and device.machine
+        }
+
+    async def start(
+        self, machine: str, repo: str, branch: str | None, text: str, mode: str, by: str
+    ) -> dict[str, Any]:
+        if mode not in PERMISSION_MODES:
+            raise TargetRefused("invalid", f"{mode} is no mode a session starts in.")
+        if not REPO_ID.fullmatch(repo) or (branch is not None and not valid_branch(branch)):
+            raise TargetRefused("invalid", "The folder or the branch is not one a session takes.")
+        queue = self._queue()
+        try:
+            return await run_in_threadpool(
+                queue.start,
+                machine,
+                repo,
+                branch,
+                text[:MAX_TEXT],
+                mode,
+                QUEUE_HOURS,
+                by,
+                self._runners(),
+            )
+        except Refused as refused:
+            raise TargetRefused(refused.code, refused.detail) from None
+
+    async def state(self, command_id: str) -> dict[str, Any] | None:
+        if not _COMMAND_ID.fullmatch(command_id):
+            return None
+        queue = getattr(self._app.state, "hub_sessions_remote", None)
+        if queue is None:
+            return None
+        return await run_in_threadpool(queue.command, command_id)

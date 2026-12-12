@@ -217,9 +217,13 @@ class TaskReports:
 
 
 class TaskRunner:
+    """The assistant's scheduler: every ``poll_seconds`` it runs what is due in the tasks
+    folder, and first each of ``ticks`` (the hub's automations, automations.py). Without a
+    folder (``None``: no tasks set up, only automations) it runs the ticks alone."""
+
     def __init__(
         self,
-        folder: NoteFolder,
+        folder: NoteFolder | None,
         # (title, body, repeating), fresh=True for a fresh task's run and jobs= its
         # ``jobs:`` line; True back when a repeating run was refused a tool that clean runs
         # would get.
@@ -246,6 +250,16 @@ class TaskRunner:
         self._close_day = day_closer
         self._digest = digest
         self._stored: set[str] = set()
+        # Awaited with the time at each check, before the tasks: a task answered at length
+        # does not hold them back.
+        self.ticks: list[Callable[[datetime], Awaitable[None]]] = []
+
+    @property
+    def has_tasks(self) -> bool:
+        return self._folder is not None
+
+    async def _files(self) -> dict[str, str]:
+        return await self._folder.named_files() if self._folder is not None else {}
 
     def _done(self) -> set[str]:
         try:
@@ -263,6 +277,13 @@ class TaskRunner:
 
     async def check_once(self, now: datetime | None = None) -> None:
         now = now or datetime.now(ZoneInfo(self._timezone))
+        for tick in self.ticks:
+            try:
+                await tick(now)
+            except Exception:
+                log.exception("A scheduled check failed")
+        if self._folder is None:
+            return
         done = self._done()
         due: list[tuple[str, dict[str, str], str, str]] = []
         files = await self._folder.named_files()
@@ -357,7 +378,7 @@ class TaskRunner:
         clean, with the transition under their request; a task past ``until`` is skipped."""
         now = now or datetime.now(ZoneInfo(self._timezone))
         today = now.date().isoformat()
-        for name, text in sorted((await self._folder.named_files()).items()):
+        for name, text in sorted((await self._files()).items()):
             meta, body = parse(text)
             trigger = zone_trigger(meta)
             if not meta.get("title") or not body or trigger is None or zone_paused(meta):
