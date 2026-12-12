@@ -15,6 +15,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -521,8 +522,8 @@ def with_origin(repo: Path, tmp_path: Path) -> None:
     _git(repo, "push", "-q", "origin", "main")
 
 
-def commit_in(path: str, name: str = "a.txt", push: bool = True) -> None:
-    Path(path, name).write_text("work\n")
+def commit_in(path: str, name: str = "a.txt", push: bool = True, text: str = "work\n") -> None:
+    Path(path, name).write_text(text)
     _git(Path(path), "add", name)
     _git(Path(path), *GIT_ID, "commit", "-q", "-m", "work")
     if push:
@@ -589,6 +590,63 @@ def test_a_worktree_stays_until_the_hub_says_its_prs_ended(made, hub):
     assert sr.tidy(found)["removed"] == [] and Path(path).exists()
     hub.remove_all = True
     assert sr.tidy(found)["removed"] == [sr.worktree_id(path)]
+
+
+def test_an_ignored_file_nothing_makes_again_keeps_it(made, hub):
+    found, path = made
+    commit_in(path, ".gitignore", text=".env\nnode_modules/\n__pycache__/\n")
+    for folder in ("node_modules/left-pad", "src/__pycache__"):
+        Path(path, folder).mkdir(parents=True)
+        Path(path, folder, "a.js").write_text("x")
+    Path(path, ".env").write_text("TOKEN=local\n")
+    assert sr.lost_if_removed(path) == [".env"]
+    assert sr.tidy(found)["removed"] == [] and Path(path, ".env").exists()
+    assert hub.worktrees[-1]["worktrees"][0]["local"] == "ignored_files"
+    # What a build makes again goes with it.
+    Path(path, ".env").unlink()
+    assert sr.tidy(found)["removed"] == [sr.worktree_id(path)]
+    assert not Path(path).exists()
+
+
+def test_a_run_still_picking_its_folder_holds_the_removals(made, hub):
+    found, path = made
+    picking = SimpleNamespace(
+        thread=SimpleNamespace(is_alive=lambda: True), cwd=None, session_id=SESSION
+    )
+    found.lives[SESSION] = picking
+    assert sr.tidy(found)["removed"] == [] and Path(path).exists()
+    # Reported clean: only the last look, under the lock, held it back.
+    assert hub.worktrees[-1]["worktrees"][0]["local"] == "clean"
+    picking.cwd = str(Path(path) / "src")
+    assert sr.tidy(found)["removed"] == []
+    assert hub.worktrees[-1]["worktrees"][0]["local"] == "open_session"
+    del found.lives[SESSION]
+    assert sr.tidy(found)["removed"] == [sr.worktree_id(path)]
+
+
+def test_the_removal_waits_for_a_run_picking_its_folder(made, hub):
+    found, path = made
+    taken = threading.Event()
+    release = threading.Event()
+
+    def pick() -> None:
+        with sr.selection_lock:
+            taken.set()
+            release.wait(5)
+
+    picker = threading.Thread(target=pick)
+    picker.start()
+    taken.wait(5)
+    done: dict[str, Any] = {}
+    tidier = threading.Thread(target=lambda: done.update(sr.tidy(found)))
+    tidier.start()
+    time.sleep(0.3)
+    # Reported, and waiting on the lock before its last look.
+    assert hub.worktrees and Path(path).exists() and not done
+    release.set()
+    picker.join(5)
+    tidier.join(10)
+    assert done["removed"] == [sr.worktree_id(path)]
 
 
 def test_a_session_open_in_it_keeps_it(made, hub, paired):

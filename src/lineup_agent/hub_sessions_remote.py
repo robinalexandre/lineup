@@ -143,6 +143,7 @@ WORKTREE_ID = re.compile(r"wt_[0-9a-f]{16}")
 WORKTREE_LOCAL = (
     "clean",
     "uncommitted",
+    "ignored_files",
     "unpushed",
     "open_session",
     "other_branch",
