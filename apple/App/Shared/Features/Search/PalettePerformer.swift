@@ -35,13 +35,23 @@ enum PalettePerformer {
             copy(text)
             model.toasts.show(ToastItem(CommonCopy.copied, symbol: "doc.on.doc"))
         case .reminderDone(let id, let title):
-            later(SearchCopy.string("search.toast.done"), symbol: "checkmark", model: model) { () async throws(APIError) in
-                try await send(Routes.Reminders.done(id), label: title, model: model)
+            if let reminder = model.reminders.reminder(id: id) {
+                staged(.done(stop: false), on: reminder, message: SearchCopy.string("search.toast.done"), symbol: "checkmark", model: model)
+            } else {
+                later(SearchCopy.string("search.toast.done"), symbol: "checkmark", model: model) { () async throws(APIError) in
+                    try await send(Routes.Reminders.done(id), label: title, model: model)
+                }
             }
         case .reminderSnooze(let id, let title):
             let tomorrow = LocalMoment(day: HubClock.today(in: .current).adding(days: 1), time: LocalTime(hour: 9, minute: 0))
-            later(SearchCopy.string("search.toast.snoozed"), symbol: "clock.arrow.circlepath", model: model) { () async throws(APIError) in
-                try await send(Routes.Reminders.snooze(id, until: tomorrow.description), label: title, model: model)
+            if let reminder = model.reminders.reminder(id: id) {
+                staged(
+                    .snooze(tomorrow.description), on: reminder, message: SearchCopy.string("search.toast.snoozed"),
+                    symbol: "clock.arrow.circlepath", model: model)
+            } else {
+                later(SearchCopy.string("search.toast.snoozed"), symbol: "clock.arrow.circlepath", model: model) { () async throws(APIError) in
+                    try await send(Routes.Reminders.snooze(id, until: tomorrow.description), label: title, model: model)
+                }
             }
         case .copyPrompt(let about, let mode):
             Task { await copyPrompt(about: about, mode: mode, model: model) }
@@ -107,7 +117,30 @@ enum PalettePerformer {
         }
     }
 
-    /// Shows the undo toast; the write is sent when it expires, dropped on "Annuler".
+    /// A reminder the list holds changes on its row at once, like a row action (DESIGN §4.5):
+    /// "Annuler" takes it back, the toast's end sends it, a refusal puts the row back with the
+    /// one-line toast of a write taken back.
+    private static func staged(_ write: ReminderWrite, on reminder: Reminder, message: String, symbol: String, model: AppModel) {
+        let store = model.reminders
+        store.stage(write, on: reminder)
+        model.toasts.show(ToastItem(message, symbol: symbol, action: { store.unstage(reminder.id) }, onExpire: {
+            Task {
+                do throws(APIError) {
+                    if case .queued = try await store.commit(write, on: reminder) {
+                        model.toasts.show(ToastItem(CommonCopy.pendingSend, symbol: "arrow.triangle.2.circlepath"))
+                    }
+                    await model.overview.refresh()
+                } catch {
+                    if error != .cancelled {
+                        model.repository.rollbacks.report(Rollback(label: RemindersCopy.outboxLabel(reminder.title), error: error))
+                    }
+                }
+            }
+        }))
+    }
+
+    /// Shows the undo toast; the write is sent when it expires, dropped on "Annuler". For a
+    /// reminder the list does not hold yet, so there is no row to change first.
     private static func later(
         _ message: String, symbol: String, model: AppModel,
         write: @escaping @MainActor () async throws(APIError) -> Void

@@ -261,6 +261,25 @@ public struct DreamsPage: Codable, Hashable, Sendable {
         case today, nights, ideas
         case lastNight = "last_night"
     }
+
+    /// The page with `night` in its place, last night included.
+    public func replacing(_ night: Night) -> DreamsPage {
+        var next = self
+        if let index = next.nights.firstIndex(where: { $0.night == night.night }) { next.nights[index] = night }
+        if next.lastNight?.night == night.night { next.lastNight = night }
+        return next
+    }
+
+    public func night(_ day: LocalDay) -> Night? {
+        nights.first { $0.night == day } ?? (lastNight?.night == day ? lastNight : nil)
+    }
+}
+
+/// What of a night an answer is about.
+public enum NightPart: Hashable, Sendable {
+    case dream
+    case fact(String)
+    case idea
 }
 
 /// What a night left: a dream (its proposal apart), facts it would keep, an idea for the morning.
@@ -292,6 +311,28 @@ public struct Night: Codable, Hashable, Identifiable, Sendable {
 
     /// A dream there is to keep or drop.
     public var hasDream: Bool { text != nil || proposal != nil }
+
+    public func answer(of part: NightPart) -> NightAnswer? {
+        switch part {
+        case .dream: answer
+        case .fact(let id): facts.first { $0.id == id }?.answer
+        case .idea: idea?.answer
+        }
+    }
+
+    /// The night with one part answered, as the hub will answer it.
+    public func answering(_ part: NightPart, with answer: NightAnswer?) -> Night {
+        var next = self
+        switch part {
+        case .dream:
+            next.answer = answer
+        case .fact(let id):
+            if let index = next.facts.firstIndex(where: { $0.id == id }) { next.facts[index].answer = answer }
+        case .idea:
+            next.idea?.answer = answer
+        }
+        return next
+    }
 
     enum CodingKeys: String, CodingKey {
         case night, text, proposal, answer, facts, idea

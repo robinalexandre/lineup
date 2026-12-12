@@ -237,19 +237,21 @@ struct FeaturesSettings: View {
         }
     }
 
+    /// The switch shows at once; a refusal puts this feature back with its toast (DESIGN §4.5).
+    /// Once the hub took it, `/about` is read again so the whole app follows.
     private func turn(_ feature: FeatureState, on: Bool) async {
-        let before = features
-        replace(with: { var copy = feature; copy.on = on; return copy }())
-        do {
-            let after = try await FeatureSwitching.turn(feature.name, on: on, model: model)
-            replace(with: after)
-            let key: String.LocalizationValue =
-                on ? "settings.features.turned_on \(after.label)" : "settings.features.turned_off \(after.label)"
-            model.toasts.show(ToastItem(SettingsCopy.string(key), symbol: on ? "checkmark.circle.fill" : "eye.slash"))
-        } catch {
-            features = before
-            model.toasts.show(ToastItem(FeatureSwitching.message(for: error), symbol: "exclamationmark.triangle.fill"))
-        }
+        var wanted = feature
+        wanted.on = on
+        let outcome = await model.repository.mutate(
+            feature.label, Routes.Features.turn(feature.name, on: on), queues: false,
+            apply: { replace(with: wanted) }, rollback: { replace(with: feature) }, settle: { replace(with: $0.feature) },
+            reason: { FeatureSwitching.message(for: $0) })
+        guard case .sent(let answer) = outcome else { return }
+        await model.capabilities.refresh(using: model.repository.client)
+        let after = answer.feature
+        let key: String.LocalizationValue =
+            on ? "settings.features.turned_on \(after.label)" : "settings.features.turned_off \(after.label)"
+        model.toasts.show(ToastItem(SettingsCopy.string(key), symbol: on ? "checkmark.circle.fill" : "eye.slash"))
     }
 
     private func replace(with feature: FeatureState) {

@@ -60,10 +60,12 @@ extension Repository {
     ///
     /// `rollback` should undo this write only (the item's previous value), not restore a whole
     /// snapshot, so writes on other items made meanwhile survive. `reason` words the failure for
-    /// a screen that says it its own way.
+    /// a screen that says it its own way. `reports: false` leaves the toast out, for a screen
+    /// that shows the failure where the text was typed (a composer, a form kept open).
     @MainActor
     public func mutate<Response: Sendable>(
         _ label: String,
+        reports: Bool = true,
         apply: () -> Void,
         rollback: () -> Void,
         settle: (Response) -> Void = { _ in },
@@ -83,7 +85,7 @@ extension Repository {
             }
         } catch {
             rollback()
-            if error != .cancelled { rollbacks.report(Rollback(label: label, error: error, reason: reason(error))) }
+            if reports, error != .cancelled { rollbacks.report(Rollback(label: label, error: error, reason: reason(error))) }
             return .rolledBack(error)
         }
     }
@@ -96,13 +98,14 @@ extension Repository {
         _ label: String,
         _ endpoint: Endpoint<Response>,
         queues: Bool = true,
+        reports: Bool = true,
         apply: () -> Void,
         rollback: () -> Void,
         settle: (Response) -> Void = { _ in },
         queued: (Outbox.Entry) -> Void = { _ in },
         reason: (APIError) -> String? = { _ in nil }
     ) async -> OptimisticOutcome<Response> {
-        await mutate(label, apply: apply, rollback: rollback, settle: settle, queued: queued, reason: reason) {
+        await mutate(label, reports: reports, apply: apply, rollback: rollback, settle: settle, queued: queued, reason: reason) {
             () async throws(APIError) in
             if queues { return try await self.send(endpoint, label: label) }
             return .sent(try await self.client.send(endpoint))

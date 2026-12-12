@@ -132,6 +132,34 @@ public struct ProjectPlan: Codable, Hashable, Sendable, Identifiable {
 
     /// Whether a project of this space shows in it: a plan for neither space shows in both.
     public func shows(in space: Space) -> Bool { self.space == nil || self.space == space }
+
+    /// The plan with `steps` changed and its progress counted again, as the hub would answer it.
+    public func with(steps: [ProjectStep]) -> ProjectPlan {
+        var next = self
+        next.steps = steps
+        next.progress = ProjectPlan.progress(of: steps)
+        return next
+    }
+
+    /// A validated step ticked done, or a done one back to validated.
+    public func finishing(_ stepID: String, done: Bool) -> ProjectPlan {
+        with(steps: steps.map { step in
+            guard step.id == stepID, step.state != .draft else { return step }
+            var next = step
+            next.state = done ? .done : .validated
+            return next
+        })
+    }
+
+    /// The plan with one step put back as it was in `before`: in its place when it was removed,
+    /// left out when it was not there.
+    public func restoring(_ stepID: String, from before: ProjectPlan) -> ProjectPlan {
+        var kept = steps.filter { $0.id != stepID }
+        if let index = before.steps.firstIndex(where: { $0.id == stepID }) {
+            kept.insert(before.steps[index], at: min(index, kept.count))
+        }
+        return with(steps: kept)
+    }
 }
 
 private struct LenientStep: Decodable {

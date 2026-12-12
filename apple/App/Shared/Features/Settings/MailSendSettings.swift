@@ -1,6 +1,7 @@
 import HubAPI
 import HubCore
 import HubDesign
+import HubStore
 import SwiftUI
 
 /// Envoi des mails (`mail_send`): the assistant sends an email only on the user's tap on that
@@ -13,7 +14,6 @@ struct MailSendSettings: View {
     @State private var activity: MailSendActivity?
     @State private var loaded = false
     @State private var error: APIError?
-    @State private var working: Set<String> = []
 
     var body: some View {
         Form {
@@ -54,7 +54,7 @@ struct MailSendSettings: View {
             }
             ForEach(page.accounts) { account in
                 MailSendAccountRow(account: account) { on in Task { await setSend(account, on) } }
-                    .disabled(!account.canSend || working.contains(account.name))
+                    .disabled(!account.canSend)
             }
         } header: {
             Text(SettingsCopy.string("settings.mailsend.accounts"))
@@ -93,19 +93,15 @@ struct MailSendSettings: View {
         loaded = true
     }
 
-    /// The switch answers at once; a refusal puts it back.
+    /// The switch answers at once; a refusal puts it back with its toast.
     private func setSend(_ account: MailSendAccount, _ on: Bool) async {
-        guard let index = accounts?.accounts.firstIndex(where: { $0.name == account.name }) else { return }
-        accounts?.accounts[index].send = on
-        working.insert(account.name)
-        defer { working.remove(account.name) }
-        do throws(APIError) {
-            let saved = try await client.send(Routes.MailSend.setSend(account.name, on)).account
-            if let index = accounts?.accounts.firstIndex(where: { $0.name == account.name }) { accounts?.accounts[index] = saved }
-        } catch {
-            if let index = accounts?.accounts.firstIndex(where: { $0.name == account.name }) { accounts?.accounts[index].send = account.send }
-            withAnimation { self.error = error }
+        func put(_ change: (inout MailSendAccount) -> Void) {
+            if let index = accounts?.accounts.firstIndex(where: { $0.name == account.name }) { change(&accounts!.accounts[index]) }
         }
+        await model.repository.mutate(
+            account.name, Routes.MailSend.setSend(account.name, on), queues: false,
+            apply: { put { $0.send = on } }, rollback: { put { $0.send = account.send } },
+            settle: { answer in put { $0 = answer.account } })
     }
 }
 

@@ -5,12 +5,19 @@
  */
 
 import { useId, useState, type FormEvent } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { hub } from '../../api/hub';
 import { isHubError } from '../../api/errors';
-import { hasConfidential, setConfidentialList, settingsQuery, type ConfidentialKey } from '../../api/confidential';
+import {
+  confidentialListRequest,
+  hasConfidential,
+  setConfidentialList,
+  settingsQuery,
+  type ConfidentialKey,
+  type HubSettings,
+} from '../../api/confidential';
 import { Icon } from '../../design/Icon';
-import { useToast } from '../../shared/toast';
+import { useOptimistic } from '../../shared/optimistic';
 import { assistantErrorText, FormSection } from './AssistantParts';
 import { confidentialCopy as copy } from './copy';
 
@@ -21,22 +28,29 @@ const LISTS: { key: ConfidentialKey; text: 'hosts' | 'repos' | 'machines' }[] = 
 ];
 
 export function ConfidentialSection() {
-  const queryClient = useQueryClient();
-  const toast = useToast();
+  const optimistic = useOptimistic();
   const query = settingsQuery(hub);
   const state = useQuery({ ...query, retry: false });
 
   if (!hasConfidential(state.data)) return null;
   const settings = state.data;
 
-  const save = async (key: ConfidentialKey, names: string[]): Promise<boolean> => {
-    try {
-      queryClient.setQueryData(query.queryKey, await setConfidentialList(hub, key, names));
-      return true;
-    } catch (error) {
-      toast.show({ text: isHubError(error, 'invalid') ? copy.refused : assistantErrorText(error, copy.off) });
-      return false;
-    }
+  /** Shown at once; offline it waits in the outbox, since it sets the whole list. */
+  const save = async (key: ConfidentialKey, names: string[], label: string): Promise<boolean> => {
+    const before = settings[key];
+    const result = await optimistic(
+      label,
+      {
+        key: query.queryKey,
+        apply: (data: HubSettings) => ({ ...data, [key]: names }),
+        send: () => setConfidentialList(hub, key, names),
+        queue: { request: confidentialListRequest(key, names) },
+        settle: (_data, answer) => answer,
+        rollback: (data) => ({ ...data, [key]: before }),
+      },
+      { reason: (error) => (isHubError(error, 'invalid') ? copy.refused : assistantErrorText(error, copy.off)) },
+    );
+    return result.ok;
   };
 
   return (
@@ -48,7 +62,7 @@ export function ConfidentialSection() {
           help={copy[text].help}
           placeholder={copy[text].placeholder}
           names={settings[key]}
-          onSave={(names) => save(key, names)}
+          onSave={(names) => save(key, names, copy[text].title)}
         />
       ))}
     </FormSection>

@@ -1,6 +1,7 @@
 import HubAPI
 import HubCore
 import HubDesign
+import HubStore
 import SwiftUI
 
 /// Rêves (`hub://dreams`, docs/hub-api.md §22): what the assistant thought about at night, dated.
@@ -94,7 +95,7 @@ struct DreamsScreen: View {
             }
             if night.hasDream {
                 answerRow(night.answer, feminine: false) { answer in
-                    Task { await send(Routes.Dreams.answerDream(night.night, answer)) }
+                    Task { await self.answer(.dream, of: night.night, answer, label: NightCopy.string("night.dreams.dream")) }
                 }
             }
             if let proposal = night.proposal {
@@ -190,7 +191,7 @@ struct DreamsScreen: View {
                     dropTitle: NightCopy.string("night.keep.drop"), dropSymbol: "xmark",
                     busy: busy
                 ) { answer in
-                    Task { await send(Routes.Dreams.answerFact(night, fact.id, answer)) }
+                    Task { await self.answer(.fact(fact.id), of: night, answer, label: fact.text) }
                 }
             }
         }
@@ -223,7 +224,7 @@ struct DreamsScreen: View {
         }
         .padding(.vertical, Spacing.xxs)
         answerRow(idea.answer, feminine: true) { answer in
-            Task { await send(Routes.Dreams.answerIdea(night, answer)) }
+            Task { await self.answer(.idea, of: night, answer, label: NightCopy.string("night.dreams.idea.label")) }
         }
     }
 
@@ -241,21 +242,28 @@ struct DreamsScreen: View {
         loaded = true
     }
 
-    /// One answer; the night comes back as it is now and takes its place in the page.
-    private func send(_ endpoint: Endpoint<NightResponse>) async {
-        busy = true
-        defer { busy = false }
-        do throws(APIError) {
-            let night = try await client.send(endpoint).night
-            withAnimation {
-                if let index = page?.nights.firstIndex(where: { $0.night == night.night }) { page?.nights[index] = night }
-                if page?.lastNight?.night == night.night { page?.lastNight = night }
-                notice = nil
-            }
-        } catch {
-            withAnimation { notice = NightCopy.message(error, off: off) ?? ErrorCopy.message(for: error.settingsErrorCase()) }
-            if case .notFound = error { await load() }
+    /// One answer, shown at once; the night comes back as it is now and takes its place in the
+    /// page, and a refusal puts the answer before it back with its toast (DESIGN §4.5).
+    private func answer(_ part: NightPart, of day: LocalDay, _ answer: NightAnswer, label: String) async {
+        let before = page?.night(day)?.answer(of: part)
+        func put(_ change: (Night) -> Night) {
+            guard let night = page?.night(day) else { return }
+            page = page?.replacing(change(night))
         }
+        let endpoint: Endpoint<NightResponse> =
+            switch part {
+            case .dream: Routes.Dreams.answerDream(day, answer)
+            case .fact(let id): Routes.Dreams.answerFact(day, id, answer)
+            case .idea: Routes.Dreams.answerIdea(day, answer)
+            }
+        notice = nil
+        let outcome = await model.repository.mutate(
+            label, endpoint, queues: false,
+            apply: { withAnimation { put { $0.answering(part, with: answer) } } },
+            rollback: { withAnimation { put { $0.answering(part, with: before) } } },
+            settle: { response in withAnimation { put { _ in response.night } } },
+            reason: { NightCopy.message($0, off: off) })
+        if case .rolledBack(.notFound) = outcome { await load() }
     }
 }
 

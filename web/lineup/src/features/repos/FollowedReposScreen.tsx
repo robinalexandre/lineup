@@ -29,6 +29,7 @@ import {
   type AccountChange,
   type AccountsAnswer,
   type Device,
+  type Follow,
   type FollowKind,
   type Provider,
   type ProviderRepo,
@@ -41,8 +42,11 @@ import { ConfirmDialog, FieldProblem } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
 import { aboutStore, apiLevel } from '../../shared/assistant';
 import { commonCopy } from '../../shared/copy';
+import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { AssistantPage, AssistantProblem } from '../settings/AssistantParts';
+
+type FollowedAnswer = { repos: Repo[]; accounts: Account[] };
 import { reposCopy as copy } from './copy';
 import {
   accountPlace,
@@ -86,6 +90,7 @@ export interface ReposIntent {
 function FollowedRepos() {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const optimistic = useOptimistic();
   const location = useLocation();
   const [intent] = useState<ReposIntent>(() => (location.state as { intent?: ReposIntent } | null)?.intent ?? {});
   const accounts = useQuery(accountsQuery(hub));
@@ -131,29 +136,59 @@ function FollowedRepos() {
     }
   };
 
+  const putAccount = (answer: AccountsAnswer, next: Account): AccountsAnswer => ({
+    ...answer,
+    accounts: answer.accounts.map((a) => (a.id === next.id ? next : a)),
+  });
+
+  /**
+   * Pause, "follow everything" and the local network show at once and are put back when the hub
+   * refuses (DESIGN §4.5). Allowing writes may need a new sign-in: it waits for the hub.
+   */
+  const changeAt = async (account: Account, body: AccountChange, said: string, reason?: (error: unknown) => string) => {
+    const result = await optimistic(
+      accountPlace(account),
+      {
+        key: accountsKey,
+        apply: (answer: AccountsAnswer) => putAccount(answer, { ...account, ...body }),
+        send: () => updateAccount(hub, account.id, body),
+        settle: (answer, sent) => putAccount(answer, sent.account),
+        rollback: (answer) => putAccount(answer, account),
+        invalidate: [followedKey, ['dev-provider-repos'], DEV_KEY],
+      },
+      { reason: reason ?? reposErrorText },
+    );
+    if (result.ok) toast.show({ text: said });
+    return result;
+  };
+
   const change = (account: Account, body: AccountChange, said: string) =>
-    working(account.id, async () => {
-      const answer = await updateAccount(hub, account.id, body);
-      keep(answer.account);
-      toast.show({ text: said });
-      await refresh();
-    });
+    body.write === undefined
+      ? changeAt(account, body, said)
+      : working(account.id, async () => {
+          const answer = await updateAccount(hub, account.id, body);
+          keep(answer.account);
+          toast.show({ text: said });
+          await refresh();
+        });
 
   const [localRefused, setLocalRefused] = useState<Readonly<Record<string, string>>>({});
-  const changeLocalNetwork = (account: Account, on: boolean) => {
+  const changeLocalNetwork = async (account: Account, on: boolean) => {
     setLocalRefused(({ [account.id]: _, ...others }) => others);
-    return working(account.id, async () => {
-      try {
-        const answer = await updateAccount(hub, account.id, { local_network: on });
-        keep(answer.account);
-        toast.show({ text: on ? copy.account.localNetworkOnToast : copy.account.localNetworkOffToast });
-        await refresh();
-      } catch (error) {
-        if (codeOf(error) !== 'host_not_allowed') throw error;
-        const detail = isHubError(error) ? error.detail.trim() : '';
-        setLocalRefused((now) => ({ ...now, [account.id]: detail || copy.add.errors.localNetworkNotAllowed }));
-      }
-    });
+    const refusedHere = (error: unknown) => {
+      const detail = isHubError(error) ? error.detail.trim() : '';
+      return detail || copy.add.errors.localNetworkNotAllowed;
+    };
+    const result = await changeAt(
+      account,
+      { local_network: on },
+      on ? copy.account.localNetworkOnToast : copy.account.localNetworkOffToast,
+      (error) => (codeOf(error) === 'host_not_allowed' ? refusedHere(error) : reposErrorText(error)),
+    );
+    // The host refused is a setup problem to read under the switch, not only a passing toast.
+    if (!result.ok && codeOf(result.error) === 'host_not_allowed') {
+      setLocalRefused((now) => ({ ...now, [account.id]: refusedHere(result.error) }));
+    }
   };
 
   const signIn = (account: Account, write?: boolean) =>
@@ -472,6 +507,7 @@ function ReposPanel({
   onSignIn: () => void;
 }) {
   const toast = useToast();
+  const optimistic = useOptimistic();
   const kinds = followsOf(provider);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const titleId = useId();
@@ -492,15 +528,26 @@ function ReposPanel({
     }
   };
 
-  const setKind = (repo: Repo, kind: FollowKind, on: boolean) =>
-    working(repo.id, async () => {
-      await updateRepo(hub, repo.id, { follow: followWith(repo, kind, on) });
-    });
+  /** What a repository is followed for, and its pause: shown at once, put back on a refusal. */
+  const setRepo = async (repo: Repo, body: { follow?: Follow; paused?: boolean }) => {
+    const put = (answer: FollowedAnswer, next: Repo): FollowedAnswer => ({ ...answer, repos: answer.repos.map((r) => (r.id === next.id ? next : r)) });
+    const result = await optimistic(
+      repo.path,
+      {
+        key: followedKey,
+        apply: (answer: FollowedAnswer) => put(answer, { ...repo, ...body }),
+        send: () => updateRepo(hub, repo.id, body),
+        settle: (answer, sent) => put(answer, sent.repo),
+        rollback: (answer) => put(answer, repo),
+      },
+      { reason: reposErrorText },
+    );
+    if (result.ok) await onChanged();
+  };
 
-  const setPaused = (repo: Repo, paused: boolean) =>
-    working(repo.id, async () => {
-      await updateRepo(hub, repo.id, { paused });
-    });
+  const setKind = (repo: Repo, kind: FollowKind, on: boolean) => setRepo(repo, { follow: followWith(repo, kind, on) });
+
+  const setPaused = (repo: Repo, paused: boolean) => setRepo(repo, { paused });
 
   const stop = (repo: Repo) =>
     working(repo.id, async () => {

@@ -430,25 +430,28 @@ final class ChatStore {
         }
     }
 
+    /// The choice shows answered at once (DESIGN §4.5); a refusal takes it back and the card says
+    /// why. Never queued: the assistant's turn waits on it now.
     func choose(_ choice: ChatChoice, _ selected: [String]) async -> Answer {
         guard !selected.isEmpty, choice.answered == nil, picked[choice.id] == nil else { return .changed }
-        picked[choice.id] = selected
-        do {
-            let answer = try await client.send(Routes.Chat.choose(choice.id, selected: selected))
-            if let turn = answer.turn {
-                state = ChatState(working: true, turn: turn.id, since: turn.createdAt, progress: nil)
-            }
+        let outcome = await repository.mutate(
+            choice.question, Routes.Chat.choose(choice.id, selected: selected), queues: false, reports: false,
+            apply: { picked[choice.id] = selected }, rollback: { picked[choice.id] = nil },
+            settle: { answer in
+                if let turn = answer.turn {
+                    state = ChatState(working: true, turn: turn.id, since: turn.createdAt, progress: nil)
+                }
+            })
+        guard case .rolledBack(let error) = outcome else {
             nudge()
             return .sent
-        } catch {
-            picked[choice.id] = nil
-            failures += 1
-            if case .server(409, "answered"?, _) = error {
-                await pollOnce()
-                return .changed
-            }
-            return .failed(error)
         }
+        failures += 1
+        if case .server(409, "answered"?, _) = error {
+            await pollOnce()
+            return .changed
+        }
+        return .failed(error)
     }
 
     // MARK: Files

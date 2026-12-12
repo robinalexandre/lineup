@@ -246,9 +246,27 @@ final class GuidesStore {
         }
     }
 
-    /// Replaces the planned sessions, in the phone's zone.
-    func saveSchedule(_ slots: [WorkoutSlot]) async throws(APIError) {
-        schedule = try await repository.client.send(Routes.Guides.setSchedule(WorkoutScheduleIn(slots: slots.sorted())))
+    /// One slot more, shown at once. The hub takes the slots whole, so a write that waits in the
+    /// outbox replays the list as it was then; a refusal takes this slot back only.
+    @discardableResult
+    func addSlot(_ slot: WorkoutSlot, label: String) async -> Bool {
+        await changeSchedule(label: label, { $0.adding(slot) }, undo: { $0.removing(slot) })
+    }
+
+    @discardableResult
+    func removeSlot(_ slot: WorkoutSlot, label: String) async -> Bool {
+        await changeSchedule(label: label, { $0.removing(slot) }, undo: { $0.adding(slot) })
+    }
+
+    private func changeSchedule(
+        label: String, _ change: (WorkoutSchedule) -> WorkoutSchedule, undo: @escaping (WorkoutSchedule) -> WorkoutSchedule
+    ) async -> Bool {
+        guard let current = schedule else { return false }
+        let wanted = change(current)
+        let outcome = await repository.mutate(
+            label, Routes.Guides.setSchedule(WorkoutScheduleIn(slots: wanted.slots)),
+            apply: { schedule = wanted }, rollback: { schedule = schedule.map(undo) }, settle: { schedule = $0 })
+        return !outcome.isRolledBack
     }
 
     /// The session that comes after the latest one done, or the first.

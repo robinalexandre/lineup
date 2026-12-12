@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { undoWindow } from '../../shared/staging';
 import { clone, fixtures } from '../../test/fixtures';
-import { mockFetch, renderApp, signIn, type MockRoutes } from '../../test/renderApp';
+import { mockFetch, renderApp, signIn, unreachable, type MockRoutes } from '../../test/renderApp';
 
 const NOW = new Date('2026-11-26T14:35:00Z'); // 15:35 in Paris, the fixtures' day
 const NBSP = ' ';
@@ -235,6 +235,38 @@ describe('Rappels', () => {
     expect(within(detail).getByRole('button', { name: 'Déplacer vers Perso' })).toBeInTheDocument();
     // The list beside it is the reminder's space.
     expect(screen.getByRole('heading', { level: 1, name: 'Rappels Pro' })).toBeInTheDocument();
+  });
+
+  it('moves a reminder at once, keeps the move waiting offline, and sends it once back online', async () => {
+    const reminder = fixtures.reminders.reminders.find((r) => r.id === '2026-11-02-point-equipe')!;
+    const { calls } = open('/reminder/2026-11-02-point-equipe', {
+      'PUT /hub/v1/reminders/2026-11-02-point-equipe': { body: { reminder: { ...reminder, space: 'perso', rev: 'r2' } } },
+    });
+    const network = unreachable((method) => method === 'PUT');
+    const detail = (await screen.findByRole('heading', { level: 2, name: /Préparer le point/ })).closest('article')!;
+    await userEvent.click(within(detail).getByRole('button', { name: 'Déplacer vers Perso' }));
+    await waitFor(() => expect(toastText()).toContain('en attente d’envoi'));
+    expect(within(detail).getByRole('button', { name: 'Déplacer vers Pro' })).toBeInTheDocument();
+    expect(screen.getByText('1 envoi en attente')).toBeInTheDocument();
+    expect(writes(calls)).toEqual([]);
+
+    network.back();
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ method: 'PUT', path: '/hub/v1/reminders/2026-11-02-point-equipe', body: { space: 'perso' } });
+    expect(writes(calls)[0]!.headers.get('If-Match')).toBe(`"${reminder.rev}"`);
+    await waitFor(() => expect(screen.queryByText('1 envoi en attente')).toBeNull());
+  });
+
+  it('puts a moved reminder back when the hub says it changed elsewhere', async () => {
+    open('/reminder/2026-11-02-point-equipe', {
+      'PUT /hub/v1/reminders/2026-11-02-point-equipe': { status: 412, body: { code: 'changed_elsewhere', detail: 'Changed.' } },
+    });
+    const detail = (await screen.findByRole('heading', { level: 2, name: /Préparer le point/ })).closest('article')!;
+    await userEvent.click(within(detail).getByRole('button', { name: 'Déplacer vers Perso' }));
+    await waitFor(() => expect(toastText()).toContain('pas enregistré'));
+    expect(within(detail).getByRole('button', { name: 'Déplacer vers Perso' })).toBeInTheDocument();
+    expect(screen.queryByText('1 envoi en attente')).toBeNull();
   });
 
   it('sends a reminder to Sam as a request it reads as data', async () => {

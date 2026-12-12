@@ -3,7 +3,8 @@
  * title, when, repetition, until, space, group, details; the folder and the computer are
  * shown and kept. A `412` puts the latest version in the form and keeps the draft beside it,
  * each changed value with "Reprendre" (DESIGN §10: no overwrite button). A dirty draft asks
- * before it is dropped.
+ * before it is dropped. The form waits for the hub's answer; when the hub cannot be reached it
+ * goes to the outbox, and the form closes with the reminder shown as it will be.
  */
 
 import { useQueryClient } from '@tanstack/react-query';
@@ -11,13 +12,14 @@ import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from
 import { newIdempotencyKey } from '../../api/client';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
-import { createReminder, getReminder, updateReminder, type Reminder } from '../../api/reminders';
+import { getReminder, reminderRequests, type Reminder } from '../../api/reminders';
 import type { Space } from '../../api/types';
 import { Banner } from '../../design/components';
 import { ConfirmDialog, Dialog, FieldProblem as Problem } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { number } from '../../shared/format';
+import { sendOrQueue } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { remindersCopy as copy } from './copy';
 import {
@@ -30,6 +32,7 @@ import {
   GROUP_LIMIT,
   newDraft,
   parseClock,
+  provisionalReminder,
   ReminderText,
   repeatText,
   TITLE_LIMIT,
@@ -112,7 +115,8 @@ export function ReminderFormDialog({
   groups: string[];
   now: Date;
   onClose: () => void;
-  onSaved: (reminder: Reminder) => void;
+  /** `queued`: the hub could not be reached, the form waits in the outbox. */
+  onSaved: (reminder: Reminder, queued: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -149,12 +153,19 @@ export function ReminderFormDialog({
     setSaving(true);
     try {
       const form = draftForm(draft);
-      const answer = original
-        ? await updateReminder(hub, original.id, form, original.rev)
-        : await createReminder(hub, form, key.current);
-      putReminder(queryClient, original?.id ?? answer.reminder.id, answer.reminder);
+      const request = original ? reminderRequests.update(original.id, form, original.rev) : reminderRequests.create(form, key.current);
+      const sent = await sendOrQueue<{ reminder: Reminder }>(request, form.title, [['reminders'], ['overview']]);
+      if ('queued' in sent) {
+        // Offline: the form closes and the reminder shows as it will be once the hub has it.
+        const shown = provisionalReminder(form, original, key.current);
+        putReminder(queryClient, shown.id, shown);
+        toast.show({ text: commonCopy.state.queued(form.title) });
+        onSaved(shown, true);
+        return;
+      }
+      putReminder(queryClient, original?.id ?? sent.answer.reminder.id, sent.answer.reminder);
       toast.show({ text: isNew ? copy.toast.created : copy.toast.saved });
-      onSaved(answer.reminder);
+      onSaved(sent.answer.reminder, false);
     } catch (error) {
       if (!isHubError(error)) throw error;
       if (error.code === 'changed_elsewhere' && original) {

@@ -117,7 +117,7 @@ describe('Places in English', () => {
     expect(await screen.findByRole('heading', { name: 'Place not found' })).toBeInTheDocument();
     expect(french(tasks)).toEqual([]);
     await userEvent.click(within(region('Maison')).getByRole('switch', { name: 'Vérifier la maison' }));
-    expect(await screen.findByText('The hub couldn’t keep the change. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText(/: not saved · The hub couldn’t keep the change\. Try again\./)).toBeInTheDocument();
   });
 
   it('says the places are off on the hub', async () => {

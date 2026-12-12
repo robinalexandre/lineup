@@ -1,19 +1,20 @@
 /**
  * The Bilan (DESIGN §7.4), at the end of a run: "Bravo !" or "Bilan", the rounds still to
  * rate, the rounds and each exercise as done, the overall feeling and notes, then
- * "Enregistrer" (`POST /guides/{id}/logs`, source `timer`) or "Ne pas enregistrer". There is
- * no outbox on the web: a failed send keeps the run saved here and offers "Réessayer".
+ * "Enregistrer" (`POST /guides/{id}/logs`, source `timer`) or "Ne pas enregistrer". Offline,
+ * the session waits in the outbox; a send the hub refuses keeps the run saved here and offers
+ * "Réessayer".
  */
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import { newIdempotencyKey } from '../../api/client';
-import { createLog, type LogCircuit, type LogIn, type WorkoutGuide, type WorkoutSession } from '../../api/guides';
+import { logRequests, type LogCircuit, type LogIn, type WorkoutGuide, type WorkoutSession } from '../../api/guides';
 import { isHubError } from '../../api/errors';
-import { hub } from '../../api/hub';
 import { ConfirmDialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
 import { commonCopy, errorMessage } from '../../shared/copy';
+import { sendOrQueue } from '../../shared/optimistic';
 import { savedRunStore } from '../../shared/persoState';
 import { useToast } from '../../shared/toast';
 import { sportCopy as copy } from './copy';
@@ -32,7 +33,7 @@ import {
 } from './model';
 import { EffortPill, EffortSheet, EffortTrack, FeelingPicker } from './parts';
 import type { RunnerEngine } from './runnerEngine';
-import { refreshLogs } from './useSport';
+import { LOG_QUERIES, refreshLogs } from './useSport';
 
 function initialDraft(session: WorkoutSession, engine: RunnerEngine): LogCircuit[] {
   const done = new Set(engine.state.run.done);
@@ -119,10 +120,12 @@ export function Bilan({
     if (saving) return;
     setSaving(true);
     try {
-      await createLog(hub, guide.id, bilanLogIn(session, circuits, engine.state.run.startedAt, finished.at, feeling, notes), key.current);
+      const log = bilanLogIn(session, circuits, engine.state.run.startedAt, finished.at, feeling, notes);
+      // Offline, the session waits in the outbox (its key makes the replay safe): the run ends all the same.
+      const sent = await sendOrQueue(logRequests.create(guide.id, log, key.current), guide.title, LOG_QUERIES.map((name) => [name]));
       savedRunStore.clear();
       refreshLogs(queryClient);
-      toast.show({ text: copy.toast.saved });
+      toast.show({ text: 'queued' in sent ? commonCopy.state.queued(guide.title) : copy.toast.saved });
       onDone();
     } catch (error) {
       setFailed(true);

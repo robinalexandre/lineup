@@ -55,8 +55,6 @@ export function SentinelScreen() {
   const offReason = (error: unknown) => assistantErrorText(error, copy.off);
   const failed = (error: unknown) => toast.show({ text: offReason(error) });
   const devicesKey = sentinelDevicesQuery(hub).queryKey;
-  const putDevice = (next: NetworkDevice) =>
-    queryClient.setQueryData(devicesKey, (old) => (old ? { devices: old.devices.map((d) => (d.mac === next.mac ? next : d)) } : old));
 
   const setRule = (rule: SentinelRule, enabled: boolean) => {
     type Overview = NonNullable<typeof overview.data>;
@@ -77,8 +75,11 @@ export function SentinelScreen() {
     );
   };
 
-  /** Known or flagged: a mark the user can change back at once, shown before the hub answers. */
-  const mark = (device: NetworkDevice, status: 'known' | 'flagged') => {
+  /**
+   * Known, flagged or renamed: shown before the hub answers (the rename dialog closes at once),
+   * put back with a toast when it refuses.
+   */
+  const change = (device: NetworkDevice, shown: Partial<NetworkDevice>, body: { status?: 'known' | 'flagged'; label?: string }) => {
     type Devices = NonNullable<typeof devices.data>;
     const swap = (data: Devices, next: NetworkDevice): Devices => ({
       devices: data.devices.map((d) => (d.mac === next.mac ? next : d)),
@@ -87,24 +88,16 @@ export function SentinelScreen() {
       shownName(device),
       {
         key: devicesKey,
-        apply: (data: Devices) => swap(data, { ...device, status }),
-        send: () => updateNetworkDevice(hub, device.mac, { status }),
+        apply: (data: Devices) => swap(data, { ...device, ...shown }),
+        send: () => updateNetworkDevice(hub, device.mac, body),
         settle: (data: Devices, answer: { device: NetworkDevice }) => swap(data, answer.device),
         rollback: (data: Devices) => swap(data, device),
       },
       { reason: offReason },
     );
   };
-
-  const update = async (device: NetworkDevice, change: { status?: 'known' | 'flagged'; label?: string }) => {
-    try {
-      putDevice((await updateNetworkDevice(hub, device.mac, change)).device);
-      return true;
-    } catch (error) {
-      failed(error);
-      return false;
-    }
-  };
+  const mark = (device: NetworkDevice, status: 'known' | 'flagged') => change(device, { status }, { status });
+  const rename = (device: NetworkDevice, label: string) => change(device, { label: label || null }, { label });
 
   const forget = async (device: NetworkDevice) => {
     try {
@@ -199,7 +192,9 @@ export function SentinelScreen() {
           device={renaming}
           onClose={() => setRenaming(null)}
           onSave={async (label) => {
-            if (await update(renaming, { label })) setRenaming(null);
+            const device = renaming;
+            setRenaming(null);
+            await rename(device, label);
           }}
         />
       ) : null}

@@ -46,7 +46,7 @@ struct SentinelSettings: View {
         .alert(SettingsCopy.string("settings.sentinel.rename"), isPresented: isRenaming, presenting: renaming) { device in
             TextField(SettingsCopy.string("settings.sentinel.rename.field"), text: $label)
             Button(CommonCopy.save) {
-                Task { await update(device, NetworkDeviceUpdate(label: String(label.prefix(NetworkDeviceUpdate.labelLimit)))) }
+                Task { await rename(device, String(label.prefix(NetworkDeviceUpdate.labelLimit))) }
             }
             Button(CommonCopy.cancel, role: .cancel) {}
         } message: { device in
@@ -274,13 +274,17 @@ struct SentinelSettings: View {
             queues: false, apply: { put(wanted) }, rollback: { put(device) }, settle: { put($0.device) })
     }
 
-    private func update(_ device: NetworkDevice, _ update: NetworkDeviceUpdate) async {
-        do throws(APIError) {
-            let answer = try await client.send(Routes.Sentinel.updateDevice(device.mac, update)).device
-            if let index = devices.firstIndex(where: { $0.mac == device.mac }) { devices[index] = answer }
-        } catch {
-            withAnimation { self.error = error }
+    /// The new name shows at once; a refusal puts the old one back with its toast.
+    private func rename(_ device: NetworkDevice, _ label: String) async {
+        func put(_ next: NetworkDevice) {
+            if let index = devices.firstIndex(where: { $0.mac == device.mac }) { devices[index] = next }
         }
+        var wanted = device
+        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        wanted.label = trimmed.isEmpty ? nil : trimmed
+        await model.repository.mutate(
+            device.label ?? device.name, Routes.Sentinel.updateDevice(device.mac, NetworkDeviceUpdate(label: label)),
+            queues: false, apply: { put(wanted) }, rollback: { put(device) }, settle: { put($0.device) })
     }
 
     private func forget(_ device: NetworkDevice) async {

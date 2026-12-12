@@ -1,6 +1,7 @@
 import HubAPI
 import HubCore
 import HubDesign
+import HubStore
 import SwiftUI
 
 // The sheets of the followed repositories: a new account, a sign-in (a device code or a new
@@ -897,29 +898,25 @@ struct FollowedRepoSheet: View {
         Binding { repo.follow[kind] } set: { on in
             var follow = repo.follow
             follow[kind] = on
-            Task { await update(FollowedRepoUpdate(follow: follow)) { $0.follow = follow } }
+            Task { await update(FollowedRepoUpdate(follow: follow), \.follow, to: follow) }
         }
     }
 
     private var pausedBinding: Binding<Bool> {
         Binding { !repo.paused } set: { on in
-            Task { await update(FollowedRepoUpdate(paused: !on)) { $0.paused = !on } }
+            Task { await update(FollowedRepoUpdate(paused: !on), \.paused, to: !on) }
         }
     }
 
-    private func update(_ update: FollowedRepoUpdate, applying change: (inout FollowedRepo) -> Void) async {
-        let before = repo
-        change(&repo)
-        isWorking = true
-        defer { isWorking = false }
-        do throws(APIError) {
-            repo = try await model.repository.client.send(Routes.FollowedRepos.updateRepo(repo.id, update)).repo
-            changed(repo)
-        } catch {
-            repo = before
-            model.toasts.show(
-                ToastItem(ReposCopy.anyMessage(for: error, host: repo.path), symbol: "exclamationmark.triangle.fill", actionTitle: nil))
-        }
+    /// The switch shows at once; a refusal puts this field back and the toast says why.
+    private func update<Value>(_ update: FollowedRepoUpdate, _ key: WritableKeyPath<FollowedRepo, Value>, to value: Value) async {
+        let before = repo[keyPath: key]
+        let host = repo.path
+        let outcome = await model.repository.mutate(
+            repo.name, Routes.FollowedRepos.updateRepo(repo.id, update), queues: false,
+            apply: { repo[keyPath: key] = value }, rollback: { repo[keyPath: key] = before }, settle: { repo = $0.repo },
+            reason: { ReposCopy.anyMessage(for: $0, host: host) })
+        if !outcome.isRolledBack { changed(repo) }
     }
 
     private func remove() async {

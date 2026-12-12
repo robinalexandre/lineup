@@ -581,6 +581,27 @@ export function draftForm(draft: ReminderDraft): ReminderForm {
   };
 }
 
+/**
+ * The reminder as it will be once the hub has a form that waits in the outbox: the edited one
+ * with the form's values, or a new one under a provisional id. Not editable until the hub
+ * answered, which replaces it.
+ */
+export function provisionalReminder(form: ReminderForm, original: Reminder | undefined, key: string, now = new Date()): Reminder {
+  const day = form.on?.slice(0, 10) ?? dayKey(now);
+  return {
+    id: original?.id ?? `pending-${key}`,
+    rev: original?.rev ?? '',
+    state: original && original.state !== 'due' && original.state !== 'later' ? original.state : day <= dayKey(now) ? 'due' : 'later',
+    next: form.on,
+    done: original?.done ?? null,
+    closed: original?.closed ?? null,
+    where: original?.where ?? null,
+    machine: original?.machine ?? null,
+    ...form,
+    editable: false,
+  };
+}
+
 /** The server's `detail` is English: the form shows its own words for the fields it knows. */
 export function fieldMessage(field: string | undefined): string | null {
   switch (field) {

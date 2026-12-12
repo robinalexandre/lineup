@@ -83,6 +83,19 @@ public struct WorkoutSchedule: Codable, Hashable, Sendable {
         tz = (try? c.decodeIfPresent(String.self, forKey: .tz)) ?? ""
         window = try? c.decodeIfPresent(WorkoutWindow.self, forKey: .window)
     }
+
+    /// The schedule with one slot more, each slot once, in order.
+    public func adding(_ slot: WorkoutSlot) -> WorkoutSchedule {
+        var next = self
+        next.slots = Array(Set(slots + [slot])).sorted()
+        return next
+    }
+
+    public func removing(_ slot: WorkoutSlot) -> WorkoutSchedule {
+        var next = self
+        next.slots = slots.filter { $0 != slot }
+        return next
+    }
 }
 
 /// The body of `PUT /workouts/schedule`: the slots whole, and the phone's zone.

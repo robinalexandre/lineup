@@ -4,7 +4,7 @@
  * Addresses, subjects and errors come from the hub and the emails: text only.
  */
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 import { hub } from '../../api/hub';
 import {
@@ -18,7 +18,7 @@ import {
 } from '../../api/mailSend';
 import { agoAge, parseInstant } from '../../shared/format';
 import { useNow } from '../../shared/hooks';
-import { useToast } from '../../shared/toast';
+import { useOptimistic } from '../../shared/optimistic';
 import { AssistantPage, AssistantProblem, FormSection, assistantErrorText } from './AssistantParts';
 import { assistantCopy, mailSendCopy as copy } from './copy';
 
@@ -36,24 +36,26 @@ export function mailSendErrorText(error: unknown): string {
 }
 
 export function MailSendScreen() {
-  const queryClient = useQueryClient();
-  const toast = useToast();
+  const optimistic = useOptimistic();
   const accounts = useQuery({ ...sendAccountsQuery(hub), retry: false });
   const activity = useQuery({ ...sendActivityQuery(hub), retry: false });
 
   const change = async (account: SendAccount, send: boolean) => {
-    const key = sendAccountsQuery(hub).queryKey;
-    const before = queryClient.getQueryData(key);
-    const replace = (state: SendAccounts | undefined, next: SendAccount) =>
-      state ? { ...state, accounts: state.accounts.map((entry) => (entry.name === next.name ? next : entry)) } : state;
-    queryClient.setQueryData(key, replace(before, { ...account, send }));
-    try {
-      const answer = await setAccountSend(hub, account.name, send);
-      queryClient.setQueryData(key, (current) => replace(current, answer.account));
-    } catch (error) {
-      queryClient.setQueryData(key, before);
-      toast.show({ text: mailSendErrorText(error) });
-    }
+    const replace = (state: SendAccounts, next: SendAccount): SendAccounts => ({
+      ...state,
+      accounts: state.accounts.map((entry) => (entry.name === next.name ? next : entry)),
+    });
+    await optimistic(
+      account.name,
+      {
+        key: sendAccountsQuery(hub).queryKey,
+        apply: (state: SendAccounts) => replace(state, { ...account, send }),
+        send: () => setAccountSend(hub, account.name, send),
+        settle: (state, answer) => replace(state, answer.account),
+        rollback: (state) => replace(state, account),
+      },
+      { reason: mailSendErrorText },
+    );
   };
 
   const error = accounts.error ?? activity.error;

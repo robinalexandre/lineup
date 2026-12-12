@@ -537,6 +537,16 @@
         }
       }
     },
+    "night.dreams.idea.label" : {
+      "comment" : "Rêves, names the idea in the one-line toast of an answer taken back: « L’idée : pas enregistré · Hors ligne. »",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The idea" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La idea" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "L’idée" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这个想法" } }
+      }
+    },
     "night.dreams.idea" : {
       "extractionState" : "manual",
       "localizations" : {

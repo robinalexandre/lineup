@@ -48,6 +48,25 @@ export function mockFetch(routes: MockRoutes): FetchCall[] {
   return calls;
 }
 
+/**
+ * Over `mockFetch`: the requests `match` picks fail as a lost network would, until `back()`.
+ * Call it after `mockFetch`.
+ */
+export function unreachable(match: (method: string, path: string) => boolean) {
+  const answered = globalThis.fetch;
+  let down = true;
+  vi.stubGlobal('fetch', (input: string | URL | Request, init: RequestInit = {}) => {
+    const url = new URL(String(input), 'http://localhost');
+    if (down && match(init.method ?? 'GET', url.pathname)) return Promise.reject(new TypeError('Failed to fetch'));
+    return answered(input, init);
+  });
+  return {
+    back: () => {
+      down = false;
+    },
+  };
+}
+
 export function signIn(): void {
   tokenStore.set({ token: fixtures.devicePair.token, device: { ...fixtures.devicePair.device, name: 'PC' } });
 }

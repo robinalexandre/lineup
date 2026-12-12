@@ -10,12 +10,23 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { newIdempotencyKey } from '../../api/client';
 import { HubError } from '../../api/errors';
 import { hub } from '../../api/hub';
-import { deleteProject, finishStep, isPlan, projectsQuery, updatePlan, validateSteps, type ProjectStep } from '../../api/projects';
+import {
+  deleteProject,
+  finishStep,
+  isPlan,
+  projectsQuery,
+  updatePlan,
+  validateSteps,
+  type Plan,
+  type ProjectsResponse,
+  type ProjectStep,
+} from '../../api/projects';
 import { paths } from '../../app/links';
 import { SkeletonRow } from '../../design/components';
 import { ConfirmDialog, Dialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
 import { commonCopy } from '../../shared/copy';
+import { inResponse, useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { AssistantProblem, assistantErrorText } from '../settings/AssistantParts';
 import { projectsCopy as copy } from './copy';
@@ -27,6 +38,7 @@ export function ProjectScreen() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
+  const optimistic = useOptimistic();
   const query = useQuery(projectsQuery(hub));
   const [confirming, setConfirming] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -100,10 +112,41 @@ export function ProjectScreen() {
       toast.show({ text: copy.toast.validated });
     });
 
-  const removeDraft = (step: ProjectStep) =>
-    run(async () => {
-      await updatePlan(hub, plan.id, { steps: drafts.filter((draft) => draft.id !== step.id).map(({ id: stepId, title, on, details }) => ({ id: stepId, title, on, details })) });
+  /**
+   * A step done or not, a draft taken out: shown at once, put back when the hub refuses
+   * (DESIGN §4.5). Validating the drafts stays confirmed: it writes reminders.
+   */
+  const change = async (step: ProjectStep, shown: Plan, send: () => Promise<{ project: Plan }>) => {
+    setProblem(null);
+    const put = (list: ProjectsResponse, next: Plan): ProjectsResponse => ({
+      ...list,
+      projects: list.projects.map((project) => (project.id === next.id ? next : project)),
     });
+    const result = await optimistic(
+      step.title,
+      {
+        key: projectsQuery(hub).queryKey,
+        apply: inResponse((list: ProjectsResponse) => put(list, shown)),
+        send,
+        settle: inResponse((list: ProjectsResponse, answer: { project: Plan }) => put(list, answer.project)),
+        rollback: inResponse((list: ProjectsResponse) => put(list, plan)),
+      },
+      { reason: (error) => (error instanceof HubError && error.status === 409 ? copy.detail.changed : assistantErrorText(error, copy.off)) },
+    );
+    if (!result.ok) void refresh();
+  };
+
+  const finish = (step: ProjectStep, done: boolean) =>
+    change(step, { ...plan, steps: plan.steps.map((s) => (s.id === step.id ? { ...s, state: done ? 'done' : 'validated' } : s)) }, () =>
+      finishStep(hub, plan.id, step.id, done),
+    );
+
+  const removeDraft = (step: ProjectStep) =>
+    change(step, { ...plan, steps: plan.steps.filter((s) => s.id !== step.id) }, () =>
+      updatePlan(hub, plan.id, {
+        steps: drafts.filter((draft) => draft.id !== step.id).map(({ id: stepId, title, on, details }) => ({ id: stepId, title, on, details })),
+      }),
+    );
 
   const addDraft = async (title: string, on: string) => {
     await updatePlan(hub, plan.id, {
@@ -152,7 +195,7 @@ export function ProjectScreen() {
               busy={busy}
               picked={!unticked.has(step.id)}
               onPick={(on) => pick(step, on)}
-              onDone={(done) => void run(async () => void (await finishStep(hub, plan.id, step.id, done)))}
+              onDone={(done) => void finish(step, done)}
               onRemove={() => void removeDraft(step)}
             />
           ))}

@@ -1,6 +1,7 @@
 /** Meals (docs/hub-api.md §9.2): the journal of a day, its writes and the assistant's estimates. */
 
 import { queryOptions } from '@tanstack/react-query';
+import type { OutboxRequest } from '../shared/outbox';
 import { newIdempotencyKey, type HubClient, type HubResponse } from './client';
 import type { Ingredient } from './guides';
 import type { Instant, LocalDay } from './types';
@@ -125,12 +126,18 @@ export function mealsQuery(client: HubClient, date: LocalDay) {
   });
 }
 
+/**
+ * The writes the outbox may replay: a create with its key; an edit or a correction (the
+ * person's own figures, `by: "user"`) sets the values.
+ */
+export const mealRequests = {
+  create: (form: MealForm, key: string): OutboxRequest => ({ method: 'POST', path: '/meals', body: form, idempotencyKey: key }),
+  update: (id: string, form: MealForm): OutboxRequest => ({ method: 'PUT', path: mealPath(id), body: form }),
+  correct: (id: string, form: EstimateForm): OutboxRequest => ({ method: 'PUT', path: `${mealPath(id)}/estimate`, body: form }),
+};
+
 export function createMeal(client: HubClient, form: MealForm, key = newIdempotencyKey()) {
   return client.request<{ meal: Meal }>('/meals', { method: 'POST', body: form, idempotencyKey: key });
-}
-
-export function updateMeal(client: HubClient, id: string, form: MealForm) {
-  return client.request<{ meal: Meal }>(mealPath(id), { method: 'PUT', body: form });
 }
 
 export function deleteMeal(client: HubClient, id: string) {
@@ -145,9 +152,4 @@ export function requestEstimate(client: HubClient, id: string) {
 /** A new advice on the day (`202`); `409 no_meals` on an empty day, `503 disabled` without estimates. */
 export function requestAdvice(client: HubClient, date: LocalDay) {
   return client.request<AdviceAnswer>('/meals/advice', { method: 'POST', query: { date } });
-}
-
-/** The person's own figures (`by: "user"`). */
-export function correctEstimate(client: HubClient, id: string, form: EstimateForm) {
-  return client.request<{ meal: Meal }>(`${mealPath(id)}/estimate`, { method: 'PUT', body: form });
 }

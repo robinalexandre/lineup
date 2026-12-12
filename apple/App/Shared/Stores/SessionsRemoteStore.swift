@@ -27,6 +27,11 @@ final class SessionsRemoteStore {
     private(set) var hasLive = false
     /// The hub answered `404` on the live activity: an older one, without it.
     private(set) var isLiveAbsent = false
+    private var answerProblems: [String: String] = [:]
+    /// Messages shown before the hub's answer: in flight, or waiting in the outbox under the
+    /// entry named here. The poll keeps them until the hub's list holds the message.
+    @ObservationIgnored private var sending: Set<String> = []
+    @ObservationIgnored private var waiting: [String: String] = [:]
 
     private let repository: Repository
     /// Whether the paired hub may serve it (`/about` lists it, or does not list its features).
@@ -108,7 +113,19 @@ final class SessionsRemoteStore {
         async let commandsRead = try? repository.client.send(Routes.SessionsRemote.commands(sessionID: id, limit: 20))
         async let promptsRead = try? repository.client.send(Routes.SessionsRemote.prompts(state: .pending, sessionID: id))
         let (found, prompts) = await (commandsRead, promptsRead)
-        if let found { commands[id] = found.commands }
+        if let found {
+            var stillShown: Set<String> = []
+            for command in commands(for: id) where command.isShownOnly {
+                if sending.contains(command.id) {
+                    stillShown.insert(command.id)
+                } else if let entry = waiting[command.id], await repository.stores.outbox.entry(id: entry) != nil {
+                    stillShown.insert(command.id)
+                } else {
+                    waiting[command.id] = nil
+                }
+            }
+            commands[id] = commands(for: id).filter { stillShown.contains($0.id) } + found.commands
+        }
         if let prompts { replacePending(prompts.prompts, of: id) }
     }
 
@@ -158,13 +175,36 @@ final class SessionsRemoteStore {
 
     // MARK: Writes
 
-    /// Turns the app's switch for a computer; the overview follows the hub's answer.
+    /// Turns the app's switch for a computer on: a security setting the hub checks against this
+    /// app's pairing, so it waits for the answer; the overview follows it.
     func setEnabled(_ machine: String, _ enabled: Bool) async throws(APIError) {
+        guard enabled else {
+            if case .rolledBack(let error) = await turnOff(machine) { throw error }
+            return
+        }
         switching.insert(machine)
         defer { switching.remove(machine) }
-        let answer = try await repository.client.send(Routes.SessionsRemote.setMachine(machine, enabled: enabled)).machine
+        put(try await repository.client.send(Routes.SessionsRemote.setMachine(machine, enabled: true)).machine)
+    }
+
+    /// Turning a computer off shows at once (DESIGN §4.5); a refusal turns it back on. It never
+    /// waits in the outbox: messages would reach that computer meanwhile.
+    private func turnOff(_ machine: String) async -> OptimisticOutcome<RemoteMachineAnswer> {
+        let before = overview?.machine(machine)
+        return await repository.mutate(
+            machine, Routes.SessionsRemote.setMachine(machine, enabled: false), queues: false, reports: false,
+            apply: {
+                guard var off = before else { return }
+                off.enabled = false
+                put(off)
+            },
+            rollback: { if let before { put(before) } },
+            settle: { put($0.machine) })
+    }
+
+    private func put(_ answer: RemoteMachine) {
         var copy = overview ?? RemoteOverview()
-        if let index = copy.machines.firstIndex(where: { $0.machine == machine }) {
+        if let index = copy.machines.firstIndex(where: { $0.machine == answer.machine }) {
             copy.machines[index] = answer
         } else {
             copy.machines.append(answer)
@@ -172,10 +212,21 @@ final class SessionsRemoteStore {
         overview = copy
     }
 
-    func send(_ message: RemoteSend, key: String) async throws(APIError) -> RemoteCommand {
-        let command = try await repository.client.send(Routes.SessionsRemote.send(message).idempotencyKey(key)).command
-        remember(command)
-        return command
+    /// A message shows under the transcript at once, queued, and the hub's copy replaces it. It
+    /// carries its idempotency key, so a write that waits in the outbox reaches the session once.
+    /// Refused, it leaves the list; the composer gets its text back and says why (`reports`
+    /// stays off: the failure shows where the text was typed).
+    func send(_ message: RemoteSend, key: String, machine: String, label: String) async -> OptimisticOutcome<RemoteCommandAnswer> {
+        let shown = RemoteCommand.shown(message, machine: machine, key: key, at: repository.now())
+        let sessionID = message.sessionID
+        sending.insert(shown.id)
+        defer { sending.remove(shown.id) }
+        return await repository.mutate(
+            label, Routes.SessionsRemote.send(message).idempotencyKey(key), reports: false,
+            apply: { commands[sessionID] = commands(for: sessionID).upserting(shown) },
+            rollback: { commands[sessionID] = commands(for: sessionID).filter { $0.id != shown.id } },
+            settle: { commands[sessionID] = commands(for: sessionID).upserting($0.command, replacing: shown.id) },
+            queued: { waiting[shown.id] = $0.id })
     }
 
     func start(_ session: RemoteStart, key: String) async throws(APIError) -> RemoteCommand {
@@ -184,27 +235,47 @@ final class SessionsRemoteStore {
         return command
     }
 
-    func cancel(_ command: RemoteCommand) async throws(APIError) {
-        do throws(APIError) {
-            remember(try await repository.client.send(Routes.SessionsRemote.cancel(command.id)).command)
-        } catch where error.sessionRemoteRefusal == .finished {
-            await refresh(session: command.sessionID)
+    /// Canceling shows at once: a queued message canceled, a running one stopping. A cancel is
+    /// the same on a repeat, so it may wait in the outbox. A message already finished is read
+    /// again instead of being put back.
+    func cancel(_ command: RemoteCommand, label: String) async {
+        guard !command.isShownOnly else { return }
+        let sessionID = command.sessionID
+        let outcome = await repository.mutate(
+            label, Routes.SessionsRemote.cancel(command.id),
+            apply: { commands[sessionID] = commands(for: sessionID).upserting(command.cancelling(at: repository.now())) },
+            rollback: { commands[sessionID] = commands(for: sessionID).upserting(command) },
+            settle: { remember($0.command) },
+            reason: { $0.sessionRemoteRefusal == nil ? nil : SessionsRemoteCopy.message(for: $0) })
+        if case .rolledBack(let error) = outcome, error.sessionRemoteRefusal == .finished { await refresh(session: sessionID) }
+    }
+
+    /// The prompt leaves the list at once; a refusal puts it back with why on its card
+    /// (`answerProblem`), unless it no longer waits (answered elsewhere, expired, canceled). Never
+    /// queued: a prompt expires in 30 minutes and Claude waits on this answer now.
+    func answer(_ prompt: RemotePrompt, _ answer: RemoteAnswer, label: String) async {
+        answerProblems[prompt.id] = nil
+        let outcome = await repository.mutate(
+            label, Routes.SessionsRemote.answer(prompt.id, answer), queues: false, reports: false,
+            apply: { pending.removeAll { $0.id == prompt.id } },
+            rollback: { pending = pending.restoring(prompt) })
+        guard case .rolledBack(let error) = outcome else {
+            await refresh(session: prompt.sessionID)
+            return
+        }
+        if let refusal = error.sessionRemoteRefusal, [.answered, .expired, .canceled].contains(refusal) {
+            pending.removeAll { $0.id == prompt.id }
+            return
+        }
+        if error != .cancelled { answerProblems[prompt.id] = SessionsRemoteCopy.message(for: error) }
+        // The rules changed meanwhile: read the prompt again before the user decides.
+        if case .invalid(let field?, _) = error, field == "scope" || field == "session_digest" {
+            await refresh(session: prompt.sessionID)
         }
     }
 
-    func answer(_ prompt: RemotePrompt, _ answer: RemoteAnswer) async throws(APIError) {
-        do throws(APIError) {
-            _ = try await repository.client.send(Routes.SessionsRemote.answer(prompt.id, answer))
-            pending.removeAll { $0.id == prompt.id }
-        } catch {
-            // Answered elsewhere, expired or canceled meanwhile: it no longer waits.
-            if let refusal = error.sessionRemoteRefusal, [.answered, .expired, .canceled].contains(refusal) {
-                pending.removeAll { $0.id == prompt.id }
-            }
-            throw error
-        }
-        await refresh(session: prompt.sessionID)
-    }
+    /// Why the last answer to a prompt was taken back, shown on its card when it comes back.
+    func answerProblem(_ promptID: String) -> String? { answerProblems[promptID] }
 
     // MARK: Helpers
 

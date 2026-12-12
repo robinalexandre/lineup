@@ -14,6 +14,7 @@ import type { SessionSummary } from '../../../api/overview';
 import {
   answerPrompt,
   cancelCommand,
+  cancelCommandRequest,
   sendToSession,
   type ActivityItem,
   type Answer,
@@ -26,6 +27,7 @@ import { StatusGlyph } from '../../../design/components';
 import { Icon } from '../../../design/Icon';
 import { agoAge, parseInstant } from '../../../shared/format';
 import { useNow } from '../../../shared/hooks';
+import { useOptimistic } from '../../../shared/optimistic';
 import { useToast } from '../../../shared/toast';
 import { commandWorkStatus } from '../../../shared/workStatus';
 import { remoteCopy } from './copy';
@@ -171,22 +173,34 @@ function LivePanel({ items }: { items: ActivityItem[] }) {
 function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId: string }) {
   const toast = useToast();
   const queryClient = useQueryClient();
+  const optimistic = useOptimistic();
   const now = useNow(60_000);
-  const [canceling, setCanceling] = useState(false);
   const at = parseInstant(command.finished_at ?? command.started_at ?? command.created_at);
   const text = command.text?.split('\n')[0]?.trim();
 
+  /**
+   * Any paired app may cancel, without a passkey (hub-api §8.4): shown at once (a queued message
+   * canceled, a running one stopping), and queued offline since a second cancel answers the same.
+   */
   const cancel = async () => {
-    setCanceling(true);
-    try {
-      await cancelCommand(hub, command.id);
-      toast.show({ text: remoteCopy.command.canceledToast });
-    } catch (error) {
-      toast.show({ text: remoteErrorText(error) });
-    } finally {
-      setCanceling(false);
-      void queryClient.invalidateQueries({ queryKey: [...COMMANDS_KEY, sessionId] });
-    }
+    const key = [...COMMANDS_KEY, sessionId];
+    const put = (list: RemoteCommand[], next: RemoteCommand) => list.map((c) => (c.id === next.id ? next : c));
+    const idempotencyKey = newIdempotencyKey();
+    const result = await optimistic(
+      text || remoteCopy.command.cancel,
+      {
+        key,
+        apply: (list: RemoteCommand[]) =>
+          put(list, command.state === 'queued' ? { ...command, state: 'canceled' } : { ...command, stop_requested: true }),
+        send: () => cancelCommand(hub, command.id, idempotencyKey),
+        queue: { request: cancelCommandRequest(command.id, idempotencyKey) },
+        settle: (list, answer) => put(list, answer),
+        rollback: (list) => put(list, command),
+      },
+      { reason: remoteErrorText },
+    );
+    if (result.ok && !result.queued) toast.show({ text: remoteCopy.command.canceledToast });
+    if (!result.ok || !result.queued) void queryClient.invalidateQueries({ queryKey: key });
   };
 
   return (
@@ -213,8 +227,8 @@ function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId:
         ) : null}
       </span>
       {isActive(command) && !command.stop_requested ? (
-        <button type="button" className="button button--plain" onClick={() => void cancel()} disabled={canceling}>
-          {canceling ? remoteCopy.command.canceling : remoteCopy.command.cancel}
+        <button type="button" className="button button--plain" onClick={() => void cancel()}>
+          {remoteCopy.command.cancel}
         </button>
       ) : null}
     </li>

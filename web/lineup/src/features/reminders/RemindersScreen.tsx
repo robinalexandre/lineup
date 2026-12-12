@@ -326,9 +326,9 @@ export function RemindersScreen() {
           groups={data?.groups ?? []}
           now={now}
           onClose={close}
-          onSaved={(reminder) => {
+          onSaved={(reminder, queued) => {
             close();
-            void navigate(paths.reminder(reminder.id), { state: { space: reminder.space } });
+            if (!queued) void navigate(paths.reminder(reminder.id), { state: { space: reminder.space } });
           }}
         />
       ) : null}

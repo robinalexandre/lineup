@@ -7,7 +7,7 @@
  * the app's own reminder form, prefilled, which the user saves. Nothing here runs a proposal.
  */
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { answerDream, answerFact, answerIdea, dreamsQuery, type Answer, type Dreams, type Night, type NightFact } from '../../api/dreams';
 import { isHubError } from '../../api/errors';
@@ -15,6 +15,7 @@ import { hub } from '../../api/hub';
 import { Icon } from '../../design/Icon';
 import { offers } from '../../shared/assistant';
 import { clock, localDay, nightTitle, onDay, parseInstant } from '../../shared/format';
+import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { ReminderFormDialog } from '../reminders/ReminderFormDialog';
 import { AssistantProblem, FormSection } from '../settings/AssistantParts';
@@ -39,31 +40,54 @@ function eve(today: Date): string {
 }
 
 export function DreamsScreen() {
-  const queryClient = useQueryClient();
   const toast = useToast();
+  const optimistic = useOptimistic();
   const query = useQuery(dreamsQuery(hub));
   const [reminding, setReminding] = useState<string | null>(null);
   const data = query.data;
   const canRemind = offers('reminders');
   const today = data ? localDay(data.today) : new Date();
 
-  const write = async (call: () => Promise<{ night: Night }>, done: string) => {
-    try {
-      const { night } = await call();
-      queryClient.setQueryData(dreamsQuery(hub).queryKey, (old) => (old ? replaced(old, night) : old));
-      toast.show({ text: done });
-    } catch (error) {
-      toast.show({ text: nightErrorText(error, copy.off) });
-      if (isHubError(error) && error.code !== 'offline') void query.refetch();
-    }
-    void queryClient.invalidateQueries({ queryKey: ['portrait'] });
+  /**
+   * Kept or dropped shows at once and is put back when the hub refuses (DESIGN §4.5): the
+   * answer only steers the next nights, so it never waits for the hub.
+   */
+  const write = async (label: string, night: Night, shown: Night, call: () => Promise<{ night: Night }>, done: string) => {
+    const result = await optimistic(
+      label,
+      {
+        key: dreamsQuery(hub).queryKey,
+        apply: (dreams: Dreams) => replaced(dreams, shown),
+        send: call,
+        settle: (dreams, answer) => replaced(dreams, answer.night),
+        rollback: (dreams) => replaced(dreams, night),
+        invalidate: [['portrait']],
+      },
+      { reason: (error) => nightErrorText(error, copy.off) },
+    );
+    if (result.ok) toast.show({ text: done });
+    else if (isHubError(result.error) && result.error.code !== 'offline') void query.refetch();
   };
 
   const handlers: NightHandlers = {
-    onDream: (night, answer) => void write(() => answerDream(hub, night.night, answer), answer === 'kept' ? copy.dreamKept : copy.dreamDropped),
+    onDream: (night, answer) =>
+      void write(copy.dream, night, { ...night, answer }, () => answerDream(hub, night.night, answer), answer === 'kept' ? copy.dreamKept : copy.dreamDropped),
     onFact: (night, fact, answer) =>
-      void write(() => answerFact(hub, night.night, fact.id, answer), answer === 'kept' ? copy.factKept : copy.factDropped),
-    onIdea: (night, answer) => void write(() => answerIdea(hub, night.night, answer), answer === 'kept' ? copy.ideaKept : copy.ideaDropped),
+      void write(
+        fact.text,
+        night,
+        { ...night, facts: night.facts.map((f) => (f.id === fact.id ? { ...f, answer } : f)) },
+        () => answerFact(hub, night.night, fact.id, answer),
+        answer === 'kept' ? copy.factKept : copy.factDropped,
+      ),
+    onIdea: (night, answer) =>
+      void write(
+        copy.idea,
+        night,
+        { ...night, idea: night.idea && { ...night.idea, answer } },
+        () => answerIdea(hub, night.night, answer),
+        answer === 'kept' ? copy.ideaKept : copy.ideaDropped,
+      ),
     onReminder: canRemind ? (text) => setReminding(text.slice(0, REMINDER_TITLE_MAX)) : null,
   };
 

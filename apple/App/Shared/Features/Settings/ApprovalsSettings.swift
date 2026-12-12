@@ -1,6 +1,7 @@
 import HubAPI
 import HubCore
 import HubDesign
+import HubStore
 import SwiftUI
 
 /// Autorisations: the writes the assistant makes without asking (standing approvals). Whether they
@@ -181,17 +182,15 @@ struct ApprovalsSettings: View {
         loaded = true
     }
 
-    /// The switch and the stepper answer at once; a refusal puts them back.
+    /// The switch and the stepper answer at once; a refusal puts them back with its toast.
     private func update(_ update: AutonomySettingsUpdate) async {
         guard let before = overview?.settings else { return }
-        overview?.settings.enabled = update.enabled ?? before.enabled
-        overview?.settings.threshold = update.threshold ?? before.threshold
-        do throws(APIError) {
-            overview?.settings = try await client.send(Routes.Autonomy.updateSettings(update))
-        } catch {
-            overview?.settings = before
-            withAnimation { self.error = error }
-        }
+        var wanted = before
+        wanted.enabled = update.enabled ?? before.enabled
+        wanted.threshold = update.threshold ?? before.threshold
+        await model.repository.mutate(
+            SettingsCopy.string("settings.approvals.title"), Routes.Autonomy.updateSettings(update), queues: false,
+            apply: { overview?.settings = wanted }, rollback: { overview?.settings = before }, settle: { overview?.settings = $0 })
     }
 
     private func revoke(_ grant: StandingGrant) async {
