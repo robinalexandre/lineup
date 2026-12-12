@@ -446,7 +446,8 @@ attente d'envoi" mark (a write's sync, §10), Réglages' connection checks.
 **Pushes.** The hub writes every push's words (`i18n.py`, `hub_push_*`); the apps only show
 them. Each title leads with its state's label, "<label> · <title>", so a push reads like the
 row it opens (#453; `hub_push.STATES`, `hub_push_states`, tests in `test_hub_push*.py` for the
-four languages). The generic text of a relayed or hidden push says no state.
+four languages). An informational push (—) is no work state and keeps its title as it is; the
+generic text of a relayed or hidden push says no state.
 
 | Push (`kind`) | State | Example (fr) |
 |---|---|---|
@@ -462,8 +463,8 @@ four languages). The generic text of a relayed or hidden push says no state.
 | `pr.ready` | Done | "Terminé · widgets #412 est prête à fusionner" |
 | `pr.final` | Done when merged, Idle when closed or abandoned | "Terminé · widgets #412 fusionnée" |
 | `run.failed` | Failed | "Échec · Pipeline" |
-| `meal.estimated` | Done | "Terminé · Repas estimés" |
-| `issue.updated` | Idle (an issue's row) | "Au repos · widgets #12" |
+| `meal.estimated` | — (informational, no word) | "Repas estimés" |
+| `issue.updated` | — (informational, no word) | "widgets #12" |
 
 A session prompt's push opens that session with its prompt card, relayed or Pro too: the app
 reads the session's link with the push's text (`GET /notifications/{n}`, `url`); from an

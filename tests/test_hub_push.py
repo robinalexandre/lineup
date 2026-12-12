@@ -497,7 +497,7 @@ async def test_a_days_meals_are_announced_once_its_last_estimate_lands(store, tm
 
     (alert,) = alerts(transport)
     assert alert.payload["aps"]["alert"] == {
-        "title": "Done · Meals estimated",
+        "title": "Meals estimated",
         "body": "2 estimated · 81 g protein",
     }
     assert alert.payload["aps"]["interruption-level"] == "passive"
@@ -733,7 +733,12 @@ def test_the_state_words_are_the_apps_in_every_language(language):
 
 def test_every_kind_of_push_maps_to_one_state():
     assert set(STATES) == set(LEVELS) == {c.replace("_", ".", 1) for c in CATEGORIES}
-    assert set(STATES.values()) <= set(strings("en").hub_push_states)
+    assert set(STATES.values()) <= {"", *strings("en").hub_push_states}
+    # Informational pushes are no work state: their titles stay as they are.
+    assert [k for k, state in STATES.items() if not state] == ["issue.updated", "meal.estimated"]
+    for kind in ("issue.updated", "meal.estimated"):
+        event = Event(kind=kind, item_id="x", space="perso", title="widgets #12")
+        assert led(event, strings("fr")).title == "widgets #12"
 
 
 @pytest.mark.parametrize(

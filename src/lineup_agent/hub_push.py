@@ -115,6 +115,7 @@ LEVELS = {
 }
 # The state (apple/DESIGN.md §4.2) whose word leads each kind's title, so a push reads like
 # the row it opens; an event names its own when its item says otherwise (``Event.state``).
+# An informational push, no work state, has none: its title stays as it is.
 STATES = {
     "pr.attention": "needs_you",
     "pr.comment": "needs_you",
@@ -123,12 +124,12 @@ STATES = {
     "review.requested": "needs_you",
     "run.failed": "failed",
     "deploy.waiting": "needs_you",
-    "issue.updated": "idle",
+    "issue.updated": "",
     "handoff.new": "needs_you",
     "handoff.needs_you": "needs_you",
     "handoff.done": "done",
     "reminder.due": "needs_you",
-    "meal.estimated": "done",
+    "meal.estimated": "",
     "chat.reply": "done",
     "chat.proposal": "needs_you",
     "session.prompt": "needs_you",

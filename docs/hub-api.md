@@ -3126,7 +3126,8 @@ sent.
   state (`hub_push.STATES`): needs you for `pr.attention`, `pr.comment`,
   `review.requested`, `deploy.waiting`, `handoff.new`, `handoff.needs_you`, `reminder.due`,
   `chat.proposal`, `session.prompt`; done for `pr.ready`, `pr.final`, `handoff.done`,
-  `meal.estimated`, `chat.reply`; failed for `run.failed`; idle for `issue.updated`. An item
+  `chat.reply`; failed for `run.failed`. `issue.updated` and `meal.estimated` are
+  informational, no work state: their titles get no word. An item
   says otherwise where its row does: a PR with a red CI is failed, a PR closed or abandoned
   idle, a run note that failed failed, a new run note its run's state, a chat question
   needs you. The generic text of §11.2 says no state.
