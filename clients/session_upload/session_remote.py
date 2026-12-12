@@ -9,6 +9,9 @@ permission prompts and questions to the app, and leaves the reply to the uploade
 Off until this computer says so (``session_remote.py on``, a local file the hub never
 writes) and the app turns the computer on too. It starts sessions only in the folders
 allowed here (``allow``), and continues only the sessions that worked in one of them.
+A worktree it adds for a branch is made ready first (``setup``, settings kept on this
+computer only): the ignored files ``.worktreeinclude`` names copied, node_modules and .venv
+linked when safe, and the folder's setup script, only when the user set one here.
 
 Standard library only, Python 3.9 or later, macOS, Linux and Windows (Git Bash, with a
 native Windows Python). docs/sessions.md and docs/hub-api.md §8.4 describe it.
@@ -113,6 +116,11 @@ class Files:
     def worktrees(self) -> Path:
         """The worktrees this runner made, the only ones it may ever remove."""
         return self.home / "remote-worktrees.json"
+
+    @property
+    def setup_logs(self) -> Path:
+        """The output of each new worktree's setup script, one file per worktree."""
+        return self.home / "remote-setup"
 
     @classmethod
     def default(cls, env: dict[str, str] | None = None) -> Files:
@@ -475,23 +483,31 @@ def _in_use(runner: Runner, sessions: list[str], target: str) -> bool:
     return False
 
 
-def lost_if_removed(target: str) -> list[str] | None:
+def lost_if_removed(target: str, entry: dict[str, Any] | None = None) -> list[str] | None:
     """The ignored paths a removal would delete that nothing makes again (a local .env):
-    each ignored path git lists, unless one of its parts is in REGENERABLE. In ``matching``
-    mode a folder an ignore rule names is listed once (``node_modules`` is never walked)
-    and a folder ignored only for its contents lists them. None when git could not tell."""
+    each ignored path git lists, unless one of its parts is in REGENERABLE, it is a shared
+    folder's link the setup made (never followed), or a file the setup copied and nobody
+    changed since. In ``matching`` mode a folder an ignore rule names is listed once
+    (``node_modules`` is never walked) and a folder ignored only for its contents lists
+    them. None when git could not tell."""
     listed = _git(
         target, "status", "--porcelain", "-z", "--ignored=matching", "--untracked-files=all"
     )
     if listed.returncode:
         return None
+    copied, links = setup_made(entry)
     lost = []
     for item in listed.stdout.split("\0"):
         if not item.startswith("!! "):
             continue
         path = item[3:]
+        bare = path.rstrip("/")
+        if bare in links and is_link(os.path.join(target, bare)):
+            continue
         parts = [part for part in re.split(r"[/\\]", path) if part]
-        if not any(part in REGENERABLE for part in parts):
+        if any(part in REGENERABLE for part in parts):
+            continue
+        if not _copies_unchanged(target, path, copied):
             lost.append(path)
     return lost
 
@@ -513,7 +529,7 @@ def local_state(runner: Runner, entry: dict[str, Any], sessions: list[str], targ
         return "unknown"
     if status.stdout.strip():
         return "uncommitted"
-    ignored = lost_if_removed(target)
+    ignored = lost_if_removed(target, entry)
     if ignored is None:
         return "unknown"
     if ignored:
@@ -526,10 +542,14 @@ def local_state(runner: Runner, entry: dict[str, Any], sessions: list[str], targ
 
 def remove_worktree(runner: Runner, entry: dict[str, Any], target: str) -> bool:
     """The worktree removed by git itself (which refuses a dirty one), then its branch when
-    this runner made it and every commit of it is on a remote."""
+    this runner made it and every commit of it is on a remote. The shared folders' links
+    go first, as links: whatever a removal does with a link or a Windows junction, the
+    main checkout's folder behind it is never reached."""
     folder = os.path.realpath(entry["folder"])
+    unlinked = unlink_shared(target, entry)
     gone = _git(folder, "worktree", "remove", target)
     if gone.returncode:
+        relink_shared(target, unlinked)
         log(runner.files, f"worktree {entry['repo']} {entry['branch']} kept: {gone.stderr[:200]}")
         return False
     branch = entry["branch"]
@@ -609,6 +629,662 @@ def tidy_quietly(runner: Runner) -> None:
         tidy(runner)
     except (su.HubError, su.Unreachable, OSError, subprocess.SubprocessError) as error:
         log(runner.files, f"worktrees: {error}")
+
+
+# --- A new worktree, ready to work -------------------------------------------------------
+#
+# A worktree the runner adds gets, before Claude Code starts in it: the ignored files the
+# main checkout's ``.worktreeinclude`` names (a local .env), copied; the main checkout's
+# heavy ignored folders (node_modules, .venv), linked when that is safe; then the folder's
+# setup script, when the user set one on this computer (``setup NAME --script``). These
+# settings live in remote.json under ``worktree_setup``, written by the command line only:
+# nothing the hub sends reaches them.
+
+WORKTREE_INCLUDE = ".worktreeinclude"
+MAX_INCLUDE_RULES = 200
+MAX_INCLUDE_FILES = 500
+MAX_INCLUDE_BYTES = 50 * 1024 * 1024
+# Files looked at under ignored folders before the search for included files stops.
+MAX_INCLUDE_WALK = 20_000
+SHARED_FOLDERS = ("node_modules", ".venv")
+MAX_LINKS = 20
+# What a shared folder was installed from: the link is made only when each of these files
+# is the same in the main checkout and in the new worktree (absent from both counts).
+INSTALLED_FROM = {
+    "node_modules": (
+        "package.json",
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "bun.lock",
+        "bun.lockb",
+    ),
+    ".venv": (
+        "pyproject.toml",
+        "setup.py",
+        "setup.cfg",
+        "uv.lock",
+        "poetry.lock",
+        "Pipfile.lock",
+        "pdm.lock",
+    ),
+}
+SETUP_TIMEOUT = 600
+MAX_SETUP_TIMEOUT = 3600
+MAX_SCRIPT = 2000
+LINK_PART = re.compile(r"[A-Za-z0-9._@+-]{1,100}")
+EXCLUDE_MARK = "# Lineup runner: shared folders linked into its worktrees"
+_REPARSE_MOUNT_POINT = 0xA0000003
+
+
+def worktree_settings(config: dict[str, Any], repo: str) -> dict[str, Any]:
+    """A folder's worktree settings on this computer: ``include`` (copy what
+    .worktreeinclude names, on by default), ``link`` (None: every ignored node_modules
+    and .venv; else the folders listed, [] for none), ``script`` (None unless the user set
+    one here) and ``timeout`` (seconds)."""
+    every = config.get("worktree_setup")
+    raw = every.get(repo) if isinstance(every, dict) else None
+    raw = raw if isinstance(raw, dict) else {}
+    link = raw.get("link")
+    links = None
+    if isinstance(link, list):
+        links = [p for p in (link_path(x) for x in link if isinstance(x, str)) if p][:MAX_LINKS]
+    script = raw.get("script")
+    if not isinstance(script, str) or not script.strip() or len(script) > MAX_SCRIPT:
+        script = None
+    timeout = raw.get("timeout")
+    if type(timeout) is not int or not 0 < timeout <= MAX_SETUP_TIMEOUT:
+        timeout = SETUP_TIMEOUT
+    return {
+        "include": raw.get("include") is not False,
+        "link": links,
+        "script": script,
+        "timeout": timeout,
+    }
+
+
+def outside_path(text: str) -> bool:
+    """A path that would leave the repository: a ``..`` part, or a path of the computer
+    (``~``, a drive, a share, a backslash)."""
+    return (
+        ".." in text.split("/")
+        or text.startswith("~")
+        or "\\" in text
+        or bool(re.match(r"[A-Za-z]:", text))
+        or "\0" in text
+    )
+
+
+def link_path(text: str) -> str | None:
+    """A shared folder's path, relative to the repository's root, in plain parts only."""
+    text = text.strip()
+    if text.startswith("/") or outside_path(text):
+        return None
+    text = text.rstrip("/")
+    if not text:
+        return None
+    parts = text.split("/")
+    if any(part in (".", "..") or not LINK_PART.fullmatch(part) for part in parts):
+        return None
+    return "/".join(parts)
+
+
+# --- .worktreeinclude: .gitignore's patterns, matched here -------------------------------
+
+
+def _glob(pattern: str) -> str:
+    out: list[str] = []
+    i = 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i) and (i == 0 or pattern[i - 1] == "/"):
+            out.append("(?:[^/]+/)*")
+            i += 3
+            continue
+        if pattern.startswith("/**", i) and i + 3 == len(pattern):
+            out.append("/.+")
+            i += 3
+            continue
+        char = pattern[i]
+        if char == "*":
+            out.append("[^/]*")
+            while i + 1 < len(pattern) and pattern[i + 1] == "*":
+                i += 1
+        elif char == "?":
+            out.append("[^/]")
+        elif char == "[" and pattern.find("]", i + 2) > 0:
+            end = pattern.find("]", i + 2)
+            body = pattern[i + 1 : end].replace("\\", "\\\\").replace("/", "")
+            out.append("[^" + body[1:] + "]" if body.startswith("!") else "[" + body + "]")
+            i = end
+        else:
+            out.append(re.escape(char))
+        i += 1
+    return "".join(out)
+
+
+def include_rules(text: str) -> tuple[list[tuple[re.Pattern[str], bool, bool]], list[str]]:
+    """The rules of a .worktreeinclude, each (pattern, negated, folders only), and the
+    lines refused: a ``..`` part or a path of the computer. A leading ``/`` anchors a line to
+    the repository's root, as in .gitignore; it never names a path of the computer."""
+    rules: list[tuple[re.Pattern[str], bool, bool]] = []
+    refused: list[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        negated = line.startswith("!")
+        line = line[1:] if negated else line
+        if outside_path(line):
+            refused.append(raw.strip()[:200])
+            continue
+        folders_only = line.endswith("/")
+        line = line.rstrip("/")
+        if not line.strip("/"):
+            continue
+        anchored = "/" in line
+        body = _glob(line.lstrip("/"))
+        try:
+            pattern = re.compile(("" if anchored else "(?:.*/)?") + body, re.DOTALL)
+        except re.error:
+            refused.append(raw.strip()[:200])
+            continue
+        rules.append((pattern, negated, folders_only))
+        if len(rules) >= MAX_INCLUDE_RULES:
+            break
+    return rules, refused
+
+
+def _matches(rules: list[tuple[re.Pattern[str], bool, bool]], path: str, folder: bool) -> bool:
+    taken = False
+    for pattern, negated, folders_only in rules:
+        if (folder or not folders_only) and pattern.fullmatch(path):
+            taken = not negated
+    return taken
+
+
+def included(rules: list[tuple[re.Pattern[str], bool, bool]], path: str) -> bool:
+    """Whether a file (its path from the root, with ``/``) is named: a folder named takes
+    everything in it, and nothing in it can be taken back, as in .gitignore."""
+    parts = path.split("/")
+    for depth in range(1, len(parts)):
+        if _matches(rules, "/".join(parts[:depth]), True):
+            return True
+    return _matches(rules, path, False)
+
+
+# --- Copies and links --------------------------------------------------------------------
+
+
+def _digest(path: str) -> str | None:
+    hasher = hashlib.sha256()
+    try:
+        with open(path, "rb") as fh:
+            for block in iter(lambda: fh.read(1 << 20), b""):
+                hasher.update(block)
+    except OSError:
+        return None
+    return hasher.hexdigest()
+
+
+def is_link(path: str) -> bool:
+    """A symbolic link, or a Windows junction (which ``islink`` does not see before 3.12)."""
+    if os.path.islink(path):
+        return True
+    check = getattr(os.path, "isjunction", None)
+    if check is not None:
+        return bool(check(path))
+    try:
+        return getattr(os.lstat(path), "st_reparse_tag", 0) == _REPARSE_MOUNT_POINT
+    except OSError:
+        return False
+
+
+def remove_link(path: str) -> None:
+    """The link itself, never what it points to."""
+    if not is_link(path):
+        raise OSError(f"not a link: {path}")
+    try:
+        os.unlink(path)
+    except OSError:
+        os.rmdir(path)
+
+
+def make_link(source: str, target: str, windows: bool | None = None) -> str | None:
+    """A link at ``target`` to the folder ``source``: a symbolic link, else on Windows a
+    junction (no rights needed). Answers its kind, None when neither could be made."""
+    try:
+        os.symlink(source, target, target_is_directory=True)
+        return "link"
+    except (OSError, NotImplementedError):
+        if not _windows(windows):
+            return None
+    try:
+        import _winapi  # type: ignore[import-not-found]
+
+        _winapi.CreateJunction(source, target)  # type: ignore[attr-defined]
+        return "junction"
+    except (ImportError, AttributeError, OSError):
+        return None
+
+
+def setup_made(entry: dict[str, Any] | None) -> tuple[dict[str, str], dict[str, str]]:
+    """What the setup made in a recorded worktree: the files it copied (path to digest)
+    and the links it made (path to the main checkout's folder)."""
+    if not isinstance(entry, dict):
+        return {}, {}
+    found = []
+    for key in ("copied", "links"):
+        value = entry.get(key)
+        found.append(
+            {k: v for k, v in value.items() if isinstance(k, str) and isinstance(v, str)}
+            if isinstance(value, dict)
+            else {}
+        )
+    return found[0], found[1]
+
+
+def _copies_unchanged(target: str, path: str, copied: dict[str, str]) -> bool:
+    """Whether an ignored path git lists holds only files the setup copied, unchanged:
+    the main checkout still has them, so nothing is lost with the worktree."""
+    if not copied:
+        return False
+    if not path.endswith("/"):
+        return copied.get(path) == _digest(os.path.join(target, path))
+    top = os.path.join(target, path)
+    for folder, folders, names in os.walk(top):
+        if any(is_link(os.path.join(folder, name)) for name in folders):
+            return False
+        for name in names:
+            full = os.path.join(folder, name)
+            rel = os.path.relpath(full, target).replace(os.sep, "/")
+            if is_link(full) or copied.get(rel) != _digest(full):
+                return False
+    return True
+
+
+def unlink_shared(target: str, entry: dict[str, Any]) -> dict[str, str]:
+    """The shared folders' links of a worktree taken away (as links), before git removes
+    it; answers those removed, to put back if git keeps the worktree."""
+    _, links = setup_made(entry)
+    removed = {}
+    for rel, source in links.items():
+        path = os.path.join(target, rel)
+        if link_path(rel) != rel or not inside(os.path.dirname(path), target):
+            continue
+        if is_link(path):
+            with contextlib.suppress(OSError):
+                remove_link(path)
+                removed[rel] = source
+    return removed
+
+
+def relink_shared(target: str, removed: dict[str, str]) -> None:
+    for rel, source in removed.items():
+        path = os.path.join(target, rel)
+        if not os.path.lexists(path):
+            make_link(source, path)
+
+
+def ignored_in(folder: str) -> list[str] | None:
+    """The paths git ignores in a checkout, a folder an ignore rule names once (``x/``)."""
+    listed = _git(
+        folder, "status", "--porcelain", "-z", "--ignored=matching", "--untracked-files=all"
+    )
+    if listed.returncode:
+        return None
+    return [item[3:] for item in listed.stdout.split("\0") if item.startswith("!! ")]
+
+
+def _never_walked(rel: str) -> bool:
+    """The worktrees and git's own folder: never looked into for files to copy."""
+    parts = rel.strip("/").split("/")
+    return parts[:2] == [".claude", "worktrees"] or ".git" in parts
+
+
+def _skipped_folder(rel: str) -> bool:
+    """Looked into only when a rule names that folder itself: what an install makes."""
+    parts = rel.strip("/").split("/")
+    return _never_walked(rel) or any(part in REGENERABLE for part in parts)
+
+
+def files_to_copy(folder: str, ignored: list[str], rules: Any) -> list[str]:
+    """The ignored files of the main checkout that .worktreeinclude names (a tracked file
+    is never one: the branch has its own)."""
+    found: list[str] = []
+    walked = 0
+
+    def rel_of(*parts: str) -> str:
+        return os.path.relpath(os.path.join(*parts), folder).replace(os.sep, "/")
+
+    for path in ignored:
+        if walked >= MAX_INCLUDE_WALK or len(found) >= MAX_INCLUDE_FILES:
+            break
+        if not path.endswith("/"):
+            if not _skipped_folder(path) and included(rules, path):
+                found.append(path)
+            continue
+        named = _skipped_folder(path)
+        if _never_walked(path) or (named and not _matches(rules, path.rstrip("/"), True)):
+            continue
+        for current, folders, names in os.walk(os.path.join(folder, path)):
+            # A folder a rule names is walked whole, never the worktrees nor git's folder.
+            folders[:] = [
+                name
+                for name in folders
+                if not is_link(os.path.join(current, name))
+                and not _never_walked(rel_of(current, name))
+                and (named or not _skipped_folder(rel_of(current, name)))
+            ]
+            for name in names:
+                walked += 1
+                rel = rel_of(current, name)
+                if included(rules, rel):
+                    found.append(rel)
+            if walked >= MAX_INCLUDE_WALK or len(found) >= MAX_INCLUDE_FILES:
+                break
+    return sorted(set(found))[:MAX_INCLUDE_FILES]
+
+
+def copy_included(folder: str, target: str, paths: list[str]) -> tuple[dict[str, str], list[str]]:
+    """Each file copied from the main checkout into the new worktree, only when it is a
+    plain file inside the checkout (a link is never followed out of it) and the worktree
+    has nothing at that path. Answers what was copied (path to digest) and what was not."""
+    copied: dict[str, str] = {}
+    skipped: list[str] = []
+    total = 0
+    for rel in paths:
+        if outside_path(rel) or rel.startswith("/"):
+            skipped.append(rel)
+            continue
+        source, destination = os.path.join(folder, rel), os.path.join(target, rel)
+        try:
+            size = os.lstat(source).st_size
+        except OSError:
+            skipped.append(rel)
+            continue
+        if (
+            not os.path.isfile(source)
+            or is_link(source)
+            or not inside(source, folder)
+            or os.path.lexists(destination)
+            or total + size > MAX_INCLUDE_BYTES
+        ):
+            skipped.append(rel)
+            continue
+        parent = existing = os.path.dirname(destination)
+        while not os.path.lexists(existing) and existing != os.path.dirname(existing):
+            existing = os.path.dirname(existing)
+        # A folder of the branch that is a link out of the worktree is never written through.
+        if not inside(existing, target):
+            skipped.append(rel)
+            continue
+        try:
+            os.makedirs(parent, exist_ok=True)
+            shutil.copy2(source, destination, follow_symlinks=False)
+        except OSError:
+            skipped.append(rel)
+            continue
+        digest = _digest(destination)
+        if digest:
+            copied[rel] = digest
+            total += size
+    return copied, skipped
+
+
+def _same_files(main: str, other: str, names: Any) -> bool:
+    for name in names:
+        a, b = os.path.join(main, name), os.path.join(other, name)
+        if os.path.isfile(a) != os.path.isfile(b):
+            return False
+        if os.path.isfile(a) and _digest(a) != _digest(b):
+            return False
+    return True
+
+
+def _installed_from(kind: str, main: str, other: str) -> list[str]:
+    names = list(INSTALLED_FROM.get(kind, ()))
+    if kind == ".venv":
+        for place in (main, other):
+            with contextlib.suppress(OSError):
+                names += [n for n in os.listdir(place) if re.fullmatch(r"requirements.*\.txt", n)]
+    return sorted(set(names))
+
+
+def editable_into(venv: str, folder: str) -> bool:
+    """A virtual environment with an editable install of that checkout: shared, a worktree
+    would run the main checkout's code."""
+    real = os.path.normcase(os.path.realpath(folder))
+    places = [os.path.join(venv, "Lib", "site-packages")]
+    with contextlib.suppress(OSError):
+        lib = os.path.join(venv, "lib")
+        places += [os.path.join(lib, n, "site-packages") for n in os.listdir(lib)]
+    for place in places:
+        try:
+            names = os.listdir(place)
+        except OSError:
+            continue
+        for name in names:
+            if not (name.endswith((".pth", ".egg-link")) or name.startswith("__editable__")):
+                continue
+            with contextlib.suppress(OSError):
+                with open(os.path.join(place, name), encoding="utf-8", errors="replace") as fh:
+                    if real in os.path.normcase(fh.read(65_536)):
+                        return True
+    return False
+
+
+def shared_candidates(ignored: list[str], wanted: list[str] | None) -> list[str]:
+    """The folders to link: those listed for the folder, else every ignored node_modules
+    and .venv git lists in the main checkout (not inside another ignored folder)."""
+    if wanted is not None:
+        return wanted
+    found = []
+    for path in ignored:
+        rel = path.rstrip("/")
+        if path.endswith("/") and rel.split("/")[-1] in SHARED_FOLDERS and link_path(rel) == rel:
+            if not _skipped_folder(rel.rsplit("/", 1)[0] if "/" in rel else ""):
+                found.append(rel)
+    return sorted(found)[:MAX_LINKS]
+
+
+def _ignored_here(checkout: str, rel: str) -> bool:
+    return _git(checkout, "check-ignore", "-q", "--", rel).returncode == 0
+
+
+def ignore_link(target: str, rel: str) -> bool:
+    """Whether git ignores the link in the worktree. A rule like ``node_modules/`` names
+    folders only, and git sees a link as a file: then ``/<rel>`` goes in the repository's
+    info/exclude (shared by its checkouts, where that folder is ignored already)."""
+    if _ignored_here(target, rel):
+        return True
+    found = _git(target, "rev-parse", "--git-path", "info/exclude")
+    if found.returncode or not found.stdout.strip():
+        return False
+    exclude = Path(found.stdout.strip())
+    if not exclude.is_absolute():
+        exclude = Path(target) / exclude
+    line = "/" + rel
+    try:
+        text = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
+        if line not in text.splitlines():
+            exclude.parent.mkdir(parents=True, exist_ok=True)
+            with exclude.open("a", encoding="utf-8") as fh:
+                if text and not text.endswith("\n"):
+                    fh.write("\n")
+                if EXCLUDE_MARK not in text:
+                    fh.write(EXCLUDE_MARK + "\n")
+                fh.write(line + "\n")
+    except OSError:
+        return False
+    return _ignored_here(target, rel)
+
+
+def link_shared(
+    folder: str, target: str, candidates: list[str], windows: bool | None = None
+) -> tuple[dict[str, str], list[str]]:
+    """Each shared folder linked from the main checkout into the new worktree when that is
+    safe: a real folder inside the checkout that git ignores there, nothing at that path in
+    the worktree, its project there (the folder above it), the files it was installed from
+    the same in both, no editable install of the checkout in a .venv, and the link ignored
+    by git in the worktree. Answers the links made and a line for each one skipped."""
+    links: dict[str, str] = {}
+    skipped: list[str] = []
+    for rel in candidates:
+        source, link = os.path.join(folder, rel), os.path.join(target, rel)
+        kind = rel.split("/")[-1]
+        project_main, project_here = os.path.dirname(source), os.path.dirname(link)
+        if not os.path.isdir(source) or is_link(source) or not inside(source, folder):
+            skipped.append(f"{rel}: not a folder of the main checkout")
+        elif not _ignored_here(folder, rel):
+            skipped.append(f"{rel}: git does not ignore it")
+        elif os.path.lexists(link):
+            skipped.append(f"{rel}: already in the worktree")
+        elif not os.path.isdir(project_here) or not inside(project_here, target):
+            skipped.append(f"{rel}: its project is not on this branch")
+        elif not _same_files(
+            project_main, project_here, _installed_from(kind, project_main, project_here)
+        ):
+            skipped.append(f"{rel}: its dependencies differ on this branch")
+        elif kind == ".venv" and editable_into(source, folder):
+            skipped.append(f"{rel}: an editable install points at the main checkout")
+        else:
+            made = make_link(os.path.realpath(source), link, windows)
+            if made is None:
+                skipped.append(f"{rel}: no link or junction could be made here")
+            elif not ignore_link(target, rel):
+                with contextlib.suppress(OSError):
+                    remove_link(link)
+                skipped.append(f"{rel}: git would see the link as a new file")
+            else:
+                links[rel] = os.path.realpath(source)
+    return links, skipped
+
+
+def _note_setup(files: Files, path: str, copied: dict[str, str], links: dict[str, str]) -> None:
+    with _worktrees_lock:
+        made = made_worktrees(files)
+        entry = made.get(worktree_id(path))
+        if entry is None:
+            return
+        entry["copied"], entry["links"] = copied, links
+        _save_worktrees(files, made)
+
+
+def prepare_worktree(
+    files: Files, config: dict[str, Any], repo: str, folder: str, path: str
+) -> dict[str, Any]:
+    """The copies and the links of a worktree this runner just added (quick: done while a
+    run picks its folder). A failure leaves the worktree as git made it, logged."""
+    settings = worktree_settings(config, repo)
+    done: dict[str, Any] = {"copied": {}, "links": {}, "skipped": [], "refused": []}
+    try:
+        ignored = ignored_in(folder)
+        if ignored is None:
+            log(files, f"worktree {repo}: setup skipped, git could not list the ignored files")
+            return done
+        include = os.path.join(folder, WORKTREE_INCLUDE)
+        if settings["include"] and os.path.isfile(include) and not is_link(include):
+            with open(include, encoding="utf-8", errors="replace") as fh:
+                rules, done["refused"] = include_rules(fh.read(256_000))
+            wanted = files_to_copy(folder, ignored, rules)
+            done["copied"], skipped = copy_included(folder, path, wanted)
+            done["skipped"] += [f"{rel}: not copied" for rel in skipped]
+        candidates = shared_candidates(ignored, settings["link"])
+        done["links"], skipped = link_shared(folder, path, candidates)
+        done["skipped"] += skipped
+    except (OSError, subprocess.SubprocessError) as error:
+        log(files, f"worktree {repo}: setup stopped: {error}")
+    _note_setup(files, path, done["copied"], done["links"])
+    for line in done["refused"]:
+        log(files, f"worktree {repo}: {WORKTREE_INCLUDE} line refused (leaves the repo): {line}")
+    for line in done["skipped"]:
+        log(files, f"worktree {repo}: {line}")
+    if done["copied"] or done["links"]:
+        shared = ", ".join(sorted(done["links"])) or "none"
+        log(files, f"worktree {repo}: {len(done['copied'])} files copied, linked: {shared}")
+    return done
+
+
+def setup_shell(windows: bool | None = None) -> str | None:
+    """The POSIX shell a setup script runs in: /bin/sh, on Windows Git's own sh."""
+    if not _windows(windows):
+        return "/bin/sh" if os.path.exists("/bin/sh") else shutil.which("sh")
+    found = shutil.which("sh")
+    if found:
+        return found
+    git = shutil.which("git")
+    if git:
+        root = Path(git).resolve().parent.parent
+        for candidate in (root / "bin" / "sh.exe", root / "usr" / "bin" / "sh.exe"):
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
+def run_setup_script(
+    files: Files,
+    config: dict[str, Any],
+    repo: str,
+    folder: str,
+    path: str,
+    stopped: Callable[[], bool] = lambda: False,
+) -> str | None:
+    """The folder's setup script in a new worktree, when the user set one on this computer:
+    ``sh -c <script>`` in the worktree, stopped after its timeout or a stop from the app,
+    its output in ``remote-setup/<worktree id>.log``. Answers how it ended, None without
+    a script. Its failure never stops the session."""
+    settings = worktree_settings(config, repo)
+    script = settings["script"]
+    if script is None:
+        return None
+    shell = setup_shell()
+    if shell is None:
+        log(files, f"worktree {repo}: setup script skipped, no sh found")
+        return "no sh found"
+    su.private_dir(files.setup_logs)
+    output = files.setup_logs / f"{worktree_id(path)}.log"
+    env = run_env(os.environ)
+    env.update({"LINEUP_WORKTREE": path, "LINEUP_MAIN_CHECKOUT": folder})
+    started = time.monotonic()
+    fd = os.open(str(output), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as out:
+        out.write(f"$ {script}\n".encode("utf-8", "replace"))
+        out.flush()
+        try:
+            process = subprocess.Popen(  # noqa: S603 (the user's own script, set on this computer)
+                [shell, "-c", script],
+                cwd=path,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=subprocess.STDOUT,
+                **spawn_options(),
+            )
+        except OSError as error:
+            log(files, f"worktree {repo}: setup script did not start: {error}")
+            return "did not start"
+        ending = None
+        while process.poll() is None:
+            if stopped():
+                ending = "stopped from the app"
+            elif time.monotonic() - started > settings["timeout"]:
+                ending = f"stopped after {settings['timeout']} s"
+            if ending:
+                _end(process)
+                break
+            time.sleep(0.2)
+    seconds = int(time.monotonic() - started)
+    ending = ending or (
+        "done" if process.returncode == 0 else f"failed (exit {process.returncode})"
+    )
+    tail = _stderr_tail(output) if ending != "done" else ""
+    log(
+        files,
+        f"worktree {repo}: setup script {ending} in {seconds} s ({output})"
+        + (f": {tail}" if tail else ""),
+    )
+    return ending
 
 
 # --- One run -----------------------------------------------------------------------------
@@ -794,9 +1470,15 @@ class Delivery:
         return self.outcome is None
 
 
-def folder_for(runner: Runner, command: dict[str, Any]) -> str:
+def folder_for(
+    runner: Runner,
+    command: dict[str, Any],
+    added: Callable[[str, str, str], None] | None = None,
+) -> str:
     """Where a command runs: the folder its session started in (a send), or an allowed
-    folder, in the branch's worktree when it names one (a start)."""
+    folder, in the branch's worktree when it names one (a start). A worktree added here
+    gets its copies and links at once; ``added`` hears of it (repo, folder, worktree), for
+    its setup script."""
     config = runner.config
     if command["kind"] == "send":
         cwd = session_cwd(runner.paths, command["session_id"])
@@ -817,6 +1499,9 @@ def folder_for(runner: Runner, command: dict[str, Any]) -> str:
 
         def made(path: str, new_branch: bool) -> None:
             remember_worktree(runner.files, repo, root, branch, path, new_branch)
+            prepare_worktree(runner.files, config, repo, root, path)
+            if added is not None:
+                added(repo, root, path)
 
         folder = worktree_for(folder, branch, made)
         if not allowed(config, folder):
@@ -1227,8 +1912,23 @@ class Live:
         settings_file = files.runs / f"{self.key}.settings.json"
         errors_file = files.runs / f"{self.key}.stderr"
         try:
+            added: list[tuple[str, str, str]] = []
             with selection_lock:
-                cwd = self.cwd = folder_for(self.runner, self.first.command)
+                cwd = self.cwd = folder_for(
+                    self.runner, self.first.command, lambda *made: added.append(made)
+                )
+            # Outside the lock (it may take minutes); the worktree counts as in use meanwhile.
+            for repo, folder, path in added:
+                run_setup_script(
+                    files, self.runner.config, repo, folder, path, lambda: bool(self.stops)
+                )
+            if self.stops:
+                with self.lock:
+                    for delivery in self.deliveries:
+                        if delivery.active:
+                            delivery.outcome = ("canceled", "Stopped from the app.")
+                self._report()
+                return
             su.private_dir(files.runs)
             settings = self._settings(cwd)
             su.write_json(settings_file, settings)
@@ -2232,6 +2932,34 @@ def _parser() -> argparse.ArgumentParser:
     ru.add_argument("--once", action="store_true")
     commands.add_parser("worktrees", help="the worktrees this runner made, and why each stays")
     commands.add_parser("tidy", help="remove now the worktrees whose pull requests ended")
+    se = commands.add_parser(
+        "setup",
+        help="how a new worktree of a folder is made ready (this computer only)",
+        description=(
+            "A worktree the runner adds gets the ignored files the main checkout's "
+            ".worktreeinclude names (copied), its ignored node_modules and .venv (linked "
+            "when safe), then this folder's setup script if you set one here. Kept in "
+            "remote.json under worktree_setup; the hub can never set them. With no option, "
+            "shows the folder's settings."
+        ),
+    )
+    se.add_argument("name", help="an allowed folder's name")
+    se.add_argument("--script", help="a command run with sh -c in each new worktree")
+    se.add_argument("--no-script", action="store_true", help="run no script")
+    se.add_argument(
+        "--timeout", type=int, help=f"seconds the script may take ({SETUP_TIMEOUT} by default)"
+    )
+    se.add_argument(
+        "--link",
+        action="append",
+        metavar="PATH",
+        help="a folder to share from the main checkout, repeatable (default: every ignored "
+        "node_modules and .venv)",
+    )
+    se.add_argument("--no-link", action="store_true", help="share no folder")
+    se.add_argument("--auto-link", action="store_true", help="back to the default folders")
+    se.add_argument("--no-include", action="store_true", help="ignore .worktreeinclude")
+    se.add_argument("--include", action="store_true", help="copy what .worktreeinclude names")
     pe = commands.add_parser("permission", help="Claude Code's PermissionRequest hook")
     pe.add_argument("--command", dest="command_id", required=True)
     pe.add_argument("--run", required=True)
@@ -2275,6 +3003,9 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         if not REPO_ID.fullmatch(name):
             print("The name is letters, digits and . _ - (give one with --name).", file=sys.stderr)
             return 2
+        if config["repos"].get(name) != folder:
+            # A script set for another folder under that name never runs in this one.
+            _drop_setup(config, name)
         config["repos"][name] = folder
         if args.default or not config.get("default"):
             config["default"] = name
@@ -2285,6 +3016,7 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         if config["repos"].pop(args.name, None) is None:
             print(f"Not allowed already: {args.name}", file=sys.stderr)
             return 1
+        _drop_setup(config, args.name)
         if config.get("default") == args.name:
             config["default"] = next(iter(sorted(config["repos"])), None)
         save_config(files, config)
@@ -2295,7 +3027,75 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return 0
     if args.command in ("worktrees", "tidy"):
         return worktrees_command(files, config, args.command == "tidy")
+    if args.command == "setup":
+        return setup_command(files, config, args)
     return run_loop(files, once=args.once)
+
+
+def _drop_setup(config: dict[str, Any], name: str) -> None:
+    every = config.get("worktree_setup")
+    if isinstance(every, dict):
+        every.pop(name, None)
+
+
+def setup_command(files: Files, config: dict[str, Any], args: argparse.Namespace) -> int:
+    """``setup NAME [options]``: a folder's worktree settings, changed here only."""
+    name = args.name
+    if name not in config["repos"]:
+        print(f"Not an allowed folder: {name} (run allow first)", file=sys.stderr)
+        return 2
+    every = config.get("worktree_setup")
+    every = every if isinstance(every, dict) else {}
+    entry = every.get(name)
+    entry = dict(entry) if isinstance(entry, dict) else {}
+    changed = False
+    if args.script is not None:
+        script = args.script.strip()
+        if not script or len(script) > MAX_SCRIPT:
+            print(f"The script is 1 to {MAX_SCRIPT} characters.", file=sys.stderr)
+            return 2
+        entry["script"], changed = script, True
+    if args.no_script:
+        entry.pop("script", None)
+        changed = True
+    if args.timeout is not None:
+        if not 0 < args.timeout <= MAX_SETUP_TIMEOUT:
+            print(f"The timeout is 1 to {MAX_SETUP_TIMEOUT} seconds.", file=sys.stderr)
+            return 2
+        entry["timeout"], changed = args.timeout, True
+    if args.link:
+        links = [link_path(p) for p in args.link]
+        if not all(links):
+            print("A shared folder is a path inside the folder, without '..'.", file=sys.stderr)
+            return 2
+        entry["link"], changed = links, True
+    if args.no_link:
+        entry["link"], changed = [], True
+    if args.auto_link:
+        entry.pop("link", None)
+        changed = True
+    if args.no_include or args.include:
+        entry["include"], changed = bool(args.include), True
+    if changed:
+        every[name] = entry
+        config["worktree_setup"] = every
+        save_config(files, config)
+    settings = worktree_settings(config, name)
+    links = settings["link"]
+    shared = "every ignored node_modules and .venv" if links is None else ", ".join(links)
+    print(
+        "\n".join(
+            [
+                f"Worktrees of {name} ({config['repos'][name]})",
+                f"  Copy {WORKTREE_INCLUDE}  {'yes' if settings['include'] else 'no'}",
+                f"  Shared folders     {shared or 'none'}",
+                f"  Setup script       {settings['script'] or 'none'}",
+                f"  Script timeout     {settings['timeout']} s",
+                f"  Script output      {files.setup_logs}",
+            ]
+        )
+    )
+    return 0
 
 
 def worktrees_command(files: Files, config: dict[str, Any], remove: bool) -> int:
@@ -2344,6 +3144,11 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         f"  Hub               {where}",
         "  Folders           " + (", ".join(sorted(config["repos"])) or "none · run allow"),
         f"  Default           {config.get('default') or '-'}",
+        "  Setup scripts     "
+        + (
+            ", ".join(n for n in sorted(config["repos"]) if worktree_settings(config, n)["script"])
+            or "none · run setup NAME --script"
+        ),
         f"  Log               {files.log}",
     ]
     return "\n".join(lines)

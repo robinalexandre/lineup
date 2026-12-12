@@ -243,6 +243,7 @@ hub client, the files and the redaction), so the two are installed together.
 | `run [--once]` | Long-polls the hub and runs what comes. Keep it running (launchd, systemd user unit, a scheduled task at logon); not paired or off, it looks again every minute. Every ten minutes it also tidies its worktrees (below) |
 | `worktrees` | The worktrees this runner made, each with why it stays (`uncommitted`, `unpushed`…) or `clean` |
 | `tidy` | One pass now: reports its worktrees to the hub and removes those the hub says ended |
+| `setup NAME [--script CMD \| --no-script] [--timeout S] [--link PATH]… [--no-link \| --auto-link] [--include \| --no-include]` | How a new worktree of that folder is made ready, on this computer only: the ignored files `.worktreeinclude` names copied, `node_modules` and `.venv` linked when safe, the setup script (none unless set here). No option: shows them ([docs/sessions.md](../../docs/sessions.md), "A new worktree is ready to work") |
 | `permission --command ID --run ID [--live KEY] --home DIR` | The `PermissionRequest` hook the runner writes into each process's settings; not for you to call |
 
 What it runs, and nothing else: `claude -p --input-format stream-json --output-format
@@ -281,10 +282,11 @@ whole tree.
 | Path (in `~/.claude/session-upload/`) | What |
 |---|---|
 | `runner-token` | The runner token and the hub origin it was paired with |
-| `remote.json` | `url`, `machine`, `enabled`, `repos` (name to folder), `default`; optional `claude`, `max_runs` (2, processes at once), `max_minutes` (120, per turn), `keep_alive_seconds` (180) |
+| `remote.json` | `url`, `machine`, `enabled`, `repos` (name to folder), `default`; optional `claude`, `max_runs` (2, processes at once), `max_minutes` (120, per turn), `keep_alive_seconds` (180), `worktree_setup` (per folder name: `include`, `link`, `script`, `timeout`; written by `setup` only) |
+| `remote-setup/` | Each new worktree's setup script output (`<worktree id>.log`, mode 600) |
 | `remote-runs/` | A process's settings file, its error output and the command its turn is on (for the hook), while it runs only |
 | `remote-session-rules/` | Per session, the allow rules the user chose "always for this session" in the app; read for that session's next processes only |
-| `remote-worktrees.json` | The worktrees this runner added (path, folder, branch, whether it made the branch, the sessions run there): the only ones it may remove |
+| `remote-worktrees.json` | The worktrees this runner added (path, folder, branch, whether it made the branch, the sessions run there, the files its setup copied with their digests and the links it made): the only ones it may remove |
 | `remote.log` | Errors, one line each |
 
 `tests/test_session_remote.py` runs it against a fake hub, with a stand-in for Claude Code
