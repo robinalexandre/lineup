@@ -23,6 +23,11 @@ struct MockDatabase: Sendable {
     var sessionMessages: MessagesPage?
     /// Talking to a session from the app (§8.4): the computers, the queue, the prompts, the rights.
     var sessionsRemote = MockSessionsRemote()
+    /// "Needs you" (§5.1): the version of each row of "À traiter" opened, by `kind:id`, and the
+    /// mutes and sounds every device shares.
+    var needsYouSeen: [String: String] = [:]
+    var needsYouSettings = NeedsYouSettings(
+        sounds: Dictionary(uniqueKeysWithValues: PushCategory.allCases.map { ($0.rawValue, NotificationSound.default) }))
     var guides: [Guide] = []
     /// Guides deleted from the app, by id, until restored (the server keeps them 30 days).
     var trash: [String: Guide] = [:]
@@ -256,6 +261,8 @@ struct MockDatabase: Sendable {
             sessionsRemote.rights[open.id] = SessionRightsReport(
                 sessionID: open.id, machine: open.machine, commandID: "rc_0123456789abcdef", reportedAt: open.lastAt,
                 rights: MockSessionsRemote.demoRights())
+            // One prompt waits in the open session, so "Needs you" has a row of a session (§5.1).
+            sessionsRemote.prompts.append(demoPrompt(in: open))
         }
         guides = ["guide-workout", "guide-recipe", "guide-steps"].compactMap { load($0, as: GuideResponse.self)?.guide }
         graph = load("kb-graph", as: KBGraphResponse.self)

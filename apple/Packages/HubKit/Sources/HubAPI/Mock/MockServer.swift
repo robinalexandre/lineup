@@ -114,6 +114,7 @@ public actor MockServer: HubTransport {
         if parts.first != "meals", parts.first != "chat", (request.body?.count ?? 0) > Self.bodyLimit { throw .tooLarge }
         switch parts.first {
         case "overview": return try overviewRoute(request)
+        case "needs-you": return try needsYouRoute(request, parts: parts)
         case "reminders": return try remindersRoute(request, parts: Array(parts.dropFirst()), ifMatch: ifMatch)
         case "handoffs": return try handoffsRoute(request, parts: Array(parts.dropFirst()), ifMatch: ifMatch)
         case "tasks": return try tasksRoute(request, parts: Array(parts.dropFirst()))

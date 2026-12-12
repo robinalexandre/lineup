@@ -111,6 +111,11 @@ final class AppModel {
         images = stores.images(client: client)
         overview = OverviewStore(repository: repository)
         placesOverview = OverviewStore(repository: repository)
+        // "Needs you" (hub-api.md §5.1): a hub that lists it, or the demo, which lists no
+        // features and serves them all.
+        let servesNeedsYou: @MainActor () -> Bool = { mode.isMock || capabilities.servesNeedsYou }
+        overview.servesNeedsYou = servesNeedsYou
+        placesOverview.servesNeedsYou = servesNeedsYou
         dev = DevStore(repository: repository)
         reminders = RemindersStore(repository: repository)
         handoffs = HandoffsStore(repository: repository)

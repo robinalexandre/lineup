@@ -156,6 +156,10 @@ extension WorkStatus {
         case .running:
             self = .working
             return
+        // A session's prompt, question or plan, a deployment to review: always the user's move.
+        case .prompt, .question, .plan, .deployWaiting:
+            self = .needsYou
+            return
         default: break
         }
         switch item.tone {

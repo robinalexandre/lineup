@@ -42,10 +42,21 @@ struct TodayActions {
         let symbol: String
         var role: ItemAction.Role = .neutral
         var key: KeyEquivalent?
+        /// False for what sits in the context menu and VoiceOver's actions only (the mutes).
+        var swipes = true
         let perform: @MainActor () -> Void
 
         var item: ItemAction {
-            ItemAction(title, symbol: symbol, role: role, key: key, perform: perform)
+            ItemAction(title, symbol: symbol, role: role, key: key, swipes: swipes, perform: perform)
+        }
+
+        /// Takes the row away without answering it: what a row that waits for an answer never
+        /// offers (hub-api.md §5, `needs_answer`).
+        var dismisses: Bool {
+            switch slot {
+            case .markDone, .acknowledge, .park, .snooze, .delete: true
+            case .open, .other: false
+            }
         }
     }
 
@@ -101,7 +112,46 @@ struct TodayActions {
 
     // MARK: The table of DESIGN §4.3
 
+    /// A row that waits for an answer (a session's prompt, a run that asked, a deployment)
+    /// keeps only what opens or answers it; with "Needs you", every row of "À traiter" about a
+    /// repository or a computer also offers to mute its pushes, in the menu only.
     private func actions(for item: AttentionItem) -> (leading: [Action], trailing: [Action]) {
+        var both = kindActions(for: item)
+        if item.needsAnswer {
+            both = (both.leading.filter { !$0.dismisses }, both.trailing.filter { !$0.dismisses })
+        }
+        // Only rows of À traiter carry a version (hub-api.md §5.1): the inbox the mutes are for.
+        if overview.readsSynced, item.version != nil { both.trailing += muteActions(for: item) }
+        return both
+    }
+
+    /// "Couper les notifications de widgets" / "… de mac", or "Réactiver…" once muted: the row
+    /// stays in Today, its pushes stop on every device (hub-api.md §5.1).
+    private func muteActions(for item: AttentionItem) -> [Action] {
+        let settings = overview.needsYouSettings
+        var found: [Action] = []
+        if let repo = item.repo, !repo.isEmpty {
+            let muted = settings?.mutes(repo: repo) ?? (item.muted && item.machine == nil)
+            found.append(muteAction(name: repo, muted: muted) { await overview.setMuted(repo: repo, !muted) })
+        }
+        if let machine = item.machine, !machine.isEmpty {
+            let muted = settings?.mutes(machine: machine) ?? (item.muted && item.repo == nil)
+            found.append(muteAction(name: machine, muted: muted) { await overview.setMuted(machine: machine, !muted) })
+        }
+        return found
+    }
+
+    private func muteAction(name: String, muted: Bool, perform: @escaping @MainActor () async -> Void) -> Action {
+        Action(
+            slot: .other,
+            title: muted ? TodayCopy.string("today.action.unmute \(name)") : TodayCopy.string("today.action.mute \(name)"),
+            symbol: muted ? "bell" : "bell.slash", swipes: false
+        ) {
+            Task { @MainActor in await perform() }
+        }
+    }
+
+    private func kindActions(for item: AttentionItem) -> (leading: [Action], trailing: [Action]) {
         switch item.kind {
         case .pr:
             if item.tone == .attention {
@@ -190,6 +240,16 @@ struct TodayActions {
             return (
                 [quick(.markDone, .skipTask, on: item, primary: true)],
                 [quick(.delete, .cancelTask, on: item)])
+        case .prompt:
+            // Answered on its session's card, which shows the command and the risk first (§8.4).
+            guard let route = TodayMapping.route(for: item) else { return ([], []) }
+            return (
+                [Action(slot: .open, title: TodayCopy.string("today.action.reply"), symbol: "arrowshape.turn.up.left", role: .primary) {
+                    open(route)
+                }],
+                [])
+        case .deployment:
+            return ([openAction(item, primary: true)], [])
         case .unknown:
             guard TodayMapping.route(for: item) != nil else { return ([], []) }
             return ([openAction(item, primary: true)], [])

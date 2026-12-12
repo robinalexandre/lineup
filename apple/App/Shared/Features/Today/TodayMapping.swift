@@ -15,6 +15,9 @@ enum TodayMapping {
         case .reminder: .reminders(.detail(id: item.itemID))
         case .handoff: .handoffs(.detail(id: item.itemID))
         case .task: .tasks(.list)
+        // A session's prompt is answered in its session, where its card waits (§8.4).
+        case .prompt: item.sessionID.map { .sessions(.transcript(id: $0, message: nil)) }
+        case .deployment: .dev(.deployment(id: item.itemID))
         // "L’assistant a estimé tes repas" comes with no kind of its own.
         case .unknown: item.reason == .estimated ? .meals(.day(nil)) : nil
         }

@@ -336,12 +336,25 @@ struct AttentionOut: Encodable, Sendable {
     var host: DevHost?
     var at: Date?
     var unread: Bool
+    // "Needs you" (§5.1): sent only to an app that asked with `needs_you=1`, as the mock's
+    // stand-in for a hub that lists the feature.
+    var repo: String? = nil
+    var machine: String? = nil
+    var needsAnswer: Bool? = nil
+    var version: String? = nil
+    var seen: Bool? = nil
+    var muted: Bool? = nil
+    var sessionId: String? = nil
+    var url: String? = nil
 }
 
 struct CountsOut: Encodable {
     var attention: Int
     var proAttention: Int
     var persoAttention: Int
+    var unseen: Int? = nil
+    var proUnseen: Int? = nil
+    var persoUnseen: Int? = nil
 }
 
 struct TodayMealsOut: Encodable {

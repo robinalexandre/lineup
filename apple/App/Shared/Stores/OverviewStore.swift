@@ -86,9 +86,28 @@ final class OverviewStore {
     private var refreshes = 0
     private let repository: Repository
 
+    /// The hub serves "Needs you" (hub-api.md §5.1): the sessions' prompts and the deployments
+    /// waiting join "À traiter", what was opened is read on every device, and the mutes apply.
+    /// False for an older hub, which is asked for the overview as before.
+    @ObservationIgnored var servesNeedsYou: @MainActor () -> Bool = { false }
+
+    /// Rows opened here whose "seen" the hub has not confirmed yet, by row id, at the version
+    /// opened: the dot stays off through a refresh that answers before the write.
+    private var seenHere: [String: String] = [:] {
+        didSet { republish() }
+    }
+
+    /// The mutes and sounds every device shares (§5.1), once read; a change shows at once.
+    private(set) var needsYouSettings: NeedsYouSettings? {
+        didSet { republish() }
+    }
+
     init(repository: Repository) {
         self.repository = repository
     }
+
+    /// The unread dot and the badge follow what was opened on any device.
+    var readsSynced: Bool { servesNeedsYou() }
 
     /// A new scope never blinks to the skeleton: the previous overview stays on screen (the views
     /// filter its rows by scope) while the new scope's cache is read, and when nothing is cached
@@ -113,9 +132,13 @@ final class OverviewStore {
         refreshes += 1
         let generation = refreshes
         await settleQueuedWrites(generation: generation)
-        await repository.load(.overview(asked), Routes.overview(space: asked), current: current) { [weak self] result in
+        let endpoint = Routes.overview(space: asked, needsYou: servesNeedsYou())
+        await repository.load(.overview(asked), endpoint, current: current) { [weak self] result in
             guard let self, self.scope == asked else { return }
-            if case .fresh = result { self.clearConfirmed(upTo: generation) }
+            if case .fresh(let value, _) = result {
+                self.clearConfirmed(upTo: generation)
+                self.settleSeen(in: value)
+            }
             self.loaded = result
             #if DEBUG
             if let shown = self.shownForCapture { self.loaded = .fresh(shown, at: HubClock.now) }
@@ -247,6 +270,75 @@ final class OverviewStore {
         return .sent
     }
 
+    // MARK: "Needs you" (hub-api.md §5.1)
+
+    /// A row of "À traiter" opened (tapped, selected on the Mac): read here at once and on the
+    /// user's other devices once the hub has it. Optimistic and queued: offline, the write waits
+    /// in the outbox and the dot stays off. A row already read, or from a hub without "Needs
+    /// you", sends nothing.
+    func markSeen(_ item: AttentionItem) async {
+        guard readsSynced, let version = item.version, item.seen == false, seenHere[item.id] != version else { return }
+        let id = item.id
+        _ = await repository.mutate(
+            item.title, Routes.NeedsYou.seen(SeenRequest([item])),
+            apply: { seenHere[id] = version },
+            rollback: { if seenHere[id] == version { seenHere[id] = nil } })
+    }
+
+    /// Reads the shared mutes and sounds (Réglages, a row's menu). Nothing from an older hub.
+    func loadNeedsYouSettings() async {
+        guard readsSynced else { return }
+        if let value = try? await repository.client.send(Routes.NeedsYou.settings()) { needsYouSettings = value }
+    }
+
+    /// "Couper les notifications de widgets" / "Réactiver…": optimistic, rolled back when the
+    /// hub refuses or cannot be reached (a mute that waits would push meanwhile).
+    func setMuted(repo: String? = nil, machine: String? = nil, _ muted: Bool) async {
+        guard readsSynced else { return }
+        if needsYouSettings == nil { await loadNeedsYouSettings() }
+        guard let current = needsYouSettings else { return }
+        var next = current
+        var update = NeedsYouSettingsUpdate()
+        if let repo {
+            next = next.muting(repo: repo, muted)
+            update.mutedRepos = next.mutedRepos
+        }
+        if let machine {
+            next = next.muting(machine: machine, muted)
+            update.mutedMachines = next.mutedMachines
+        }
+        let label = repo ?? machine ?? ""
+        _ = await repository.mutate(
+            label, Routes.NeedsYou.updateSettings(update), queues: false,
+            apply: { needsYouSettings = next },
+            rollback: { needsYouSettings = current },
+            settle: { needsYouSettings = $0 })
+    }
+
+    /// A push category's sound (Son / Silencieux), for every device.
+    func setSound(_ sound: NotificationSound, for category: PushCategory) async {
+        guard let current = needsYouSettings else { return }
+        var next = current
+        next.sounds[category.rawValue] = sound
+        _ = await repository.mutate(
+            SettingsCopy.category(category), Routes.NeedsYou.updateSettings(NeedsYouSettingsUpdate(sounds: [category.rawValue: sound])),
+            queues: false,
+            apply: { needsYouSettings = next },
+            rollback: { needsYouSettings = current },
+            settle: { needsYouSettings = $0 })
+    }
+
+    /// The overview answered: a row the hub now says is read, or that changed or left, needs no
+    /// local stand-in any more.
+    private func settleSeen(in value: Overview) {
+        guard !seenHere.isEmpty else { return }
+        let rows = Dictionary(value.attention.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        seenHere = seenHere.filter { id, version in
+            guard let row = rows[id] else { return false }
+            return row.version == version && row.seen == false
+        }
+    }
+
     /// "Relancer" a run (a host action, after its dialog): never queued, the run then shows in
     /// "En cours".
     func rerun(_ item: AttentionItem) async throws(APIError) {
@@ -320,7 +412,33 @@ final class OverviewStore {
     private func republish() {
         let pending = pending
         let scope = scope
-        state = loaded.map { Self.apply(pending, to: $0, scope: scope) }
+        let seen = seenHere
+        let settings = needsYouSettings
+        state = loaded.map { Self.applyNeedsYou(seen: seen, settings: settings, to: Self.apply(pending, to: $0, scope: scope)) }
+    }
+
+    /// The rows opened here read at once, and the mutes changed here shown at once, until the hub
+    /// says the same.
+    private static func applyNeedsYou(seen: [String: String], settings: NeedsYouSettings?, to overview: Overview) -> Overview {
+        guard !seen.isEmpty || settings != nil else { return overview }
+        var result = overview
+        var read: [Space: Int] = [:]
+        result.attention = overview.attention.map { item in
+            var row = item
+            if row.seen == false, let version = row.version, seen[row.id] == version {
+                row.seen = true
+                read[row.space, default: 0] += 1
+            }
+            if let settings, row.version != nil {
+                row.muted = settings.mutes(repo: row.repo) || settings.mutes(machine: row.machine)
+            }
+            return row
+        }
+        let all = read.values.reduce(0, +)
+        result.counts.unseen = max(0, result.counts.unseen - all)
+        result.counts.proUnseen = max(0, result.counts.proUnseen - (read[.pro] ?? 0))
+        result.counts.persoUnseen = max(0, result.counts.persoUnseen - (read[.perso] ?? 0))
+        return result
     }
 
     private static func apply(_ pending: [PendingKey: Pending], to overview: Overview, scope: Scope) -> Overview {

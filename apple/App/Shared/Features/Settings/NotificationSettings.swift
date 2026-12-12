@@ -58,6 +58,10 @@ struct NotificationSettings: View {
                 SettingsFooter(SettingsCopy.string("settings.notifications.everyday.footer"))
             }
 
+            if model.overview.readsSynced {
+                needsYouSections
+            }
+
             Section {
                 Toggle(isOn: workBinding) {
                     VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -88,8 +92,78 @@ struct NotificationSettings: View {
             settings.connect(model.notifications)
             await readAuthorization()
         }
+        .task { await model.overview.loadNeedsYouSettings() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await readAuthorization() } }
+        }
+    }
+
+    // MARK: "Needs you" (hub-api.md §5.1): what every device shares
+
+    /// The repositories and computers muted from a row of Aujourd'hui, each with "Réactiver",
+    /// then one sound per kind of notification, both kept on the hub for every device.
+    @ViewBuilder
+    private var needsYouSections: some View {
+        let shared = model.overview.needsYouSettings
+        Section {
+            let muted = (shared?.mutedRepos ?? []).map { MutedSource(name: $0, isRepo: true) }
+                + (shared?.mutedMachines ?? []).map { MutedSource(name: $0, isRepo: false) }
+            if muted.isEmpty {
+                Text(SettingsCopy.string("settings.notifications.muted.none"))
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(muted) { entry in
+                HStack {
+                    Label {
+                        VStack(alignment: .leading, spacing: Spacing.xxs) {
+                            Text(entry.name)
+                            Text(SettingsCopy.string(entry.isRepo ? "settings.notifications.muted.repo" : "settings.notifications.muted.machine"))
+                                .font(.hub.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: entry.isRepo ? "folder" : "desktopcomputer")
+                    }
+                    Spacer()
+                    Button(SettingsCopy.string("settings.notifications.unmute")) {
+                        Task {
+                            if entry.isRepo {
+                                await model.overview.setMuted(repo: entry.name, false)
+                            } else {
+                                await model.overview.setMuted(machine: entry.name, false)
+                            }
+                        }
+                    }
+                    .accessibilityLabel(SettingsCopy.string("settings.notifications.unmute \(entry.name)"))
+                }
+            }
+        } header: {
+            Text(SettingsCopy.string("settings.notifications.needs_you"))
+        } footer: {
+            SettingsFooter(SettingsCopy.string("settings.notifications.needs_you.footer"))
+        }
+
+        if let shared {
+            Section {
+                ForEach(pro + everyday, id: \.self) { category in
+                    Picker(SettingsCopy.category(category), selection: soundBinding(category, in: shared)) {
+                        Text(SettingsCopy.string("settings.notifications.sound.default")).tag(NotificationSound.default)
+                        Text(SettingsCopy.string("settings.notifications.sound.none")).tag(NotificationSound.none)
+                    }
+                }
+            } header: {
+                Text(SettingsCopy.string("settings.notifications.sounds"))
+            } footer: {
+                SettingsFooter(SettingsCopy.string("settings.notifications.sounds.footer"))
+            }
+        }
+    }
+
+    private func soundBinding(_ category: PushCategory, in shared: NeedsYouSettings) -> Binding<NotificationSound> {
+        Binding {
+            shared.sound(for: category)
+        } set: { sound in
+            Task { await model.overview.setSound(sound, for: category) }
         }
     }
 
@@ -155,6 +229,14 @@ struct NotificationSettings: View {
         }
         await readAuthorization()
     }
+}
+
+/// A repository or a computer whose pushes are muted.
+private struct MutedSource: Identifiable {
+    let name: String
+    let isRepo: Bool
+
+    var id: String { (isRepo ? "repo:" : "machine:") + name }
 }
 
 /// A group header shown on iPhone only: on Mac the control's own label already says it.

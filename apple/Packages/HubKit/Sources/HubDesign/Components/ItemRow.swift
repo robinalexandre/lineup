@@ -56,6 +56,9 @@ public struct ItemRow<Unfold: View>: View {
     let unfolded: Binding<Bool>?
     let unfold: Unfold
     let ages: RelativeAge
+    /// A small secondary symbol before the age ("bell.slash" on a muted row); the row's
+    /// spoken label says it.
+    var mark: String?
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -87,8 +90,10 @@ public struct ItemRow<Unfold: View>: View {
         accessibilityLabel: String? = nil,
         unfolded: Binding<Bool>? = nil,
         ages: RelativeAge = RelativeAge(),
+        mark: String? = nil,
         @ViewBuilder unfold: () -> Unfold
     ) {
+        self.mark = mark
         self.title = title
         self.titleLanguage = titleLanguage
         self.leading = leading
@@ -310,6 +315,12 @@ public struct ItemRow<Unfold: View>: View {
     @ViewBuilder
     private func trailingView(now: Date) -> some View {
         HStack(spacing: Spacing.xs) {
+            if let mark {
+                Image(systemName: mark)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
             switch trailing {
             case .age(let date):
                 Text(ages.compact(date, now: now))
@@ -467,13 +478,14 @@ extension ItemRow where Unfold == EmptyView {
         detail: String? = nil,
         capsules: [String] = [],
         accessibilityLabel: String? = nil,
-        ages: RelativeAge = RelativeAge()
+        ages: RelativeAge = RelativeAge(),
+        mark: String? = nil
     ) {
         self.init(
             title, titleLanguage: titleLanguage, leading: leading, context: context, trailing: trailing,
             space: space, isUnread: isUnread, unreadGender: unreadGender, isDimmed: isDimmed, density: density,
             indent: indent, detail: detail, capsules: capsules, accessibilityLabel: accessibilityLabel,
-            unfolded: nil, ages: ages
+            unfolded: nil, ages: ages, mark: mark
         ) { EmptyView() }
     }
 }

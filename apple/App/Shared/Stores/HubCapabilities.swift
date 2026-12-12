@@ -94,6 +94,10 @@ final class HubCapabilities {
         (about?.reviewsDeployments ?? false) && offers(HubFeature.dev)
     }
 
+    /// Today's one "Needs you" inbox (hub-api.md §5.1): the hub lists `needs_you`. An older hub
+    /// keeps Today as it was: no prompts in it, no read state shared, no mutes.
+    var servesNeedsYou: Bool { about?.listsNeedsYou ?? false }
+
     /// What the notification buttons may offer: `dev_to_session` only where it is listed.
     func offersButton(_ feature: HubFeature) -> Bool {
         feature == .devToSession ? sendsToSessions : offers(feature)

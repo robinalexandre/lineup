@@ -6,6 +6,7 @@ import HubCore
 
 extension MockServer {
     func overviewRoute(_ request: MockRequest) throws(APIError) -> MockResponse {
+        if request.segments == ["overview", "seen"] { return try seenRoute(request) }
         guard request.method == "GET", request.segments.count == 1 else { throw .notFound }
         let scope = try request.space()
         let clock = db.clock
@@ -14,8 +15,20 @@ extension MockServer {
         lists.attention += notes.attention
         lists.running += notes.running
         lists.news += notes.news
+        let needsYou = request.value("needs_you") == "1"
+        if needsYou {
+            lists.attention = (lists.attention + promptRows()).map(withNeedsYou)
+        } else {
+            // An app that did not ask gets the overview of a hub without "Needs you".
+            lists.attention = lists.attention.map(Self.withoutNeedsYou)
+            lists.running = lists.running.map(Self.withoutNeedsYou)
+            lists.news = lists.news.map(Self.withoutNeedsYou)
+            lists.sinceYesterday = lists.sinceYesterday.map(Self.withoutNeedsYou)
+            lists.ready = lists.ready.map(Self.withoutNeedsYou)
+        }
         let inScope = { (item: AttentionOut) in scope.contains(item.space) }
         let attention = Self.byRank(lists.attention.filter(inScope))
+        let unseen = { (items: [AttentionOut]) in needsYou ? items.filter { $0.seen == false }.count : nil }
 
         let today = clock.today
         let showPerso = scope != .pro
@@ -47,7 +60,9 @@ extension MockServer {
             space: scope, generatedAt: clock.calendar.dateInterval(of: .minute, for: clock.now)?.start ?? clock.now,
             counts: CountsOut(
                 attention: attention.count, proAttention: lists.attention.filter { $0.space == .pro }.count,
-                persoAttention: lists.attention.filter { $0.space == .perso }.count),
+                persoAttention: lists.attention.filter { $0.space == .perso }.count,
+                unseen: unseen(attention), proUnseen: unseen(lists.attention.filter { $0.space == .pro }),
+                persoUnseen: unseen(lists.attention.filter { $0.space == .perso })),
             attention: attention,
             running: Self.newest(lists.running.filter(inScope)),
             news: Self.newest(lists.news.filter(inScope)),
@@ -109,7 +124,7 @@ extension MockServer {
                 AttentionOut(
                     kind: "review", id: review.id, space: review.space, title: review.title,
                     ref: "\(review.repo) #\(review.number)", reason: "review_requested", severity: 4, tone: .pending,
-                    host: review.host, at: review.updated, unread: false))
+                    host: review.host, at: review.updated, unread: false, repo: review.repo))
         }
         for issue in db.dev.issues where !issue.changes.isEmpty {
             let kinds = Set(issue.changes.map(\.kind))
@@ -136,7 +151,8 @@ extension MockServer {
     private func prItem(_ pr: PullRequest, reason: String, tone: Tone, severity: Int = 0) -> AttentionOut {
         AttentionOut(
             kind: "pr", id: pr.id, space: pr.space, title: pr.title, ref: "\(pr.repo) #\(pr.number)", reason: reason,
-            severity: severity, tone: tone, host: pr.host, at: pr.updated ?? pr.checked, unread: pr.unread > 0)
+            severity: severity, tone: tone, host: pr.host, at: pr.updated ?? pr.checked, unread: pr.unread > 0,
+            repo: pr.repo)
     }
 
     private func buildItem(_ build: Build, reason: String, tone: Tone, severity: Int = 0) -> AttentionOut {
@@ -144,7 +160,7 @@ extension MockServer {
             kind: "build", id: build.id, space: build.space, title: build.pipeline,
             ref: build.branch.isEmpty ? build.repo : "\(build.repo) · \(build.branch)", reason: reason,
             severity: severity, tone: tone, host: build.host, at: build.ended ?? build.started ?? build.queued,
-            unread: false)
+            unread: false, repo: build.repo)
     }
 
     private static func attentionReason(_ pr: PullRequest) -> String {
@@ -247,10 +263,14 @@ extension MockServer {
             } else {
                 continue
             }
+            let repo = Self.present(handoff.repo)?.split(separator: "/").last.map(String.init)
+            let runs = !(handoff.run ?? "").isEmpty
             let item = AttentionOut(
                 kind: "handoff", id: handoff.id, space: handoff.space, title: handoff.title,
-                ref: Self.present(handoff.repo)?.split(separator: "/").last.map(String.init), reason: reason,
-                severity: severity, tone: tone, host: nil, at: at ?? clock.date(local: handoff.date ?? ""), unread: false)
+                ref: repo, reason: reason,
+                severity: severity, tone: tone, host: nil, at: at ?? clock.date(local: handoff.date ?? ""), unread: false,
+                repo: repo, machine: Self.present(runs ? handoff.runBy ?? handoff.for : handoff.from),
+                needsAnswer: reason == "needs_you")
             switch reason {
             case "run_done": lists.news.append(item)
             case "running": lists.running.append(item)

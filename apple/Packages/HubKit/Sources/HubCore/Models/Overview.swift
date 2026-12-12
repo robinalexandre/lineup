@@ -23,11 +23,31 @@ public struct AttentionItem: Codable, Hashable, Sendable, Identifiable, SpaceSco
     /// The other statuses of the same item, after `reason`: a review request the user also
     /// follows says "Revue demandée · CI en échec" on one row.
     public var also: [AttentionReason]
+    /// The repository the item is about, for "Couper les notifications de widgets" (§5).
+    public var repo: String?
+    /// The computer it waits on (a session's prompt, a run note).
+    public var machine: String?
+    /// It waits for an answer (a session's prompt, a run that asked, a deployment): no action
+    /// dismisses it, only answering it does (hub-api.md §5).
+    public var needsAnswer: Bool
+    /// What the row says now, sent back by "seen" (§5.1); `nil` from a hub without "Needs you".
+    public var version: String?
+    /// Opened at this version on one of the user's devices (§5.1); `nil` outside "À traiter" or
+    /// from an older hub.
+    public var seen: Bool?
+    /// Its repository or computer is muted: it pushes nothing but stays here (§5.1).
+    public var muted: Bool
+    /// A session's prompt: the session it opens.
+    public var sessionID: String?
+    /// A deployment: its run on GitHub.
+    public var url: URL?
 
     public init(
         kind: AttentionKind, itemID: String, space: Space, title: String, ref: String? = nil,
         reason: AttentionReason, severity: Int = 0, tone: Tone, host: DevHost? = nil, at: Date? = nil,
-        unread: Bool = false, also: [AttentionReason] = []
+        unread: Bool = false, also: [AttentionReason] = [], repo: String? = nil, machine: String? = nil,
+        needsAnswer: Bool = false, version: String? = nil, seen: Bool? = nil, muted: Bool = false,
+        sessionID: String? = nil, url: URL? = nil
     ) {
         self.kind = kind
         self.itemID = itemID
@@ -41,11 +61,22 @@ public struct AttentionItem: Codable, Hashable, Sendable, Identifiable, SpaceSco
         self.at = at
         self.unread = unread
         self.also = also
+        self.repo = repo
+        self.machine = machine
+        self.needsAnswer = needsAnswer
+        self.version = version
+        self.seen = seen
+        self.muted = muted
+        self.sessionID = sessionID
+        self.url = url
     }
 
     enum CodingKeys: String, CodingKey {
         case kind, space, title, ref, reason, severity, tone, host, at, unread, also
+        case repo, machine, version, seen, muted, url
         case itemID = "id"
+        case needsAnswer = "needs_answer"
+        case sessionID = "session_id"
     }
 
     /// `kind:id`, unique within a list.
@@ -68,6 +99,49 @@ extension AttentionItem {
         at = try c.decodeIfPresent(Date.self, forKey: .at)
         unread = try c.decode(Bool.self, forKey: .unread)
         also = try c.decodeIfPresent([AttentionReason].self, forKey: .also) ?? []
+        // "Needs you" (hub-api.md §5.1): an older hub sends none of these, and a field of a
+        // shape this app does not know is left out rather than failing the overview.
+        repo = (try? c.decodeIfPresent(String.self, forKey: .repo)) ?? nil
+        machine = (try? c.decodeIfPresent(String.self, forKey: .machine)) ?? nil
+        needsAnswer = (try? c.decodeIfPresent(Bool.self, forKey: .needsAnswer)) ?? false
+        version = (try? c.decodeIfPresent(String.self, forKey: .version)) ?? nil
+        seen = (try? c.decodeIfPresent(Bool.self, forKey: .seen)) ?? nil
+        muted = (try? c.decodeIfPresent(Bool.self, forKey: .muted)) ?? false
+        sessionID = (try? c.decodeIfPresent(String.self, forKey: .sessionID)) ?? nil
+        url = (try? c.decodeIfPresent(URL.self, forKey: .url)) ?? nil
+    }
+
+    /// What an older hub sends stays as it came: the "Needs you" fields only when they say
+    /// something, so the cache of an older hub's overview reads the same.
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(itemID, forKey: .itemID)
+        try c.encode(space, forKey: .space)
+        try c.encode(title, forKey: .title)
+        try c.encodeIfPresent(ref, forKey: .ref)
+        try c.encode(reason, forKey: .reason)
+        try c.encode(severity, forKey: .severity)
+        try c.encode(tone, forKey: .tone)
+        try c.encodeIfPresent(host, forKey: .host)
+        try c.encodeIfPresent(at, forKey: .at)
+        try c.encode(unread, forKey: .unread)
+        try c.encode(also, forKey: .also)
+        try c.encodeIfPresent(repo, forKey: .repo)
+        try c.encodeIfPresent(machine, forKey: .machine)
+        if needsAnswer { try c.encode(needsAnswer, forKey: .needsAnswer) }
+        try c.encodeIfPresent(version, forKey: .version)
+        try c.encodeIfPresent(seen, forKey: .seen)
+        if muted { try c.encode(muted, forKey: .muted) }
+        try c.encodeIfPresent(sessionID, forKey: .sessionID)
+        try c.encodeIfPresent(url, forKey: .url)
+    }
+
+    /// The unread dot: with "Needs you" on, a row of "À traiter" is unread until it was opened
+    /// on one of the user's devices; otherwise the item's own unread changes.
+    public func isUnread(readSynced: Bool) -> Bool {
+        if readSynced, let seen { return !seen }
+        return unread
     }
 
     /// Every status of the row, `reason` first, each said once: "Revue demandée", "CI en échec".
@@ -83,17 +157,53 @@ public struct OverviewCounts: Codable, Hashable, Sendable {
     /// Over both spaces, whatever the scope: the ScopePicker's cross-space dot.
     public var proAttention: Int
     public var persoAttention: Int
+    /// The rows of "À traiter" not opened yet on any device, in the asked scope (§5.1); 0 from
+    /// an older hub.
+    public var unseen: Int
+    public var proUnseen: Int
+    public var persoUnseen: Int
 
-    public init(attention: Int = 0, proAttention: Int = 0, persoAttention: Int = 0) {
+    public init(
+        attention: Int = 0, proAttention: Int = 0, persoAttention: Int = 0, unseen: Int = 0, proUnseen: Int = 0,
+        persoUnseen: Int = 0
+    ) {
         self.attention = attention
         self.proAttention = proAttention
         self.persoAttention = persoAttention
+        self.unseen = unseen
+        self.proUnseen = proUnseen
+        self.persoUnseen = persoUnseen
     }
 
     enum CodingKeys: String, CodingKey {
-        case attention
+        case attention, unseen
         case proAttention = "pro_attention"
         case persoAttention = "perso_attention"
+        case proUnseen = "pro_unseen"
+        case persoUnseen = "perso_unseen"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        attention = try c.decode(Int.self, forKey: .attention)
+        proAttention = try c.decode(Int.self, forKey: .proAttention)
+        persoAttention = try c.decode(Int.self, forKey: .persoAttention)
+        unseen = (try? c.decodeIfPresent(Int.self, forKey: .unseen)) ?? 0
+        proUnseen = (try? c.decodeIfPresent(Int.self, forKey: .proUnseen)) ?? 0
+        persoUnseen = (try? c.decodeIfPresent(Int.self, forKey: .persoUnseen)) ?? 0
+    }
+
+    /// The unseen counts only from a hub that sent them (any of them above 0).
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(attention, forKey: .attention)
+        try c.encode(proAttention, forKey: .proAttention)
+        try c.encode(persoAttention, forKey: .persoAttention)
+        if unseen + proUnseen + persoUnseen > 0 {
+            try c.encode(unseen, forKey: .unseen)
+            try c.encode(proUnseen, forKey: .proUnseen)
+            try c.encode(persoUnseen, forKey: .persoUnseen)
+        }
     }
 
     public func attention(in space: Space) -> Int {

@@ -97,12 +97,18 @@ struct TodayInbox: View {
                 #endif
                 .refreshable { await refreshSources() }
                 .task(id: model.scope) { await load() }
+                .task { await overview.loadNeedsYouSettings() }
                 #if DEBUG
                 .task(id: overview.state.value != nil) { await scrollForCapture(proxy) }
                 #endif
                 .onChange(of: router.detail) { _, route in
                     guard selection.flatMap(self.route(forRow:)) != route else { return }
                     selection = route.flatMap { route in orderedRows.first { $0.route == route }?.id }
+                }
+                // A row opened (selected on the Mac, tapped on the iPhone) is read on every device.
+                .onChange(of: selection) { _, id in
+                    guard let item = id.flatMap(item(forRow:)) else { return }
+                    Task { await overview.markSeen(item) }
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
@@ -507,7 +513,7 @@ struct TodayInbox: View {
 
     private func itemRow(_ item: AttentionItem, value: Overview) -> some View {
         link(item.id, TodayMapping.route(for: item)) {
-            TodayItemRow(item: item, showsSpace: model.scope == .all, asLastSeen: workIsStale(value))
+            TodayItemRow(item: item, showsSpace: model.scope == .all, asLastSeen: workIsStale(value), readSynced: overview.readsSynced)
         }
         .itemActions(leading: actions.leading(for: item), trailing: actions.trailing(for: item))
         .proLockRedacted(space: item.space)

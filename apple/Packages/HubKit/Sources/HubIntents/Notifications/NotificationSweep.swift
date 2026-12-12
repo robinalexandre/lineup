@@ -8,6 +8,10 @@ public enum RefreshedList: String, CaseIterable, Sendable {
     case knowledge = "kb"
     /// A feature was turned off or on from another device: `GET /about` again (hub-api.md §2.5).
     case features
+    /// Today's "Needs you" changed: a row opened on another device, a prompt raised or
+    /// answered, a mute (hub-api.md §5.1). Every silent push reads the overview again; this
+    /// also refreshes the sidebar's counts.
+    case overview
 }
 
 extension SilentRefresh {

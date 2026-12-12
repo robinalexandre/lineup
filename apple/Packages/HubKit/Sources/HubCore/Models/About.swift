@@ -59,6 +59,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
     /// say (1.3.0 and before). A route still answering `404 not_found` means "not on this hub".
     public var level: Int { max(apiLevel ?? 0, 0) }
 
+    /// The hub serves "Needs you" (hub-api.md §5.1): it lists `needs_you`. An older hub, or one
+    /// that lists no features, gets Today as before: no read state, no mutes.
+    public var listsNeedsYou: Bool {
+        features?.contains(HubFeature.needsYou.rawValue) == true
+    }
+
     /// The name to show: the hub's, trimmed and at most 40 characters, else "Assistant".
     public var displayName: String {
         let trimmed = (assistantName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -123,6 +129,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// GitHub deployments waiting for a review, approved or rejected from the app (§7.5).
     /// Checked with `HubAbout.reviewsDeployments`.
     case devDeployments = "dev_deployments"
+    /// Today's one "Needs you" inbox: the sessions' prompts and the deployments waiting in "À
+    /// traiter", read state synced across devices, mutes and sounds (§5.1). Checked with
+    /// `HubAbout.listsNeedsYou`.
+    case needsYou = "needs_you"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).

@@ -432,6 +432,10 @@ final class Notifications {
         case .meals: { await model.meals.refresh() }
         case .knowledge: { await model.knowledge.refresh() }
         case .features: { await model.capabilities.refresh(using: model.repository.client) }
+        // `apply` reads Today's overview after every silent push; the sidebar's own copy too.
+        case .overview: {
+                if model.placesOverview.state.fetchedAt != nil { await model.placesOverview.refresh(scope: .all) }
+            }
         }
     }
 

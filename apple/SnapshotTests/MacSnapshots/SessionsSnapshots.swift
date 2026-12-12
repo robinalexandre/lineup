@@ -85,7 +85,8 @@ final class SessionsSnapshots: XCTestCase {
         }
         XCTAssertEqual(remote.pending(for: importer).first?.kind, .permission)
         await remote.refreshPending()
-        XCTAssertEqual(model.summary(of: .sessions).count, 1, "the prompt waiting is the count of Sessions")
+        XCTAssertEqual(
+            model.summary(of: .sessions).count, 2, "the prompts waiting (the demo's own and this run's) are the count of Sessions")
         await followActivityOnce(remote)
         XCTAssertTrue(remote.activity(for: importer).active, "the run's live lines are read")
         XCTAssertTrue(remote.takesImagesAndSendNow(store.summary(importer)), "a 1.1 runner takes images and send now")

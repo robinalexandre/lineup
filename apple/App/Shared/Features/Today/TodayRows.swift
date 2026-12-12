@@ -10,6 +10,11 @@ struct TodayItemRow: View {
     /// Azure DevOps data past its threshold: drawn "as last seen" (DESIGN §4.2).
     var asLastSeen = false
     var density: RowDensity = .regular
+    /// The hub shares what was opened (hub-api.md §5.1): the dot is "not opened yet", on any
+    /// device, instead of "something new on the item".
+    var readSynced = false
+
+    private var isUnread: Bool { item.isUnread(readSynced: readSynced) }
 
     var body: some View {
         let status = TodayMapping.status(for: item)
@@ -20,11 +25,12 @@ struct TodayItemRow: View {
             context: context(status: status),
             trailing: item.at.map { .age($0) } ?? .none,
             space: showsSpace ? TodayMapping.space(item.space) : nil,
-            isUnread: item.unread,
+            isUnread: isUnread,
             unreadGender: item.kind.isFeminine ? .feminine : .masculine,
             density: density,
             capsules: item.host == .ado ? [FreshnessSource.work.name] : [],
-            accessibilityLabel: spokenLabel(status: status)
+            accessibilityLabel: spokenLabel(status: status),
+            mark: item.muted ? "bell.slash" : nil
         )
     }
 
@@ -50,7 +56,8 @@ struct TodayItemRow: View {
         if let at = item.at { parts.append(RelativeAge().spoken(at)) }
         if item.host == .ado { parts.append(FreshnessSource.work.name) }
         if showsSpace { parts.append(TodayMapping.space(item.space).name) }
-        if item.unread { parts.append(CommonCopy.unread(item.kind.isFeminine ? .feminine : .masculine)) }
+        if isUnread { parts.append(CommonCopy.unread(item.kind.isFeminine ? .feminine : .masculine)) }
+        if item.muted { parts.append(TodayCopy.string("today.row.muted")) }
         return parts.joined(separator: ", ")
     }
 }

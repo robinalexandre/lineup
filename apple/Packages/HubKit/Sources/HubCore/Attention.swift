@@ -33,6 +33,10 @@ public enum AttentionKind: String, LenientEnum, CaseIterable {
     case reminder
     case handoff
     case task
+    /// A session's permission prompt, question or plan waiting for an answer (§5.1).
+    case prompt
+    /// A GitHub deployment waiting for the user's review (§5.1).
+    case deployment
     case unknown
 
     public static let unknownValue = AttentionKind.unknown
@@ -54,6 +58,14 @@ public enum AttentionReason: String, LenientEnum, CaseIterable {
     case needsYou = "needs_you"
     case failed
     case openElsewhere = "open_elsewhere"
+    /// A session asks for the user's go on a tool (§5.1).
+    case prompt
+    /// A session asks the user a question.
+    case question
+    /// A session's plan waits for the user's approval.
+    case plan
+    /// A deployment waits for the user's review.
+    case deployWaiting = "deploy_waiting"
     // En cours
     case running
     // Nouveautés, depuis hier, prêt
