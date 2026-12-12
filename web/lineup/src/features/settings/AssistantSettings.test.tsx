@@ -176,6 +176,22 @@ describe('Sentinelle', () => {
     await waitFor(() => expect(toastText()).toContain('La sentinelle est coupée sur le hub'));
     expect(screen.getByRole('switch', { name: 'Nouvel appareil sur le Wi-Fi' })).toBeChecked();
   });
+
+  it('shows a device as known at once, and takes it back when the network fails', async () => {
+    let shownWhileSending: string | null | undefined;
+    open('/settings/sentinel', {
+      'PATCH /hub/v1/sentinel/devices/BB%3A00%3A00%3A00%3A00%3A09': () => {
+        shownWhileSending = row('device-BB:00:00:00:00:09').querySelector('.assistant-status')?.textContent;
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const leaRow = await screen.findByTestId('device-BB:00:00:00:00:09');
+    const status = leaRow.querySelector('.assistant-status')?.textContent;
+    await userEvent.click(within(leaRow).getByRole('button', { name: 'Je le connais' }));
+    await waitFor(() => expect(toastText()).toContain('pas enregistré'));
+    expect(shownWhileSending).toBeDefined();
+    expect(row('device-BB:00:00:00:00:09').querySelector('.assistant-status')?.textContent).toBe(status);
+  });
 });
 
 describe('Autorisations', () => {

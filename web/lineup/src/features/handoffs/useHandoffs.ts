@@ -1,7 +1,7 @@
 /**
  * The notes as Handoffs shows them, and every action on them with its toast (the native
  * `HandoffsStore`, `HandoffActions` and `HandoffAssistant`). Deleting a note waits 5 s behind
- * "Annuler"; Terminer, Annuler and Restaurer are sent at once.
+ * "Annuler"; Terminer, Annuler and Restaurer show at once and are sent at once (DESIGN §4.5).
  */
 
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
@@ -23,6 +23,7 @@ import { useSession } from '../../auth/session';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { useOnline } from '../../shared/hooks';
 import { notesErrorMessage } from '../../shared/notesErrors';
+import { inResponse, useOptimistic } from '../../shared/optimistic';
 import { useStaging } from '../../shared/staging';
 import { useToast } from '../../shared/toast';
 import { handoffsCopy as copy } from './copy';
@@ -76,6 +77,7 @@ export function useHandoffs() {
   const { session } = useSession();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const optimistic = useOptimistic();
   const online = useOnline();
   const query = useQuery({ ...handoffsQuery(hub), enabled: session !== null });
   const staging = useStaging<'delete'>();
@@ -98,16 +100,32 @@ export function useHandoffs() {
     [toast, query],
   );
 
+  /** Done, cancel and restore show at once; a refusal puts the handoff back and says why. */
   const move = useCallback(
     async (handoff: Handoff, kind: HandoffMove) => {
-      try {
-        putHandoff(queryClient, handoff.id, (await moveHandoff(hub, handoff.id, kind)).handoff);
-        toast.show({ text: moveToast(kind) });
-      } catch (error) {
-        failed(error, () => void move(handoff, kind));
+      const state = kind === 'done' ? 'done' : kind === 'cancel' ? 'canceled' : 'open';
+      const swap = (data: HandoffsResponse, id: string, next: Handoff | null): HandoffsResponse => {
+        const others = data.handoffs.filter((h) => h.id !== id && h.id !== next?.id);
+        return { ...data, handoffs: next ? [next, ...others] : others };
+      };
+      const result = await optimistic(
+        handoff.title,
+        {
+          key: ['handoffs'],
+          apply: inResponse((data: HandoffsResponse) => swap(data, handoff.id, { ...handoff, state })),
+          send: () => moveHandoff(hub, handoff.id, kind),
+          settle: inResponse((data: HandoffsResponse, answer: { handoff: Handoff }) => swap(data, handoff.id, answer.handoff)),
+          rollback: inResponse((data: HandoffsResponse) => swap(data, handoff.id, handoff)),
+          invalidate: [['overview']],
+        },
+        { reason: (error) => (isHubError(error) ? writeFailure(error, query.dataUpdatedAt) : commonCopy.error.unknown) },
+      );
+      if (result.ok) toast.show({ text: moveToast(kind) });
+      else if (isHubError(result.error) && (result.error.code === 'changed_elsewhere' || result.error.code === 'not_found')) {
+        void query.refetch();
       }
     },
-    [queryClient, toast, failed],
+    [optimistic, toast, query],
   );
 
   const sendDelete = useCallback(

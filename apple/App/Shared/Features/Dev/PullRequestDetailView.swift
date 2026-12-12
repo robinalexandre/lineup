@@ -480,13 +480,15 @@ struct PullRequestDetailView: View {
             DevBarButton(DevCopy.string("dev.action.merge"), systemImage: "arrow.triangle.merge") {
                 confirmation = .merge(pr.ref, pr.target)
             }
-            .disabled(isOffline || isWorking)
+            .disabled(isOffline)
+            .pendingFeedback(isWorking, expecting: .seconds)
             .devProminent()
         case .approve:
             DevBarButton(DevCopy.string("dev.action.approve"), systemImage: "checkmark.seal") {
                 confirmation = .approve(pr.ref)
             }
-            .disabled(isOffline || isWorking)
+            .disabled(isOffline)
+            .pendingFeedback(isWorking, expecting: .seconds)
             .devProminent()
         case .acknowledge:
             DevBarButton(DevCopy.string("dev.action.ack"), systemImage: "bell.slash") {

@@ -24,9 +24,11 @@ import {
 import { hub } from '../../api/hub';
 import { ConfirmDialog } from '../../design/Dialog';
 import { commonCopy } from '../../shared/copy';
+import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { AssistantPage, AssistantProblem, FormSection, SwitchRow } from '../settings/AssistantParts';
 import { AddAccountDialog, FlowDialog } from './AddAccountDialog';
+import { applyAccountChange } from './accountsModel';
 import { accountsErrorText } from './errors';
 import { accountsCopy as copy } from './copy';
 import './accounts.css';
@@ -34,6 +36,7 @@ import './accounts.css';
 export function AccountsScreen() {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const optimistic = useOptimistic();
   const list = useQuery(accountsQuery(hub));
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Account | null>(null);
@@ -54,12 +57,26 @@ export function AccountsScreen() {
     toast.show({ text: copy.added });
   };
 
-  const change = async (account: Account, body: AccountChange) => {
-    try {
-      replace(await changeAccount(hub, account.id, body));
-    } catch (error) {
-      failed(error);
-    }
+  /** Every switch moves at once; a refusal puts the account back and the toast says why. */
+  const change = (account: Account, body: AccountChange) => {
+    type List = NonNullable<typeof list.data>;
+    const swap = (data: List, next: Account): List => ({
+      ...data,
+      accounts: data.accounts.map((entry) => (entry.id === next.id ? next : entry)),
+    });
+    return optimistic(
+      account.label || account.address,
+      {
+        key: accountsQuery(hub).queryKey,
+        apply: (data: List) => {
+          const current = data.accounts.find((entry) => entry.id === account.id) ?? account;
+          return swap(data, applyAccountChange(current, body));
+        },
+        send: () => changeAccount(hub, account.id, body),
+        settle: (data: List, answer: Account) => swap(data, answer),
+      },
+      { reason: (error) => accountsErrorText(error) },
+    );
   };
 
   const reread = async (account: Account) => {

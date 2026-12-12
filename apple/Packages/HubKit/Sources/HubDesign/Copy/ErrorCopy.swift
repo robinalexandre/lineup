@@ -47,6 +47,16 @@ public enum ErrorCopy {
         }
     }
 
+    /// The one line of a write taken back (DESIGN §4.5): "Rappel « Pain » : pas enregistré · Hors ligne."
+    public static func rollback(_ label: String, _ error: ErrorCase, now: Date = HubClock.now) -> String {
+        rollback(label, reason: message(for: error, now: now))
+    }
+
+    /// The same line with a screen's own wording of the reason.
+    public static func rollback(_ label: String, reason: String) -> String {
+        CommonCopy.string("rollback.toast \(label) \(reason)")
+    }
+
     /// Whether the message comes with "Réessayer".
     public static func isRetryable(_ error: ErrorCase) -> Bool {
         switch error {

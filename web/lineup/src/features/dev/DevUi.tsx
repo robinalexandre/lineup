@@ -23,7 +23,14 @@ export type DevSheet =
   | { kind: 'askHunk'; prId: string; hunk: HunkRef }
   | { kind: 'comment'; prId: string; subject: string; body: Omit<CommentBody, 'text'> }
   | { kind: 'deployReview'; deployment: Deployment; state: 'approved' | 'rejected' }
-  | { kind: 'confirm'; title: string; button: string; destructive?: boolean; onConfirm: () => void };
+  | {
+      kind: 'confirm';
+      title: string;
+      button: string;
+      destructive?: boolean;
+      /** A promise keeps the dialog open, its button pending, until the host answers. */
+      onConfirm: () => void | Promise<unknown>;
+    };
 
 interface DevUiValue {
   open: (sheet: DevSheet) => void;
@@ -34,6 +41,7 @@ const DevUiContext = createContext<DevUiValue | null>(null);
 
 export function DevUiProvider({ children }: { children: ReactNode }) {
   const [sheet, setSheet] = useState<DevSheet | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const actions = useDevActions();
   const close = useCallback(() => setSheet(null), []);
   const value = useMemo(() => ({ open: setSheet, isOpen: sheet !== null }), [sheet]);
@@ -88,10 +96,19 @@ export function DevUiProvider({ children }: { children: ReactNode }) {
             title={sheet.title}
             button={sheet.button}
             destructive={sheet.destructive ?? false}
+            pending={confirming}
             onCancel={close}
             onConfirm={() => {
-              close();
-              sheet.onConfirm();
+              const running = sheet.onConfirm();
+              if (!running) {
+                close();
+                return;
+              }
+              setConfirming(true);
+              void running.finally(() => {
+                setConfirming(false);
+                setSheet((current) => (current === sheet ? null : current));
+              });
             }}
           />
         );

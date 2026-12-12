@@ -302,6 +302,18 @@ describe('Handoffs', () => {
     expect(stateCard()).toHaveTextContent('Terminé');
   });
 
+  it('puts a note back as it was when the hub refuses "Terminer", and says why in one line', async () => {
+    const title = fixtures.handoffs.handoffs.find((h) => h.id === PLAIN)!.title;
+    await openNote(PLAIN, {
+      [`POST /hub/v1/handoffs/${PLAIN}/done`]: { status: 409, body: { detail: 'Runs by itself.', code: 'runs_by_itself' } },
+    });
+    const before = stateCard().textContent;
+    await userEvent.keyboard('e');
+    await waitFor(() => expect(toastText()).toContain(`${title}${NNBSP}: pas enregistré`));
+    expect(toastText()).toContain('Ce handoff s’exécute seul');
+    expect(stateCard().textContent).toBe(before);
+  });
+
   it('asks before deleting a note that runs, then deletes behind "Annuler"', async () => {
     // Long enough that no runner reaches "Annuler" after the write has gone.
     undoWindow.ms = 60_000;

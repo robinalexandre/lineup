@@ -6,12 +6,12 @@
  */
 
 import { useId } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { hub } from '../../api/hub';
 import { isHubError } from '../../api/errors';
 import { mainChannelsQuery, setMainChannels, withChannel, type MainChannel, type MainChannels } from '../../api/mainChannels';
 import { offers } from '../../shared/assistant';
-import { useToast } from '../../shared/toast';
+import { useOptimistic } from '../../shared/optimistic';
 import { assistantErrorText, FormSection } from './AssistantParts';
 import { mainChannelsCopy as copy } from './copy';
 
@@ -28,24 +28,25 @@ export function hasChoice(state: MainChannels | undefined): state is MainChannel
 
 export function MainChannelsSection() {
   const offered = offers('main_channels');
-  const queryClient = useQueryClient();
-  const toast = useToast();
+  const optimistic = useOptimistic();
   const query = mainChannelsQuery(hub);
   const state = useQuery({ ...query, enabled: offered, retry: false });
 
   if (!offered || !hasChoice(state.data)) return null;
 
-  const change = async (channel: MainChannel, on: boolean) => {
-    const before = queryClient.getQueryData(query.queryKey);
-    if (!before) return;
-    const wanted = withChannel(before, channel.id, on);
-    queryClient.setQueryData(query.queryKey, wanted);
-    try {
-      queryClient.setQueryData(query.queryKey, await setMainChannels(hub, wanted.main));
-    } catch (error) {
-      queryClient.setQueryData(query.queryKey, before);
-      toast.show({ text: mainChannelsErrorText(error) });
-    }
+  const current = state.data;
+  const change = (channel: MainChannel, on: boolean) => {
+    const wanted = withChannel(current, channel.id, on);
+    return optimistic(
+      channel.label,
+      {
+        key: query.queryKey,
+        apply: (data: MainChannels) => withChannel(data, channel.id, on),
+        send: () => setMainChannels(hub, wanted.main),
+        settle: (_data: MainChannels, answer: MainChannels) => answer,
+      },
+      { retry: false, reason: mainChannelsErrorText },
+    );
   };
 
   const onCount = state.data.channels.filter((channel) => channel.configured && channel.main).length;

@@ -14,6 +14,7 @@ import {
 import { Link } from 'react-router';
 import type { Host } from '../../api/types';
 import { SkeletonRow, StatusGlyph, statusTone, type ItemStatus } from '../../design/components';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { devCopy } from './copy';
 import { DevIcon, type DevIconName } from './DevIcon';
@@ -479,6 +480,7 @@ export function ConfirmDialog({
   button,
   destructive = false,
   cancelLabel = commonCopy.cancel,
+  pending = false,
   onConfirm,
   onCancel,
 }: {
@@ -487,27 +489,30 @@ export function ConfirmDialog({
   button: string;
   destructive?: boolean;
   cancelLabel?: string;
+  /** The confirmed action is running: its button follows DESIGN §4.6 and the dialog stays. */
+  pending?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   return (
     <Modal
       title={title}
-      onCancel={onCancel}
+      onCancel={pending ? () => undefined : onCancel}
       role="alertdialog"
       footer={
         <>
-          <button type="button" className="button" onClick={onCancel} data-dismiss>
+          <button type="button" className="button" onClick={onCancel} data-dismiss disabled={pending}>
             {cancelLabel}
           </button>
-          <button
-            type="button"
-            className={`button ${destructive ? 'button--destructive' : 'button--primary'}`}
+          <PendingButton
+            pending={pending}
+            expecting="seconds"
+            className={destructive ? 'button--destructive' : 'button--primary'}
             onClick={onConfirm}
             data-autofocus
           >
             {button}
-          </button>
+          </PendingButton>
         </>
       }
     >

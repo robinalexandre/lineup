@@ -151,6 +151,63 @@ already list every feature.
 A new sidebar entry, a new route outside a feature or a new deep link kind is a change to
 `shell/places.ts` or `app/links.ts`: keep those small and say so in the PR.
 
+## Writes: optimistic, confirmed or queued
+
+The rule is the native app's (`apple/DESIGN.md` §4.5 and §4.6, which hold the audit of
+every action on both platforms):
+
+- **Optimistic**: the cache changes at once, the request goes out, the answer replaces what
+  was shown; a refusal or a failed request puts it back and the toast says why in one line
+  ("Rappel « Pain » : pas enregistré · Hors ligne."). Use `useOptimistic()` from
+  `shared/optimistic.ts` with `apply`, `send`, `settle` and, when other writes may land on
+  the same query meanwhile, `rollback`. Wrap changes of a `HubResponse` with `inResponse`.
+  Reversible writes behind an undo toast keep `shared/staging.ts`.
+- **Queued**: the native app keeps writes that may wait in its outbox. The web app has none:
+  a write that cannot reach the hub is rolled back with "Hors ligne".
+- **Confirmed**: merge, approve, a deployment's review, anything sent to a person, to the
+  assistant or to a Claude session, destructive or irreversible actions, sign-ins and
+  security settings. Nothing changes before the answer; the control follows the feedback
+  timing rule with `PendingButton` (`design/PendingButton.tsx`): nothing under ~100 ms,
+  disabled up to 1 s, a spinner after (after ~200 ms with `expecting="seconds"`), the stage
+  past 3 s, the width kept throughout.
+
+What the web app does today, action by action:
+
+| Area | Action | Kind | Web |
+|---|---|---|---|
+| Rappels | Fait, Reporter, Supprimer | Optimistic, undo | Staged (`useReminders`) |
+| Rappels | Arrêter, Restaurer | Optimistic | Held |
+| Rappels | Déplacer, Créer, Modifier | Optimistic | Waits, to convert |
+| Aujourd’hui | Row actions, Tout marquer lu | Optimistic, undo | Staged |
+| Tâches | Passer, Annuler, Déplacer | Optimistic | Staged or held |
+| Handoffs | Terminer, Annuler, Restaurer | Optimistic | `useOptimistic` |
+| Handoffs | Supprimer | Optimistic, undo | Staged |
+| Handoffs | Créer, Modifier | Optimistic | Form waits |
+| Handoffs | Répondre, Envoyer à l’assistant | Confirmed | Waits |
+| Dev | Lu, Acquitter, Mettre de côté, Ne plus suivre, Suivre, runs and issues | Optimistic, undo | Cache (`devWrites`) |
+| Dev | Fusionner, Approuver, Relancer, Prête ou brouillon, Fermer, Rouvrir | Confirmed | `PendingButton` in the confirmation dialog |
+| Dev | Commenter, Répondre, Approuver ou refuser un déploiement | Confirmed | `PendingButton` |
+| Dev | Réagir, Confier à Claude, Envoyer à la session | Confirmed | Waits |
+| Dépôts suivis | Pause, follow kinds, réseau local | Optimistic | Waits, to convert |
+| Dépôts suivis | Comptes, jetons, retirer | Confirmed | Waits |
+| Sport, Recettes, Repas | Supprimer | Optimistic, undo | Staged |
+| Sport, Repas | Noter, Modifier, Corriger, créneaux | Optimistic | Form waits, to convert |
+| Discussion | Envoyer un message | Confirmed | Waits |
+| Discussion | Approuver une carte, envoyer un email | Confirmed | `PendingButton` |
+| Discussion | Répondre à un choix | Optimistic | Waits, to convert |
+| Réglages | Discussion principale; Sentinelle règle, Je le connais, Signaler; Comptes | Optimistic | `useOptimistic` |
+| Réglages | Fonctionnalités, Autorisations, Relances, Envoi de mails, règles de mail, tâches de zone, mode de mise à jour | Optimistic | Cache by hand, to move to `useOptimistic` |
+| Réglages | Sentinelle renommer, déplacer une relance, perte du téléphone, noms confidentiels | Optimistic | Waits, to convert |
+| Réglages | Oublier, supprimer, révoquer, retirer, se déconnecter, raccourcir l’historique | Confirmed | Dialog, then waits |
+| Réglages | Mises à jour, redémarrage, connecteurs, mots de passe, confiance, autorisations permanentes | Confirmed | Waits |
+| Veilles | Pause, Reprendre | Optimistic | `useOptimistic` |
+| Veilles | Supprimer | Confirmed | Dialog, then waits |
+| Projets, Objectifs | Terminer ou retirer une étape | Optimistic | Waits, to convert |
+| Projets, Objectifs | Valider les étapes, Supprimer | Confirmed | Waits |
+| Nuit | Garder ou écarter | Optimistic | Waits, to convert |
+| Nuit | Adopter, refuser, oublier | Confirmed | Waits |
+| Sessions | Envoyer, démarrer, annuler, répondre à une demande, autoriser un ordinateur | Confirmed | Waits: to convert after the sessions UI lands |
+
 ## Adding an endpoint
 
 One file per resource in `src/api/` (`reminders.ts`, `dev.ts`…), typed from

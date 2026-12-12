@@ -399,3 +399,40 @@ a.row__link[aria-current='page'] {
   aspect-ratio: 16 / 10;
   width: 100%;
 }
+
+/* Confirmed actions (DESIGN §4.6): title, spinner and stages share one cell, so the width holds. */
+.pending-button__cell {
+  display: inline-grid;
+  justify-items: center;
+  align-items: center;
+}
+.pending-button__cell > * {
+  grid-area: 1 / 1;
+}
+.pending-button__hidden {
+  visibility: hidden;
+}
+.pending-button__stage {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  white-space: nowrap;
+}
+.pending-button__spinner {
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: pending-spin 0.8s linear infinite;
+}
+@keyframes pending-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pending-button__spinner {
+    animation-duration: 2.4s;
+  }
+}

@@ -20,6 +20,7 @@ import {
 import { ConfirmDialog, Dialog } from '../../design/Dialog';
 import { commonCopy } from '../../shared/copy';
 import { agoAge, parseInstant, shortDate, clock } from '../../shared/format';
+import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { assistantCopy, followUpsCopy, sentinelCopy as copy } from './copy';
 import { FormSection, AssistantPage, AssistantProblem, SwitchRow, assistantErrorText } from './AssistantParts';
@@ -50,22 +51,49 @@ export function SentinelScreen() {
   const [forgetting, setForgetting] = useState<NetworkDevice | null>(null);
   const now = new Date();
 
-  const failed = (error: unknown) => toast.show({ text: assistantErrorText(error, copy.off) });
+  const optimistic = useOptimistic();
+  const offReason = (error: unknown) => assistantErrorText(error, copy.off);
+  const failed = (error: unknown) => toast.show({ text: offReason(error) });
   const devicesKey = sentinelDevicesQuery(hub).queryKey;
   const putDevice = (next: NetworkDevice) =>
     queryClient.setQueryData(devicesKey, (old) => (old ? { devices: old.devices.map((d) => (d.mac === next.mac ? next : d)) } : old));
 
-  const setRule = async (rule: SentinelRule, enabled: boolean) => {
-    const key = sentinelQuery(hub).queryKey;
-    const swap = (next: SentinelRule) =>
-      queryClient.setQueryData(key, (old) => (old ? { ...old, rules: old.rules.map((r) => (r.id === next.id ? next : r)) } : old));
-    swap({ ...rule, enabled });
-    try {
-      swap((await setSentinelRule(hub, rule.id, enabled)).rule);
-    } catch (error) {
-      swap(rule);
-      failed(error);
-    }
+  const setRule = (rule: SentinelRule, enabled: boolean) => {
+    type Overview = NonNullable<typeof overview.data>;
+    const swap = (data: Overview, next: SentinelRule): Overview => ({
+      ...data,
+      rules: data.rules.map((r) => (r.id === next.id ? next : r)),
+    });
+    return optimistic(
+      rule.title,
+      {
+        key: sentinelQuery(hub).queryKey,
+        apply: (data: Overview) => swap(data, { ...rule, enabled }),
+        send: () => setSentinelRule(hub, rule.id, enabled),
+        settle: (data: Overview, answer: { rule: SentinelRule }) => swap(data, answer.rule),
+        rollback: (data: Overview) => swap(data, rule),
+      },
+      { reason: offReason },
+    );
+  };
+
+  /** Known or flagged: a mark the user can change back at once, shown before the hub answers. */
+  const mark = (device: NetworkDevice, status: 'known' | 'flagged') => {
+    type Devices = NonNullable<typeof devices.data>;
+    const swap = (data: Devices, next: NetworkDevice): Devices => ({
+      devices: data.devices.map((d) => (d.mac === next.mac ? next : d)),
+    });
+    return optimistic(
+      shownName(device),
+      {
+        key: devicesKey,
+        apply: (data: Devices) => swap(data, { ...device, status }),
+        send: () => updateNetworkDevice(hub, device.mac, { status }),
+        settle: (data: Devices, answer: { device: NetworkDevice }) => swap(data, answer.device),
+        rollback: (data: Devices) => swap(data, device),
+      },
+      { reason: offReason },
+    );
   };
 
   const update = async (device: NetworkDevice, change: { status?: 'known' | 'flagged'; label?: string }) => {
@@ -146,12 +174,12 @@ export function SentinelScreen() {
               </div>
               <div className="assistant-row__actions" role="group" aria-label={assistantCopy.actions(shownName(device))}>
                 {device.status !== 'known' ? (
-                  <button type="button" className="button button--plain" onClick={() => void update(device, { status: 'known' })}>
+                  <button type="button" className="button button--plain" onClick={() => void mark(device, 'known')}>
                     {copy.markKnown}
                   </button>
                 ) : null}
                 {device.status !== 'flagged' ? (
-                  <button type="button" className="button button--plain" onClick={() => void update(device, { status: 'flagged' })}>
+                  <button type="button" className="button button--plain" onClick={() => void mark(device, 'flagged')}>
                     {copy.markFlagged}
                   </button>
                 ) : null}
