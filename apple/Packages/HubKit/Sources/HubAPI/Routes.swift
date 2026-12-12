@@ -657,9 +657,21 @@ public enum Routes {
             return .get("/sessions/remote/prompts", query: query)
         }
 
-        /// `409 answered`, `expired` or `canceled` once it is no longer pending.
+        /// `409 answered`, `expired` or `canceled` once it is no longer pending; `422` (`scope`,
+        /// `session_digest`) for an "always" whose rules changed meanwhile.
         public static func answer(_ id: String, _ answer: RemoteAnswer) -> Endpoint<RemotePromptAnswer> {
             .send(.post, "/sessions/remote/prompts/\(segment(id))/answer", body: answer)
+        }
+
+        /// A long poll of what a run from the app is doing: at once when there are items after
+        /// `after`, else after `wait` seconds (0-25) with none. `404` on a hub without it (and for
+        /// an unknown session).
+        public static func activity(sessionID: String, after: Int = 0, wait: Int = 0) -> Endpoint<RemoteActivityPage> {
+            let seconds = clamp(wait, 0, 25)
+            return .get(
+                "/sessions/remote/activity",
+                query: [QueryItem("session_id", sessionID), QueryItem("after", String(max(after, 0))), QueryItem("wait", String(seconds))],
+                timeout: .seconds(seconds + 15))
         }
     }
 

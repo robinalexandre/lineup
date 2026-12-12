@@ -8,6 +8,7 @@ import { SessionsScreen } from './SessionsScreen';
 export const sessionsRoutes: RouteObject[] = [
   { path: PAGES.sessions, element: <SessionsScreen /> },
   { path: DEEP_LINKS.session, element: <SessionsScreen /> },
+  { path: DEEP_LINKS.sessions, element: <SessionsScreen /> },
   {
     path: PAGES.sessionRights,
     element: (

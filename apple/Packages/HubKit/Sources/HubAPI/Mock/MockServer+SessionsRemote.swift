@@ -2,9 +2,10 @@ import Foundation
 import HubCore
 
 // Talking to a session from the app (`docs/hub-api.md` §8.4): the computers' switches, the
-// queue, the prompts and the rights. The demo's computer "mac" is ready; a message runs a
-// moment later, asks one prompt (a permission, a question for a new session, a plan in plan
-// mode), and once answered its reply lands in the transcript.
+// queue, the prompts, the live activity and the rights. The demo's computer "mac" is ready; a
+// message runs a moment later, says what it does, asks one prompt (a permission, risky when the
+// message speaks of a push, a question for a new session, a plan in plan mode), and once
+// answered its reply lands in the transcript.
 
 struct MockSessionsRemote: Sendable {
     struct Machine: Sendable {
@@ -32,6 +33,11 @@ struct MockSessionsRemote: Sendable {
     var runs: [String: Run] = [:]
     var prompts: [RemotePrompt] = []
     var rights: [String: SessionRightsReport] = [:]
+    /// What the runs said they do, oldest first.
+    var activity: [RemoteActivityItem] = []
+    var activitySeq = 0
+    /// The rules "always for this session" allowed, per session.
+    var sessionRules: [String: [String]] = [:]
     /// Messages each run added to its session's transcript: role, kind, text.
     var replies: [String: [(role: String, kind: String, text: String)]] = [:]
     /// Seconds between the steps of a run.
@@ -76,9 +82,20 @@ struct MockSessionsRemote: Sendable {
 extension MockServer {
     func sessionsRemoteRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
         let id = parts.count > 1 ? parts[1] : ""
-        switch (request.method, Self.shape(parts, words: ["machines", "send", "start", "commands", "cancel", "prompts", "answer"])) {
+        switch (request.method, Self.shape(parts, words: ["machines", "send", "start", "commands", "cancel", "prompts", "answer", "activity"])) {
         case ("GET", ""):
             return .json(remoteOverview())
+
+        case ("GET", "activity"):
+            guard let session = request.value("session_id"), db.sessions.contains(where: { $0.id == session }) else {
+                throw .notFound
+            }
+            guard let after = Int(request.value("after") ?? "0"), after >= 0 else { throw .badRequest(detail: "after is a number.") }
+            let commands = Set(db.sessionsRemote.commands.filter { $0.sessionID == session }.map(\.id))
+            let mine = db.sessionsRemote.activity.filter { commands.contains($0.commandID) }
+            let items = after == 0 ? Array(mine.suffix(200)) : Array(mine.filter { $0.seq > after }.prefix(200))
+            let active = db.sessionsRemote.commands.contains { $0.sessionID == session && $0.state.isActive }
+            return .json(RemoteActivityPage(items: items, last: items.last?.seq ?? after, active: active))
 
         case ("PUT", "machines/*"):
             struct Body: Decodable { var enabled: Bool? }
@@ -99,9 +116,19 @@ extension MockServer {
             let text = try remoteText(body.text)
             guard let session = db.sessions.first(where: { $0.id == body.sessionID }) else { throw .notFound }
             try checkReady(session.machine)
+            let attachments = try remoteImages(body.attachments ?? [])
+            let now = body.now == true
+            if now {
+                for index in db.sessionsRemote.commands.indices
+                where db.sessionsRemote.commands[index].sessionID == session.id && db.sessionsRemote.commands[index].state == .running {
+                    db.sessionsRemote.commands[index].detail = "Interrupted by a newer message."
+                    db.addActivity(.turnEnd, for: db.sessionsRemote.commands[index].id)
+                    finish(index, as: .done)
+                }
+            }
             let command = newCommand(
                 machine: session.machine, kind: "send", sessionID: session.id, repo: session.repo, branch: session.branch,
-                text: text, mode: body.permissionMode, hours: body.expiresInHours)
+                text: text, mode: body.permissionMode, hours: body.expiresInHours, now: now, attachments: attachments)
             return .json(RemoteCommandAnswer(command: command), status: 201)
 
         case ("POST", "start"):
@@ -182,6 +209,18 @@ extension MockServer {
             guard prompt.state == .pending else {
                 throw .server(status: 409, code: prompt.state.rawValue, detail: "This prompt is no longer pending.")
             }
+            let scope = answer.scope ?? "once"
+            guard scope == "once" || scope == "session" else { throw .invalid(field: "scope", detail: "scope is once or session.") }
+            if scope == "session" {
+                guard decision == .allow, !prompt.sessionRules.isEmpty else {
+                    throw .invalid(field: "scope", detail: "Always for this session is an allow on a prompt that offers it.")
+                }
+                guard let digest = answer.sessionDigest, digest == prompt.sessionDigest else {
+                    throw .invalid(field: "session_digest", detail: "session_digest is the prompt's own.")
+                }
+                db.sessionsRemote.sessionRules[prompt.sessionID, default: []].append(contentsOf: prompt.sessionRules)
+            }
+            prompt.scope = decision == .allow ? scope : nil
             if decision == .allow, prompt.kind == .question {
                 let asked = Set((prompt.questions ?? []).map(\.question))
                 guard let answers = answer.answers, Set(answers.keys) == asked,
@@ -221,7 +260,23 @@ extension MockServer {
         return RemoteMachine(
             machine: name, enabled: machine.enabled, computer: machine.computer, runner: machine.runner,
             online: machine.runner && machine.computer == .on, lastPollAt: machine.runner ? db.clock.now : nil,
-            repos: machine.repos, coder: machine.coder, runnerVersion: machine.runner ? "1.0" : nil, ready: machine.ready)
+            repos: machine.repos, coder: machine.coder, runnerVersion: machine.runner ? "1.1" : nil, ready: machine.ready)
+    }
+
+    /// The hub's checks of §8.4: at most four, each a PNG, JPEG, GIF or WebP by its own bytes,
+    /// of the type it says, at most 3 750 000 bytes once decoded.
+    private func remoteImages(_ images: [RemoteImage]) throws(APIError) -> [RemoteAttachment] {
+        guard images.count <= RemoteImage.maxCount else {
+            throw .invalid(field: "attachments", detail: "At most \(RemoteImage.maxCount) images.")
+        }
+        var kept: [RemoteAttachment] = []
+        for (index, image) in images.enumerated() {
+            guard let data = Data(base64Encoded: image.data), data.count <= RemoteImage.maxBytes,
+                image.type == "image", RemoteImage.mediaType(of: data) == image.mediaType
+            else { throw .invalid(field: "attachments[\(index)]", detail: "A PNG, JPEG, GIF or WebP image of the type given.") }
+            kept.append(RemoteAttachment(type: "image", mediaType: image.mediaType, bytes: data.count))
+        }
+        return kept
     }
 
     private func checkReady(_ name: String) throws(APIError) {
@@ -251,13 +306,14 @@ extension MockServer {
 
     private func newCommand(
         machine: String, kind: String, sessionID: String, repo: String?, branch: String?, text: String, mode: String?,
-        hours: Int?
+        hours: Int?, now sendNow: Bool = false, attachments: [RemoteAttachment] = []
     ) -> RemoteCommand {
         let now = db.clock.now
         let command = RemoteCommand(
             id: "rc_" + db.nextHex(16), machine: machine, kind: kind, sessionID: sessionID, repo: repo, branch: branch,
             permissionMode: mode ?? "default", text: text, state: .queued, createdAt: now,
-            expiresAt: now.addingTimeInterval(Double(min(max(hours ?? 48, 1), 168)) * 3600))
+            expiresAt: now.addingTimeInterval(Double(min(max(hours ?? 48, 1), 168)) * 3600), now: sendNow,
+            attachments: attachments, attempts: 0)
         db.sessionsRemote.commands.append(command)
         db.sessionsRemote.runs[command.id] = MockSessionsRemote.Run(queuedAt: Date())
         return command
@@ -304,19 +360,24 @@ extension MockDatabase {
                 run.startedAt = wall
                 sessionsRemote.commands[index].state = .running
                 sessionsRemote.commands[index].startedAt = clock.now
+                sessionsRemote.commands[index].attempts = 1
                 sessionsRemote.rights[command.sessionID] = SessionRightsReport(
                     sessionID: command.sessionID, machine: command.machine, commandID: command.id, reportedAt: clock.now,
                     rights: MockSessionsRemote.demoRights(permissionMode: command.permissionMode ?? "default"))
+                addActivity(.tool, for: command.id, tool: "Read", text: "Reading package.json")
+                addActivity(.text, for: command.id, key: "msg_\(command.id):0", text: words("Je regarde d’abord comment les tests"))
             case .running:
                 guard let started = run.startedAt else { break }
                 if run.promptID == nil, wall >= started.addingTimeInterval(step) {
-                    run.promptID = askPrompt(for: command)
-                } else if let promptID = run.promptID,
-                    let prompt = sessionsRemote.prompts.first(where: { $0.id == promptID }), prompt.state != .pending,
-                    wall >= (run.answeredAt ?? started).addingTimeInterval(step)
-                {
-                    reply(to: command, after: prompt)
-                    finishRemote(index, as: .done)
+                    // No prompt when "always for this session" already allowed it: the run goes on.
+                    run.promptID = askPrompt(for: command) ?? ""
+                    if run.promptID == "" { run.answeredAt = wall }
+                } else if let promptID = run.promptID, wall >= (run.answeredAt ?? started).addingTimeInterval(step) {
+                    let prompt = sessionsRemote.prompts.first { $0.id == promptID }
+                    if prompt?.state != .pending {
+                        reply(to: command, after: prompt)
+                        finishRemote(index, as: .done)
+                    }
                 }
             default:
                 break
@@ -348,10 +409,21 @@ extension MockDatabase {
         }
     }
 
-    private mutating func askPrompt(for command: RemoteCommand) -> String {
+    mutating func addActivity(
+        _ kind: RemoteActivityKind, for commandID: String, tool: String? = nil, key: String? = nil, text: String? = nil
+    ) {
+        sessionsRemote.activitySeq += 1
+        if kind == .text, let key { sessionsRemote.activity.removeAll { $0.kind == .text && $0.key == key } }
+        sessionsRemote.activity.append(
+            RemoteActivityItem(seq: sessionsRemote.activitySeq, commandID: commandID, kind: kind, tool: tool, key: key, text: text, at: clock.now))
+    }
+
+    /// The prompt a run asks, or `nil` when the session's "always" rules already allow it.
+    private mutating func askPrompt(for command: RemoteCommand) -> String? {
         let id = "rp_" + nextHex(16)
         let now = clock.now
         let prompt: RemotePrompt
+        let pushes = (command.text ?? "").localizedCaseInsensitiveContains("push")
         if command.permissionMode == "plan" {
             prompt = RemotePrompt(
                 id: id, commandID: command.id, sessionID: command.sessionID, machine: command.machine, kind: .plan,
@@ -377,28 +449,43 @@ extension MockDatabase {
                         ]),
                 ],
                 createdAt: now, expiresAt: now.addingTimeInterval(30 * 60))
+        } else if pushes {
+            let rule = "Bash(git push:*)"
+            if sessionsRemote.sessionRules[command.sessionID, default: []].contains(rule) { return nil }
+            addActivity(.tool, for: command.id, tool: "Bash", text: "Running Bash: git push --force origin main")
+            prompt = RemotePrompt(
+                id: id, commandID: command.id, sessionID: command.sessionID, machine: command.machine, kind: .permission,
+                tool: "Bash", summary: words("Pousser la branche"), detail: "git push --force origin main", createdAt: now,
+                expiresAt: now.addingTimeInterval(30 * 60), risk: RemoteRisk(level: .high, reasons: ["force push", "push to main"]),
+                defaultDecision: .deny, sessionRules: [rule], sessionDigest: String(repeating: "b", count: 64))
         } else {
+            let rule = "Bash(npm test:*)"
+            if sessionsRemote.sessionRules[command.sessionID, default: []].contains(rule) { return nil }
+            addActivity(.tool, for: command.id, tool: "Bash", text: "Running Bash: npm test")
             prompt = RemotePrompt(
                 id: id, commandID: command.id, sessionID: command.sessionID, machine: command.machine, kind: .permission,
                 tool: "Bash", summary: words("Lancer les tests"), detail: "npm test", createdAt: now,
-                expiresAt: now.addingTimeInterval(30 * 60))
+                expiresAt: now.addingTimeInterval(30 * 60), risk: RemoteRisk(level: .normal), defaultDecision: .allow,
+                sessionRules: [rule], sessionDigest: String(repeating: "a", count: 64))
         }
         sessionsRemote.prompts.append(prompt)
         return id
     }
 
-    private mutating func reply(to command: RemoteCommand, after prompt: RemotePrompt) {
+    private mutating func reply(to command: RemoteCommand, after prompt: RemotePrompt?) {
         var lines = sessionsRemote.replies[command.sessionID] ?? []
         if let text = sessionsRemote.commands.first(where: { $0.id == command.id })?.text {
             lines.append(("user", "prompt", text))
         }
         let answer: String =
-            switch (prompt.state, prompt.decision) {
-            case (.answered, .allow): words("C’est fait : les tests passent.")
+            switch (prompt?.state, prompt?.decision) {
+            case (nil, _), (.answered, .allow): words("C’est fait : les tests passent.")
             case (.answered, .deny): words("D’accord, je n’ai rien lancé.")
             default: words("Pas de réponse : je n’ai rien lancé.")
             }
         lines.append(("assistant", "text", answer))
+        addActivity(.text, for: command.id, key: "msg_\(command.id):0", text: answer)
+        addActivity(.turnEnd, for: command.id)
         sessionsRemote.replies[command.sessionID] = lines
         if let index = sessions.firstIndex(where: { $0.id == command.sessionID }) {
             sessions[index].lastAt = clock.now

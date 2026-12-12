@@ -935,9 +935,21 @@ of what follows. Each computer is turned on in Réglages › Sessions (§9) and 
 itself (`session_remote.py on`).
 
 - **Foot of the transcript** (main stream only, on the `bar` material, 680 pt column): the
-  cards of what the session waits on, then the messages sent from the app, then the
-  composer. Read again every 4 s while shown (there is no push for a prompt yet), and the
-  transcript's tail with it while a message runs, so the reply appears by itself.
+  cards of what the session waits on, then "En direct", then the messages sent from the app,
+  all in a scroll area of at most about a third of the screen, then the composer. Read
+  again every 4 s while shown, and the transcript's tail with it while a message runs, so the
+  reply appears by itself.
+- **En direct** (a running glyph and "En direct", while a message of the session waits or
+  runs): the last six tool lines (`wrench.and.screwdriver`, monospaced, "Running Bash: npm
+  test"), the reply as it streams (its last 600 characters), "Tour terminé" or why it failed.
+  A long poll of `GET /sessions/remote/activity` while the transcript is shown, ended when it
+  leaves; a hub that answers `404` shows none of it, nor images, nor "Envoyer maintenant".
+- **Images and "Envoyer maintenant"** (a hub that answered the live activity, a runner 1.1 or
+  later): `paperclip` beside the mode opens "Photos" or "Fichiers"; up to four thumbnails
+  above the field, each removable; a HEIC photo, or one over 3.75 Mo, goes as a JPEG that
+  fits, else "Image refusée…". While a turn runs, "Envoyer maintenant" (`bolt.fill`, bordered)
+  under the field with "Arrête le tour en cours et envoie ceci tout de suite." A message row
+  says "Images : 2" and "Interrompt le tour".
 - **Composer**, when the session's computer is ready (open or closed: a closed session is
   resumed): a mode button (`slider.horizontal.3`; "Demander avant d'agir", "Accepter les
   modifications", "Plan d'abord", or a mode a later hub adds by its name), a growing field
@@ -959,6 +971,13 @@ itself (`session_remote.py on`).
   words, "Répondre" once every question has an answer. Under each: "Sans réponse à 14:32,
   c'est refusé." A card answered elsewhere, expired or canceled meanwhile leaves with its
   reason in words.
+- **Risk and "Toujours pour cette session"**: a risky prompt gets a red hairline and the
+  strip `exclamationmark.triangle.fill` "Risqué : force push, push to main", and Deny is the
+  prominent button (Return on a keyboard; Allow never takes Return). Where the prompt lists
+  `session_rules`, a box "« Toujours » autoriserait, pour cette session seulement :" shows
+  each rule monospaced, and "Toujours pour cette session" (`checkmark.seal`) sits beside
+  Autoriser and Refuser (under them when they do not fit). A `422` on `scope` or
+  `session_digest`: "La demande a changé entre-temps : relis-la avant d'autoriser."
 - **Badge**: the prompts waiting on every computer are the count of Sessions (the Mac
   sidebar, the Pro hub row), read once a minute and on each hub refresh.
 - **Nouvelle session** (`plus` in the list's toolbar, ⇧⌘N; a sheet): Ordinateur (the ready
@@ -2070,6 +2089,7 @@ clears its notification on the others (silent push).
 | `meal.estimated` (off by default) | Perso | "Repas estimés" / "3 repas · 96 g prot" | none | passive |
 | `chat.reply` | Perso | the assistant's name / the reply's first lines | Répondre (text input) · Ouvrir | active |
 | `chat.proposal` | Perso | "3 actions attendent ton accord" | Ouvrir (the card) | time-sensitive |
+| `session.prompt` (with `sessions_remote`) | the hub's rule, Pro when unsure | "Claude Code sur mac attend ton accord" / tool and summary | Ouvrir (the session; the list for a push without its link) | time-sensitive |
 | `timer.done` (local) | Perso | "Cuisson des pâtes : c'est l'heure !" | Arrêter · +1 min | alarm (AlarmKit) or time-sensitive |
 | `workout.step` (local, background only) | Perso | "Travail · Squat gobelet · 12 répétitions" | none | time-sensitive |
 

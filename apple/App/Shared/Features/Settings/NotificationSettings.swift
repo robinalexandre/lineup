@@ -22,9 +22,11 @@ struct NotificationSettings: View {
     private static let everydayAll: [PushCategory] = [.chatReply, .chatProposal, .reminderDue, .mealEstimated]
     @Environment(HubCapabilities.self) private var capabilities
 
-    /// The deployments' switch only while the hub lists them.
+    /// The deployments' switch only while the hub lists them; a session's prompts only while
+    /// the hub lets the app talk to sessions.
     private var pro: [PushCategory] {
         Self.proAll.filter { $0 != .deployWaiting || capabilities.reviewsDeployments }
+            + (capabilities.offers(HubFeature.sessionsRemote) ? [.sessionPrompt] : [])
     }
 
     /// The chat's switches only while the hub serves the chat.

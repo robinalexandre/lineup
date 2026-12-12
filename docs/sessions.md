@@ -245,9 +245,23 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
 - **Prompt and question cards:** a permission prompt shows the tool, what it is about and
   the command or the edit, with Allow and Deny (an optional reason for Claude); a plan, with
   Approve and Deny; a question, its choices to tap (one, or several where it says so) or your
-  own words. A card says when it will be denied without an answer (30 minutes).
+  own words. A card says when it will be denied without an answer (30 minutes). A risky
+  prompt says why ("Risky: force push") and preselects Deny. Where the hub offers it,
+  "Always for this session" sits next to Allow and Deny, with the exact rules it adds
+  listed above it.
+- **Live:** while a message runs, the app shows what it does as it happens (the last tool
+  lines, the reply as it streams, a turn's end), read by a long poll while the session is on
+  screen and stopped when it leaves. The transcript stays the record.
+- **Images and "Send now":** the composer attaches up to four images (PNG, JPEG, GIF or WebP,
+  3.75 MB each; the Apple app turns a HEIC photo or a larger one into a JPEG that fits), and
+  "Send now" interrupts the turn under way, shown only while one runs. Both show only when
+  the hub answers the live activity and the computer's runner is 1.1 or later; an older one
+  would run the text alone.
 - **A badge on Sessions** counts the prompts waiting on every computer, read about once a
-  minute: there is no push for a prompt yet.
+  minute, and a prompt nobody looks at comes as a push (`session_prompt`, a switch in the
+  Apple app's notification settings). The push only opens the session: the card is where
+  the command, the risk and the rules are read before an allow. A relayed or Pro push
+  carries no session id, so it opens the Sessions list.
 - **New session:** the computer (the ready ones), the repository (the folders it allows, its
   default chosen), an optional branch (checked as the hub checks it), the mode and the first
   message. The session shows in the list at once and opens.

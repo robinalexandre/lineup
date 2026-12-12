@@ -169,6 +169,31 @@ async def test_a_gone_token_and_a_transient_failure_answer_as_apple_would(tmp_pa
     assert (await client.send(push())).ok and len(relay.pushes) == 3
 
 
+async def test_a_relay_older_than_a_category_refuses_it_without_harm(tmp_path):
+    # A relay that predates session.prompt answers 422 on its category: one push lost, the
+    # token kept, no retry, and the next push of a category it knows goes through.
+    relay = FakeRelay()
+    relay.owned.add(TOKEN)
+    client = client_for(relay, tmp_path)
+    relay.answers = [
+        httpx.Response(
+            422,
+            json={
+                "code": "invalid",
+                "field": "payload.aps.category",
+                "detail": "category is not one Lineup knows.",
+            },
+        )
+    ]
+    event = Event("session.prompt", "rp_1", "pro", "Claude Code on mac asks for your go")
+    payload = alert_payload(event, "n_1", Prefs.of({}), 1, strings("en"), relayed=True)
+    result = await client.send(push(payload))
+    assert result.status == 422 and not result.gone and not result.transient
+    assert len(relay.pushes) == 1 and TOKEN in relay.owned
+    assert json.loads(relay.pushes[0].content)["payload"]["aps"]["category"] == "session.prompt"
+    assert (await client.send(push())).ok
+
+
 async def test_a_relay_that_does_not_answer_is_a_result_never_an_exception(tmp_path):
     relay = FakeRelay()
     relay.down = True

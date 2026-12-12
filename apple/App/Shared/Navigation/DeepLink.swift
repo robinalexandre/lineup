@@ -84,6 +84,9 @@ enum DeepLink: Hashable, Sendable {
         case "watches" where segments.isEmpty:
             self = .route(.watches(.list))
             return
+        case "sessions" where segments.isEmpty:
+            self = .route(.sessions(.list))
+            return
         case "activity" where segments.isEmpty:
             self = .route(.activity)
             return
@@ -123,7 +126,8 @@ enum DeepLink: Hashable, Sendable {
         case "issue": self = .route(.dev(.issue(id: id)))
         case "reminder": self = .route(.reminders(.detail(id: id)))
         case "handoff": self = .route(.handoffs(.detail(id: id)))
-        case "session":
+        // `hub://sessions/<id>` is what a session prompt's push carries (§11.3).
+        case "session", "sessions":
             let message = value("m").flatMap(Int.init).flatMap { $0 >= 0 ? $0 : nil }
             self = .route(.sessions(.transcript(id: id, message: message)))
         case "guide": self = .route(.guide(id: id))

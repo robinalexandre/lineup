@@ -21,6 +21,12 @@ final class SessionsRemoteStore {
     private(set) var isAbsent = false
     /// Machines whose switch is being changed, so the toggle shows the change at once.
     private(set) var switching: Set<String> = []
+    /// What each session's run from the app is doing, as the long poll last read it.
+    private(set) var activity: [String: RemoteActivityFeed] = [:]
+    /// The hub answered the live activity: it is recent enough for images and "send now" too.
+    private(set) var hasLive = false
+    /// The hub answered `404` on the live activity: an older one, without it.
+    private(set) var isLiveAbsent = false
 
     private let repository: Repository
     /// Whether the paired hub may serve it (`/about` lists it, or does not list its features).
@@ -51,6 +57,20 @@ final class SessionsRemoteStore {
     func commands(for sessionID: String) -> [RemoteCommand] { commands[sessionID] ?? [] }
 
     func rights(for sessionID: String) -> Loadable<SessionRightsReport> { rights[sessionID] ?? .empty }
+
+    func activity(for sessionID: String) -> RemoteActivityFeed { activity[sessionID] ?? RemoteActivityFeed() }
+
+    /// Images and "send now" reach Claude: the hub serves them (it answered the live activity,
+    /// which came with them) and the session's computer runs a runner that reads them.
+    func takesImagesAndSendNow(_ session: SessionSummary?) -> Bool {
+        guard hasLive, let session else { return false }
+        return overview?.machine(session.machine)?.takesImagesAndSendNow == true
+    }
+
+    /// A turn of the session runs now: "send now" would interrupt it.
+    func isRunning(_ sessionID: String) -> Bool {
+        commands(for: sessionID).contains { $0.state == .running }
+    }
 
     // MARK: Reads
 
@@ -84,6 +104,41 @@ final class SessionsRemoteStore {
         if let found { commands[id] = found.commands }
         if let prompts { replacePending(prompts.prompts, of: id) }
     }
+
+    /// Follows the session's live activity while its screen is shown: a long poll by `seq`,
+    /// ended by the caller's task being cancelled. Stops for good on a hub without it (`404`).
+    /// `onTurnEnd` runs when a turn ends, so the transcript reads its tail at once.
+    func followActivity(session id: String, onTurnEnd: @MainActor () async -> Void = {}) async {
+        var wait = 0
+        while !Task.isCancelled, isOffered(), !isAbsent, !isLiveAbsent {
+            let started = Date()
+            var feed = activity(for: id)
+            do throws(APIError) {
+                let page = try await repository.client.send(Routes.SessionsRemote.activity(sessionID: id, after: feed.last, wait: wait))
+                guard !Task.isCancelled else { return }
+                hasLive = true
+                let ended = page.items.contains { $0.kind == .turnEnd }
+                feed.apply(page)
+                activity[id] = feed
+                if ended { await onTurnEnd() }
+                wait = Self.activityWait
+                // A hub that answers at once with nothing (the demo's) is read about once a second.
+                if page.items.isEmpty, Date().timeIntervalSince(started) < 1 { try? await Task.sleep(for: .seconds(1)) }
+            } catch {
+                if Task.isCancelled { return }
+                if case .cancelled = error { return }
+                if error.isNotOnThisServer {
+                    isLiveAbsent = true
+                    hasLive = false
+                    return
+                }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+    }
+
+    /// The seconds a read of the activity waits on the hub for news.
+    static let activityWait = 25
 
     func refreshRights(_ sessionID: String) async {
         do throws(APIError) {

@@ -5,7 +5,7 @@
  */
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
 import { paths } from '../../../app/links';
 import { newIdempotencyKey } from '../../../api/client';
@@ -15,7 +15,9 @@ import {
   answerPrompt,
   cancelCommand,
   sendToSession,
+  type ActivityItem,
   type Answer,
+  type ImageUpload,
   type RemoteCommand,
   type RemoteMachine,
   type RemotePrompt,
@@ -27,21 +29,47 @@ import { useToast } from '../../../shared/toast';
 import { remoteCopy } from './copy';
 import {
   answersOf,
+  base64Of,
   commandStateText,
   commandTone,
+  defaultDecision,
+  IMAGE_TYPES,
+  imageProblem,
   isActive,
+  liveView,
+  MAX_IMAGES,
   minutesLeft,
   modeLabel,
+  offersSessionScope,
+  promptChanged,
   promptTitle,
   remoteErrorText,
+  RUNNER_WITH_IMAGES,
   sendBlocker,
   serverCode,
   shownCommands,
+  sniffImage,
   toggled,
+  versionAtLeast,
   type QuestionPick,
 } from './model';
-import { COMMANDS_KEY, PROMPTS_KEY, trusted, useRemoteStatus, useSessionCommands, useSessionPrompts } from './queries';
+import {
+  COMMANDS_KEY,
+  PROMPTS_KEY,
+  trusted,
+  useLiveActivity,
+  useRemoteStatus,
+  useSessionCommands,
+  useSessionPrompts,
+} from './queries';
 import './remote.css';
+
+/** An image picked in the composer, ready to send. */
+interface PickedImage {
+  name: string;
+  media_type: string;
+  data: string;
+}
 
 export function RemoteDock({
   sessionId,
@@ -68,12 +96,16 @@ export function RemoteDock({
     if (running || wasActive.current) activity.current?.();
     wasActive.current = running;
   }, [commands.dataUpdatedAt, running]);
+  const live = useLiveActivity(sessionId, available, () => activity.current?.());
 
   if (!available || !status.data) return null;
   const pending = (prompts.data ?? []).filter((prompt) => prompt.state === 'pending');
   const shown = shownCommands(commands.data ?? []);
   const composer = machine?.enabled ? machine : null;
   if (pending.length === 0 && shown.length === 0 && !composer) return null;
+  // The activity route answering means a hub that takes images and "send now"; the runner must too.
+  const newer = live.supported === true && versionAtLeast(machine?.runner_version ?? null, RUNNER_WITH_IMAGES);
+  const turnRunning = (commands.data ?? []).some((command) => command.state === 'running');
 
   return (
     <section className="remote-dock" aria-label={remoteCopy.composer.label}>
@@ -91,14 +123,46 @@ export function RemoteDock({
           ))}
         </ul>
       ) : null}
+      {live.active && live.items.length > 0 ? <LivePanel items={live.items} /> : null}
       {composer ? (
         <Composer
           sessionId={sessionId}
           machine={composer}
           modes={status.data.permission_modes}
           queueHours={status.data.queue_hours.default}
+          images={newer}
+          sendNow={newer && turnRunning}
         />
       ) : null}
+    </section>
+  );
+}
+
+function LivePanel({ items }: { items: ActivityItem[] }) {
+  const copy = remoteCopy.live;
+  const view = liveView(items);
+  return (
+    <section className="remote-live" aria-label={copy.label} aria-live="polite">
+      <header className="remote-live__head t-caption">
+        <span className="remote-live__dot" aria-hidden="true" />
+        {copy.title}
+      </header>
+      {view.tools.length > 0 ? (
+        <ul className="remote-live__tools">
+          {view.tools.map((item) => (
+            <li key={item.seq} className="remote-live__tool t-footnote t-mono" data-hub-content>
+              <Icon name="terminal" size={12} />
+              <span>{item.text}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {view.text ? (
+        <p className="remote-live__text t-body" data-hub-content>
+          {view.text}
+        </p>
+      ) : null}
+      {view.ended ? <p className="remote-live__ended t-footnote t-secondary">{view.ended}</p> : null}
     </section>
   );
 }
@@ -132,6 +196,9 @@ function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId:
           {command.kind === 'start' ? `${remoteCopy.command.started} · ` : ''}
           {commandStateText(command)}
           {at ? <span className="t-secondary"> · {agoAge(at, now)}</span> : null}
+          {command.attachments.length > 0 ? (
+            <span className="t-secondary"> · {remoteCopy.composer.images(command.attachments.length)}</span>
+          ) : null}
         </span>
         {text ? (
           <span className="remote-command__message t-footnote t-secondary" data-hub-content>
@@ -158,31 +225,85 @@ function Composer({
   machine,
   modes,
   queueHours,
+  images: takesImages,
+  sendNow,
 }: {
   sessionId: string;
   machine: RemoteMachine;
   modes: string[];
   queueHours: number;
+  /** The hub and the computer's runner take images (and "send now"). */
+  images: boolean;
+  /** Offer "Send now": a turn of this session runs, on a hub and runner that take it. */
+  sendNow: boolean;
 }) {
   const copy = remoteCopy.composer;
   const toast = useToast();
   const queryClient = useQueryClient();
   const modeId = useId();
+  const fileInput = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
   const [mode, setMode] = useState(modes.includes('default') ? 'default' : (modes[0] ?? 'default'));
   const [key, setKey] = useState(newIdempotencyKey);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [images, setImages] = useState<PickedImage[]>([]);
   const blocker = sendBlocker(machine);
 
-  const send = async () => {
+  const addImages = async (files: readonly File[]) => {
+    const picked: PickedImage[] = [];
+    let refusal: string | null = null;
+    for (const file of files) {
+      if (images.length + picked.length >= MAX_IMAGES) {
+        refusal = copy.tooMany;
+        break;
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const wrong = imageProblem(file.name, file.type, bytes);
+      if (wrong) {
+        refusal = wrong;
+        continue;
+      }
+      picked.push({ name: file.name, media_type: sniffImage(bytes)!, data: base64Of(bytes) });
+    }
+    setProblem(refusal);
+    if (picked.length > 0) setImages((current) => [...current, ...picked].slice(0, MAX_IMAGES));
+    // Lets the same file be picked again after it was removed.
+    if (fileInput.current) fileInput.current.value = '';
+  };
+
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!takesImages) return;
+    const files = [...event.clipboardData.files].filter((file) => file.type.startsWith('image/'));
+    if (files.length === 0) return;
+    event.preventDefault();
+    void addImages(files);
+  };
+
+  const send = async (now = false) => {
     const message = text.trim();
     if (!message || sending || blocker) return;
     setSending(true);
     setProblem(null);
+    const attachments: ImageUpload[] = takesImages
+      ? images.map((image) => ({ type: 'image', media_type: image.media_type, data: image.data }))
+      : [];
     try {
-      await trusted(() => sendToSession(hub, { session_id: sessionId, text: message, permission_mode: mode }, key));
+      await trusted(() =>
+        sendToSession(
+          hub,
+          {
+            session_id: sessionId,
+            text: message,
+            permission_mode: mode,
+            ...(attachments.length > 0 ? { attachments } : {}),
+            ...(now ? { now: true } : {}),
+          },
+          key,
+        ),
+      );
       setText('');
+      setImages([]);
       setKey(newIdempotencyKey());
       toast.show({ text: copy.sent(machine.machine) });
       void queryClient.invalidateQueries({ queryKey: [...COMMANDS_KEY, sessionId] });
@@ -212,13 +333,55 @@ function Composer({
       ) : !machine.online ? (
         <p className="remote-composer__note t-footnote t-secondary">{copy.away(machine.machine, queueHours)}</p>
       ) : null}
+      {images.length > 0 ? (
+        <ul className="remote-images" aria-label={copy.attach}>
+          {images.map((image, index) => (
+            <li key={`${image.name}-${index}`} className="remote-image">
+              <img src={`data:${image.media_type};base64,${image.data}`} alt={image.name} />
+              <button
+                type="button"
+                className="remote-image__remove"
+                aria-label={copy.removeImage(image.name)}
+                title={copy.removeImage(image.name)}
+                onClick={() => setImages((current) => current.filter((_, i) => i !== index))}
+              >
+                <Icon name="close" size={10} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <div className="remote-composer__row">
+        {takesImages ? (
+          <>
+            <input
+              ref={fileInput}
+              type="file"
+              accept={IMAGE_TYPES.join(',')}
+              multiple
+              hidden
+              data-testid="remote-image-input"
+              onChange={(event) => void addImages([...(event.target.files ?? [])])}
+            />
+            <button
+              type="button"
+              className="button button--plain remote-composer__attach"
+              aria-label={copy.attach}
+              title={copy.attach}
+              disabled={Boolean(blocker) || images.length >= MAX_IMAGES}
+              onClick={() => fileInput.current?.click()}
+            >
+              <Icon name="paperclip" size={16} />
+            </button>
+          </>
+        ) : null}
         <textarea
           className="field__input remote-composer__input"
           rows={2}
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKey}
+          onPaste={onPaste}
           placeholder={copy.placeholder(machine.machine)}
           aria-label={copy.label}
           disabled={Boolean(blocker)}
@@ -252,6 +415,17 @@ function Composer({
             <Icon name="paperplane" size={14} />
             {sending ? copy.sending : copy.send}
           </button>
+          {sendNow ? (
+            <button
+              type="button"
+              className="button"
+              onClick={() => void send(true)}
+              disabled={Boolean(blocker) || sending || !text.trim()}
+              title={copy.sendNowHelp}
+            >
+              {copy.sendNow}
+            </button>
+          ) : null}
         </div>
       </div>
       {problem ? (
@@ -290,7 +464,7 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
     } catch (error) {
       setProblem(remoteErrorText(error));
       const code = serverCode(error);
-      if (code === 'answered' || code === 'expired' || code === 'canceled') {
+      if (code === 'answered' || code === 'expired' || code === 'canceled' || promptChanged(error)) {
         void queryClient.invalidateQueries({ queryKey: PROMPTS_KEY });
       }
     } finally {
@@ -303,13 +477,30 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
     void answer({ decision: 'deny', ...(message ? { message } : {}) }, copy.denied);
   };
 
+  const risky = prompt.risk.level === 'high';
+  const denyFirst = defaultDecision(prompt) === 'deny';
+  const always = offersSessionScope(prompt);
+
   return (
-    <article className="remote-prompt" role="listitem" aria-label={promptTitle(prompt)} data-session={sessionId}>
+    <article
+      className={`remote-prompt${risky ? ' remote-prompt--risky' : ''}`}
+      role="listitem"
+      aria-label={promptTitle(prompt)}
+      data-session={sessionId}
+    >
       <header className="remote-prompt__head">
         <Icon name="attention" size={14} />
         <span className="t-headline">{promptTitle(prompt)}</span>
         {left !== null ? <span className="t-caption t-secondary">{copy.expires(left)}</span> : null}
       </header>
+      {risky ? (
+        <p className="remote-prompt__risk t-subheadline" role="note">
+          <Icon name="warning" size={12} />
+          <span data-hub-content>
+            {prompt.risk.reasons.length > 0 ? copy.risky(prompt.risk.reasons.join(', ')) : copy.riskyAny}
+          </span>
+        </p>
+      ) : null}
       {prompt.summary ? (
         <p className="remote-prompt__summary" data-hub-content>
           {prompt.summary}
@@ -343,21 +534,50 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
           {problem}
         </p>
       ) : null}
+      {always ? (
+        <div className="remote-prompt__rules">
+          <p className="t-footnote t-secondary">{copy.alwaysRules}</p>
+          <ul>
+            {prompt.session_rules.map((rule) => (
+              <li key={rule} className="t-footnote t-mono" data-hub-content>
+                {rule}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className="remote-prompt__actions">
-        <button type="button" className="button" onClick={deny} disabled={working}>
+        <button type="button" className={denyFirst ? 'button button--primary' : 'button'} onClick={deny} disabled={working}>
           {copy.deny}
         </button>
+        {always ? (
+          <button
+            type="button"
+            className="button"
+            disabled={working}
+            onClick={() =>
+              void answer({ decision: 'allow', scope: 'session', session_digest: prompt.session_digest! }, copy.allowedSession)
+            }
+          >
+            {copy.always}
+          </button>
+        ) : null}
         {questions.length > 0 ? (
           <button
             type="button"
-            className="button button--primary"
+            className={denyFirst ? 'button' : 'button button--primary'}
             disabled={working || answers === null}
             onClick={() => answers && void answer({ decision: 'allow', answers }, copy.answered)}
           >
             {working ? copy.answering : copy.answer}
           </button>
         ) : (
-          <button type="button" className="button button--primary" disabled={working} onClick={() => void answer({ decision: 'allow' }, copy.allowed)}>
+          <button
+            type="button"
+            className={denyFirst ? 'button' : 'button button--primary'}
+            disabled={working}
+            onClick={() => void answer({ decision: 'allow' }, copy.allowed)}
+          >
             {copy.allow}
           </button>
         )}

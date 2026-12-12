@@ -2,8 +2,9 @@ import Foundation
 
 // Talking to a Claude Code session from the app, and starting one (docs/hub-api.md §8.4).
 // Every answer is read leniently: a field of an unexpected shape falls back to its default,
-// an unknown value to `unknown`, and one bad item never costs a list the others. A newer hub
-// adds fields (an "always" answer, a risk flag, activity lines) that this build skips.
+// an unknown value to `unknown`, and one bad item never costs a list the others. An older hub
+// leaves out the later fields (images, "send now", the risk flag, "always for this session"):
+// each falls back to what the screens showed before it.
 
 public struct RemoteRepo: Codable, Hashable, Sendable, Identifiable {
     /// The folder's name, never its path.
@@ -97,6 +98,16 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
 
     /// The repository a new session starts in when none is chosen.
     public var defaultRepo: RemoteRepo? { repos.first(where: \.isDefault) ?? repos.first }
+
+    /// A runner that takes images and "send now" (1.1, docs/hub-api.md §8.4); an older one
+    /// would run the text alone.
+    public var takesImagesAndSendNow: Bool {
+        guard let runnerVersion else { return false }
+        let parts = runnerVersion.split(separator: ".").map { Int($0) ?? 0 }
+        let major = parts.first ?? 0
+        let minor = parts.count > 1 ? parts[1] : 0
+        return major > 1 || (major == 1 && minor >= 1)
+    }
 
     /// What stands between this computer and a message, first missing first.
     public var blocker: RemoteBlocker? {
@@ -250,14 +261,24 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     public var detail: String?
     /// The prompt waiting for the user, if any.
     public var prompt: RemotePrompt?
+    /// Sent with "send now": it interrupted the turn under way.
+    public var now: Bool
+    /// The images sent with it, listed without their data; `[]` on an older hub.
+    public var attachments: [RemoteAttachment]
+    /// Claims so far: above 1 once its computer's runner restarted. `nil` on an older hub.
+    public var attempts: Int?
 
     public init(
         id: String, machine: String, kind: String = "send", sessionID: String, repo: String? = nil,
         branch: String? = nil, permissionMode: String? = "default", text: String? = nil,
         state: RemoteCommandState = .queued, held: RemoteCommandHeld? = nil, stopRequested: Bool = false,
         createdAt: Date? = nil, expiresAt: Date? = nil, startedAt: Date? = nil, finishedAt: Date? = nil,
-        detail: String? = nil, prompt: RemotePrompt? = nil
+        detail: String? = nil, prompt: RemotePrompt? = nil, now: Bool = false, attachments: [RemoteAttachment] = [],
+        attempts: Int? = nil
     ) {
+        self.now = now
+        self.attachments = attachments
+        self.attempts = attempts
         self.id = id
         self.machine = machine
         self.kind = kind
@@ -278,7 +299,7 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, machine, kind, repo, branch, text, state, held, detail, prompt
+        case id, machine, kind, repo, branch, text, state, held, detail, prompt, now, attachments, attempts
         case sessionID = "session_id"
         case permissionMode = "permission_mode"
         case stopRequested = "stop_requested"
@@ -307,9 +328,74 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         finishedAt = try? c.decodeIfPresent(Date.self, forKey: .finishedAt)
         detail = try? c.decodeIfPresent(String.self, forKey: .detail)
         prompt = try? c.decodeIfPresent(RemotePrompt.self, forKey: .prompt)
+        now = (try? c.decodeIfPresent(Bool.self, forKey: .now)) ?? false
+        attachments = c.lossy(RemoteAttachment.self, .attachments)
+        attempts = try? c.decodeIfPresent(Int.self, forKey: .attempts)
     }
 
     public var startsSession: Bool { kind == "start" }
+}
+
+/// An image sent with a message, as the app gets it back: its type and size, never its data.
+public struct RemoteAttachment: Codable, Hashable, Sendable {
+    public var type: String
+    public var mediaType: String?
+    public var bytes: Int?
+
+    public init(type: String = "image", mediaType: String? = nil, bytes: Int? = nil) {
+        self.type = type
+        self.mediaType = mediaType
+        self.bytes = bytes
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type, bytes
+        case mediaType = "media_type"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        type = (try? c.decodeIfPresent(String.self, forKey: .type)) ?? "image"
+        mediaType = try? c.decodeIfPresent(String.self, forKey: .mediaType)
+        bytes = try? c.decodeIfPresent(Int.self, forKey: .bytes)
+    }
+}
+
+/// An image attached to a message (`attachments` of send): PNG, JPEG, GIF or WebP, checked on
+/// its own bytes by the hub and again on the computer.
+public struct RemoteImage: Codable, Hashable, Sendable {
+    public static let maxCount = 4
+    /// Decoded, what Claude takes.
+    public static let maxBytes = 3_750_000
+    public static let mediaTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"]
+
+    public var type: String
+    public var mediaType: String
+    /// Base64.
+    public var data: String
+
+    enum CodingKeys: String, CodingKey {
+        case type, data
+        case mediaType = "media_type"
+    }
+
+    /// `nil` for bytes that are not one of the four types, or too large: the hub would refuse them.
+    public init?(data: Data) {
+        guard data.count <= Self.maxBytes, let mediaType = Self.mediaType(of: data) else { return nil }
+        self.type = "image"
+        self.mediaType = mediaType
+        self.data = data.base64EncodedString()
+    }
+
+    /// The type read from the first bytes, as the hub reads it.
+    public static func mediaType(of data: Data) -> String? {
+        let head = [UInt8](data.prefix(12))
+        if head.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) { return "image/png" }
+        if head.starts(with: [0xFF, 0xD8, 0xFF]) { return "image/jpeg" }
+        if head.starts(with: Array("GIF87a".utf8)) || head.starts(with: Array("GIF89a".utf8)) { return "image/gif" }
+        if head.count == 12, head.starts(with: Array("RIFF".utf8)), Array(head[8..<12]) == Array("WEBP".utf8) { return "image/webp" }
+        return nil
+    }
 }
 
 public struct RemoteCommandAnswer: Codable, Hashable, Sendable {
@@ -461,14 +547,33 @@ public struct RemotePrompt: Codable, Hashable, Sendable, Identifiable {
     public var createdAt: Date?
     public var expiresAt: Date?
     public var answeredAt: Date?
+    /// The runner's judgment; `nil` on an older hub.
+    public var risk: RemoteRisk?
+    /// What the app preselects; `nil` on an older hub (then Deny on a risky prompt, else Allow).
+    public var defaultDecision: RemoteDecision?
+    /// What "Always for this session" allows, one line per rule, folder or mode; `[]` = not offered.
+    public var sessionRules: [String]
+    /// Sent back with `scope: "session"`: binds the answer to exactly these rules.
+    public var sessionDigest: String?
+    /// How an allow was given: `once` or `session`.
+    public var scope: String?
+    /// A push went out for it (nobody was looking).
+    public var pushed: Bool
 
     public init(
         id: String, commandID: String? = nil, sessionID: String, machine: String, kind: RemotePromptKind,
         tool: String? = nil, summary: String? = nil, detail: String? = nil, questions: [RemoteQuestion]? = nil,
         state: RemotePromptState = .pending, decision: RemoteDecision? = nil, message: String? = nil,
         answers: [String: RemoteAnswerValue]? = nil, createdAt: Date? = nil, expiresAt: Date? = nil,
-        answeredAt: Date? = nil
+        answeredAt: Date? = nil, risk: RemoteRisk? = nil, defaultDecision: RemoteDecision? = nil,
+        sessionRules: [String] = [], sessionDigest: String? = nil, scope: String? = nil, pushed: Bool = false
     ) {
+        self.risk = risk
+        self.defaultDecision = defaultDecision
+        self.sessionRules = sessionRules
+        self.sessionDigest = sessionDigest
+        self.scope = scope
+        self.pushed = pushed
         self.id = id
         self.commandID = commandID
         self.sessionID = sessionID
@@ -488,12 +593,15 @@ public struct RemotePrompt: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, machine, kind, tool, summary, detail, questions, state, decision, message, answers
+        case id, machine, kind, tool, summary, detail, questions, state, decision, message, answers, risk, scope, pushed
         case commandID = "command_id"
         case sessionID = "session_id"
         case createdAt = "created_at"
         case expiresAt = "expires_at"
         case answeredAt = "answered_at"
+        case defaultDecision = "default_decision"
+        case sessionRules = "session_rules"
+        case sessionDigest = "session_digest"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -515,10 +623,58 @@ public struct RemotePrompt: Codable, Hashable, Sendable, Identifiable {
         createdAt = try? c.decodeIfPresent(Date.self, forKey: .createdAt)
         expiresAt = try? c.decodeIfPresent(Date.self, forKey: .expiresAt)
         answeredAt = try? c.decodeIfPresent(Date.self, forKey: .answeredAt)
+        risk = try? c.decodeIfPresent(RemoteRisk.self, forKey: .risk)
+        defaultDecision = try? c.decodeIfPresent(RemoteDecision.self, forKey: .defaultDecision)
+        sessionRules = ((try? c.decodeIfPresent([Lossy<String>].self, forKey: .sessionRules)) ?? nil)?
+            .compactMap(\.value).filter { !$0.isEmpty } ?? []
+        sessionDigest = try? c.decodeIfPresent(String.self, forKey: .sessionDigest)
+        scope = try? c.decodeIfPresent(String.self, forKey: .scope)
+        pushed = (try? c.decodeIfPresent(Bool.self, forKey: .pushed)) ?? false
     }
 
     /// A question card needs choices to tap; a question without any is answered in words.
     public var isQuestion: Bool { kind == .question && !(questions ?? []).isEmpty }
+
+    /// The runner flagged what it would run as hard to undo or reaching past the computer.
+    public var isRisky: Bool { risk?.level == .high }
+
+    /// The answer preselected: the hub's, else Deny on a risky prompt and Allow otherwise.
+    public var preselected: RemoteDecision {
+        if let defaultDecision, defaultDecision != .unknown { return defaultDecision }
+        return isRisky ? .deny : .allow
+    }
+
+    /// "Always for this session" is offered: a permission prompt with rules and their digest.
+    public var offersSessionScope: Bool {
+        kind == .permission && !sessionRules.isEmpty && !(sessionDigest ?? "").isEmpty
+    }
+}
+
+public enum RemoteRiskLevel: String, LenientEnum, CaseIterable {
+    case normal
+    case high
+    case unknown
+
+    public static let unknownValue = RemoteRiskLevel.unknown
+}
+
+/// The runner's judgment of a prompt: a hint, never a gate.
+public struct RemoteRisk: Codable, Hashable, Sendable {
+    public var level: RemoteRiskLevel
+    /// At most 5, in words ("force push").
+    public var reasons: [String]
+
+    public init(level: RemoteRiskLevel, reasons: [String] = []) {
+        self.level = level
+        self.reasons = reasons
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        level = (try? c.decodeIfPresent(RemoteRiskLevel.self, forKey: .level)) ?? .unknown
+        reasons = ((try? c.decodeIfPresent([Lossy<String>].self, forKey: .reasons)) ?? nil)?
+            .compactMap(\.value).filter { !$0.isEmpty } ?? []
+    }
 }
 
 public struct RemotePromptsPage: Codable, Hashable, Sendable {
@@ -548,16 +704,25 @@ public struct RemoteSend: Codable, Hashable, Sendable {
     public var text: String
     public var permissionMode: String?
     public var expiresInHours: Int?
+    /// At most `RemoteImage.maxCount`; left out when empty, so an older hub sees the body it knew.
+    public var attachments: [RemoteImage]?
+    /// "Send now": interrupts the turn under way. Left out unless true.
+    public var now: Bool?
 
-    public init(sessionID: String, text: String, permissionMode: String? = nil, expiresInHours: Int? = nil) {
+    public init(
+        sessionID: String, text: String, permissionMode: String? = nil, expiresInHours: Int? = nil,
+        attachments: [RemoteImage] = [], now: Bool = false
+    ) {
         self.sessionID = sessionID
         self.text = text
         self.permissionMode = permissionMode
         self.expiresInHours = expiresInHours
+        self.attachments = attachments.isEmpty ? nil : attachments
+        self.now = now ? true : nil
     }
 
     enum CodingKeys: String, CodingKey {
-        case text
+        case text, attachments, now
         case sessionID = "session_id"
         case permissionMode = "permission_mode"
         case expiresInHours = "expires_in_hours"
@@ -616,12 +781,153 @@ public struct RemoteAnswer: Codable, Hashable, Sendable {
     public var message: String?
     /// One answer per question, keyed by its text (a `question` allowed).
     public var answers: [String: RemoteAnswerValue]?
+    /// `session` for "Always for this session"; left out for a one-time answer.
+    public var scope: String?
+    /// The prompt's own `session_digest`, with `scope: "session"`.
+    public var sessionDigest: String?
 
-    public init(decision: RemoteDecision, message: String? = nil, answers: [String: RemoteAnswerValue]? = nil) {
+    public init(
+        decision: RemoteDecision, message: String? = nil, answers: [String: RemoteAnswerValue]? = nil,
+        scope: String? = nil, sessionDigest: String? = nil
+    ) {
         self.decision = decision.rawValue
         self.message = message
         self.answers = answers
+        self.scope = scope
+        self.sessionDigest = sessionDigest
     }
+
+    /// "Always for this session": an allow bound to exactly the rules the prompt lists.
+    public static func alwaysForSession(_ prompt: RemotePrompt) -> RemoteAnswer {
+        RemoteAnswer(decision: .allow, scope: "session", sessionDigest: prompt.sessionDigest)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case decision, message, answers, scope
+        case sessionDigest = "session_digest"
+    }
+}
+
+// MARK: Live activity
+
+public enum RemoteActivityKind: String, LenientEnum, CaseIterable {
+    /// One line per tool call ("Running Bash: npm test").
+    case tool
+    /// The reply as it streams, under the key of its block.
+    case text
+    /// A turn ended; its text, when there is one, says why it failed.
+    case turnEnd = "turn_end"
+    case unknown
+
+    public static let unknownValue = RemoteActivityKind.unknown
+}
+
+/// What a run from the app is doing, as it happens (`GET /sessions/remote/activity`).
+public struct RemoteActivityItem: Codable, Hashable, Sendable, Identifiable {
+    public var seq: Int
+    public var commandID: String
+    public var kind: RemoteActivityKind
+    public var tool: String?
+    public var key: String?
+    public var text: String?
+    public var at: Date?
+
+    public init(
+        seq: Int, commandID: String, kind: RemoteActivityKind, tool: String? = nil, key: String? = nil, text: String? = nil,
+        at: Date? = nil
+    ) {
+        self.seq = seq
+        self.commandID = commandID
+        self.kind = kind
+        self.tool = tool
+        self.key = key
+        self.text = text
+        self.at = at
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case seq, kind, tool, key, text, at
+        case commandID = "command_id"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        seq = try c.decode(Int.self, forKey: .seq)
+        commandID = (try? c.decodeIfPresent(String.self, forKey: .commandID)) ?? ""
+        kind = (try? c.decodeIfPresent(RemoteActivityKind.self, forKey: .kind)) ?? .unknown
+        tool = try? c.decodeIfPresent(String.self, forKey: .tool)
+        key = try? c.decodeIfPresent(String.self, forKey: .key)
+        text = try? c.decodeIfPresent(String.self, forKey: .text)
+        at = try? c.decodeIfPresent(Date.self, forKey: .at)
+    }
+
+    public var id: Int { seq }
+}
+
+public struct RemoteActivityPage: Codable, Hashable, Sendable {
+    public var items: [RemoteActivityItem]
+    /// The last `seq` given, to pass as `after`.
+    public var last: Int
+    /// A command of the session is queued or running.
+    public var active: Bool
+
+    public init(items: [RemoteActivityItem] = [], last: Int = 0, active: Bool = false) {
+        self.items = items
+        self.last = last
+        self.active = active
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        items = c.lossy(RemoteActivityItem.self, .items)
+        last = (try? c.decodeIfPresent(Int.self, forKey: .last)) ?? items.map(\.seq).max() ?? 0
+        active = (try? c.decodeIfPresent(Bool.self, forKey: .active)) ?? false
+    }
+}
+
+/// The activity of a session as shown: the newest command's lines in order, a reply's text
+/// replaced by its longer version under the same key, kinds a later hub adds left out.
+public struct RemoteActivityFeed: Hashable, Sendable {
+    public private(set) var items: [RemoteActivityItem] = []
+    /// The `after` of the next read.
+    public private(set) var last = 0
+    public private(set) var active = false
+
+    public init() {}
+
+    public mutating func apply(_ page: RemoteActivityPage) {
+        last = max(last, page.last)
+        active = page.active
+        for item in page.items.sorted(by: { $0.seq < $1.seq }) where item.kind != .unknown {
+            if let newest = items.last?.commandID, newest != item.commandID {
+                guard item.seq > (items.last?.seq ?? 0) else { continue }
+                items.removeAll()
+            }
+            if item.kind == .text, let key = item.key {
+                items.removeAll { $0.kind == .text && $0.key == key }
+            }
+            items.removeAll { $0.seq == item.seq }
+            items.append(item)
+        }
+        items.sort { $0.seq < $1.seq }
+    }
+
+    /// The last tool lines, at most `limit`.
+    public func tools(limit: Int = 6) -> [RemoteActivityItem] {
+        Array(items.filter { $0.kind == .tool }.suffix(limit))
+    }
+
+    /// The reply as it streams: the latest text.
+    public var reply: RemoteActivityItem? {
+        items.last { $0.kind == .text && !($0.text ?? "").isEmpty }
+    }
+
+    /// The turn ended and nothing came after it.
+    public var turnEnded: RemoteActivityItem? {
+        items.last?.kind == .turnEnd ? items.last : nil
+    }
+
+    public var isEmpty: Bool { items.isEmpty }
 }
 
 // MARK: Rights

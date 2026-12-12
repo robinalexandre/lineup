@@ -77,8 +77,125 @@
 }
 .remote-prompt__actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-s);
+}
+.remote-prompt--risky {
+  border-color: var(--status-attention);
+}
+.remote-prompt__risk {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+  color: var(--status-attention-text);
+}
+.remote-prompt__rules {
+  display: grid;
+  gap: var(--space-xxs);
+  padding: var(--space-s);
+  border-radius: var(--radius-sm);
+  background: var(--fill-quaternary);
+}
+.remote-prompt__rules p {
+  margin: 0;
+}
+.remote-prompt__rules ul {
+  display: grid;
+  gap: var(--space-xxs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  word-break: break-word;
+}
+
+.remote-live {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-s) var(--space-m);
+  border-radius: var(--radius-md);
+  background: var(--fill-quaternary);
+}
+.remote-live__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--label-secondary);
+  text-transform: uppercase;
+}
+.remote-live__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tint);
+}
+.remote-live__tools {
+  display: grid;
+  gap: var(--space-xxs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.remote-live__tool {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  color: var(--label-secondary);
+}
+.remote-live__tool > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.remote-live__text {
+  max-height: 180px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.remote-live__ended {
+  margin: 0;
+}
+
+.remote-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.remote-image {
+  position: relative;
+  width: 56px;
+  height: 56px;
+}
+.remote-image img {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+.remote-image__remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--separator);
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  color: var(--label);
+  cursor: pointer;
+}
+.remote-composer__attach {
+  align-self: flex-end;
 }
 .remote-question {
   display: grid;
