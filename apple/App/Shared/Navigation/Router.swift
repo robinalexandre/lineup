@@ -432,7 +432,7 @@ extension Route {
             case .pullRequests, .reviews, .pipelines, .issues, .repos: true
             default: false
             }
-        case .reminders(.list), .handoffs(.list), .tasks(.list), .sessions(.list), .sessions(.search): true
+        case .reminders(.list), .handoffs(.list), .tasks(.list), .sessions(.list), .sessions(.search), .sessions(.automations): true
         case .sport(.home), .sport(.history), .recipes(.list), .meals(.day), .knowledge(.home), .search: true
         // The assistant's card is the list of its screens: on the open Duo it takes the list
         // pane, Back leading to the chat, and the screen it opens shows beside it.

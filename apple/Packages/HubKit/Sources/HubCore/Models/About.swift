@@ -71,6 +71,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.sessionsLiveState.rawValue) == true
     }
 
+    /// The hub runs automations (hub-api.md §34): it lists `automations`. An older hub never
+    /// has them; one that lists no features is left to its `GET /automations` answer.
+    public var runsAutomations: Bool {
+        features.map { $0.contains(HubFeature.automations.rawValue) } ?? true
+    }
+
     /// The name to show: the hub's, trimmed and at most 40 characters, else "Assistant".
     public var displayName: String {
         let trimmed = (assistantName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -149,6 +155,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// computer's hooks, on each session (`live`, §8.3), and "Needs you" rows for those that
     /// wait in their terminal (§5.1, `live=1`). Checked with `HubAbout.listsLiveSessions`.
     case sessionsLiveState = "sessions_live_state"
+    /// Automations: a prompt sent on a schedule or on an event to a session or a coding job (§34).
+    /// Checked with `HubAbout.runsAutomations`.
+    case automations
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).
@@ -179,6 +188,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
         case "/projects": self = .projects
         case "/sessions/remote": self = .sessionsRemote
         case "/sessions/usage": self = .sessionsUsage
+        case "/automations": self = .automations
         default: return nil
         }
     }

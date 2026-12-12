@@ -25,6 +25,8 @@ struct MockDatabase: Sendable {
     var sessionMessages: MessagesPage?
     /// Talking to a session from the app (§8.4): the computers, the queue, the prompts, the rights.
     var sessionsRemote = MockSessionsRemote()
+    /// Automations (§34): each with its runs, and the webhooks' secrets.
+    var automations = MockAutomations()
     /// "Needs you" (§5.1): the version of each row of "À traiter" opened, by `kind:id`, and the
     /// mutes and sounds every device shares.
     var needsYouSeen: [String: String] = [:]
@@ -259,6 +261,7 @@ struct MockDatabase: Sendable {
         sessionDetail = load("session", as: SessionDetail.self)
         sessionMessages = load("session-messages", as: MessagesPage.self)
         sessionsRemote = .demo(machines: Set(sessions.map(\.machine)).sorted())
+        automations = .demo(now: clock.now)
         if let open = sessions.first(where: \.open) {
             sessionsRemote.rights[open.id] = SessionRightsReport(
                 sessionID: open.id, machine: open.machine, commandID: "rc_0123456789abcdef", reportedAt: open.lastAt,

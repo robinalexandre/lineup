@@ -105,6 +105,12 @@ final class HubCapabilities {
         (about?.reviewsDeployments ?? false) && offers(HubFeature.dev)
     }
 
+    /// Automatisations behind Sessions (hub-api.md §34): the hub lists `automations`, and has
+    /// not answered `404` on them since. An older hub hides them.
+    var runsAutomations: Bool {
+        (about?.runsAutomations ?? true) && offers(HubFeature.automations) && offers(HubFeature.sessions)
+    }
+
     /// Today's one "Needs you" inbox (hub-api.md §5.1): the hub lists `needs_you`. An older hub
     /// keeps Today as it was: no prompts in it, no read state shared, no mutes.
     var servesNeedsYou: Bool { about?.listsNeedsYou ?? false }
@@ -244,6 +250,7 @@ extension Route {
         case .handoffs(.sendToAssistant): [.handoffs, .requests]
         case .handoffs: [.handoffs]
         case .tasks: [.tasks]
+        case .sessions(.automations), .sessions(.automation): [.sessions, .automations]
         case .sessions: [.sessions]
         case .sport, .runner, .guide: [.guides]
         case .recipes(.addMeal): [.guides, .meals]
