@@ -135,7 +135,7 @@ local `.env`, notes) keeps the worktree (`ignored_files`). A branch whose remote
 deleted after the merge and pruned here counts as unpushed and stays.
 
 **A new worktree is ready to work.** Before Claude Code starts in a worktree the runner just
-added, three things happen, set per folder on the computer only (`session_remote.py setup
+added, two things happen, set per folder on the computer only (`session_remote.py setup
 <name>`, kept in `remote.json` under `worktree_setup`; the hub cannot set or turn on any of
 them):
 
@@ -148,8 +148,9 @@ them):
   A line with a `..` part, a `~`, a drive letter or a backslash is refused (logged); a
   leading `/` anchors a line to the folder's root, as in `.gitignore`, and never names a
   path of the computer. On by default; `setup <name> --no-include` turns it off.
-- **Shared folders.** Each `node_modules` and `.venv` git ignores in the main checkout is
-  linked into the worktree (a symbolic link; on Windows a junction when links need rights
+- **Shared folders**, only when the folder has no setup script. Each `node_modules` and
+  `.venv` git ignores in the main checkout is linked into the worktree (a symbolic link; on
+  Windows a junction when links need rights
   the account lacks, else skipped with a log line), when that is safe: a real folder of
   the checkout, nothing at that path in the worktree, its project on that branch, the
   files it was installed from the same on both sides (`package.json` and the npm, Yarn,
@@ -158,11 +159,17 @@ them):
   checkout (the worktree would run the main checkout's code). git sees a link as a file, so
   a rule like `node_modules/` does not ignore it: the runner then adds `/node_modules` to the
   repository's `.git/info/exclude` (shared by its checkouts, where that folder is ignored
-  already). The folder is shared, not copied: an install run in the worktree changes the
-  main checkout's too. `setup <name> --link web/node_modules` names the folders instead,
-  `--no-link` shares none.
+  already). The folder is shared, not copied: whatever acts on `node_modules` or `.venv`
+  in the worktree acts on the main checkout's. `npm ci` there empties the main checkout's
+  `node_modules` through the link (seen with npm 10, Node 22), and so would a `pip install`
+  into the `.venv`, an `rm -rf node_modules`, or a session that adds a dependency. Claude
+  Code is not told of it: in a worktree with shared folders, ask it to leave them alone and
+  not to install, or give the folder a setup script. `setup <name> --link web/node_modules`
+  names the folders instead, `--no-link` shares none.
 - **A setup script**, only when you set one for that folder on this computer: `setup
-  <name> --script "npm ci"` (any `sh -c` command; Git's own `sh` on Windows). It runs in
+  <name> --script "npm ci"` (any `sh -c` command; Git's own `sh` on Windows). With a
+  script, no folder is shared: the script installs into the worktree's own folders
+  (`setup` refuses `--link` with a script). It runs in
   the worktree with `LINEUP_WORKTREE` and `LINEUP_MAIN_CHECKOUT` set, for 600 seconds at
   most (`--timeout`, up to 3600), stopped with its whole process group at the timeout or a
   stop from the app; its output goes to `~/.claude/session-upload/remote-setup/<worktree

@@ -243,7 +243,7 @@ hub client, the files and the redaction), so the two are installed together.
 | `run [--once]` | Long-polls the hub and runs what comes. Keep it running (launchd, systemd user unit, a scheduled task at logon); not paired or off, it looks again every minute. Every ten minutes it also tidies its worktrees (below) |
 | `worktrees` | The worktrees this runner made, each with why it stays (`uncommitted`, `unpushed`…) or `clean` |
 | `tidy` | One pass now: reports its worktrees to the hub and removes those the hub says ended |
-| `setup NAME [--script CMD \| --no-script] [--timeout S] [--link PATH]… [--no-link \| --auto-link] [--include \| --no-include]` | How a new worktree of that folder is made ready, on this computer only: the ignored files `.worktreeinclude` names copied, `node_modules` and `.venv` linked when safe, the setup script (none unless set here). No option: shows them ([docs/sessions.md](../../docs/sessions.md), "A new worktree is ready to work") |
+| `setup NAME [--script CMD \| --no-script] [--timeout S] [--link PATH]… [--no-link \| --auto-link] [--include \| --no-include]` | How a new worktree of that folder is made ready, on this computer only: the ignored files `.worktreeinclude` names copied, then the setup script (none unless set here) or, without one, `node_modules` and `.venv` linked when safe (shared with the main checkout: an install in the worktree acts on both). No option: shows them ([docs/sessions.md](../../docs/sessions.md), "A new worktree is ready to work") |
 | `permission --command ID --run ID [--live KEY] --home DIR` | The `PermissionRequest` hook the runner writes into each process's settings; not for you to call |
 
 What it runs, and nothing else: `claude -p --input-format stream-json --output-format

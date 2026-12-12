@@ -10,8 +10,8 @@ Off until this computer says so (``session_remote.py on``, a local file the hub 
 writes) and the app turns the computer on too. It starts sessions only in the folders
 allowed here (``allow``), and continues only the sessions that worked in one of them.
 A worktree it adds for a branch is made ready first (``setup``, settings kept on this
-computer only): the ignored files ``.worktreeinclude`` names copied, node_modules and .venv
-linked when safe, and the folder's setup script, only when the user set one here.
+computer only): the ignored files ``.worktreeinclude`` names copied, then the folder's
+setup script when the user set one here, else node_modules and .venv linked when safe.
 
 Standard library only, Python 3.9 or later, macOS, Linux and Windows (Git Bash, with a
 native Windows Python). docs/sessions.md and docs/hub-api.md §8.4 describe it.
@@ -635,8 +635,8 @@ def tidy_quietly(runner: Runner) -> None:
 #
 # A worktree the runner adds gets, before Claude Code starts in it: the ignored files the
 # main checkout's ``.worktreeinclude`` names (a local .env), copied; the main checkout's
-# heavy ignored folders (node_modules, .venv), linked when that is safe; then the folder's
-# setup script, when the user set one on this computer (``setup NAME --script``). These
+# heavy ignored folders (node_modules, .venv), linked when that is safe; or, instead of the
+# links, the folder's setup script when the user set one on this computer. These
 # settings live in remote.json under ``worktree_setup``, written by the command line only:
 # nothing the hub sends reaches them.
 
@@ -696,6 +696,10 @@ def worktree_settings(config: dict[str, Any], repo: str) -> dict[str, Any]:
     timeout = raw.get("timeout")
     if type(timeout) is not int or not 0 < timeout <= MAX_SETUP_TIMEOUT:
         timeout = SETUP_TIMEOUT
+    if script is not None:
+        # A script installs into the worktree, and an install through a link acts on the
+        # main checkout's folder (npm ci empties it): with a script, nothing is shared.
+        links = []
     return {
         "include": raw.get("include") is not False,
         "link": links,
@@ -2937,8 +2941,9 @@ def _parser() -> argparse.ArgumentParser:
         help="how a new worktree of a folder is made ready (this computer only)",
         description=(
             "A worktree the runner adds gets the ignored files the main checkout's "
-            ".worktreeinclude names (copied), its ignored node_modules and .venv (linked "
-            "when safe), then this folder's setup script if you set one here. Kept in "
+            ".worktreeinclude names (copied), then either this folder's setup script, if "
+            "you set one here, or its ignored node_modules and .venv linked when safe "
+            "(shared with the main checkout: an install there acts on both). Kept in "
             "remote.json under worktree_setup; the hub can never set them. With no option, "
             "shows the folder's settings."
         ),
@@ -2954,7 +2959,7 @@ def _parser() -> argparse.ArgumentParser:
         action="append",
         metavar="PATH",
         help="a folder to share from the main checkout, repeatable (default: every ignored "
-        "node_modules and .venv)",
+        "node_modules and .venv); never with a setup script, which installs instead",
     )
     se.add_argument("--no-link", action="store_true", help="share no folder")
     se.add_argument("--auto-link", action="store_true", help="back to the default folders")
@@ -3076,6 +3081,14 @@ def setup_command(files: Files, config: dict[str, Any], args: argparse.Namespace
         changed = True
     if args.no_include or args.include:
         entry["include"], changed = bool(args.include), True
+    if entry.get("script") and entry.get("link"):
+        print(
+            "A setup script installs into the worktree, and an install through a shared "
+            "folder's link acts on the main checkout's (npm ci empties it): with a script, "
+            "no folder is shared. Add --no-link, or --no-script to share folders.",
+            file=sys.stderr,
+        )
+        return 2
     if changed:
         every[name] = entry
         config["worktree_setup"] = every
@@ -3083,6 +3096,8 @@ def setup_command(files: Files, config: dict[str, Any], args: argparse.Namespace
     settings = worktree_settings(config, name)
     links = settings["link"]
     shared = "every ignored node_modules and .venv" if links is None else ", ".join(links)
+    if settings["script"]:
+        shared = "none (a setup script is set)"
     print(
         "\n".join(
             [

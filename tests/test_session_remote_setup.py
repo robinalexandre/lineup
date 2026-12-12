@@ -216,6 +216,36 @@ def test_the_shared_folders_can_be_named_or_turned_off(paired, repo, tmp_path):
     )["link"] == ["web/node_modules"]
 
 
+def test_with_a_setup_script_no_folder_is_shared(paired, repo, tmp_path):
+    node_project(repo, tmp_path)
+    # Even a hand-written remote.json that lists folders: the script installs instead, and
+    # an install through a link would act on the main checkout's folder.
+    settings_of(paired, script="touch installed", link=["node_modules"])
+    assert sr.worktree_settings(sr.load_config(paired), "widgets")["link"] == []
+    found = runner(paired)
+    added: list[tuple[str, str, str]] = []
+    path = Path(sr.folder_for(found, command(branch=BRANCH), lambda *made: added.append(made)))
+    assert not (path / "node_modules").exists()
+    assert sr.run_setup_script(paired, found.config, *added[0]) == "done"
+    assert (path / "installed").exists()
+    assert next(iter(sr.made_worktrees(paired).values()))["links"] == {}
+    assert (repo / "node_modules" / "left-pad" / "index.js").read_text() == LEFT_PAD
+
+
+def test_the_command_line_refuses_shared_folders_with_a_script(paired, capsys):
+    assert sr.main(["setup", "widgets", "--script", "npm ci", "--link", "node_modules"], paired)
+    assert "npm ci empties it" in capsys.readouterr().err
+    assert sr.worktree_settings(sr.load_config(paired), "widgets")["script"] is None
+    assert sr.main(["setup", "widgets", "--script", "npm ci"], paired) == 0
+    assert "none (a setup script is set)" in capsys.readouterr().out
+    assert sr.main(["setup", "widgets", "--link", "node_modules"], paired) == 2
+    assert sr.main(["setup", "widgets", "--no-script", "--link", "node_modules"], paired) == 0
+    settings = sr.worktree_settings(sr.load_config(paired), "widgets")
+    assert settings["script"] is None and settings["link"] == ["node_modules"]
+    assert sr.main(["setup", "widgets", "--script", "npm ci"], paired) == 2
+    assert sr.main(["setup", "widgets", "--script", "npm ci", "--no-link"], paired) == 0
+
+
 def test_on_windows_a_junction_stands_in_for_a_link(monkeypatch, tmp_path):
     source, target = tmp_path / "source", tmp_path / "target"
     source.mkdir()
