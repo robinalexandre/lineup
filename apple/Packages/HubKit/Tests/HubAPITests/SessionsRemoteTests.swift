@@ -218,7 +218,8 @@ struct SessionsRemoteTests {
 
         var prompt: RemotePrompt?
         for _ in 0..<4 where prompt == nil {
-            prompt = try await mock.send(Routes.SessionsRemote.prompts(sessionID: Self.open)).prompts.first
+            // The demo's own prompt (no command) waits in the open session from the start.
+            prompt = try await mock.send(Routes.SessionsRemote.prompts(sessionID: Self.open)).prompts.first { $0.commandID != nil }
         }
         let asked = try #require(prompt)
         #expect(asked.kind == .permission && asked.commandID == queued.id)
@@ -438,7 +439,7 @@ struct SessionsRemoteTests {
         let queued = try await mock.send(Routes.SessionsRemote.send(RemoteSend(sessionID: Self.open, text: "Run the tests again"))).command
         var prompt: RemotePrompt?
         for _ in 0..<4 where prompt == nil {
-            prompt = try await mock.send(Routes.SessionsRemote.prompts(sessionID: Self.open)).prompts.first
+            prompt = try await mock.send(Routes.SessionsRemote.prompts(sessionID: Self.open)).prompts.first { $0.commandID != nil }
         }
         let asked = try #require(prompt)
         let first = try await mock.send(Routes.SessionsRemote.activity(sessionID: Self.open))
@@ -462,7 +463,7 @@ struct SessionsRemoteTests {
         func nextPrompt() async throws -> RemotePrompt? {
             var prompt: RemotePrompt?
             for _ in 0..<4 where prompt == nil {
-                prompt = try await mock.send(Routes.SessionsRemote.prompts(sessionID: Self.open)).prompts.first
+                prompt = try await mock.send(Routes.SessionsRemote.prompts(sessionID: Self.open)).prompts.first { $0.commandID != nil }
             }
             return prompt
         }

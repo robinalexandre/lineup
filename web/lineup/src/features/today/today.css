@@ -45,6 +45,14 @@
   gap: 2px;
 }
 
+/* A row of À traiter whose repository or computer is muted: the bell, struck, before its age. */
+.today-muted {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--label-secondary);
+}
+
 .today-ready__toggle {
   display: flex;
   align-items: center;

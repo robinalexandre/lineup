@@ -55,6 +55,8 @@ public enum HubLinks {
         case .issue: issue(item.itemID)
         case .reminder: reminder(item.itemID)
         case .handoff: handoff(item.itemID)
+        case .prompt: item.sessionID.map(session) ?? today
+        case .deployment: link("deployment/\(segment(item.itemID))")
         case .task, .unknown: today
         }
     }

@@ -77,6 +77,14 @@ kind `deploy.waiting` is a new category, on by default: an older app shows it as
 notification, and a relay older than this release refuses it (the server logs it, nothing
 else is affected).
 
+Today's one "Needs you" inbox (`needs_you`, [hub-api.md §5.1](hub-api.md#51-needs-you)) is
+the same: the rows it adds (a session's prompt, a deployment waiting) come only with
+`GET /overview?needs_you=1`, which an older app never sends, so its Today, counts and badge
+stay what they were. The fields it adds to every row (`repo`, `machine`, `needs_answer`,
+and `version`, `seen`, `muted` in `attention`) are new fields an older app skips. A newer
+app on a server without the name sends no `needs_you=1`, shows every row as before (no
+read state, no mutes), and hides Réglages › À toi.
+
 Settings that an app can now change keep working from `.env` both ways too. The accounts
 (feature `accounts`, [accounts.md](accounts.md)) are the first: `.env`'s mailboxes,
 calendars and contacts are copied into `DATA_DIR/accounts.json` at each start and never

@@ -31,6 +31,7 @@ final class OverviewStoreTests: XCTestCase {
         let (store, model, _) = await makeStore()
         XCTAssertTrue(store.state.isFresh)
         let again = OverviewStore(repository: model.repository)
+        again.servesNeedsYou = store.servesNeedsYou
         await again.refresh()
         XCTAssertEqual(again.state.value?.attention.count, store.state.value?.attention.count)
     }

@@ -365,6 +365,9 @@ extension HubFeature {
         case .reminder: self = .reminders
         case .handoff: self = .handoffs
         case .task: self = .tasks
+        // Answered in its session, which the app talks to (§8.4).
+        case .prompt: self = .sessionsRemote
+        case .deployment: self = .devDeployments
         case .unknown:
             guard item.reason == .estimated else { return nil }
             self = .meals

@@ -17,6 +17,10 @@ extension AttentionReason {
         case .needsYou: TodayText.string("today.reason.needs_you")
         case .failed: TodayText.string("today.reason.failed")
         case .openElsewhere: TodayText.string("today.reason.open_elsewhere")
+        case .prompt: TodayText.string("today.reason.prompt")
+        case .question: TodayText.string("today.reason.question")
+        case .plan: TodayText.string("today.reason.plan")
+        case .deployWaiting: TodayText.string("today.reason.deploy_waiting")
         case .running: TodayText.string("today.reason.running")
         case .voted: TodayText.string("today.reason.voted")
         case .ciGreen: TodayText.string("today.reason.ci_green")
@@ -43,6 +47,8 @@ extension AttentionKind {
         case .reminder: TodayText.string("today.kind.reminder")
         case .handoff: TodayText.string("today.kind.handoff")
         case .task: TodayText.string("today.kind.task")
+        case .prompt: TodayText.string("today.kind.prompt")
+        case .deployment: TodayText.string("today.kind.deployment")
         case .unknown: TodayText.string("today.kind.unknown")
         }
     }
@@ -50,8 +56,8 @@ extension AttentionKind {
     /// Whether the noun is feminine, for "non lu" / "non lue".
     public var isFeminine: Bool {
         switch self {
-        case .pr, .review, .issue, .task: true
-        case .build, .reminder, .handoff, .unknown: false
+        case .pr, .review, .issue, .task, .prompt: true
+        case .build, .reminder, .handoff, .deployment, .unknown: false
         }
     }
 }

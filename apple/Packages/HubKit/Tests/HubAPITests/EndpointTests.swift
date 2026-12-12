@@ -288,13 +288,37 @@ struct EndpointTests {
             Routes.Dreams.answerDream(LocalDay(year: 2026, month: 11, day: 25), .kept).routeDescription,
             Routes.Dreams.answerFact(LocalDay(year: 2026, month: 11, day: 25), "f", .kept).routeDescription,
             Routes.Dreams.answerIdea(LocalDay(year: 2026, month: 11, day: 25), .dropped).routeDescription,
+            Routes.NeedsYou.seen(SeenRequest(items: [])).routeDescription,
+            Routes.NeedsYou.settings().routeDescription,
+            Routes.NeedsYou.updateSettings(NeedsYouSettingsUpdate()).routeDescription,
         ]
         let shapes = Set(routes.map { $0.replacing(/\/(r|h|t|p|b|i|s|g|l|m|n|d|c|f)(?=\/|$)/, with: "/{id}") })
         // docs/hub-api.md §13 without the three machine routes (ingest, open, webhook), the
         // places, the follow-ups, sentinel and standing approvals of Réglages › Assistant, and
         // the portrait and the dreams (§21, §22).
-        #expect(routes.count == 127)
-        #expect(shapes.count == 127)
+        #expect(routes.count == 130)
+        #expect(shapes.count == 130)
+    }
+
+    @Test("Today asks for \"Needs you\" only from a hub that serves it (§5.1)")
+    func needsYou() throws {
+        func body(_ data: Data?) throws -> String { String(decoding: try #require(data), as: UTF8.self) }
+        #expect(query(Routes.overview(space: .pro)) == ["space": "pro"])
+        #expect(query(Routes.overview(space: .pro, needsYou: true)) == ["space": "pro", "needs_you": "1"])
+        #expect(query(Routes.overview(needsYou: true)) == ["space": "all", "needs_you": "1"])
+
+        let row = AttentionItem(
+            kind: .prompt, itemID: "rp_1", space: .pro, title: "Bash: npm test", reason: .prompt, tone: .attention,
+            version: "prompt|2026-12-12T10:00:00Z", seen: false)
+        let unversioned = AttentionItem(kind: .pr, itemID: "p", space: .pro, title: "t", reason: .ciFix, tone: .attention)
+        let seen = Routes.NeedsYou.seen(SeenRequest([row, unversioned]))
+        #expect(seen.routeDescription == "POST /overview/seen")
+        #expect(try body(seen.body) == #"{"items":[{"id":"rp_1","kind":"prompt","version":"prompt|2026-12-12T10:00:00Z"}]}"#)
+
+        #expect(Routes.NeedsYou.settings().routeDescription == "GET /needs-you/settings")
+        let update = Routes.NeedsYou.updateSettings(NeedsYouSettingsUpdate(mutedRepos: ["widgets"]))
+        #expect(update.routeDescription == "PUT /needs-you/settings")
+        #expect(try body(update.body) == #"{"muted_repos":["widgets"]}"#)
     }
 
     @Test("\"Tout marquer lu\" sends only the kinds it names")

@@ -450,6 +450,8 @@ extension AttentionItem {
         case .reminder: (.reminders(.list(space: space)), .reminders(.detail(id: itemID)))
         case .handoff: (.handoffs(.list), .handoffs(.detail(id: itemID)))
         case .task: (.tasks(.list), nil)
+        case .prompt: (.sessions(.list), sessionID.map { .sessions(.transcript(id: $0, message: nil)) })
+        case .deployment: (.dev(.pipelines), .dev(.deployment(id: itemID)))
         case .unknown: (.today(.inbox), nil)
         }
     }

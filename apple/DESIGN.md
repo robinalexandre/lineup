@@ -409,7 +409,7 @@ Web: `shared/workStatus.ts` (the type and the mappings), `StatusGlyph`, `statusW
 | Pipeline run | `running` | | `succeeded`, partially | `failed` (acknowledged: idle mark) | `queued`, `canceled` |
 | Deployment waiting | | the user may review it | | | it waits for someone else |
 | Handoff | its run is `running` | `needs-you`; a plain note written elsewhere for this computer | its run is `done`, or the note is closed done | its run `failed` | queued, scheduled, plain, canceled |
-| Today, widgets, menu bar (`tone` + `reason`) | reason `running`, a pending build | tone `attention`; pending `review_requested`, `open_elsewhere` | tone `ok` | reason `run_failed`, `failed`, `ci_fix` | tone `quiet`, other pending (an updated issue) |
+| Today, widgets, menu bar (`tone` + `reason`) | reason `running`, a pending build | tone `attention`; pending `review_requested`, `open_elsewhere`; reasons `prompt`, `question`, `plan`, `deploy_waiting` whatever the tone (the "Needs you" rows, §5) | tone `ok` | reason `run_failed`, `failed`, `ci_fix` | tone `quiet`, other pending (an updated issue) |
 | Reminder | | due | done | | later, expired |
 
 **Audit** (December 2026, #434): every screen that shows a session, PR, run or Today state,
@@ -418,6 +418,7 @@ and the glyph it draws now.
 | Screen | Apple (iPhone, Mac) | Web |
 |---|---|---|
 | Aujourd'hui: À traiter, Nouveautés, Depuis hier, Prêt | `ItemRow` with `StatusGlyph`, `AttentionItem.workStatus` (`TodayMapping`) | `ItemRow`, `itemStatus` → `itemWorkStatus` |
+| Aujourd'hui: À traiter, a session's prompt or a deployment waiting (#435) | `StatusGlyph`: needs you; `bell.slash` before the age when muted | the same |
 | Aujourd'hui: En cours | `StatusGlyph(.running)` (working) | the same |
 | Aujourd'hui: Reprendre | Was `text.bubble`; now the session's glyph | Was the sessions icon; now the session's glyph |
 | Pull requests (list, sections, search) | `PullRequest.devStatus` | `prStatus` |
@@ -547,6 +548,8 @@ but still waits for the hub, a follow-up.
 | Rappels | Arrêter (after its dialog), Restaurer, Déplacer vers Pro/Perso | Optimistic, queued | Outbox | Held; the move to convert |
 | Rappels | Créer, Modifier (form) | Optimistic, queued | Outbox, the form waits for its answer | Form waits, to convert |
 | Aujourd'hui | Row actions (fait, lu, acquitter, passer, terminer, ne plus suivre), Tout marquer lu | Optimistic, queued, undo | Outbox (`OverviewStore`) | Staged |
+| Aujourd'hui | Opening a row of À traiter marks it seen on every device (`POST /overview/seen`) | Optimistic, queued | Helper (`OverviewStore.markSeen`): the dot and the badge drop at once, the write waits in the outbox offline | `mutateOptimistic`, rolled back without a toast (no outbox) |
+| Aujourd'hui, Réglages | Couper ou réactiver les notifications d'un dépôt ou d'un ordinateur; son par type de notification (`PUT /needs-you/settings`) | Optimistic | Helper, `queues: false` (a mute that waited would let pushes through): rolled back with its toast offline | Helper (Réglages › À toi only; no row menu on the web) |
 | Aujourd'hui, Dev | Relancer un run, un check, la CI | Confirmed | Dialog, then waits | Dialog with §4.6 |
 | Tâches | Passer aujourd'hui, Annuler, Déplacer | Optimistic, queued | Outbox (`TasksStore`) | Staged |
 | Handoffs | Terminer, Annuler, Restaurer | Optimistic, queued | Outbox (`HandoffsStore`) | Helper |
@@ -653,6 +656,28 @@ the device has its own (below):
    4. review requests;
    5. due reminders;
    6. open plain handoffs written on another computer.
+
+   **Needs you** (#435, when the hub lists `needs_you`; an older hub keeps Today as above).
+   À traiter is the one inbox of everything waiting for the user: a coding session's
+   permission prompt, question or plan ("Demande ton accord", "Te pose une question", "Plan à
+   valider"; the row opens the session, whose card answers it, §8.4) and a GitHub deployment
+   waiting for review ("Déploiement à revoir"; the row opens its review sheet) join the rows
+   above, first by severity. All of them are needs you (§4.2).
+   - **Read on every device.** The unread dot means "not opened yet", wherever it was
+     opened: selecting a row on the Mac or tapping it on the iPhone marks it seen
+     (optimistic, queued, §4.5), and a silent push (`changed: overview`) clears it on the
+     other devices. A row that changes (a new reason, a new date) comes back unread. The
+     Today tab's badge (iPhone) and the sidebar's Aujourd'hui count (Mac) are the rows of À
+     traiter in the scope on screen not opened yet.
+   - **Rows that wait for an answer** (`needs_answer`: a prompt, a run that asks, a
+     deployment) offer only what opens or answers them: never Terminer, Acquitter, Reporter,
+     Mettre de côté, Ne plus suivre or Marquer comme lu.
+   - **Mute.** A row of a repository or a computer carries "Couper les notifications de
+     widgets" / "… de mac" in its context menu and VoiceOver actions (never a swipe);
+     "Réactiver les notifications de …" once muted. The row stays in Today with a small
+     `bell.slash` before its age; VoiceOver adds "Notifications coupées". The mutes and a
+     sound per kind of notification (Son / Silencieux) are listed in Réglages ›
+     Notifications, for every device (§11.1).
 4. **Nouveautés**: unread changes that need no action (a vote, CI went green, an issue
    comment, a finished run, "L’assistant a estimé tes repas"). Every PR (merged and closed
    ones included), issue and run row carries "Marquer comme lu" (`envelope.open`): the
@@ -2300,6 +2325,14 @@ clears its notification on the others (silent push).
 - The Pro and Perso categories map to the Focus filter. The badge is the "À traiter"
   count in the chosen scope. Silent pushes refresh the cache and the widgets.
 - Mac: the same notifications; a click opens the item in the main window.
+- **Needs you** (#435, when the hub lists `needs_you`). Réglages › Notifications adds two
+  groups, both kept on the hub for every device (`/needs-you/settings`): **Coupées**, the
+  repositories and computers muted from a row of Aujourd'hui (§5), each with "Réactiver",
+  or "Aucun dépôt ni ordinateur coupé"; and **Sons**, one Son / Silencieux choice per type
+  shown above ("Silencieux": the notification arrives without a sound). A muted
+  repository's or computer's items keep their rows and send no push. The switches above
+  stay this device's own. A silent push with `changed: overview` reads Today again (a row
+  opened elsewhere, a prompt raised or answered, a mute).
 - **Envoyer à la session** is there only when the hub offers `dev_to_session`. It needs
   the device unlocked and opens the item with the send sheet (red CI first, then the
   conflict, then the latest comment; the comment first for `pr.comment`); it sends nothing

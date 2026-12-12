@@ -31,6 +31,13 @@ struct PlaceSummary: Equatable {
 }
 
 extension AppModel {
+    /// The Today tab's and sidebar row's count: with "Needs you" (hub-api.md §5.1), the rows of
+    /// "À traiter" in the current scope not opened yet on any device; otherwise all of them.
+    var todayBadge: Int {
+        guard let counts = overview.state.value?.counts else { return 0 }
+        return overview.readsSynced ? counts.unseen : counts.attention
+    }
+
     /// A place the paired hub does not serve is hidden from the hubs and the sidebar.
     func summary(of place: Place, now: Date = HubClock.now) -> PlaceSummary {
         var summary = servedSummary(of: place, now: now)
@@ -41,7 +48,7 @@ extension AppModel {
     private func servedSummary(of place: Place, now: Date) -> PlaceSummary {
         switch place {
         case .today:
-            return PlaceSummary(line: .about, count: overview.state.value?.counts.attention ?? 0)
+            return PlaceSummary(line: .about, count: todayBadge)
 
         case .pullRequests:
             return summarize(dev.state) { dev in

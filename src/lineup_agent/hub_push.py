@@ -594,10 +594,20 @@ class Event:
     # Set for the kinds sent once per item and occurrence: not sent again while the
     # notifications of the last 7 days hold it (a row leaving a list and coming back).
     occurrence: str | None = None
+    # The repository and the computer the event is about, for the user's mutes
+    # (``PushRules``); a dev event's repository is also read from its ``repo:`` thread.
+    repo: str | None = None
+    machine: str | None = None
 
     @property
     def family(self) -> str:
         return self.kind.partition(".")[0]
+
+    @property
+    def repository(self) -> str | None:
+        if self.repo:
+            return self.repo
+        return self.thread.removeprefix("repo:") if self.thread.startswith("repo:") else None
 
     @property
     def category(self) -> str:
@@ -793,6 +803,7 @@ def _handoff_events(before: World, after: World, s: Strings) -> list[Event]:
             "body": note.title,
             "thread": "handoffs",
             "url": f"hub://handoff/{handoff_id}",
+            "machine": note.run_by or note.author or None,
         }
         if old is None:
             if note.open:
@@ -991,6 +1002,73 @@ def reminder_events(
     return found
 
 
+# --- The user's mutes and sounds, shared by every device ----------------------------------
+
+# A category's sound: the system's, or none (the banner shows, silently). The push relay
+# takes no other sound, so a named one would be refused there.
+SOUNDS = ("default", "none")
+PUSH_RULES = "needs_you.settings"
+MUTED_LIMIT = 200
+MUTED_CHARS = 100
+
+
+def _names(value: Any) -> tuple[str, ...]:
+    """Names once each, whatever their case (the first spelling kept), sorted."""
+    found: dict[str, str] = {}
+    for v in _list(value):
+        name = folded(v).strip()[:MUTED_CHARS] if isinstance(v, str) else ""
+        if name:
+            found.setdefault(name.lower(), name)
+    return tuple(sorted(found.values(), key=str.lower)[:MUTED_LIMIT])
+
+
+@dataclass(frozen=True)
+class PushRules:
+    """What the user chose for every device (docs/hub-api.md §5.1): repositories and
+    computers whose pushes stop (their items stay in Today), and a sound per category."""
+
+    muted_repos: tuple[str, ...] = ()
+    muted_machines: tuple[str, ...] = ()
+    sounds: dict[str, str] = field(default_factory=dict)
+
+    @classmethod
+    def of(cls, raw: str | None) -> PushRules:
+        """The rules kept as JSON (``PUSH_RULES``); anything unreadable is left out."""
+        try:
+            stored = json.loads(raw) if raw else {}
+        except ValueError:
+            stored = {}
+        return cls.parse(_dict(stored))
+
+    @classmethod
+    def parse(cls, stored: dict[str, Any]) -> PushRules:
+        sounds = {
+            key: value
+            for key, value in _dict(stored.get("sounds")).items()
+            if key in CATEGORIES and value in SOUNDS
+        }
+        return cls(_names(stored.get("muted_repos")), _names(stored.get("muted_machines")), sounds)
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "muted_repos": list(self.muted_repos),
+            "muted_machines": list(self.muted_machines),
+            "sounds": {key: self.sound(key) for key in CATEGORIES},
+        }
+
+    def repo_muted(self, repo: str | None) -> bool:
+        return bool(repo) and repo.lower() in {r.lower() for r in self.muted_repos}
+
+    def machine_muted(self, machine: str | None) -> bool:
+        return bool(machine) and machine.lower() in {m.lower() for m in self.muted_machines}
+
+    def mutes(self, event: Event) -> bool:
+        return self.repo_muted(event.repository) or self.machine_muted(event.machine)
+
+    def sound(self, category: str) -> str:
+        return self.sounds.get(category, "default")
+
+
 # --- Device preferences and payloads -----------------------------------------------------
 
 
@@ -1060,11 +1138,13 @@ def alert_payload(
     badge: int | None,
     s: Strings,
     relayed: bool = False,
+    sound: str = "default",
 ) -> dict[str, Any]:
     """The push for one device. Relayed, for a device that hides titles, or for a Pro
     item, it carries a generic text and the notification's id only: the app asks the hub
     for the real text (``mutable-content``, its notification service extension) when the
-    device lets it (``Prefs.fetches``), else the generic text stays on the lock screen."""
+    device lets it (``Prefs.fetches``), else the generic text stays on the lock screen.
+    ``sound`` is the category's (``PushRules``): ``none`` keeps the banner silent."""
     level = event.interruption
     hidden = prefs.withholds(event, relayed)
     aps: dict[str, Any] = {"interruption-level": level}
@@ -1086,7 +1166,7 @@ def alert_payload(
         aps["thread-id"] = event.thread or event.family
     if badge is not None:
         aps["badge"] = badge
-    if level != "passive":
+    if level != "passive" and sound != "none":
         aps["sound"] = "default"
     if relayed:
         return relay_payload({"aps": aps, "ref": notification_id})
@@ -1106,9 +1186,10 @@ def alert_push(
     now: float,
     s: Strings,
     relayed: bool = False,
+    sound: str = "default",
 ) -> Push:
     prefs = Prefs.of(target.prefs)
-    payload = alert_payload(event, notification_id, prefs, badge, s, relayed)
+    payload = alert_payload(event, notification_id, prefs, badge, s, relayed, sound)
     hidden = prefs.withholds(event, relayed)
     item = hashlib.sha256(event.item_id.encode()).hexdigest()[:32] if hidden else event.item_id
     return Push(
@@ -1228,6 +1309,10 @@ class PushCenter:
     @property
     def enabled(self) -> bool:
         return self.transport is not None
+
+    def rules(self) -> PushRules:
+        """The user's mutes and sounds, as last set from any device."""
+        return PushRules.of(self.store.state(PUSH_RULES))
 
     def _now_local(self) -> datetime:
         return self._clock().astimezone(self.zone)
@@ -1432,6 +1517,11 @@ class PushCenter:
         if not self.enabled:
             return None
         event = self.checked(event)
+        rules = self.rules()
+        if rules.mutes(event):
+            # Muted: no banner; the item stays in Today and the badge still counts it.
+            log.info("Hub push %s skipped: its repository or computer is muted", event.kind)
+            return None
         if event.occurrence is not None and self.store.notified(
             event.kind, event.item_id, event.occurrence
         ):
@@ -1467,7 +1557,14 @@ class PushCenter:
             if badge is not None:
                 self._badges[target.device_id] = badge
             push = alert_push(
-                event, notification.id, target, badge, now, self.strings, self.relayed
+                event,
+                notification.id,
+                target,
+                badge,
+                now,
+                self.strings,
+                self.relayed,
+                rules.sound(event.category),
             )
             self._queue.put_nowait((target.device_id, push))
         log.info("Hub push %s queued for %d devices", event.kind, len(wanted))

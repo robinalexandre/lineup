@@ -32,7 +32,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from lineup_agent import hub_session_prs
+from lineup_agent import hub_needs_you, hub_session_prs
 from lineup_agent.hub import (
     _MACHINE,
     ROUTE,
@@ -813,6 +813,32 @@ class RemoteQueue:
                 (*params, MAX_LIST),
             ).fetchall()
             return [_prompt_json(row) for row in rows]
+
+        return self._locked(work)
+
+    def waiting_prompts(self) -> list[dict[str, Any]]:
+        """Every prompt still waiting for the user, oldest first, each with what the space
+        rule reads of its session (``session``), for Today's "Needs you"."""
+
+        def work() -> list[dict[str, Any]]:
+            rows = self.store.db.execute(
+                "SELECT p.*, s.repo AS s_repo, s.worktree AS s_worktree, s.branch AS s_branch, "
+                "s.cwd AS s_cwd, s.custom_title AS s_custom_title, s.ai_title AS s_ai_title, "
+                "s.first_prompt AS s_first_prompt FROM remote_prompts p "
+                "LEFT JOIN sessions s ON s.id = p.session_id "
+                "WHERE p.state = 'pending' ORDER BY p.created_at LIMIT ?",
+                (MAX_LIST,),
+            ).fetchall()
+            found = []
+            for row in rows:
+                prompt = _prompt_json(row)
+                prompt["session"] = {
+                    key[2:]: row[key]
+                    for key in row.keys()
+                    if key.startswith("s_") and isinstance(row[key], str)
+                }
+                found.append(prompt)
+            return found
 
         return self._locked(work)
 
@@ -1715,6 +1741,7 @@ async def answer_prompt(prompt_id: str, request: Request, device: AppDevice) -> 
         scope,
         body.get("session_digest"),
     )
+    answered_everywhere(request.app, prompt_id)
     return respond(request, {"prompt": found})
 
 
@@ -1954,12 +1981,28 @@ async def runner_prompt(command_id: str, request: Request, device: RunnerDevice)
     queue = remote_queue(request)
     found = await _call(queue.add_prompt, machine, command_id, _run_id(body), prompt)
     push_later(request.app, queue, found)
+    _refresh(request.app, [])
     return respond(request, {"prompt": found}, 201)
 
 
 # --- One push for a prompt nobody looks at ------------------------------------------------
 
 _PUSHES: set[asyncio.Task] = set()
+
+
+def _refresh(app: Any, cleared: list[str]) -> None:
+    """A silent push: every device reads its sessions and Today again (its "Needs you")."""
+    center = getattr(app.state, "hub_push", None)
+    if center is not None and getattr(center, "enabled", False):
+        center.refresh_devices({"sessions", "overview"}, cleared)
+
+
+def answered_everywhere(app: Any, prompt_id: str) -> None:
+    """A prompt answered on one device leaves Today and the Notification Center on all."""
+    center = getattr(app.state, "hub_push", None)
+    if center is None or not getattr(center, "enabled", False):
+        return
+    _refresh(app, center.store.clear_notifications([("session", prompt_id)]))
 
 
 def push_later(app: Any, queue: RemoteQueue, prompt: dict[str, Any]) -> None:
@@ -1980,6 +2023,27 @@ def push_later(app: Any, queue: RemoteQueue, prompt: dict[str, Any]) -> None:
     task = asyncio.get_running_loop().create_task(later())
     _PUSHES.add(task)
     task.add_done_callback(_PUSHES.discard)
+
+
+async def waiting_rows(request: Request, ctx: Any) -> dict[str, list[dict[str, Any]]]:
+    """Today's "Needs you" rows of the prompts still waiting (docs/hub-api.md §5.1), for an
+    app that asked for them: an overview extra, registered by main.py."""
+    queue = getattr(request.app.state, "hub_sessions_remote", None)
+    if queue is None or not hub_needs_you.asked(request):
+        return {}
+    prompts = await run_in_threadpool(queue.waiting_prompts)
+    rows = []
+    for prompt in prompts:
+        session = prompt.get("session") or {}
+        item = {
+            **session,
+            "machine": prompt["machine"],
+            "tool": prompt.get("tool") or "",
+            "summary": prompt.get("summary") or "",
+            "detail": prompt.get("detail") or "",
+        }
+        rows.append(hub_needs_you.prompt_item(prompt, prompt_space(request.app, item)))
+    return {"attention": rows}
 
 
 def prompt_space(app: Any, item: dict[str, Any]) -> str:
@@ -2031,6 +2095,8 @@ def prompt_event(app: Any, prompt: dict[str, Any]) -> Event:
         thread="sessions",
         url=f"hub://sessions/{prompt['session_id']}",
         occurrence=prompt["id"],
+        repo=item.get("repo") or None,
+        machine=machine,
     )
 
 

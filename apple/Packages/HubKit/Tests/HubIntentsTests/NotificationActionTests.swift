@@ -246,7 +246,7 @@ struct NotificationSweepTests {
         #expect(refresh.cleared == ["n_1"])
         #expect(
             Set(RefreshedList.allCases.map(\.rawValue))
-                == ["dev", "reminders", "handoffs", "tasks", "sessions", "guides", "logs", "meals", "kb", "features"])
+                == ["dev", "reminders", "handoffs", "tasks", "sessions", "guides", "logs", "meals", "kb", "features", "overview"])
         #expect(PushKind.runFailed.refreshedList == .dev && PushKind.handoffNeedsYou.refreshedList == .handoffs)
         #expect(PushKind.mealEstimated.refreshedList == nil)
     }

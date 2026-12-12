@@ -130,6 +130,10 @@ export interface ItemRowProps {
   title: string;
   /** Where the row leads (a path of `app/links.ts`); a row without one is not a link. */
   to?: string | null;
+  /** A page outside the app (a run on GitHub), opened in a new tab, when there is no `to`. */
+  href?: string | null;
+  /** Called when the row is followed (a row of À traiter is then read, §5.1). */
+  onOpen?: () => void;
   /** Router state the link carries (the space of a reminder, for the sidebar). */
   linkState?: unknown;
   status?: ItemStatus;
@@ -160,6 +164,8 @@ export function ItemRow(props: ItemRowProps) {
   const {
     title,
     to,
+    href,
+    onOpen,
     linkState,
     status,
     asLastSeen,
@@ -234,9 +240,20 @@ export function ItemRow(props: ItemRowProps) {
   return (
     <li className="row">
       {to ? (
-        <Link to={to} state={linkState} className={className} data-list-row aria-current={selected ? 'true' : undefined}>
+        <Link
+          to={to}
+          state={linkState}
+          className={className}
+          data-list-row
+          aria-current={selected ? 'true' : undefined}
+          onClick={onOpen}
+        >
           {body}
         </Link>
+      ) : href ? (
+        <a href={href} target="_blank" rel="noopener noreferrer" className={className} data-list-row onClick={onOpen}>
+          {body}
+        </a>
       ) : (
         <div className={className} data-list-row tabIndex={-1}>
           {body}

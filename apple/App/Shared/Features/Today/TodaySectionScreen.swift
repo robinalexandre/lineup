@@ -79,7 +79,9 @@ struct TodaySectionScreen: View {
             items.first { $0.id == id }.map { actions.all(for: $0) } ?? []
         }
         .onChange(of: selection) { _, id in
-            let route = id.flatMap { id in items.first { $0.id == id } }.flatMap(TodayMapping.route(for:))
+            let item = id.flatMap { id in items.first { $0.id == id } }
+            if let item { Task { await overview.markSeen(item) } }
+            let route = item.flatMap(TodayMapping.route(for:))
             if router.detail != route { router.showDetail(route) }
         }
         .menuBarActions(\.itemActions, selection.flatMap { id in items.first { $0.id == id } }.map { actions.itemActions(for: $0) })
@@ -89,6 +91,7 @@ struct TodaySectionScreen: View {
                 Group {
                     if let route = TodayMapping.route(for: item) {
                         NavigationLink(value: route) { label(item, value: value) }
+                            .simultaneousGesture(TapGesture().onEnded { Task { await overview.markSeen(item) } })
                     } else {
                         label(item, value: value)
                     }
@@ -104,7 +107,8 @@ struct TodaySectionScreen: View {
     private func label(_ item: AttentionItem, value: Overview) -> some View {
         TodayItemRow(
             item: item, showsSpace: model.scope == .all,
-            asLastSeen: TodayMapping.freshness(.ado, in: value.sources)?.level(now: HubClock.now) == .stale)
+            asLastSeen: TodayMapping.freshness(.ado, in: value.sources)?.level(now: HubClock.now) == .stale,
+            readSynced: overview.readsSynced)
     }
 
     private var actions: TodayActions {

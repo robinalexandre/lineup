@@ -22,7 +22,7 @@ struct RootTabView: View {
                         .toolbar { TodayToolbar(scope: model.scope.space) }
                 }
             }
-            .badge(model.overview.state.value?.counts.attention ?? 0)
+            .badge(model.todayBadge)
 
             // With the chat, the assistant's tab opens on the conversation, its screens on its
             // card (DESIGN §7.13).

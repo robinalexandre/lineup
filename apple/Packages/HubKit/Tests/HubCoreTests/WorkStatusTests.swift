@@ -66,6 +66,15 @@ struct WorkStatusTests {
         #expect(item(.quiet, .unknown, kind: .reminder).workStatus == .idle)
     }
 
+    @Test func needsYouRowsWaitForTheUser() {
+        #expect(item(.attention, .prompt, kind: .prompt).workStatus == .needsYou)
+        #expect(item(.attention, .question, kind: .prompt).workStatus == .needsYou)
+        #expect(item(.attention, .plan, kind: .prompt).workStatus == .needsYou)
+        #expect(item(.attention, .deployWaiting, kind: .deployment).workStatus == .needsYou)
+        // Even when the hub's tone is calmer: the row waits for an answer.
+        #expect(item(.pending, .deployWaiting, kind: .deployment).workStatus == .needsYou)
+    }
+
     @Test func groupsNeedsYouWorkingIdleKeepingTheOrderInside() {
         let states: [(String, WorkStatus)] = [("a", .idle), ("b", .working), ("c", .failed), ("d", .needsYou), ("e", .done)]
         let groups = StatusGroup.group(states) { $0.1 }

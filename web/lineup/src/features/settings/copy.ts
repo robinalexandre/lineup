@@ -363,6 +363,32 @@ const fr = {
     refused: 'Le hub a refusé ce nom : vérifie son format.',
   },
 
+  needsYou: {
+    title: 'À toi',
+    footer:
+      'Couper un dépôt ou un ordinateur arrête ses notifications sur tous tes appareils ; ce qu’il te demande reste dans Aujourd’hui.',
+    repos: 'Dépôts coupés',
+    machines: 'Ordinateurs coupés',
+    none: 'Aucun',
+    repo: 'Dépôt',
+    machine: 'Ordinateur',
+    mute: 'Couper',
+    unmute: (name: string) => `Réactiver ${name}`,
+    sounds: 'Sons',
+    soundsFooter: 'Silencieux : la notification s’affiche, sans son.',
+    sound: { default: 'Son', none: 'Silencieux' },
+    categories: {
+      session_prompt: 'Demande d’une session',
+      handoff_needs_you: 'Handoff qui attend ta réponse',
+      review_requested: 'Revue demandée',
+      pr_attention: 'PR qui demande ton attention',
+      run_failed: 'Pipeline en échec',
+      deploy_waiting: 'Déploiement à revoir',
+    },
+    label: 'Réglages « À toi »',
+    off: 'Ce hub ne garde pas encore ces réglages.',
+  },
+
   mainChannels: {
     title: 'Discussion principale',
     get footer() {
@@ -825,6 +851,31 @@ const en: typeof fr = {
       done: (label: string) => `${label}: added to the server`,
       failed: 'The server could not add it.',
     },
+  },
+
+  needsYou: {
+    title: 'Needs you',
+    footer: 'Muting a repository or a computer stops its notifications on all your devices; what it asks of you stays in Today.',
+    repos: 'Muted repositories',
+    machines: 'Muted computers',
+    none: 'None',
+    repo: 'Repository',
+    machine: 'Computer',
+    mute: 'Mute',
+    unmute: (name: string) => `Unmute ${name}`,
+    sounds: 'Sounds',
+    soundsFooter: 'Silent: the notification shows, without a sound.',
+    sound: { default: 'Sound', none: 'Silent' },
+    categories: {
+      session_prompt: 'A session asks',
+      handoff_needs_you: 'Handoff waiting for your answer',
+      review_requested: 'Review requested',
+      pr_attention: 'PR needing your attention',
+      run_failed: 'Pipeline failed',
+      deploy_waiting: 'Deployment to review',
+    },
+    label: 'Needs you settings',
+    off: 'This hub doesn’t keep these settings yet.',
   },
 
   mainChannels: {
@@ -1319,6 +1370,32 @@ const es: typeof fr = {
     },
   },
 
+  needsYou: {
+    title: 'Te necesita',
+    footer:
+      'Silenciar un repositorio o un ordenador detiene sus notificaciones en todos tus dispositivos; lo que te pide sigue en Hoy.',
+    repos: 'Repositorios silenciados',
+    machines: 'Ordenadores silenciados',
+    none: 'Ninguno',
+    repo: 'Repositorio',
+    machine: 'Ordenador',
+    mute: 'Silenciar',
+    unmute: (name: string) => `Reactivar ${name}`,
+    sounds: 'Sonidos',
+    soundsFooter: 'Silencio: la notificación aparece, sin sonido.',
+    sound: { default: 'Sonido', none: 'Silencio' },
+    categories: {
+      session_prompt: 'Una sesión pide algo',
+      handoff_needs_you: 'Handoff que espera tu respuesta',
+      review_requested: 'Revisión solicitada',
+      pr_attention: 'PR que pide tu atención',
+      run_failed: 'Pipeline fallido',
+      deploy_waiting: 'Despliegue por revisar',
+    },
+    label: 'Ajustes de Te necesita',
+    off: 'Este hub aún no guarda estos ajustes.',
+  },
+
   mainChannels: {
     title: 'Chat principal',
     get footer() {
@@ -1808,6 +1885,31 @@ const zh: typeof fr = {
     },
   },
 
+  needsYou: {
+    title: '需要你处理',
+    footer: '静音某个仓库或电脑后，你所有设备上都不再收到它的通知；它向你提出的事项仍留在“今天”中。',
+    repos: '已静音的仓库',
+    machines: '已静音的电脑',
+    none: '无',
+    repo: '仓库',
+    machine: '电脑',
+    mute: '静音',
+    unmute: (name: string) => `取消静音 ${name}`,
+    sounds: '声音',
+    soundsFooter: '静音：通知照常显示，但没有声音。',
+    sound: { default: '声音', none: '静音' },
+    categories: {
+      session_prompt: '会话请求',
+      handoff_needs_you: '等待你回复的交接',
+      review_requested: '请求审查',
+      pr_attention: '需要你关注的 PR',
+      run_failed: '流水线失败',
+      deploy_waiting: '待审查的部署',
+    },
+    label: '“需要你处理”设置',
+    off: '此 hub 尚不保存这些设置。',
+  },
+
   mainChannels: {
     title: '主聊天',
     get footer() {
@@ -1979,6 +2081,7 @@ export const featuresCopy = localized({ fr: fr.features, en: en.features, es: es
 export const featureOffCopy = localized({ fr: fr.featureOff, en: en.featureOff, es: es.featureOff, zh: zh.featureOff });
 export const approvalsCopy = localized({ fr: fr.approvals, en: en.approvals, es: es.approvals, zh: zh.approvals });
 export const mailSendCopy = localized({ fr: fr.mailSend, en: en.mailSend, es: es.mailSend, zh: zh.mailSend });
+export const needsYouCopy = localized({ fr: fr.needsYou, en: en.needsYou, es: es.needsYou, zh: zh.needsYou });
 export const mainChannelsCopy = localized({
   fr: fr.mainChannels,
   en: en.mainChannels,

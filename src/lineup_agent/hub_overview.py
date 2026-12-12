@@ -25,6 +25,7 @@ from lineup_agent.hub import APP_AUTHOR, ROUTE, AppDevice, respond
 from lineup_agent.hub_cache import CachedFile, HubCache
 from lineup_agent.hub_dev import Context, DevView, context_of, dev_view
 from lineup_agent.hub_features import BY_NAME, is_off, switches
+from lineup_agent.hub_push import PUSH_RULES, PushRules
 from lineup_agent.hub_sessions import Filters
 from lineup_agent.hub_space import SpaceScope, in_scope, space_settings
 from lineup_agent.hub_store import iso
@@ -79,6 +80,9 @@ def _item(
     at: str | None = None,
     unread: bool = False,
     also: list[str] | None = None,
+    repo: str | None = None,
+    machine: str | None = None,
+    needs_answer: bool = False,
 ) -> dict[str, Any]:
     return {
         "kind": kind,
@@ -93,6 +97,9 @@ def _item(
         "at": at,
         "unread": unread,
         "also": also or [],
+        "repo": repo,
+        "machine": machine,
+        "needs_answer": needs_answer,
     }
 
 
@@ -206,6 +213,7 @@ def _pr_item(pr: dict[str, Any], reason: str, tone: str, severity: int = NO_RANK
         host=pr["host"],
         at=pr["updated"] or pr["checked"],
         unread=pr["unread"] > 0,
+        repo=pr["repo"],
     )
 
 
@@ -221,6 +229,7 @@ def _build_item(build: dict[str, Any], reason: str, tone: str, severity: int = N
         ref=f"{build['repo']} · {build['branch']}" if build["branch"] else build["repo"],
         host=build["host"],
         at=build["ended"] or build["started"] or build["queued"],
+        repo=build["repo"],
     )
 
 
@@ -243,6 +252,7 @@ def _review_item(review: dict[str, Any]) -> dict[str, Any]:
         ref=f"{review['repo']} #{review['number']}",
         host=review["host"],
         at=review["updated"],
+        repo=review["repo"],
     )
 
 
@@ -376,6 +386,7 @@ def dev_sections(view: DevView, ctx: Context) -> dict[str, list[dict[str, Any]]]
                 host="github",
                 at=issue["updated"],
                 unread=True,
+                repo=issue["repo"],
             )
         )
     yesterday = datetime.combine(
@@ -396,6 +407,7 @@ def dev_sections(view: DevView, ctx: Context) -> dict[str, list[dict[str, Any]]]
                     ref=f"{pr['repo']} #{pr['number']}",
                     host=pr["host"],
                     at=pr["ended"],
+                    repo=pr["repo"],
                 )
             )
     return {
@@ -516,6 +528,11 @@ def handoff_item(
     else:
         return None
     repo = _present(meta.get("repo"))
+    # The computer it waits on: where a run note runs, else the one that wrote the note.
+    if hub_notes.runs_by_itself(meta):
+        machine = (meta.get("run_by") or meta.get("for") or "").strip()
+    else:
+        machine = (meta.get("from") or "").strip()
     return section, _item(
         "handoff",
         cached.id,
@@ -526,6 +543,10 @@ def handoff_item(
         severity=rank,
         ref=repo.rpartition("/")[2] if repo else None,
         at=at or _local(meta.get("date"), ctx.zone),
+        repo=repo.rpartition("/")[2] if repo else None,
+        machine=machine or None,
+        # A run that asked something waits for the reply: no "Terminer" until then.
+        needs_answer=reason == "needs_you",
     )
 
 
@@ -576,6 +597,32 @@ def _workout_schedule(request: Request, now: datetime) -> dict[str, Any] | None:
     return schedule_out(guides, now) if guides is not None else None
 
 
+def version_of(item: dict[str, Any]) -> str:
+    """What an item says now: opened at this version it is read, changed it is unread again."""
+    return f"{item['reason']}|{item['at'] or ''}"
+
+
+def seen_key(kind: str, item_id: str) -> str:
+    return f"{kind}:{item_id}"
+
+
+def with_needs_you(request: Request, attention: list[dict[str, Any]]) -> None:
+    """Marks each row of "Needs you" (API §5.1): ``version``, ``seen`` when the user opened
+    it at that version on any device, ``muted`` when its repository or computer is."""
+    store = getattr(request.app.state, "hub", None)
+    if store is None:
+        return
+    seen = store.seen_versions()
+    rules = PushRules.of(store.state(PUSH_RULES))
+    for item in attention:
+        version = version_of(item)
+        item["version"] = version
+        item["seen"] = seen.get(seen_key(item["kind"], item["id"])) == version
+        item["muted"] = rules.repo_muted(item.get("repo")) or rules.machine_muted(
+            item.get("machine")
+        )
+
+
 def dev_served(request: Request) -> bool:
     """The dev activity is on (hub_dev): its PRs, runs and reviews join the overview."""
     return getattr(request.app.state, "hub_pr_snapshot", None) is not None
@@ -622,13 +669,25 @@ async def get_overview(request: Request, me: AppDevice, scope: SpaceScope) -> Re
         for key, items in added.items():
             if key in lists:
                 lists[key] += items
+    with_needs_you(request, lists["attention"])
+
+    def unseen(space: str | None) -> int:
+        return sum(
+            1
+            for i in lists["attention"]
+            if not i.get("seen", True) and (space is None or i["space"] == space)
+        )
+
     counts = {
         "attention": 0,
         "pro_attention": sum(1 for i in lists["attention"] if i["space"] == "pro"),
         "perso_attention": sum(1 for i in lists["attention"] if i["space"] == "perso"),
+        "pro_unseen": unseen("pro"),
+        "perso_unseen": unseen("perso"),
     }
     shown = {key: [i for i in items if in_scope(i["space"], scope)] for key, items in lists.items()}
     counts["attention"] = len(shown["attention"])
+    counts["unseen"] = sum(1 for i in shown["attention"] if not i.get("seen", True))
     sessions = getattr(request.app.state, "hub_sessions", None)
     recent: list[dict[str, Any]] = []
     if sessions is not None:

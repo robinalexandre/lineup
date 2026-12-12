@@ -244,8 +244,27 @@ public enum Routes {
         .send(.put, "/settings", body: update)
     }
 
-    public static func overview(space: Scope = .all) -> Endpoint<Overview> {
-        .get("/overview", query: [QueryItem("space", space.rawValue)])
+    /// With `needsYou` (a hub that lists `needs_you`, §5.1) the sessions' prompts and the
+    /// deployments waiting join "À traiter"; an older hub is never asked for them.
+    public static func overview(space: Scope = .all, needsYou: Bool = false) -> Endpoint<Overview> {
+        var query = [QueryItem("space", space.rawValue)]
+        if needsYou { query.append(QueryItem("needs_you", "1")) }
+        return .get("/overview", query: query)
+    }
+
+    // MARK: Needs you (§5.1)
+
+    public enum NeedsYou {
+        /// Rows of "À traiter" opened here: read on every device, their notifications cleared.
+        public static func seen(_ request: SeenRequest) -> Endpoint<SeenResponse> {
+            .send(.post, "/overview/seen", body: request)
+        }
+
+        public static func settings() -> Endpoint<NeedsYouSettings> { .get("/needs-you/settings") }
+
+        public static func updateSettings(_ update: NeedsYouSettingsUpdate) -> Endpoint<NeedsYouSettings> {
+            .send(.put, "/needs-you/settings", body: update)
+        }
     }
 
     public static func refresh(_ sources: [Source]) -> Endpoint<RefreshResponse> {
