@@ -45,6 +45,12 @@ final class DevStore {
     private(set) var pullRequestFiles: [String: Loadable<PullRequestFiles>] = [:]
     /// `GET /dev/prs/{id}/conversation`, by PR.
     private(set) var conversations: [String: Loadable<PullRequestConversation>] = [:]
+    /// `GET /dev/prs/{id}/notes`, by PR, with the optimistic changes already in.
+    private(set) var pullRequestNotes: [String: Loadable<PullRequestNotes>] = [:]
+    /// Notes being added, by PR: pinned with a progress mark, or failed with Réessayer.
+    private(set) var noteDrafts: [String: [NoteDraft]] = [:]
+    /// The notes with a write on the way (words, resolved, deleted).
+    private(set) var savingNotes: Set<String> = []
     /// `GET /dev/deployments`: the GitHub deployments waiting for a review, once Pipelines asked.
     private(set) var deployments: Loadable<DeploymentsResponse> = .empty
     private(set) var isRefreshing = false
@@ -392,6 +398,138 @@ final class DevStore {
     static func isHeadMoved(_ error: APIError) -> Bool {
         if case .server(_, "head_moved"?, _) = error { return true }
         return false
+    }
+
+    // MARK: Review notes pinned on a PR's files (§7.6)
+
+    /// A note being added: its request and its own key, so Réessayer adds it once.
+    struct NoteDraft: Identifiable, Hashable, Sendable {
+        let id: String
+        let pr: String
+        let note: NewPullRequestNote
+        let key: String
+        var failure: APIError?
+
+        var isSaving: Bool { failure == nil }
+    }
+
+    /// The PR's notes, placed by the hub on its files at the head now: every device's.
+    func loadNotes(pr id: String) async {
+        await repository.load(Routes.Dev.notes(pr: id), current: pullRequestNotes[id] ?? .empty) {
+            self.pullRequestNotes[id] = $0
+        }
+    }
+
+    func notes(pr id: String) -> Loadable<PullRequestNotes> {
+        pullRequestNotes[id] ?? .empty
+    }
+
+    func noteDrafts(pr id: String) -> [NoteDraft] {
+        noteDrafts[id] ?? []
+    }
+
+    /// Shown pinned at once; the hub's note replaces it, or it stays on its card, failed, with
+    /// Réessayer and its reason.
+    func addNote(pr id: String, _ note: NewPullRequestNote) async {
+        let draft = NoteDraft(id: "draft-" + UUID().uuidString.lowercased(), pr: id, note: note, key: UUID().uuidString.lowercased())
+        noteDrafts[id, default: []].append(draft)
+        await send(draft)
+    }
+
+    func retry(_ draft: NoteDraft) async {
+        await send(draft)
+    }
+
+    func discard(_ draft: NoteDraft) {
+        noteDrafts[draft.pr]?.removeAll { $0.id == draft.id }
+    }
+
+    private func send(_ draft: NoteDraft) async {
+        let pr = draft.pr
+        let outcome = await repository.mutate(
+            noteLabel(draft.note.path), Routes.Dev.addNote(pr: pr, draft.note, idempotencyKey: draft.key), queues: false,
+            apply: { self.setDraft(draft.id, of: pr, failure: nil) },
+            rollback: {},
+            settle: { answer in
+                self.discard(draft)
+                self.putNote(answer.note, pr: pr)
+            },
+            reason: Self.noteFailure)
+        if case .rolledBack(let error) = outcome {
+            setDraft(draft.id, of: pr, failure: error)
+            if Self.isHeadMoved(error) { await loadFiles(pr: pr) }
+        }
+    }
+
+    private func setDraft(_ draftID: String, of pr: String, failure: APIError?) {
+        guard let index = noteDrafts[pr]?.firstIndex(where: { $0.id == draftID }) else { return }
+        noteDrafts[pr]?[index].failure = failure
+    }
+
+    func setResolved(pr id: String, note: PullRequestNote, _ resolved: Bool) async {
+        var wanted = note
+        wanted.resolved = resolved
+        wanted.resolvedAt = resolved ? (note.resolvedAt ?? HubClock.now) : nil
+        await change(pr: id, from: note, to: wanted, Routes.Dev.editNote(pr: id, note: note.id, PullRequestNoteEdit(resolved: resolved)))
+    }
+
+    func editNote(pr id: String, note: PullRequestNote, text: String) async {
+        var wanted = note
+        wanted.text = text
+        await change(pr: id, from: note, to: wanted, Routes.Dev.editNote(pr: id, note: note.id, PullRequestNoteEdit(text: text)))
+    }
+
+    private func change(
+        pr id: String, from before: PullRequestNote, to wanted: PullRequestNote, _ endpoint: Endpoint<PullRequestNoteResponse>
+    ) async {
+        savingNotes.insert(before.id)
+        defer { savingNotes.remove(before.id) }
+        _ = await repository.mutate(
+            noteLabel(before.path), endpoint, queues: false,
+            apply: { self.putNote(wanted, pr: id) },
+            rollback: { self.putNote(before, pr: id) },
+            settle: { self.putNote($0.note, pr: id) },
+            reason: Self.noteFailure)
+    }
+
+    func deleteNote(pr id: String, note: PullRequestNote) async {
+        let index = notes(pr: id).value?.notes.firstIndex { $0.id == note.id }
+        _ = await repository.mutate(
+            noteLabel(note.path), Routes.Dev.deleteNote(pr: id, note: note.id), queues: false,
+            apply: { self.pullRequestNotes[id] = self.notes(pr: id).updating { $0 = $0.removing(note.id) } },
+            rollback: {
+                self.pullRequestNotes[id] = self.notes(pr: id).updating { notes in
+                    guard !notes.notes.contains(where: { $0.id == note.id }) else { return }
+                    notes.notes.insert(note, at: min(index ?? notes.notes.count, notes.notes.count))
+                    notes = notes.replacing(note)
+                }
+            },
+            reason: Self.noteFailure)
+    }
+
+    /// Once a message took them: when each went, then the notes as the hub places them now.
+    func markNotesSent(pr id: String, ids: [String]) async {
+        guard !ids.isEmpty else { return }
+        _ = try? await repository.client.send(Routes.Dev.notesSent(pr: id, ids: ids))
+        await loadNotes(pr: id)
+    }
+
+    private func putNote(_ note: PullRequestNote, pr id: String) {
+        let current = notes(pr: id)
+        if current.value == nil {
+            pullRequestNotes[id] = .fresh(PullRequestNotes(notes: [note]), at: HubClock.now)
+        } else {
+            pullRequestNotes[id] = current.updating { $0 = $0.replacing(note) }
+        }
+    }
+
+    private func noteLabel(_ path: String) -> String {
+        DevCopy.string("dev.notes.label \((path as NSString).lastPathComponent)")
+    }
+
+    /// A push since the files were read says so; the rest in the app's words.
+    static func noteFailure(_ error: APIError) -> String? {
+        isHeadMoved(error) ? DevCopy.string("dev.session.head_moved") : nil
     }
 
     // MARK: The handoff sheet (docs/hub-api.md §6.2)

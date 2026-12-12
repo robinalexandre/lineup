@@ -3,23 +3,46 @@
  * at the PR's head commit as the hub reads them on GitHub (`GET /dev/prs/{id}/files`,
  * docs/hub-api.md §7.1). On a hunk, "Expliquer" and "Demander…" prepare a question for the PR's
  * session (§8.5, topic `hunk`); nothing leaves before the user's tap in the sheet.
+ *
+ * With the hub's `dev_pr_notes` (§7.6), a line's number selects it (another one, or a shift-click,
+ * makes a range) and "Ajouter une note" pins the user's own note under it, kept on the hub for
+ * every device; "Envoyer les notes…" sends the unresolved ones to the session as one message.
  */
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { newIdempotencyKey } from '../../api/client';
 import { prFilesQuery, type ChangedFile, type DiffHunk, type PullRequest } from '../../api/dev';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
-import { offersHunkQuestions, type HunkRef } from '../../api/sessionFeedback';
+import {
+  addNote,
+  deleteNote,
+  NOTE_CHARS,
+  NOTE_LINES,
+  notesKey,
+  offersPrNotes,
+  prNotesQuery,
+  updateNote,
+  type NewNote,
+  type NoteSide,
+  type PrNote,
+  type PrNotes,
+} from '../../api/prNotes';
+import { offersHunkQuestions, offersSessionFeedback, serverCode, type HunkRef } from '../../api/sessionFeedback';
 import { paths } from '../../app/links';
 import { EmptyState, SkeletonRow } from '../../design/components';
 import { Icon } from '../../design/Icon';
 import { commonCopy, errorMessage } from '../../shared/copy';
-import { ActionBar, Caption, DetailHeader, DetailSection, HostChip } from './components';
+import { agoAge, parseInstant } from '../../shared/format';
+import { mutateOptimistic, rollbackReason, useOptimistic } from '../../shared/optimistic';
+import { ActionBar, Caption, DetailHeader, DetailSection, HostChip, Modal } from './components';
 import { useDevCommands } from './commands';
 import { devCopy } from './copy';
 import { isFinal, prRef } from './model';
 import { useConversation } from './PrConversation';
+import { Discardable } from './sheets';
 
 export interface NumberedLine {
   kind: 'context' | 'add' | 'del' | 'note';
@@ -42,22 +65,224 @@ export function numberedLines(hunk: DiffHunk): NumberedLine[] {
   });
 }
 
+/** The side and number a line is selected by: a removed line by its old number. */
+function sideOf(line: NumberedLine): { side: NoteSide; number: number } | null {
+  if (line.kind === 'note') return null;
+  if (line.kind === 'del') return line.old === null ? null : { side: 'LEFT', number: line.old };
+  return line.new === null ? null : { side: 'RIGHT', number: line.new };
+}
+
+/** "Lignes 12 à 14", "Ligne 3 de l’ancienne version". */
+export function notePlace(side: NoteSide, start: number, end: number): string {
+  const c = devCopy.notes;
+  if (side === 'LEFT') return start === end ? c.oldLine(start) : c.oldLines(start, end);
+  return start === end ? c.line(start) : c.lines(start, end);
+}
+
+interface Selection {
+  path: string;
+  hunk: number;
+  side: NoteSide;
+  anchor: number;
+  start: number;
+  end: number;
+  clamped: boolean;
+}
+
+/** A note as the screen shows it: from the hub, or written here and refused. */
+interface ShownNote extends PrNote {
+  failure?: { error: unknown; draft: NewNote; key: string };
+}
+
+type Composing =
+  | { kind: 'new'; draft: Omit<NewNote, 'text'> }
+  | { kind: 'edit'; note: PrNote };
+
+/** Where each note sits: under a row of a shown hunk, or off the diff. */
+function placeNotes(notes: ShownNote[], files: ChangedFile[]) {
+  const byRow = new Map<string, ShownNote[]>();
+  const placed = new Set<string>();
+  const wanted = new Map<string, ShownNote[]>();
+  for (const note of notes) {
+    if (note.outdated) continue;
+    const key = `${note.path}|${note.side}|${note.end_line}`;
+    wanted.set(key, [...(wanted.get(key) ?? []), note]);
+  }
+  for (const file of files) {
+    for (const hunk of file.hunks) {
+      numberedLines(hunk).forEach((line, index) => {
+        const here: ShownNote[] = [];
+        if (line.new !== null && line.kind !== 'del') here.push(...(wanted.get(`${file.path}|RIGHT|${line.new}`) ?? []));
+        if (line.old !== null && line.kind !== 'add') here.push(...(wanted.get(`${file.path}|LEFT|${line.old}`) ?? []));
+        const fresh = here.filter((n) => !placed.has(n.id));
+        if (fresh.length === 0) return;
+        fresh.forEach((n) => placed.add(n.id));
+        byRow.set(`${file.path}#${hunk.index}#${index}`, fresh);
+      });
+    }
+  }
+  return { byRow, off: notes.filter((n) => !placed.has(n.id)) };
+}
+
+const nowIso = () => new Date().toISOString();
+
 export function PullRequestFiles({ pr }: { pr: PullRequest }) {
   const commands = useDevCommands();
+  const queryClient = useQueryClient();
+  const optimistic = useOptimistic();
   const query = useQuery(prFilesQuery(hub, pr.id, pr.updated ?? ''));
   const c = commands.pr(pr);
-  const asks = offersHunkQuestions() && !isFinal(pr.status);
+  const final = isFinal(pr.status);
+  const asks = offersHunkQuestions() && !final;
   const data = query.data;
   // Line comments, where the server may act on this PR (§7.4).
-  const comments = useConversation(pr).data?.can_act === true && !isFinal(pr.status);
+  const comments = useConversation(pr).data?.can_act === true && !final;
   const offline = isHubError(query.error, 'offline') || isHubError(query.error, 'timeout');
+
+  const notesOn = offersPrNotes();
+  const writes = notesOn && !final;
+  const notesQuery = useQuery({ ...prNotesQuery(hub, pr.id), enabled: notesOn });
+  const [failed, setFailed] = useState<ShownNote[]>([]);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [composing, setComposing] = useState<Composing | null>(null);
+  const [hideResolved, setHideResolved] = useState(false);
+  const hideId = useId();
+
+  // Files read again (a push, a reload): the notes too, for what other devices wrote.
+  const lastFetched = useRef<string | null | undefined>(undefined);
+  const fetched = data?.fetched;
+  useEffect(() => {
+    if (fetched === undefined) return;
+    if (lastFetched.current !== undefined && lastFetched.current !== fetched && notesOn) {
+      void queryClient.invalidateQueries({ queryKey: notesKey(pr.id) });
+    }
+    lastFetched.current = fetched;
+  }, [fetched, notesOn, pr.id, queryClient]);
+
+  const listing = notesQuery.data;
+  const allNotes: ShownNote[] = useMemo(() => [...(listing?.notes ?? []), ...failed], [listing, failed]);
+  const shownNotes = hideResolved ? allNotes.filter((n) => !n.resolved) : allNotes;
+  const placeable = data && listing && (listing.head === null || listing.head === data.head);
+  const placement = useMemo(
+    () => (data && placeable ? placeNotes(shownNotes, data.files) : { byRow: new Map<string, ShownNote[]>(), off: shownNotes }),
+    [data, placeable, shownNotes],
+  );
+  const saved = listing?.notes ?? [];
+  const unresolved = saved.filter((n) => !n.resolved && !n.pending);
+  const resolvedCount = saved.filter((n) => n.resolved).length;
+  const sends = notesOn && !final && offersSessionFeedback();
+
+  const reload = () => {
+    void query.refetch();
+    void notesQuery.refetch();
+  };
+
+  const select = (file: ChangedFile, hunk: DiffHunk, line: NumberedLine, extend: boolean) => {
+    const at = sideOf(line);
+    if (!at) return;
+    setSelection((current) => {
+      const same = current && current.path === file.path && current.hunk === hunk.index && current.side === at.side;
+      if (same && current.start === current.end && current.start === at.number && !extend) return null;
+      if (same && (extend || current.start === current.end)) {
+        let from = Math.min(current.anchor, at.number);
+        let to = Math.max(current.anchor, at.number);
+        const clamped = to - from + 1 > NOTE_LINES;
+        if (clamped) {
+          if (at.number < current.anchor) from = current.anchor - NOTE_LINES + 1;
+          else to = current.anchor + NOTE_LINES - 1;
+        }
+        return { ...current, start: from, end: to, clamped };
+      }
+      return { path: file.path, hunk: hunk.index, side: at.side, anchor: at.number, start: at.number, end: at.number, clamped: false };
+    });
+  };
+
+  const save = async (draft: NewNote, key = newIdempotencyKey(), retryOf?: string) => {
+    if (retryOf) setFailed((list) => list.filter((n) => n.id !== retryOf));
+    const at = nowIso();
+    const temp: PrNote = {
+      id: retryOf ?? `tmp_${key}`,
+      ...draft,
+      code: [],
+      outdated: false,
+      resolved: false,
+      resolved_at: null,
+      sent_at: null,
+      sent_count: 0,
+      created_at: at,
+      updated_at: at,
+      pending: true,
+    };
+    const result = await mutateOptimistic<PrNotes, PrNote>(queryClient, {
+      key: notesKey(pr.id),
+      apply: (d) => ({ ...d, notes: [...d.notes, temp] }),
+      send: () => addNote(hub, pr.id, draft, key),
+      settle: (d, note) => ({ ...d, notes: d.notes.map((n) => (n.id === temp.id ? note : n)) }),
+      rollback: (d) => ({ ...d, notes: d.notes.filter((n) => n.id !== temp.id) }),
+    });
+    if (!result.ok) setFailed((list) => [...list, { ...temp, pending: false, failure: { error: result.error, draft, key } }]);
+  };
+
+  const change = (note: PrNote, patch: { text?: string; resolved?: boolean }) =>
+    void optimistic(devCopy.notes.rollback, {
+      key: notesKey(pr.id),
+      apply: (d: PrNotes) => ({
+        ...d,
+        notes: d.notes.map((n) =>
+          n.id === note.id
+            ? { ...n, ...patch, ...(patch.resolved !== undefined ? { resolved_at: patch.resolved ? nowIso() : null } : {}) }
+            : n,
+        ),
+      }),
+      send: () => updateNote(hub, pr.id, note.id, patch),
+      settle: (d: PrNotes, answer: PrNote) => ({ ...d, notes: d.notes.map((n) => (n.id === answer.id ? answer : n)) }),
+      rollback: (d: PrNotes, before: PrNotes) => {
+        const old = before.notes.find((n) => n.id === note.id);
+        return old ? { ...d, notes: d.notes.map((n) => (n.id === note.id ? old : n)) } : d;
+      },
+    });
+
+  const remove = (note: ShownNote) => {
+    if (note.failure) {
+      setFailed((list) => list.filter((n) => n.id !== note.id));
+      return;
+    }
+    void optimistic(devCopy.notes.rollback, {
+      key: notesKey(pr.id),
+      apply: (d: PrNotes) => ({ ...d, notes: d.notes.filter((n) => n.id !== note.id) }),
+      send: () => deleteNote(hub, pr.id, note.id),
+      rollback: (d: PrNotes, before: PrNotes) => {
+        if (d.notes.some((n) => n.id === note.id)) return d;
+        const index = before.notes.findIndex((n) => n.id === note.id);
+        const notes = [...d.notes];
+        notes.splice(index < 0 ? notes.length : Math.min(index, notes.length), 0, note);
+        return { ...d, notes };
+      },
+    });
+  };
+
+  const noteActions: NoteActions = {
+    resolve: (note) => change(note, { resolved: !note.resolved }),
+    edit: (note) => setComposing({ kind: 'edit', note }),
+    remove,
+    retry: (note) => note.failure && void save(note.failure.draft, note.failure.key, note.id),
+    reload,
+  };
+
+  const sendNotes = () => {
+    const files = new Set(unresolved.map((n) => n.path)).size;
+    commands.ui.open({
+      kind: 'toSession',
+      request: { about: { kind: 'pr', id: pr.id }, topic: 'notes', subject: devCopy.notes.sendSubject(unresolved.length, files) },
+    });
+  };
 
   return (
     <article className="dev-detail">
       <ActionBar
         title={devCopy.files.title}
         primary={{ label: devCopy.action.openGithub, onClick: () => commands.actions.open(`${pr.url}/files`) }}
-        entries={[{ label: devCopy.files.reload, onSelect: () => void query.refetch() }]}
+        entries={[{ label: devCopy.files.reload, onSelect: reload }]}
       />
       <Link to={paths.pr(pr.id)} className="button button--plain dev-back">
         <Icon name="back" size={14} />
@@ -71,18 +296,58 @@ export function PullRequestFiles({ pr }: { pr: PullRequest }) {
           <p className="t-caption dev-files__summary">
             {devCopy.files.summary(data.changed_files, data.head.slice(0, 7))}
           </p>
+          {notesOn && allNotes.length > 0 ? (
+            <div className="dev-notes-summary">
+              <p className="dev-notes-summary__count">
+                {unresolved.length > 0 ? devCopy.notes.toSend(unresolved.length) : devCopy.notes.allResolved}
+                {resolvedCount > 0 && unresolved.length > 0 ? ` · ${devCopy.notes.resolvedCount(resolvedCount)}` : ''}
+              </p>
+              {resolvedCount > 0 ? (
+                <label className="dev-notes-summary__toggle t-caption" htmlFor={hideId}>
+                  <input id={hideId} type="checkbox" checked={hideResolved} onChange={(e) => setHideResolved(e.target.checked)} />
+                  {devCopy.notes.hideResolved}
+                </label>
+              ) : null}
+              {sends ? (
+                <button type="button" className="button button--primary" onClick={sendNotes} disabled={unresolved.length === 0}>
+                  <Icon name="paperplane" size={14} />
+                  {devCopy.notes.send}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {placement.off.length > 0 ? (
+            <DetailSection title={devCopy.notes.offDiff} count={placement.off.length} bare>
+              <div className="dev-notes-off">
+                {placement.off.map((note) => (
+                  <NoteCard key={note.id} note={note} actions={noteActions} withPath />
+                ))}
+              </div>
+            </DetailSection>
+          ) : null}
           {data.files.length === 0 ? <p className="dev-card__empty">{devCopy.files.none}</p> : null}
           {data.files.map((file) => (
             <FileDiff
               key={file.path}
               file={file}
               asks={asks}
+              notes={writes}
+              selection={selection?.path === file.path ? selection : null}
+              pinned={placement.byRow}
+              noteActions={noteActions}
+              onSelect={(hunk, line, extend) => select(file, hunk, line, extend)}
+              onClearSelection={() => setSelection(null)}
+              onAddNote={(s) => {
+                setComposing({ kind: 'new', draft: { path: s.path, side: s.side, start_line: s.start, end_line: s.end, head: data.head } });
+                setSelection(null);
+              }}
               onExplain={(hunk) => c.explainHunk(hunkRef(file, hunk, data.head))}
               onAsk={(hunk) => c.askHunk(hunkRef(file, hunk, data.head))}
               onComment={
                 comments
                   ? (changed, line) => {
                       const number = line.new ?? line.old ?? 0;
+                      setSelection(null);
                       c.comment(
                         { head: data.head, path: changed.path, line: number, side: line.new !== null ? 'RIGHT' : 'LEFT' },
                         devCopy.conversation.onLine(changed.path, number),
@@ -94,7 +359,11 @@ export function PullRequestFiles({ pr }: { pr: PullRequest }) {
           ))}
           {data.truncated ? <Caption icon="dot">{devCopy.files.moreFiles(data.changed_files)}</Caption> : null}
           {asks ? <Caption icon="code">{devCopy.files.asksFootnote}</Caption> : null}
-          {comments ? <Caption icon="comment">{devCopy.conversation.lineFootnote}</Caption> : null}
+          {writes ? (
+            <Caption icon="comment">{devCopy.notes.footnote}</Caption>
+          ) : comments ? (
+            <Caption icon="comment">{devCopy.conversation.lineFootnote}</Caption>
+          ) : null}
         </>
       ) : query.error ? (
         <EmptyState action={{ label: commonCopy.retry, onClick: () => void query.refetch() }}>
@@ -113,6 +382,17 @@ export function PullRequestFiles({ pr }: { pr: PullRequest }) {
           ))}
         </ul>
       )}
+      {composing ? (
+        <NoteComposer
+          composing={composing}
+          onCancel={() => setComposing(null)}
+          onSave={(text) => {
+            setComposing(null);
+            if (composing.kind === 'new') void save({ ...composing.draft, text });
+            else if (text !== composing.note.text) change(composing.note, { text });
+          }}
+        />
+      ) : null}
     </article>
   );
 }
@@ -121,20 +401,44 @@ function hunkRef(file: ChangedFile, hunk: DiffHunk, head: string): HunkRef {
   return { path: file.path, index: hunk.index, head };
 }
 
+interface NoteActions {
+  resolve: (note: PrNote) => void;
+  edit: (note: PrNote) => void;
+  remove: (note: ShownNote) => void;
+  retry: (note: ShownNote) => void;
+  reload: () => void;
+}
+
 function FileDiff({
   file,
   asks,
+  notes,
+  selection,
+  pinned,
+  noteActions,
+  onSelect,
+  onClearSelection,
+  onAddNote,
   onExplain,
   onAsk,
   onComment,
 }: {
   file: ChangedFile;
   asks: boolean;
+  /** Line numbers select lines for a note. */
+  notes: boolean;
+  selection: Selection | null;
+  pinned: Map<string, ShownNote[]>;
+  noteActions: NoteActions;
+  onSelect: (hunk: DiffHunk, line: NumberedLine, extend: boolean) => void;
+  onClearSelection: () => void;
+  onAddNote: (selection: Selection) => void;
   onExplain: (hunk: DiffHunk) => void;
   onAsk: (hunk: DiffHunk) => void;
   onComment?: ((file: ChangedFile, line: NumberedLine) => void) | undefined;
 }) {
   const status = devCopy.files.status[file.status] ?? devCopy.files.status.changed!;
+  const gutter = notes || onComment !== undefined;
   return (
     <DetailSection
       title={file.path}
@@ -148,68 +452,303 @@ function FileDiff({
     >
       {file.previous_path ? <p className="t-caption dev-files__moved">{devCopy.files.renamedFrom(file.previous_path)}</p> : null}
       {file.no_patch ? <p className="dev-card__empty">{devCopy.files.noPatch}</p> : null}
-      {file.hunks.map((hunk) => (
-        <div key={hunk.index} className="dev-hunk">
-          <div className="dev-hunk__head">
-            <span className="dev-hunk__range t-mono">
-              {`@@ −${hunk.old_start},${hunk.old_lines} +${hunk.new_start},${hunk.new_lines} @@`}
-              {hunk.section ? ` ${hunk.section}` : ''}
-            </span>
-            {asks ? (
-              <span className="dev-hunk__actions">
-                <button
-                  type="button"
-                  className="button button--plain"
-                  onClick={() => onExplain(hunk)}
-                  aria-label={devCopy.files.explainLabel(file.path, hunk.new_start)}
-                >
-                  {devCopy.files.explain}
-                </button>
-                <button
-                  type="button"
-                  className="button button--plain"
-                  onClick={() => onAsk(hunk)}
-                  aria-label={devCopy.files.askLabel(file.path, hunk.new_start)}
-                >
-                  {devCopy.files.ask}
-                </button>
+      {file.hunks.map((hunk) => {
+        const selected = selection?.hunk === hunk.index ? selection : null;
+        return (
+          <div key={hunk.index} className="dev-hunk">
+            <div className="dev-hunk__head">
+              <span className="dev-hunk__range t-mono">
+                {`@@ −${hunk.old_start},${hunk.old_lines} +${hunk.new_start},${hunk.new_lines} @@`}
+                {hunk.section ? ` ${hunk.section}` : ''}
               </span>
+              {asks ? (
+                <span className="dev-hunk__actions">
+                  <button
+                    type="button"
+                    className="button button--plain"
+                    onClick={() => onExplain(hunk)}
+                    aria-label={devCopy.files.explainLabel(file.path, hunk.new_start)}
+                  >
+                    {devCopy.files.explain}
+                  </button>
+                  <button
+                    type="button"
+                    className="button button--plain"
+                    onClick={() => onAsk(hunk)}
+                    aria-label={devCopy.files.askLabel(file.path, hunk.new_start)}
+                  >
+                    {devCopy.files.ask}
+                  </button>
+                </span>
+              ) : null}
+            </div>
+            <table className="dev-diff t-mono">
+              <tbody>
+                {numberedLines(hunk).map((line, index) => {
+                  const at = sideOf(line);
+                  const isSelected =
+                    selected !== null && at !== null && at.side === selected.side && at.number >= selected.start && at.number <= selected.end;
+                  const here = pinned.get(`${file.path}#${hunk.index}#${index}`);
+                  const live = gutter && line.kind !== 'note';
+                  return [
+                    <tr
+                      key={index}
+                      className={`dev-diff__line dev-diff__line--${line.kind}${isSelected ? ' dev-diff__line--selected' : ''}`}
+                      aria-selected={notes && at ? isSelected : undefined}
+                    >
+                      <td className="dev-diff__number" aria-hidden="true">
+                        {line.old ?? ''}
+                      </td>
+                      <td className="dev-diff__number" aria-hidden={live ? undefined : 'true'}>
+                        {live && notes && at ? (
+                          <button
+                            type="button"
+                            className="button button--plain dev-diff__comment"
+                            onClick={(event) => onSelect(hunk, line, event.shiftKey)}
+                            aria-pressed={isSelected}
+                            aria-label={
+                              selected && selected.side === at.side && selected.start === selected.end && selected.start !== at.number
+                                ? devCopy.notes.extend(file.path, at.number)
+                                : at.side === 'LEFT'
+                                  ? devCopy.notes.selectOld(file.path, at.number)
+                                  : devCopy.notes.select(file.path, at.number)
+                            }
+                          >
+                            {line.new ?? '·'}
+                          </button>
+                        ) : live && onComment ? (
+                          <button
+                            type="button"
+                            className="button button--plain dev-diff__comment"
+                            onClick={() => onComment(file, line)}
+                            aria-label={devCopy.conversation.commentLine(file.path, line.new ?? line.old ?? 0)}
+                          >
+                            {line.new ?? '·'}
+                          </button>
+                        ) : (
+                          (line.new ?? '')
+                        )}
+                      </td>
+                      <td className="dev-diff__text">
+                        {line.kind === 'add' ? <span className="visually-hidden">{devCopy.files.added(line.new ?? 0)}</span> : null}
+                        {line.kind === 'del' ? <span className="visually-hidden">{devCopy.files.removed(line.old ?? 0)}</span> : null}
+                        <span aria-hidden="true">{line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ' '}</span>
+                        {line.text}
+                      </td>
+                    </tr>,
+                    here ? (
+                      <tr key={`${index}-notes`} className="dev-diff__notes">
+                        <td colSpan={3}>
+                          {here.map((note) => (
+                            <NoteCard key={note.id} note={note} actions={noteActions} />
+                          ))}
+                        </td>
+                      </tr>
+                    ) : null,
+                  ];
+                })}
+              </tbody>
+            </table>
+            {selected ? (
+              <SelectionBar
+                selection={selected}
+                onAdd={() => onAddNote(selected)}
+                onCancel={onClearSelection}
+                onComment={
+                  onComment && selected.start === selected.end
+                    ? () => {
+                        const line = numberedLines(hunk).find((l) => {
+                          const at = sideOf(l);
+                          return at !== null && at.side === selected.side && at.number === selected.start;
+                        });
+                        if (line) onComment(file, line);
+                      }
+                    : undefined
+                }
+              />
             ) : null}
           </div>
-          <table className="dev-diff t-mono">
-            <tbody>
-              {numberedLines(hunk).map((line, index) => (
-                <tr key={index} className={`dev-diff__line dev-diff__line--${line.kind}`}>
-                  <td className="dev-diff__number" aria-hidden="true">
-                    {line.old ?? ''}
-                  </td>
-                  <td className="dev-diff__number" aria-hidden={onComment && line.kind !== 'note' ? undefined : 'true'}>
-                    {onComment && line.kind !== 'note' ? (
-                      <button
-                        type="button"
-                        className="button button--plain dev-diff__comment"
-                        onClick={() => onComment(file, line)}
-                        aria-label={devCopy.conversation.commentLine(file.path, line.new ?? line.old ?? 0)}
-                      >
-                        {line.new ?? '·'}
-                      </button>
-                    ) : (
-                      (line.new ?? '')
-                    )}
-                  </td>
-                  <td className="dev-diff__text">
-                    {line.kind === 'add' ? <span className="visually-hidden">{devCopy.files.added(line.new ?? 0)}</span> : null}
-                    {line.kind === 'del' ? <span className="visually-hidden">{devCopy.files.removed(line.old ?? 0)}</span> : null}
-                    <span aria-hidden="true">{line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ' '}</span>
-                    {line.text}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ))}
+        );
+      })}
       {file.truncated ? <p className="field__help">{devCopy.files.fileCut}</p> : null}
     </DetailSection>
+  );
+}
+
+function SelectionBar({
+  selection,
+  onAdd,
+  onCancel,
+  onComment,
+}: {
+  selection: Selection;
+  onAdd: () => void;
+  onCancel: () => void;
+  onComment?: (() => void) | undefined;
+}) {
+  const place = notePlace(selection.side, selection.start, selection.end);
+  return (
+    <div className="dev-note-bar" role="group" aria-label={devCopy.notes.add}>
+      <div className="dev-note-bar__place">
+        <p role="status" className="t-caption">
+          {devCopy.notes.selection(selection.path, place)}
+        </p>
+        {selection.clamped ? <p className="field__help">{devCopy.notes.clamped}</p> : null}
+      </div>
+      <div className="dev-note-bar__actions">
+        <button type="button" className="button" onClick={onCancel}>
+          {commonCopy.cancel}
+        </button>
+        {onComment ? (
+          <button
+            type="button"
+            className="button"
+            onClick={onComment}
+            aria-label={devCopy.conversation.commentLine(selection.path, selection.start)}
+          >
+            {devCopy.conversation.comment}
+          </button>
+        ) : null}
+        <button type="button" className="button button--primary" onClick={onAdd}>
+          {devCopy.notes.add}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function NoteCard({ note, actions, withPath = false }: { note: ShownNote; actions: NoteActions; withPath?: boolean }) {
+  const place = notePlace(note.side, note.start_line, note.end_line);
+  const sent = parseInstant(note.sent_at);
+  const failure = note.failure;
+  const moved = failure ? serverCode(failure.error) === 'head_moved' : false;
+  const showCode = (withPath || note.outdated) && note.code.length > 0;
+  const busy = note.pending === true;
+  return (
+    <article
+      className={`dev-note${note.resolved ? ' dev-note--resolved' : ''}${failure ? ' dev-note--failed' : ''}`}
+      aria-label={devCopy.notes.cardLabel(note.path, place)}
+      aria-busy={busy || undefined}
+    >
+      <p className="dev-note__head t-caption">
+        <span className={withPath ? 't-mono' : undefined}>{withPath ? `${note.path} · ${place}` : place}</span>
+        {busy ? <span className="dev-note__mark">{devCopy.notes.saving}</span> : null}
+        {note.resolved ? <span className="dev-note__mark tone-text--ok">{devCopy.notes.resolved}</span> : null}
+        {note.outdated ? <span className="dev-note__mark tone-text--attention">{devCopy.notes.outdated}</span> : null}
+        {sent ? <span className="dev-note__mark">{devCopy.notes.sent(agoAge(sent))}</span> : null}
+      </p>
+      <p className="dev-note__text">{note.text}</p>
+      {showCode ? (
+        <>
+          <p className="t-caption dev-note__written">{devCopy.notes.writtenAt(note.head.slice(0, 7))}</p>
+          <pre className="dev-note__code t-mono">{note.code.join('\n')}</pre>
+        </>
+      ) : null}
+      {failure ? (
+        <p className="field__error" role="alert">
+          {moved ? devCopy.notes.headMoved : `${devCopy.notes.notSaved} ${rollbackReason(failure.error)}`}
+        </p>
+      ) : null}
+      <div className="dev-note__actions">
+        {failure ? (
+          moved ? (
+            <button type="button" className="button button--plain" onClick={actions.reload}>
+              {devCopy.notes.reload}
+            </button>
+          ) : (
+            <button type="button" className="button button--plain" onClick={() => actions.retry(note)}>
+              {commonCopy.retry}
+            </button>
+          )
+        ) : (
+          <>
+            <button type="button" className="button button--plain" onClick={() => actions.resolve(note)} disabled={busy}>
+              {note.resolved ? devCopy.notes.reopen : devCopy.notes.resolve}
+            </button>
+            <button type="button" className="button button--plain" onClick={() => actions.edit(note)} disabled={busy}>
+              {devCopy.notes.edit}
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          className="button button--plain tone-text--attention"
+          onClick={() => actions.remove(note)}
+          disabled={busy}
+          aria-label={devCopy.notes.delete}
+        >
+          <Icon name="trash" size={14} />
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function NoteComposer({
+  composing,
+  onCancel,
+  onSave,
+}: {
+  composing: Composing;
+  onCancel: () => void;
+  onSave: (text: string) => void;
+}) {
+  const initial = composing.kind === 'edit' ? composing.note.text : '';
+  const [text, setText] = useState(initial);
+  const field = useId();
+  const counter = useId();
+  const where =
+    composing.kind === 'edit'
+      ? { path: composing.note.path, side: composing.note.side, start: composing.note.start_line, end: composing.note.end_line }
+      : { path: composing.draft.path, side: composing.draft.side, start: composing.draft.start_line, end: composing.draft.end_line };
+  const left = NOTE_CHARS - text.length;
+  const ready = text.trim() !== '' && left >= 0;
+  return (
+    <Discardable dirty={text !== initial} onClose={onCancel}>
+      {(cancel) => (
+        <Modal
+          title={composing.kind === 'edit' ? devCopy.notes.editTitle : devCopy.notes.newTitle}
+          onCancel={cancel}
+          footer={
+            <>
+              <button type="button" className="button" onClick={cancel} data-dismiss>
+                {commonCopy.cancel}
+              </button>
+              <button type="button" className="button button--primary" onClick={() => onSave(text.trim())} disabled={!ready}>
+                {devCopy.notes.save}
+              </button>
+            </>
+          }
+        >
+          <p className="dev-sheet__subject t-mono">{devCopy.notes.subject(where.path, notePlace(where.side, where.start, where.end))}</p>
+          <div className="field">
+            <label className="field__label" htmlFor={field}>
+              {devCopy.notes.label}
+            </label>
+            <textarea
+              id={field}
+              className="field__input dev-textarea"
+              rows={6}
+              value={text}
+              maxLength={NOTE_CHARS}
+              placeholder={devCopy.notes.placeholder}
+              aria-describedby={left < 200 ? counter : undefined}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && ready) {
+                  event.preventDefault();
+                  onSave(text.trim());
+                }
+              }}
+            />
+            {left < 200 ? (
+              <p id={counter} className="field__help" aria-live="polite">
+                {devCopy.notes.left(Math.max(0, left))}
+              </p>
+            ) : null}
+          </div>
+        </Modal>
+      )}
+    </Discardable>
   );
 }

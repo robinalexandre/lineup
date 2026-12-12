@@ -80,6 +80,17 @@ final class HubCapabilities {
     static var readingPullRequestFiles: Bool { current?.readsPullRequestFiles ?? false }
     static var askingAboutHunks: Bool { current?.asksAboutHunks ?? false }
 
+    /// Review notes pinned on the files, kept on the hub per PR (hub-api.md §7.6, `dev_pr_notes`).
+    var keepsPullRequestNotes: Bool {
+        (about?.keepsPullRequestNotes ?? false) && offers(HubFeature.dev)
+    }
+
+    /// "Envoyer les notes…": the notes, and the sessions to send them to.
+    var sendsPullRequestNotes: Bool { keepsPullRequestNotes && sendsToSessions }
+
+    static var keepingPullRequestNotes: Bool { current?.keepsPullRequestNotes ?? false }
+    static var sendingPullRequestNotes: Bool { current?.sendsPullRequestNotes ?? false }
+
     /// A GitHub PR's conversation, and reply, comment, react, ready or draft, close and reopen:
     /// the hub lists `dev_pr_actions` (hub-api.md §7.4).
     var actsOnPullRequests: Bool {

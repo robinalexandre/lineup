@@ -905,3 +905,110 @@ button.dev-run-step__line:hover {
   font-style: italic;
   color: var(--label-secondary);
 }
+
+/* Review notes pinned on the diff (§7.6). */
+.dev-diff__line--selected {
+  background: color-mix(in srgb, var(--tint) 16%, transparent);
+  box-shadow: inset 3px 0 0 var(--tint);
+}
+.dev-diff__notes > td {
+  padding: var(--space-xs) var(--space-m);
+  white-space: normal;
+}
+.dev-note {
+  display: grid;
+  gap: var(--space-xxs);
+  max-width: 72ch;
+  margin: var(--space-xxs) 0;
+  padding: var(--space-s) var(--space-m);
+  border-left: 3px solid var(--tint);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-family: var(--font-ui);
+  font-size: var(--text-subheadline);
+  line-height: 1.4;
+}
+.dev-note--resolved {
+  border-left-color: var(--status-ok-text);
+  opacity: 0.75;
+}
+.dev-note--failed {
+  border-left-color: var(--status-attention-text);
+}
+.dev-note[aria-busy='true'] {
+  border-left-style: dashed;
+}
+.dev-note__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin: 0;
+  color: var(--label-secondary);
+}
+.dev-note__mark::before {
+  content: '·';
+  margin-right: var(--space-xs);
+  color: var(--label-tertiary);
+}
+.dev-note__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dev-note__written {
+  margin: 0;
+  color: var(--label-secondary);
+}
+.dev-note__code {
+  margin: 0;
+  padding: var(--space-xs);
+  overflow-x: auto;
+  border-radius: var(--radius-sm);
+  background: var(--fill-quaternary);
+  font-size: var(--text-caption);
+  white-space: pre;
+}
+.dev-note__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-s);
+}
+.dev-note-bar {
+  position: sticky;
+  bottom: var(--space-s);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s);
+  padding: var(--space-s) var(--space-m);
+  background: var(--fill-tertiary);
+}
+.dev-note-bar__place p {
+  margin: 0;
+}
+.dev-note-bar__actions,
+.dev-notes-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-s);
+}
+.dev-notes-summary {
+  justify-content: space-between;
+  margin: var(--space-s) 0;
+}
+.dev-notes-summary__count {
+  margin: 0;
+  font-weight: 600;
+}
+.dev-notes-summary__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.dev-notes-off {
+  display: grid;
+  gap: var(--space-s);
+}

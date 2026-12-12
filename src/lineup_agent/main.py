@@ -160,6 +160,9 @@ from lineup_agent.hub_password_fill import router as hub_password_fill_router
 from lineup_agent.hub_portrait import router as hub_portrait_router
 from lineup_agent.hub_pr_actions import router as hub_pr_actions_router
 from lineup_agent.hub_pr_files import router as hub_pr_files_router
+from lineup_agent.hub_pr_notes import NOTES_FILE as PR_NOTES_FILE
+from lineup_agent.hub_pr_notes import PrNotes
+from lineup_agent.hub_pr_notes import router as hub_pr_notes_router
 from lineup_agent.hub_projects import router as hub_projects_router
 from lineup_agent.hub_projects import step_reminders
 from lineup_agent.hub_push import PushCenter
@@ -3343,6 +3346,9 @@ def start_hub(
             # A GitHub PR's changed files, read on GitHub for the diff view (hub_pr_files.py),
             # and its conversation and the actions taken in it (hub_pr_actions.py).
             features |= {"dev_pr_files", "dev_pr_actions"}
+            # The user's review notes pinned on those files, kept per PR (hub_pr_notes.py).
+            app.state.hub_pr_notes = PrNotes(Path(settings.hub_path) / PR_NOTES_FILE)
+            features.add("dev_pr_notes")
         if getattr(app.state, "hub_deployments", None) is not None:
             # GitHub deployments waiting for the user's review (hub_deployments.py).
             features.add("dev_deployments")
@@ -4763,6 +4769,7 @@ app.include_router(hub_session_live_router)
 app.include_router(hub_sessions_router)
 app.include_router(hub_github_router)
 app.include_router(hub_pr_files_router)
+app.include_router(hub_pr_notes_router)
 app.include_router(hub_pr_actions_router)
 app.include_router(hub_deployments_router)
 app.include_router(hub_dev_router)

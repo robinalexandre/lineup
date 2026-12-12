@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { newIdempotencyKey } from '../../api/client';
 import { hub } from '../../api/hub';
+import { markNotesSent, notesKey } from '../../api/prNotes';
 import {
   draftSessionMessage,
   sendToSession,
@@ -64,7 +65,7 @@ export function SessionSheet({ request, onClose }: { request: SessionDraftReques
   const [attempt, setAttempt] = useState(0);
   const key = useRef(newIdempotencyKey());
   const textId = useId();
-  const { about, topic, check, comment, hunk, question } = request;
+  const { about, topic, check, comment, hunk, question, subject } = request;
   const hunkPath = hunk?.path;
   const hunkIndex = hunk?.index;
   const hunkHead = hunk?.head;
@@ -110,6 +111,12 @@ export function SessionSheet({ request, onClose }: { request: SessionDraftReques
         ? await sendToSession(hub, draft.session.id, text, key.current, mode)
         : await startSession(hub, draft.start!, text, key.current, mode);
       void queryClient.invalidateQueries({ queryKey: ['sessions'] });
+      if (topic === 'notes' && draft.notes?.length) {
+        // The notes stay until resolved: this only says when they last went.
+        void markNotesSent(hub, about.id, draft.notes)
+          .catch(() => undefined)
+          .finally(() => void queryClient.invalidateQueries({ queryKey: notesKey(about.id) }));
+      }
       setPhase({ kind: 'sent', command: answer.command });
     } catch (error) {
       setSendError(sendFailure(error));
@@ -137,7 +144,7 @@ export function SessionSheet({ request, onClose }: { request: SessionDraftReques
   return (
     <Modal title={devCopy.toSession.title} onCancel={onClose} wide footer={footer}>
       <p className="dev-sheet__subject">
-        {hunk ? devCopy.files.hunkSubject(hunk.path) : (devCopy.toSession.topic[topic] ?? devCopy.toSession.title)}
+        {subject ?? (hunk ? devCopy.files.hunkSubject(hunk.path) : (devCopy.toSession.topic[topic] ?? devCopy.toSession.title))}
       </p>
       {phase.kind === 'loading' ? (
         <div aria-busy="true" aria-label={devCopy.toSession.preparing}>
@@ -189,6 +196,7 @@ export function SessionSheet({ request, onClose }: { request: SessionDraftReques
             ) : null}
             <p className="field__help">{devCopy.toSession.footnote}</p>
             {phase.draft.permission_mode === 'plan' ? <p className="field__help">{devCopy.files.planFootnote}</p> : null}
+            {topic === 'notes' ? <p className="field__help">{devCopy.notes.sendFootnote}</p> : null}
           </div>
         </>
       )}

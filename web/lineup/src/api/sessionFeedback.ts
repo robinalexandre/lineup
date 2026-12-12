@@ -12,7 +12,7 @@ import { HubError } from './errors';
 import type { SessionSummary } from './overview';
 
 export type DraftAboutKind = 'pr' | 'build';
-export type FeedbackTopic = 'ci' | 'comment' | 'conflict' | 'hunk';
+export type FeedbackTopic = 'ci' | 'comment' | 'conflict' | 'hunk' | 'notes';
 
 /** A hunk of `GET /dev/prs/{id}/files`, at the head commit those files were read at. */
 export interface HunkRef {
@@ -31,6 +31,8 @@ export interface SessionDraftRequest {
   /** `hunk`: the hunk asked about, and the user's own question (none: explain it). */
   hunk?: HunkRef;
   question?: string;
+  /** Client only, never sent: the sheet's subject line ("3 notes sur 2 fichiers"). */
+  subject?: string;
 }
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan';
@@ -56,6 +58,8 @@ export interface SessionDraft {
   refusal: string | null;
   /** The mode the message must run in (`plan` for a question: the session changes nothing). */
   permission_mode?: PermissionMode;
+  /** Topic `notes` (§7.6): the notes the message holds, to mark sent once it went. */
+  notes?: string[];
 }
 
 /** The part of a queued `Command` (§8.4) this flow shows. */

@@ -14,6 +14,8 @@ struct MockDatabase: Sendable {
     var tasks: [AssistantTask] = []
     var dev: DevActivity
     var buildDetail: BuildDetail?
+    /// The review notes of each PR (§7.6) once written; the demo PR's seeded ones until then.
+    var prNotes: [String: [PullRequestNote]] = [:]
     /// The jobs a check's detail is drawn from: a failed one with its log, a passed one.
     var failedJob: CheckJob?
     var passedJob: CheckJob?

@@ -629,10 +629,11 @@ FEATURES: tuple[Feature, ...] = (
         ),
         paths=("/dev", "/github"),
         requires=lambda s: bool(s.github_token and (s.notes_repo or s.notes_dir)),
-        # A GitHub PR's changed files read for the app's diff view (hub_pr_files.py), and
-        # its conversation and the actions taken in it (hub_pr_actions.py), and the
-        # deployments waiting for the user's review (hub_deployments.py).
-        also=("dev_pr_files", "dev_pr_actions", "dev_deployments"),
+        # A GitHub PR's changed files read for the app's diff view (hub_pr_files.py), the
+        # user's review notes pinned on them (hub_pr_notes.py), its conversation and the
+        # actions taken in it (hub_pr_actions.py), and the deployments waiting for the
+        # user's review (hub_deployments.py).
+        also=("dev_pr_files", "dev_pr_notes", "dev_pr_actions", "dev_deployments"),
     ),
     Feature(
         "autonomy",

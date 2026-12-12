@@ -178,6 +178,22 @@ tap; its answer comes back in the session's transcript. A push between reading t
 asking is refused: read the files again. Azure DevOps and GitLab PRs have no files view
 ([hub-api.md §7.1](hub-api.md#71-read)). Verified against recorded GitHub answers only.
 
+## Review notes pinned on the diff
+
+On "Files changed", select a line or a range of lines (up to 40) and add a note: what
+should change there, in your words. Notes stay pinned on the diff and are kept on the
+server per PR, so your phone, Mac and browser show the same. After a push a note follows
+its lines; when they changed or left the diff it is marked outdated and shown with the code
+it was written on. "Send notes…" puts every unresolved note in one message for the PR's
+session (or a new one on its branch): your notes numbered with their lines, then each
+note's file and code as data, redacted. The session is asked to address them on the
+branch. You read the message, may change it, and send it on your tap, from a trusted
+device only, as for any message to a session. Mark a note resolved once you checked the
+fix: it no longer goes out, and the unresolved ones go again with the next send. Nothing
+reaches GitHub; the notes are yours, not review comments
+([hub-api.md §7.6](hub-api.md#76-review-notes-pinned-on-a-prs-files-github-only)).
+Verified against recorded GitHub answers only, never against a real session end to end.
+
 ## Azure DevOps
 
 The pr-watch skill follows Azure DevOps PRs and pipelines too. By default the server never
