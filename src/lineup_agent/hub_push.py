@@ -27,7 +27,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
@@ -1083,6 +1083,9 @@ class Prefs:
     # A Pro item's text never travels in the push itself; with this off, the app fetches
     # it to show it (its notification service extension), else the generic text stays.
     hide_work_titles: bool = True
+    # The app's badge counts the rows of "Needs you" not opened yet (API §5.1), so the
+    # icon's count is the same unread number; an app that never said so keeps every row.
+    badge_unread: bool = False
 
     @classmethod
     def of(cls, stored: dict[str, Any]) -> Prefs:
@@ -1101,6 +1104,7 @@ class Prefs:
             stored.get("bundle_id") if isinstance(stored.get("bundle_id"), str) else None,
             stored.get("locale") if isinstance(stored.get("locale"), str) else None,
             work if isinstance(work, bool) else True,
+            stored.get("badge_unread") is True,
         )
 
     def as_json(self) -> dict[str, Any]:
@@ -1109,6 +1113,7 @@ class Prefs:
             "hide_titles": self.hide_titles,
             "hide_work_titles": self.hide_work_titles,
             "badge": self.badge,
+            "badge_unread": self.badge_unread,
             "bundle_id": self.bundle_id,
             "locale": self.locale,
         }
@@ -1217,6 +1222,11 @@ def badge_push(target: PushTarget, badge: int, now: float) -> Push:
     )
 
 
+def with_badge(push: Push, badge: int) -> Push:
+    """The push with the icon's count set, straight to Apple or relayed alike."""
+    return replace(push, payload={**push.payload, "aps": {**push.payload["aps"], "badge": badge}})
+
+
 def silent_payload(changed: Iterable[str], cleared: Iterable[str]) -> dict[str, Any]:
     return {
         "aps": {"content-available": 1},
@@ -1267,6 +1277,13 @@ def _perso(kind: str, item: Mapping[str, Any]) -> str:
     return "perso"
 
 
+# The rows of "Needs you" not opened yet, by space (``pro``, ``perso``), for a device on a
+# computer (None: a phone): hub_overview.unread_counts, handed over by main.py.
+UnreadCounts = Callable[[str | None], Awaitable[dict[str, int]]]
+# A queued push whose icon count is read when it leaves: the badge scope and the computer.
+UnreadBadge = tuple[str, str | None]
+
+
 class PushCenter:
     """Turns events into pushes for every registered device and sends them in the
     background. Without a transport (``HUB_PUSH=off``) nothing is computed or sent."""
@@ -1290,7 +1307,7 @@ class PushCenter:
         self.strings = strings(language)
         self.relayed = relayed
         self._clock = clock
-        self._queue: asyncio.Queue[tuple[str, Push]] = asyncio.Queue()
+        self._queue: asyncio.Queue[tuple[str, Push, UnreadBadge | None]] = asyncio.Queue()
         self._changed: set[str] = set()
         # The last count each device's icon was sent, so a badge push goes only on a change.
         self._badges: dict[str, int] = {}
@@ -1303,6 +1320,8 @@ class PushCenter:
         self.meals: MealStore | None = None
         # The followed repositories (followed_repos), once the dev activity hands them over.
         self.followed: Any = None
+        # The unread rows of Today, for the devices whose badge counts them (main.py).
+        self.unread: UnreadCounts | None = None
         if self.enabled and cache is not None:
             cache.subscribe(self.on_changes)
 
@@ -1546,15 +1565,13 @@ class PushCenter:
             event.body,
             event.occurrence or "",
         )
-        world = world if world is not None else self.world()
         now = time.time()
         for target, prefs in wanted:
-            badge = (
-                None
-                if prefs.badge == "none"
-                else attention_count(world, prefs.badge, target.machine)
-            )
-            if badge is not None:
+            unread = self._unread_badge(target, prefs)
+            badge = None
+            if prefs.badge != "none" and unread is None:
+                world = world if world is not None else self.world()
+                badge = attention_count(world, prefs.badge, target.machine)
                 self._badges[target.device_id] = badge
             push = alert_push(
                 event,
@@ -1566,9 +1583,45 @@ class PushCenter:
                 self.relayed,
                 rules.sound(event.category),
             )
-            self._queue.put_nowait((target.device_id, push))
+            self._queue.put_nowait((target.device_id, push, unread))
         log.info("Hub push %s queued for %d devices", event.kind, len(wanted))
         return notification.id
+
+    def _unread_badge(self, target: PushTarget, prefs: Prefs) -> UnreadBadge | None:
+        """Set when the device's badge counts the unread rows of Today, read as the push
+        leaves (an async read of the overview); None: the attention count, or no badge."""
+        if prefs.badge == "none" or not prefs.badge_unread or self.unread is None:
+            return None
+        return prefs.badge, target.machine
+
+    async def _unread_count(
+        self, device_id: str, badge: UnreadBadge, known: dict[str | None, dict[str, int]]
+    ) -> int | None:
+        """The device's unread count (``pro``, or both spaces), its computer's counts read
+        once per round in ``known``; None when the overview could not be read."""
+        scope, machine = badge
+        if machine not in known:
+            assert self.unread is not None
+            try:
+                known[machine] = await self.unread(machine)
+            except Exception:
+                log.exception("Hub push: the unread rows of Today could not be counted")
+                return None
+        counts = known[machine]
+        count = counts.get("pro", 0) + (counts.get("perso", 0) if scope == "all" else 0)
+        self._badges[device_id] = count
+        return count
+
+    async def _send_queued(
+        self, device_id: str, push: Push, unread: UnreadBadge | None
+    ) -> ApnsResult | None:
+        """A queued push, its icon count read now when it counts the unread rows (left
+        out when they could not be read: the icon keeps the count it had)."""
+        if unread is not None:
+            count = await self._unread_count(device_id, unread, {})
+            if count is not None:
+                push = with_badge(push, count)
+        return await self._send(device_id, push)
 
     def refresh_devices(self, changed: Iterable[str], cleared: Iterable[str]) -> None:
         """A silent push soon, gathering what changes meanwhile."""
@@ -1598,7 +1651,7 @@ class PushCenter:
             taken += result is not None and result.ok
         return taken
 
-    def _silent_pushes(self) -> list[tuple[str, Push]]:
+    async def _silent_pushes(self) -> list[tuple[str, Push]]:
         changed, cleared = self._changed, self._cleared[-MAX_CLEARED:]
         self._changed, self._cleared = set(), []
         self._silent_wake.clear()
@@ -1615,24 +1668,35 @@ class PushCenter:
             )
             for target in targets
         ]
-        return pushes + self._badge_pushes(targets, now)
+        return pushes + await self._badge_pushes(targets, now)
 
-    def _badge_pushes(self, targets: list[PushTarget], now: float) -> list[tuple[str, Push]]:
+    async def _badge_pushes(self, targets: list[PushTarget], now: float) -> list[tuple[str, Push]]:
         """A badge-only push to each device whose count moved since the last one it got: a
-        silent push may never wake the app, so the icon would keep an old count."""
+        silent push may never wake the app, so the icon would keep an old count. A device
+        whose badge counts the unread rows of Today gets that number (a row opened on another
+        device lowers it)."""
         wanting = [(t, Prefs.of(t.prefs)) for t in targets]
         wanting = [(t, p) for t, p in wanting if p.badge != "none"]
         if not wanting:
             return []
-        try:
-            world = self.world()
-        except Exception:
-            log.exception("Hub push: the badge counts could not be computed")
-            return []
+        world: World | None = None
+        if any(self._unread_badge(t, p) is None for t, p in wanting):
+            try:
+                world = self.world()
+            except Exception:
+                log.exception("Hub push: the badge counts could not be computed")
+        known: dict[str | None, dict[str, int]] = {}
         pushes = []
         for target, prefs in wanting:
-            badge = attention_count(world, prefs.badge, target.machine)
-            if self._badges.get(target.device_id) == badge:
+            before = self._badges.get(target.device_id)
+            unread = self._unread_badge(target, prefs)
+            if unread is not None:
+                badge = await self._unread_count(target.device_id, unread, known)
+            else:
+                badge = (
+                    None if world is None else attention_count(world, prefs.badge, target.machine)
+                )
+            if badge is None or before == badge:
                 continue
             self._badges[target.device_id] = badge
             pushes.append((target.device_id, badge_push(target, badge, now)))
@@ -1666,16 +1730,16 @@ class PushCenter:
         """Sends everything queued now, the silent push included (tests, shutdown)."""
         results = []
         while not self._queue.empty():
-            results.append(await self._send(*self._queue.get_nowait()))
-        for device_id, push in self._silent_pushes():
+            results.append(await self._send_queued(*self._queue.get_nowait()))
+        for device_id, push in await self._silent_pushes():
             results.append(await self._send(device_id, push))
         return results
 
     async def _sender(self) -> None:
         while True:
-            device_id, push = await self._queue.get()
+            queued = await self._queue.get()
             try:
-                await self._send(device_id, push)
+                await self._send_queued(*queued)
             except Exception:
                 log.exception("the hub's push sender failed")
 
@@ -1684,7 +1748,7 @@ class PushCenter:
             await self._silent_wake.wait()
             await asyncio.sleep(SILENT_DELAY_SECONDS)
             try:
-                for device_id, push in self._silent_pushes():
+                for device_id, push in await self._silent_pushes():
                     await self._send(device_id, push)
             except Exception:
                 log.exception("the hub's silent push failed")
@@ -1794,12 +1858,16 @@ def _registration(body: dict[str, Any], bundle_id: str | None) -> tuple[str, str
     badge = body.get("badge", "all")
     if badge not in BADGES:
         raise invalid("badge", f"badge must be one of: {', '.join(BADGES)}.")
+    unread = body.get("badge_unread", False)
+    if not isinstance(unread, bool):
+        raise invalid("badge_unread", "badge_unread must be true or false.")
     prefs = Prefs.of(
         {
             "categories": categories,
             "hide_titles": hide,
             "hide_work_titles": work,
             "badge": badge,
+            "badge_unread": unread,
             "bundle_id": bundle_id or sent_bundle,
             "locale": locale,
         }

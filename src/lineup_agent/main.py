@@ -154,6 +154,7 @@ from lineup_agent.hub_needs_you import needs_you_items
 from lineup_agent.hub_needs_you import router as hub_needs_you_router
 from lineup_agent.hub_notes import router as hub_notes_router
 from lineup_agent.hub_overview import router as hub_overview_router
+from lineup_agent.hub_overview import unread_counts
 from lineup_agent.hub_passkeys import router as hub_passkeys_router
 from lineup_agent.hub_password_fill import router as hub_password_fill_router
 from lineup_agent.hub_portrait import router as hub_portrait_router
@@ -3266,6 +3267,9 @@ def start_hub(
             cache.subscribe(reviews.on_changes)
             tasks.append(asyncio.create_task(reviews.run()))
     app.state.hub_push = build_hub_push(settings, app)
+    # A badge that counts the unread rows of Today is read from the overview itself, so the
+    # app icon and the in-app badge say the same number (hub_overview.unread_counts).
+    app.state.hub_push.unread = functools.partial(unread_counts, app)
     app.state.hub_push.start()
     tasks.extend(start_dev(app, settings, http, registry))
     # The agent's own stores the app shows and changes (hub_autonomy.py, hub_followups.py,

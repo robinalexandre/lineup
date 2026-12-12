@@ -84,6 +84,26 @@ struct NeedsYouTests {
         #expect(row.isUnread(readSynced: true))
     }
 
+    @Test func theIconBadgeCountsTheUnreadRowsInItsScope() {
+        let counts = OverviewCounts(attention: 5, proAttention: 3, persoAttention: 2, unseen: 3, proUnseen: 2, persoUnseen: 1)
+        #expect(counts.iconBadge(.pro, unread: true) == 2)
+        #expect(counts.iconBadge(.all, unread: true) == 3)
+        #expect(counts.iconBadge(.none, unread: true) == 0)
+        // An older hub: every row of "À traiter", as before.
+        #expect(counts.iconBadge(.pro, unread: false) == 3)
+        #expect(counts.iconBadge(.all, unread: false) == 5)
+    }
+
+    @Test func aRegistrationSaysItsBadgeCountsTheUnreadRowsOnlyWhenItDoes() throws {
+        let encoder = JSONEncoder()
+        let older = try JSONSerialization.jsonObject(
+            with: encoder.encode(PushRegistration(apnsToken: "ab12", environment: .sandbox))) as? [String: Any]
+        #expect(older?["badge_unread"] == nil)
+        let newer = try JSONSerialization.jsonObject(
+            with: encoder.encode(PushRegistration(apnsToken: "ab12", environment: .sandbox, badgeUnread: true))) as? [String: Any]
+        #expect(newer?["badge_unread"] as? Bool == true)
+    }
+
     @Test func countsCarryTheUnseenRowsPerSpace() throws {
         let counts = try decode(
             OverviewCounts.self,

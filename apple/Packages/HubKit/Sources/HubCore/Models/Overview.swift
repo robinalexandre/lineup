@@ -209,6 +209,19 @@ public struct OverviewCounts: Codable, Hashable, Sendable {
     public func attention(in space: Space) -> Int {
         space == .pro ? proAttention : persoAttention
     }
+
+    /// The app icon's count (DESIGN §11.1) in the device's badge scope: with "Needs you"
+    /// (`unread`, hub-api.md §5.1) the rows not opened yet on any device, as the hub's pushes
+    /// count them; from an older hub every row of "À traiter".
+    public func iconBadge(_ scope: BadgeCount, unread: Bool) -> Int {
+        let pro = unread ? proUnseen : proAttention
+        let perso = unread ? persoUnseen : persoAttention
+        return switch scope {
+        case .pro: pro
+        case .all: pro + perso
+        case .none: 0
+        }
+    }
 }
 
 /// A low–high band of a day's target (`[100, 125]` g of protein).

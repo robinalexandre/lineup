@@ -23,7 +23,7 @@ from fastapi import APIRouter, Request, Response
 from lineup_agent import hub_notes, hub_prs, hub_session_prs
 from lineup_agent.hub import APP_AUTHOR, ROUTE, AppDevice, respond
 from lineup_agent.hub_cache import CachedFile, HubCache
-from lineup_agent.hub_dev import Context, DevView, context_of, dev_view
+from lineup_agent.hub_dev import Context, DevView, context_of, dev_view, dev_view_now
 from lineup_agent.hub_features import BY_NAME, is_off, switches
 from lineup_agent.hub_push import PUSH_RULES, PushRules
 from lineup_agent.hub_sessions import Filters
@@ -628,9 +628,12 @@ def dev_served(request: Request) -> bool:
     return getattr(request.app.state, "hub_pr_snapshot", None) is not None
 
 
-@router.get("/overview")
-async def get_overview(request: Request, me: AppDevice, scope: SpaceScope) -> Response:
-    ctx = context_of(request)
+async def overview_lists(
+    request: Request, ctx: Context, machine: str | None, wait_for_dev: bool = True
+) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]], dict[str, Any]]:
+    """The overview's lists over both spaces for a device on ``machine``, its rows of "Needs
+    you" marked (``with_needs_you``); the reminders due later today; the sources' freshness.
+    ``wait_for_dev`` off reads the dev activity as copied, never waiting on GitHub."""
     cache: HubCache | None = getattr(request.app.state, "hub_cache", None)
     lists: dict[str, list[dict[str, Any]]] = {
         "attention": [],
@@ -640,12 +643,11 @@ async def get_overview(request: Request, me: AppDevice, scope: SpaceScope) -> Re
         "ready": [],
     }
     later: list[dict[str, Any]] = []
-    tasks: list[dict[str, Any]] = []
     sources: dict[str, Any] = {}
     space = space_settings(request).space
     if cache is not None and dev_served(request):
         try:
-            view = await dev_view(request, ctx)
+            view = await dev_view(request, ctx) if wait_for_dev else dev_view_now(request, ctx)
             dev = dev_sections(view, ctx)
         except Exception:
             log.exception("the overview could not read the dev activity")
@@ -655,10 +657,9 @@ async def get_overview(request: Request, me: AppDevice, scope: SpaceScope) -> Re
                 lists[key] += items
             sources.update(view.sources)
     if cache is not None:
-        notes, later = note_sections(cache, ctx, me.machine, space)
+        notes, later = note_sections(cache, ctx, machine, space)
         for key, items in notes.items():
             lists[key] += items
-        tasks = tasks_today(cache, ctx.now.astimezone(ctx.zone).replace(tzinfo=None), space)
         sources["notes"] = cache.freshness()
     for extra in getattr(request.app.state, "hub_overview_extras", []):
         try:
@@ -670,24 +671,53 @@ async def get_overview(request: Request, me: AppDevice, scope: SpaceScope) -> Re
             if key in lists:
                 lists[key] += items
     with_needs_you(request, lists["attention"])
+    return lists, later, sources
 
-    def unseen(space: str | None) -> int:
-        return sum(
-            1
-            for i in lists["attention"]
-            if not i.get("seen", True) and (space is None or i["space"] == space)
-        )
 
+def unseen_in(attention: list[dict[str, Any]], space: str | None = None) -> int:
+    """The rows of "Needs you" not opened yet on any device, in ``space`` or both."""
+    return sum(
+        1 for i in attention if not i.get("seen", True) and (space is None or i["space"] == space)
+    )
+
+
+async def unread_counts(app: Any, machine: str | None) -> dict[str, int]:
+    """The rows of "Needs you" not opened yet per space, as ``GET /overview?needs_you=1``
+    counts them for a device on ``machine`` (``pro_unseen``, ``perso_unseen``): the app icon's
+    badge the push center sends (hub_push.py). Muted rows count, as in the app's badge."""
+    request = Request(
+        {
+            "type": "http",
+            "app": app,
+            "method": "GET",
+            "path": f"{ROUTE}/overview",
+            "query_string": b"needs_you=1",
+            "headers": [],
+        }
+    )
+    lists, _, _ = await overview_lists(request, context_of(request), machine, wait_for_dev=False)
+    return {space: unseen_in(lists["attention"], space) for space in ("pro", "perso")}
+
+
+@router.get("/overview")
+async def get_overview(request: Request, me: AppDevice, scope: SpaceScope) -> Response:
+    ctx = context_of(request)
+    cache: HubCache | None = getattr(request.app.state, "hub_cache", None)
+    lists, later, sources = await overview_lists(request, ctx, me.machine)
+    tasks: list[dict[str, Any]] = []
+    if cache is not None:
+        space = space_settings(request).space
+        tasks = tasks_today(cache, ctx.now.astimezone(ctx.zone).replace(tzinfo=None), space)
     counts = {
         "attention": 0,
         "pro_attention": sum(1 for i in lists["attention"] if i["space"] == "pro"),
         "perso_attention": sum(1 for i in lists["attention"] if i["space"] == "perso"),
-        "pro_unseen": unseen("pro"),
-        "perso_unseen": unseen("perso"),
+        "pro_unseen": unseen_in(lists["attention"], "pro"),
+        "perso_unseen": unseen_in(lists["attention"], "perso"),
     }
     shown = {key: [i for i in items if in_scope(i["space"], scope)] for key, items in lists.items()}
     counts["attention"] = len(shown["attention"])
-    counts["unseen"] = sum(1 for i in shown["attention"] if not i.get("seen", True))
+    counts["unseen"] = unseen_in(shown["attention"])
     sessions = getattr(request.app.state, "hub_sessions", None)
     recent: list[dict[str, Any]] = []
     if sessions is not None:

@@ -37,6 +37,9 @@ final class Notifications {
 
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var deviceToken: String?
+    /// What the last registration said the badge counts: the hub learning (or losing) "Needs
+    /// you" registers again, so its pushes send the count the app shows.
+    @ObservationIgnored private var registeredUnread: Bool?
     @ObservationIgnored private var watchers: [Task<Void, Never>] = []
     @ObservationIgnored private var activation: (any NSObjectProtocol)?
     @ObservationIgnored private let center = UNUserNotificationCenter.current()
@@ -58,6 +61,9 @@ final class Notifications {
             guard let self, let model else { return }
             center.setNotificationCategories(Self.categories(offering: model.capabilities.offersButton))
             WidgetCenter.shared.reloadAllTimelines()
+            if let registeredUnread, registeredUnread != model.capabilities.servesNeedsYou {
+                Task { await self.syncRegistration() }
+            }
         }
         NotificationCenterRelay.shared.attach(self)
         SilentPushInbox.shared.attach(self)
@@ -73,6 +79,7 @@ final class Notifications {
         if let activation { NotificationCenter.default.removeObserver(activation) }
         activation = nil
         model = nil
+        registeredUnread = nil
     }
 
     func requestAuthorization() async -> Bool {
@@ -129,11 +136,13 @@ final class Notifications {
     func syncRegistration() async {
         guard let model, let deviceToken, case .paired = model.pairing else { return }
         let preferences = await model.repository.stores.preferences.value
+        let badgeUnread = model.capabilities.servesNeedsYou
         let registration = PushRegistration(
             apnsToken: deviceToken, environment: Self.environment,
             bundleID: Bundle.main.bundleIdentifier ?? "org.example.lineup",
             locale: HubLanguage.locale.identifier(.bcp47), categories: preferences.categories,
-            hideWorkTitles: preferences.hideWorkTitles, badge: preferences.badge)
+            hideWorkTitles: preferences.hideWorkTitles, badge: preferences.badge, badgeUnread: badgeUnread)
+        registeredUnread = badgeUnread
         do {
             let answer = try await model.repository.client.send(Routes.Devices.registerPush(registration))
             if let relayHub = answer.relayHub { try? model.repository.stores.keychain.saveRelayHub(relayHub) }
@@ -191,8 +200,10 @@ final class Notifications {
         await updateBadge()
     }
 
-    /// The badge is the "À traiter" count of the chosen spaces (DESIGN §11.1). Until the
-    /// overview is loaded, the badge the last push carried stays.
+    /// The badge (the app icon on iPhone, the Dock on Mac) is the "À traiter" count of the chosen
+    /// spaces (DESIGN §11.1); with "Needs you", the rows not opened yet on any device, as the
+    /// Today tab counts them and the hub's pushes send. Until the overview is loaded, the badge
+    /// the last push carried stays.
     func updateBadge() async {
         guard let model else { return }
         let badge = await model.repository.stores.preferences.value.badge
@@ -200,13 +211,7 @@ final class Notifications {
             if badge == .none { try? await center.setBadgeCount(0) }
             return
         }
-        let count =
-            switch badge {
-            case .pro: counts.proAttention
-            case .all: counts.proAttention + counts.persoAttention
-            case .none: 0
-            }
-        try? await center.setBadgeCount(count)
+        try? await center.setBadgeCount(counts.iconBadge(badge, unread: model.overview.readsSynced))
     }
 
     /// A push about an item on screen: the screen already says it.

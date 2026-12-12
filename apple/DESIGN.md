@@ -2322,8 +2322,13 @@ clears its notification on the others (silent push).
 - **Azure DevOps content never travels in a push.** The payload reads "Azure DevOps · une PR demande
   ton attention". A Notification Service Extension fetches the real text from the
   server when "Masquer les titres Azure DevOps" is off; with it on, the generic text stays.
-- The Pro and Perso categories map to the Focus filter. The badge is the "À traiter"
-  count in the chosen scope. Silent pushes refresh the cache and the widgets.
+- The Pro and Perso categories map to the Focus filter. The badge (the app icon on iPhone,
+  the Dock on Mac) is the "À traiter" count in the chosen scope (Réglages › Notifications ›
+  Badge: Pro or Les deux). With **Needs you** it counts, like the Today tab, the rows not
+  opened yet on any device, muted ones included: it drops at once when a row is opened here
+  (optimistic), and when one is opened on another device the hub's badge-only push lowers it
+  without the app opening (hub-api.md §5.1). An older hub keeps every row. Silent pushes
+  refresh the cache and the widgets.
 - Mac: the same notifications; a click opens the item in the main window.
 - **Needs you** (#435, when the hub lists `needs_you`). Réglages › Notifications adds two
   groups, both kept on the hub for every device (`/needs-you/settings`): **Coupées**, the

@@ -256,12 +256,15 @@ public struct PushRegistration: Encodable, Hashable, Sendable {
     public var categories: [PushCategory: Bool]
     public var hideWorkTitles: Bool
     public var badge: BadgeCount
+    /// The badge counts the rows of "Needs you" not opened yet (hub-api.md §5.1), so the hub's
+    /// pushes send that number. Sent only when true: an older hub never sees the field.
+    public var badgeUnread: Bool
 
     public init(
         apnsToken: String, environment: PushEnvironment, bundleID: String = "org.example.lineup",
         locale: String = "fr-FR",
         categories: [PushCategory: Bool] = Dictionary(uniqueKeysWithValues: PushCategory.allCases.map { ($0, $0.isOnByDefault) }),
-        hideWorkTitles: Bool = true, badge: BadgeCount = .pro
+        hideWorkTitles: Bool = true, badge: BadgeCount = .pro, badgeUnread: Bool = false
     ) {
         self.apnsToken = apnsToken
         self.environment = environment
@@ -270,6 +273,7 @@ public struct PushRegistration: Encodable, Hashable, Sendable {
         self.categories = categories
         self.hideWorkTitles = hideWorkTitles
         self.badge = badge
+        self.badgeUnread = badgeUnread
     }
 
     enum CodingKeys: String, CodingKey {
@@ -277,6 +281,7 @@ public struct PushRegistration: Encodable, Hashable, Sendable {
         case apnsToken = "apns_token"
         case bundleID = "bundle_id"
         case hideWorkTitles = "hide_work_titles"
+        case badgeUnread = "badge_unread"
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -289,6 +294,7 @@ public struct PushRegistration: Encodable, Hashable, Sendable {
         try container.encode(byName, forKey: .categories)
         try container.encode(hideWorkTitles, forKey: .hideWorkTitles)
         try container.encode(badge, forKey: .badge)
+        if badgeUnread { try container.encode(true, forKey: .badgeUnread) }
     }
 }
 

@@ -89,7 +89,11 @@ the same: the rows it adds (a session's prompt, a deployment waiting) come only 
 stay what they were. The fields it adds to every row (`repo`, `machine`, `needs_answer`,
 and `version`, `seen`, `muted` in `attention`) are new fields an older app skips. A newer
 app on a server without the name sends no `needs_you=1`, shows every row as before (no
-read state, no mutes), and hides Réglages › À toi.
+read state, no mutes), and hides Réglages › À toi. The app icon's badge follows: an app that
+finds `needs_you` registers its pushes with `badge_unread: true` and counts the unread rows,
+and the server then sends that number in every push carrying a badge; an older app never
+sends the field and keeps the count of every row, and an older server ignores it (the app
+then still sets its own badge from the overview).
 
 Settings that an app can now change keep working from `.env` both ways too. The accounts
 (feature `accounts`, [accounts.md](accounts.md)) are the first: `.env`'s mailboxes,
