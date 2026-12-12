@@ -1049,6 +1049,11 @@ not list it, and the app then shows Today as before). Today's `attention` is the
   sends a silent refresh naming `overview`. A row whose `reason` or `at` changes is
   unread again. What was opened is kept 30 days. An unknown `kind` or a malformed `id`
   answers `422` with `field` set to the item.
+- **The app icon's badge.** A device registered with `badge_unread: true` (§11.1) gets as
+  its badge the rows not `seen`, muted ones included, as `GET /overview?needs_you=1`
+  counts them for it (`pro_unseen`, plus `perso_unseen` with `badge: "all"`): a row opened
+  on one device lowers the icon on the others with the badge-only push that follows the
+  silent refresh (§11.2), without the app opening.
 - **Mutes and sounds, shared by every device.** `GET /needs-you/settings` answers
   `{"muted_repos": ["widgets"], "muted_machines": ["windows"], "sounds": {"<category>":
   "default" | "none", …}, "sound_choices": ["default", "none"]}`, a sound for every push
@@ -2805,12 +2810,15 @@ sent.
                  "chat_reply": true, "chat_proposal": true, "session_prompt": true},
   "hide_titles": false,
   "hide_work_titles": true,
-  "badge": "all" | "pro" | "none"
+  "badge": "all" | "pro" | "none",
+  "badge_unread": false
 }
 ```
 
 - `apns_token` (hex) and `environment` are required; every other field takes the default
-  shown. An unknown category is ignored, a known one must be a boolean (`422`, `field:
+  shown. `badge_unread: true` says the app's badge counts the unread rows of Today
+  (§5.1): every push carrying a badge then sends that number; an app that leaves it out
+  keeps the count below (§11.2). An unknown category is ignored, a known one must be a boolean (`422`, `field:
   "categories"`). When the server names its app (`HUB_APNS_BUNDLE_ID`), another
   `bundle_id` is `422`.
 - A token another device row still holds (the app reinstalled and paired again) moves to
@@ -2864,7 +2872,9 @@ sent.
   silent refresh to each device whose count moved. The count, in the device's `badge`
   scope: PRs needing attention, runs failed in the last day, review requests (with
   `HUB_DEV`), due reminders, run notes `needs-you` or `failed`, and open handoffs from
-  another machine. A change of `pr-watch/` names `dev` in `changed`.
+  another machine. A device registered with `badge_unread` gets the unread rows of Today
+  instead (§5.1), in its alerts too, read as each push leaves; when Today cannot be read
+  the push goes without a badge. A change of `pr-watch/` names `dev` in `changed`.
 
 ### 11.3 What triggers a push
 

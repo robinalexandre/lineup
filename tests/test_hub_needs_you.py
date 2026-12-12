@@ -151,6 +151,21 @@ def test_a_row_opened_on_one_device_is_read_on_all(client, app_token, uploader, 
     assert body["counts"]["unseen"] == 0 and body["counts"]["attention"] == 1
 
 
+def test_the_icon_badge_counts_what_today_counts_unread(client, app_token, uploader, runner):
+    raise_prompt(client, app_token, uploader, runner, summary="npm test")
+    body = today(client, app_token)
+
+    def unread() -> dict[str, int]:
+        return client.portal.call(hub_overview.unread_counts, client.app, None)
+
+    counts = body["counts"]
+    assert unread() == {"pro": counts["pro_unseen"], "perso": counts["perso_unseen"]}
+    assert sum(unread().values()) == 1
+    # Opened on the Mac: the phone's icon drops with it.
+    seen(client, app_token, prompt_rows(body))
+    assert unread() == {"pro": 0, "perso": 0}
+
+
 def test_a_row_that_changes_is_unread_again(client, app_token):
     row = {"kind": "pr", "id": "widgets-412-ab12cd34", "version": "ci_fix|2026-11-26T14:20:00Z"}
     seen(client, app_token, [row])
@@ -279,6 +294,68 @@ def test_the_push_center_follows_the_users_rules(store):
     assert muted is None and sent is not None
     (push,) = transport.sent
     assert push.payload["hub"]["kind"] == "session.prompt" and "sound" not in push.payload["aps"]
+
+
+class Unread:
+    """The overview's unread rows as the push center reads them, by computer."""
+
+    def __init__(self, pro: int, perso: int) -> None:
+        self.counts = {"pro": pro, "perso": perso}
+        self.asked: list[str | None] = []
+        self.fails = False
+
+    async def __call__(self, machine: str | None) -> dict[str, int]:
+        self.asked.append(machine)
+        if self.fails:
+            raise RuntimeError("the overview could not be read")
+        return dict(self.counts)
+
+
+def badges(transport) -> dict[str, int]:
+    return {p.token: p.payload["aps"]["badge"] for p in transport.sent if p.collapse_id == "badge"}
+
+
+def test_the_icon_badge_is_the_unread_count_for_an_app_that_counts_it(store):
+    phone, mac, older, pro = "ab" * 32, "cd" * 32, "ef" * 32, "12" * 32
+
+    async def run():
+        transport = FakeTransport()
+        center = PushCenter(store, transport, "UTC", clock=lambda: NOW)
+        center.unread = unread = Unread(pro=2, perso=1)
+        register(store, phone, badge_unread=True)
+        register(store, mac, machine="mac", badge_unread=True)
+        register(store, older)
+        register(store, pro, badge="pro", badge_unread=True)
+        center.notify(PROMPT_EVENT)
+        await center.flush()
+        alerts = {p.token: p.payload["aps"].get("badge") for p in transport.sent}
+        # Read as each push leaves, by the device's computer; never for the older app.
+        assert sorted(map(str, unread.asked)) == ["None", "None", "mac"]
+        transport.sent.clear()
+        # A row opened on the Mac: one fewer unread, a badge push to every device counting it.
+        unread.counts["perso"] = 0
+        center.refresh_devices({"overview"}, [])
+        await center.flush()
+        lowered = badges(transport)
+        transport.sent.clear()
+        # Nothing moved: no badge push again.
+        center.refresh_devices({"overview"}, [])
+        await center.flush()
+        again = badges(transport)
+        transport.sent.clear()
+        # A failed read leaves the icon as it is.
+        unread.fails = True
+        center.notify(PROMPT_EVENT)
+        await center.flush()
+        return alerts, lowered, again, transport
+
+    alerts, lowered, again, transport = asyncio.run(run())
+    # The older app keeps the attention count (nothing in the copy here).
+    assert alerts == {phone: 3, mac: 3, older: 0, pro: 2}
+    assert lowered == {phone: 2, mac: 2}
+    assert again == {}
+    failed = {p.token: p.payload["aps"].get("badge") for p in transport.sent}
+    assert failed == {phone: None, mac: None, older: 0, pro: None}
 
 
 # --- Deployments -------------------------------------------------------------------------

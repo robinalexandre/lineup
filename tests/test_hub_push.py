@@ -618,6 +618,11 @@ def test_a_device_registers_and_unregisters_for_pushes(app, store):
     [target] = store.push_targets()
     assert target.token == TOKEN_A and target.prefs["hide_work_titles"] is False
     assert target.prefs["badge"] == "all" and target.prefs["bundle_id"] == "com.example.lineup"
+    # An app that never says its badge counts the unread rows keeps the attention count.
+    assert target.prefs["badge_unread"] is False
+    body["badge_unread"] = True
+    assert client.put(f"{BASE}/devices/me/push", json=body, headers=auth).status_code == 200
+    assert store.push_targets()[0].prefs["badge_unread"] is True
     assert client.delete(f"{BASE}/devices/me/push", headers=auth).status_code == 204
     assert store.push_targets() == []
 
@@ -633,6 +638,10 @@ def test_a_device_registers_and_unregisters_for_pushes(app, store):
             "hide_work_titles",
         ),
         ({"apns_token": TOKEN_A, "environment": "sandbox", "badge": "some"}, "badge"),
+        (
+            {"apns_token": TOKEN_A, "environment": "sandbox", "badge_unread": "yes"},
+            "badge_unread",
+        ),
         (
             {"apns_token": TOKEN_A, "environment": "sandbox", "categories": {"reminder_due": 1}},
             "categories",
