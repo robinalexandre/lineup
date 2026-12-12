@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 5e18a4aee868a1fde96da038c0e6103436f73af6ad2c5d702eb8858a20c29fc5
+source-sha256: c5ffa6956a1a14daf490c915c76cf409517ce7577469673276a8b035ce43837a
 ---
 
 # Lineup
@@ -488,7 +488,10 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   restauration ont tourné sur le déploiement privé d'où vient ce code, pas depuis ce dépôt.
 - **Sessions de code** : l'envoyeur et le hub ont tourné ensemble dans un déploiement
   privé ; depuis ce dépôt, seulement face au faux hub et aux fausses transcriptions des
-  tests.
+  tests. La règle du titre (un `/rename` d'abord, puis un titre IA ou un nom d'agent
+  lisible, puis le premier prompt) a été vérifiée sur des transcriptions de la forme
+  qu'écrit Claude Code 2.1.346, renommages illisibles compris, dans les tests seulement
+  ([sessions.md](../sessions.md#the-sessions-title)).
 - **Parler à une session depuis l'app** : l'exécuteur a piloté un vrai Claude Code
   (2.1.346, sur un Mac) face au faux hub des tests : une nouvelle session, un second
   message avec « Envoyer maintenant », une image, une demande de permission, une question à

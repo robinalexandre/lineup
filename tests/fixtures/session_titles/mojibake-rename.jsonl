@@ -1,0 +1,3 @@
+{"parentUuid":null,"isSidechain":false,"userType":"external","cwd":"C:\\Users\\jo\\dev\\widgets","sessionId":"7c1d2e3f-0003-4000-8000-00000000a003","version":"2.1.346","gitBranch":"main","entrypoint":"cli","type":"user","message":{"role":"user","content":"les écrans de connexion n'affichent plus le logo"},"uuid":"9a000000-0003-4000-8000-000000000001","timestamp":"2026-12-03T08:00:00.000Z","origin":{"kind":"human"},"permissionMode":"default","promptId":"5b000000-0003-4000-8000-000000000001"}
+{"type":"custom-title","customTitle":"Ã‰crans de connexion","sessionId":"7c1d2e3f-0003-4000-8000-00000000a003"}
+{"type":"agent-name","agentName":"Ã‰crans de connexion","sessionId":"7c1d2e3f-0003-4000-8000-00000000a003"}

@@ -303,7 +303,7 @@ iPhone、iPad 和 Mac 版已上架 App Store，网页版也可以用：「今天
 - **跟进并回应编程容器的会话**: 编程容器里的每个 Claude Code 会话进展如何，它的问题和权限请求会在你的聊天里提出，并把你的回答转过去。 _可选: 带编程容器的编程任务._ [了解更多](jobs.md#every-session-of-the-coder-followed-and-answered-through-the-agent)
 - **Remote Control**: 把编程容器当作你自己的 Claude Code，从 claude.ai 或 Claude App 用你的订阅打开，你的仓库一直克隆在那里。 _可选: 编程容器和完整的 Claude 登录._ [了解更多](jobs.md#remote-control-the-coder-as-your-own-claude-code)
 - **会自己打扫的编程容器**: 每小时清理工作树、克隆和缓存。 _可选: 编程容器._ [了解更多](jobs.md#claude-code-on-your-subscription-claude_code)
-- **App 里的 Claude Code 会话**: 列出每台电脑上的会话，可以阅读和搜索，正在进行的会被标出，每个会话都与它处理的拉取请求关联；机密在离开电脑前就会被遮盖。 _可选: 会话功能，以及每台电脑上的上传程序._ [了解更多](sessions.md) <!-- hub: sessions -->
+- **App 里的 Claude Code 会话**: 列出每台电脑上的会话，可以阅读和搜索，正在进行的会被标出，每个会话都与它处理的拉取请求关联；标题优先用你的 `/rename`，其次是 Claude 起的可读标题，再次是你的第一条提示词，乱码名称会被跳过；机密在离开电脑前就会被遮盖。 _可选: 会话功能，以及每台电脑上的上传程序._ [了解更多](sessions.md) <!-- hub: sessions -->
 - **终端里的会话，实时状态**: 你在普通终端里运行的 Claude Code 会话，几秒内就会显示它是在工作、需要你处理、已完成还是失败；等待会出现在「今天」的「需要你处理」里，标为“请在终端里回复”，等了一分钟还会推送通知。离开电脑的只有状态，绝不会有提示词或命令。目前只用模拟环境测试过。 _可选: 会话功能，以及那台电脑上上传程序的 hooks._ [了解更多](sessions.md#live-state-of-terminal-sessions)
 - **在手机上和会话对话**: 在你打开的电脑上，给一个 Claude Code 会话写消息，或在某个仓库和分支里新开一个会话，可以附上图片，也可以用“立即发送”打断它正在做的事；电脑在睡眠时，会在醒来后收到消息，最多可等两天。已用替身程序和真实的 Claude Code 测试过，但还没有在真实的手机和电脑上完整跑通。 _可选: 会话功能，以及那台电脑上的运行程序，在 App 和电脑上都要打开._ [了解更多](sessions.md#from-the-app)
 - **实时看它工作**: 会话从 App 运行时，它在做什么会即时显示（“Running Bash: npm test”、“Editing src/app.py”），回复也是边写边显示；会话记录始终是正式记录。 _可选: 在 App 里和会话对话._ [了解更多](sessions.md#what-the-app-shows)

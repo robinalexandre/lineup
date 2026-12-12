@@ -191,7 +191,9 @@ src/lineup_agent/
                     each session's tokens and edited lines; claude_prices.py the one price
                     table behind its API-price equivalent; hub_session_usage.py each
                     computer's Claude plan windows and readings (docs/hub-api.md §8.6);
-                    claude_quota.py each session's estimated share of those windows
+                    claude_quota.py each session's estimated share of those windows;
+                    session_titles.py the one rule that picks a session's title
+                    (the uploader carries a byte-for-byte copy, vendor_redaction.py)
   automations.py    prompts sent on a schedule or an event to a session or a coding job
                     (docs/automations.md): the store only the app's routes write
                     (hub_automations.py, §34), the cron line, the facts an event passes,

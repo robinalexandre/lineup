@@ -841,8 +841,9 @@ def test_session_facts_fold_into_meta():
     ]
     for n, entry in enumerate(lines, 1):
         assert su.convert(entry, n, ctx, meta) is None
-    assert meta["title"] == "Fix the importer"
-    assert meta["title_source"] == "custom"
+    assert (meta["custom_title"], meta["ai_title"]) == ("Fix the importer", "later-ai-title")
+    fields = su._title_fields(meta)
+    assert (fields["title"], fields["title_source"]) == ("Fix the importer", "custom")
     assert meta["last_prompt"].startswith("run it z") and len(meta["last_prompt"]) == 140
     assert meta["prs"] == [{"repo": "acme/widgets", "number": 12, "url": "u"}]
     assert (meta["branch"], meta["version"], meta["cwd"]) == ("feat/x", "2.2.0", BASE["cwd"])
@@ -1072,7 +1073,7 @@ def test_rewritten_transcript_with_a_new_head_is_reset(paired, hub):
 def test_a_transcript_without_messages_is_not_sent_until_it_has_one(paired, hub):
     path = transcript(paired)
     write_lines(
-        path, [{"type": "file-history-snapshot"}, {"type": "custom-title", "customTitle": "T"}]
+        path, [{"type": "file-history-snapshot"}, {"type": "custom-title", "customTitle": "Tidy"}]
     )
     su.upload(paired, budget=5)
     assert hub.ingests() == []
@@ -1080,7 +1081,8 @@ def test_a_transcript_without_messages_is_not_sent_until_it_has_one(paired, hub)
     su.upload(paired, budget=5)
     body = hub.ingests()[-1]["body"]
     assert (body["from_line"], body["to_line"]) == (0, 3)
-    assert body["session"]["title"] == "T" and body["session"]["title_source"] == "custom"
+    assert body["session"]["title"] == "Tidy" and body["session"]["title_source"] == "custom"
+    assert body["session"]["titles"] == {"custom": "Tidy", "ai": None, "agent": None}
 
 
 def test_title_change_alone_updates_the_session(paired, hub):
@@ -1215,7 +1217,7 @@ def test_lone_surrogates_are_sent_and_the_state_is_saved(paired, hub):
     assert body["messages"][0]["text"] == "fix it �"
     assert body["session"]["last_prompt"] == "fix it �"
     record = su.read_json(paired.state, {})["streams"][f"-Users-x-dev-widgets/{SESSION}.jsonl"]
-    assert record["line"] == 3 and record["meta"]["title"] == "Fix �"
+    assert record["line"] == 3 and record["meta"]["custom_title"] == "Fix �"
     paired.state.read_text(encoding="ascii")
 
 

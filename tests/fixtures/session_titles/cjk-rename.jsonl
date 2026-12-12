@@ -1,0 +1,4 @@
+{"parentUuid":null,"isSidechain":false,"userType":"external","cwd":"/Users/sam/dev/widgets","sessionId":"7c1d2e3f-0008-4000-8000-00000000a008","version":"2.1.346","gitBranch":"main","entrypoint":"cli","type":"user","message":{"role":"user","content":"登录页面在手机上显示不全"},"uuid":"9a000000-0008-4000-8000-000000000001","timestamp":"2026-12-08T08:00:00.000Z","origin":{"kind":"human"},"permissionMode":"default","promptId":"5b000000-0008-4000-8000-000000000001"}
+{"type":"ai-title","aiTitle":"Fix mobile login layout","sessionId":"7c1d2e3f-0008-4000-8000-00000000a008"}
+{"type":"custom-title","customTitle":"修复登录","sessionId":"7c1d2e3f-0008-4000-8000-00000000a008"}
+{"type":"agent-name","agentName":"修复登录","sessionId":"7c1d2e3f-0008-4000-8000-00000000a008"}

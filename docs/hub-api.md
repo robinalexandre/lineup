@@ -1991,7 +1991,7 @@ stored offset and turns each JSONL line into at most one message:
 | `assistant`, `tool_use` block | `role: "assistant"`, `kind: "tool"`, `tool: {"id", "name", "label"}`, `message_id`, `block`. `label` is a short safe label (≤120 chars): the first of `description`, `file_path`, `notebook_path`, `path`, `pattern`, `url` (scheme, host and path only: no user part, query or fragment) and `skill`, else the first line of `command`. `AskUserQuestion` becomes `kind: "question"` with the question text; plans become `kind: "plan"` |
 | `assistant`, `thinking` block | Skipped |
 | `system` `compact_boundary` / `turn_duration` / `away_summary` | `role: "marker"`, `kind: "compact" \| "turn" \| "away"`, `text` or `duration_ms` |
-| `custom-title`, `ai-title`, `pr-link`, `last-prompt` | Folded into `session` (below) |
+| `custom-title`, `ai-title`, `agent-name`, `pr-link`, `last-prompt` | Folded into `session` (below) |
 | Everything else | Skipped |
 
 Every `text` and `label` goes through the client's secret redaction (tokens, keys,
@@ -2029,6 +2029,7 @@ its wrappers do, with no attribute at the start of a line; typed markup
     "version": "2.1.0",
     "title": "Fix the importer" | null,
     "title_source": "custom" | "ai" | null,
+    "titles": {"custom": "Fix the importer" | null, "ai": "…" | null, "agent": "…" | null},
     "last_prompt": "≤140 chars" | null,
     "prs": [{"repo": "acme/widgets", "number": 12, "url": "…"}],
     "branches": ["main", "fix/importer"],
@@ -2085,6 +2086,15 @@ Response `200 {"session_id": "…", "stream": "main", "next_line": 1140, "stored
   clock, is stored as `null`. Session strings (title, branch, `cwd`…) are folded
   to one line and cut rather than refused. Other malformed fields answer `422` with
   `field` set to the path, such as `messages[3].text`.
+- **Titles.** `titles` (optional, uploader 1.3 and later) holds the latest name of each
+  kind the transcript gave: `custom` (the user's `/rename`, a `custom-title` line), `ai`
+  (`ai-title`) and `agent` (`agent-name`), each folded and cut at 120 characters as
+  `title` is; a `null` keeps what the hub has. The hub keeps all three and picks the
+  session's title from them at each read (§8.3). `title` and `title_source` are what an
+  older hub reads: the uploader's pick by the same rule when it is a name (an agent name
+  sent as `ai`), `null` when the first prompt wins. Without `titles` (an older uploader),
+  `title` is kept as the custom or the AI name its `title_source` says. Not an object
+  answers `422`, `field: "session.titles"`.
 - `branches` (optional): every branch the session was on, latest last, at most 20 (the
   last 20 are kept); `HEAD` and what is not a name are skipped, each name folded and cut as
   `branch` is. Not a list answers `422`, `field: "session.branches"`. The hub keeps them
@@ -2135,6 +2145,7 @@ SessionSummary = {
   "id": "3f2a…", "space": "pro" | "perso", "kind": "interactive" | "automation",
   "machine": "mac", "repo": "widgets", "worktree": "feature-wt" | null, "branch": "main" | null,
   "title": "Fix the importer", "last_prompt": "run the tests again",
+  "title_source": "custom" | "ai" | "agent" | "prompt" | null,  // absent on an older server
   "entrypoint": "cli", "version": "2.1.0",
   "started_at": instant, "last_at": instant,
   "messages": 214, "prompts": 12,
@@ -2182,8 +2193,18 @@ them is open, `done` once the session links at least one and every one is merged
 does not know). An older server sends `prs` with `repo`, `number` and `url` only, and no
 `pr` nor `pr_state`: show the links as they are.
 
-`title` is the custom title, else the AI title, else the first typed prompt (≤120
-chars), else the first slash command or shell input; `null` while none was uploaded.
+`title` is picked by one rule, `src/lineup_agent/session_titles.py`, which every uploader
+(1.3 and later) carries byte for byte: the user's `/rename` when it is readable, then a
+readable AI title, then a readable agent name, then the first typed prompt (else the first
+slash command or shell input); when none is readable, the first of them that is not empty.
+Readable means at least two letters of any script once the redaction's masks are taken out,
+letters and digits making at least half of the characters (spaces aside), no mark of a
+garbled name (a replacement character `�`, a key typed as `^[[A`, a paste marker `[200~`,
+UTF-8 read as Windows-1252 such as `Ã©`), and not a bare UUID or hex id. Terminal
+sequences and invisible characters are dropped first, the name folded to one line and cut
+at 120 characters. `title_source` says which won (`prompt` for the first prompt or
+command); `null` while nothing was uploaded. The search's title index follows the title
+picked at the session's last upload.
 `open` is also true for a session driven from the app (§8.4) while a message for it waits
 or runs, and for 12 hours after its last run ended; such a session is `interactive`
 whatever its entry point (a headless run says `sdk-cli`).

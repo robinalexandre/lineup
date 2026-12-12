@@ -41,6 +41,7 @@ from lineup_agent.hub import (
 from lineup_agent.hub import visible as _visible
 from lineup_agent.hub_store import Device, iso
 from lineup_agent.redaction import bounded, holds_secret, redact
+from lineup_agent.session_titles import pick_title
 
 log = logging.getLogger(__name__)
 
@@ -172,6 +173,8 @@ class SessionMeta:
     prs: tuple[tuple[str | None, int, str | None], ...]
     scripted: bool
     branches: tuple[str, ...] = ()
+    # Every name the transcript gave (API §8.2 ``titles``, uploader 1.3): custom, ai, agent.
+    titles: tuple[str | None, str | None, str | None] | None = None
 
 
 def session_kind(entrypoint: str | None, scripted: bool) -> str:
@@ -354,6 +357,19 @@ def _branches(value: Any) -> tuple[str, ...]:
     return tuple(found)
 
 
+def _titles(value: Any) -> tuple[str | None, str | None, str | None] | None:
+    """The session's names (``titles``: custom, ai, agent), each a one-line string or null;
+    None when the uploader sent none (before 1.3)."""
+    titles = _object(value, "session.titles", required=False)
+    if titles is None:
+        return None
+    custom, ai, agent = (
+        _line_field(titles, key, f"session.titles.{key}", TITLE_LIMIT)
+        for key in ("custom", "ai", "agent")
+    )
+    return custom, ai, agent
+
+
 def is_session_id(value: str) -> bool:
     """A transcript's session id, as the ingest takes it."""
     return bool(_SESSION_ID.fullmatch(value))
@@ -391,6 +407,7 @@ def _session_meta(value: Any) -> SessionMeta:
         prs=_prs(session.get("prs")),
         scripted=bool(_flag(session, "scripted_hint", "session.scripted_hint")),
         branches=_branches(session.get("branches")),
+        titles=_titles(session.get("titles")),
     )
 
 
@@ -996,6 +1013,11 @@ _SCHEMA = (
         pushed_at TEXT
     );
     """,
+    # The name Claude Code gave the session as an agent (``agent-name``): a third
+    # candidate for its title (session_titles.py, API §8.3).
+    """
+    ALTER TABLE sessions ADD COLUMN agent_title TEXT;
+    """,
 )
 
 # How long a live state says something (API §8.7): working needs a fresh hook within
@@ -1009,7 +1031,7 @@ LIVE_LIFETIMES = {
 
 _SUMMARY_COLUMNS = (
     "s.id, s.kind, s.machine, s.repo, s.worktree, s.branch, s.custom_title, s.ai_title, "
-    "s.first_prompt, s.last_prompt, s.sent_last_prompt, s.entrypoint, s.version, "
+    "s.agent_title, s.first_prompt, s.last_prompt, s.sent_last_prompt, s.entrypoint, s.version, "
     "s.started_at, s.last_at, s.messages, s.prompts, s.prs, s.agents"
 )
 
@@ -1046,8 +1068,9 @@ class Ingested:
         }
 
 
-def _title(row: sqlite3.Row) -> str | None:
-    return row["custom_title"] or row["ai_title"] or row["first_prompt"]
+def _title(row: sqlite3.Row) -> tuple[str | None, str | None]:
+    """The session's title and its source, by the rule every uploader runs too."""
+    return pick_title(row["custom_title"], row["ai_title"], row["agent_title"], row["first_prompt"])
 
 
 def _summary(
@@ -1058,6 +1081,7 @@ def _summary(
     usage: dict[str, dict[str, Any]] | None = None,
     live: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    title, title_source = _title(row)
     return {
         "id": row["id"],
         "space": space,
@@ -1066,7 +1090,8 @@ def _summary(
         "repo": row["repo"],
         "worktree": row["worktree"],
         "branch": row["branch"],
-        "title": _title(row),
+        "title": title,
+        "title_source": title_source,
         "last_prompt": row["last_prompt"] or row["sent_last_prompt"],
         "entrypoint": row["entrypoint"],
         "version": row["version"],
@@ -1247,8 +1272,12 @@ class SessionStore:
         prs_json = json.dumps(
             [{"repo": repo, "number": number, "url": url} for (repo, number), url in prs.items()]
         )
-        custom = meta.title if meta.title_source == "custom" else None
-        ai = meta.title if meta.title_source != "custom" else None
+        if meta.titles is not None:
+            custom, ai, agent = meta.titles
+        else:
+            custom = meta.title if meta.title_source == "custom" else None
+            ai = meta.title if meta.title_source != "custom" else None
+            agent = None
         # A sub-agent's prompts come from its parent, so its scripted hint says nothing
         # about the session.
         scripted = meta.scripted and main
@@ -1262,9 +1291,9 @@ class SessionStore:
             kind = "interactive"
         db.execute(
             "INSERT INTO sessions (id, machine, parent_id, cwd, repo, worktree, branch, "
-            "entrypoint, version, custom_title, ai_title, sent_last_prompt, prs, scripted, "
-            "kind, started_at, last_at, created_at, ingested_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "entrypoint, version, custom_title, ai_title, agent_title, sent_last_prompt, prs, "
+            "scripted, kind, started_at, last_at, created_at, ingested_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (id) DO UPDATE SET "
             "parent_id = COALESCE(excluded.parent_id, parent_id), "
             "cwd = COALESCE(excluded.cwd, cwd), repo = COALESCE(excluded.repo, repo), "
@@ -1273,6 +1302,7 @@ class SessionStore:
             "version = COALESCE(excluded.version, version), "
             "custom_title = COALESCE(excluded.custom_title, custom_title), "
             "ai_title = COALESCE(excluded.ai_title, ai_title), "
+            "agent_title = COALESCE(excluded.agent_title, agent_title), "
             "sent_last_prompt = COALESCE(excluded.sent_last_prompt, sent_last_prompt), "
             "prs = excluded.prs, scripted = excluded.scripted, kind = excluded.kind",
             (
@@ -1287,6 +1317,7 @@ class SessionStore:
                 meta.version,
                 custom,
                 ai,
+                agent,
                 meta.last_prompt if main else None,
                 prs_json,
                 int(scripted),
@@ -1603,7 +1634,8 @@ class SessionStore:
             (session_id,),
         ).fetchone()
         current = db.execute(
-            "SELECT started_at, last_at, custom_title, ai_title FROM sessions WHERE id = ?",
+            "SELECT started_at, last_at, custom_title, ai_title, agent_title FROM sessions "
+            "WHERE id = ?",
             (session_id,),
         ).fetchone()
         first_prompt = clean_line(first["text"], TITLE_LIMIT) if first else None
@@ -1623,7 +1655,9 @@ class SessionStore:
             ),
         )
         db.execute("DELETE FROM titles_fts WHERE session_id = ?", (session_id,))
-        title = current["custom_title"] or current["ai_title"] or first_prompt
+        title, _ = pick_title(
+            current["custom_title"], current["ai_title"], current["agent_title"], first_prompt
+        )
         if title:
             db.execute(
                 "INSERT INTO titles_fts (session_id, title) VALUES (?, ?)", (session_id, title)

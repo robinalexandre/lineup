@@ -1,0 +1,50 @@
+{
+  "about": "Transcripts shaped as Claude Code 2.1.346 writes them (custom-title and agent-name lines after a /rename, ai-title lines, the rename's local_command line), each with the title the uploader and the hub must both pick (src/lineup_agent/session_titles.py).",
+  "cases": {
+    "rename-wins.jsonl": {
+      "title": "Login flakiness",
+      "source": "custom",
+      "why": "the user's /rename wins over the AI titles written before and after it"
+    },
+    "garbled-rename.jsonl": {
+      "title": "Fix the importer's date parsing",
+      "source": "ai",
+      "why": "a /rename typed with arrow keys (caret notation) is garbled: the AI title wins"
+    },
+    "mojibake-rename.jsonl": {
+      "title": "les écrans de connexion n'affichent plus le logo",
+      "source": "prompt",
+      "why": "a rename read in the wrong encoding is garbled, so is its agent name, and there is no AI title"
+    },
+    "bracketed-paste-rename.jsonl": {
+      "title": "Release notes for 1.6",
+      "source": "custom",
+      "why": "a pasted rename keeps its words once the terminal's paste markers are dropped"
+    },
+    "masked-rename.jsonl": {
+      "title": "Rotate deploy token",
+      "source": "ai",
+      "why": "a rename that was a token is masked by the redaction, and a mask alone is no name"
+    },
+    "agent-name-only.jsonl": {
+      "title": "mail-realtime-robustness",
+      "source": "agent",
+      "why": "no rename and no AI title: the agent name comes before the first prompt"
+    },
+    "identifier-names.jsonl": {
+      "title": "bump the parser to 4.2",
+      "source": "prompt",
+      "why": "a UUID and a hex id are not names: the first prompt, on one line"
+    },
+    "cjk-rename.jsonl": {
+      "title": "修复登录",
+      "source": "custom",
+      "why": "letters of any script count"
+    },
+    "nothing-named.jsonl": {
+      "title": "list the open PRs of widgets",
+      "source": "prompt",
+      "why": "no name at all: the first typed prompt, a slash command before it aside"
+    }
+  }
+}
