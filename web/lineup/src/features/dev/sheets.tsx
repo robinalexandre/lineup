@@ -33,7 +33,7 @@ function inDays(days: number): Date {
   return date;
 }
 
-function Discardable({
+export function Discardable({
   dirty,
   onClose,
   children,

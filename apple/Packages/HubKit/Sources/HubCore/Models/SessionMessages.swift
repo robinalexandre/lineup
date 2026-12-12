@@ -18,6 +18,8 @@ public struct SessionMessageDraftRequest: Codable, Hashable, Sendable {
         case conflict
         /// One hunk of the PR's diff, explained or asked about (feature `dev_pr_files` too).
         case hunk
+        /// The PR's unresolved review notes, as one message (feature `dev_pr_notes` too).
+        case notes
     }
 
     public struct About: Codable, Hashable, Sendable {
@@ -70,6 +72,11 @@ public struct SessionMessageDraftRequest: Codable, Hashable, Sendable {
         let asked = question.map { SessionMessageLimits.clipQuestion($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return SessionMessageDraftRequest(
             about: About(kind: .pr, id: id), topic: .hunk, hunk: hunk, question: asked?.isEmpty == false ? asked : nil)
+    }
+
+    /// Every unresolved review note of a PR, in one message.
+    public static func notes(pr id: String) -> SessionMessageDraftRequest {
+        SessionMessageDraftRequest(about: About(kind: .pr, id: id), topic: .notes)
     }
 
     /// A PR's failed check.
@@ -157,12 +164,15 @@ public struct SessionMessageDraft: Decodable, Hashable, Sendable {
     /// The mode the session must run the message in, sent as is with it: `plan` for a question
     /// about a hunk, so the session reads and answers and edits nothing.
     public var permissionMode: String?
+    /// Topic `notes`: the notes the message holds, in its order; told to the hub once sent.
+    public var notes: [String]?
 
     public init(
         topic: SessionMessageDraftRequest.Topic? = nil, text: String, repo: String? = nil, branch: String? = nil,
         session: SessionSummary? = nil, start: Start? = nil, reason: Reason? = nil, canSend: Bool = true,
-        refusal: String? = nil, permissionMode: String? = nil
+        refusal: String? = nil, permissionMode: String? = nil, notes: [String]? = nil
     ) {
+        self.notes = notes
         self.topic = topic
         self.text = text
         self.repo = repo
@@ -176,7 +186,7 @@ public struct SessionMessageDraft: Decodable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case topic, text, repo, branch, session, start, reason, refusal
+        case topic, text, repo, branch, session, start, reason, refusal, notes
         case canSend = "can_send"
         case permissionMode = "permission_mode"
     }
@@ -198,6 +208,7 @@ public struct SessionMessageDraft: Decodable, Hashable, Sendable {
         canSend = (try? values.decodeIfPresent(Bool.self, forKey: .canSend)) ?? true
         refusal = try? values.decodeIfPresent(String.self, forKey: .refusal)
         permissionMode = (try? values.decodeIfPresent(String.self, forKey: .permissionMode))?.flatMap { $0.isEmpty ? nil : $0 }
+        notes = (try? values.decodeIfPresent([Lenient<String>].self, forKey: .notes))?.flatMap { $0.compactMap(\.value) }
     }
 
     /// Where the message goes.

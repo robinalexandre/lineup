@@ -8,6 +8,7 @@ import SwiftUI
 /// The sheet shows where it goes (the PR's session, a new session on a computer, or why none can
 /// take it) and the text, editable. Nothing leaves before "Envoyer": the hub never sends one by
 /// itself. A hunk's message goes in the draft's `permission_mode` (plan): the session only reads.
+/// The review notes (topic `notes`) go as one message; once sent, the hub is told which.
 struct SendToSessionSheet: View {
     let request: SessionMessageDraftRequest
 
@@ -127,7 +128,7 @@ struct SendToSessionSheet: View {
             case .build:
                 if let run = store.run(request.about.id) { RunRow(run: run) }
             }
-            Label(Self.topicLine(request, hunk: askedHunk), systemImage: Self.topicSymbol(request.topic))
+            Label(Self.topicLine(request, hunk: askedHunk, notes: store.notes(pr: request.about.id).value), systemImage: Self.topicSymbol(request.topic))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if let question = request.question {
@@ -143,8 +144,14 @@ struct SendToSessionSheet: View {
         return store.files(pr: request.about.id).value?.file(hunk.path)?.hunks.first { $0.index == hunk.index }
     }
 
-    static func topicLine(_ request: SessionMessageDraftRequest, hunk: DiffHunk? = nil) -> String {
+    static func topicLine(_ request: SessionMessageDraftRequest, hunk: DiffHunk? = nil, notes: PullRequestNotes? = nil) -> String {
         switch request.topic {
+        case .notes:
+            if let notes, notes.unresolved > 0 {
+                notesLine(notes)
+            } else {
+                DevCopy.string("dev.session.topic.notes_any")
+            }
         case .ci: request.check.map { DevCopy.string("dev.session.topic.check \($0)") } ?? DevCopy.string("dev.session.topic.ci")
         case .comment: DevCopy.string("dev.session.topic.comment")
         case .conflict: DevCopy.string("dev.session.topic.conflict")
@@ -161,12 +168,20 @@ struct SendToSessionSheet: View {
         }
     }
 
+    /// "3 notes sur 2 fichiers".
+    static func notesLine(_ notes: PullRequestNotes) -> String {
+        let count = DevCopy.string("dev.notes.count \(notes.unresolved)")
+        let files = DevCopy.string("dev.files.count \(notes.waitingFiles)")
+        return DevCopy.string("dev.session.topic.notes \(count) \(files)")
+    }
+
     static func topicSymbol(_ topic: SessionMessageDraftRequest.Topic) -> String {
         switch topic {
         case .ci: "xmark.octagon"
         case .comment: "text.bubble"
         case .conflict: "arrow.triangle.merge"
         case .hunk: "text.magnifyingglass"
+        case .notes: "note.text"
         }
     }
 
@@ -394,6 +409,11 @@ struct SendToSessionSheet: View {
                 _ = try await store.sendToSession(text, to: target, key: key, permissionMode: draft.permissionMode)
                 edited = false
                 phase = .sent(target)
+                // The notes it held say when they went; they stay until resolved.
+                if request.topic == .notes, let notes = draft.notes {
+                    let pr = request.about.id
+                    Task { await store.markNotesSent(pr: pr, ids: notes) }
+                }
             } catch {
                 if let words = Self.sendFailure(error) {
                     sendError = words

@@ -1,7 +1,8 @@
 """What the app sends a coding session about a pull request or a pipeline run
 (docs/hub-api.md §8.5): a failed check with its log's tail, a review comment with its file
-and lines, a conflict with the base branch, a question about one hunk of its diff; and the
-session that works on it.
+and lines, a conflict with the base branch, a question about one hunk of its diff, the
+user's unresolved review notes on its diff (hub_pr_notes.py); and the session that works on
+it.
 
 The server writes the message from what the dev activity already holds (``hub_dev``), with
 the rules of the handoff drafts (``hub_notes``): the lines it vouches for name only what it
@@ -21,7 +22,7 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from lineup_agent import hub_dev, hub_pr_files, hub_prs, hub_session_prs, redaction
+from lineup_agent import hub_dev, hub_pr_files, hub_pr_notes, hub_prs, hub_session_prs, redaction
 from lineup_agent.hub import (
     ROUTE,
     AppDevice,
@@ -43,11 +44,18 @@ from lineup_agent.tools.assistant_notes import REDACTED
 router = APIRouter(prefix=ROUTE, include_in_schema=False)
 
 KINDS = ("pr", "build")
-TOPICS = ("ci", "comment", "conflict", "hunk")
+TOPICS = ("ci", "comment", "conflict", "hunk", "notes")
 # A question about a hunk: the user's own words, and the hunk's code a message quotes.
 QUESTION_CHARS = 2000
 HUNK_LINES = 200
 HUNK_CHARS = 12_000
+# Review notes (hub_pr_notes.py): how many go in one message, the user's words they hold at
+# most, and the code quoted for them all (each note at least NOTE_CODE_MIN). The rest wait
+# for the next send; a message stays under the 20 000 characters a send takes.
+NOTES_PER_MESSAGE = 30
+NOTES_CHARS = 8000
+NOTES_CODE_CHARS = 8000
+NOTE_CODE_MIN = 240
 # A question runs in plan mode: Claude may read, never edit (§8.4's permission_mode).
 ASK_MODE = "plan"
 # The tail of a failed step's log a message carries, and a comment's words.
@@ -376,6 +384,76 @@ async def _hunk(
     return message
 
 
+def _note_place(note: dict[str, Any], words: dict[str, str]) -> str:
+    start, end = note["start_line"], note["end_line"]
+    old = note["side"] == "LEFT"
+    if start == end:
+        place = words["note_old_line" if old else "note_line"].format(line=start)
+    else:
+        place = words["note_old_lines" if old else "note_lines"].format(start=start, end=end)
+    if note["outdated"]:
+        place += words["note_outdated"].format(head=note["head"][:12])
+    return place
+
+
+def _note_code(code: list[str], budget: int) -> tuple[str, bool]:
+    """A note's lines as written, redacted whole, at most ``budget`` characters."""
+    kept: list[str] = []
+    used = 0
+    for line in code:
+        if kept and used + len(line) + 1 > budget:
+            break
+        kept.append(line)
+        used += len(line) + 1
+    text = redaction.redact(redaction.bounded("\n".join(kept), budget), REDACTED)
+    return text.replace("`", "'"), len(kept) < len(code)
+
+
+async def _notes(request: Request, pr: dict[str, Any], language: str) -> tuple[Message, list[str]]:
+    """The PR's unresolved notes in one message, placed on its files now; the notes it holds.
+    The user's words come first, numbered, then each note's file and code as data."""
+    words, d_words = strings(language).session_words, strings(language).draft_words
+    store = hub_pr_notes.store_of(request)
+    notes, head = await hub_pr_notes.placed(request, pr, store, strict=True)
+    waiting = sorted(
+        (hub_pr_notes.shown(n) for n in notes if n.get("resolved_at") is None),
+        key=lambda n: (n["path"], n["side"] != "RIGHT", n["start_line"]),
+    )
+    if not waiting:
+        raise nothing_to_send("This PR has no unresolved note.")
+    taken: list[dict[str, Any]] = []
+    said = 0
+    for note in waiting:
+        if taken and (len(taken) >= NOTES_PER_MESSAGE or said + len(note["text"]) > NOTES_CHARS):
+            break
+        taken.append(note)
+        said += len(note["text"])
+    message = _pr_base(pr, d_words)
+    message.head = words["notes_head"].format(
+        ref=_ref(pr["repo"], pr["number"], d_words), on=_on(message.branch, words)
+    )
+    message.ask = words["notes_ask"]
+    message.facts.append(words["notes_fact"].format(count=len(taken), head=(head or "")[:12]))
+    listed = []
+    for number, note in enumerate(taken, 1):
+        lines = note["text"].split("\n")
+        body = "\n".join([lines[0], *(f"   {line}" for line in lines[1:])])
+        place = _note_place(note, words)
+        listed.append(words["note_item"].format(number=number, place=place, text=body))
+    left = len(waiting) - len(taken)
+    more = f"\n\n{words['notes_left'].format(count=left)}" if left else ""
+    message.question = f"{words['notes_heading']}\n\n" + "\n".join(listed) + more
+    budget = max(NOTE_CODE_MIN, NOTES_CODE_CHARS // len(taken))
+    blocks = []
+    for number, note in enumerate(taken, 1):
+        code, cut = _note_code(note["code"], budget)
+        head_line = words["note_code_head"].format(number=number)
+        block = f"{head_line}\n> {words['file']}{_quote(note['path'], 300)}\n\n```diff\n{code}\n```"
+        blocks.append(block + (f"\n\n{words['hunk_cut']}" if cut else ""))
+    message.log = "\n\n".join(blocks)
+    return message, [note["id"] for note in taken]
+
+
 # --- A pipeline run ----------------------------------------------------------------------
 
 
@@ -518,6 +596,7 @@ async def session_draft(request: Request, device: AppDevice) -> Response:
     language = getattr(getattr(state, "settings", None), "language", "en")
     ctx = hub_dev.context_of(request)
     view = await hub_dev.dev_view(request, ctx)
+    sent_notes: list[str] | None = None
     if kind == "build":
         message = await _run(request, view, item_id, language)
     else:
@@ -528,6 +607,8 @@ async def session_draft(request: Request, device: AppDevice) -> Response:
             message = await _comment(request, view, ctx, pr, body.get("comment"), language)
         elif topic == "hunk":
             message = await _hunk(request, pr, body, language)
+        elif topic == "notes":
+            message, sent_notes = await _notes(request, pr, language)
         else:
             message = _conflict(pr, language)
     machines = await run_in_threadpool(
@@ -550,4 +631,6 @@ async def session_draft(request: Request, device: AppDevice) -> Response:
     }
     if message.permission_mode is not None:
         content["permission_mode"] = message.permission_mode
+    if sent_notes is not None:
+        content["notes"] = sent_notes
     return respond(request, content)

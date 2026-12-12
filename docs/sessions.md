@@ -444,6 +444,8 @@ and finds the newest session on that branch in that repository on a computer tur
 none, the app offers to start one there. The app shows the message first and sends it only
 when you tap, through the same queue, once
 ([hub-api.md §8.5](hub-api.md#85-a-pull-requests-or-a-runs-news-sent-to-its-session)).
+Your review notes pinned on a PR's diff go the same way, all the unresolved ones in one
+message ([dev-activity.md](dev-activity.md#review-notes-pinned-on-the-diff)).
 
 **The coder** runs the same runner (`coder/entrypoint.sh`), quiet until paired and turned
 on inside the container (`scripts/dc exec coder python -I

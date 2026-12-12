@@ -81,7 +81,10 @@ them. So are the deployments waiting for a review (`dev_deployments`,
 [hub-api.md §7.5](hub-api.md#75-deployments-waiting-for-a-review-github-only)); their push
 kind `deploy.waiting` is a new category, on by default: an older app shows it as a plain
 notification, and a relay older than this release refuses it (the server logs it, nothing
-else is affected).
+else is affected). The review notes pinned on a PR's files (`dev_pr_notes`, listed with
+`dev_pr_files`, [hub-api.md §7.6](hub-api.md#76-review-notes-pinned-on-a-prs-files-github-only))
+are new routes, the draft's topic `notes` and its optional `notes` answer field: an older
+server lists no such name, so the app offers no notes; an older app never calls them.
 
 Today's one "Needs you" inbox (`needs_you`, [hub-api.md §5.1](hub-api.md#51-needs-you)) is
 the same: the rows it adds (a session's prompt, a deployment waiting) come only with

@@ -7,6 +7,8 @@ import SwiftUI
 /// "Fichiers modifiés" (DESIGN §6.3): a GitHub PR's changed files, each unfolding to its hunks as
 /// a monospaced diff with the old and new line numbers (hub-api.md §7.1, `dev_pr_files`). On an
 /// open PR, each hunk offers "Expliquer" and "Demander…": the send sheet with the topic `hunk`.
+/// With `dev_pr_notes`, lines or ranges take review notes, pinned under them on every device and
+/// sent to the PR's session as one message (§7.6).
 struct PullRequestFilesView: View {
     let id: String
 
@@ -20,6 +22,17 @@ struct PullRequestFilesView: View {
     /// The send sheet to open once the question sheet is gone.
     @State private var pendingAsk: SessionMessageDraftRequest?
     @State private var composing: PullRequestCommentDraft?
+    /// The lines picked for a note.
+    @State private var selection: DiffNoteSelection?
+    @State private var writing: DiffNoteComposer?
+    @State private var deleting: PullRequestNote?
+    @AppStorage("lineup.dev.notes.hide-resolved") private var hidesResolved = false
+
+    /// `selection`: lines already picked (the snapshots and previews).
+    init(id: String, selection: DiffNoteSelection? = nil) {
+        self.id = id
+        _selection = State(initialValue: selection)
+    }
 
     private var actions: DevActions { DevActions(store: store, toasts: toasts, router: router, openURL: openURL) }
 
@@ -66,14 +79,50 @@ struct PullRequestFilesView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(DevCopy.string("dev.files.reload"), systemImage: "arrow.clockwise") {
-                    Task { await store.loadFiles(pr: pr.id) }
+                    Task { await reload(pr) }
+                }
+            }
+            if keepsNotes {
+                ToolbarItem(placement: .secondaryAction) {
+                    Toggle(DevCopy.string("dev.notes.hide_resolved"), systemImage: "checkmark.circle", isOn: $hidesResolved)
                 }
             }
         }
-        .refreshable { await store.loadFiles(pr: pr.id) }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let selection, let head = loaded.value?.head {
+                DiffNoteSelectionBar(
+                    selection: selection, comments: commentsLines(loaded.value!, pr: pr) != nil
+                ) {
+                    write(selection, head: head)
+                } comment: {
+                    commentSelection(selection, pr: pr)
+                } cancel: {
+                    self.selection = nil
+                }
+            }
+        }
+        .refreshable { await reload(pr) }
         .task(id: LoadKey(pr: pr.id, updated: pr.updated)) { await store.loadFiles(pr: pr.id) }
         .task(id: LoadKey(pr: pr.id, updated: pr.updated)) {
             if readsConversation(pr) { await store.loadConversation(pr: pr.id) }
+        }
+        .task(id: LoadKey(pr: pr.id, updated: pr.updated)) {
+            if keepsNotes { await store.loadNotes(pr: pr.id) }
+        }
+        .onChange(of: loaded.value?.head) { _, _ in selection = nil }
+        .sheet(item: $writing) { composer in
+            DiffNoteComposerSheet(composer: composer) { text in save(composer, text: text, pr: pr) }
+        }
+        .confirmationDialog(
+            deleting.map { DevCopy.string("dev.notes.delete.title \(DiffNotePlace.subject(path: $0.path, side: $0.side, start: $0.startLine, end: $0.endLine))") } ?? "",
+            isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } },
+            titleVisibility: .visible,
+            presenting: deleting
+        ) { note in
+            Button(DevCopy.string("dev.notes.delete"), role: .destructive) {
+                Task { await store.deleteNote(pr: pr.id, note: note) }
+            }
+            Button(CommonCopy.cancel, role: .cancel) {}
         }
         .onChange(of: loaded.value, initial: true) { _, files in
             guard unfolded == nil, let files else { return }
@@ -92,6 +141,146 @@ struct PullRequestFilesView: View {
 
     private func readsConversation(_ pr: PullRequest) -> Bool {
         HubCapabilities.actingOnPullRequests && pr.host == .github && !pr.status.isFinal
+    }
+
+    /// The hub keeps review notes on these files (§7.6).
+    private var keepsNotes: Bool { HubCapabilities.keepingPullRequestNotes }
+
+    private func reload(_ pr: PullRequest) async {
+        await store.loadFiles(pr: pr.id)
+        if keepsNotes { await store.loadNotes(pr: pr.id) }
+    }
+
+    // MARK: Notes
+
+    /// A tap on a line's numbers: picks the line; on the same hunk and side, another line grows
+    /// the range to it (on the Mac, with ⇧). Tapping the one line picked again lets it go.
+    private func select(_ line: DiffLine, file: PullRequestFile, hunk: DiffHunk) {
+        let side = DiffSide(line.kind)
+        guard let number = side.number(of: line) else { return }
+        if let current = selection, current.path == file.path, current.hunk == hunk.index, current.side == side, extends {
+            if current.isSingleLine && current.start == number {
+                selection = nil
+                return
+            }
+            let (grown, clamped) = current.extended(to: number)
+            selection = grown
+            if clamped {
+                toasts.show(ToastItem(DevCopy.string("dev.notes.clamped \(PullRequestNoteLimits.lines)"), symbol: "scissors"))
+            }
+        } else if selection?.isSingleLine == true, selection?.path == file.path, selection?.hunk == hunk.index,
+                  selection?.side == side, selection?.start == number {
+            selection = nil
+        } else {
+            selection = DiffNoteSelection(path: file.path, hunk: hunk.index, side: side, line: number)
+        }
+    }
+
+    /// Whether a tap grows the range: always on iPhone and iPad, with ⇧ on the Mac.
+    private var extends: Bool {
+        #if os(macOS)
+        NSEvent.modifierFlags.contains(.shift)
+        #else
+        true
+        #endif
+    }
+
+    private func write(_ selection: DiffNoteSelection, head: String) {
+        writing = DiffNoteComposer(mode: .new(path: selection.path, side: selection.side, start: selection.start, end: selection.end, head: head))
+    }
+
+    /// "Ajouter une note" in a line's menu: that line alone.
+    private func noteOnLine(_ line: DiffLine, file: PullRequestFile, hunk: DiffHunk, head: String) {
+        let side = DiffSide(line.kind)
+        guard let number = side.number(of: line) else { return }
+        let picked = DiffNoteSelection(path: file.path, hunk: hunk.index, side: side, line: number)
+        selection = picked
+        write(picked, head: head)
+    }
+
+    private func commentSelection(_ selection: DiffNoteSelection, pr: PullRequest) {
+        guard let files = store.files(pr: pr.id).value, let head = commentsLines(files, pr: pr) else { return }
+        let target = PullRequestCommentTarget.line(path: selection.path, line: selection.start, side: selection.side)
+        composing = PullRequestCommentDraft(
+            target: target, head: head, subject: DevCopy.string("dev.conversation.on_line \(selection.path) \(selection.start)"))
+        self.selection = nil
+    }
+
+    private func save(_ composer: DiffNoteComposer, text: String, pr: PullRequest) {
+        switch composer.mode {
+        case .new(let path, let side, let start, let end, let head):
+            selection = nil
+            let note = NewPullRequestNote(path: path, side: side, startLine: start, endLine: end, head: head, text: text)
+            Task { await store.addNote(pr: pr.id, note) }
+        case .edit(let note):
+            Task { await store.editNote(pr: pr.id, note: note, text: text) }
+        }
+    }
+
+    private func notesOnDiff(_ pr: PullRequest, head: String?) -> DiffNotes? {
+        guard keepsNotes else { return nil }
+        let notes = store.notes(pr: pr.id).value ?? PullRequestNotes()
+        let actions = DiffNoteCardActions(
+            resolve: { note, resolved in Task { await store.setResolved(pr: pr.id, note: note, resolved) } },
+            edit: { note in writing = DiffNoteComposer(mode: .edit(note)) },
+            delete: { note in deleting = note },
+            retry: { draft in Task { await store.retry(draft) } },
+            discard: { draft in store.discard(draft) },
+            reloadFiles: { Task { await reload(pr) } })
+        return DiffNotes(
+            notes: notes, drafts: store.noteDrafts(pr: pr.id), selection: selection, hidesResolved: hidesResolved,
+            select: { line, file, hunk in select(line, file: file, hunk: hunk) },
+            noteOnLine: { line, file, hunk in
+                guard let head else { return }
+                noteOnLine(line, file: file, hunk: hunk, head: head)
+            },
+            actions: actions)
+    }
+
+    /// "Envoyer les notes…": every unresolved note, in the hub's one message, to the PR's session.
+    private func canSendNotes(_ pr: PullRequest) -> Bool {
+        HubCapabilities.sendingPullRequestNotes && !pr.status.isFinal
+    }
+
+    @ViewBuilder
+    private func notesHeader(_ notesOnDiff: DiffNotes?, files: PullRequestFiles, pr: PullRequest) -> some View {
+        if let notesOnDiff {
+            let all = notesOnDiff.notes
+            if !all.notes.isEmpty {
+                DiffNotesSummary(notes: all, canSend: canSendNotes(pr)) {
+                    router.open(.dev(.sendToSession(.notes(pr: pr.id))))
+                }
+            }
+            let off = notesOnDiff.offDiff(files)
+            if !off.isEmpty {
+                DetailSection(DevCopy.string("dev.notes.off_diff")) {
+                    VStack(alignment: .leading, spacing: Spacing.s) {
+                        ForEach(off) { item in
+                            DiffNoteCard(item: item, showsCode: true, saving: isSaving(item), actions: notesOnDiff.actions)
+                        }
+                    }
+                    .padding(Spacing.cardPadding)
+                }
+            }
+            if case .failed(let error, nil) = store.notes(pr: pr.id), !error.isConnectivity {
+                HStack(spacing: Spacing.m) {
+                    Label(DevCopy.string("dev.notes.unavailable"), systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Button(CommonCopy.retry, systemImage: "arrow.clockwise") { Task { await store.loadNotes(pr: pr.id) } }
+                        .font(.footnote.weight(.semibold))
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.small)
+                }
+                .padding(.horizontal, Spacing.xs)
+            }
+        }
+    }
+
+    private func isSaving(_ item: DiffNoteItem) -> Bool {
+        if case .note(let note) = item { return store.savingNotes.contains(note.id) }
+        return false
     }
 
     /// "Commenter cette ligne": the server may act on this open PR (§7.4), at the files' head.
@@ -117,6 +306,8 @@ struct PullRequestFilesView: View {
     private func list(_ files: PullRequestFiles, pr: PullRequest) -> some View {
         let asks = HubCapabilities.askingAboutHunks && !pr.status.isFinal ? files.head : nil
         let comments = commentsLines(files, pr: pr)
+        let notes = files.head == nil ? nil : notesOnDiff(pr, head: files.head)
+        notesHeader(notes, files: files, pr: pr)
         if files.files.isEmpty {
             Text(DevCopy.string("dev.files.empty"))
                 .font(.subheadline)
@@ -127,7 +318,8 @@ struct PullRequestFilesView: View {
                 ForEach(files.files) { file in
                     FileCard(
                         file: file, isUnfolded: unfolded?.contains(file.path) == true,
-                        asks: asks != nil, comments: comments != nil
+                        asks: asks != nil, comments: comments != nil, notes: notes,
+                        savingNotes: store.savingNotes
                     ) {
                         withAnimation(HubMotion.spring) { toggle(file.path) }
                     } explain: { hunk in
@@ -145,7 +337,13 @@ struct PullRequestFilesView: View {
                     }
                 }
             }
-            if comments != nil {
+            if notes != nil {
+                Label(Self.notesFootnote, systemImage: "note.text")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Spacing.xs)
+            } else if comments != nil {
                 Label(Self.lineFootnote, systemImage: "text.bubble")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -167,6 +365,14 @@ struct PullRequestFilesView: View {
         DevCopy.string("dev.conversation.line_footnote.mac")
         #else
         DevCopy.string("dev.conversation.line_footnote")
+        #endif
+    }
+
+    private static var notesFootnote: String {
+        #if os(macOS)
+        DevCopy.string("dev.notes.footnote.mac")
+        #else
+        DevCopy.string("dev.notes.footnote")
         #endif
     }
 
@@ -285,6 +491,9 @@ private struct FileCard: View {
     let asks: Bool
     /// "Commenter cette ligne" on each line.
     let comments: Bool
+    /// Review notes: lines to pick, notes pinned under them.
+    let notes: DiffNotes?
+    let savingNotes: Set<String>
     let toggle: () -> Void
     let explain: (DiffHunk) -> Void
     let ask: (DiffHunk) -> Void
@@ -302,7 +511,10 @@ private struct FileCard: View {
                 } else {
                     ForEach(Array(file.hunks.enumerated()), id: \.element.id) { offset, hunk in
                         if offset > 0 { Divider() }
-                        HunkView(hunk: hunk, asks: asks, path: file.path, comment: comments ? comment : nil) {
+                        HunkView(
+                            hunk: hunk, file: file, asks: asks, comment: comments ? comment : nil, notes: notes,
+                            savingNotes: savingNotes
+                        ) {
                             explain(hunk)
                         } ask: {
                             ask(hunk)
@@ -431,13 +643,18 @@ private struct DiffCounts: View {
 /// A hunk: its header, its lines, and what the session can do with it.
 private struct HunkView: View {
     let hunk: DiffHunk
+    let file: PullRequestFile
     let asks: Bool
-    let path: String
     let comment: ((DiffLine) -> Void)?
+    let notes: DiffNotes?
+    let savingNotes: Set<String>
     let explain: () -> Void
     let ask: () -> Void
 
     var body: some View {
+        let lines = hunk.numberedLines
+        let digits = String(lines.compactMap { max($0.old ?? 0, $0.new ?? 0) }.max() ?? 0).count
+        let cards = notes?.cards(file, hunk) ?? [:]
         VStack(alignment: .leading, spacing: Spacing.s) {
             Text(verbatim: header)
                 .font(.hub.ref(.caption))
@@ -445,7 +662,15 @@ private struct HunkView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .accessibilityLabel(accessibilityHeader)
-            DiffLines(lines: hunk.numberedLines, path: path, comment: comment)
+            // The lines, cut under each line a note is pinned to, its cards in between.
+            ForEach(Self.segments(lines, cutAfter: Set(cards.keys)), id: \.first?.id) { segment in
+                DiffLines(lines: segment, digits: digits, file: file, hunk: hunk, comment: comment, notes: notes)
+                if let last = segment.last, let pinned = cards[last.id], let notes {
+                    ForEach(pinned) { item in
+                        DiffNoteCard(item: item, saving: Self.isSaving(item, savingNotes), actions: notes.actions)
+                    }
+                }
+            }
             if asks {
                 HStack(spacing: Spacing.s) {
                     Button(DevCopy.string("dev.files.explain"), systemImage: "text.magnifyingglass", action: explain)
@@ -471,25 +696,51 @@ private struct HunkView: View {
         let lines = DevCopy.string("dev.files.hunk.label \(range.lowerBound) \(range.upperBound)")
         return hunk.section.map { "\(lines), \($0)" } ?? lines
     }
+
+    /// The lines in runs, each ending on a line a card is pinned under.
+    static func segments(_ lines: [DiffLine], cutAfter: Set<Int>) -> [[DiffLine]] {
+        var result: [[DiffLine]] = []
+        var current: [DiffLine] = []
+        for line in lines {
+            current.append(line)
+            if cutAfter.contains(line.id) {
+                result.append(current)
+                current = []
+            }
+        }
+        if !current.isEmpty { result.append(current) }
+        return result
+    }
+
+    static func isSaving(_ item: DiffNoteItem, _ saving: Set<String>) -> Bool {
+        if case .note(let note) = item { return saving.contains(note.id) }
+        return false
+    }
 }
 
 /// A hunk's lines: old and new numbers, the mark, the text; added and removed lines tinted.
 /// Someone else's code, monospaced and selectable, scrolled sideways rather than wrapped.
 private struct DiffLines: View {
     let lines: [DiffLine]
-    let path: String
+    let digits: Int
+    let file: PullRequestFile
+    let hunk: DiffHunk
     /// "Commenter cette ligne", where the server may act on the PR.
     let comment: ((DiffLine) -> Void)?
+    let notes: DiffNotes?
     @State private var visibleWidth = MeasuredWidth()
 
     var body: some View {
-        let digits = String(lines.compactMap { max($0.old ?? 0, $0.new ?? 0) }.max() ?? 0).count
         ScrollView(.horizontal) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(lines) { line in
+                    let usable = line.kind != .note
                     DiffLineRow(
-                        line: line, digits: digits, path: path,
-                        comment: line.kind == .note ? nil : comment.map { action in { action(line) } })
+                        line: line, digits: digits, path: file.path,
+                        comment: usable ? comment.map { action in { action(line) } } : nil,
+                        select: usable ? notes.map { notes in { notes.select(line, file, hunk) } } : nil,
+                        noteHere: usable ? notes.map { notes in { notes.noteOnLine(line, file, hunk) } } : nil,
+                        isSelected: notes?.selection?.contains(line, in: file.path, hunk: hunk.index) == true)
                         .frame(minWidth: visibleWidth.value, maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -509,14 +760,33 @@ private struct DiffLineRow: View {
     let digits: Int
     let path: String
     let comment: (() -> Void)?
+    /// Review notes: a tap on the numbers picks the line, the menu writes a note on it.
+    let select: (() -> Void)?
+    let noteHere: (() -> Void)?
+    let isSelected: Bool
 
     var body: some View {
-        if let comment {
+        if comment != nil || noteHere != nil {
             row
                 .contextMenu {
-                    Button(DevCopy.string("dev.conversation.comment_line"), systemImage: "text.bubble", action: comment)
+                    if let noteHere {
+                        Button(DevCopy.string("dev.notes.add"), systemImage: "note.text.badge.plus", action: noteHere)
+                    }
+                    if let comment {
+                        Button(DevCopy.string("dev.conversation.comment_line"), systemImage: "text.bubble", action: comment)
+                    }
                 }
-                .accessibilityAction(named: Text(DevCopy.string("dev.conversation.comment_line")), comment)
+                .accessibilityActions {
+                    if let noteHere {
+                        Button(DevCopy.string("dev.notes.add"), action: noteHere)
+                    }
+                    if let select {
+                        Button(DevCopy.string("dev.notes.select"), action: select)
+                    }
+                    if let comment {
+                        Button(DevCopy.string("dev.conversation.comment_line"), action: comment)
+                    }
+                }
         } else {
             row
         }
@@ -538,15 +808,28 @@ private struct DiffLineRow: View {
         .padding(.horizontal, Spacing.s)
         .padding(.vertical, 1)
         .background(tint)
+        .overlay(alignment: .leading) {
+            if isSelected {
+                Rectangle().fill(Color.hub.tint).frame(width: DevMetrics.quoteBarWidth)
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityValue(line.text)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// The old and new numbers; a tap on them comments the line, where it can be.
+    /// The old and new numbers; a tap on them picks the line for a note, or comments it, where
+    /// it can be.
     @ViewBuilder private var numbers: some View {
         let text = Text(verbatim: number(line.old) + " " + number(line.new))
-        if let comment {
+        if let select {
+            Button(action: select) {
+                text.foregroundStyle(Color.hub.tint)
+            }
+            .buttonStyle(.plain)
+            .help(DevCopy.string("dev.notes.select"))
+        } else if let comment {
             Button(action: comment) {
                 text.foregroundStyle(Color.hub.tint)
             }
@@ -580,7 +863,8 @@ private struct DiffLineRow: View {
     }
 
     private var tint: Color {
-        switch line.kind {
+        if isSelected { return Color.hub.tint.opacity(DevMetrics.selectedLineOpacity) }
+        return switch line.kind {
         case .added: Color.hub.statusOk.opacity(DevMetrics.diffLineOpacity)
         case .removed: Color.hub.statusAttention.opacity(DevMetrics.diffLineOpacity)
         case .context, .note: .clear

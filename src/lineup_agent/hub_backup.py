@@ -40,6 +40,7 @@ FILES = (
     "dev-repos.json",
     "dev-provider-sync.json",
     "server-settings.json",
+    "pr-notes.json",
 )
 # Rebuilt from the notes repository at startup, from kb or from GitHub, and some of them
 # decrypted: never worth a copy.

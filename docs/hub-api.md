@@ -215,7 +215,8 @@ Device = {
   `sessions_live_state` (the live state of terminal sessions, §8.7) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) with both
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
-  `dev_pr_files` (a GitHub PR's changed files, §7.1), `dev_pr_actions` (its conversation
+  `dev_pr_files` (a GitHub PR's changed files, §7.1), `dev_pr_notes` (review notes pinned
+  on them, §7.6), `dev_pr_actions` (its conversation
   and its actions, §7.4) and `dev_deployments` (deployments waiting for a review, §7.5) with
   `dev` and the server's GitHub token, `chat` (§20) with
   `HUB_CHAT` (on by default), `portrait` (§21) with a memory or foresight, `dreams`
@@ -1906,6 +1907,61 @@ seconds.
   environment the user may review, once per run and set of environments. Through the relay
   (§11.4), the relay must know the kind: one of this release or later.
 
+### 7.6 Review notes pinned on a PR's files (GitHub only)
+
+Feature `dev_pr_notes` (listed with `dev_pr_files`; an older server answers `404`: hide the
+notes). The user annotates lines or ranges of §7.1's files, on any of them; the notes are kept
+on the server per PR, so every device shows the same, and the unresolved ones go to the PR's
+session as **one** message, through §8.5's draft (topic `notes`) and only on the user's tap. A
+note is the user's own text: nothing reaches GitHub, and no note is ever sent by itself.
+
+```json
+Note = {
+  "id": "pn_0123456789abcdef",
+  "path": "src/app.py",            // where it sits now (the new path when the file was renamed)
+  "side": "RIGHT" | "LEFT",         // the new lines (added or context), or the old ones
+  "start_line": 12, "end_line": 14, // on that side, at `head` of the list; the last place found when outdated
+  "text": "≤2000 chars, line breaks kept",
+  "code": [" import os", "+x = 2"], // the lines it was written on, with their marks, as they were then
+  "head": "3f9c…40 hex",            // the head commit it was written at
+  "written_path": "src/app.py", "written_start_line": 12,
+  "outdated": false,                // its lines are no longer in the diff at the list's head
+  "resolved": false, "resolved_at": instant | null,
+  "sent_at": instant | null, "sent_count": 0, // when it last went to a session, and how often
+  "created_at": instant, "updated_at": instant
+}
+```
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /dev/prs/{id}/notes` | | `{"notes": [Note], "head": "3f9c…" \| null, "unresolved": 2}`, in the order written. `head` is the head the notes were placed at now; `null` when the files could not be read (each note stays where it was last found) |
+| `POST /dev/prs/{id}/notes` | `{"path", "side"?: "RIGHT" (default) \| "LEFT", "start_line", "end_line", "head", "text"}`, `Idempotency-Key` | `201 {"note": Note}`. `head` is the head the files were read at |
+| `PUT /dev/prs/{id}/notes/{note_id}` | `{"text"?, "resolved"?: bool}` (at least one) | `{"note": Note}` |
+| `DELETE /dev/prs/{id}/notes/{note_id}` | | `204` |
+| `POST /dev/prs/{id}/notes/sent` | `{"ids": [note id]}` (1-100), the draft's `notes` | `{"notes": [Note], "head": null, "unresolved"}`: each unresolved note named gets `sent_at` and one more `sent_count`. Sends nothing |
+
+- **Written on what the user read.** The server reads the files again (§7.1's 5 minutes
+  apply) and refuses with `409 head_moved` when the PR's head is no longer `head`. The lines
+  `start_line` to `end_line` must be shown in a row on that side of the file, at most 40 (`404`
+  otherwise, `422` with `end_line` for a longer range); the note keeps their text itself, never
+  what an app sent.
+- **Pinned across pushes.** At each read the notes are placed on the files at the PR's head
+  now: a note written at that head sits where it was written; at another head, its lines are
+  looked for on the same side of the same file (or the file renamed from it), their text
+  compared without the mark, and the place nearest its last one wins. Not found (the lines
+  changed, the file left the diff or was cut): `outdated: true`, still listed, at its last
+  place, with `code` to show what it was about. A later push that brings the lines back
+  places it again.
+- **Resolved.** `resolved: true` marks it checked (`resolved_at` keeps the first time);
+  `false` reopens it. A resolved note never goes to a session; every unresolved one, outdated
+  or not, goes with each send until it is resolved or deleted.
+- **Kept.** In `HUB_DIR/pr-notes.json` (mode 600, in the backup), at most 100 notes a PR and
+  200 PRs; a PR's notes untouched for 90 days are dropped. Any paired app may write them
+  (they are the user's own words, kept on the server); only §8.4's trusted apps may send.
+- Errors: `404` for an unknown PR or note, and on a server that keeps no notes; §7.1's
+  (`not_github`, `disabled`, `host_refused`, `upstream`) when adding a note; `422` (`path`,
+  `side`, `start_line`, `end_line`, `head`, `text`, `resolved`, `ids`, and `notes` past 100).
+
 ## 8. Sessions
 
 With `HUB_SESSIONS` ([sessions.md](sessions.md)). Transcripts are uploaded by a Stop hook
@@ -2527,7 +2583,7 @@ the hosts: a failed check's log and a review comment's lines are read once, on t
 
 ```json
 {"about": {"kind": "pr" | "build", "id": "widgets-412-ab12cd34"},
- "topic": "ci" | "comment" | "conflict" | "hunk",
+ "topic": "ci" | "comment" | "conflict" | "hunk" | "notes",
  "check"?: "build",            // ci on a PR: a check's `name` as GET /dev gives it; default the first failed one
  "comment"?: "new comment by Jane on src/a.py: …",  // comment: the Change's `text` as GET /dev gave it,
                                // only to pick the comment: its words are the record's, never the app's
@@ -2545,6 +2601,15 @@ and runs nothing that writes, so the turn cannot change the repository. An app t
 know the field sends in the default mode, where the message's own words still ask for no
 change.
 
+Topic `notes` (with `dev_pr_notes` too; an older server answers `422` on `topic`) sends the
+PR's unresolved review notes (§7.6) as one message, in the default mode: the session is asked
+to address each one on the branch. The server places the notes on the files at the head now
+(§7.1's errors when they cannot be read) and answers `409 nothing_to_send` when none is
+unresolved. The answer adds `"notes": [note id]`, the notes the message holds, in its order;
+once `/send` or `/start` took the message, the app passes them to `POST
+/dev/prs/{id}/notes/sent`. At most 30 notes and 8 000 characters of their words go in one
+message; the others wait for the next one, and the message says how many.
+
 ```json
 {
   "about": {"kind": "pr", "id": "widgets-412-ab12cd34"}, "topic": "ci",
@@ -2555,7 +2620,8 @@ change.
   "reason": null | "no_computer" | "no_folder" | "no_branch", // why both are null
   "can_send": true,
   "refusal": null | "untrusted_pairing" | "no_passkey" | "passkey_required", // §8.4's bar for send
-  "permission_mode"?: "plan"    // topic hunk only: the mode to send it in
+  "permission_mode"?: "plan",   // topic hunk only: the mode to send it in
+  "notes"?: ["pn_…"]            // topic notes only: the notes the message holds
 }
 ```
 
@@ -2580,6 +2646,10 @@ change.
     ask to explain the change), then, as data, the file, the hunk's section line and its
     code in a `diff` fence (at most 200 lines and 12 000 characters, redacted whole, backticks
     turned into `'`).
+  - `notes`: the count and the head commit, then the user's notes numbered, each with its
+    lines (and, when outdated, the commit it was written at and that its lines changed
+    since); then, as data, each note's file and the code it was written on in a `diff` fence
+    (8 000 characters in all, at least 240 a note, redacted whole).
 - **The session** is the newest whose `branch` is the PR's source branch (the run's branch)
   and whose repository is the PR's, on a computer that is `ready` (§8.4): its `repo` is
   the repository's name, or a folder a session opened a pull request of that repository
@@ -3245,6 +3315,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /dev/prs/{id}/approve`, `/merge`, `/checks/rerun`, `POST /dev/builds/{id}/rerun` | `app` | §7.3 |
 | `GET /dev/prs/{id}/conversation`, `POST /dev/prs/{id}/comments`, `/reactions`, `/ready`, `/state` (feature `dev_pr_actions`) | `app` | §7.4 |
 | `GET /dev/deployments`, `POST /dev/deployments/{id}/review` (feature `dev_deployments`) | `app` | §7.5 |
+| `GET`/`POST /dev/prs/{id}/notes`, `PUT`/`DELETE /dev/prs/{id}/notes/{note_id}`, `POST /dev/prs/{id}/notes/sent` (feature `dev_pr_notes`) | `app` | §7.6 |
 | `GET`/`POST /dev/accounts`, `PUT`/`DELETE /dev/accounts/{id}`, `POST /dev/accounts/{id}/device`, `POST /dev/accounts/{id}/device/poll`, `GET /dev/accounts/{id}/repos`, `GET`/`PUT /dev/repos`, `PUT`/`DELETE /dev/repos/{id}` | `app` | §29 |
 | `POST /github/webhook` | none (GitHub's signature) | §10.2 |
 | `POST /sessions/ingest`, `PUT /sessions/open` | `uploader` | §8.2 |

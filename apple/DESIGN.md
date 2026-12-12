@@ -574,6 +574,8 @@ but still waits for the hub, a follow-up.
 | Dev | Commenter, Répondre, Réagir | Confirmed (a person reads it) | Waits | §4.6 on Publier |
 | Dev | Approuver ou refuser un déploiement | Confirmed | §4.6 on the sheet's button | §4.6 on the sheet's button |
 | Dev | Confier à Claude, Envoyer à la session | Confirmed (Claude) | Waits | Waits |
+| Dev | Notes de revue : ajouter (the card waits on the diff, fails there with Réessayer), modifier, résoudre, rouvrir, supprimer (after its dialog) | Optimistic | Helper, `queues: false` (`DevStore`) | Helper (`mutateOptimistic`) |
+| Dev | Envoyer les notes | Confirmed (Claude) | Waits | Waits |
 | Dépôts suivis | Pause, follow kinds, réseau local | Optimistic | Optimistic by hand, to move to the helper | Waits, to convert |
 | Dépôts suivis | Ajouter un compte, jeton, connexion | Confirmed (security) | Waits | Waits |
 | Dépôts suivis | Retirer un compte ou un dépôt | Confirmed (destructive) | Waits | Waits |
@@ -862,6 +864,49 @@ the question, and says the session answers in plan mode and changes nothing; the
 is sent with the draft's `permission_mode`. A push since the files were read
 (`409 head_moved`) says "La PR a reçu un push depuis : recharge ses fichiers." with
 "Recharger les fichiers".
+
+**Notes de revue** (`note.text`, with the hub's `dev_pr_notes`, API §7.6; GitHub PRs only).
+A real review, not one question at a time: the user pins notes on lines or ranges of any
+file, they stay on the hub per PR (every device shows the same, read again when the PR
+moves, on pull to refresh and "Recharger les fichiers"), and the unresolved ones go to the
+PR's session as one message.
+
+- *Picking lines.* A tap on a line's numbers (tinted) picks it: the line gets a tint and a
+  bar on its leading edge. On iPhone and iPad another line of the same hunk and side makes
+  the range up to it; on the Mac a click picks, ⇧-click makes the range. A removed line is
+  on the old side (its old number), an added or context line on the new side; a range stays
+  on one side, at most 40 lines (past it the range stops there and a toast says "Une note
+  couvre 40 lignes au plus."). The same line tapped again lets go. A bar at the bottom says
+  "src/app.py · Lignes 12 à 14" with "Annuler", "Commenter cette ligne" (`text.bubble`,
+  one line, where the server may comment, §7.4) and "Ajouter une note"
+  (`note.text.badge.plus`, the prominent one, Return on the Mac). A line's context menu and
+  its VoiceOver actions offer "Ajouter une note" (that line alone), "Sélectionner pour une
+  note" and "Commenter cette ligne". Without `dev_pr_notes` a tap on the numbers comments,
+  as before.
+- *Writing.* "Nouvelle note" names the place, holds the text (2 000 characters) and
+  "Enregistrer". The sheet closes at once (§20, 5): the note shows pinned under its last line
+  with a spinner, then as the hub's. A refusal keeps it there, "Pas enregistrée" in red with
+  the reason and "Réessayer" (the same key: added once) or, after a push
+  (`409 head_moved`), "Recharger les fichiers"; the bin drops it. A toast says it too.
+- *The card.* Under the last line of its range: the place in monospaced, the user's words,
+  and its marks: "Envoyée il y a 2 heures", "Résolue" (green, the card dimmed), "Obsolète".
+  "Résoudre" or "Rouvrir", "Modifier", and the bin (red, "Supprimer la note sur src/app.py
+  · Lignes 12 à 14 ?" asks first). Resolving, reopening, editing and deleting are
+  optimistic (§4.5); a refusal puts the card back and toasts why.
+- *Off the diff.* A note whose lines are no longer in the diff (a push changed them, the
+  file left it or was cut) sits in "Notes hors du diff" above the files, with "Obsolète : ces
+  lignes ont changé depuis", the code it was written on in monospaced, and "Écrite au commit
+  a1b2c3d". A later push that brings the lines back puts it under them again.
+- *Sending.* Above the files, "2 notes à envoyer · 1 résolue" (or "Toutes les notes sont
+  résolues.") and "Envoyer les notes…" (`paperplane`) on an open PR, with `dev_to_session`.
+  It opens *Envoyer à la session* with the topic `notes`, "2 notes sur 2 fichiers": the hub's
+  one message (the notes numbered, their code as data), where it goes, editable, sent only
+  on "Envoyer", in the default mode (the session fixes; it is not a question). Once sent, the
+  hub is told which notes went ("Envoyée …"). The footnote: "Les notes envoyées restent ici
+  jusqu’à ce que tu les résolves ; les autres repartent au prochain envoi." A resolved note
+  never goes.
+- "Masquer les résolues" in the toolbar hides the resolved cards (kept per device). The
+  files' footnote says how to pick lines, iPhone and Mac words.
 
 **Conversation** (with the hub's `dev_pr_actions`, API §7.4; GitHub PRs only). A section
 under "Fichiers modifiés", read again when the PR moves: "Cette PR est un brouillon." when
