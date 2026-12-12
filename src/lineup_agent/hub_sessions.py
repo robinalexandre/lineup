@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from lineup_agent import hub_session_prs
+from lineup_agent import claude_prices, hub_session_prs
 from lineup_agent.hub import (
     ROUTE,
     HubError,
@@ -91,6 +91,11 @@ MESSAGE_KINDS = {
     "marker": ("compact", "turn", "away"),
 }
 TOOL_KINDS = ("tool", "question", "plan")
+# A session's tokens and edits (API §8.2 ``usage`` and ``edits``, §8.3 ``usage``).
+TOKEN_FIELDS = ("input", "output", "cache_read", "cache_write", "cache_write_1h")
+MAX_TOKENS = 10**9
+MAX_EDIT_LINES = 10**7
+_MODEL = re.compile(r"[A-Za-z0-9<>][A-Za-z0-9._:@/<>-]{0,99}")
 # Private-use characters mark the hits inside SQLite; the answer uses « and ».
 _HIT_OPEN, _HIT_CLOSE = "", ""
 
@@ -195,6 +200,25 @@ class Incoming:
 
 
 @dataclass(frozen=True, slots=True)
+class UsageLine:
+    """One model response's tokens (API §8.2, ``usage``); ``key`` is its message id."""
+
+    line: int
+    key: str
+    model: str | None
+    tokens: claude_prices.Tokens
+
+
+@dataclass(frozen=True, slots=True)
+class EditLine:
+    """The lines one file edit added and removed (API §8.2, ``edits``)."""
+
+    line: int
+    added: int
+    removed: int
+
+
+@dataclass(frozen=True, slots=True)
 class Batch:
     machine: str
     session: SessionMeta
@@ -202,6 +226,11 @@ class Batch:
     to_line: int
     reset: bool
     messages: tuple[Incoming, ...]
+    # Sent by an uploader that counts tokens and edits: its ``usage`` and ``edits`` cover
+    # every line of the range, so a stream counted from line 0 has a complete count.
+    counted: bool = False
+    usage: tuple[UsageLine, ...] = ()
+    edits: tuple[EditLine, ...] = ()
 
 
 def _object(value: Any, field: str, *, required: bool = True) -> dict[str, Any] | None:
@@ -434,7 +463,78 @@ def parse_batch(body: dict[str, Any], device: Device) -> Batch:
         if message is not None:
             by_line[message.line] = message
     messages = tuple(by_line[line] for line in sorted(by_line))
-    return Batch(machine, session, from_line, to_line, reset, messages)
+    counted = bool(_flag(body, "counts", "counts"))
+    usage = _usage_lines(body.get("usage"), from_line, to_line) if counted else ()
+    edits = _edit_lines(body.get("edits"), from_line, to_line) if counted else ()
+    return Batch(machine, session, from_line, to_line, reset, messages, counted, usage, edits)
+
+
+def _count_list(value: Any, field: str) -> list[Any]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise invalid(field, f"{field} must be a list.")
+    if len(value) > MAX_MESSAGES:
+        raise HubError(413, "too_large", f"At most {MAX_MESSAGES} {field} per request.")
+    return value
+
+
+def _count_line(entry: Any, where: str, from_line: int, to_line: int) -> tuple[dict, int]:
+    item = _object(entry, where)
+    assert item is not None
+    line = _integer(item, "line", f"{where}.line", 1, MAX_LINE)
+    if line is None or not from_line < line <= to_line:
+        raise invalid(f"{where}.line", f"{where}.line must be within from_line and to_line.")
+    return item, line
+
+
+def _usage_lines(value: Any, from_line: int, to_line: int) -> tuple[UsageLine, ...]:
+    """``usage``: per model response, its id, model and token counts; numbers only."""
+    found: dict[str, UsageLine] = {}
+    for index, entry in enumerate(_count_list(value, "usage")):
+        where = f"usage[{index}]"
+        item, line = _count_line(entry, where, from_line, to_line)
+        key = _id_field(item, "id", f"{where}.id")
+        model = _string(item, "model", f"{where}.model")
+        if model is not None and not _MODEL.fullmatch(model):
+            raise invalid(f"{where}.model", f"{where}.model is a model id.")
+        counts = [
+            _integer(item, name, f"{where}.{name}", 0, MAX_TOKENS) or 0 for name in TOKEN_FIELDS
+        ]
+        if not key:
+            continue
+        tokens = claude_prices.Tokens(*counts)
+        known = found.get(key)
+        if known is not None:
+            # One response spans several lines (a block each); its usage only grows.
+            tokens = claude_prices.Tokens(
+                *(max(a, b) for a, b in zip(counts, _token_values(known.tokens), strict=True))
+            )
+            line = min(line, known.line)
+        found[key] = UsageLine(line, key, model or (known.model if known else None), tokens)
+    return tuple(found.values())
+
+
+def _token_values(tokens: claude_prices.Tokens) -> tuple[int, int, int, int, int]:
+    return (
+        tokens.input,
+        tokens.output,
+        tokens.cache_read,
+        tokens.cache_write,
+        tokens.cache_write_1h,
+    )
+
+
+def _edit_lines(value: Any, from_line: int, to_line: int) -> tuple[EditLine, ...]:
+    """``edits``: per file edit that worked, the lines it added and removed."""
+    found: dict[int, EditLine] = {}
+    for index, entry in enumerate(_count_list(value, "edits")):
+        where = f"edits[{index}]"
+        item, line = _count_line(entry, where, from_line, to_line)
+        added = _integer(item, "added", f"{where}.added", 0, MAX_EDIT_LINES) or 0
+        removed = _integer(item, "removed", f"{where}.removed", 0, MAX_EDIT_LINES) or 0
+        found[line] = EditLine(line, added, removed)
+    return tuple(found[line] for line in sorted(found))
 
 
 # --- Query values ------------------------------------------------------------------------
@@ -810,6 +910,40 @@ _SCHEMA = (
         PRIMARY KEY (machine, id)
     );
     """,
+    # A session's tokens per model response and lines per file edit, counted by the
+    # uploader (API §8.2), and each computer's plan limits (hub_session_usage.py, §8.6).
+    # ``counted_from``: the first line of the stream sent with counts (0: all of it).
+    """
+    CREATE TABLE session_usage (
+        session_id TEXT NOT NULL,
+        stream TEXT NOT NULL,
+        key TEXT NOT NULL,
+        line INTEGER NOT NULL,
+        model TEXT,
+        input INTEGER NOT NULL DEFAULT 0,
+        output INTEGER NOT NULL DEFAULT 0,
+        cache_read INTEGER NOT NULL DEFAULT 0,
+        cache_write INTEGER NOT NULL DEFAULT 0,
+        cache_write_1h INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (session_id, stream, key)
+    );
+    CREATE TABLE session_edits (
+        session_id TEXT NOT NULL,
+        stream TEXT NOT NULL,
+        line INTEGER NOT NULL,
+        added INTEGER NOT NULL DEFAULT 0,
+        removed INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (session_id, stream, line)
+    );
+    ALTER TABLE streams ADD COLUMN counted_from INTEGER;
+    CREATE TABLE machine_limits (
+        machine TEXT PRIMARY KEY,
+        windows TEXT NOT NULL DEFAULT '{}',
+        source TEXT,
+        observed_at TEXT NOT NULL,
+        received_at TEXT NOT NULL
+    );
+    """,
 )
 
 _SUMMARY_COLUMNS = (
@@ -860,6 +994,7 @@ def _summary(
     open_ids: set[str],
     states: dict[str, str] | None = None,
     space: str = "pro",
+    usage: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     return {
         "id": row["id"],
@@ -881,6 +1016,7 @@ def _summary(
         "open": row["id"] in open_ids,
         "state": (states or {}).get(row["id"]),
         "agents": row["agents"],
+        "usage": (usage or {}).get(row["id"]),
     }
 
 
@@ -954,8 +1090,13 @@ class SessionStore:
             ).fetchone()
             offset = row["next_line"] if row else 0
             if batch.reset:
+                for table in ("messages", "session_usage", "session_edits"):
+                    db.execute(
+                        f"DELETE FROM {table} WHERE session_id = ? AND stream = ?",  # noqa: S608
+                        (meta.id, meta.stream),
+                    )
                 db.execute(
-                    "DELETE FROM messages WHERE session_id = ? AND stream = ?",
+                    "UPDATE streams SET counted_from = NULL WHERE session_id = ? AND stream = ?",
                     (meta.id, meta.stream),
                 )
                 offset = 0
@@ -981,6 +1122,8 @@ class SessionStore:
             )
             for message in batch.messages:
                 self._upsert_message(meta.id, meta.stream, message)
+            if batch.counted:
+                self._store_counts(batch)
             if batch.messages or batch.reset:
                 start = 0 if batch.reset else batch.messages[0].line
                 self._fold(meta.id, meta.stream, start)
@@ -1140,6 +1283,117 @@ class SessionStore:
                 "AND role = 'assistant' AND tool_id = ?",
                 (int(message.ok), session_id, stream, message.tool_use_id),
             )
+
+    def _store_counts(self, batch: Batch) -> None:
+        """A counted batch's tokens and edits: a response seen again keeps the larger
+        counts (its usage grows while it streams), an edit's line is upserted."""
+        meta, db = batch.session, self._db
+        db.execute(
+            "UPDATE streams SET counted_from = MIN(COALESCE(counted_from, ?), ?) "
+            "WHERE session_id = ? AND stream = ?",
+            (batch.from_line, batch.from_line, meta.id, meta.stream),
+        )
+        db.executemany(
+            "INSERT INTO session_usage (session_id, stream, key, line, model, input, output, "
+            "cache_read, cache_write, cache_write_1h) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (session_id, stream, key) DO UPDATE SET "
+            "line = MIN(line, excluded.line), model = COALESCE(excluded.model, model), "
+            "input = MAX(input, excluded.input), output = MAX(output, excluded.output), "
+            "cache_read = MAX(cache_read, excluded.cache_read), "
+            "cache_write = MAX(cache_write, excluded.cache_write), "
+            "cache_write_1h = MAX(cache_write_1h, excluded.cache_write_1h)",
+            [
+                (meta.id, meta.stream, u.key, u.line, u.model, *_token_values(u.tokens))
+                for u in batch.usage
+            ],
+        )
+        db.executemany(
+            "INSERT INTO session_edits (session_id, stream, line, added, removed) "
+            "VALUES (?, ?, ?, ?, ?) ON CONFLICT (session_id, stream, line) DO UPDATE SET "
+            "added = excluded.added, removed = excluded.removed",
+            [(meta.id, meta.stream, e.line, e.added, e.removed) for e in batch.edits],
+        )
+
+    def _usage_of(self, session_ids: list[str]) -> dict[str, dict[str, Any]]:
+        """Each counted session's tokens, estimated cost and edited lines (API §8.3
+        ``usage``); a session no stream of which was sent with counts is left out."""
+        if not session_ids:
+            return {}
+        marks = _placeholders(session_ids)
+        streams = self._db.execute(
+            "SELECT session_id, MAX(counted_from IS NOT NULL) AS counted, "  # noqa: S608
+            "MAX(counted_from IS NULL OR counted_from > 0) AS partial FROM streams "
+            f"WHERE session_id IN ({marks}) GROUP BY session_id",
+            session_ids,
+        ).fetchall()
+        counted = {row["session_id"]: bool(row["partial"]) for row in streams if row["counted"]}
+        if not counted:
+            return {}
+        ids = list(counted)
+        marks = _placeholders(ids)
+        prompt = "(input + cache_read + cache_write)"
+        overs = ", ".join(
+            f"{prompt} > {threshold} AS over_{threshold}"
+            for threshold in claude_prices.LONG_CONTEXT_THRESHOLDS
+        )
+        over_names = [f"over_{t}" for t in claude_prices.LONG_CONTEXT_THRESHOLDS]
+        group = ", ".join(["session_id", "model", *over_names])
+        rows = self._db.execute(
+            f"SELECT session_id, model, {overs}{', ' if overs else ''}"  # noqa: S608
+            "SUM(input) AS input, SUM(output) AS output, SUM(cache_read) AS cache_read, "
+            "SUM(cache_write) AS cache_write, SUM(cache_write_1h) AS cache_write_1h "
+            f"FROM session_usage WHERE session_id IN ({marks}) GROUP BY {group}",
+            ids,
+        ).fetchall()
+        edits = {
+            row["session_id"]: (row["added"] or 0, row["removed"] or 0)
+            for row in self._db.execute(
+                "SELECT session_id, SUM(added) AS added, SUM(removed) AS removed "  # noqa: S608
+                f"FROM session_edits WHERE session_id IN ({marks}) GROUP BY session_id",
+                ids,
+            )
+        }
+        # Per session, per model: all its tokens, and those over each threshold.
+        by_model: dict[str, dict[str | None, tuple[claude_prices.Tokens, dict]]] = {}
+        for row in rows:
+            tokens = claude_prices.Tokens(*(row[name] or 0 for name in TOKEN_FIELDS))
+            total, over = by_model.setdefault(row["session_id"], {}).setdefault(
+                row["model"], (claude_prices.Tokens(), {})
+            )
+            total.add(tokens)
+            for threshold, name in zip(
+                claude_prices.LONG_CONTEXT_THRESHOLDS, over_names, strict=True
+            ):
+                if row[name]:
+                    over.setdefault(threshold, claude_prices.Tokens()).add(tokens)
+        found = {}
+        for session_id, partial in counted.items():
+            total = claude_prices.Tokens()
+            cost, unpriced, models = 0.0, False, []
+            for model, (tokens, over) in by_model.get(session_id, {}).items():
+                total.add(tokens)
+                if model and model not in models:
+                    models.append(model)
+                price = claude_prices.estimate(model, tokens, over)
+                if price is None:
+                    unpriced = unpriced or any(_token_values(tokens))
+                else:
+                    cost += price
+            added, removed = edits.get(session_id, (0, 0))
+            found[session_id] = {
+                "input_tokens": total.input,
+                "output_tokens": total.output,
+                "cache_read_tokens": total.cache_read,
+                "cache_write_tokens": total.cache_write,
+                "cost_usd": round(cost, 4) if cost or not unpriced else None,
+                "estimated": True,
+                "unpriced": unpriced,
+                "partial": partial,
+                "models": sorted(models),
+                "lines_added": added,
+                "lines_removed": removed,
+            }
+        return found
 
     def _fold(self, session_id: str, stream: str, start_line: int) -> None:
         """Numbers the stream's folded view from ``start_line`` on: consecutive tool calls
@@ -1322,8 +1576,9 @@ class SessionStore:
                 "ORDER BY s.last_at DESC, s.id DESC LIMIT ?",
                 (*params, limit + 1),
             ).fetchall()
+            usage = self._usage_of([row["id"] for row in rows[:limit]])
         space = self.space()
-        page = [_summary(row, open_ids, states, space) for row in rows[:limit]]
+        page = [_summary(row, open_ids, states, space, usage) for row in rows[:limit]]
         more = len(rows) > limit and page
         return page, ((page[-1]["last_at"], page[-1]["id"]) if more else None)
 
@@ -1337,8 +1592,9 @@ class SessionStore:
             f"WHERE s.id IN ({_placeholders(session_ids)})",
             session_ids,
         ).fetchall()
+        usage = self._usage_of([row["id"] for row in rows])
         space = self.space()
-        return {row["id"]: _summary(row, open_ids, states, space) for row in rows}
+        return {row["id"]: _summary(row, open_ids, states, space, usage) for row in rows}
 
     # --- What links sessions and pull requests (hub_session_prs.py) --------------------
 

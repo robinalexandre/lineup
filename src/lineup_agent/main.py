@@ -169,6 +169,7 @@ from lineup_agent.hub_repos import router as hub_repos_router
 from lineup_agent.hub_reviews import ReviewCloser
 from lineup_agent.hub_sentinel import router as hub_sentinel_router
 from lineup_agent.hub_session_drafts import router as hub_session_drafts_router
+from lineup_agent.hub_session_usage import router as hub_session_usage_router
 from lineup_agent.hub_sessions import open_sessions
 from lineup_agent.hub_sessions import router as hub_sessions_router
 from lineup_agent.hub_sessions_remote import RemoteQueue, waiting_rows
@@ -3329,7 +3330,7 @@ def start_hub(
         features.add("handoff_signing")
         log.info("hub handoff signing: on; each computer trusts it once: %s", key.trust_command)
     if app.state.hub_sessions is not None:
-        features |= {"sessions", "sessions_remote"}
+        features |= {"sessions", "sessions_remote", "sessions_usage"}
     if app.state.hub_pr_snapshot is not None:
         features |= {"dev"}
         if getattr(app.state, "hub_github", None) is not None:
@@ -4751,6 +4752,7 @@ app.include_router(hub_passkeys_router)
 # Before the sessions' own routes: /sessions/remote is no session id.
 app.include_router(hub_sessions_remote_router)
 app.include_router(hub_session_drafts_router)
+app.include_router(hub_session_usage_router)
 app.include_router(hub_sessions_router)
 app.include_router(hub_github_router)
 app.include_router(hub_pr_files_router)

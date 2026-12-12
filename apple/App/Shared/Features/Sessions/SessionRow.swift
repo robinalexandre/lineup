@@ -46,6 +46,7 @@ struct SessionRow: View {
                 capsules
             }
             lastPromptView
+            usageView
         }
     }
 
@@ -54,6 +55,7 @@ struct SessionRow: View {
             titleView
             contextView
             lastPromptView
+            usageView
             HStack(spacing: Spacing.s) {
                 age(now: now)
                 capsules
@@ -92,6 +94,19 @@ struct SessionRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
+        }
+    }
+
+    /// "≈ 2,31 $ · +120 −40": the estimated cost and the lines changed, when counted.
+    @ViewBuilder
+    private var usageView: some View {
+        if let line = UsageCopy.line(session.usage) {
+            Text(line)
+                .font(.hub.meta)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .help(UsageCopy.string("sessions.usage.cost.estimated"))
         }
     }
 
@@ -159,6 +174,7 @@ struct SessionRow: View {
         if session.open { parts.append(SessionsCopy.string("sessions.row.open_now")) }
         if let last = session.lastAt ?? session.startedAt { parts.append(ages.spoken(last)) }
         parts += session.prs.map { SessionsCopy.string("sessions.row.pr \($0.number)") }
+        if let usage = UsageCopy.spoken(session.usage) { parts.append(usage) }
         return parts.joined(separator: ", ")
     }
 

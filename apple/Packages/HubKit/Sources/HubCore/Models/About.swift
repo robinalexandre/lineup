@@ -120,6 +120,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     case devToSession = "dev_to_session"
     /// Talking to a Claude Code session and starting one from the app (§8.4). Only with `sessions`.
     case sessionsRemote = "sessions_remote"
+    /// The Claude plan's 5-hour and weekly gauges per computer, and each session's estimated
+    /// cost and lines (§8.3, §8.6). Only with `sessions`.
+    case sessionsUsage = "sessions_usage"
     /// A GitHub pull request's changed files and their hunks (§7.1); with `dev_to_session`, a hunk
     /// can be explained by the PR's session. Checked with `HubAbout.readsPullRequestFiles`.
     case devPrFiles = "dev_pr_files"
@@ -162,6 +165,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
         case "/health": self = .appleHealth
         case "/projects": self = .projects
         case "/sessions/remote": self = .sessionsRemote
+        case "/sessions/usage": self = .sessionsUsage
         default: return nil
         }
     }

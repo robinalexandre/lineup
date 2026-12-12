@@ -1,0 +1,115 @@
+/* The Claude plan's gauges above the Sessions list, and a session's cost (DESIGN §6.7). */
+
+.usage-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-xs) 0;
+  font-size: var(--text-caption);
+  color: var(--label-secondary);
+}
+.usage-strip--quiet {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-s);
+}
+.usage-strip__skeleton {
+  width: 60%;
+}
+.usage-strip__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-s);
+  width: 100%;
+  padding: var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.usage-strip__summary:hover {
+  background: var(--fill-quaternary);
+}
+.usage-strip__label {
+  font-weight: 600;
+  color: var(--label);
+}
+.usage-strip__text {
+  flex: 1;
+}
+.usage-strip__retry {
+  flex: none;
+}
+.usage-strip__windows,
+.usage-machine__windows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-m);
+  flex-basis: 100%;
+}
+.usage-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  white-space: nowrap;
+}
+.usage-gauge__name {
+  min-width: 3.5em;
+}
+.usage-gauge__track {
+  position: relative;
+  width: 64px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--fill-tertiary);
+  overflow: hidden;
+}
+.usage-gauge__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--label-secondary);
+}
+.usage-gauge__fill--high {
+  background: var(--status-pending);
+}
+.usage-gauge__value {
+  min-width: 3ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--label);
+}
+.usage-strip__machines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0 var(--space-xs);
+  list-style: none;
+}
+.usage-machine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-s);
+}
+.usage-machine__name {
+  color: var(--label);
+}
+.usage-machine__seen {
+  margin-left: auto;
+}
+
+.session-row__usage {
+  display: block;
+  font-size: var(--text-caption);
+  color: var(--label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.session-row__usage span + span::before {
+  content: ' · ';
+}

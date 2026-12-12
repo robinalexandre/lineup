@@ -210,7 +210,8 @@ Device = {
   kb's token, `guides` (§9.1) with `GUIDES_ENABLED`, `meals` (§9.2) with
   `MEALS_ENABLED`, `location` (§15) with `LOCATION_ENABLED`, `handoff_signing` (signed
   run notes, §6.2) with `HUB_SIGNING` and a notes repository, `sessions` (§8) and
-  `sessions_remote` (talking to a session from the app, §8.4) with `HUB_SESSIONS`,
+  `sessions_remote` (talking to a session from the app, §8.4) and `sessions_usage` (the
+  Claude plan's gauges and each session's estimated cost, §8.3 and §8.6) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) with both
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
   `dev_pr_files` (a GitHub PR's changed files, §7.1), `dev_pr_actions` (its conversation
@@ -2011,6 +2012,26 @@ Response `200 {"session_id": "…", "stream": "main", "next_line": 1140, "stored
   per session, the `branch` of a batch without `branches` (an older uploader) moved last,
   to link the session to the PRs of those branches (§8.3).
 - More than 2000 messages answers `413 too_large` (the uploader halves its batch).
+- **Counts** (optional, uploader 1.1 and later). A batch with `"counts": true` also carries
+  the numbers of its lines, nothing of their content:
+
+  ```json
+  "counts": true,
+  "usage": [{"line": 1084, "id": "msg_…", "model": "claude-opus-5-5", "input": 3,
+             "output": 305, "cache_read": 21089, "cache_write": 69436, "cache_write_1h": 69436}],
+  "edits": [{"line": 1085, "added": 12, "removed": 3}]
+  ```
+
+  `usage` is one entry per assistant line with a `message.usage`: the response's message id
+  (the same on every line of one response, so the hub keeps one row per id with the largest
+  of each count, as the counts grow while a response streams), its model and its token
+  counts (`cache_write_1h` is the part of `cache_write` written for an hour). `edits` is one
+  entry per tool result of a file edit that worked: the lines its patch added and removed,
+  or a new file's line count. Lines are within `from_line` and `to_line`; counts are
+  integers from 0 to 10⁹ (10⁷ for lines); at most 2000 entries in each list (`413
+  too_large` past that). Without `counts`, `usage` and `edits` are ignored. A reset drops
+  the stream's counts too. A stream whose first counted batch did not start at line 0 is
+  counted from there only (§8.3 `usage.partial`).
 
 `PUT /sessions/open` (kind `uploader`): `{"machine": "mac", "open": ["<session id>", …]}`
 (at most 200 lower-case UUIDs, as ingest takes) replaces the list of sessions open now on
@@ -2038,7 +2059,19 @@ SessionSummary = {
   "prs": [SessionPR],
   "pr": SessionPR | null,           // the latest of prs: the one the session is named after
   "pr_state": "open" | "done" | null,
-  "open": false, "state": "running" | "waiting" | "silent" | "cut" | null, "agents": 3
+  "open": false, "state": "running" | "waiting" | "silent" | "cut" | null, "agents": 3,
+  "usage": SessionUsage | null       // feature sessions_usage; absent on an older server
+}
+
+SessionUsage = {
+  "input_tokens": 1200, "output_tokens": 45000,
+  "cache_read_tokens": 2000000, "cache_write_tokens": 300000,
+  "cost_usd": 2.31 | null,           // null: no model of the session has a price
+  "estimated": true,                 // always: the API's list price, not what a plan bills
+  "unpriced": false,                 // some tokens are of a model without a price
+  "partial": false,                  // part of the session was sent before its computer counted
+  "models": ["claude-opus-5-5"],
+  "lines_added": 120, "lines_removed": 40
 }
 
 SessionPR = {
@@ -2065,6 +2098,13 @@ chars), else the first slash command or shell input; `null` while none was uploa
 `open` is also true for a session driven from the app (§8.4) while a message for it waits
 or runs, and for 12 hours after its last run ended; such a session is `interactive`
 whatever its entry point (a headless run says `sdk-cli`).
+`usage` sums every stream of the session, sub-agents included, from the counts its uploader
+sent (§8.2); it is `null` for a session no batch with `counts` reached (an older uploader).
+`cost_usd` prices each model's tokens with one table, `src/lineup_agent/claude_prices.py`
+(the API's list prices per million tokens, the 5-minute and 1-hour cache writes, and the
+long-context rates past a model's threshold), so a change there reprices every session at
+once. Show it as an estimate: a Claude plan is not billed by the token. The summaries of
+`GET /dev`'s sessions (§7.1) carry `usage: null`.
 `last_prompt` is the latest uploaded prompt, else the one the uploader sent. `state` is the
 last state its computer reported on `PUT /sessions/open` within 10 minutes, else `null`.
 `messages` is the length of the main stream's folded view (below), `prompts` its typed
@@ -2518,6 +2558,64 @@ change.
   §7.1's errors of the files for a hunk (`not_github`, `disabled`, `host_refused`,
   `upstream`); `422` (`about`, `kind`, `topic`, `check`, `comment`, `hunk`, `question`) for a
   malformed request, and `topic` other than `ci` on a run.
+
+### 8.6 The Claude plan's limits
+
+Feature `sessions_usage` in `GET /about` (with `sessions`; an older server lists neither the
+name nor the routes, which answer `404`). Each computer's uploader reports the 5-hour and
+weekly windows of the Claude plan as Claude Code itself shows them; the hub never asks
+anyone for them and no model call is made for them. The source on a computer
+([sessions.md](sessions.md#the-claude-plan-and-each-sessions-cost)):
+
+- `statusline`: the `rate_limits` of the input Claude Code gives its status line
+  (`five_hour` and `seven_day`, each `used_percentage` from 0 to 100 and `resets_at` in
+  epoch seconds), kept by `clients/session_upload/statusline.py`, which wraps the status
+  line the user had. Claude Code sends them for a Pro, Max or Ultra plan, after the first
+  answer of a session, and drops a window once its reset passed.
+- `stream`: a headless run from the app (§8.4): Claude Code's stream-json `rate_limit_event`
+  (`rate_limit_info`: `rateLimitType`, `utilization` as a fraction, `resetsAt`), the one
+  window it names replacing the one kept.
+
+`PUT /sessions/usage` (kind `uploader`), sent by the Stop hook when the windows changed, at
+most once a minute, and every ten minutes while they stay the same:
+
+```json
+{"machine": "mac", "observed_at": "2026-11-26T14:02:11Z", "source": "statusline" | "stream",
+ "five_hour": {"used_percentage": 42.5, "resets_at": "2026-11-26T16:00:00Z"} | null,
+ "seven_day": {"used_percentage": 81, "resets_at": "2026-11-30T09:00:00Z"} | null}
+```
+
+Answers `{"machine": "mac", "stored": true}`; a report seen before the one stored changes
+nothing (`stored: false`). A window left out or `null` is unknown. `422` (`machine`,
+`observed_at`, `source`, `five_hour…`, `seven_day…`) for a malformed report: a percentage
+outside 0 to 1000, a reset more than a week from now, an instant without its offset.
+
+`GET /sessions/usage` (kind `app`):
+
+```json
+{
+  "warn_at": 80,
+  "machines": [{"machine": "mac", "observed_at": instant, "source": "statusline",
+                "windows": [PlanWindow], "warning": true}],
+  "overall": {"windows": [PlanWindow]} | null,
+  "warning": true
+}
+
+PlanWindow = {"kind": "five_hour" | "seven_day", "used_percentage": 81.0, "resets_at": instant,
+              "machine"?: "mac"}   // machine: on the overall gauge, where it was seen
+```
+
+- `machines` lists every computer that ever reported, fullest first; `windows` holds the
+  windows still running, **tightest first** (the fullest; the weekly one on a tie). A
+  window whose `resets_at` passed is dropped: it says nothing any more, and is never shown
+  as 0.
+- `overall` takes, for each window, the fullest of the computers (one account on several
+  computers reports the same windows; several accounts show the one closest to its limit).
+  `null` when no window is running: the app says "Usage unavailable".
+- `warning` is true when a window is at `warn_at` percent or past it (the app's chip).
+- `machines` empty: no computer reports usage, and the app shows nothing of it.
+- Not covered: extra usage credits (the status line does not report them), and an account
+  on an API key (no plan, no windows).
 
 ## 9. Guides, workouts, meals
 
@@ -3022,6 +3120,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /github/webhook` | none (GitHub's signature) | §10.2 |
 | `POST /sessions/ingest`, `PUT /sessions/open` | `uploader` | §8.2 |
 | `GET /sessions`, `GET /sessions/facets`, `GET /sessions/search`, `GET /sessions/{id}`, `GET /sessions/{id}/messages` | `app` | §8.3 |
+| `PUT /sessions/usage` (feature `sessions_usage`) | `uploader` | §8.6 |
+| `GET /sessions/usage` (feature `sessions_usage`) | `app` | §8.6 |
 | `GET /sessions/remote`, `PUT /sessions/remote/machines/{machine}`, `POST /sessions/remote/send`, `POST /sessions/remote/start`, `GET /sessions/remote/commands`, `GET /sessions/remote/commands/{id}`, `POST /sessions/remote/commands/{id}/cancel`, `GET /sessions/remote/prompts`, `POST /sessions/remote/prompts/{id}/answer`, `GET /sessions/remote/activity`, `GET /sessions/{id}/rights` (feature `sessions_remote`) | `app` | §8.4 |
 | `POST /sessions/remote/runner/poll`, `POST /sessions/remote/runner/commands/{id}/claim`, `/events`, `/prompts`, `GET /sessions/remote/runner/prompts/{id}` | `runner` | §8.4 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |

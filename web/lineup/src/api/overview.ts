@@ -161,6 +161,26 @@ export interface SessionSummary {
   /** Where the session stands, as its computer reports it (a coder); null otherwise. */
   state?: SessionState | null;
   agents: number;
+  /** Tokens, estimated cost and edited lines (§8.3); null or absent when not counted. */
+  usage?: SessionUsage | null;
+}
+
+/** A session's tokens and lines, counted by its computer; the cost is an estimate at list price. */
+export interface SessionUsage {
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  /** Null when no model of the session has a price. */
+  cost_usd: number | null;
+  estimated: boolean;
+  /** Some tokens are of a model without a price. */
+  unpriced: boolean;
+  /** Part of the session was sent before its computer counted. */
+  partial: boolean;
+  models: string[];
+  lines_added: number;
+  lines_removed: number;
 }
 
 export type SessionState = 'running' | 'waiting' | 'silent' | 'cut';

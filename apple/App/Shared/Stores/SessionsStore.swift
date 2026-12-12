@@ -25,6 +25,16 @@ final class SessionsStore {
     /// router's pane selection (DESIGN §19.3), which the shell does not have yet; held here so
     /// it outlives the screen meanwhile.
     private(set) var selections: [String: TranscriptTarget] = [:]
+    /// The Claude plan's windows (API §8.6), read while Sessions is shown; never cached, a
+    /// share of the plan is only worth what the hub says now.
+    private(set) var planUsage: PlanUsage?
+    /// The last read failed; the strip says so with Réessayer.
+    private(set) var planUsageError: APIError?
+    /// The hub answered `404`: not on this server.
+    private(set) var isPlanUsageAbsent = false
+    /// Whether the paired hub may serve it (`/about` lists `sessions_usage`).
+    @ObservationIgnored var offersPlanUsage: @MainActor () -> Bool = { false }
+    @ObservationIgnored var onPlanUsageAbsent: (@MainActor () -> Void)?
 
     /// Messages per transcript page. Pages sit on fixed bounds (page `k` holds the indexes
     /// `k × size` to `(k + 1) × size − 1`), so each one has a stable cache key.
@@ -124,6 +134,27 @@ final class SessionsStore {
 
     func refreshFacets() async {
         await repository.load(Routes.Sessions.facets(), current: facets) { [weak self] in self?.facets = $0 }
+    }
+
+    // MARK: The Claude plan
+
+    /// Shown at all: offered and not found missing.
+    var showsPlanUsage: Bool { offersPlanUsage() && !isPlanUsageAbsent }
+
+    func refreshPlanUsage() async {
+        guard showsPlanUsage else { return }
+        do throws(APIError) {
+            planUsage = try await repository.client.send(Routes.Sessions.usage())
+            planUsageError = nil
+        } catch {
+            if error.isNotOnThisServer {
+                isPlanUsageAbsent = true
+                planUsage = nil
+                onPlanUsageAbsent?()
+            } else {
+                planUsageError = error
+            }
+        }
     }
 
     // MARK: One session

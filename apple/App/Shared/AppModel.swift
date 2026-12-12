@@ -121,6 +121,8 @@ final class AppModel {
         handoffs = HandoffsStore(repository: repository)
         tasks = TasksStore(repository: repository)
         sessions = SessionsStore(repository: repository)
+        sessions.offersPlanUsage = { capabilities.offers(HubFeature.sessions) && capabilities.offers(HubFeature.sessionsUsage) }
+        sessions.onPlanUsageAbsent = { capabilities.record(.sessionsUsage, served: false) }
         sessionsRemote = SessionsRemoteStore(repository: repository)
         sessionsRemote.isOffered = { capabilities.offers(HubFeature.sessions) && capabilities.offers(HubFeature.sessionsRemote) }
         sessionsRemote.onAbsent = { capabilities.record(.sessionsRemote, served: false) }

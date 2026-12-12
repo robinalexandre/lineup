@@ -24,6 +24,8 @@ names them, are read: the Hub refuses any other session id.
 | Compaction, turn duration and away-summary markers | Claude Code's own framing: caveats, reminders, task notifications, `!` and local command output (`<bash-stdout>`, `<local-command-stdout>`), IDE context (`<ide_opened_file>`, `<ide_selection>`), and any other element named with a hyphen or an underscore that opens as Claude Code's wrappers do, with no attribute at the start of a line (a wrapper it may add later; `<app-nav [items]="x">` or a `<router-outlet>` mid-sentence is typed markup and stays), `isMeta` lines, interrupts. Framing is dropped block by block, whatever its length: the typed text next to it is kept. A command output left open takes the rest of the text with it, and so does any tag past the first MiB of a line |
 | | Compaction summaries (`isCompactSummary`): written by the model, the compaction marker stands for them |
 | Title, last prompt, PR links, cwd, branch (and the last 20 branches it was on), version, entry point | |
+| Per model response: its message id, model and token counts; per file edit that worked: the lines added and removed (API §8.2 `usage`, `edits`) | The file, the edit, the patch, the response |
+| The plan's 5-hour and weekly windows Claude Code showed: the share used, the reset, when seen (API §8.6) | The rest of the status line's input (cost, paths, model, session) |
 
 Every text is redacted here before it is sent, then cut at 20 000 characters; the server
 redacts again. Both run the same rules: they live in `src/lineup_agent/redaction.py`, and
@@ -126,6 +128,8 @@ branch, title and last prompt.
 | `~/.claude/session-upload/state.json` | Per transcript: lines and bytes sent, a hash of its first line, the session facts seen so far, a smaller batch size after a timeout, failures; the last run, the last error, a pause |
 | `~/.claude/session-upload/running.json` | The transcript a hook run is working on, while it works on it |
 | `~/.claude/session-upload/upload.log` | Errors, one line each, rotated at 256 KiB |
+| `~/.claude/session-upload/rate-limits.json` | The plan's windows as Claude Code last showed them (`statusline.py`, or the runner's `rate_limit_event`): when, from where, each window's share and reset |
+| `~/.claude/session-upload/statusline.json` | The status line command `statusline.py` runs for you |
 
 `CLAUDE_CONFIG_DIR` moves `~/.claude`. `SESSION_UPLOAD_HOME` moves the uploader's folder
 for the commands run by hand; the hooks ignore it, so the hook's environment cannot point
@@ -171,6 +175,31 @@ the platform. (`~/.claude-sync/.machine` is where the config sync of
    python3 -I ~/.claude/hooks/session_upload.py backfill --days 30
    python3 -I ~/.claude/hooks/session_upload.py status --check
    ```
+
+5. Optional, for the plan's gauges in the app: wrap the status line (below).
+
+## The status line (the plan's gauges)
+
+`statusline.py`, beside the uploader, is a status line command that keeps the `rate_limits`
+Claude Code gives its status line (for a Pro, Max or Ultra plan: the 5-hour and weekly
+windows, the share used and the reset) in `rate-limits.json`, and runs your own status
+line command with the same input, printing what it prints. The `upload --hook` run sends
+the windows with `PUT /sessions/usage` when they changed, at most once a minute, and every
+ten minutes while they stay the same; a hub without the route (`404`) is asked again a day
+later. No request of its own, no model call. Standard library only, Python 3.9 or later.
+
+```sh
+cp clients/session_upload/statusline.py ~/.claude/hooks/statusline.py
+python3 -I ~/.claude/hooks/statusline.py install     # or: wrap "<your command>", then set statusLine yourself
+python3 -I ~/.claude/hooks/statusline.py show
+python3 -I ~/.claude/hooks/statusline.py uninstall   # your status line back
+```
+
+`install` moves `settings.json`'s `statusLine.command` into `statusline.json`, puts its own
+command in its place (keeping `padding` and the rest) and leaves the old file as
+`settings.json.before-statusline`. Your command runs under `/bin/sh` (Git Bash on Windows,
+`cmd` without it), 10 seconds at most. The file is rewritten when a window changes, else at
+most once a minute. `status` shows the last windows seen.
 
 ## Commands
 

@@ -42,12 +42,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.0"
+VERSION = "1.1"
 BUDGET_SECONDS = 5.0
 MAX_TEXT = 20_000
 # How much of one user line is read for framing and command tags; the rest is dropped.
@@ -79,6 +79,16 @@ UNREACHABLE_PAUSE = 60.0
 MAX_UNREACHABLE_PAUSE = 300.0
 # The Hub ingests only transcripts named by a lower-case UUID (hub_sessions._INGEST_SESSION_ID).
 SESSION_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+# A response's tokens and an edit's lines, as the Hub takes them (API §8.2).
+MAX_TOKENS = 10**9
+MAX_EDIT_LINES = 10**7
+# The plan's windows (API §8.6): sent when they changed, at most once a minute, and again
+# every ten minutes while Claude Code keeps showing them, so the Hub knows they are fresh.
+LIMIT_WINDOWS = ("five_hour", "seven_day")
+LIMITS_MIN_GAP = 60.0
+LIMITS_REFRESH = 600.0
+# A Hub without the route (404) is asked again a day later.
+LIMITS_UNSUPPORTED_PAUSE = 24 * 3600.0
 
 
 # --- Redaction -------------------------------------------------------------------------
@@ -3501,6 +3511,11 @@ class Paths:
         """The transcript a hook run is working on, removed when it is done with it."""
         return self.home / "running.json"
 
+    @property
+    def limits(self) -> Path:
+        """The plan's windows as Claude Code last showed them (statusline.py, the runner)."""
+        return self.home / "rate-limits.json"
+
 
 def platform_name() -> str:
     if sys.platform == "darwin":
@@ -3904,6 +3919,84 @@ def convert(
     else:
         message = None
     return {**base, **message} if message else None
+
+
+# --- Tokens and edits (API §8.2, usage and edits): numbers only ---------------------------
+
+_USAGE_FIELDS = (
+    ("input", "input_tokens"),
+    ("output", "output_tokens"),
+    ("cache_read", "cache_read_input_tokens"),
+    ("cache_write", "cache_creation_input_tokens"),
+)
+_MODEL_ID = re.compile(r"[A-Za-z0-9<>][A-Za-z0-9._:@/<>-]{0,99}")
+_RESPONSE_ID = re.compile(r"[\x21-\x7e]{1,200}")
+
+
+def _tokens(value: Any) -> int:
+    return int(min(max(value, 0), MAX_TOKENS)) if _finite(value) else 0
+
+
+def count_usage(entry: Any, line: int) -> dict[str, Any] | None:
+    """A model response's tokens, from an assistant line: its message id (the same on
+    every line of the response), its model and five counts. Nothing of its content."""
+    if not isinstance(entry, dict) or entry.get("type") != "assistant":
+        return None
+    body = entry.get("message")
+    usage = body.get("usage") if isinstance(body, dict) else None
+    if not isinstance(usage, dict):
+        return None
+    key = body.get("id")
+    if not isinstance(key, str) or not _RESPONSE_ID.fullmatch(key):
+        return None
+    counts = {name: _tokens(usage.get(wire)) for name, wire in _USAGE_FIELDS}
+    split = usage.get("cache_creation")
+    one_hour = split.get("ephemeral_1h_input_tokens") if isinstance(split, dict) else 0
+    counts["cache_write_1h"] = min(_tokens(one_hour), counts["cache_write"])
+    if not any(counts.values()):
+        return None
+    model = body.get("model")
+    model = model if isinstance(model, str) and _MODEL_ID.fullmatch(model) else None
+    return {"line": line, "id": key, "model": model, **counts}
+
+
+def count_edit(entry: Any, line: int) -> dict[str, Any] | None:
+    """The lines a file edit that worked added and removed, from its tool result's patch
+    (or a new file's line count). Nothing of the file or the edit."""
+    if not isinstance(entry, dict) or entry.get("type") != "user":
+        return None
+    result = entry.get("toolUseResult")
+    if not isinstance(result, dict):
+        return None
+    body = entry.get("message")
+    content = body.get("content") if isinstance(body, dict) else None
+    if isinstance(content, list) and any(
+        isinstance(b, dict) and b.get("type") == "tool_result" and b.get("is_error")
+        for b in content
+    ):
+        return None
+    added = removed = 0
+    patch = result.get("structuredPatch")
+    if isinstance(patch, list) and patch:
+        for hunk in patch:
+            lines = hunk.get("lines") if isinstance(hunk, dict) else None
+            for text in lines if isinstance(lines, list) else ():
+                if isinstance(text, str) and text.startswith("+"):
+                    added += 1
+                elif isinstance(text, str) and text.startswith("-"):
+                    removed += 1
+    elif result.get("type") == "create" and isinstance(result.get("content"), str):
+        text = result["content"]
+        added = text.count("\n") + (0 if not text or text.endswith("\n") else 1)
+    else:
+        return None
+    if not added and not removed:
+        return None
+    return {
+        "line": line,
+        "added": min(added, MAX_EDIT_LINES),
+        "removed": min(removed, MAX_EDIT_LINES),
+    }
 
 
 def _wrapper_like(text: str, found: re.Match, line: int) -> bool:
@@ -4401,9 +4494,9 @@ def sync_stream(
         batch = _read_batch(source, record, run, size)
         if batch is None:
             break
-        messages, line, byte, ctx, meta = batch
+        messages, line, byte, ctx, meta, counts = batch
         reset = bool(record.get("reset"))
-        if not messages and not record.get("sent") and not reset:
+        if not messages and not counts and not record.get("sent") and not reset:
             record.update(line=line, byte=byte, ctx=ctx, meta=meta)
             continue
         payload = {
@@ -4412,7 +4505,12 @@ def sync_stream(
             "from_line": record["line"] if record.get("sent") else 0,
             "to_line": line,
             "messages": messages,
+            "counts": True,
         }
+        if counts.usage:
+            payload["usage"] = counts.usage
+        if counts.edits:
+            payload["edits"] = counts.edits
         if reset:
             payload["reset"] = True
             payload["from_line"] = 0
@@ -4494,18 +4592,30 @@ def _batch_size(record: dict[str, Any]) -> int:
     return size if _integer(size) and 1 <= size < MAX_BATCH_MESSAGES else MAX_BATCH_MESSAGES
 
 
+@dataclass
+class Counts:
+    """A batch's tokens per response and lines per edit (API §8.2)."""
+
+    usage: list[dict[str, Any]] = field(default_factory=list)
+    edits: list[dict[str, Any]] = field(default_factory=list)
+
+    def __len__(self) -> int:
+        return len(self.usage) + len(self.edits)
+
+
 def _read_batch(
     source: Source, record: dict[str, Any], run: Run, limit: int
-) -> tuple[list[dict[str, Any]], int, int, dict[str, Any], dict[str, Any]] | None:
-    """The complete lines after the record's offset, as messages, up to `limit` messages,
-    one request's worth or until the run's time is up. A last line still being written (no
-    newline yet) waits for the next run."""
+) -> tuple[list[dict[str, Any]], int, int, dict[str, Any], dict[str, Any], Counts] | None:
+    """The complete lines after the record's offset, as messages and counts, up to `limit`
+    of them, one request's worth or until the run's time is up. A last line still being
+    written (no newline yet) waits for the next run."""
     ctx, meta = copy.deepcopy(record["ctx"]), copy.deepcopy(record["meta"])
     line, byte, size = record["line"], record["byte"], 0
     messages: list[dict[str, Any]] = []
+    counts = Counts()
     with source.path.open("rb") as fh:
         fh.seek(byte)
-        while len(messages) < limit and size < MAX_BATCH_BYTES:
+        while len(messages) + len(counts) < limit and size < MAX_BATCH_BYTES:
             if line > record["line"] and (line - record["line"]) % CHECK_EVERY_LINES == 0:
                 if run.expired():
                     break
@@ -4514,13 +4624,22 @@ def _read_batch(
                 break
             line += 1
             byte += len(raw)
-            message = convert(parse(raw), line, ctx, meta, _side(source))
+            entry = parse(raw)
+            message = convert(entry, line, ctx, meta, _side(source))
             if message:
                 messages.append(message)
                 size += len(json.dumps(message, ensure_ascii=False))
+            usage = count_usage(entry, line)
+            if usage:
+                counts.usage.append(usage)
+                size += 200
+            edit = count_edit(entry, line)
+            if edit:
+                counts.edits.append(edit)
+                size += 60
     if line == record["line"]:
         return None
-    return messages, line, byte, ctx, meta
+    return messages, line, byte, ctx, meta, counts
 
 
 def backing_off(record: dict[str, Any] | None, now: float) -> bool:
@@ -4808,6 +4927,8 @@ def upload(
             "messages": run.sent_messages,
             "left": len(chosen) - done,
         }
+        if error is None and not run.expired():
+            send_limits(paths, client, found.machine, state)
         state["last_run"] = summary
         remember_origin(paths, found, client)
         _note_unreachable(state, unreachable, client.answers > 0)
@@ -4821,6 +4942,112 @@ def upload(
             state["last_ok"] = iso(time.time())
         _save_state(paths, state)
     return {"ok": error is None, "error": error, **summary}
+
+
+# --- The plan's limits (API §8.6) --------------------------------------------------------
+
+
+def _limit_window(value: Any, now: float) -> dict[str, float] | None:
+    """A window as kept in rate-limits.json, while it runs; None once its reset passed."""
+    if not isinstance(value, dict):
+        return None
+    used, resets_at = value.get("used_percentage"), value.get("resets_at")
+    if not _finite(used) or not _finite(resets_at) or not now < resets_at < now + 8 * 86400:
+        return None
+    return {"used_percentage": round(min(max(float(used), 0.0), 1000.0), 2), "resets_at": resets_at}
+
+
+def read_limits(paths: Paths, now: float | None = None) -> dict[str, Any] | None:
+    """What Claude Code last showed of the plan's windows on this computer: when, from
+    which output, and the windows still running."""
+    now = time.time() if now is None else now
+    seen = read_json(paths.limits, None)
+    if not isinstance(seen, dict) or not _finite(seen.get("observed_at")):
+        return None
+    if not now - 8 * 86400 < seen["observed_at"]:
+        return None
+    windows = {}
+    for name in LIMIT_WINDOWS:
+        window = _limit_window(seen.get(name), now)
+        if window:
+            windows[name] = window
+    source = seen.get("source") if seen.get("source") in ("statusline", "stream") else "statusline"
+    return {"observed_at": min(float(seen["observed_at"]), now), "source": source, **windows}
+
+
+def note_rate_limit(paths: Paths, event: Any, now: float | None = None) -> bool:
+    """A stream-json `rate_limit_event` of a headless run (session_remote.py), kept with
+    the windows the status line showed: the one window it names is replaced."""
+    info = event.get("rate_limit_info") if isinstance(event, dict) else None
+    if not isinstance(info, dict):
+        return False
+    kind = info.get("rateLimitType", info.get("rate_limit_type"))
+    if kind not in LIMIT_WINDOWS:
+        return False
+    used = info.get("utilization")
+    resets_at = info.get("resetsAt", info.get("resets_at"))
+    if not _finite(used) or not _finite(resets_at) or resets_at <= 0:
+        return False
+    # The SDKs document utilization as a fraction of 1 and the reset in epoch seconds.
+    percent = used * 100 if used <= 1 else used
+    resets = resets_at / 1000 if resets_at > 1e11 else resets_at
+    now = time.time() if now is None else now
+    kept = read_limits(paths, now) or {}
+    windows = {name: kept[name] for name in LIMIT_WINDOWS if name in kept}
+    windows[kind] = {
+        "used_percentage": round(min(max(percent, 0.0), 1000.0), 2),
+        "resets_at": resets,
+    }
+    try:
+        write_json(paths.limits, {"observed_at": now, "source": "stream", **windows})
+    except OSError:
+        return False
+    return True
+
+
+def send_limits(
+    paths: Paths, client: Client, machine: str, state: dict[str, Any], now: float | None = None
+) -> bool:
+    """`PUT /sessions/usage` with the windows Claude Code last showed: when they changed,
+    at most once a minute, and every ten minutes while they stay the same. Never raises."""
+    now = time.time() if now is None else now
+    seen = read_limits(paths, now)
+    if seen is None:
+        return False
+    last = state.get("limits") if isinstance(state.get("limits"), dict) else {}
+    sent_at = last.get("at") if _finite(last.get("at")) else 0.0
+    paused = last.get("unsupported_until")
+    if _finite(paused) and now < paused:
+        return False
+    windows = {name: seen[name] for name in LIMIT_WINDOWS if name in seen}
+    digest = json.dumps(windows, sort_keys=True)
+    if last.get("observed_at") == seen["observed_at"] or now - sent_at < LIMITS_MIN_GAP:
+        return False
+    if last.get("digest") == digest and now - sent_at < LIMITS_REFRESH:
+        return False
+    body: dict[str, Any] = {
+        "machine": machine,
+        "observed_at": iso(seen["observed_at"]),
+        "source": seen["source"],
+    }
+    for name, window in windows.items():
+        body[name] = {
+            "used_percentage": window["used_percentage"],
+            "resets_at": iso(window["resets_at"]),
+        }
+    try:
+        client.call("PUT", "/sessions/usage", body)
+    except HubError as error:
+        if error.status == 404:
+            state["limits"] = {**last, "unsupported_until": now + LIMITS_UNSUPPORTED_PAUSE}
+        else:
+            log(paths, f"usage: {error}")
+        return False
+    except Unreachable as error:
+        log(paths, f"usage: {error}")
+        return False
+    state["limits"] = {"at": now, "observed_at": seen["observed_at"], "digest": digest}
+    return True
 
 
 # --- Open sessions ---------------------------------------------------------------------
@@ -4995,6 +5222,7 @@ def status(paths: Paths, check: bool = False) -> dict[str, Any]:
         "last_sent": state.get("last_sent"),
         "last_ok": state.get("last_ok"),
         "last_error": state.get("last_error"),
+        "limits": read_limits(paths, now),
         "log": str(paths.log),
     }
     if check:
@@ -5069,6 +5297,17 @@ def render_status(report: dict[str, Any], now: float | None = None) -> str:
     refused = report.get("refused") or 0
     rest = f" · {refused} refused by the hub, tried again tomorrow" if refused else ""
     rows.append(("Tracked", f"{sessions} · {report['waiting']} waiting{rest}"))
+    limits = report.get("limits")
+    if isinstance(limits, dict):
+        shown = [
+            f"{name.replace('_', ' ')} {limits[name]['used_percentage']:g}%"
+            for name in LIMIT_WINDOWS
+            if name in limits
+        ]
+        seen = f"{_ago(iso(limits['observed_at']), now)} ({limits['source']})"
+        rows.append(("Plan usage", f"{', '.join(shown) or 'no window running'} · seen {seen}"))
+    else:
+        rows.append(("Plan usage", "not seen · wrap the status line (statusline.py install)"))
     check = report.get("check")
     if check:
         verdict = f"reachable · '{check.get('device')}'" if check["ok"] else check["message"]
@@ -5085,9 +5324,14 @@ def preview(path: Path, limit: int | None) -> Iterator[dict[str, Any]]:
     sidechain = path.name.startswith("agent-")
     with path.open("rb") as fh:
         for line, raw in enumerate(fh, 1):
-            message = convert(parse(raw), line, ctx, meta, sidechain)
-            if message:
-                yield message
+            entry = parse(raw)
+            message = convert(entry, line, ctx, meta, sidechain)
+            usage, edit = count_usage(entry, line), count_edit(entry, line)
+            sent = [message, usage and {"usage": usage}, edit and {"edit": edit}]
+            for item in sent:
+                if not item:
+                    continue
+                yield item
                 if limit is not None:
                     limit -= 1
                     if limit <= 0:

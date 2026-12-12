@@ -71,14 +71,18 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     public var state: String?
     /// Sub-agents launched in it.
     public var agents: Int
+    /// Tokens, estimated cost and edited lines (§8.3); `nil` from an older hub or when its
+    /// computer did not count them.
+    public var usage: SessionUsage?
 
     public init(
         id: String, space: Space = .pro, kind: SessionKind = .interactive, machine: String, repo: String? = nil,
         worktree: String? = nil, branch: String? = nil, title: String? = nil, lastPrompt: String? = nil,
         entrypoint: String? = nil, version: String? = nil, startedAt: Date? = nil, lastAt: Date? = nil,
         messages: Int = 0, prompts: Int = 0, prs: [SessionPR] = [], pr: SessionPR? = nil, prState: String? = nil,
-        open: Bool = false, state: String? = nil, agents: Int = 0
+        open: Bool = false, state: String? = nil, agents: Int = 0, usage: SessionUsage? = nil
     ) {
+        self.usage = usage
         self.id = id
         self.space = space
         self.kind = kind
@@ -104,7 +108,7 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
 
     enum CodingKeys: String, CodingKey {
         case id, space, kind, machine, repo, worktree, branch, title, entrypoint, version
-        case messages, prompts, prs, pr, open, state, agents
+        case messages, prompts, prs, pr, open, state, agents, usage
         case prState = "pr_state"
         case lastPrompt = "last_prompt"
         case startedAt = "started_at"
@@ -132,6 +136,193 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     public var place: String? {
         guard let repo else { return nil }
         return worktree.map { "\(repo)@\($0)" } ?? repo
+    }
+}
+
+/// A session's tokens and edited lines as its computer counted them, and their cost at the
+/// API's list price (§8.3): an estimate, a plan is not billed by the token. Read leniently:
+/// a field of an unexpected shape is left at its default, never failing the session.
+public struct SessionUsage: Codable, Hashable, Sendable {
+    public var inputTokens: Int
+    public var outputTokens: Int
+    public var cacheReadTokens: Int
+    public var cacheWriteTokens: Int
+    /// `nil` when no model of the session has a known price.
+    public var costUSD: Double?
+    /// Some tokens are of a model without a price.
+    public var unpriced: Bool
+    /// Part of the session was sent before its computer counted.
+    public var partial: Bool
+    public var models: [String]
+    public var linesAdded: Int
+    public var linesRemoved: Int
+
+    public init(
+        inputTokens: Int = 0, outputTokens: Int = 0, cacheReadTokens: Int = 0, cacheWriteTokens: Int = 0,
+        costUSD: Double? = nil, unpriced: Bool = false, partial: Bool = false, models: [String] = [],
+        linesAdded: Int = 0, linesRemoved: Int = 0
+    ) {
+        self.inputTokens = inputTokens
+        self.outputTokens = outputTokens
+        self.cacheReadTokens = cacheReadTokens
+        self.cacheWriteTokens = cacheWriteTokens
+        self.costUSD = costUSD
+        self.unpriced = unpriced
+        self.partial = partial
+        self.models = models
+        self.linesAdded = linesAdded
+        self.linesRemoved = linesRemoved
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case unpriced, partial, models
+        case inputTokens = "input_tokens"
+        case outputTokens = "output_tokens"
+        case cacheReadTokens = "cache_read_tokens"
+        case cacheWriteTokens = "cache_write_tokens"
+        case costUSD = "cost_usd"
+        case linesAdded = "lines_added"
+        case linesRemoved = "lines_removed"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        guard let c = try? decoder.container(keyedBy: CodingKeys.self) else {
+            self.init()
+            return
+        }
+        func int(_ key: CodingKeys) -> Int { max(0, (try? c.decodeIfPresent(Int.self, forKey: key)) ?? 0) }
+        self.init(
+            inputTokens: int(.inputTokens), outputTokens: int(.outputTokens), cacheReadTokens: int(.cacheReadTokens),
+            cacheWriteTokens: int(.cacheWriteTokens), costUSD: (try? c.decodeIfPresent(Double.self, forKey: .costUSD)) ?? nil,
+            unpriced: (try? c.decodeIfPresent(Bool.self, forKey: .unpriced)) ?? false,
+            partial: (try? c.decodeIfPresent(Bool.self, forKey: .partial)) ?? false,
+            models: (try? c.decodeIfPresent([String].self, forKey: .models)) ?? [],
+            linesAdded: int(.linesAdded), linesRemoved: int(.linesRemoved))
+    }
+
+    /// Whether the row has anything to show: a cost, or lines changed.
+    public var isShown: Bool { costUSD != nil || unpriced || linesAdded > 0 || linesRemoved > 0 }
+}
+
+/// A window of the Claude plan (§8.6): the share used and when it resets.
+public struct PlanWindow: Codable, Hashable, Sendable, Identifiable {
+    /// `five_hour` or `seven_day`; another is shown by its name.
+    public var kind: String
+    public var usedPercentage: Double
+    public var resetsAt: Date
+    /// On the overall gauge, the computer it was seen on.
+    public var machine: String?
+
+    public init(kind: String, usedPercentage: Double, resetsAt: Date, machine: String? = nil) {
+        self.kind = kind
+        self.usedPercentage = usedPercentage
+        self.resetsAt = resetsAt
+        self.machine = machine
+    }
+
+    public var id: String { kind }
+
+    enum CodingKeys: String, CodingKey {
+        case kind, machine
+        case usedPercentage = "used_percentage"
+        case resetsAt = "resets_at"
+    }
+}
+
+/// One computer's windows, tightest first.
+public struct MachinePlanUsage: Codable, Hashable, Sendable, Identifiable {
+    public var machine: String
+    public var observedAt: Date?
+    /// `statusline` or `stream` (a session started from Lineup).
+    public var source: String?
+    public var windows: [PlanWindow]
+
+    public init(machine: String, observedAt: Date? = nil, source: String? = nil, windows: [PlanWindow] = []) {
+        self.machine = machine
+        self.observedAt = observedAt
+        self.source = source
+        self.windows = windows
+    }
+
+    public var id: String { machine }
+
+    enum CodingKeys: String, CodingKey {
+        case machine, source, windows
+        case observedAt = "observed_at"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        machine = try c.decode(String.self, forKey: .machine)
+        observedAt = (try? c.decodeIfPresent(Date.self, forKey: .observedAt)) ?? nil
+        source = (try? c.decodeIfPresent(String.self, forKey: .source)) ?? nil
+        let read = (try? c.decodeIfPresent([Lenient<PlanWindow>].self, forKey: .windows)) ?? []
+        windows = read.compactMap(\.value)
+    }
+}
+
+/// `GET /sessions/usage`: each computer's Claude plan, and over all of them the fullest of each window.
+public struct PlanUsage: Codable, Hashable, Sendable {
+    public struct Overall: Codable, Hashable, Sendable {
+        public var windows: [PlanWindow]
+
+        public init(windows: [PlanWindow] = []) { self.windows = windows }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let read = (try? c.decodeIfPresent([Lenient<PlanWindow>].self, forKey: .windows)) ?? []
+            windows = read.compactMap(\.value)
+        }
+
+        enum CodingKeys: String, CodingKey { case windows }
+    }
+
+    public static let defaultWarnAt = 80.0
+
+    public var warnAt: Double
+    public var machines: [MachinePlanUsage]
+    public var overall: Overall?
+
+    public init(warnAt: Double = PlanUsage.defaultWarnAt, machines: [MachinePlanUsage] = [], overall: Overall? = nil) {
+        self.warnAt = warnAt
+        self.machines = machines
+        self.overall = overall
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case machines, overall
+        case warnAt = "warn_at"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        warnAt = (try? c.decodeIfPresent(Double.self, forKey: .warnAt)) ?? Self.defaultWarnAt
+        let read = (try? c.decodeIfPresent([Lenient<MachinePlanUsage>].self, forKey: .machines)) ?? []
+        machines = read.compactMap(\.value)
+        overall = (try? c.decodeIfPresent(Overall.self, forKey: .overall)) ?? nil
+    }
+
+    /// What Sessions shows: nothing when no computer ever reported, « Usage unavailable »
+    /// when no window is running, else the windows, fullest first.
+    public enum State: Hashable, Sendable {
+        case off
+        case unavailable
+        case windows([PlanWindow], warning: Bool)
+    }
+
+    public func state(now: Date) -> State {
+        guard !machines.isEmpty else { return .off }
+        let running = Self.running(overall?.windows ?? [], now: now)
+        guard let first = running.first else { return .unavailable }
+        return .windows(running, warning: first.usedPercentage >= warnAt)
+    }
+
+    /// The windows still running by this clock, fullest first (the weekly one first on a tie).
+    public static func running(_ windows: [PlanWindow], now: Date) -> [PlanWindow] {
+        windows.filter { $0.resetsAt > now }.sorted {
+            $0.usedPercentage != $1.usedPercentage
+                ? $0.usedPercentage > $1.usedPercentage : ($0.kind == "seven_day" && $1.kind != "seven_day")
+        }
     }
 }
 

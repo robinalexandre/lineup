@@ -48,6 +48,9 @@ class FakeHub:
         self.html = False
         self.retry_after: str | None = None
         self.before_ingest: Any = None
+        # PUT /sessions/usage; False plays a hub without the route (404).
+        self.usage = True
+        self.limits: list[dict[str, Any]] = []
         hub = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -117,6 +120,9 @@ class FakeHub:
                     return self._answer(200, {})
                 if self.path == "/hub/v1/sessions/ingest" and self.command == "POST":
                     return self._answer(*hub.ingest(body))
+                if self.path == "/hub/v1/sessions/usage" and self.command == "PUT" and hub.usage:
+                    hub.limits.append(body)
+                    return self._answer(200, {"machine": body["machine"], "stored": True})
                 return self._answer(404, {"detail": "no route", "code": "not_found"})
 
             do_GET = do_POST = do_PUT = _handle

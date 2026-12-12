@@ -57,6 +57,8 @@ import {
 import { copyText, useSessionDetail } from './queries';
 import { AgentLink, isLong, LabelledAnswer, Marker, PromptBlock, ReplyBlock, ToolsLine, type BlockContext } from './TranscriptBlocks';
 import { TranscriptLoader, type TranscriptState } from './transcriptLoader';
+import { usageCopy } from './usage/copy';
+import { compactCount, costText, usageLine } from './usage/model';
 import { VirtualList, type RowKey, type VirtualListHandle } from './VirtualList';
 
 const EMPTY_STATE: TranscriptState = {
@@ -926,6 +928,11 @@ function TranscriptHeader({
               {!session.open ? <Chip icon="computer">{session.machine}</Chip> : null}
               {spanText(start, end, now) ? <Chip icon="calendar">{spanText(start, end, now)}</Chip> : null}
               {sessionDuration(start, end) ? <Chip icon="clock">{sessionDuration(start, end)}</Chip> : null}
+              {usageLine(session.usage) ? (
+                <span className="meta-chip" title={usageCopy.costTitle}>
+                  {[usageLine(session.usage)?.cost, usageLine(session.usage)?.lines].filter(Boolean).join(' · ')}
+                </span>
+              ) : null}
               {session.prs.map((pr) => {
                 const url = safeUrl(pr.url);
                 const label = prLabel(pr);
@@ -983,6 +990,39 @@ function TranscriptInfo({ session }: { session: SessionSummary }) {
     </>,
   ]);
   if (session.agents > 0) rows.push([copy.agents, sessionsCopy.agent.count(session.agents)]);
+  const usage = session.usage;
+  if (usage && typeof usage === 'object') {
+    const u = usageCopy.info;
+    rows.push([
+      u.usage,
+      <>
+        {u.tokens(compactCount(usage.input_tokens ?? 0), compactCount(usage.output_tokens ?? 0))}
+        <br />
+        {u.cache(compactCount(usage.cache_read_tokens ?? 0), compactCount(usage.cache_write_tokens ?? 0))}
+      </>,
+    ]);
+    if (typeof usage.cost_usd === 'number') {
+      rows.push([
+        u.cost,
+        <>
+          <span title={usageCopy.costTitle}>{usageCopy.cost(costText(usage.cost_usd))}</span>
+          {usage.partial ? (
+            <>
+              <br />
+              {u.partial}
+            </>
+          ) : null}
+          {usage.unpriced ? (
+            <>
+              <br />
+              {u.unpriced}
+            </>
+          ) : null}
+        </>,
+      ]);
+    }
+    rows.push([u.lines, usageCopy.linesTitle(usage.lines_added ?? 0, usage.lines_removed ?? 0)]);
+  }
   rows.push([copy.id, <span className="t-mono">{session.id}</span>]);
   return (
     <dl className="transcript-info" aria-label={copy.title}>

@@ -842,6 +842,11 @@ struct TranscriptHeader: View {
                     Chip(duration, symbol: "clock")
                 }
             }
+            if let usage = UsageCopy.line(session.usage) {
+                Chip(usage, symbol: "dollarsign.circle")
+                    .help(UsageCopy.string("sessions.usage.cost.estimated"))
+                    .accessibilityLabel(UsageCopy.spoken(session.usage) ?? usage)
+            }
             ForEach(session.prs, id: \.self) { pr in
                 Button {
                     openPR(pr)
@@ -888,6 +893,27 @@ private struct TranscriptInfo: View {
             }
             if session.agents > 0 {
                 row("sessions.transcript.info.agents", SessionsCopy.string("sessions.transcript.agent.count \(session.agents)"))
+            }
+            if let usage = session.usage {
+                GridRow(alignment: .firstTextBaseline) {
+                    Text(UsageCopy.string("sessions.usage.info.title")).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                        Text(UsageCopy.tokens(usage))
+                        Text(UsageCopy.cache(usage))
+                    }
+                }
+                if let cost = usage.costUSD {
+                    GridRow(alignment: .firstTextBaseline) {
+                        Text(UsageCopy.string("sessions.usage.info.cost")).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: Spacing.xxs) {
+                            Text(UsageCopy.cost(cost)).help(UsageCopy.string("sessions.usage.cost.estimated"))
+                            if usage.partial { Text(UsageCopy.string("sessions.usage.info.partial")).foregroundStyle(.secondary) }
+                            if usage.unpriced { Text(UsageCopy.string("sessions.usage.info.unpriced")).foregroundStyle(.secondary) }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                row("sessions.usage.info.lines", UsageCopy.linesSpoken(usage))
             }
             GridRow {
                 Text(SessionsCopy.string("sessions.transcript.info.id"))

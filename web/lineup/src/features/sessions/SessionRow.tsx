@@ -12,6 +12,9 @@ import { compactAge, parseInstant } from '../../shared/format';
 import { sessionsCopy } from './copy';
 import { useSessionWorkStatus } from './remote/queries';
 import { displayTitle, lastPromptLine, prLabel, safeUrl, sessionContext, sessionTitle } from './model';
+import { usageCopy } from './usage/copy';
+import { usageLine } from './usage/model';
+import './usage/usage.css';
 
 export function SessionRow({
   session,
@@ -32,6 +35,7 @@ export function SessionRow({
   const untitled = displayTitle(session) === null;
   const prs = Math.min(session.prs.length, 3);
   const status = useSessionWorkStatus(session);
+  const usage = usageLine(session.usage);
   return (
     <li className="row session-row">
       <Link
@@ -61,6 +65,14 @@ export function SessionRow({
             ))}
           </span>
           {prompt ? <span className="session-row__prompt">{prompt}</span> : null}
+          {usage ? (
+            <span className="session-row__usage">
+              {usage.cost ? <span title={usageCopy.costTitle}>{usage.cost}</span> : null}
+              {usage.lines ? (
+                <span title={usageCopy.linesTitle(session.usage?.lines_added ?? 0, session.usage?.lines_removed ?? 0)}>{usage.lines}</span>
+              ) : null}
+            </span>
+          ) : null}
         </span>
         <span className="row__meta">{at ? <span className="row__trailing t-caption">{compactAge(at, now)}</span> : null}</span>
       </Link>
