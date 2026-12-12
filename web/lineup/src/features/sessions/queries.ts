@@ -11,6 +11,18 @@ import {
   type SearchScope,
   type SessionsFilter,
 } from '../../api/sessions';
+import { offers } from '../../shared/assistant';
+
+/**
+ * How often the list and a session are read again while shown, so a terminal session's live
+ * state (`sessions_live_state`) changes on screen within seconds; never with an older hub, nor
+ * while the tab is hidden (TanStack Query pauses intervals in the background).
+ */
+export const LIVE_POLL_MS = 15_000;
+
+export function livePoll(): number | false {
+  return offers('sessions_live_state') ? LIVE_POLL_MS : false;
+}
 
 export function useSessionsList(filter: SessionsFilter, enabled = true) {
   return useInfiniteQuery({
@@ -19,6 +31,7 @@ export function useSessionsList(filter: SessionsFilter, enabled = true) {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.data.next_cursor,
     staleTime: 30_000,
+    refetchInterval: livePoll(),
     enabled,
   });
 }
@@ -36,7 +49,7 @@ export function sessionDetailQuery(id: string) {
 }
 
 export function useSessionDetail(id: string) {
-  return useQuery(sessionDetailQuery(id));
+  return useQuery({ ...sessionDetailQuery(id), refetchInterval: livePoll() });
 }
 
 export function useSessionSearch(q: string, scope: SearchScope, filter: SessionsFilter, enabled: boolean) {

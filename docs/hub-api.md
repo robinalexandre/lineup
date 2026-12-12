@@ -211,7 +211,8 @@ Device = {
   `MEALS_ENABLED`, `location` (§15) with `LOCATION_ENABLED`, `handoff_signing` (signed
   run notes, §6.2) with `HUB_SIGNING` and a notes repository, `sessions` (§8) and
   `sessions_remote` (talking to a session from the app, §8.4) and `sessions_usage` (the
-  Claude plan's gauges and each session's estimated cost, §8.3 and §8.6) with `HUB_SESSIONS`,
+  Claude plan's gauges and each session's estimated cost, §8.3 and §8.6) and
+  `sessions_live_state` (the live state of terminal sessions, §8.7) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) with both
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
   `dev_pr_files` (a GitHub PR's changed files, §7.1), `dev_pr_actions` (its conversation
@@ -1037,6 +1038,23 @@ not list it, and the app then shows Today as before). Today's `attention` is the
    "repo": "widgets", "needs_answer": true, "url": "https://github.com/…/actions/runs/…", …}
   ```
 
+  With `sessions_live_state` (§8.7), `GET /overview?needs_you=1&live=1` also adds the
+  terminal sessions waiting for the user (a permission prompt, a question, a plan, a
+  sign-in). They are answered in that terminal only, so the row is informational: it waits
+  for no answer in the app and blocks nothing. An app that sends `needs_you=1` alone (one
+  released before them) never gets them.
+
+  ```json
+  {"kind": "terminal", "id": "<session id>", "reason": "permission" | "question" | "plan" | "auth" | "input",
+   "severity": 1, "tone": "pending", "title": "Fix the importer", "ref": "widgets · mac",
+   "repo": "widgets", "machine": "mac", "needs_answer": false, "informational": true,
+   "answer_in": "terminal", "session_id": "3f2a…", "tool": "Bash" | null, "at": instant, …}
+  ```
+
+  `title` is the session's title, else the tool, the folder or the computer; `at` is when the
+  wait began. Opening it opens the session; `POST /overview/seen` takes kind `terminal`.
+  It never counts in `counts.unseen`, `pro_unseen` and `perso_unseen`, nor in the app
+  icon's badge: it blocks nothing.
   A prompt opens its session (`hub://sessions/<session_id>`), where it is answered; its
   space is the session's (§8.4's push rule). A deployment opens its review
   (`hub://deployment/<id>`, Apple) or its run on GitHub (`url`, the web app). Once
@@ -2068,7 +2086,8 @@ SessionSummary = {
   "pr": SessionPR | null,           // the latest of prs: the one the session is named after
   "pr_state": "open" | "done" | null,
   "open": false, "state": "running" | "waiting" | "silent" | "cut" | null, "agents": 3,
-  "usage": SessionUsage | null       // feature sessions_usage; absent on an older server
+  "usage": SessionUsage | null,      // feature sessions_usage; absent on an older server
+  "live": SessionLive | null         // feature sessions_live_state (§8.7); absent on an older server
 }
 
 SessionUsage = {
@@ -2651,6 +2670,56 @@ one); a session sums the parts of its responses (`src/lineup_agent/claude_quota.
 - It is an estimate: use outside these sessions (claude.ai, a computer without the
   uploader) raises the gauge too and lands on the sessions running then.
 
+### 8.7 The live state of terminal sessions
+
+Feature `sessions_live_state` in `GET /about` (with `sessions`; an older server lists neither
+the name nor the route, and its summaries carry no `live`). What a session run in a terminal
+does now, as its computer's Claude Code hooks say it: the uploader's `live` hook
+([sessions.md](sessions.md#live-state-of-terminal-sessions) maps each event). Sessions driven
+from the app (§8.4) report through their runner and send nothing here.
+
+```json
+SessionLive = {
+  "state": "working" | "needs_you" | "done" | "failed",
+  "reason": "permission" | "question" | "plan" | "auth" | "input" | null, // needs_you only
+  "tool": "Bash" | null,             // needs_you: the tool waiting for the user's go
+  "at": instant,                     // the last hook that said it
+  "since": instant                   // when this state began
+}
+```
+
+`POST /sessions/live` (kind `uploader`):
+
+```json
+{"machine": "mac",
+ "events": [{"session_id": "3f2a…uuid", "state": "working" | "needs_you" | "done" | "failed" | "idle",
+             "reason"?: "permission", "tool"?: "Bash", "repo"?: "widgets",
+             "at": "2026-12-12T09:00:01.250Z"}]}
+```
+
+Answers `{"machine": "mac", "stored": 1, "changed": 1}`.
+
+- 1 to 20 events, each for a session of that computer: one another computer sent (§8.2) is
+  left out, as is an event older than the one kept (`at`, to the millisecond, so two hooks of
+  one second keep their order). The latest per session is kept; `idle` clears it (the turn
+  was interrupted, the session ended). The same state again only moves `at` (a heartbeat);
+  `since` stays. A session not uploaded yet keeps its state, shown once it is.
+- `reason` is read with `needs_you` only; a reason this server does not know is `input`.
+  `tool` is a tool's name (`[A-Za-z0-9_.:@-]`, at most 100), kept with a wait only; `repo` is
+  the folder's name as the transcript gives it. Nothing else is read: no prompt, message,
+  command or path, and every string is redacted (§8.1). `422` with `field`
+  (`events[i].state`…) for anything malformed, `machine` for another computer's.
+- **Lifetimes**: `working` says nothing 10 minutes after its `at` (no hook spoke: a crash, or
+  one long tool call); `needs_you`, `done` and `failed` 12 hours after. Past that the summary's
+  `live` is `null`.
+- A change sends a silent refresh naming `sessions`, and `overview` when a wait began or
+  ended; a wait that ended clears its notification on every device.
+- **A push** (`session.prompt`, §11.3) when a wait still holds `HUB_SESSIONS_LIVE_PUSH_SECONDS`
+  after it began (60 by default; `0` never): once per wait, `url` `hub://sessions/<session
+  id>`, its space by the rule set as for a prompt (§8.4), under the user's mutes (§5.1).
+- **Today**: `GET /overview?needs_you=1&live=1` adds each wait to `attention` as a row the app
+  cannot answer (§5.1).
+
 ## 9. Guides, workouts, meals
 
 The guides' store (`GuideStore`, [guides.md](guides.md)), under device auth, with
@@ -3023,6 +3092,7 @@ sent.
 | The assistant writes in the app's chat while no app has its stream open (§20.7) | `chat.reply` | active |
 | Actions wait for the user's go in the app's chat, same condition (§20.7) | `chat.proposal` | time-sensitive |
 | A session's permission prompt, question or plan has waited 20 s and no app asked about that session within 30 s (§8.4); once per prompt, `url` `hub://sessions/<session id>`. Its space comes from the rule set applied to the session's own fields (machine, repository, folder, title) and the prompt's words; Pro when the rule cannot judge | `session.prompt` | time-sensitive |
+| A terminal session has waited for the user `HUB_SESSIONS_LIVE_PUSH_SECONDS` (§8.7); once per wait, its id the session's, "answer in the terminal" in its body, its space as above | `session.prompt` | time-sensitive |
 
 - The first read of the copy is a baseline, not news.
 - **Muted** (§5.1): an event about a muted repository (a PR's, a review's, a run's, an
@@ -3161,6 +3231,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /sessions`, `GET /sessions/facets`, `GET /sessions/search`, `GET /sessions/{id}`, `GET /sessions/{id}/messages` | `app` | §8.3 |
 | `PUT /sessions/usage` (feature `sessions_usage`) | `uploader` | §8.6 |
 | `GET /sessions/usage` (feature `sessions_usage`) | `app` | §8.6 |
+| `POST /sessions/live` (feature `sessions_live_state`) | `uploader` | §8.7 |
 | `GET /sessions/remote`, `PUT /sessions/remote/machines/{machine}`, `POST /sessions/remote/send`, `POST /sessions/remote/start`, `GET /sessions/remote/commands`, `GET /sessions/remote/commands/{id}`, `POST /sessions/remote/commands/{id}/cancel`, `GET /sessions/remote/prompts`, `POST /sessions/remote/prompts/{id}/answer`, `GET /sessions/remote/activity`, `GET /sessions/{id}/rights` (feature `sessions_remote`) | `app` | §8.4 |
 | `POST /sessions/remote/runner/poll`, `POST /sessions/remote/runner/commands/{id}/claim`, `/events`, `/prompts`, `GET /sessions/remote/runner/prompts/{id}` | `runner` | §8.4 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |

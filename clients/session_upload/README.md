@@ -26,6 +26,7 @@ names them, are read: the Hub refuses any other session id.
 | Title, last prompt, PR links, cwd, branch (and the last 20 branches it was on), version, entry point | |
 | Per model response: its message id, model, token counts and the line's timestamp; per file edit that worked: the lines added and removed (API §8.2 `usage`, `edits`) | The file, the edit, the patch, the response |
 | The plan's 5-hour and weekly windows Claude Code showed: the share used, the reset, when seen (API §8.6) | The rest of the status line's input (cost, paths, model, session) |
+| What a session does now (working, needs you, done, failed), the reason of a wait (permission, question, plan, auth, input), the waiting tool's name, the folder's name and the time (API §8.7) | The hook's prompt, message, command, tool input and paths |
 
 Every text is redacted here before it is sent, then cut at 20 000 characters; the server
 redacts again. Both run the same rules: they live in `src/lineup_agent/redaction.py`, and
@@ -130,6 +131,7 @@ branch, title and last prompt.
 | `~/.claude/session-upload/upload.log` | Errors, one line each, rotated at 256 KiB |
 | `~/.claude/session-upload/rate-limits.json` | The plan's windows as Claude Code last showed them (`statusline.py`, or the runner's `rate_limit_event`): when, from where, each window's share and reset |
 | `~/.claude/session-upload/statusline.json` | The status line command `statusline.py` runs for you |
+| `~/.claude/session-upload/live.json` | The live state last sent per session (a day at most), the sends of the last minute, a pause after a hub without the route |
 
 `CLAUDE_CONFIG_DIR` moves `~/.claude`. `SESSION_UPLOAD_HOME` moves the uploader's folder
 for the commands run by hand; the hooks ignore it, so the hook's environment cannot point
@@ -154,10 +156,27 @@ the platform. (`~/.claude-sync/.machine` is where the config sync of
    python3 -I ~/.claude/hooks/session_upload.py pair --url https://agent.example.com/hub/v1 --code <CODE>
    ```
 
-3. Add the hooks to `~/.claude/settings.json`. `-I` keeps Python from importing modules
-   out of `~/.claude/hooks` or `PYTHONPATH`. On Windows, use a native Windows Python
-   (`py -3 -I` in place of `python3 -I`): under an MSYS or Cygwin Python, the open
-   sessions and the lock read Windows process ids as their own.
+3. Add the hooks to `~/.claude/settings.json`, next to yours:
+
+   ```sh
+   python3 -I ~/.claude/hooks/session_upload.py hooks install
+   ```
+
+   It adds the Stop, SessionStart and SessionEnd hooks below and the live state's hooks
+   (`live --hook`, run in the background with `"async": true`: UserPromptSubmit, PreToolUse
+   for `AskUserQuestion` and `ExitPlanMode`, PermissionRequest, PostToolUse, Notification,
+   Stop, SessionEnd, and StopFailure and Interrupt when `claude --version` is 2.1.335 or
+   later), each in a group of its own; your hooks stay as they are, a hook of this script
+   already there is not added twice, and the file is copied to
+   `settings.json.before-session-upload` first. `hooks uninstall` takes out every hook that
+   runs `session_upload.py` and nothing else. Run `hooks install` again after updating
+   Claude Code to 2.1.335 to add the two newer events.
+
+   By hand instead: `-I` keeps Python from importing modules out of `~/.claude/hooks` or
+   `PYTHONPATH`. On Windows, use a native Windows Python (`py -3 -I` in place of
+   `python3 -I`): under an MSYS or Cygwin Python, the open sessions and the lock read
+   Windows process ids as their own. The three transcript hooks (add a `live --hook`
+   entry, `"async": true`, for each event above to get the live state):
 
    ```json
    {
@@ -207,6 +226,8 @@ most once a minute. `status` shows the last windows seen.
 |---|---|---|
 | `upload --hook` | Stop hook | Sends what every changed transcript gained since the last run, the hook's own session first. A transcript never seen is taken when it changed after the first run; older history is for `backfill` |
 | `open --hook` | SessionStart, SessionEnd | `PUT /sessions/open` with the sessions running now (Claude Code's `~/.claude/sessions/<pid>.json` whose process is alive), minus the one ending. `send_open(…, states)` adds where each session stands; the coder calls it every minute (`coder/hub_report.py`) |
+| `live --hook` | UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse, Notification, Stop, StopFailure, Interrupt, SessionEnd | `POST /sessions/live` with what the event says the session does now ([docs/sessions.md](../../docs/sessions.md#live-state-of-terminal-sessions) maps each event): a change at once, the same state again as a heartbeat only (working every two minutes, the others every ten), 60 requests a minute at most, 2 seconds of work at most. A session never uploaded also gets its transcript sent. Left to the runner in a run from the app (`LINEUP_RUNNER=1`). A hub without the route (`404`) is asked again a day later |
+| `hooks install` / `hooks uninstall` | By hand | Adds this script's hooks to `settings.json` next to yours, or takes them out (above) |
 | `backfill --days N` | By hand | Sends every transcript changed in the last N days, without a time budget |
 | `status [--check] [--json]` | By hand | Last send, last run, last error, sessions sent and waiting; `--check` asks the Hub who the token is (`GET /devices/me`) |
 | `pair --url URL --code CODE [--name] [--machine]` | By hand, once | `POST /devices/pair`, stores the token (mode 600) and the config |
@@ -214,7 +235,7 @@ most once a minute. `status` shows the last windows seen.
 
 ## How it behaves
 
-- **Never in the way.** `upload` and `open` always exit 0 and print nothing. They work for
+- **Never in the way.** `upload`, `open` and `live` always exit 0 and print nothing. They work for
   5 seconds (`--budget`, checked between requests and every 200 lines read), and a
   watchdog ends the process one second after the budget whatever it is doing (a Hub that
   trickles its answer, a slow name lookup). They log errors to `upload.log` and pick up
@@ -330,7 +351,9 @@ lines, the gap answer, resets, batching, timeouts and pauses, the lock, the time
 and the watchdog (a Hub that trickles), redirects and answers that are not the Hub's,
 failing and refusing Hubs, transcripts that fail, a state of the wrong shape, file modes,
 the token's origin, open sessions, pairing, status and Windows paths and line endings.
-`tests/test_redaction.py` runs the shared redaction corpus on this script's copy of the
+`tests/test_session_live_upload.py` runs the live state against the same fake Hub: what each
+hook event says, the throttle, the cap, a hub without the route, a run from the app, and the
+hooks installed and removed next to the user's own. `tests/test_redaction.py` runs the shared redaction corpus on this script's copy of the
 rules and on the server's, checks the two copies are the same and that the script still
 parses as Python 3.9.
 

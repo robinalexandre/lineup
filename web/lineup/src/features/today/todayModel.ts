@@ -4,7 +4,7 @@
  */
 
 import type { Feature } from '../../api/about';
-import type { AssistantTask, AttentionItem, Overview, Reminder, SessionSummary } from '../../api/overview';
+import { isTerminalRow, type AssistantTask, type AttentionItem, type Overview, type Reminder, type SessionSummary } from '../../api/overview';
 import type { Scope, SourceName } from '../../api/types';
 import { paths } from '../../app/links';
 import { itemStatusOf, type ItemStatus } from '../../design/components';
@@ -131,6 +131,12 @@ export function reasonPhrase(reason: string): string | null {
   return (todayCopy.reason as Record<string, string>)[reason] ?? null;
 }
 
+/** A row's reason in words; a terminal row says why its session waits, whatever the reason's name. */
+export function itemReasonPhrase(item: AttentionItem): string | null {
+  if (isTerminalRow(item)) return todayCopy.terminal.reason[item.reason] ?? todayCopy.terminal.fallback;
+  return reasonPhrase(item.reason);
+}
+
 /** DESIGN §4.2 from the server's tone, sharpened by the reason (`shared/workStatus`). */
 export function itemStatus(item: AttentionItem): ItemStatus {
   return itemStatusOf(itemWorkStatus(item));
@@ -170,6 +176,7 @@ function itemFeature(item: AttentionItem): Feature | null {
       return 'tasks';
     case 'session':
     case 'prompt':
+    case 'terminal':
       return 'sessions';
     case 'deployment':
       return 'dev';
@@ -225,6 +232,9 @@ export function itemLink(item: AttentionItem): RowLink | null {
     case 'prompt':
       // Answered in its session, where the prompt waits.
       return item.session_id ? { to: paths.session(item.session_id) } : null;
+    case 'terminal':
+      // Read in its session; answered in the terminal it runs in.
+      return { to: paths.session(item.session_id ?? item.id) };
     case 'deployment':
       return item.url?.startsWith('https://') ? { to: null, href: item.url } : null;
     default:

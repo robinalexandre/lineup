@@ -306,6 +306,9 @@ struct EndpointTests {
         #expect(query(Routes.overview(space: .pro)) == ["space": "pro"])
         #expect(query(Routes.overview(space: .pro, needsYou: true)) == ["space": "pro", "needs_you": "1"])
         #expect(query(Routes.overview(needsYou: true)) == ["space": "all", "needs_you": "1"])
+        // Terminal sessions waiting (`live=1`) only with "Needs you", from a hub that lists both.
+        #expect(query(Routes.overview(needsYou: true, live: true)) == ["space": "all", "needs_you": "1", "live": "1"])
+        #expect(query(Routes.overview(space: .pro, live: true)) == ["space": "pro"])
 
         let row = AttentionItem(
             kind: .prompt, itemID: "rp_1", space: .pro, title: "Bash: npm test", reason: .prompt, tone: .attention,

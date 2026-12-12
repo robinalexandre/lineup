@@ -112,6 +112,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.session-row__live {
+  overflow: hidden;
+  font-size: var(--text-subheadline);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .session-row__prs {
   position: absolute;
   top: 26px;

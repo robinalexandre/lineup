@@ -11,7 +11,7 @@ import { StatusGlyph } from '../../design/components';
 import { compactAge, parseInstant } from '../../shared/format';
 import { sessionsCopy } from './copy';
 import { useSessionWorkStatus } from './remote/queries';
-import { displayTitle, lastPromptLine, prLabel, safeUrl, sessionContext, sessionTitle } from './model';
+import { displayTitle, lastPromptLine, liveWaitLine, prLabel, safeUrl, sessionContext, sessionTitle } from './model';
 import { usageCopy } from './usage/copy';
 import { usageLine } from './usage/model';
 import { useTightestWindow } from './usage/queries';
@@ -32,6 +32,7 @@ export function SessionRow({
 }) {
   const at = parseInstant(session.last_at) ?? parseInstant(session.started_at);
   const prompt = showsLastPrompt ? lastPromptLine(session) : null;
+  const waits = liveWaitLine(session);
   const context = sessionContext(session);
   const untitled = displayTitle(session) === null;
   const prs = Math.min(session.prs.length, 3);
@@ -65,6 +66,7 @@ export function SessionRow({
               </span>
             ))}
           </span>
+          {waits ? <span className="session-row__live tone-text--pending">{waits}</span> : null}
           {prompt ? <span className="session-row__prompt">{prompt}</span> : null}
           {usage ? (
             <span className="session-row__usage">

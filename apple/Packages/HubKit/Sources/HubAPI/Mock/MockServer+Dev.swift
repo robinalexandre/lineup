@@ -346,6 +346,10 @@ struct AttentionOut: Encodable, Sendable {
     var muted: Bool? = nil
     var sessionId: String? = nil
     var url: String? = nil
+    // A terminal session's row (`live=1`): shown, answered in its terminal.
+    var informational: Bool? = nil
+    var answerIn: String? = nil
+    var tool: String? = nil
 }
 
 struct CountsOut: Encodable {

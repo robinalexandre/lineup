@@ -675,9 +675,15 @@ async def overview_lists(
 
 
 def unseen_in(attention: list[dict[str, Any]], space: str | None = None) -> int:
-    """The rows of "Needs you" not opened yet on any device, in ``space`` or both."""
+    """The rows of "Needs you" not opened yet on any device, in ``space`` or both. A row the
+    app cannot answer (a terminal session's wait, ``informational``) never counts, so the
+    in-app badge and the icon's agree whichever rows the app asked for."""
     return sum(
-        1 for i in attention if not i.get("seen", True) and (space is None or i["space"] == space)
+        1
+        for i in attention
+        if not i.get("seen", True)
+        and not i.get("informational")
+        and (space is None or i["space"] == space)
     )
 
 

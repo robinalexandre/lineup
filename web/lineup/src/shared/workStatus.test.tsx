@@ -30,6 +30,15 @@ describe('the status vocabulary', () => {
     expect(sessionWorkStatus({ state: 'running' }, { waitingPrompts: 1 })).toBe('needsYou');
     expect(sessionWorkStatus({ state: null }, { commandRunning: true })).toBe('working');
     expect(sessionWorkStatus({ state: 'waiting' }, { commandRunning: true })).toBe('needsYou');
+    // A terminal session's live state (`sessions_live_state`) wins over the older report.
+    expect(sessionWorkStatus({ state: null, live: { state: 'working' } })).toBe('working');
+    expect(sessionWorkStatus({ state: 'running', live: { state: 'needs_you' } })).toBe('needsYou');
+    expect(sessionWorkStatus({ state: null, live: { state: 'done' } })).toBe('done');
+    expect(sessionWorkStatus({ state: null, live: { state: 'failed' } })).toBe('failed');
+    // An unknown live state, or none, leaves the computer's report as it was.
+    expect(sessionWorkStatus({ state: 'cut', live: { state: 'paused' } })).toBe('failed');
+    expect(sessionWorkStatus({ state: null, pr_state: 'done', live: null })).toBe('done');
+    expect(sessionWorkStatus({ state: null, live: { state: 'done' } }, { waitingPrompts: 1 })).toBe('needsYou');
   });
 
   it('maps commands, runs, checks and handoffs', () => {

@@ -65,6 +65,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.needsYou.rawValue) == true
     }
 
+    /// The hub tells where terminal sessions stand (hub-api.md §8.3 `live`) and lists those
+    /// waiting in their terminal in "Needs you" when asked (`live=1`, §5.1).
+    public var listsLiveSessions: Bool {
+        features?.contains(HubFeature.sessionsLiveState.rawValue) == true
+    }
+
     /// The name to show: the hub's, trimmed and at most 40 characters, else "Assistant".
     public var displayName: String {
         let trimmed = (assistantName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -136,6 +142,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// traiter", read state synced across devices, mutes and sounds (§5.1). Checked with
     /// `HubAbout.listsNeedsYou`.
     case needsYou = "needs_you"
+    /// The live state of terminal sessions (working, needs you, done, failed) from their
+    /// computer's hooks, on each session (`live`, §8.3), and "Needs you" rows for those that
+    /// wait in their terminal (§5.1, `live=1`). Checked with `HubAbout.listsLiveSessions`.
+    case sessionsLiveState = "sessions_live_state"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).

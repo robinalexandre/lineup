@@ -8,7 +8,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { AttentionItem, Overview } from '../../api/overview';
+import { isTerminalRow, type AttentionItem, type Overview } from '../../api/overview';
 import type { Scope } from '../../api/types';
 import { isHubError } from '../../api/errors';
 import { paths } from '../../app/links';
@@ -49,8 +49,8 @@ import {
   itemLink,
   itemStatus,
   offeredOverview,
+  itemReasonPhrase,
   readyLines,
-  reasonPhrase,
   reminderTime,
   resumeSessions,
   sessionTitle,
@@ -341,11 +341,13 @@ function TodayItemRow({
   const status = itemStatus(item);
   const context: ContextPart[] = [];
   if (item.ref) context.push({ text: item.ref, mono: isRef(item) });
-  const phrase = reasonPhrase(item.reason);
+  const phrase = itemReasonPhrase(item);
   if (phrase) {
     const tone = statusTone(status);
     context.push({ text: phrase, ...(item.tone !== 'quiet' && tone !== 'quiet' ? { tone } : {}) });
   }
+  // A terminal session waits there: nothing to answer here, the row says where.
+  if (isTerminalRow(item)) context.push({ text: todayCopy.terminal.answerThere });
   const at = parseInstant(item.at);
   const link = itemLink(item);
   const age = at ? compactAge(at, now) : null;

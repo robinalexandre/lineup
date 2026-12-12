@@ -37,6 +37,9 @@ public enum AttentionKind: String, LenientEnum, CaseIterable {
     case prompt
     /// A GitHub deployment waiting for the user's review (§5.1).
     case deployment
+    /// A session in a terminal that waits for the user (§5.1, `live=1`): answered there, never
+    /// from the app.
+    case terminal
     case unknown
 
     public static let unknownValue = AttentionKind.unknown
@@ -66,6 +69,12 @@ public enum AttentionReason: String, LenientEnum, CaseIterable {
     case plan
     /// A deployment waits for the user's review.
     case deployWaiting = "deploy_waiting"
+    /// A terminal session waits for the user's go on a tool (a `terminal` row).
+    case permission
+    /// A terminal session needs the user to sign in again.
+    case auth
+    /// A terminal session waits for the user's answer.
+    case input
     // En cours
     case running
     // Nouveautés, depuis hier, prêt

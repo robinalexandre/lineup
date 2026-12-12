@@ -401,7 +401,7 @@ Web: `shared/workStatus.ts` (the type and the mappings), `StatusGlyph`, `statusW
 
 | Source | Working | Needs you | Done | Failed | Idle |
 |---|---|---|---|---|---|
-| Session, as its computer reports it | `running`, `silent` (mid-turn, quiet) | `waiting`; a remote prompt waiting for an answer | no state and every PR merged or closed (`pr_state: done`) | `cut` (a restart interrupted it) | no state reported, open or not |
+| Session, as its computer reports it (a terminal's `live` state first, when the hub lists `sessions_live_state` and sends a known one) | `live.state: working`; `running`, `silent` (mid-turn, quiet) | `live.state: needs_you` (a permission, a question, a plan, a sign-in, an answer: its reason in words, "Attend ton accord · Bash"); `waiting`; a remote prompt waiting for an answer | `live.state: done`; no state and every PR merged or closed (`pr_state: done`) | `live.state: failed`; `cut` (a restart interrupted it) | no live state and no state reported, open or not |
 | Message sent to a session (remote command) | `running` | | `done` | `failed` | `queued` (held or not), `canceled`, `expired` |
 | Pull request (after acks and parking, which are idle marks) | `ci` waiting, or CI running | conflict, CI to requeue, changes requested, an unread human comment | mergeable (`merge`), merged | CI to fix, or any red CI | waiting for review, for others, `merge_first`, closed, abandoned |
 | Review requested from the user | | always | | | |
@@ -409,7 +409,7 @@ Web: `shared/workStatus.ts` (the type and the mappings), `StatusGlyph`, `statusW
 | Pipeline run | `running` | | `succeeded`, partially | `failed` (acknowledged: idle mark) | `queued`, `canceled` |
 | Deployment waiting | | the user may review it | | | it waits for someone else |
 | Handoff | its run is `running` | `needs-you`; a plain note written elsewhere for this computer | its run is `done`, or the note is closed done | its run `failed` | queued, scheduled, plain, canceled |
-| Today, widgets, menu bar (`tone` + `reason`) | reason `running`, a pending build | tone `attention`; pending `review_requested`, `open_elsewhere`; reasons `prompt`, `question`, `plan`, `deploy_waiting` whatever the tone (the "Needs you" rows, §5) | tone `ok` | reason `run_failed`, `failed`, `ci_fix` | tone `quiet`, other pending (an updated issue) |
+| Today, widgets, menu bar (`tone` + `reason`) | reason `running`, a pending build | tone `attention`; pending `review_requested`, `open_elsewhere`; reasons `prompt`, `question`, `plan`, `permission`, `auth`, `input`, `deploy_waiting` whatever the tone (the "Needs you" rows, §5); kind `terminal` always (a terminal session waiting, `live=1`: informational, "Réponds dans le terminal", only Open, never answered from the app) | tone `ok` | reason `run_failed`, `failed`, `ci_fix` | tone `quiet`, other pending (an updated issue) |
 | Reminder | | due | done | | later, expired |
 
 **Audit** (December 2026, #434): every screen that shows a session, PR, run or Today state,
@@ -419,6 +419,7 @@ and the glyph it draws now.
 |---|---|---|
 | Aujourd'hui: À traiter, Nouveautés, Depuis hier, Prêt | `ItemRow` with `StatusGlyph`, `AttentionItem.workStatus` (`TodayMapping`) | `ItemRow`, `itemStatus` → `itemWorkStatus` |
 | Aujourd'hui: À traiter, a session's prompt or a deployment waiting (#435) | `StatusGlyph`: needs you; `bell.slash` before the age when muted | the same |
+| Aujourd'hui: À traiter, a terminal session waiting (#433) | `StatusGlyph`: needs you, its reason, "Réponds dans le terminal"; Open only; `bell.slash` when muted | the same |
 | Aujourd'hui: En cours | `StatusGlyph(.running)` (working) | the same |
 | Aujourd'hui: Reprendre | Was `text.bubble`; now the session's glyph | Was the sessions icon; now the session's glyph |
 | Pull requests (list, sections, search) | `PullRequest.devStatus` | `prStatus` |
@@ -431,7 +432,7 @@ and the glyph it draws now.
 | Déploiements en attente | `StatusGlyph`: needs you, or idle | n/a (Apple only) |
 | Issues | Idle (an unread one is idle with the unread dot) | the same |
 | Handoffs (list, detail, search) | `Handoff.itemStatus`, `WorkStatus(handoffRun:)` | `itemStatus`, `handoffRunWorkStatus` |
-| Sessions list | Was a green "open" dot; now the session's glyph (open stays in the spoken label). iPhone: grouped À toi / En cours / Au repos (§6.7); Mac: by day | Was the green dot; now the session's glyph; grouped by day |
+| Sessions list | Was a green "open" dot; now the session's glyph (open stays in the spoken label), a terminal's live state first with its words in the context line (#433). iPhone: grouped À toi / En cours / Au repos (§6.7); Mac: by day | Was the green dot; now the session's glyph; grouped by day |
 | Transcript: messages sent, En direct | `StatusGlyph`, `WorkStatus(command:)` | Was coloured dots; now `StatusGlyph`, `commandWorkStatus` |
 | Réglages › Sessions: each computer | `StatusGlyph`: done when ready, needs you when blocked, idle when off or away | n/a (text only) |
 | Recherche and the palette | the item's own mapping above | the same (`search/engine.ts`) |

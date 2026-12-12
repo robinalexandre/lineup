@@ -980,7 +980,32 @@ _SCHEMA = (
     );
     CREATE INDEX limit_points_observed ON limit_points (observed_at);
     """,
+    # The live state a terminal session's hooks report (hub_session_live.py, API §8.7):
+    # the latest per session, when its computer saw it and since when it holds.
+    """
+    CREATE TABLE session_live (
+        session_id TEXT PRIMARY KEY,
+        machine TEXT NOT NULL,
+        state TEXT NOT NULL,
+        reason TEXT,
+        tool TEXT,
+        repo TEXT,
+        at TEXT NOT NULL,
+        since TEXT NOT NULL,
+        received_at TEXT NOT NULL,
+        pushed_at TEXT
+    );
+    """,
 )
+
+# How long a live state says something (API §8.7): working needs a fresh hook within
+# minutes, a wait or an ended turn holds for half a day at most.
+LIVE_LIFETIMES = {
+    "working": timedelta(minutes=10),
+    "needs_you": timedelta(hours=12),
+    "done": timedelta(hours=12),
+    "failed": timedelta(hours=12),
+}
 
 _SUMMARY_COLUMNS = (
     "s.id, s.kind, s.machine, s.repo, s.worktree, s.branch, s.custom_title, s.ai_title, "
@@ -1031,6 +1056,7 @@ def _summary(
     states: dict[str, str] | None = None,
     space: str = "pro",
     usage: dict[str, dict[str, Any]] | None = None,
+    live: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     return {
         "id": row["id"],
@@ -1053,6 +1079,20 @@ def _summary(
         "state": (states or {}).get(row["id"]),
         "agents": row["agents"],
         "usage": (usage or {}).get(row["id"]),
+        "live": _shown_live((live or {}).get(row["id"])),
+    }
+
+
+def _shown_live(live: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A session's live state as the app reads it (API §8.7)."""
+    if live is None:
+        return None
+    return {
+        "state": live["state"],
+        "reason": live["reason"],
+        "tool": live["tool"],
+        "at": iso(datetime.fromisoformat(live["at"])),
+        "since": iso(datetime.fromisoformat(live["since"])),
     }
 
 
@@ -1621,6 +1661,47 @@ class SessionStore:
         ).fetchall()
         return {row["session_id"]: row["state"] for row in rows}
 
+    def _live(self, session_ids: list[str] | None = None) -> dict[str, dict[str, Any]]:
+        """The live state each session's own computer reported, while it still says
+        something (``LIVE_LIFETIMES``); all of them, or those of ``session_ids``."""
+        now = self.now()
+        where, params = "", []
+        if session_ids is not None:
+            if not session_ids:
+                return {}
+            where = f" AND l.session_id IN ({_placeholders(session_ids)})"
+            params = list(session_ids)
+        rows = self._db.execute(
+            "SELECT l.session_id, l.machine, l.state, l.reason, l.tool, l.repo, l.at, l.since "  # noqa: S608
+            "FROM session_live l LEFT JOIN sessions s ON s.id = l.session_id "
+            f"WHERE (s.id IS NULL OR s.machine = l.machine){where}",
+            params,
+        ).fetchall()
+        found = {}
+        for row in rows:
+            lifetime = LIVE_LIFETIMES.get(row["state"])
+            try:
+                at = datetime.fromisoformat(row["at"])
+            except ValueError:
+                continue
+            if lifetime is None or at < now - lifetime:
+                continue
+            found[row["session_id"]] = {
+                "state": row["state"],
+                "reason": row["reason"],
+                "tool": row["tool"],
+                "at": row["at"],
+                "since": row["since"],
+                "machine": row["machine"],
+                "repo": row["repo"],
+            }
+        return found
+
+    def live_of(self, session_ids: list[str] | None = None) -> dict[str, dict[str, Any]]:
+        """``_live`` under the lock (hub_session_live.py: the "Needs you" rows, the push)."""
+        with self._lock:
+            return self._live(session_ids)
+
     def _open_ids(self) -> set[str]:
         cutoff = iso(self.now() - OPEN_LIFETIME)
         with self._db:
@@ -1690,8 +1771,9 @@ class SessionStore:
                 (*params, limit + 1),
             ).fetchall()
             usage = self._usage_of([row["id"] for row in rows[:limit]])
+            live = self._live([row["id"] for row in rows[:limit]])
         space = self.space()
-        page = [_summary(row, open_ids, states, space, usage) for row in rows[:limit]]
+        page = [_summary(row, open_ids, states, space, usage, live) for row in rows[:limit]]
         more = len(rows) > limit and page
         return page, ((page[-1]["last_at"], page[-1]["id"]) if more else None)
 
@@ -1706,8 +1788,9 @@ class SessionStore:
             session_ids,
         ).fetchall()
         usage = self._usage_of([row["id"] for row in rows])
+        live = self._live([row["id"] for row in rows])
         space = self.space()
-        return {row["id"]: _summary(row, open_ids, states, space, usage) for row in rows}
+        return {row["id"]: _summary(row, open_ids, states, space, usage, live) for row in rows}
 
     # --- What links sessions and pull requests (hub_session_prs.py) --------------------
 
@@ -1776,8 +1859,9 @@ class SessionStore:
                 "ORDER BY s.last_at DESC, s.id DESC",
                 params,
             ).fetchall()
+            live = self._live([row["id"] for row in rows])
         space = self.space()
-        summaries = [_summary(row, open_ids, states, space) for row in rows]
+        summaries = [_summary(row, open_ids, states, space, live=live) for row in rows]
         on = self.branches_of([summary["id"] for summary in summaries])
         return [(summary, on.get(summary["id"], [])) for summary in summaries]
 

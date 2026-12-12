@@ -95,6 +95,17 @@ and the server then sends that number in every push carrying a badge; an older a
 sends the field and keeps the count of every row, and an older server ignores it (the app
 then still sets its own badge from the overview).
 
+The live state of terminal sessions (`sessions_live_state`, listed with `sessions`,
+[hub-api.md §8.7](hub-api.md#87-the-live-state-of-terminal-sessions)) follows the same rule:
+one new uploader route and an optional `live` field on a session, which an older app skips
+(it shows the session's state as before). Its "Needs you" rows (kind `terminal`) come only
+with `GET /overview?needs_you=1&live=1`, so an app released with `needs_you` alone never
+meets the new kind. Its push is the existing `session.prompt` kind, in the `session_prompt`
+category an older app already knows. An older uploader sends no state (its sessions show as
+before); a newer uploader on an older hub gets `404` and asks again a day later, and its
+`hooks install` only adds hooks Claude Code knows (`StopFailure` and `Interrupt` from 2.1.335
+on).
+
 Settings that an app can now change keep working from `.env` both ways too. The accounts
 (feature `accounts`, [accounts.md](accounts.md)) are the first: `.env`'s mailboxes,
 calendars and contacts are copied into `DATA_DIR/accounts.json` at each start and never

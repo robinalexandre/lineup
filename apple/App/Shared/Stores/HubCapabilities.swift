@@ -98,6 +98,9 @@ final class HubCapabilities {
     /// keeps Today as it was: no prompts in it, no read state shared, no mutes.
     var servesNeedsYou: Bool { about?.listsNeedsYou ?? false }
 
+    /// Terminal sessions' live state and their "Needs you" rows (hub-api.md §8.3 `live`).
+    var listsLiveSessions: Bool { about?.listsLiveSessions ?? false }
+
     /// What the notification buttons may offer: `dev_to_session` only where it is listed.
     func offersButton(_ feature: HubFeature) -> Bool {
         feature == .devToSession ? sendsToSessions : offers(feature)

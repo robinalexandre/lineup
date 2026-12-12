@@ -116,6 +116,11 @@ final class AppModel {
         let servesNeedsYou: @MainActor () -> Bool = { mode.isMock || capabilities.servesNeedsYou }
         overview.servesNeedsYou = servesNeedsYou
         placesOverview.servesNeedsYou = servesNeedsYou
+        // Terminal sessions waiting in their terminal (`live=1`): a hub that lists
+        // `sessions_live_state`, or the demo.
+        let listsLiveSessions: @MainActor () -> Bool = { mode.isMock || capabilities.listsLiveSessions }
+        overview.listsLiveSessions = listsLiveSessions
+        placesOverview.listsLiveSessions = listsLiveSessions
         dev = DevStore(repository: repository)
         reminders = RemindersStore(repository: repository)
         handoffs = HandoffsStore(repository: repository)

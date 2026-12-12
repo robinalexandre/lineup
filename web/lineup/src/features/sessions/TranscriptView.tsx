@@ -23,7 +23,7 @@ import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import type { SessionSummary } from '../../api/overview';
 import type { Message, MessageAgent, OutlineEntry, SessionAgent, SessionDetail } from '../../api/sessions';
-import { EmptyState, SkeletonRow } from '../../design/components';
+import { EmptyState, SkeletonRow, StatusGlyph } from '../../design/components';
 import { Icon } from '../../design/Icon';
 import { JumpToBottom } from '../../design/JumpToBottom';
 import { commonCopy, errorMessage } from '../../shared/copy';
@@ -43,6 +43,7 @@ import {
   fold,
   isPrompt,
   kindLabel,
+  liveWaitLine,
   placeOf,
   plainRedacted,
   prLabel,
@@ -909,6 +910,12 @@ function TranscriptHeader({
             <Chip icon="computer" tone="ok">
               {sessionsCopy.transcript.openOn(session.machine)}
             </Chip>
+          ) : null}
+          {!isAgent && liveWaitLine(session) ? (
+            <span className="meta-chip tone-text--pending" role="status">
+              <StatusGlyph work="needsYou" decorative />
+              <span>{liveWaitLine(session)}</span>
+            </span>
           ) : null}
           {place ? (
             <Chip icon="folder" mono>

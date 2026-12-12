@@ -21,6 +21,9 @@ extension AttentionReason {
         case .question: TodayText.string("today.reason.question")
         case .plan: TodayText.string("today.reason.plan")
         case .deployWaiting: TodayText.string("today.reason.deploy_waiting")
+        case .permission: TodayText.string("today.reason.permission")
+        case .auth: TodayText.string("today.reason.auth")
+        case .input: TodayText.string("today.reason.input")
         case .running: TodayText.string("today.reason.running")
         case .voted: TodayText.string("today.reason.voted")
         case .ciGreen: TodayText.string("today.reason.ci_green")
@@ -49,6 +52,7 @@ extension AttentionKind {
         case .task: TodayText.string("today.kind.task")
         case .prompt: TodayText.string("today.kind.prompt")
         case .deployment: TodayText.string("today.kind.deployment")
+        case .terminal: TodayText.string("today.kind.terminal")
         case .unknown: TodayText.string("today.kind.unknown")
         }
     }
@@ -56,8 +60,35 @@ extension AttentionKind {
     /// Whether the noun is feminine, for "non lu" / "non lue".
     public var isFeminine: Bool {
         switch self {
-        case .pr, .review, .issue, .task, .prompt: true
+        case .pr, .review, .issue, .task, .prompt, .terminal: true
         case .build, .reminder, .handoff, .deployment, .unknown: false
+        }
+    }
+}
+
+extension AttentionItem {
+    /// A row the app shows but cannot answer: the hub says so (`informational`), or it is a
+    /// terminal session, answered in its terminal (§5.1).
+    public var answeredElsewhere: Bool { informational || answersInTerminal }
+
+    /// A terminal session's row: answered in its terminal.
+    public var answersInTerminal: Bool { kind == .terminal }
+
+    /// "Réponds dans le terminal", under a terminal session's row.
+    public static var answerInTerminal: String { TodayText.string("today.terminal.answer_there") }
+}
+
+extension SessionLiveReason {
+    /// Why a terminal session needs the user, in the words of Today's rows: "Attend ton
+    /// accord", "Connexion requise". Nil for a reason this build does not know.
+    public var phrase: String? {
+        switch self {
+        case .permission: AttentionReason.permission.phrase
+        case .question: AttentionReason.question.phrase
+        case .plan: AttentionReason.plan.phrase
+        case .auth: AttentionReason.auth.phrase
+        case .input: AttentionReason.input.phrase
+        case .unknown: nil
         }
     }
 }

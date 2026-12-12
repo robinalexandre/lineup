@@ -6,10 +6,14 @@ it, errors go to a log, exit 0):
 
     upload --hook       Stop hook: sends what the transcripts gained since the last run.
     open --hook         SessionStart / SessionEnd hook: the sessions open now.
+    live --hook         UserPromptSubmit, PermissionRequest, Notification, Stop… hooks:
+                        what the session does now (working, needs you, done, failed).
 
 By hand:
 
     pair --url URL --code CODE   stores this computer's uploader token.
+    hooks install | uninstall    adds this script's hooks to settings.json, or takes them
+                                 out; the user's own hooks stay.
     backfill --days N            sends the history of the last N days.
     status [--check] [--json]    what was sent, what waits, the last error.
     preview TRANSCRIPT           prints what would be sent for one transcript.
@@ -33,7 +37,9 @@ import json
 import math
 import os
 import re
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -47,7 +53,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.1"
+VERSION = "1.2"
 BUDGET_SECONDS = 5.0
 MAX_TEXT = 20_000
 # How much of one user line is read for framing and command tags; the rest is dropped.
@@ -89,6 +95,15 @@ LIMITS_MIN_GAP = 60.0
 LIMITS_REFRESH = 600.0
 # A Hub without the route (404) is asked again a day later.
 LIMITS_UNSUPPORTED_PAUSE = 24 * 3600.0
+# The live state (API §8.7): a change is sent at once, the same state again as a
+# heartbeat only (working every two minutes, a wait or an end every ten), never more than
+# a request a second on average; a Hub without the route is asked again a day later. A
+# hook works for two seconds at most.
+LIVE_HEARTBEAT = 120.0
+LIVE_REPEAT = 600.0
+LIVE_PER_MINUTE = 60
+LIVE_UNSUPPORTED_PAUSE = 24 * 3600.0
+LIVE_BUDGET = 2.0
 
 
 # --- Redaction -------------------------------------------------------------------------
@@ -3516,6 +3531,11 @@ class Paths:
         """The plan's windows as Claude Code last showed them (statusline.py, the runner)."""
         return self.home / "rate-limits.json"
 
+    @property
+    def live(self) -> Path:
+        """The live state last sent per session, and the sends of the last minute."""
+        return self.home / "live.json"
+
 
 def platform_name() -> str:
     if sys.platform == "darwin":
@@ -5149,6 +5169,318 @@ def send_open(
     return {"ok": True, "open": sessions}
 
 
+# --- The live state of a terminal session (API §8.7) -------------------------------------
+
+# Claude Code's StopFailure errors that need the user to sign in again.
+AUTH_ERRORS = ("authentication_failed", "oauth_org_not_allowed", "cloud_credential_error")
+# Tools that wait for the user by themselves, and why.
+ASKING_TOOLS = {"AskUserQuestion": "question", "ExitPlanMode": "plan"}
+NOTIFICATION_WAITS = {
+    "permission_prompt": "permission",
+    "elicitation_dialog": "question",
+    "elicitation_url_dialog": "question",
+    "agent_needs_input": "input",
+    "auth_storage_failure": "auth",
+}
+_TOOL_NAME = re.compile(r"[A-Za-z0-9_.:@-]{1,100}")
+
+
+def live_state(hook: dict[str, Any], last: dict[str, Any] | None) -> tuple | None:
+    """(state, reason, tool) a hook's event says the session is in, or None when it says
+    nothing new. ``last`` is what this computer sent last for the session. Only the event's
+    name, its tool's name and its type are read: never a prompt, a command or a message."""
+    event = hook.get("hook_event_name")
+    tool = hook.get("tool_name") if isinstance(hook.get("tool_name"), str) else None
+    tool = tool if tool and _TOOL_NAME.fullmatch(tool) else None
+    last = last or {}
+    if event == "UserPromptSubmit":
+        return ("working", None, None)
+    if event == "PreToolUse":
+        # Only a tool that asks the user is news: any other tool is the turn going on.
+        return ("needs_you", ASKING_TOOLS[tool], tool) if tool in ASKING_TOOLS else None
+    if event == "PermissionRequest":
+        return ("needs_you", ASKING_TOOLS.get(tool or "", "permission"), tool)
+    if event in ("PostToolUse", "PostToolUseFailure"):
+        # Tools run side by side: another one ending does not answer the prompt shown.
+        if last.get("state") == "needs_you" and last.get("tool") and last["tool"] != tool:
+            return None
+        return ("working", None, None)
+    if event == "Notification":
+        kind = hook.get("notification_type")
+        if kind in NOTIFICATION_WAITS:
+            reason = NOTIFICATION_WAITS[kind]
+            same = last.get("state") == "needs_you" and last.get("reason") == reason
+            return ("needs_you", reason, last.get("tool") if same else None)
+        if kind == "idle_prompt" and last.get("state") == "working":
+            # The turn ended without a Stop (an interrupt): Claude waits for the next prompt.
+            return ("done", None, None)
+        if kind == "auth_success" and last.get("reason") == "auth":
+            return ("idle", None, None)
+        return None
+    if event == "Stop":
+        return ("done", None, None)
+    if event == "StopFailure":
+        if hook.get("error") in AUTH_ERRORS:
+            return ("needs_you", "auth", None)
+        return ("failed", None, None)
+    if event in ("Interrupt", "SessionEnd"):
+        return ("idle", None, None)
+    return None
+
+
+def _live_due(found: tuple, last: dict[str, Any] | None, now: float) -> bool:
+    """A change goes at once; the same state again only as a heartbeat (working every two
+    minutes, a wait or an end every ten), so a turn's many tool calls send one request."""
+    if not last or (last.get("state"), last.get("reason")) != found[:2]:
+        return True
+    sent_at = last.get("sent_at") if _finite(last.get("sent_at")) else 0.0
+    gap = LIVE_HEARTBEAT if found[0] == "working" else LIVE_REPEAT
+    return now - sent_at >= gap
+
+
+def _uploaded(paths: Paths, session_id: str) -> bool:
+    streams = load_state(paths).get("streams") or {}
+    return any(
+        isinstance(r, dict) and r.get("session_id") == session_id and r.get("sent")
+        for r in streams.values()
+    )
+
+
+def send_live(
+    paths: Paths, hook: dict[str, Any], budget: float, now: float | None = None
+) -> dict[str, Any]:
+    """`POST /sessions/live` with what this hook's event says of its session, throttled
+    and coalesced (``_live_due``). Never raises. A run from the app (the runner sets
+    LINEUP_RUNNER) reports itself through the runner, so it is left alone here."""
+    now = time.time() if now is None else now
+    deadline = time.monotonic() + budget
+    if os.environ.get("LINEUP_RUNNER") == "1":
+        return {"ok": False, "reason": "runner"}
+    session_id = str(hook.get("session_id") or "")
+    if not SESSION_ID.fullmatch(session_id):
+        return {"ok": False, "reason": "no_session"}
+    kept = read_json(paths.live, {})
+    kept = kept if isinstance(kept, dict) else {}
+    sessions = kept.get("sessions") if isinstance(kept.get("sessions"), dict) else {}
+    last = sessions.get(session_id) if isinstance(sessions.get(session_id), dict) else None
+    found = live_state(hook, last)
+    if found is None or (found[0] == "idle" and last is None):
+        return {"ok": False, "reason": "nothing"}
+    if not _live_due(found, last, now):
+        return {"ok": False, "reason": "throttled"}
+    paused = kept.get("unsupported_until")
+    if _finite(paused) and now < paused:
+        return {"ok": False, "reason": "unsupported"}
+    recent = [t for t in kept.get("sent") or [] if _finite(t) and now - t < 60]
+    if len(recent) >= LIVE_PER_MINUTE:
+        log(paths, "live: over the limit of a minute, skipped")
+        return {"ok": False, "reason": "limit"}
+    try:
+        settings_found = settings(paths)
+    except ValueError as error:
+        log(paths, f"live: bad Hub URL: {error}")
+        return {"ok": False, "reason": "bad_url"}
+    if settings_found is None:
+        return {"ok": False, "reason": "not_paired"}
+    retry_at = load_state(paths).get("retry_at")
+    if _finite(retry_at) and retry_at > now:
+        return {"ok": False, "reason": "retry_later"}
+    state, reason, tool = found
+    event: dict[str, Any] = {"session_id": session_id, "state": state, "at": _iso_ms(now)}
+    if reason:
+        event["reason"] = reason
+        if tool:
+            event["tool"] = tool
+    repo = repo_of(str(hook.get("cwd") or ""))[0]
+    if repo:
+        event["repo"] = safe_text(repo)[:120]
+    client = Client(
+        settings_found.url, settings_found.token, lambda: max(0.25, deadline - time.monotonic())
+    )
+    try:
+        client.call(
+            "POST", "/sessions/live", {"machine": settings_found.machine, "events": [event]}
+        )
+    except HubError as error:
+        if error.status == 404:
+            kept["unsupported_until"] = now + LIVE_UNSUPPORTED_PAUSE
+            _keep_live(paths, kept)
+        else:
+            log(paths, f"live: {error}")
+        return {"ok": False, "reason": "refused", "status": error.status}
+    except Unreachable as error:
+        log(paths, f"live: {error}")
+        return {"ok": False, "reason": "unreachable"}
+    if state == "idle":
+        sessions.pop(session_id, None)
+    else:
+        sessions[session_id] = {"state": state, "reason": reason, "tool": tool, "sent_at": now}
+    kept["sessions"] = {
+        k: v
+        for k, v in sessions.items()
+        if isinstance(v, dict) and _finite(v.get("sent_at")) and now - v["sent_at"] < 86400
+    }
+    kept["sent"] = [*recent, now]
+    _keep_live(paths, kept)
+    # A session never uploaded yet shows in the app's list only once its transcript is in:
+    # send it now rather than at the end of its first answer.
+    left = deadline - time.monotonic()
+    if hook.get("hook_event_name") not in ("Stop", "SessionEnd") and left > 0.5:
+        if not _uploaded(paths, session_id):
+            upload(paths, budget=left, first=session_id)
+    return {"ok": True, "event": event}
+
+
+def _iso_ms(ts: float) -> str:
+    moment = datetime.fromtimestamp(ts, timezone.utc)
+    return moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{moment.microsecond // 1000:03d}Z"
+
+
+def _keep_live(paths: Paths, kept: dict[str, Any]) -> None:
+    try:
+        write_json(paths.live, kept)
+    except OSError as error:
+        log(paths, f"live: {error}")
+
+
+# --- Installing the hooks ----------------------------------------------------------------
+
+# Each hook this script adds to ~/.claude/settings.json: (event, matcher, command, async).
+# Claude Code before 2.1.335 has no Interrupt event; those are added only when the version
+# is known to have them.
+LIVE_EVENTS = (
+    ("UserPromptSubmit", None),
+    ("PreToolUse", "AskUserQuestion|ExitPlanMode"),
+    ("PermissionRequest", None),
+    ("PostToolUse", None),
+    ("Notification", None),
+    ("Stop", None),
+    ("SessionEnd", None),
+)
+NEWER_EVENTS = (("StopFailure", None), ("Interrupt", None))
+NEWER_SINCE = (2, 1, 335)
+OWN_SCRIPT = "session_upload.py"
+
+
+def own_command(subcommand: str) -> str:
+    script = Path(__file__).resolve()
+    python = "py -3 -I" if os.name == "nt" else "python3 -I"
+    return f'{python} "{script.as_posix()}" {subcommand} --hook'
+
+
+def claude_version() -> tuple[int, ...] | None:
+    """Claude Code's version on this computer, None when it cannot be read."""
+    found = shutil.which("claude")
+    if not found:
+        return None
+    try:
+        done = subprocess.run(  # noqa: S603 (the user's own Claude Code, --version only)
+            [found, "--version"], capture_output=True, text=True, timeout=10, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = re.search(r"(\d+)\.(\d+)\.(\d+)", done.stdout or "")
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def wanted_hooks(version: tuple[int, ...] | None) -> list[tuple[str, str | None, str, bool]]:
+    hooks = [
+        ("Stop", None, own_command("upload"), False),
+        ("SessionStart", None, own_command("open"), False),
+        ("SessionEnd", None, own_command("open"), False),
+    ]
+    events = list(LIVE_EVENTS)
+    if version is not None and version >= NEWER_SINCE:
+        events += NEWER_EVENTS
+    hooks += [(event, matcher, own_command("live"), True) for event, matcher in events]
+    return hooks
+
+
+def _is_own(entry: Any, subcommand: str | None = None) -> bool:
+    command = entry.get("command") if isinstance(entry, dict) else None
+    if not isinstance(command, str) or OWN_SCRIPT not in command:
+        return False
+    return subcommand is None or f" {subcommand} " in f" {command} "
+
+
+def _write_settings(path: Path, settings_data: dict[str, Any]) -> None:
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(settings_data, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    os.replace(temporary, path)
+
+
+def install_hooks(claude: Path, version: tuple[int, ...] | None = None) -> list[str]:
+    """Adds this script's hooks to settings.json next to the user's own, which stay as they
+    are; a hook of this script already there is left alone. A copy of the file is kept as
+    settings.json.before-session-upload first. Answers what was added."""
+    path = claude / "settings.json"
+    data = read_json(path, None) if path.exists() else {}
+    if not isinstance(data, dict):
+        raise SystemExit(f"{path} is not a JSON object: add the hooks by hand (README).")
+    hooks = data.get("hooks") if isinstance(data.get("hooks"), dict) else {}
+    added = []
+    for event, matcher, command, background in wanted_hooks(version):
+        groups = hooks.get(event) if isinstance(hooks.get(event), list) else []
+        subcommand = command.split()[-2]
+        if any(
+            _is_own(entry, subcommand)
+            for group in groups
+            if isinstance(group, dict)
+            for entry in group.get("hooks") or []
+        ):
+            continue
+        entry: dict[str, Any] = {"type": "command", "command": command, "timeout": 10}
+        if background:
+            entry["async"] = True
+        group: dict[str, Any] = {"hooks": [entry]}
+        if matcher:
+            group["matcher"] = matcher
+        hooks[event] = [*groups, group]
+        added.append(f"{event} ({subcommand})")
+    if not added:
+        return []
+    if path.exists():
+        shutil.copyfile(path, path.with_name("settings.json.before-session-upload"))
+    data["hooks"] = hooks
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _write_settings(path, data)
+    return added
+
+
+def uninstall_hooks(claude: Path) -> list[str]:
+    """Takes this script's hooks out of settings.json; every other hook stays."""
+    path = claude / "settings.json"
+    data = read_json(path, None)
+    hooks = data.get("hooks") if isinstance(data, dict) else None
+    if not isinstance(hooks, dict):
+        return []
+    removed = []
+    for event in list(hooks):
+        groups = hooks[event]
+        if not isinstance(groups, list):
+            continue
+        kept_groups = []
+        for group in groups:
+            entries = group.get("hooks") if isinstance(group, dict) else None
+            if not isinstance(entries, list):
+                kept_groups.append(group)
+                continue
+            mine = [e for e in entries if _is_own(e)]
+            removed += [f"{event} ({e['command'].split()[-2]})" for e in mine]
+            others = [e for e in entries if not _is_own(e)]
+            if others:
+                kept_groups.append({**group, "hooks": others})
+        if kept_groups:
+            hooks[event] = kept_groups
+        else:
+            del hooks[event]
+    if removed:
+        if not hooks:
+            data.pop("hooks")
+        _write_settings(path, data)
+    return removed
+
+
 # --- Pairing and status ----------------------------------------------------------------
 
 
@@ -5374,6 +5706,11 @@ def _parser() -> argparse.ArgumentParser:
     op = commands.add_parser("open", help="send the open sessions (SessionStart/End hook)")
     op.add_argument("--hook", action="store_true", help="read the hook's JSON on stdin")
     op.add_argument("--budget", type=float, default=BUDGET_SECONDS)
+    li = commands.add_parser("live", help="send what the session does now (hooks)")
+    li.add_argument("--hook", action="store_true", help="read the hook's JSON on stdin")
+    li.add_argument("--budget", type=float, default=LIVE_BUDGET)
+    ho = commands.add_parser("hooks", help="add this script's hooks to settings.json, or remove")
+    ho.add_argument("action", choices=("install", "uninstall"))
     st = commands.add_parser("status", help="what was sent and what waits")
     st.add_argument("--check", action="store_true", help="also ask the Hub who this token is")
     st.add_argument("--json", action="store_true")
@@ -5391,7 +5728,7 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None, paths: Paths | None = None) -> int:
     args = _parser().parse_args(argv)
     paths = paths or Paths.default(hook=bool(getattr(args, "hook", False)))
-    if args.command in ("upload", "open"):
+    if args.command in ("upload", "open", "live"):
         # A hook: whatever happens, the session goes on, and soon. The budget is checked
         # between steps; the watchdog ends the process if one step overruns it (a Hub
         # that trickles its answer, a slow name lookup).
@@ -5404,6 +5741,8 @@ def main(argv: list[str] | None = None, paths: Paths | None = None) -> int:
             hook = _hook_input() if args.hook else {}
             if args.command == "upload":
                 upload(paths, budget=args.budget, first=hook.get("session_id"))
+            elif args.command == "live":
+                send_live(paths, hook, args.budget)
             else:
                 send_open(paths, hook, args.budget)
         except Exception as error:
@@ -5456,6 +5795,14 @@ def main(argv: list[str] | None = None, paths: Paths | None = None) -> int:
         if result.get("error"):
             print(f"Error: {result['error']}", file=sys.stderr)
             return 1
+        return 0
+    if args.command == "hooks":
+        if args.action == "install":
+            done = install_hooks(paths.claude, claude_version())
+            print(f"Added: {', '.join(done)}." if done else "Already installed.")
+        else:
+            done = uninstall_hooks(paths.claude)
+            print(f"Removed: {', '.join(done)}." if done else "None of its hooks was installed.")
         return 0
     if args.command == "status":
         report = status(paths, args.check)

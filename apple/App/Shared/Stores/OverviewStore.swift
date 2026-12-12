@@ -91,6 +91,10 @@ final class OverviewStore {
     /// False for an older hub, which is asked for the overview as before.
     @ObservationIgnored var servesNeedsYou: @MainActor () -> Bool = { false }
 
+    /// The hub lists terminal sessions waiting in their terminal when asked (`live=1`,
+    /// `sessions_live_state`): rows shown, answered there.
+    @ObservationIgnored var listsLiveSessions: @MainActor () -> Bool = { false }
+
     /// Rows opened here whose "seen" the hub has not confirmed yet, by row id, at the version
     /// opened: the dot stays off through a refresh that answers before the write.
     private var seenHere: [String: String] = [:] {
@@ -132,7 +136,7 @@ final class OverviewStore {
         refreshes += 1
         let generation = refreshes
         await settleQueuedWrites(generation: generation)
-        let endpoint = Routes.overview(space: asked, needsYou: servesNeedsYou())
+        let endpoint = Routes.overview(space: asked, needsYou: servesNeedsYou(), live: listsLiveSessions())
         await repository.load(.overview(asked), endpoint, current: current) { [weak self] result in
             guard let self, self.scope == asked else { return }
             if case .fresh(let value, _) = result {

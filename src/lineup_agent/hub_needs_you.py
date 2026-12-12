@@ -55,6 +55,8 @@ FAMILIES = {
     "handoff": "handoff",
     "task": "task",
     "prompt": "session",
+    # A terminal session waiting (hub_session_live.py): its push is the session's.
+    "terminal": "session",
     "deployment": "deploy",
 }
 SEEN_ITEMS = 100

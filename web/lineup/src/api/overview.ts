@@ -15,7 +15,9 @@ export type AttentionKind =
   | 'task'
   // With "Needs you" (§5.1): a session's prompt, a deployment waiting for a review.
   | 'prompt'
-  | 'deployment';
+  | 'deployment'
+  // With the live state (`live=1`): a terminal session that waits for the user, answered there.
+  | 'terminal';
 export type Tone = 'attention' | 'pending' | 'ok' | 'quiet';
 
 /**
@@ -72,10 +74,20 @@ export interface AttentionItem {
   seen?: boolean;
   /** Its repository or computer is muted: no push, still here. */
   muted?: boolean;
-  /** A prompt's session. */
+  /** A prompt's session, or a terminal session's. */
   session_id?: string;
   /** A deployment's run on GitHub. */
   url?: string;
+  /** A terminal row: shown to inform, never answered here (`answer_in: "terminal"`). */
+  informational?: boolean;
+  answer_in?: 'terminal' | (string & {});
+  /** A terminal row: the tool Claude asks about, when it names one. */
+  tool?: string | null;
+}
+
+/** Whether a row is a terminal session waiting there: read here, answered in the terminal. */
+export function isTerminalRow(item: Pick<AttentionItem, 'kind' | 'answer_in'>): boolean {
+  return item.kind === 'terminal' || item.answer_in === 'terminal';
 }
 
 /** A reminder as `/reminders` and the overview's `today.reminders_later` give it (§6.1). */
@@ -160,6 +172,11 @@ export interface SessionSummary {
   open: boolean;
   /** Where the session stands, as its computer reports it (a coder); null otherwise. */
   state?: SessionState | null;
+  /**
+   * What a terminal session's hooks said last (`sessions_live_state`): null when nothing fresh,
+   * absent on an older hub. A state or reason this app does not know is ignored.
+   */
+  live?: SessionLive | null;
   agents: number;
   /** Tokens, estimated cost and edited lines (§8.3); null or absent when not counted. */
   usage?: SessionUsage | null;
@@ -193,6 +210,18 @@ export interface QuotaShare {
 }
 
 export type SessionState = 'running' | 'waiting' | 'silent' | 'cut';
+
+export type LiveState = 'working' | 'needs_you' | 'done' | 'failed';
+/** Why a terminal session needs the user. */
+export type LiveReason = 'permission' | 'question' | 'plan' | 'auth' | 'input';
+
+export interface SessionLive {
+  state: LiveState | (string & {});
+  reason: LiveReason | (string & {}) | null;
+  tool: string | null;
+  at: Instant;
+  since: Instant;
+}
 
 /** A PR a session works on (§8.3); `id`, `status` and `title` only from a newer server. */
 export interface SessionPR {
@@ -236,19 +265,30 @@ export interface Overview {
   sources: Sources;
 }
 
-export function getOverview(client: HubClient, scope: Scope = 'all', needsYou = false): Promise<HubResponse<Overview>> {
-  return client.send<Overview>('/overview', { query: needsYou ? { space: scope, needs_you: '1' } : { space: scope } });
+export function getOverview(
+  client: HubClient,
+  scope: Scope = 'all',
+  needsYou = false,
+  live = false,
+): Promise<HubResponse<Overview>> {
+  const query: Record<string, string> = { space: scope };
+  if (needsYou) query.needs_you = '1';
+  // The terminal sessions waiting there join "Needs you" only with it (§5.1, `live=1`).
+  if (needsYou && live) query.live = '1';
+  return client.send<Overview>('/overview', { query });
 }
 
 /**
  * The overview of every space, fetched once: the scope filters it on the client, so the
  * picker switches at once and the sidebar counts both spaces. `needsYou` asks for the whole
- * "Needs you" (§5.1), only from a hub that lists it.
+ * "Needs you" (§5.1), only from a hub that lists it; `live` adds the terminal sessions waiting
+ * there, only from a hub that lists `sessions_live_state`.
  */
-export function overviewQuery(client: HubClient, needsYou = false) {
+export function overviewQuery(client: HubClient, needsYou = false, live = false) {
+  const terminal = needsYou && live;
   return queryOptions({
-    queryKey: ['overview', { needsYou }] as const,
-    queryFn: () => getOverview(client, 'all', needsYou),
+    queryKey: ['overview', { needsYou, live: terminal }] as const,
+    queryFn: () => getOverview(client, 'all', needsYou, terminal),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });

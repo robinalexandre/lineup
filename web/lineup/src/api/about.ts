@@ -50,6 +50,9 @@ export const FEATURES = [
   'needs_you',
   // The Claude plan's gauges and each session's estimated cost (§8.6): absent before.
   'sessions_usage',
+  // The live state of terminal sessions (§8.3 `live`), and their informational rows in "Needs
+  // you" (§5.1, `live=1`): absent from a hub that predates it.
+  'sessions_live_state',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

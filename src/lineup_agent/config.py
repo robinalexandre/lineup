@@ -1097,6 +1097,9 @@ class Settings(BaseSettings):
     # uploader (clients/session_upload) and read, searched and followed in the app.
     # Needs HUB_ENABLED.
     hub_sessions: bool = False
+    # A terminal session waiting for you (a permission, a question) pushes once it waited
+    # this many seconds, so you are not pinged while at the keyboard; 0: never pushes.
+    hub_sessions_live_push_seconds: float = 60.0
 
     # --- Dev activity in the Lineup app (docs/dev-activity.md) -------------------------
     # PRs, review requests, CI runs and issues, from the pr-watch folder of NOTES_REPO (the

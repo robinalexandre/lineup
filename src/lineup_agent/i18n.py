@@ -597,6 +597,10 @@ class Strings:
     hub_push_session_prompt: str  # {machine}
     hub_push_session_question: str  # {machine}
     hub_push_session_plan: str  # {machine}
+    # A terminal session waiting for the user (API §8.7); answered in that terminal only.
+    hub_push_session_terminal: str  # {machine}
+    hub_push_session_terminal_body: str  # {what}
+    hub_push_session_waits: dict[str, str]  # reason -> words
     hub_push_handoff_failed: str  # {where}
     hub_push_handoff_done: str  # {where}
     hub_push_hidden_title: str
@@ -1654,6 +1658,15 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_session_prompt="Claude Code on {machine} asks for your go",
         hub_push_session_question="Claude Code on {machine} has a question",
         hub_push_session_plan="Claude Code on {machine} has a plan for you",
+        hub_push_session_terminal="Claude Code on {machine} is waiting for you",
+        hub_push_session_terminal_body="{what} · answer in the terminal",
+        hub_push_session_waits={
+            "permission": "Waiting for your go",
+            "question": "Has a question",
+            "plan": "Has a plan to approve",
+            "auth": "Needs you to sign in",
+            "input": "Waiting for your answer",
+        },
         hub_push_handoff_failed="Failed on {where}",
         hub_push_handoff_done="Done on {where}",
         hub_push_hidden_title="Lineup",
@@ -2826,6 +2839,15 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_session_prompt="Claude Code sur {machine} attend ton accord",
         hub_push_session_question="Claude Code sur {machine} a une question",
         hub_push_session_plan="Claude Code sur {machine} te propose un plan",
+        hub_push_session_terminal="Claude Code sur {machine} t'attend",
+        hub_push_session_terminal_body="{what} · réponds dans le terminal",
+        hub_push_session_waits={
+            "permission": "Attend ton accord",
+            "question": "Te pose une question",
+            "plan": "Plan à valider",
+            "auth": "Connexion requise",
+            "input": "Attend ta réponse",
+        },
         hub_push_handoff_failed="Échec sur {where}",
         hub_push_handoff_done="Terminé sur {where}",
         hub_push_hidden_title="Lineup",
@@ -3967,6 +3989,15 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_session_prompt="Claude Code en {machine} espera tu aprobación",
         hub_push_session_question="Claude Code en {machine} tiene una pregunta",
         hub_push_session_plan="Claude Code en {machine} te propone un plan",
+        hub_push_session_terminal="Claude Code en {machine} te espera",
+        hub_push_session_terminal_body="{what} · responde en el terminal",
+        hub_push_session_waits={
+            "permission": "Espera tu aprobación",
+            "question": "Te hace una pregunta",
+            "plan": "Plan por aprobar",
+            "auth": "Hay que iniciar sesión",
+            "input": "Espera tu respuesta",
+        },
         hub_push_handoff_failed="Ha fallado en {where}",
         hub_push_handoff_done="Hecho en {where}",
         hub_push_hidden_title="Lineup",
@@ -5019,6 +5050,15 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_session_prompt="{machine} 上的 Claude Code 等你同意",
         hub_push_session_question="{machine} 上的 Claude Code 有个问题",
         hub_push_session_plan="{machine} 上的 Claude Code 有个计划给你",
+        hub_push_session_terminal="{machine} 上的 Claude Code 在等你",
+        hub_push_session_terminal_body="{what} · 请在终端中回答",
+        hub_push_session_waits={
+            "permission": "等你同意",
+            "question": "有个问题",
+            "plan": "有计划待批准",
+            "auth": "需要登录",
+            "input": "等你回答",
+        },
         hub_push_handoff_failed="在{where}上失败",
         hub_push_handoff_done="已在{where}上完成",
         hub_push_hidden_title="Lineup",

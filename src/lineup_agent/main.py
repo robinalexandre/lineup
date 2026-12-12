@@ -170,6 +170,8 @@ from lineup_agent.hub_repos import router as hub_repos_router
 from lineup_agent.hub_reviews import ReviewCloser
 from lineup_agent.hub_sentinel import router as hub_sentinel_router
 from lineup_agent.hub_session_drafts import router as hub_session_drafts_router
+from lineup_agent.hub_session_live import live_rows
+from lineup_agent.hub_session_live import router as hub_session_live_router
 from lineup_agent.hub_session_usage import router as hub_session_usage_router
 from lineup_agent.hub_sessions import open_sessions
 from lineup_agent.hub_sessions import router as hub_sessions_router
@@ -3290,7 +3292,7 @@ def start_hub(
     serve_browser_exits(app, settings, http, getattr(registry, "browser", None))
     # Today's "Needs you" adds the sessions' prompts and the deployments waiting to the
     # overview for an app that asks, and keeps what the user opened (hub_needs_you.py).
-    app.state.hub_overview_extras = [waiting_rows, needs_you_items]
+    app.state.hub_overview_extras = [waiting_rows, live_rows, needs_you_items]
     # What runs, for GET /hub/v1/about: it lists what of it the user did not turn off
     # (hub_features.py), so the app offers only the screens served here. The overview
     # (Today) is built from whatever else is served, so it is always there.
@@ -3334,7 +3336,7 @@ def start_hub(
         features.add("handoff_signing")
         log.info("hub handoff signing: on; each computer trusts it once: %s", key.trust_command)
     if app.state.hub_sessions is not None:
-        features |= {"sessions", "sessions_remote", "sessions_usage"}
+        features |= {"sessions", "sessions_remote", "sessions_usage", "sessions_live_state"}
     if app.state.hub_pr_snapshot is not None:
         features |= {"dev"}
         if getattr(app.state, "hub_github", None) is not None:
@@ -4757,6 +4759,7 @@ app.include_router(hub_passkeys_router)
 app.include_router(hub_sessions_remote_router)
 app.include_router(hub_session_drafts_router)
 app.include_router(hub_session_usage_router)
+app.include_router(hub_session_live_router)
 app.include_router(hub_sessions_router)
 app.include_router(hub_github_router)
 app.include_router(hub_pr_files_router)

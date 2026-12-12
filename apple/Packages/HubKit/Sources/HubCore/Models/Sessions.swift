@@ -74,15 +74,20 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     /// Tokens, estimated cost and edited lines (§8.3); `nil` from an older hub or when its
     /// computer did not count them.
     public var usage: SessionUsage?
+    /// What a terminal session's hooks said last (§8.3 `live`, feature `sessions_live_state`);
+    /// `nil` from an older hub, or once the hub let it expire.
+    public var live: SessionLive?
 
     public init(
         id: String, space: Space = .pro, kind: SessionKind = .interactive, machine: String, repo: String? = nil,
         worktree: String? = nil, branch: String? = nil, title: String? = nil, lastPrompt: String? = nil,
         entrypoint: String? = nil, version: String? = nil, startedAt: Date? = nil, lastAt: Date? = nil,
         messages: Int = 0, prompts: Int = 0, prs: [SessionPR] = [], pr: SessionPR? = nil, prState: String? = nil,
-        open: Bool = false, state: String? = nil, agents: Int = 0, usage: SessionUsage? = nil
+        open: Bool = false, state: String? = nil, agents: Int = 0, usage: SessionUsage? = nil,
+        live: SessionLive? = nil
     ) {
         self.usage = usage
+        self.live = live
         self.id = id
         self.space = space
         self.kind = kind
@@ -108,7 +113,7 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
 
     enum CodingKeys: String, CodingKey {
         case id, space, kind, machine, repo, worktree, branch, title, entrypoint, version
-        case messages, prompts, prs, pr, open, state, agents, usage
+        case messages, prompts, prs, pr, open, state, agents, usage, live
         case prState = "pr_state"
         case lastPrompt = "last_prompt"
         case startedAt = "started_at"
@@ -136,6 +141,68 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     public var place: String? {
         guard let repo else { return nil }
         return worktree.map { "\(repo)@\($0)" } ?? repo
+    }
+}
+
+/// A terminal session's live state, as its computer's hooks report it at once (§8.3 `live`).
+public enum SessionLiveState: String, LenientEnum, CaseIterable {
+    case working
+    case needsYou = "needs_you"
+    case done
+    case failed
+    case unknown
+
+    public static let unknownValue = SessionLiveState.unknown
+}
+
+/// Why a terminal session needs the user: a permission, a question, a plan, a sign-in, an
+/// answer it waits for.
+public enum SessionLiveReason: String, LenientEnum, CaseIterable {
+    case permission
+    case question
+    case plan
+    case auth
+    case input
+    case unknown
+
+    public static let unknownValue = SessionLiveReason.unknown
+}
+
+/// What a session's terminal hooks said last (§8.3 `live`). Read leniently: a field of an
+/// unexpected shape is left out, and an unknown state falls back on the session's own mapping.
+public struct SessionLive: Codable, Hashable, Sendable {
+    public var state: SessionLiveState
+    public var reason: SessionLiveReason?
+    /// The tool it asks about (`Bash`), for a permission.
+    public var tool: String?
+    /// When its computer saw it, and when this state began.
+    public var at: Date?
+    public var since: Date?
+
+    public init(
+        state: SessionLiveState, reason: SessionLiveReason? = nil, tool: String? = nil, at: Date? = nil,
+        since: Date? = nil
+    ) {
+        self.state = state
+        self.reason = reason
+        self.tool = tool
+        self.at = at
+        self.since = since
+    }
+
+    enum CodingKeys: String, CodingKey { case state, reason, tool, at, since }
+
+    public init(from decoder: any Decoder) throws {
+        guard let c = try? decoder.container(keyedBy: CodingKeys.self) else {
+            self.init(state: .unknown)
+            return
+        }
+        self.init(
+            state: (try? c.decodeIfPresent(SessionLiveState.self, forKey: .state)) ?? .unknown,
+            reason: (try? c.decodeIfPresent(SessionLiveReason.self, forKey: .reason)) ?? nil,
+            tool: (try? c.decodeIfPresent(String.self, forKey: .tool)) ?? nil,
+            at: (try? c.decodeIfPresent(Date.self, forKey: .at)) ?? nil,
+            since: (try? c.decodeIfPresent(Date.self, forKey: .since)) ?? nil)
     }
 }
 
