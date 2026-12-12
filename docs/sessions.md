@@ -486,9 +486,11 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   would run the text alone.
 - **A badge on Sessions** counts the prompts waiting on every computer, read about once a
   minute, and a prompt nobody looks at comes as a push (`session_prompt`, a switch in the
-  Apple app's notification settings). The push only opens the session: the card is where
-  the command, the risk and the rules are read before an allow. A relayed or Pro push
-  carries no session id, so it opens the Sessions list.
+  Apple app's notification settings), its title led by "Needs you" like the session's row.
+  The push only opens the session: the card is where the command, the risk and the rules
+  are read before an allow. A relayed or Pro push carries no session id itself: the app
+  reads it with the push's text (`GET /notifications/{n}`), so it opens that session too;
+  with an older hub it opens the Sessions list.
 - **New session:** the computer (the ready ones), the repository (the folders it allows, its
   default chosen), an optional branch (checked as the hub checks it), the mode and the first
   message. The session shows in the list at once and opens.

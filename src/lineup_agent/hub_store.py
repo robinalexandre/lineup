@@ -150,6 +150,11 @@ _SCHEMA = (
     );
     CREATE INDEX needs_you_seen_at ON needs_you_seen (seen_at);
     """,
+    # The link a notification's tap opens, for ``GET /notifications/{n}``: a relayed or Pro
+    # push carries none itself (API §11.2).
+    """
+    ALTER TABLE notifications ADD COLUMN url TEXT NOT NULL DEFAULT '';
+    """,
 )
 # An item opened longer ago than this is forgotten: shown again, it is unread.
 SEEN_LIFETIME = timedelta(days=30)
@@ -261,6 +266,7 @@ class Notification:
     subtitle: str
     body: str
     created_at: datetime
+    url: str = ""
 
 
 class KnownCredential(Exception):
@@ -747,12 +753,13 @@ class HubStore:
         subtitle: str,
         body: str,
         occurrence: str = "",
+        url: str = "",
     ) -> Notification:
         """``occurrence`` tells one sending of the item from another (a reminder's moment,
-        a run's end), for ``notified``."""
+        a run's end), for ``notified``; ``url`` is the link its tap opens."""
         now = self.now()
         notification = Notification(
-            f"n_{secrets.token_hex(12)}", kind, item_id, space, title, subtitle, body, now
+            f"n_{secrets.token_hex(12)}", kind, item_id, space, title, subtitle, body, now, url
         )
         with self._lock, self._db:
             self._db.execute(
@@ -761,7 +768,7 @@ class HubStore:
             )
             self._db.execute(
                 "INSERT INTO notifications (id, kind, family, item_id, space, title, subtitle, "
-                "body, created_at, occurrence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "body, created_at, occurrence, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     notification.id,
                     kind,
@@ -773,6 +780,7 @@ class HubStore:
                     body,
                     iso(now),
                     occurrence,
+                    url,
                 ),
             )
         return notification
@@ -792,13 +800,13 @@ class HubStore:
         since = iso(self.now() - NOTIFICATION_LIFETIME)
         with self._lock:
             row = self._db.execute(
-                "SELECT id, kind, item_id, space, title, subtitle, body, created_at "
+                "SELECT id, kind, item_id, space, title, subtitle, body, created_at, url "
                 "FROM notifications WHERE id = ? AND created_at >= ?",
                 (notification_id, since),
             ).fetchone()
         if row is None:
             return None
-        return Notification(*row[:7], datetime.fromisoformat(row[7]))
+        return Notification(*row[:7], datetime.fromisoformat(row[7]), row[8])
 
     def clear_notifications(self, items: Iterable[tuple[str, str]]) -> list[str]:
         """Marks the notifications of these ``(family, item id)`` pairs as handled and

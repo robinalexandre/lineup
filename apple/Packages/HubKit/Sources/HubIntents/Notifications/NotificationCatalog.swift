@@ -208,8 +208,9 @@ extension PushPayload {
     public var openURL: URL? {
         if let url, let parsed = URL(string: url), parsed.scheme == "hub" { return parsed }
         if kind.isChat { return URL(string: "hub://chat") }
-        // A session prompt's id is the prompt's, not its session's: without the push's own
-        // link (a relayed or Pro one), the Sessions list, whose badge counts it.
+        // A session prompt's id is the prompt's, not its session's: without a link (a relayed
+        // or Pro push from an older hub, whose text names none), the Sessions list, whose badge
+        // counts it.
         if kind == .sessionPrompt { return URL(string: "hub://sessions") }
         guard let id, let host = kind.linkHost else { return nil }
         var components = URLComponents()

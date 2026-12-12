@@ -113,6 +113,29 @@ LEVELS = {
     "chat.proposal": "time-sensitive",
     "session.prompt": "time-sensitive",
 }
+# The state (apple/DESIGN.md §4.2) whose word leads each kind's title, so a push reads like
+# the row it opens; an event names its own when its item says otherwise (``Event.state``).
+# An informational push, no work state, has none: its title stays as it is.
+STATES = {
+    "pr.attention": "needs_you",
+    "pr.comment": "needs_you",
+    "pr.ready": "done",
+    "pr.final": "done",
+    "review.requested": "needs_you",
+    "run.failed": "failed",
+    "deploy.waiting": "needs_you",
+    "issue.updated": "",
+    "handoff.new": "needs_you",
+    "handoff.needs_you": "needs_you",
+    "handoff.done": "done",
+    "reminder.due": "needs_you",
+    "meal.estimated": "",
+    "chat.reply": "done",
+    "chat.proposal": "needs_you",
+    "session.prompt": "needs_you",
+}
+# A handoff's run, by its note's status; queued, scheduled and canceled ones are idle.
+RUN_STATES = {"running": "working", "needs-you": "needs_you", "done": "done", "failed": "failed"}
 # The kind of item (hub_space.KINDS) each family of events is about.
 EVENT_KINDS = {
     "pr": "pr",
@@ -598,6 +621,8 @@ class Event:
     # (``PushRules``); a dev event's repository is also read from its ``repo:`` thread.
     repo: str | None = None
     machine: str | None = None
+    # The §4.2 state when it is not the kind's own (``STATES``): a PR's red CI, a closed PR.
+    state: str = ""
 
     @property
     def family(self) -> str:
@@ -616,6 +641,18 @@ class Event:
     @property
     def interruption(self) -> str:
         return self.level or LEVELS.get(self.kind, "active")
+
+    @property
+    def work_state(self) -> str:
+        return self.state or STATES.get(self.kind, "")
+
+
+def led(event: Event, s: Strings) -> Event:
+    """The event with its state's word before its title ("Needs you · …")."""
+    word = s.hub_push_states.get(event.work_state)
+    if not word or not event.title:
+        return event
+    return replace(event, title=s.hub_push_led.format(state=word, title=event.title))
 
 
 def _checks_failed(names: tuple[str, ...], s: Strings) -> str:
@@ -649,6 +686,12 @@ def _attention_reason(pr: PrView, new_comments: list[str], s: Strings) -> str:
     return _comment_text(comments[-1], s) if comments else s.hub_push_needs_attention
 
 
+def _pr_state(pr: PrView) -> str:
+    """A PR needing the user, as its row says it: a red CI is a failure, whatever else it
+    waits for (``WorkStatus(waitingCode:)``)."""
+    return "failed" if pr.code == "ci_fix" or pr.failed_checks else "needs_you"
+
+
 def _pr_event(
     kind: str,
     pr: PrView,
@@ -656,6 +699,7 @@ def _pr_event(
     body: str,
     subtitle: str = "",
     occurrence: str | None = None,
+    state: str = "",
 ) -> Event:
     return Event(
         kind=kind,
@@ -667,6 +711,7 @@ def _pr_event(
         thread=f"repo:{pr.repo}",
         url=f"hub://pr/{pr.id}",
         occurrence=occurrence,
+        state=state,
     )
 
 
@@ -677,12 +722,14 @@ def _pr_events(before: World, after: World, s: Strings) -> list[Event]:
         new_comments = [c for c in pr.comments if old is None or c not in old.unread]
         if pr.attention and (old is None or not old.attention):
             reason = _attention_reason(pr, new_comments, s)
-            events.append(_pr_event("pr.attention", pr, pr.ref, reason, pr.title))
+            events.append(
+                _pr_event("pr.attention", pr, pr.ref, reason, pr.title, state=_pr_state(pr))
+            )
         elif new_comments and not pr.parked and not pr.acked:
             body = _comment_text(new_comments[-1], s)
             if len(new_comments) > 1:
                 body += f" · +{len(new_comments) - 1}"
-            events.append(_pr_event("pr.comment", pr, pr.ref, body, pr.title))
+            events.append(_pr_event("pr.comment", pr, pr.ref, body, pr.title, state=_pr_state(pr)))
         elif pr.ready and (old is None or not old.ready):
             title = s.hub_push_pr_ready.format(ref=pr.ref)
             events.append(_pr_event("pr.ready", pr, title, pr.title))
@@ -690,7 +737,8 @@ def _pr_events(before: World, after: World, s: Strings) -> list[Event]:
         if pr_id in before.done or pr.status not in FINAL or pr.ended_by_user:
             continue
         title = s.hub_push_pr_final[pr.status].format(ref=pr.ref)
-        events.append(_pr_event("pr.final", pr, title, pr.title, occurrence=""))
+        state = "done" if pr.status in ("merged", "completed") else "idle"
+        events.append(_pr_event("pr.final", pr, title, pr.title, occurrence="", state=state))
     return events
 
 
@@ -813,6 +861,7 @@ def _handoff_events(before: World, after: World, s: Strings) -> list[Event]:
                         kind="handoff.new",
                         title=s.hub_push_handoff_new.format(author=author),
                         skip_machine=note.author or None,
+                        state=RUN_STATES.get(note.status, "idle") if note.run else "",
                         **common,
                     )
                 )
@@ -825,7 +874,7 @@ def _handoff_events(before: World, after: World, s: Strings) -> list[Event]:
             events.append(Event(kind="handoff.needs_you", title=title, **common))
         elif note.status == "failed":
             title = s.hub_push_handoff_failed.format(where=where)
-            events.append(Event(kind="handoff.needs_you", title=title, **common))
+            events.append(Event(kind="handoff.needs_you", title=title, state="failed", **common))
         elif note.status == "done":
             title = s.hub_push_handoff_done.format(where=where)
             events.append(Event(kind="handoff.done", title=title, **common))
@@ -1535,7 +1584,7 @@ class PushCenter:
         None when no device does or it was sent already."""
         if not self.enabled:
             return None
-        event = self.checked(event)
+        event = led(self.checked(event), self.strings)
         rules = self.rules()
         if rules.mutes(event):
             # Muted: no banner; the item stays in Today and the badge still counts it.
@@ -1564,6 +1613,7 @@ class PushCenter:
             event.subtitle,
             event.body,
             event.occurrence or "",
+            event.url or "",
         )
         now = time.time()
         for target, prefs in wanted:
@@ -1928,4 +1978,7 @@ async def read_notification(notification_id: str, request: Request, me: AppDevic
         "id": found.item_id,
         "space": found.space,
     }
+    # The link a tap opens: a session prompt's id is the prompt's, its link the session's.
+    if found.url:
+        content["url"] = found.url
     return respond(request, content)

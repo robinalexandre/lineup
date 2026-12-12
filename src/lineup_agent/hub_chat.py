@@ -779,6 +779,8 @@ class AppChat:
                 body=body,
                 thread="chat",
                 url="hub://chat",
+                # A question to answer waits on the user, like a proposal.
+                state="needs_you" if message["kind"] == "choice" else "",
             )
         )
 

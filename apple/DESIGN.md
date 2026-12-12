@@ -444,21 +444,31 @@ Not states of this vocabulary, left as they are: a transcript's tool lines (a to
 attente d'envoi" mark (a write's sync, §10), Réglages' connection checks.
 
 **Pushes.** The hub writes every push's words (`i18n.py`, `hub_push_*`); the apps only show
-them, so this change sends none. Where a push carries a state, it already says it with this
-vocabulary's word, or a longer form of it:
+them. Each title leads with its state's label, "<label> · <title>", so a push reads like the
+row it opens (#453; `hub_push.STATES`, `hub_push_states`, tests in `test_hub_push*.py` for the
+four languages). An informational push (—) is no work state and keeps its title as it is; the
+generic text of a relayed or hidden push says no state.
 
-| Hub words (`hub_push_…`) | fr / en | State |
+| Push (`kind`) | State | Example (fr) |
 |---|---|---|
-| `handoff_done` | "Terminé sur windows" / "Done on windows" | Done |
-| `handoff_failed` | "Échec sur windows" / "Failed on windows" | Failed |
-| `run_failed` | "Pipeline échoué" / "Pipeline failed" | Failed |
-| `ci_failed`, `ci_fix` | "CI à réparer : … en échec" / "CI to fix: … failed" | Failed |
-| `conflict`, `changes`, `needs_attention` | "Conflit à résoudre", "Demande ton attention" | Needs you |
-| `handoff_needs_you`, `session_prompt` | "windows attend ta réponse", "Claude Code sur mac attend ton accord" | Needs you |
-| `pr_ready` | "widgets #412 est prête à fusionner" | Done |
+| `session.prompt` | Needs you | "À toi · Claude Code sur mac attend ton accord" |
+| `pr.attention`, `pr.comment` | Needs you; Failed with a red CI (as the PR's row) | "Échec · widgets #412", "CI à réparer : build en échec" |
+| `review.requested`, `deploy.waiting` | Needs you | "À toi · Revue demandée" |
+| `handoff.new` | Needs you; a run note: its run's state | "À toi · Handoff de mac" |
+| `handoff.needs_you` | Needs you; Failed when the run failed | "À toi · windows attend ta réponse", "Échec · Handoff sur windows" |
+| `handoff.done` | Done | "Terminé · Handoff sur windows" |
+| `reminder.due` | Needs you | "À toi · Appeler le garage" |
+| `chat.proposal` | Needs you | "À toi · Iris" |
+| `chat.reply` | Done; Needs you for a question to answer | "Terminé · Iris" |
+| `pr.ready` | Done | "Terminé · widgets #412 est prête à fusionner" |
+| `pr.final` | Done when merged, Idle when closed or abandoned | "Terminé · widgets #412 fusionnée" |
+| `run.failed` | Failed | "Échec · Pipeline" |
+| `meal.estimated` | — (informational, no word) | "Repas estimés" |
+| `issue.updated` | — (informational, no word) | "widgets #12" |
 
-A follow-up on the hub could lead those titles with the label itself ("À toi · …"); it is
-left out here, since this change touches neither the server nor the runner.
+A session prompt's push opens that session with its prompt card, relayed or Pro too: the app
+reads the session's link with the push's text (`GET /notifications/{n}`, `url`); from an
+older hub it opens the Sessions list.
 
 ### 4.3 Row actions
 

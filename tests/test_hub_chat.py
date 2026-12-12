@@ -711,6 +711,9 @@ async def test_a_question_is_answered_by_a_tap(rig):
     await rig.say("Book the plumber")
     choice = next(m for m in await rig.messages() if m["kind"] == "choice")
     assert choice["choice"]["options"] == ["Monday", "Tuesday"]
+    # Its push says it waits on the user, where a plain reply is done.
+    asked = next(e for e in rig.center.events if e.body == "Which day?")
+    assert asked.work_state == "needs_you"
     wrong = await rig.post(f"/chat/choices/{choice['choice']['id']}", {"selected": ["Friday"]})
     assert wrong.status_code == 422
     answer = await rig.post(f"/chat/choices/{choice['choice']['id']}", {"selected": ["Monday"]})
@@ -830,6 +833,7 @@ async def test_pushes_only_while_no_app_has_the_stream_open(rig):
     reply, card = rig.center.events
     assert reply.title == "Nova" and reply.url == "hub://chat" and reply.space == "perso"
     assert card.body == "2 actions wait for your go"
+    assert (reply.work_state, card.work_state) == ("done", "needs_you")
     stream = rig.chat.open_stream("d_1")
     script(rig.llm, text_response("Quiet"))
     await rig.say("Anything else?")

@@ -93,6 +93,33 @@ struct PushSourceTests {
         #expect(unchanged.text == nil && unchanged.payload == nil)
     }
 
+    /// A relayed session prompt carries the prompt's id only: the session to open comes with its
+    /// text (#453); an older hub names none, and the tap keeps opening the Sessions list.
+    @Test func aRelayedSessionPromptOpensItsSessionFromItsText() throws {
+        let source = PushSource(userInfo: relayed("h_mine", category: "session.prompt"), pairedRelayHub: "h_mine")
+        let base = try #require(source.payload)
+        #expect(base.openURL?.absoluteString == "hub://sessions")
+
+        let json = """
+            {"title": "Needs you · Claude Code on mac asks for your go", "subtitle": "", "body": "Bash: ls",
+             "kind": "session.prompt", "id": "rp_1", "space": "perso", "url": "hub://sessions/s-1"}
+            """
+        let text = try HubJSON.decode(NotificationText.self, from: Data(json.utf8))
+        #expect(text.url == "hub://sessions/s-1")
+        let rewrite = PushRewrite(source: source, text: text)
+        #expect(rewrite.payload?.openURL?.absoluteString == "hub://sessions/s-1")
+        #expect(rewrite.payload?.userInfoObject["url"] == "hub://sessions/s-1")
+        #expect(rewrite.payload?.id == "rp_1" && rewrite.payload?.space == .perso)
+
+        let older = try HubJSON.decode(NotificationText.self, from: Data(json.replacingOccurrences(of: #", "url": "hub://sessions/s-1""#, with: "").utf8))
+        #expect(older.url == nil)
+        #expect(base.resolved(with: older).openURL?.absoluteString == "hub://sessions")
+        // Only an in-app link is followed, whatever the hub writes.
+        var foreign = text
+        foreign.url = "https://example.com/x"
+        #expect(base.resolved(with: foreign).openURL?.absoluteString == "hub://sessions")
+    }
+
     @Test func aWorkPushStillFollowsTheTitlesChoice() async {
         let source = PushSource(
             userInfo: ["hub": ["n": Self.known, "kind": "pr.attention", "space": "pro"]], pairedRelayHub: nil)
