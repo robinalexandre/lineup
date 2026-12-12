@@ -1,6 +1,6 @@
 ---
 source: docs/hub.md
-source-sha256: 985e84da47b4801ad934b157c7889e825c4e6bafb549103dd289fed1fbd68d2f
+source-sha256: 9066420137768579432f3918af3b795a90968bd41481a14ceb8e654f79481917
 ---
 
 # Le hub : l'API de l'app Lineup
@@ -272,12 +272,24 @@ Sport. Elle est construite à partir de ce que sert ce hub : une fonction
 propres éléments en ajoutant une fonction à `app.state.hub_overview_extras`
 (`hub_overview.OverviewExtra`).
 
+Ce qui vous attend tient dans une seule boîte, « À toi », sur chaque appareil : avec les
+sessions de code pilotées depuis l'app et l'activité de dev allumées, elle contient aussi
+la demande de permission, la question ou le plan d'une session qui attend une réponse, et
+un déploiement GitHub que vous pouvez approuver. Une ligne ouverte sur un appareil est lue
+sur tous, un dépôt ou un ordinateur peut être mis en sourdine (ses lignes restent,
+marquées, et n'envoient aucun push), chaque sorte de push a son son ou aucun, et l'icône de
+l'app compte les lignes pas encore ouvertes, baissée sur chaque appareil dès que l'une est
+ouverte ([hub-api.md §5.1](../hub-api.md#51-needs-you)).
+
 ## Sessions de code
 
 Avec `HUB_SESSIONS=true`, l'app liste, lit et fouille les sessions Claude Code qu'envoie
 l'envoyeur de chaque ordinateur, et marque celles qui sont ouvertes
 ([sessions.md](../sessions.md)). Un envoyeur est un appareil de type `uploader`, appairé comme
-l'app avec `{"kind": "uploader"}`.
+l'app avec `{"kind": "uploader"}`. Sur les ordinateurs que vous activez, un exécuteur (type
+`runner`) permet aussi à l'app de parler à une session ou d'en lancer une, ses demandes de
+permission et ses questions répondues dans l'app
+([sessions.md](../sessions.md#from-the-app)).
 
 ## Activité de dev
 

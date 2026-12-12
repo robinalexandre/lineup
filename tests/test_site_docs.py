@@ -286,8 +286,11 @@ def features(lang: str):
     return docsite.load_features(lang)
 
 
+FEATURE_LANGS = ("en", "fr", "es", "zh")
+
+
 def test_the_features_pages_follow_their_structure():
-    for lang in ("en", "fr"):
+    for lang in FEATURE_LANGS:
         page = features(lang)
         assert len(page.categories) >= 10
         assert len(page.features) >= 100
@@ -297,8 +300,9 @@ def test_the_features_pages_follow_their_structure():
 
 
 def test_categories_have_stable_slugs_and_an_optional_picture_or_clip(tmp_path):
-    en, fr = features("en"), features("fr")
-    assert [c.anchor for c in en.categories] == [c.anchor for c in fr.categories]
+    en = features("en")
+    for lang in FEATURE_LANGS[1:]:
+        assert [c.anchor for c in en.categories] == [c.anchor for c in features(lang).categories]
     category = docsite.Category("Files & drives", "files", "Drives.", [], alt="A drive searched")
     assert docsite.media_html(category, tmp_path) == ""
     assert "<br><img" not in docsite.readme_overview(
@@ -336,10 +340,11 @@ def test_clips_may_play_and_nothing_else_is_allowed():
     assert "prefers-reduced-motion" in script and "innerHTML" not in script
 
 
-def test_the_french_page_has_the_same_lines_as_the_english_one():
-    en, fr = features("en"), features("fr")
-    assert [len(c.features) for c in en.categories] == [len(c.features) for c in fr.categories]
-    for a, b in zip(en.features, fr.features, strict=True):
+@pytest.mark.parametrize("lang", FEATURE_LANGS[1:])
+def test_each_translated_page_has_the_same_lines_as_the_english_one(lang):
+    en, other = features("en"), features(lang)
+    assert [len(c.features) for c in en.categories] == [len(c.features) for c in other.categories]
+    for a, b in zip(en.features, other.features, strict=True):
         assert (a.tools, a.hub, a.connectors, a.href, a.kind) == (
             b.tools,
             b.hub,
@@ -416,15 +421,17 @@ def test_the_readme_overview_is_written_from_the_features_page():
     assert "(../features.fr.md)" in overview and "/fr/features/" in overview
 
 
-def test_the_features_pages_are_built_in_both_languages(out):
-    for lang in ("en", "fr"):
+def test_the_features_pages_are_built_in_every_language(out):
+    for lang in FEATURE_LANGS:
         page = (out / lang / "features" / "index.html").read_text()
         assert f'<html lang="{lang}">' in page and "{{" not in page and "[[" not in page
         for category in features(lang).categories:
             assert f'id="{category.anchor}"' in page
+        badge = docsite.WORDS[lang]["optional"]
+        assert f'<span class="badge optional">{badge}</span>' in page
         home = (out / lang / "index.html").read_text()
         assert f'href="/{lang}/features/"' in home
-        docs = docsite.doc_url("README", lang)
+        docs = docsite.doc_url("README", lang if lang in docsite.LANGS else "en")
         assert f'href="{docs}"' in home and f'href="{docs}setup/"' in home
         assert f'href="{docs}"' in page
         assert "/blob/main/docs" not in home

@@ -240,11 +240,22 @@ feature that is off leaves its part empty, the rest renders. A feature added lat
 its own items by adding a function to `app.state.hub_overview_extras`
 (`hub_overview.OverviewExtra`).
 
+What needs you is one inbox, "Needs you", on every device: with coding sessions driven from
+the app and the dev activity on, it also holds a session's permission prompt, question or
+plan waiting for an answer, and a GitHub deployment you may approve. A row opened on one
+device is read on all of them, a repository or a computer can be muted (its rows stay,
+marked, and push nothing), each kind of push has its sound or none, and the app's icon
+counts the rows not opened yet, lowered on every device as soon as one is opened
+([hub-api.md §5.1](hub-api.md#51-needs-you)).
+
 ## Coding sessions
 
 With `HUB_SESSIONS=true` the app lists, reads and searches the Claude Code sessions each
 computer's uploader sends, and marks the open ones ([sessions.md](sessions.md)). An
 uploader is a device of kind `uploader`, paired like the app with `{"kind": "uploader"}`.
+On the computers you turn on, a runner (kind `runner`) also lets the app talk to a
+session or start one, with its permission prompts and questions answered in the app
+([sessions.md](sessions.md#from-the-app)).
 
 ## Dev activity
 

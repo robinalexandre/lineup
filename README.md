@@ -6,7 +6,9 @@ your mailbox, your calendar, your files and the web are what it can reach; Siri,
 push notification or the Lineup app is how you talk to it. It runs on a machine of yours,
 and the rules that keep it safe are enforced by code, not by the prompt.
 
-Site: [lineup-agent.tech](https://lineup-agent.tech). The project was called
+Site: [lineup-agent.tech](https://lineup-agent.tech). The app: **Lineup – Personal
+Assistant**, free [on the App Store](https://apps.apple.com/app/id6840442493) for iPhone,
+iPad and Mac, and on the web from your own server. The project was called
 intelligent-home-agent until December 2026; the old links redirect here, and an install
 made before the rename updates in place (see [Renamed from intelligent-home-agent](#renamed-from-intelligent-home-agent)).
 
@@ -28,7 +30,7 @@ against the hub's real chat, on demo data; the model and the inbox read are scri
   <img src="docs/images/web-today-light.webp" width="400" alt="Lineup on the web: Today">
   <img src="docs/images/web-knowledge-dark.webp" width="400" alt="Lineup on the web: the knowledge map, dark">
 </p>
-<p align="center"><sub>The Lineup companion app (iPhone, Mac, web) on its demo data.</sub></p>
+<p align="center"><sub>The Lineup companion app (iPhone, iPad, Mac, web) on its demo data.</sub></p>
 
 ```
  you                                    your server                          what it reaches
@@ -76,12 +78,28 @@ curl -s --retry 10 --retry-all-errors --retry-delay 2 localhost:8000/health
 
 The last line waits for the agent to start and prints `{"status":"ok",...}`. This path
 was run from scratch on a clean Ubuntu 24.04: [the run, step by step](docs/clean-install.md).
-The image is built on your machine; from the first release on, a
-[prebuilt one](docs/setup.md#a-prebuilt-image) for amd64 and arm64 can replace that build.
+The image is built on your machine from the code you cloned.
 
-On a new Debian or Ubuntu server, one command does all of it, Docker included, and starts
-Lineup at every boot; or paste one block into your provider's form when you make the
-server: [docs/install.md](docs/install.md).
+**Published images.** Every release since 1.0.0 is also published at
+`ghcr.io/robinalexandre/lineup` for amd64 and arm64 (a Raspberry Pi 4 or 5 too), with its
+build provenance, plus a `full` variant with every optional part; the knowledge base, the
+coder and the other containers have theirs (`lineup-kb`, `lineup-coder`...). To pull one
+instead of building, check out a release and name it in `.env`
+([A prebuilt image](docs/setup.md#a-prebuilt-image)):
+
+```bash
+git checkout v1.6.1                   # a release: github.com/robinalexandre/lineup/releases
+# in .env:
+#   COMPOSE_PATH_SEPARATOR=:
+#   COMPOSE_FILE=docker-compose.yml:compose/prebuilt.yml
+#   LINEUP_IMAGE_TAG=1.6.1
+scripts/dc up -d
+```
+
+On a new Debian or Ubuntu server, one command does all of it, Docker included: it checks out
+the latest release, pulls its published images (nothing to build; `LINEUP_BUILD=yes` builds
+them there instead) and starts Lineup at every boot. Or paste one block into your
+provider's form when you make the server: [docs/install.md](docs/install.md).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/robinalexandre/lineup/main/deploy/install.sh | sudo sh
@@ -108,12 +126,12 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-249 features in 18 categories, each in a line here:
+263 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
 - **It remembers, and you see it all** (14): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
 - **Talk to it** (23): A chat in the app, Siri, WhatsApp, Telegram, Home Assistant Assist, Google Home and Alexa, voice notes understood and answered aloud, push notifications, a morning briefing, your own client.<br><img src="docs/images/features/talk.webp" width="420" alt="Talk to it">
-- **The Lineup app** (23): iPhone, Mac and the web: Today, reminders, handoffs, the assistant's tasks, Pro and Perso spaces, widgets, Live Activities, Shortcuts, search, notifications, a demo with no server, in English, French, Spanish and Simplified Chinese.<br><img src="docs/images/features/app.webp" width="420" alt="The Lineup app">
+- **The Lineup app** (28): On the App Store for iPhone, iPad and Mac, and on the web: Today and its one "Needs you" inbox, reminders, handoffs, the assistant's tasks, Pro and Perso spaces, widgets, Live Activities, Shortcuts, search, notifications, a demo with no server, in English, French, Spanish and Simplified Chinese.<br><img src="docs/images/features/app.webp" width="420" alt="The Lineup app">
 - **Mail & calendar** (14): Any IMAP mailbox read, searched, drafted and filed, a draft sent only on your tap on it, CalDAV calendars, birthdays, follow-ups, parcels, when to leave.<br><img src="docs/images/features/mail.webp" width="420" alt="Mail &amp; calendar">
 - **Files & drives** (18): Google Drive, iCloud Drive, OneDrive, Dropbox, your NAS, S3 and many more through rclone, searched by name and content; PDFs written, forms filled, drawings and generated pictures.
 - **Home & devices** (18): Two ways, alone or together: Hue, Nuki, Netatmo, PetKit, Devialet, Google TV, Apple TV, Aqara and RTSP cameras, your router, each driven directly with no hub to install, or whatever your Home Assistant controls; a check when you leave, and a sentinel that alerts and never acts.<br><img src="docs/images/features/home.webp" width="420" alt="Home &amp; devices">
@@ -123,17 +141,18 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Food & health** (17): A food journal from a photo, workout programmes and their runner, recipes with timers, Withings weight, sleep, heart and sport, all kept on your server.<br><img src="docs/images/features/health.webp" width="420" alt="Food &amp; health">
 - **Reminders & tasks** (7): Scheduled tasks that stay quiet when there is nothing new, reminders on your phone, in a repository or in Apple Reminders.<br><img src="docs/images/features/tasks.webp" width="420" alt="Reminders &amp; tasks">
 - **Web & browser** (19): Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.<br><img src="docs/images/features/web.webp" width="420" alt="Web &amp; browser">
-- **Work & code** (19): For people who code: pull requests and repositories, coding jobs that end in a pull request, a security watch, your Claude Code sessions, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
+- **Work & code** (28): For people who code: your Claude Code sessions followed and driven from your phone, pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
 - **Money** (7): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
 - **Apps & services** (3): Apple Notes and the iCloud login, any service with an MCP server.
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
 - **Self-hosting** (20): A wizard, any model or your Claude subscription, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 249 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 263 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
-The native app on the iPhone and the Mac: [build it yourself](#the-native-lineup-app) for
-now; a published build is planned.
+The native app for iPhone, iPad and Mac is
+[on the App Store](https://apps.apple.com/app/id6840442493), free; you can also
+[build it yourself](#the-native-lineup-app).
 
 ## Security model
 
@@ -291,8 +310,16 @@ changes finish at the server's next start, and the app says so. The routes are
 
 ### The native Lineup app
 
-The iPhone and Mac app is in [apple/](apple/): build it yourself for now, a published
-build is planned. You need a Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+**Lineup – Personal Assistant** is on the App Store for iPhone, iPad and Mac:
+[apps.apple.com/app/id6840442493](https://apps.apple.com/app/id6840442493), free, in English,
+French, Spanish and Simplified Chinese. It talks only to the server you pair it with
+([hub.md](docs/hub.md#pairing-the-first-device)), its pushes go through the publisher's free
+relay ([hub.md](docs/hub.md#push-notifications)), and with no server it opens a demo. What
+is merged on `main` reaches servers with the next release and the App Store app with its
+next update; a newer app with an older server shows only what that server serves
+([compat.md](docs/compat.md)).
+
+To build it yourself instead, the code is in [apple/](apple/). You need a Mac with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 (`brew install xcodegen`); the project file is generated, never committed. To install it
 on your own devices, copy `apple/Config/Signing.example.xcconfig` to
 `apple/Config/Signing.xcconfig` (gitignored) and set your team, bundle id and App Group
@@ -379,7 +406,8 @@ was **not run against the real service** yet, collected from the feature pages:
   ([mail-calendar.md](docs/mail-calendar.md#sending-an-email)).
 - **Google and Microsoft accounts**: their sign-ins, Google Calendar, Microsoft Graph and
   Outlook mail (IMAP, and SMTP for sending) over XOAUTH2 were written from their documentation and tested against recorded answers
-  only ([accounts.md](docs/accounts.md)).
+  only ([accounts.md](docs/accounts.md)). Google's verification of the Google Calendar
+  access is still in progress.
 - **Apple Health**: the server's side (the upload routes, the merge with Withings) ran
   against a simulated app only; the app's HealthKit reads and background delivery were
   never run on a device from this repository ([apple-health.md](docs/apple-health.md)).
@@ -402,18 +430,41 @@ was **not run against the real service** yet, collected from the feature pages:
   repository's hub.
 - **Today, the overview**: `GET /hub/v1/overview` built from what this hub serves ran
   against the test suite only, not yet with the Lineup apps.
+- **The "Needs you" inbox and the app icon's badge**: the read state shared by every
+  device, the mutes and sounds, a session's prompt and a deployment in the inbox, and the
+  unread count on the icon ran against the test suite, the apps' mock hubs and a fake push
+  service only; not yet between real devices, with Apple's push service or the relay, nor
+  with a real runner's prompt or a real GitHub deployment.
 - **Universal links**: the `apple-app-site-association` file and the `/lineup/...` links
-  were checked by the test suite only, not yet opened by a signed build on a device; the
-  shared links through lineup-agent.tech (`LINEUP_LINK_HOST`) neither.
+  were checked by the test suite only; opening a link in the App Store app on a device,
+  through your own domain or through lineup-agent.tech (`LINEUP_LINK_HOST`), was not
+  recorded yet.
 - **The hub's backup**: the archive was tested by the test suite; the restore commands ran
   on the private deployment this comes from, not from this repository.
 - **Coding sessions**: the uploader and the hub ran together in a private deployment;
-  from this repository only against the test suite's fake hub and transcripts. Talking
-  to a session from the app (the runner) ran only against a fake hub and a stand-in for
-  Claude Code, never against a real Claude Code.
+  from this repository only against the test suite's fake hub and transcripts.
+- **Talking to a session from the app**: the runner drove a real Claude Code (2.1.346, on
+  a Mac) against the tests' fake hub: a new session, a second message with "Send now", a
+  picture, a permission prompt, a question with choices, "always for this session" and
+  the live activity all went through. Never run end to end yet with a real hub, the app
+  and a phone: a prompt answered from the app, its push on a phone, a runner stopped
+  mid-turn on a real computer. The worktrees' setup and removal ran in the tests against
+  real git repositories (Windows' junctions against a stand-in only), and the app's
+  Sessions screens against the apps' mock hubs only ([sessions.md](docs/sessions.md)).
+- **The live state of terminal sessions**: the uploader's hooks, the hub's state and its
+  push after a wait, and the apps' glyphs and Today rows ran against the test suite and the
+  apps' mock hubs only, not yet from a real Claude Code in a terminal
+  ([sessions.md](docs/sessions.md#live-state-of-terminal-sessions)).
+- **The Claude plan's gauges and each session's cost**: the counts were checked against
+  the shape of real Claude Code transcripts and the plan's windows against Claude Code's
+  documentation, in the tests only; the status line wrapper never ran as a real status
+  line yet ([sessions.md](docs/sessions.md#the-claude-plan-and-each-sessions-cost)).
 - **Dev activity**: ported from a private deployment where it runs daily against GitHub
   and Azure DevOps; from this repository only against simulated GitHub answers and
-  webhooks, and not yet with the Lineup apps.
+  webhooks, and not yet with the Lineup apps. A pull request's files and the question
+  about a change, its conversation and its actions, and the deployments waiting for a
+  review were tried against recorded GitHub answers only; the calls that mark a PR ready
+  or back to draft never reached GitHub ([dev-activity.md](docs/dev-activity.md)).
 - **Memory on the knowledge map**: ported from a private deployment where it runs against
   GitHub and the kb container; from this repository only against a simulated GitHub and
   model.
@@ -485,10 +536,13 @@ was **not run against the real service** yet, collected from the feature pages:
   simulated map server).
 - **Night dreams and foresight**: ported from a private deployment where they ran against
   a real model; from this repository they ran against a scripted model only.
-- **Prebuilt images**: the publishing workflow has not run on a release yet, so no image
-  is published; the image built for amd64 and arm64 on a laptop, and `compose/prebuilt.yml`
-  pulled and started an image from a local registry on the clean Ubuntu 24.04 of
-  [clean-install.md](docs/clean-install.md), not from GHCR.
+- **Prebuilt images**: every release since 1.0.0 is published at
+  `ghcr.io/robinalexandre/lineup` (and the other images at `lineup-kb`, `lineup-coder`...);
+  the clean run of [clean-install.md](docs/clean-install.md) pulled and started
+  `compose/prebuilt.yml`'s image from a local registry, and a run that pulls the published
+  ones on a fresh machine was not recorded here yet.
+- **Home Assistant**: its tools ran against a simulated Home Assistant only from this
+  repository ([home-devices.md](docs/home-devices.md#2-home-assistant)).
 - **A server at home**: no HTTPS on the home network ran in a virtual machine with Chrome
   and Lineup on the web; Tailscale's way stopped at its login link (no tailnet signed in),
   and the Lineup app over plain HTTP ran by its tests and builds only, not on a phone
@@ -504,7 +558,8 @@ template is "I ran a feature for real"). Code and docs too: [CONTRIBUTING.md](CO
 
 ## Roadmap
 
-- [ ] Calendars and mailboxes that need OAuth (Google Calendar, Microsoft 365, Outlook.com)
+- [x] Calendars and mailboxes that need OAuth (Google Calendar, Microsoft 365, Outlook.com):
+  built ([accounts.md](docs/accounts.md)), not yet run against the real services
 - [ ] Connectors for MCP servers that run as a local command
 - [ ] Optional: Home Assistant's MCP server instead of the REST tools
 - [ ] A deploy button that creates the server in the user's own hosting account, and a

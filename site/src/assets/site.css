@@ -250,16 +250,22 @@ main {
   box-shadow: none;
 }
 
-.button.soon {
-  background: transparent;
-  color: var(--label-secondary);
-  box-shadow: inset 0 0 0 1px var(--separator);
-  cursor: default;
+/* Apple's badge, unaltered: only its size and the focus ring are ours. */
+.store-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 10px;
 }
 
-.button.soon:hover {
-  transform: none;
-  box-shadow: inset 0 0 0 1px var(--separator);
+.store-badge img {
+  display: block;
+  height: 48px;
+  width: auto;
+}
+
+.store-badge:focus-visible {
+  outline: 2px solid var(--tint);
+  outline-offset: 3px;
 }
 
 /* The demo: a reply with what waits for the user's go */
