@@ -198,6 +198,11 @@ function RepoHeader({ repo, children }: { repo: string; children?: ReactNode }) 
 
 // --- Rows -----------------------------------------------------------------------------------
 
+/** "Session" (or "2 sessions") when coding sessions work on the PR; none from an older server. */
+function sessionCapsules(sessions: PullRequest['sessions']): string[] {
+  return sessions && sessions.length > 0 ? [devCopy.sessions(sessions.length)] : [];
+}
+
 export function PullRequestRow({
   pr,
   now,
@@ -224,7 +229,7 @@ export function PullRequestRow({
         trailing={updated ? compactAge(updated, now) : null}
         unread={pr.unread > 0}
         unreadFeminine
-        capsules={hostCapsules(pr.host)}
+        capsules={[...hostCapsules(pr.host), ...sessionCapsules(pr.sessions)]}
         selected={selected}
       >
         {pr.parked?.why ? <span className="dev-row__detail">{pr.parked.why}</span> : null}
@@ -282,7 +287,7 @@ function RecentRow({ pr, now, selected }: { pr: RecentPR; now: Date; selected: b
           { text: pr.target, mono: true },
         ]}
         trailing={ended ? compactAge(ended, now) : null}
-        capsules={hostCapsules(pr.host)}
+        capsules={[...hostCapsules(pr.host), ...sessionCapsules(pr.sessions)]}
         selected={selected}
       />
     </Frame>

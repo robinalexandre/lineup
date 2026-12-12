@@ -138,6 +138,7 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
   const lines = shownChanges.map((change) => changeLine(change, pr.votes));
   const stackedOn = pr.after !== null ? query.data?.data.prs.find((p) => p.number === pr.after && p.repo === pr.repo) : undefined;
   const note = trackingNote(pr);
+  const latestSession = pr.sessions?.[0];
 
   return (
     <article className="dev-detail">
@@ -145,6 +146,11 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
       <DetailHeader title={pr.title} subtitle={`${pr.source} → ${pr.target}`}>
         <HostChip host={pr.host} />
         {note ? <Chip icon="person">{note}</Chip> : null}
+        {latestSession ? (
+          <Chip icon="computer" tone="tint" to={paths.session(latestSession.id)}>
+            {devCopy.sessions(pr.sessions?.length ?? 1)}
+          </Chip>
+        ) : null}
         {pr.after !== null ? (
           stackedOn ? (
             <Chip icon="stacked" tone="tint" to={paths.pr(stackedOn.id)}>

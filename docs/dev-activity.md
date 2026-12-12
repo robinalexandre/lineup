@@ -146,6 +146,13 @@ once ([hub-api.md §7.5](hub-api.md#75-deployments-waiting-for-a-review-github-o
 only; verified against recorded GitHub answers only. Verified against recorded GitHub
 answers only; the GraphQL calls for ready and draft were never run against GitHub from here.
 
+## The sessions working on a PR
+
+With coding sessions on too ([sessions.md](sessions.md#a-session-and-its-pull-requests)),
+each PR lists the Claude Code sessions working on it: those that linked it, and those that
+were on its branch in a folder of that repository. A session that opened two PRs shows on
+both.
+
 ## Sending a failure to the PR's session
 
 With coding sessions driven from the app ([sessions.md](sessions.md#from-the-app)), a

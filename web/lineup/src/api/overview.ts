@@ -124,7 +124,11 @@ export interface SessionSummary {
   last_at: Instant | null;
   messages: number;
   prompts: number;
-  prs: { repo: string; number: number; url: string }[];
+  prs: SessionPR[];
+  /** The latest of `prs`, the one the session is named after; absent on an older server. */
+  pr?: SessionPR | null;
+  /** `open` while one of its PRs is open, `done` once all are merged or closed. */
+  pr_state?: 'open' | 'done' | null;
   open: boolean;
   /** Where the session stands, as its computer reports it (a coder); null otherwise. */
   state?: SessionState | null;
@@ -132,6 +136,16 @@ export interface SessionSummary {
 }
 
 export type SessionState = 'running' | 'waiting' | 'silent' | 'cut';
+
+/** A PR a session works on (§8.3); `id`, `status` and `title` only from a newer server. */
+export interface SessionPR {
+  repo: string;
+  number: number;
+  url: string;
+  id?: string | null;
+  status?: 'open' | 'merged' | 'closed' | null;
+  title?: string | null;
+}
 
 export interface Overview {
   space: Scope;

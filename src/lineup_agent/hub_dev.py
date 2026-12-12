@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, FastAPI, Request, Response
 
-from lineup_agent import hub_prs
+from lineup_agent import hub_prs, hub_session_prs
 from lineup_agent.hub import (
     ROUTE,
     AppDevice,
@@ -202,6 +202,7 @@ def open_dev(app: FastAPI, cache: HubCache | None, hub_dir: str) -> PrSnapshot |
         snapshot.load()
         app.state.hub_pr_view = present_pr
         app.state.hub_build_view = present_build
+    app.state.hub_pr_index = pr_index if cache is not None else None
     app.state.hub_pr_snapshot = snapshot
     return snapshot
 
@@ -460,17 +461,26 @@ class DevView:
     issues: list[dict[str, Any]]
     recent: list[dict[str, Any]]
     sources: dict[str, Any]
+    # The coding sessions working on each PR, by its id (hub_session_prs), and their space.
+    sessions: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    sessions_space: str | None = None
 
     def as_json(self, scope: str = "all") -> dict[str, Any]:
         def kept(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             return [item for item in items if in_scope(item["space"], scope)]  # type: ignore[arg-type]
 
+        def named(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            # A space the scope leaves out shows none of its sessions on the PRs it keeps.
+            if self.sessions_space is None or in_scope(self.sessions_space, scope):  # type: ignore[arg-type]
+                return items
+            return [{**item, "sessions": []} for item in items]
+
         return {
-            "prs": kept(self.prs),
+            "prs": named(kept(self.prs)),
             "reviews": kept(self.reviews),
             "builds": kept(self.builds),
             "issues": kept(self.issues),
-            "recent": kept(self.recent),
+            "recent": named(kept(self.recent)),
             "sources": self.sources,
         }
 
@@ -490,6 +500,7 @@ class DevView:
             state = hub_prs.pr_state(pr_id, entry, self.watch, ignore, bots, ctx.today)
             row = {"id": pr_id, **state.row, "after": ""}
             found = pr_json(state, row, ctx, asked_prs(self.status), self.watch.me)
+            found["sessions"] = self.sessions.get(pr_id, [])
         if found is None:
             raise not_found("No such PR.")
         return found
@@ -611,10 +622,11 @@ async def dev_view(request: Request, ctx: Context | None = None) -> DevView:
     return dev_view_now(request, ctx)
 
 
-def dev_view_now(request: Request, ctx: Context | None = None) -> DevView:
-    """The view from the copies as they are, without asking for a newer snapshot."""
+def _watched(
+    request: Request, ctx: Context
+) -> tuple[hub_prs.Watch, dict[str, Any], PrSnapshot | None]:
+    """What the copies hold, filtered as ``GET /dev`` shows it, and pr-watch's status of it."""
     cache = cache_of(request)
-    ctx = ctx or context_of(request)
     snapshot: PrSnapshot | None = getattr(request.app.state, "hub_pr_snapshot", None)
     sections = dict(snapshot.sections) if snapshot is not None else {}
     if (own := server_section(request)) is not None:
@@ -637,21 +649,52 @@ def dev_view_now(request: Request, ctx: Context | None = None) -> DevView:
     status = hub_prs.status(watch, ctx.now, ctx.today)
     if store is not None:
         _followed_rows(status, store)
+    return watch, status, snapshot
+
+
+def pr_index(request: Request) -> hub_session_prs.PrIndex:
+    """Every PR the dev activity holds, for the sessions that work on them."""
+    watch, status, _ = _watched(request, context_of(request))
+    return hub_session_prs.index_of(watch, status["states"])
+
+
+def _sessions_by_pr(
+    sessions: Any, watch: hub_prs.Watch, status: dict[str, Any]
+) -> dict[str, list[dict[str, Any]]]:
+    if sessions is None:
+        return {}
+    return hub_session_prs.sessions_by_pr(
+        sessions, hub_session_prs.index_of(watch, status["states"])
+    )
+
+
+def dev_view_now(request: Request, ctx: Context | None = None) -> DevView:
+    """The view from the copies as they are, without asking for a newer snapshot."""
+    ctx = ctx or context_of(request)
+    watch, status, snapshot = _watched(request, ctx)
     states = status["states"]
     asked = asked_prs(status)
+    sessions = getattr(request.app.state, "hub_sessions", None)
+    linked = _sessions_by_pr(sessions, watch, status)
+    prs = [pr_json(states[row["id"]], row, ctx, asked, watch.me) for row in status["prs"]]
+    recent = [
+        recent_json(row, ctx)
+        for row in status["recent"]
+        if hub_prs.is_recent(row["ended"], ctx.now)
+    ]
+    for pr in (*prs, *recent):
+        pr["sessions"] = linked.get(pr["id"], [])
     return DevView(
         watch=watch,
         status=status,
-        prs=[pr_json(states[row["id"]], row, ctx, asked, watch.me) for row in status["prs"]],
+        prs=prs,
         reviews=[review_json(row, ctx) for row in status["reviews"]],
         builds=[build_json(row, ctx) for row in status["builds"]],
         issues=[issue_json(row, ctx) for row in status["issues"]],
-        recent=[
-            recent_json(row, ctx)
-            for row in status["recent"]
-            if hub_prs.is_recent(row["ended"], ctx.now)
-        ],
+        recent=recent,
         sources=with_server_github(host_sources(watch, snapshot, ctx.now), request),
+        sessions=linked,
+        sessions_space=sessions.space() if sessions is not None else None,
     )
 
 

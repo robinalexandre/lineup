@@ -104,6 +104,12 @@ struct PullRequestDetailView: View {
             if pr.isReviewAsked && pr.trackingNote != .reviewRequested {
                 Chip(DevCopy.string("dev.note.review_requested"), symbol: "eye", tone: .neutral, size: .small)
             }
+            if let sessions = pr.sessions, let latest = sessions.first {
+                NavigationLink(value: Route.sessions(.transcript(id: latest.id, message: nil))) {
+                    Chip(DevCopy.string("dev.sessions \(sessions.count)"), symbol: "terminal", tone: .tint, size: .small)
+                }
+                .buttonStyle(.plain)
+            }
             if let after = pr.after {
                 if let base = store.activity?.prs.first(where: { $0.number == after && $0.repo == pr.repo }) {
                     NavigationLink(value: Route.dev(.pullRequest(id: base.id))) {

@@ -835,6 +835,23 @@ def test_session_facts_fold_into_meta():
     assert (meta["branch"], meta["version"], meta["cwd"]) == ("feat/x", "2.2.0", BASE["cwd"])
 
 
+def test_every_branch_the_session_was_on_is_sent_latest_last(monkeypatch):
+    monkeypatch.delenv("CLAUDE_DEV_ROOT", raising=False)
+    ctx, meta = su.new_context(), {}
+    names = ["main", "fix/a", "fix/a", "HEAD", "feat/b", "main"]
+    for n, name in enumerate(names, 1):
+        su.convert({**BASE, "type": "attachment", "gitBranch": name}, n, ctx, meta)
+    assert meta["branches"] == ["fix/a", "feat/b", "main"]
+    for n in range(40):
+        su.convert({**BASE, "type": "attachment", "gitBranch": f"b{n}"}, 10 + n, ctx, meta)
+    assert len(meta["branches"]) == su.MAX_BRANCHES and meta["branches"][-1] == "b39"
+    source = su.Source(Path("x"), "k", SESSION, "main")
+    token = "ghp_" + "a1B2" * 9
+    sent = su.session_payload(source, {"branches": ["fix/a", token, "HEAD", 3, "feat/b"]})
+    assert sent["branches"] == ["fix/a", "[secret]", "feat/b"]
+    assert su.session_payload(source, {})["branches"] == []
+
+
 def test_origin_and_scripted_hint():
     ctx, meta = su.new_context(), {}
     first = su.convert(prompt("hello", 1, origin={"kind": "plugin", "name": "x"}), 1, ctx, meta)

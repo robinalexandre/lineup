@@ -16,11 +16,22 @@ public struct SessionPR: Codable, Hashable, Sendable {
     public var repo: String?
     public var number: Int
     public var url: String?
+    /// The PR's id in `GET /dev` and its state (`open`, `merged`, `closed`): `nil` from an
+    /// older hub, or for a PR the dev activity does not follow (§8.3).
+    public var id: String?
+    public var status: String?
+    public var title: String?
 
-    public init(repo: String?, number: Int, url: String? = nil) {
+    public init(
+        repo: String?, number: Int, url: String? = nil, id: String? = nil, status: String? = nil,
+        title: String? = nil
+    ) {
         self.repo = repo
         self.number = number
         self.url = url
+        self.id = id
+        self.status = status
+        self.title = title
     }
 
     /// `acme/widgets #412`, or `#12` alone without a repo.
@@ -49,6 +60,10 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     public var messages: Int
     public var prompts: Int
     public var prs: [SessionPR]
+    /// The latest of `prs`, the one the session is named after; `nil` from an older hub.
+    public var pr: SessionPR?
+    /// `open` while one of its PRs is open, `done` once every one is merged or closed.
+    public var prState: String?
     /// Open now on its computer.
     public var open: Bool
     /// Where it stands, as its computer reports it (the coder: `running`, `waiting`,
@@ -61,8 +76,8 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         id: String, space: Space = .pro, kind: SessionKind = .interactive, machine: String, repo: String? = nil,
         worktree: String? = nil, branch: String? = nil, title: String? = nil, lastPrompt: String? = nil,
         entrypoint: String? = nil, version: String? = nil, startedAt: Date? = nil, lastAt: Date? = nil,
-        messages: Int = 0, prompts: Int = 0, prs: [SessionPR] = [], open: Bool = false, state: String? = nil,
-        agents: Int = 0
+        messages: Int = 0, prompts: Int = 0, prs: [SessionPR] = [], pr: SessionPR? = nil, prState: String? = nil,
+        open: Bool = false, state: String? = nil, agents: Int = 0
     ) {
         self.id = id
         self.space = space
@@ -80,6 +95,8 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         self.messages = messages
         self.prompts = prompts
         self.prs = prs
+        self.pr = pr
+        self.prState = prState
         self.open = open
         self.state = state
         self.agents = agents
@@ -87,7 +104,8 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
 
     enum CodingKeys: String, CodingKey {
         case id, space, kind, machine, repo, worktree, branch, title, entrypoint, version
-        case messages, prompts, prs, open, state, agents
+        case messages, prompts, prs, pr, open, state, agents
+        case prState = "pr_state"
         case lastPrompt = "last_prompt"
         case startedAt = "started_at"
         case lastAt = "last_at"

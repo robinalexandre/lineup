@@ -241,6 +241,8 @@ public struct PullRequest: Codable, Hashable, Sendable, Identifiable, SpaceScope
     public var hostActions: Bool
     public var updated: Date?
     public var checked: Date?
+    /// The coding sessions working on it, newest first (§7.1); `nil` from an older hub.
+    public var sessions: [PRSession]?
 
     public init(
         id: String, space: Space = .pro, host: DevHost = .github, url: String = "", repo: String, number: Int,
@@ -250,8 +252,9 @@ public struct PullRequest: Codable, Hashable, Sendable, Identifiable, SpaceScope
         checks: [Check] = [], votes: [Vote] = [], changes: [Change] = [], unread: Int? = nil, note: String? = nil,
         auto: AutoTrack? = nil, reviewed: Bool = false, reviewRequested: Bool? = nil, parked: Parked? = nil, ack: Ack? = nil,
         attention: Bool = false, tone: Tone? = nil, canMerge: Bool = false, hostActions: Bool = false,
-        updated: Date? = nil, checked: Date? = nil
+        updated: Date? = nil, checked: Date? = nil, sessions: [PRSession]? = nil
     ) {
+        self.sessions = sessions
         self.id = id
         self.space = space
         self.host = host
@@ -291,7 +294,7 @@ public struct PullRequest: Codable, Hashable, Sendable, Identifiable, SpaceScope
     enum CodingKeys: String, CodingKey {
         case id, space, host, url, repo, number, title, description, status, source, target, after
         case conflicts, waiting, ci, checks, votes, changes, unread, note, auto, reviewed, parked, ack
-        case attention, tone, updated, checked
+        case attention, tone, updated, checked, sessions
         case waitingCode = "waiting_code"
         case waitingFor = "waiting_for"
         case ciState = "ci_state"
@@ -310,6 +313,36 @@ public struct PullRequest: Codable, Hashable, Sendable, Identifiable, SpaceScope
     public var failedChecks: [Check] { checks.filter { $0.state == .failed || $0.state == .broken } }
     public var approvals: Int {
         votes.filter { $0.vote == .approved || $0.vote == .approvedWithSuggestions }.count
+    }
+}
+
+/// A coding session working on a PR, as its row names it (§7.1).
+public struct PRSession: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var machine: String
+    public var title: String?
+    public var branch: String?
+    public var open: Bool
+
+    public init(id: String, machine: String = "", title: String? = nil, branch: String? = nil, open: Bool = false) {
+        self.id = id
+        self.machine = machine
+        self.title = title
+        self.branch = branch
+        self.open = open
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, machine, title, branch, open
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        machine = (try? c.decodeIfPresent(String.self, forKey: .machine)) ?? ""
+        title = try? c.decodeIfPresent(String.self, forKey: .title)
+        branch = try? c.decodeIfPresent(String.self, forKey: .branch)
+        open = (try? c.decodeIfPresent(Bool.self, forKey: .open)) ?? false
     }
 }
 
@@ -774,12 +807,15 @@ public struct RecentPR: Codable, Hashable, Sendable, Identifiable, SpaceScoped {
     public var target: String
     public var reviewed: Bool
     public var ended: Date?
+    /// The coding sessions that worked on it (§7.1); `nil` from an older hub.
+    public var sessions: [PRSession]?
 
     public init(
         id: String, space: Space = .pro, host: DevHost = .github, url: String = "", repo: String, number: Int,
         title: String, status: PRStatus = .merged, target: String = "main", reviewed: Bool = false,
-        ended: Date? = nil
+        ended: Date? = nil, sessions: [PRSession]? = nil
     ) {
+        self.sessions = sessions
         self.id = id
         self.space = space
         self.host = host
