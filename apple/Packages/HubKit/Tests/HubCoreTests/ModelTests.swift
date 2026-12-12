@@ -478,6 +478,34 @@ import Testing
     #expect(!messages.hasEarlier && !messages.hasLater)
 }
 
+@Test func aSessionAndThePullRequestsItWorksOn() throws {
+    let session = try HubJSON.decode(SessionSummary.self, from: Data(#"""
+        {"id": "x", "space": "pro", "kind": "interactive", "machine": "mac", "messages": 0, "prompts": 0,
+         "prs": [{"repo": "acme/widgets", "number": 412, "url": null, "id": "widgets-412-ab12cd34",
+                  "status": "merged", "title": "fix: a"},
+                 {"repo": "acme/widgets", "number": 413, "url": null, "id": null, "status": "open", "title": null}],
+         "pr": {"repo": "acme/widgets", "number": 413, "url": null, "id": null, "status": "open", "title": null},
+         "pr_state": "open", "open": false, "agents": 0}
+        """#.utf8))
+    #expect(session.prs.map(\.status) == ["merged", "open"] && session.prs.first?.id == "widgets-412-ab12cd34")
+    #expect(session.pr?.number == 413 && session.prState == "open")
+    // An older hub sends the links alone.
+    let older = try HubJSON.decode(SessionSummary.self, from: Data(#"""
+        {"id": "x", "space": "pro", "kind": "interactive", "machine": "mac", "messages": 0, "prompts": 0,
+         "prs": [{"repo": "acme/widgets", "number": 412, "url": null}], "open": false, "agents": 0}
+        """#.utf8))
+    #expect(older.pr == nil && older.prState == nil && older.prs.first?.status == nil)
+
+    var json = try JSONSerialization.jsonObject(with: Fixtures.data("dev")) as! [String: Any]
+    var prs = json["prs"] as! [[String: Any]]
+    prs[0]["sessions"] = [["id": "s1", "machine": "mac", "title": "Fix", "branch": "fix/a", "kind": "interactive",
+                           "last_at": "2026-11-26T14:00:00Z", "open": true, "state": NSNull()]]
+    json["prs"] = prs
+    let activity = try HubJSON.decode(DevActivity.self, from: JSONSerialization.data(withJSONObject: json))
+    #expect(activity.prs[0].sessions == [PRSession(id: "s1", machine: "mac", title: "Fix", branch: "fix/a", open: true)])
+    #expect(activity.prs.dropFirst().allSatisfy { $0.sessions == nil })
+}
+
 @Test func searchSnippetsHideTheirMarks() throws {
     let search = try Fixtures.decode(SessionSearch.self, from: "sessions-search")
     #expect(search.totalSessions == search.results.count)

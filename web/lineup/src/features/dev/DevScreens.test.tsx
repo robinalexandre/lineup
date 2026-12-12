@@ -148,6 +148,25 @@ describe('PR detail', () => {
     expect(within(list()).getByRole('link', { name: /read the statement dates/ })).toHaveAttribute('aria-current', 'true');
   });
 
+  it('names the sessions working on the PR, on its row and in its header', async () => {
+    const dev = clone(devFixtures.dev);
+    const session = (id: string) => ({
+      id,
+      machine: 'mac',
+      title: 'Fix the importer',
+      branch: 'fix/importer/paris-dates',
+      kind: 'interactive',
+      last_at: '2026-11-26T14:00:00Z',
+      open: false,
+      state: null,
+    });
+    dev.prs.find((pr) => pr.id === PR)!.sessions = [session('3f2a9c1e-0000-4000-8000-000000000002'), session('3f2a9c1e-0000-4000-8000-000000000001')];
+    open(`/pr/${PR}`, { [`GET ${API}/dev`]: { body: dev } });
+    const chip = await within(detail()).findByRole('link', { name: '2 sessions' });
+    expect(chip).toHaveAttribute('href', '/lineup/session/3f2a9c1e-0000-4000-8000-000000000002');
+    expect(within(list()).getByRole('link', { name: /read the statement dates/ })).toHaveTextContent('2 sessions');
+  });
+
   it('marks the PR read 1.5 s after it shows, and keeps the news on screen', async () => {
     const { calls } = open(`/pr/${PR}`, { [`POST ${API}/dev/prs/${PR}/read`]: { body: { pr: { ...devFixtures.dev.prs[4], unread: 0, changes: [] } } } });
     await within(detail()).findByRole('region', { name: 'Nouveautés (7)' });

@@ -54,6 +54,7 @@ MAX_TEXT = 20_000
 SCAN_LIMIT = 1 << 20
 MAX_LABEL = 120
 MAX_LAST_PROMPT = 140
+MAX_BRANCHES = 20
 MAX_BATCH_MESSAGES = 2000
 # Uncompressed JSON per request; the server takes 32 MiB inflated, 8 MiB compressed.
 MAX_BATCH_BYTES = 6 * 1024 * 1024
@@ -3838,11 +3839,28 @@ def _label(tool_input: Any) -> str | None:
     return None
 
 
+def _fold_branch(branch: Any, meta: dict[str, Any]) -> None:
+    """Every branch the session was on, latest last, so the hub links it to each of their
+    pull requests (API §8.2, ``branches``)."""
+    if not isinstance(branch, str) or not branch or branch == "HEAD":
+        return
+    seen = meta.get("branches")
+    if not isinstance(seen, list):
+        seen = meta["branches"] = []
+    if seen and seen[-1] == branch:
+        return
+    if branch in seen:
+        seen.remove(branch)
+    seen.append(branch)
+    del seen[:-MAX_BRANCHES]
+
+
 def _fold_meta(entry: dict[str, Any], meta: dict[str, Any]) -> None:
     for key, name in (("cwd", "cwd"), ("gitBranch", "branch"), ("entrypoint", "entrypoint")):
         value = entry.get(key)
         if isinstance(value, str) and value:
             meta[name] = value
+    _fold_branch(entry.get("gitBranch"), meta)
     if isinstance(entry.get("version"), str):
         meta["version"] = entry["version"]
     kind = entry.get("type")
@@ -4150,6 +4168,16 @@ def _sent_prs(prs: Any) -> list[dict[str, Any]]:
     return sent
 
 
+def _sent_branches(branches: Any) -> list[str]:
+    """The branches the session was on, latest last, each redacted like every session fact."""
+    sent = []
+    for branch in branches[-MAX_BRANCHES:] if isinstance(branches, list) else []:
+        name = _meta_line(branch, 250)
+        if name and name != "HEAD" and name not in sent:
+            sent.append(name)
+    return sent
+
+
 def session_payload(source: Source, meta: dict[str, Any]) -> dict[str, Any]:
     cwd = str(meta.get("cwd") or "")
     repo, worktree = repo_of(cwd, os.environ.get("CLAUDE_DEV_ROOT"))
@@ -4169,6 +4197,7 @@ def session_payload(source: Source, meta: dict[str, Any]) -> dict[str, Any]:
         "title_source": meta.get("title_source"),
         "last_prompt": meta.get("last_prompt"),
         "prs": _sent_prs(meta.get("prs")),
+        "branches": _sent_branches(meta.get("branches")),
         "scripted_hint": bool(meta.get("scripted_hint")),
     }
 

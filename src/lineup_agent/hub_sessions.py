@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from lineup_agent import hub_session_prs
 from lineup_agent.hub import (
     ROUTE,
     HubError,
@@ -53,6 +54,8 @@ INGEST_RAW_LIMIT = 8 * 1024 * 1024
 INGEST_LIMIT = 32 * 1024 * 1024
 MAX_MESSAGES = 2000
 MAX_PRS = 50
+# The branches a session was on, latest last (the uploader's ``branches``).
+MAX_BRANCHES = 20
 MAX_OPEN = 200
 MAX_LINE = 10**9
 MAX_PR_NUMBER = 10**9
@@ -163,6 +166,7 @@ class SessionMeta:
     last_prompt: str | None
     prs: tuple[tuple[str | None, int, str | None], ...]
     scripted: bool
+    branches: tuple[str, ...] = ()
 
 
 def session_kind(entrypoint: str | None, scripted: bool) -> str:
@@ -303,6 +307,22 @@ def _prs(value: Any) -> tuple[tuple[str | None, int, str | None], ...]:
     return tuple((repo, number, url) for (repo, number), url in found.items())
 
 
+def _branches(value: Any) -> tuple[str, ...]:
+    """Every branch the session was on, latest last; an entry that is not a name is skipped."""
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise invalid("session.branches", "session.branches must be a list.")
+    found: list[str] = []
+    for entry in value[-MAX_BRANCHES:]:
+        name = clean_line(entry, 250) if isinstance(entry, str) and entry else ""
+        if name and name != "HEAD":
+            if name in found:
+                found.remove(name)
+            found.append(name)
+    return tuple(found)
+
+
 def is_session_id(value: str) -> bool:
     """A transcript's session id, as the ingest takes it."""
     return bool(_SESSION_ID.fullmatch(value))
@@ -339,6 +359,7 @@ def _session_meta(value: Any) -> SessionMeta:
         last_prompt=_line_field(session, "last_prompt", "session.last_prompt", LAST_PROMPT_LIMIT),
         prs=_prs(session.get("prs")),
         scripted=bool(_flag(session, "scripted_hint", "session.scripted_hint")),
+        branches=_branches(session.get("branches")),
     )
 
 
@@ -762,6 +783,19 @@ _SCHEMA = (
     ALTER TABLE remote_prompts ADD COLUMN session_digest TEXT;
     ALTER TABLE remote_prompts ADD COLUMN pushed_at TEXT;
     """,
+    # Every branch a session was on, latest highest: how it links to the PRs of those
+    # branches (hub_session_prs.py, API §8.3).
+    """
+    CREATE TABLE session_branches (
+        session_id TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        ord INTEGER NOT NULL,
+        PRIMARY KEY (session_id, branch)
+    );
+    CREATE INDEX session_branches_branch ON session_branches (branch);
+    INSERT INTO session_branches (session_id, branch, ord)
+        SELECT id, branch, 0 FROM sessions WHERE branch IS NOT NULL;
+    """,
 )
 
 _SUMMARY_COLUMNS = (
@@ -1016,6 +1050,32 @@ class SessionStore:
                 stamp,
             ),
         )
+        if main or known is None:
+            self._record_branches(meta.id, meta.branches, meta.branch)
+
+    def _record_branches(self, session_id: str, sent: tuple[str, ...], branch: str | None) -> None:
+        """The branches the session was on, latest last: those sent (the uploader's whole
+        list), then its current branch, each moved after the ones it was on before."""
+        names = [name for name in sent if name != branch] + ([branch] if branch else [])
+        if not names:
+            return
+        db = self._db
+        stored = [
+            row["branch"]
+            for row in db.execute(
+                "SELECT branch FROM session_branches WHERE session_id = ? ORDER BY ord",
+                (session_id,),
+            )
+        ]
+        wanted = [name for name in stored if name not in names] + names
+        wanted = wanted[-MAX_BRANCHES * 2 :]
+        if wanted == stored:
+            return
+        db.execute("DELETE FROM session_branches WHERE session_id = ?", (session_id,))
+        db.executemany(
+            "INSERT INTO session_branches (session_id, branch, ord) VALUES (?, ?, ?)",
+            [(session_id, name, ord_) for ord_, name in enumerate(wanted)],
+        )
 
     def _upsert_message(self, session_id: str, stream: str, message: Incoming) -> None:
         db = self._db
@@ -1265,6 +1325,73 @@ class SessionStore:
         ).fetchall()
         space = self.space()
         return {row["id"]: _summary(row, open_ids, states, space) for row in rows}
+
+    # --- What links sessions and pull requests (hub_session_prs.py) --------------------
+
+    def branches_of(self, session_ids: list[str]) -> dict[str, list[str]]:
+        """The branches each session was on, latest last."""
+        if not session_ids:
+            return {}
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT session_id, branch FROM session_branches "  # noqa: S608
+                f"WHERE session_id IN ({_placeholders(session_ids)}) ORDER BY session_id, ord",
+                session_ids,
+            ).fetchall()
+        found: dict[str, list[str]] = {}
+        for row in rows:
+            found.setdefault(row["session_id"], []).append(row["branch"])
+        return found
+
+    def pr_folders(self) -> dict[str, set[str]]:
+        """For each ``owner/name`` a session linked a pull request of, the folders (case
+        folded) those sessions worked in: a clone under another name is still that repo."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT repo, prs FROM sessions WHERE repo IS NOT NULL AND prs != '[]'"
+            ).fetchall()
+        folders: dict[str, set[str]] = {}
+        for row in rows:
+            for pr in json.loads(row["prs"]):
+                name = pr.get("repo") if isinstance(pr, dict) else None
+                if isinstance(name, str) and name:
+                    folders.setdefault(name.casefold(), set()).add(row["repo"].casefold())
+        return folders
+
+    def linking(
+        self, numbers: Iterable[int], branches: Iterable[str]
+    ) -> list[tuple[dict[str, Any], list[str]]]:
+        """The sessions that may work on one of these pull requests: those that linked a PR
+        of one of these numbers, and those that were on one of these branches; each with
+        its summary and its branches."""
+        numbers, branches = sorted(set(numbers)), sorted(set(branches))
+        clauses, params = [], []
+        if numbers:
+            clauses.append(
+                "EXISTS (SELECT 1 FROM json_each(s.prs) j "  # noqa: S608
+                f"WHERE json_extract(j.value, '$.number') IN ({_placeholders(numbers)}))"
+            )
+            params += numbers
+        if branches:
+            clauses.append(
+                "s.id IN (SELECT session_id FROM session_branches "  # noqa: S608
+                f"WHERE branch IN ({_placeholders(branches)}))"
+            )
+            params += branches
+        if not clauses:
+            return []
+        with self._lock:
+            open_ids = self._open_ids()
+            states = self._states()
+            rows = self._db.execute(
+                f"SELECT {_SUMMARY_COLUMNS} FROM sessions s WHERE {' OR '.join(clauses)} "  # noqa: S608
+                "ORDER BY s.last_at DESC, s.id DESC",
+                params,
+            ).fetchall()
+        space = self.space()
+        summaries = [_summary(row, open_ids, states, space) for row in rows]
+        on = self.branches_of([summary["id"] for summary in summaries])
+        return [(summary, on.get(summary["id"], [])) for summary in summaries]
 
     def worked_in(self, limit: int = 200) -> list[tuple[str, list[str]]]:
         """The working folders of the latest sessions, each with the ``owner/name`` repos of
@@ -1624,8 +1751,15 @@ def _reported_states(value: Any) -> dict[str, str] | None:
     return dict(value)
 
 
+async def with_prs(request: Request, store: SessionStore, sessions: list[dict[str, Any]]) -> None:
+    """The summaries' PRs with their ids and states, the latest (``pr``) and ``pr_state``
+    (hub_session_prs, API §8.3); the PRs are read here, the sessions' branches off the loop."""
+    index = hub_session_prs.pr_index(request)
+    await run_in_threadpool(hub_session_prs.enrich, store, sessions, index)
+
+
 @router.get("/sessions")
-def list_sessions(request: Request, _: AppDevice) -> Response:
+async def list_sessions(request: Request, _: AppDevice) -> Response:
     filters = _filters(request)
     limit = _query_int(request, "limit", LIST_LIMIT[0], 1, LIST_LIMIT[1])
     assert limit is not None
@@ -1640,7 +1774,8 @@ def list_sessions(request: Request, _: AppDevice) -> Response:
             raise bad_request("This cursor is not one the server gave.")
         after = (cursor[0], cursor[1])
     store = session_store(request)
-    page, next_after = store.summaries(filters, limit, after)
+    page, next_after = await run_in_threadpool(store.summaries, filters, limit, after)
+    await with_prs(request, store, page)
     return respond(
         request,
         {
@@ -1657,7 +1792,7 @@ def session_facets(request: Request, _: AppDevice) -> Response:
 
 
 @router.get("/sessions/search")
-def search_sessions(request: Request, _: AppDevice) -> Response:
+async def search_sessions(request: Request, _: AppDevice) -> Response:
     q = request.query_params.get("q", "")
     if not q.strip():
         raise invalid("q", "q is required.")
@@ -1676,17 +1811,23 @@ def search_sessions(request: Request, _: AppDevice) -> Response:
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
             raise bad_request("This cursor is not one the server gave.")
         offset = value
-    found = session_store(request).search(q.strip(), scope, filters, limit, offset)
+    store = session_store(request)
+    found = await run_in_threadpool(store.search, q.strip(), scope, filters, limit, offset)
+    await with_prs(request, store, [result["session"] for result in found["results"]])
     return respond(request, found)
 
 
 @router.get("/sessions/{session_id}")
-def get_session(session_id: str, request: Request, _: AppDevice) -> Response:
+async def get_session(session_id: str, request: Request, _: AppDevice) -> Response:
+    store = session_store(request)
     detail = (
-        session_store(request).detail(session_id) if _SESSION_ID.fullmatch(session_id) else None
+        await run_in_threadpool(store.detail, session_id)
+        if _SESSION_ID.fullmatch(session_id)
+        else None
     )
     if detail is None:
         raise not_found("No such session.")
+    await with_prs(request, store, [detail["session"]])
     return respond(request, detail)
 
 

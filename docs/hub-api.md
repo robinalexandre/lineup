@@ -1490,7 +1490,14 @@ PR = {
   "can_merge": false,
   "host_actions": false,
   "updated": "2026-11-26T09:25:00Z",
-  "checked": "2026-11-26T14:28:00Z"
+  "checked": "2026-11-26T14:28:00Z",
+  "sessions": [SessionLink]
+}
+
+SessionLink = {
+  "id": "3f2a…uuid", "machine": "mac", "title": "Fix the importer" | null,
+  "branch": "fix/deps/bump-foo" | null, "kind": "interactive" | "automation",
+  "last_at": instant, "open": false, "state": "running" | "waiting" | "silent" | "cut" | null
 }
 ```
 
@@ -1527,6 +1534,13 @@ PR = {
 - Ids: a PR is known by its record's file stem (`<repo>-<number>-<sha1(url)[:8]>`); a
   review request and an issue by `<owner>-<repo>-<number>` (`<project>-<repo>-<number>`
   on Azure DevOps); a run by `b_<sha1(url)[:8]>`.
+- `sessions` (on a PR and on a `RecentPR`): the coding sessions (§8) that work on it,
+  newest first, at most 5; `[]` when none does or the server keeps no sessions. A session
+  works on a PR when its transcript linked it (Claude Code's own PR link, §8.1) or when it
+  was on the PR's source branch in a folder of that repository: the repository's name, or a
+  folder where a session linked a PR of it. A default branch (`main`, `master`, `develop`,
+  `development`, `trunk`) links nothing. Its fields are the `SessionSummary`'s (§8.3);
+  open it with `GET /sessions/{id}`. An older server sends no `sessions`: show nothing.
 - `recent` keeps the PRs ended in the last 7 days. Runs ended over 24 hours ago are left
   out, as pr-watch does, and so are the lists `config.json` turns off.
 - Third-party text (titles, names, comments, labels, step names, branches, states) is
@@ -1559,7 +1573,7 @@ Issue = {
   "labels": ["bug"], "comments": 3, "changes": [Change], "unread": 1, "updated": instant, "closed": instant | null
 }
 
-RecentPR = {"id", "space", "host", "url", "repo", "number", "title", "status", "target", "reviewed", "ended": instant}
+RecentPR = {"id", "space", "host", "url", "repo", "number", "title", "status", "target", "reviewed", "ended": instant, "sessions": [SessionLink]}
 ```
 
 `GET /dev/builds/{id}` adds the run's steps:
@@ -1877,6 +1891,7 @@ its wrappers do, with no attribute at the start of a line; typed markup
     "title_source": "custom" | "ai" | null,
     "last_prompt": "≤140 chars" | null,
     "prs": [{"repo": "acme/widgets", "number": 12, "url": "…"}],
+    "branches": ["main", "fix/importer"],
     "scripted_hint": false
   },
   "from_line": 1082,
@@ -1930,6 +1945,11 @@ Response `200 {"session_id": "…", "stream": "main", "next_line": 1140, "stored
   clock, is stored as `null`. Session strings (title, branch, `cwd`…) are folded
   to one line and cut rather than refused. Other malformed fields answer `422` with
   `field` set to the path, such as `messages[3].text`.
+- `branches` (optional): every branch the session was on, latest last, at most 20 (the
+  last 20 are kept); `HEAD` and what is not a name are skipped, each name folded and cut as
+  `branch` is. Not a list answers `422`, `field: "session.branches"`. The hub keeps them
+  per session, the `branch` of a batch without `branches` (an older uploader) moved last,
+  to link the session to the PRs of those branches (§8.3).
 - More than 2000 messages answers `413 too_large` (the uploader halves its batch).
 
 `PUT /sessions/open` (kind `uploader`): `{"machine": "mac", "open": ["<session id>", …]}`
@@ -1955,10 +1975,30 @@ SessionSummary = {
   "entrypoint": "cli", "version": "2.1.0",
   "started_at": instant, "last_at": instant,
   "messages": 214, "prompts": 12,
-  "prs": [{"repo": "acme/widgets", "number": 12, "url": "…"}],
+  "prs": [SessionPR],
+  "pr": SessionPR | null,           // the latest of prs: the one the session is named after
+  "pr_state": "open" | "done" | null,
   "open": false, "state": "running" | "waiting" | "silent" | "cut" | null, "agents": 3
 }
+
+SessionPR = {
+  "repo": "acme/widgets", "number": 12, "url": "…" | null,
+  "id": "widgets-12-ab12cd34" | null,        // the PR's id in GET /dev (§7.1), when it holds it
+  "status": "open" | "merged" | "closed" | null, // null: the dev activity does not know it
+  "title": "fix(deps): bump foo" | null
+}
 ```
+
+`prs` lists every PR the session works on, oldest first: those its transcript linked, and
+the PRs of the branches it was on (`branches`, §8.2) in a folder of their repository, as
+§7.1's `sessions` says, in the order it was on their branches. `id`, `status` and `title`
+come from the dev activity (§7: the followed PRs and the ended ones of `done/`); without it
+they are `null` and only the transcript's links are listed. `pr` is the last of them: show it
+as the session's name ("widgets #12") beside its title. `pr_state` is `open` while one of
+them is open, `done` once the session links at least one and every one is merged or closed
+(the session is over with its PRs), and `null` otherwise (no PR, or one the dev activity
+does not know). An older server sends `prs` with `repo`, `number` and `url` only, and no
+`pr` nor `pr_state`: show the links as they are.
 
 `title` is the custom title, else the AI title, else the first typed prompt (≤120
 chars), else the first slash command or shell input; `null` while none was uploaded.

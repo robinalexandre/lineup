@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request, Response
 
-from lineup_agent import hub_notes, hub_prs
+from lineup_agent import hub_notes, hub_prs, hub_session_prs
 from lineup_agent.hub import APP_AUTHOR, ROUTE, AppDevice, respond
 from lineup_agent.hub_cache import CachedFile, HubCache
 from lineup_agent.hub_dev import Context, DevView, context_of, dev_view
@@ -634,6 +634,7 @@ async def get_overview(request: Request, me: AppDevice, scope: SpaceScope) -> Re
     if sessions is not None:
         if in_scope(sessions.space(), scope):  # type: ignore[arg-type]
             recent = sessions.summaries(Filters(kind="interactive"), RECENT_SESSIONS)[0]
+            hub_session_prs.enrich(sessions, recent, hub_session_prs.pr_index(request))
         sources["sessions"] = {"machines": sessions.uploads()}
     content = {
         "space": scope,

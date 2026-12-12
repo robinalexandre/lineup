@@ -100,6 +100,7 @@ const fr = {
   } as Record<string, string>,
   approvals: (n: number) => `${n} ${pluralFr(n,'approbation', 'approbations')}`,
   after: (n: number) => `après #${n}`,
+  sessions: (n: number) => (n === 1 ? 'Session' : `${n} sessions`),
 
   run: {
     queued: 'en file',
@@ -664,6 +665,7 @@ const en: typeof fr = {
   },
   approvals: (n: number) => `${n} ${pluralEn(n, 'approval', 'approvals')}`,
   after: (n: number) => `after #${n}`,
+  sessions: (n: number) => (n === 1 ? 'Session' : `${n} sessions`),
 
   run: {
     queued: 'queued',
@@ -1230,6 +1232,7 @@ const es: typeof fr = {
   },
   approvals: (n: number) => `${n} ${pluralEs(n, 'aprobación', 'aprobaciones')}`,
   after: (n: number) => `después de #${n}`,
+  sessions: (n: number) => (n === 1 ? 'Sesión' : `${n} sesiones`),
 
   run: {
     queued: 'en cola',
@@ -1794,6 +1797,7 @@ const zh: typeof fr = {
   },
   approvals: (n: number) => `${n} 个批准`,
   after: (n: number) => `在 #${n} 之后`,
+  sessions: (n: number) => (n === 1 ? '会话' : `${n} 个会话`),
 
   run: {
     queued: '排队中',

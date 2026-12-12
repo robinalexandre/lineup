@@ -47,7 +47,7 @@ struct PullRequestRow: View {
             density: listDensity,
             indent: indent,
             detail: pr.parked?.why,
-            capsules: DevCopy.capsules(pr.host),
+            capsules: DevCopy.capsules(pr.host) + DevCopy.sessionCapsules(pr.sessions),
             unfolded: unfolded
         ) {
             DevRowUnfold(lines: pr.changes.prefix(unfoldedLines).map { ChangeLine($0, votes: pr.votes) }, buttons: buttons, indent: indent)
@@ -124,7 +124,7 @@ struct RecentPRRow: View {
             trailing: pr.ended.map { .age($0) } ?? .none,
             isDimmed: true,
             density: listDensity,
-            capsules: DevCopy.capsules(pr.host)
+            capsules: DevCopy.capsules(pr.host) + DevCopy.sessionCapsules(pr.sessions)
         )
     }
 }

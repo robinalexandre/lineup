@@ -180,6 +180,15 @@ class Sessions:
     def space(self):
         return "pro"
 
+    def linking(self, numbers, branches):
+        return []
+
+    def branches_of(self, session_ids):
+        return {}
+
+    def pr_folders(self):
+        return {}
+
 
 @pytest.fixture
 def github():
@@ -525,7 +534,9 @@ async def test_today_holds_later_reminders_tasks_meals_and_the_last_workout(hub)
 
 async def test_recent_sessions_and_every_source(hub):
     body = await overview(hub)
-    assert body["recent_sessions"] == [{"id": "s1", "title": "Fix the importer"}]
+    assert body["recent_sessions"] == [
+        {"id": "s1", "title": "Fix the importer", "prs": [], "pr": None, "pr_state": None}
+    ]
     assert hub.app.state.hub_sessions.asked == [("interactive", 3)]
     assert set(body["sources"]) == {"notes", "github", "ado", "sessions"}
     assert body["sources"]["github"]["refreshed_by"] == "mac"

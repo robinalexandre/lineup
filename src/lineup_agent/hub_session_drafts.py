@@ -21,7 +21,7 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from lineup_agent import hub_dev, hub_pr_files, hub_prs, redaction
+from lineup_agent import hub_dev, hub_pr_files, hub_prs, hub_session_prs, redaction
 from lineup_agent.hub import (
     ROUTE,
     AppDevice,
@@ -534,6 +534,9 @@ async def session_draft(request: Request, device: AppDevice) -> Response:
         queue.machines, _runners(request), {row["machine"] for row in store.uploads()}
     )
     target = await run_in_threadpool(find_target, store, machines, message)
+    if target["session"] is not None:
+        index = hub_session_prs.index_of(view.watch, view.status["states"])
+        await run_in_threadpool(hub_session_prs.enrich, store, [target["session"]], index)
     refusal = positions_refusal(request, device)
     content = {
         "about": {"kind": kind, "id": item_id},

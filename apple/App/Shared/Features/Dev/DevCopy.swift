@@ -191,4 +191,10 @@ enum DevCopy {
         case .gitlab: [gitlab]
         }
     }
+
+    /// "Session" (or "2 sessions") when coding sessions work on the PR; none from an older hub.
+    static func sessionCapsules(_ sessions: [PRSession]?) -> [String] {
+        guard let count = sessions?.count, count > 0 else { return [] }
+        return [string("dev.sessions \(count)")]
+    }
 }

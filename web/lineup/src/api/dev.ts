@@ -103,6 +103,20 @@ export interface PullRequest {
   host_actions: boolean;
   updated: Instant | null;
   checked: Instant | null;
+  /** The coding sessions working on it, newest first (§7.1); absent on an older server. */
+  sessions?: SessionLink[];
+}
+
+/** A coding session as a PR row names it (§7.1). */
+export interface SessionLink {
+  id: string;
+  machine: string;
+  title: string | null;
+  branch: string | null;
+  kind: string;
+  last_at: Instant | null;
+  open: boolean;
+  state: string | null;
 }
 
 export interface ReviewRequest {
@@ -201,6 +215,7 @@ export interface RecentPR {
   target: string;
   reviewed: boolean;
   ended: Instant | null;
+  sessions?: SessionLink[];
 }
 
 export interface DevActivity {

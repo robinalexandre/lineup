@@ -581,10 +581,17 @@ def test_prs_are_merged_across_batches(client, uploader, app_token):
     second = [{"repo": "acme/widgets", "number": 13, "url": "javascript:alert(1)"}, {"x": 1}]
     send(client, uploader, [], from_line=1, to_line=2, prs=second)
     prs = get(client, app_token, f"/sessions/{SID}")["session"]["prs"]
-    assert prs == [
+    assert links(prs) == [
         {"repo": "acme/widgets", "number": 12, "url": "https://github.com/acme/widgets/pull/12"},
         {"repo": "acme/widgets", "number": 13, "url": None},
     ]
+    # Without the dev activity, no PR's state is known.
+    assert {(pr["id"], pr["status"], pr["title"]) for pr in prs} == {(None, None, None)}
+
+
+def links(prs: list[dict]) -> list[dict]:
+    """A session's PRs as the uploader linked them."""
+    return [{key: pr[key] for key in ("repo", "number", "url")} for pr in prs]
 
 
 @pytest.mark.parametrize(
@@ -603,7 +610,7 @@ def test_prs_are_merged_across_batches(client, uploader, app_token):
 def test_a_pr_link_that_is_not_a_plain_https_url_is_dropped(client, uploader, app_token, url):
     send(client, uploader, [prompt(1, "a")], prs=[{"repo": "a/b", "number": 3, "url": url}])
     prs = get(client, app_token, f"/sessions/{SID}")["session"]["prs"]
-    assert prs == [{"repo": "a/b", "number": 3, "url": None}]
+    assert links(prs) == [{"repo": "a/b", "number": 3, "url": None}]
 
 
 @pytest.mark.parametrize(
@@ -644,7 +651,7 @@ def test_a_pr_number_out_of_range_is_skipped(client, uploader, app_token):
     prs = [{"repo": "a/b", "number": 10**9 + 1}, {"repo": "a/b", "number": int("9" * 4000)}]
     send(client, uploader, [prompt(1, "a")], prs=[*prs, {"repo": "a/b", "number": 10**9}])
     prs = get(client, app_token, f"/sessions/{SID}")["session"]["prs"]
-    assert prs == [{"repo": "a/b", "number": 10**9, "url": None}]
+    assert links(prs) == [{"repo": "a/b", "number": 10**9, "url": None}]
 
 
 def test_a_tool_result_marks_its_tool_in_any_order(client, uploader, app_token):

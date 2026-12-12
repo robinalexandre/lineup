@@ -23,7 +23,7 @@ names them, are read: the Hub refuses any other session id.
 | Questions (`AskUserQuestion`) and plans (`ExitPlanMode`) | Images (only their count) |
 | Compaction, turn duration and away-summary markers | Claude Code's own framing: caveats, reminders, task notifications, `!` and local command output (`<bash-stdout>`, `<local-command-stdout>`), IDE context (`<ide_opened_file>`, `<ide_selection>`), and any other element named with a hyphen or an underscore that opens as Claude Code's wrappers do, with no attribute at the start of a line (a wrapper it may add later; `<app-nav [items]="x">` or a `<router-outlet>` mid-sentence is typed markup and stays), `isMeta` lines, interrupts. Framing is dropped block by block, whatever its length: the typed text next to it is kept. A command output left open takes the rest of the text with it, and so does any tag past the first MiB of a line |
 | | Compaction summaries (`isCompactSummary`): written by the model, the compaction marker stands for them |
-| Title, last prompt, PR links, cwd, branch, version, entry point | |
+| Title, last prompt, PR links, cwd, branch (and the last 20 branches it was on), version, entry point | |
 
 Every text is redacted here before it is sent, then cut at 20 000 characters; the server
 redacts again. Both run the same rules: they live in `src/lineup_agent/redaction.py`, and

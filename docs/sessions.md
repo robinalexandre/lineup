@@ -47,7 +47,8 @@ and where each of its sessions stands (running, waiting for you, silent, cut by 
 
 - **Sent:** typed prompts, slash and `!` commands, Claude's text replies, each tool's name
   and a short label (its description, the file or the URL's host and path), questions and
-  plans, the session's title, branch, folder and pull request links.
+  plans, the session's title, branch (and the other branches it was on), folder and pull
+  request links.
 - **Never sent:** tool output of any kind (only whether it worked), thinking, images (only
   their count), Claude Code's own framing.
 - **Secrets** are masked twice with one rule set, `src/lineup_agent/redaction.py`:
@@ -63,6 +64,18 @@ and where each of its sessions stands (running, waiting for you, silent, cut by 
 
 The same rules guard the notes the agent and the app write to your notes repository: a
 note holding a key or token shape is refused, and the app's free text is masked first.
+
+## A session and its pull requests
+
+A session often moves on from one pull request to the next, so it is linked to every one it
+works on: those Claude Code linked in its transcript (a PR it opened), and, with the dev
+activity on ([dev-activity.md](dev-activity.md)), the PRs whose branch it was on in a folder
+of that repository (the default branches, `main` and the like, link nothing). Each PR row
+and PR screen lists the sessions working on it; a session is named after its latest PR and
+shows each PR's state. It counts as done with its PRs only once none is still open: merging
+one while another is open does not end it. A PR the dev activity does not follow has no
+known state, so a session linked to one is never counted as done
+([hub-api.md §8.3](hub-api.md#83-list-read-search)).
 
 ## From the app
 
