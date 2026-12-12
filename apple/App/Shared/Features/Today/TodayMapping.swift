@@ -18,6 +18,8 @@ enum TodayMapping {
         // A session's prompt is answered in its session, where its card waits (§8.4).
         case .prompt: item.sessionID.map { .sessions(.transcript(id: $0, message: nil)) }
         case .deployment: .dev(.deployment(id: item.itemID))
+        // A terminal session waiting in its terminal: its transcript, to read what it asks.
+        case .terminal: .sessions(.transcript(id: item.sessionID ?? item.itemID, message: nil))
         // "L’assistant a estimé tes repas" comes with no kind of its own.
         case .unknown: item.reason == .estimated ? .meals(.day(nil)) : nil
         }

@@ -452,6 +452,7 @@ extension AttentionItem {
         case .task: (.tasks(.list), nil)
         case .prompt: (.sessions(.list), sessionID.map { .sessions(.transcript(id: $0, message: nil)) })
         case .deployment: (.dev(.pipelines), .dev(.deployment(id: itemID)))
+        case .terminal: (.sessions(.list), .sessions(.transcript(id: sessionID ?? itemID, message: nil)))
         case .unknown: (.today(.inbox), nil)
         }
     }

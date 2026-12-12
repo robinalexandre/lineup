@@ -602,8 +602,9 @@ FEATURES: tuple[Feature, ...] = (
         # Talking to a session and starting one from the app (hub_sessions_remote.py),
         # each computer turned on in the app and on the computer itself; with the dev
         # activity, a PR's or a run's failure offered to its session (hub_session_drafts.py);
-        # each computer's plan limits and each session's estimated cost (hub_session_usage.py).
-        also=("sessions_remote", "dev_to_session", "sessions_usage"),
+        # each computer's plan limits and each session's estimated cost (hub_session_usage.py);
+        # the live state of terminal sessions, from their hooks (hub_session_live.py).
+        also=("sessions_remote", "dev_to_session", "sessions_usage", "sessions_live_state"),
     ),
     Feature(
         "dev",

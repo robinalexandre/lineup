@@ -264,6 +264,7 @@ struct MockDatabase: Sendable {
             // One prompt waits in the open session, so "Needs you" has a row of a session (§5.1).
             sessionsRemote.prompts.append(demoPrompt(in: open))
         }
+        sessions = Self.withLive(sessions, clock: clock)
         guides = ["guide-workout", "guide-recipe", "guide-steps"].compactMap { load($0, as: GuideResponse.self)?.guide }
         graph = load("kb-graph", as: KBGraphResponse.self)
         noteDetail = load("kb-note", as: KBNoteDetail.self)
@@ -413,6 +414,31 @@ extension MockDatabase {
                     "five_hour": QuotaShare(share: Double(size) * 0.18, partial: session.open),
                 ])
             return counted
+        }
+    }
+
+    /// Two sessions open in a terminal, as their hooks report them (§8.3 `live`): one waits for
+    /// the user's go on a Bash command, one works. The first is a row of "Needs you" (§5.1).
+    static let liveNeedsYou = "b7c8d9e0-f1a2-4b3c-8d4e-5f6a7b8c9d0e"
+    static let liveWorking = "8b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+
+    static func withLive(_ sessions: [SessionSummary], clock: MockClock) -> [SessionSummary] {
+        sessions.map { session in
+            var live = session
+            switch session.id {
+            case liveNeedsYou:
+                live.open = true
+                live.live = SessionLive(
+                    state: .needsYou, reason: .permission, tool: "Bash", at: clock.now.addingTimeInterval(-95),
+                    since: clock.now.addingTimeInterval(-95))
+            case liveWorking:
+                live.open = true
+                live.live = SessionLive(
+                    state: .working, at: clock.now.addingTimeInterval(-20), since: clock.now.addingTimeInterval(-240))
+            default:
+                break
+            }
+            return live
         }
     }
 

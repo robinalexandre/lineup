@@ -368,6 +368,8 @@ extension HubFeature {
         // Answered in its session, which the app talks to (§8.4).
         case .prompt: self = .sessionsRemote
         case .deployment: self = .devDeployments
+        // Opens its session's transcript; answered in the terminal (§5.1).
+        case .terminal: self = .sessions
         case .unknown:
             guard item.reason == .estimated else { return nil }
             self = .meals

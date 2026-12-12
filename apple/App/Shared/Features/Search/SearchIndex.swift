@@ -129,8 +129,9 @@ enum SearchIndex {
         case .reminder: "reminder:\(id)"
         case .handoff: "handoff:\(id)"
         case .task: "task:\(id)"
-        // Prompts and deployments waiting are answered from Today or their session, never searched.
-        case .prompt, .deployment, .unknown: nil
+        // Prompts and deployments waiting are answered from Today or their session, never searched;
+        // a terminal session waiting is found as its session.
+        case .prompt, .deployment, .terminal, .unknown: nil
         }
     }
 
@@ -293,7 +294,7 @@ enum SearchIndex {
         case .reminder: (group, route) = (.reminders, .reminders(.detail(id: row.itemID)))
         case .handoff: (group, route) = (.handoffs, .handoffs(.detail(id: row.itemID)))
         case .task: (group, route) = (.tasks, .tasks(.list))
-        case .prompt, .deployment, .unknown: return nil
+        case .prompt, .deployment, .terminal, .unknown: return nil
         }
         return SearchItem(
             id: itemKey(row.kind, row.itemID) ?? row.id, group: group, title: row.title, ref: row.ref,

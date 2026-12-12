@@ -41,14 +41,20 @@ public struct AttentionItem: Codable, Hashable, Sendable, Identifiable, SpaceSco
     public var sessionID: String?
     /// A deployment: its run on GitHub.
     public var url: URL?
+    /// Shown, never answered from the app: a terminal session waiting in its terminal (§5.1).
+    public var informational: Bool
+    /// A terminal session's row: the tool it asks about (`Bash`).
+    public var tool: String?
 
     public init(
         kind: AttentionKind, itemID: String, space: Space, title: String, ref: String? = nil,
         reason: AttentionReason, severity: Int = 0, tone: Tone, host: DevHost? = nil, at: Date? = nil,
         unread: Bool = false, also: [AttentionReason] = [], repo: String? = nil, machine: String? = nil,
         needsAnswer: Bool = false, version: String? = nil, seen: Bool? = nil, muted: Bool = false,
-        sessionID: String? = nil, url: URL? = nil
+        sessionID: String? = nil, url: URL? = nil, informational: Bool = false, tool: String? = nil
     ) {
+        self.informational = informational
+        self.tool = tool
         self.kind = kind
         self.itemID = itemID
         self.space = space
@@ -73,7 +79,7 @@ public struct AttentionItem: Codable, Hashable, Sendable, Identifiable, SpaceSco
 
     enum CodingKeys: String, CodingKey {
         case kind, space, title, ref, reason, severity, tone, host, at, unread, also
-        case repo, machine, version, seen, muted, url
+        case repo, machine, version, seen, muted, url, informational, tool
         case itemID = "id"
         case needsAnswer = "needs_answer"
         case sessionID = "session_id"
@@ -109,6 +115,8 @@ extension AttentionItem {
         muted = (try? c.decodeIfPresent(Bool.self, forKey: .muted)) ?? false
         sessionID = (try? c.decodeIfPresent(String.self, forKey: .sessionID)) ?? nil
         url = (try? c.decodeIfPresent(URL.self, forKey: .url)) ?? nil
+        informational = (try? c.decodeIfPresent(Bool.self, forKey: .informational)) ?? false
+        tool = (try? c.decodeIfPresent(String.self, forKey: .tool)) ?? nil
     }
 
     /// What an older hub sends stays as it came: the "Needs you" fields only when they say
@@ -135,6 +143,8 @@ extension AttentionItem {
         if muted { try c.encode(muted, forKey: .muted) }
         try c.encodeIfPresent(sessionID, forKey: .sessionID)
         try c.encodeIfPresent(url, forKey: .url)
+        if informational { try c.encode(informational, forKey: .informational) }
+        try c.encodeIfPresent(tool, forKey: .tool)
     }
 
     /// The unread dot: with "Needs you" on, a row of "À traiter" is unread until it was opened

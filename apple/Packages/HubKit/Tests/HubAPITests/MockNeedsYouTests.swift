@@ -28,6 +28,33 @@ struct MockNeedsYouTests {
         #expect(overview.counts.unseen > 0)
     }
 
+    @Test("With live too, a terminal session waiting joins À traiter: informational, answered there")
+    func terminalRow() async throws {
+        let mock = MockHubClient(options: MockOptions())
+        let without = try await mock.send(Routes.overview(needsYou: true))
+        #expect(!without.attention.contains { $0.kind == .terminal })
+        let overview = try await mock.send(Routes.overview(needsYou: true, live: true))
+        let row = try #require(overview.attention.first { $0.kind == .terminal })
+        #expect(row.reason == .permission)
+        #expect(row.workStatus == .needsYou)
+        #expect(!row.needsAnswer)
+        #expect(row.informational)
+        #expect(row.tool == "Bash")
+        #expect(row.sessionID == row.itemID)
+        #expect(row.seen == false)
+        // Opened like any row: seen on every device.
+        _ = try await mock.send(Routes.NeedsYou.seen(SeenRequest([row])))
+        let after = try await mock.send(Routes.overview(needsYou: true, live: true))
+        #expect(after.attention.first { $0.id == row.id }?.seen == true)
+        // The sessions list says where each terminal session stands.
+        let page: SessionsPage = try await mock.send(Routes.Sessions.list())
+        let waiting = try #require(page.sessions.first { $0.id == row.itemID })
+        #expect(waiting.workStatus == WorkStatus.needsYou)
+        let working = page.sessions.filter { $0.live?.state == SessionLiveState.working }
+        #expect(working.count == 1)
+        #expect(working.first?.workStatus == WorkStatus.working)
+    }
+
     @Test("A row opened is seen at its version, and unseen again when it changes")
     func seen() async throws {
         let mock = MockHubClient(options: MockOptions())

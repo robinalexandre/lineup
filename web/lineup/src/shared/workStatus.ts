@@ -48,13 +48,32 @@ export function groupByStatus<T>(items: readonly T[], status: (item: T) => WorkS
  * running is working. A session that reports nothing is done once its PRs are all merged or closed.
  */
 export function sessionWorkStatus(
-  session: { state?: string | null; pr_state?: string | null },
+  session: { state?: string | null; pr_state?: string | null; live?: { state?: string | null } | null },
   live: { waitingPrompts?: number; commandRunning?: boolean } = {},
 ): WorkStatus {
-  const reported = reportedSessionStatus(session.state, session.pr_state);
+  const reported = terminalLiveStatus(session.live?.state) ?? reportedSessionStatus(session.state, session.pr_state);
   if ((live.waitingPrompts ?? 0) > 0) return 'needsYou';
   if (live.commandRunning && reported !== 'needsYou') return 'working';
   return reported;
+}
+
+/**
+ * What a terminal session's hooks said last (`live`, `sessions_live_state`): it wins over the
+ * computer's older report. Null for no live state, or one this app does not know.
+ */
+export function terminalLiveStatus(state: string | null | undefined): WorkStatus | null {
+  switch (state) {
+    case 'working':
+      return 'working';
+    case 'needs_you':
+      return 'needsYou';
+    case 'done':
+      return 'done';
+    case 'failed':
+      return 'failed';
+    default:
+      return null;
+  }
 }
 
 function reportedSessionStatus(state: string | null | undefined, prState: string | null | undefined): WorkStatus {
@@ -142,6 +161,8 @@ export function handoffRunWorkStatus(status: string | null | undefined): WorkSta
 
 /** A row of Today (hub-api.md §5): its tone, sharpened by its reason. */
 export function itemWorkStatus(item: Pick<AttentionItem, 'tone' | 'reason' | 'kind'>): WorkStatus {
+  // A terminal session waiting there needs the user, whatever its tone (§5.1, `live=1`).
+  if (item.kind === 'terminal') return 'needsYou';
   switch (item.reason) {
     case 'run_failed':
     case 'failed':

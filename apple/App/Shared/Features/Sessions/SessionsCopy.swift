@@ -32,7 +32,9 @@ enum SessionsCopy {
         if let place = session.place { parts.append(.ref(place)) }
         if let branch = session.branch, !branch.isEmpty { parts.append(.ref(branch)) }
         parts.append(.text(session.machine))
-        if let state = session.state, knownStates.contains(state) {
+        if let live = liveStatus(of: session) {
+            parts.append(.status(live.words, live.status))
+        } else if let state = session.state, knownStates.contains(state) {
             parts.append(.status(named("sessions.row.state.\(state)"), ItemStatus(WorkStatus(sessionState: state))))
         }
         return parts
@@ -40,6 +42,19 @@ enum SessionsCopy {
 
     /// The states a computer reports (the coder), each with its words in the table.
     private static let knownStates: Set<String> = ["running", "waiting", "silent", "cut"]
+
+    /// What a terminal session's hooks said last (hub-api.md §8.3 `live`), in words: why it
+    /// needs the user ("Attend ton accord · Bash"), else the state's own word. `nil` without
+    /// one this build knows.
+    static func liveStatus(of session: SessionSummary) -> (words: String, status: ItemStatus)? {
+        guard let live = session.live, let work = WorkStatus(live: live) else { return nil }
+        let status = ItemStatus(work)
+        guard work == .needsYou, let phrase = live.reason?.phrase else { return (status.word, status) }
+        guard let tool = live.tool?.trimmingCharacters(in: .whitespaces), !tool.isEmpty, live.reason == .permission else {
+            return (phrase, status)
+        }
+        return ("\(phrase) · \(tool)", status)
+    }
 
     static func prLabel(_ pr: SessionPR) -> String { "#\(pr.number)" }
 

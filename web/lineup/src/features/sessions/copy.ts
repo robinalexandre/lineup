@@ -40,6 +40,18 @@ const fr = {
     uploads: (text: string) => `Derniers envois${NNB}: ${text}`,
   },
 
+  /** A terminal session that waits there (`live`, `sessions_live_state`). */
+  live: {
+    reason: {
+      permission: 'Attend ton accord',
+      question: 'Te pose une question',
+      plan: 'Plan à valider',
+      auth: 'Connexion requise',
+      input: 'Attend ta réponse',
+    } as Record<string, string>,
+    fallback: 'Attend ta réponse',
+    answerThere: 'Réponds dans le terminal',
+  },
   row: {
     openNow: 'ouverte en ce moment',
     state: {
@@ -248,6 +260,17 @@ const en: typeof fr = {
     uploads: (text: string) => `Last uploads: ${text}`,
   },
 
+  live: {
+    reason: {
+      permission: 'Waits for your go',
+      question: 'Asks you a question',
+      plan: 'Plan to approve',
+      auth: 'Sign-in needed',
+      input: 'Waits for your answer',
+    },
+    fallback: 'Waits for your answer',
+    answerThere: 'Answer in the terminal',
+  },
   row: {
     openNow: 'open right now',
     state: {
@@ -455,6 +478,17 @@ const es: typeof fr = {
     uploads: (text: string) => `Últimos envíos: ${text}`,
   },
 
+  live: {
+    reason: {
+      permission: 'Espera tu aprobación',
+      question: 'Te hace una pregunta',
+      plan: 'Plan por aprobar',
+      auth: 'Hay que iniciar sesión',
+      input: 'Espera tu respuesta',
+    },
+    fallback: 'Espera tu respuesta',
+    answerThere: 'Responde en el terminal',
+  },
   row: {
     openNow: 'abierta ahora mismo',
     state: {
@@ -662,6 +696,17 @@ const zh: typeof fr = {
     uploads: (text: string) => `最近上传：${text}`,
   },
 
+  live: {
+    reason: {
+      permission: '等你批准',
+      question: '向你提问',
+      plan: '计划待确认',
+      auth: '需要登录',
+      input: '等你回答',
+    },
+    fallback: '等你回答',
+    answerThere: '请在终端中回答',
+  },
   row: {
     openNow: '当前已打开',
     state: {

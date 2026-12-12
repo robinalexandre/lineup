@@ -93,6 +93,18 @@ extension WorkStatus {
         }
     }
 
+    /// What a terminal session's hooks said last (hub-api.md §8.3 `live`); `nil` for a state
+    /// this app does not know, which leaves the session's own mapping.
+    public init?(live: SessionLive?) {
+        switch live?.state {
+        case .working: self = .working
+        case .needsYou: self = .needsYou
+        case .done: self = .done
+        case .failed: self = .failed
+        case .unknown, nil: return nil
+        }
+    }
+
     /// A message sent to a session from the app (hub-api.md §8.4).
     public init(command state: RemoteCommandState) {
         switch state {
@@ -149,6 +161,11 @@ extension WorkStatus {
     /// A row of Today, the widgets and the menu bar (hub-api.md §5): its tone, sharpened by its
     /// reason, since a failure and a question share the server's `attention` tone.
     public init(item: AttentionItem) {
+        // A terminal session waiting for the user (§5.1): answered in the terminal, still theirs.
+        if item.kind == .terminal {
+            self = .needsYou
+            return
+        }
         switch item.reason {
         case .runFailed, .failed, .ciFix:
             self = .failed
@@ -157,7 +174,7 @@ extension WorkStatus {
             self = .working
             return
         // A session's prompt, question or plan, a deployment to review: always the user's move.
-        case .prompt, .question, .plan, .deployWaiting:
+        case .prompt, .question, .plan, .deployWaiting, .permission, .auth, .input:
             self = .needsYou
             return
         default: break
@@ -177,8 +194,10 @@ extension WorkStatus {
 
 extension SessionSummary {
     /// Where the session stands in the shared vocabulary (DESIGN §4.2, §6.7), from what its
-    /// computer reports.
-    public var workStatus: WorkStatus { WorkStatus(sessionState: state, prState: prState) }
+    /// computer reports: its terminal's live state first, else the state it reports.
+    public var workStatus: WorkStatus {
+        WorkStatus(live: live) ?? WorkStatus(sessionState: state, prState: prState)
+    }
 
     /// The same, sharpened by what the app knows of driving it (hub-api.md §8.4): a prompt
     /// waiting for an answer needs the user, a message from the app running is working.

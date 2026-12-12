@@ -29,7 +29,7 @@ export function useOpenRow(): (item: AttentionItem) => void {
     (item: AttentionItem) => {
       if (!needsYouOffered() || !isUnseen(item) || item.version === undefined) return;
       void mutateOptimistic<HubResponse<Overview>, { seen: string[] }>(queryClient, {
-        key: overviewQuery(hub, true).queryKey,
+        key: overviewQuery(hub, true, offers('sessions_live_state')).queryKey,
         apply: inResponse((overview: Overview) => withSeen(overview, [item])),
         send: () => markSeen(hub, [item]),
       });

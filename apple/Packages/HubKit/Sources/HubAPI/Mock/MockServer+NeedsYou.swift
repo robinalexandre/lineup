@@ -28,6 +28,22 @@ extension MockServer {
         }
     }
 
+    /// The terminal sessions waiting for the user, as informational rows (`live=1`): shown with
+    /// their reason, answered in the terminal, never from the app.
+    func terminalRows() -> [AttentionOut] {
+        db.sessions.compactMap { session in
+            guard let live = session.live, live.state == .needsYou else { return nil }
+            let reason = live.reason.map(\.rawValue) ?? "input"
+            let title = session.displayTitle ?? session.machine
+            return AttentionOut(
+                kind: "terminal", id: session.id, space: session.space, title: title,
+                ref: [session.repo, session.machine].compactMap { $0 }.joined(separator: " · "), reason: reason,
+                severity: 1, tone: .pending, host: nil, at: live.since ?? live.at, unread: true, repo: session.repo,
+                machine: session.machine, needsAnswer: false, sessionId: session.id, informational: true,
+                answerIn: "terminal", tool: live.tool)
+        }
+    }
+
     /// `with_needs_you`: the row's version, whether it was opened at it, whether it is muted.
     func withNeedsYou(_ item: AttentionOut) -> AttentionOut {
         var row = item

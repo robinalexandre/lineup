@@ -117,7 +117,7 @@ struct TodayActions {
     /// repository or a computer also offers to mute its pushes, in the menu only.
     private func actions(for item: AttentionItem) -> (leading: [Action], trailing: [Action]) {
         var both = kindActions(for: item)
-        if item.needsAnswer {
+        if item.needsAnswer || item.answeredElsewhere {
             both = (both.leading.filter { !$0.dismisses }, both.trailing.filter { !$0.dismisses })
         }
         // Only rows of À traiter carry a version (hub-api.md §5.1): the inbox the mutes are for.
@@ -249,6 +249,9 @@ struct TodayActions {
                 }],
                 [])
         case .deployment:
+            return ([openAction(item, primary: true)], [])
+        case .terminal:
+            // Answered in its terminal, never here: the row only opens the session to read it.
             return ([openAction(item, primary: true)], [])
         case .unknown:
             guard TodayMapping.route(for: item) != nil else { return ([], []) }

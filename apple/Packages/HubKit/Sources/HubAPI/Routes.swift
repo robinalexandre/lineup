@@ -245,10 +245,13 @@ public enum Routes {
     }
 
     /// With `needsYou` (a hub that lists `needs_you`, §5.1) the sessions' prompts and the
-    /// deployments waiting join "À traiter"; an older hub is never asked for them.
-    public static func overview(space: Scope = .all, needsYou: Bool = false) -> Endpoint<Overview> {
+    /// deployments waiting join "À traiter"; an older hub is never asked for them. With `live`
+    /// too (a hub that lists `sessions_live_state`), the terminal sessions waiting for the user
+    /// join them as rows answered in the terminal.
+    public static func overview(space: Scope = .all, needsYou: Bool = false, live: Bool = false) -> Endpoint<Overview> {
         var query = [QueryItem("space", space.rawValue)]
         if needsYou { query.append(QueryItem("needs_you", "1")) }
+        if needsYou, live { query.append(QueryItem("live", "1")) }
         return .get("/overview", query: query)
     }
 

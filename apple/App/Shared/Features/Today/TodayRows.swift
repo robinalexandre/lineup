@@ -45,6 +45,8 @@ struct TodayItemRow: View {
         for phrase in item.phrases {
             parts.append(item.tone == .quiet ? .text(phrase) : .status(phrase, status))
         }
+        // Never answered from the app (hub-api.md §5.1): say where it is.
+        if item.answersInTerminal { parts.append(.text(AttentionItem.answerInTerminal)) }
         return parts
     }
 
@@ -53,6 +55,7 @@ struct TodayItemRow: View {
         var parts = [status.word, item.kind.noun, item.title]
         if let ref = item.ref, !ref.isEmpty { parts.append(ref) }
         parts += item.phrases
+        if item.answersInTerminal { parts.append(AttentionItem.answerInTerminal) }
         if let at = item.at { parts.append(RelativeAge().spoken(at)) }
         if item.host == .ado { parts.append(FreshnessSource.work.name) }
         if showsSpace { parts.append(TodayMapping.space(item.space).name) }

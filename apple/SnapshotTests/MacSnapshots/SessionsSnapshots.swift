@@ -235,6 +235,62 @@ final class SessionsSnapshots: XCTestCase {
         try snapshot(list, model: model, named: "sessions-rows-status")
     }
 
+    /// Terminal sessions as their hooks report them (hub-api.md §8.3 `live`): on the demo hub
+    /// one waits for a go on Bash, one works. The list draws their glyphs and words; Today lists
+    /// the waiting one in "À traiter", answered in the terminal.
+    func testTerminalSessionsLive() async throws {
+        let model = AppModel.preview()
+        let store = model.sessions
+        await store.refresh()
+        let waitingID = "b7c8d9e0-f1a2-4b3c-8d4e-5f6a7b8c9d0e"
+        let waiting = try XCTUnwrap(store.summary(waitingID))
+        let working = try XCTUnwrap(store.summary("8b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"))
+        XCTAssertEqual(model.sessionsRemote.workStatus(of: waiting), .needsYou)
+        XCTAssertEqual(model.sessionsRemote.workStatus(of: working), .working)
+        XCTAssertEqual(SessionsCopy.liveStatus(of: waiting)?.words, "Attend ton accord · Bash")
+        try snapshot(SessionsScreen(), model: model, named: "sessions-terminal-live")
+
+        let started = Date(timeIntervalSince1970: 1_795_699_920)
+        let rows: [SessionSummary] = [
+            SessionSummary(
+                id: "a", machine: "mac", repo: "acme/widgets", title: "Fix the statement importer dates", lastAt: started,
+                open: true, live: SessionLive(state: .needsYou, reason: .permission, tool: "Bash")),
+            SessionSummary(
+                id: "b", machine: "windows", repo: "acme/shop-api", title: "Which payment provider?",
+                lastAt: started.addingTimeInterval(-60), open: true, live: SessionLive(state: .needsYou, reason: .question)),
+            SessionSummary(
+                id: "c", machine: "mac", repo: "acme/widgets", title: "Keep the basket across sessions",
+                lastAt: started.addingTimeInterval(-300), open: true, live: SessionLive(state: .working)),
+            SessionSummary(
+                id: "d", machine: "mac", repo: "acme/shop-api", title: "Sign in again", lastAt: started.addingTimeInterval(-600),
+                open: true, live: SessionLive(state: .needsYou, reason: .auth)),
+            SessionSummary(
+                id: "e", machine: "windows", repo: "acme/widgets", title: "Bump the deps",
+                lastAt: started.addingTimeInterval(-900), live: SessionLive(state: .failed)),
+            SessionSummary(
+                id: "f", machine: "mac", repo: "acme/widgets", title: "Document the importer",
+                lastAt: started.addingTimeInterval(-1200), live: SessionLive(state: .done)),
+        ]
+        let list = List {
+            ForEach(StatusGroup.group(rows) { $0.workStatus }) { group in
+                Section(group.group.title) {
+                    ForEach(group.items) { session in
+                        SessionRow(session: session, status: session.workStatus, openPR: { _ in })
+                    }
+                }
+            }
+        }
+        .listStyle(.inset)
+        .frame(width: 420, height: 560)
+        try snapshot(list, model: model, named: "sessions-rows-live")
+
+        await model.overview.refresh()
+        let row = try XCTUnwrap(model.overview.state.value?.attention.first { $0.kind == .terminal })
+        XCTAssertEqual(row.itemID, waitingID)
+        XCTAssertTrue(row.answersInTerminal)
+        try snapshotScreen(.today(.inbox), named: "today-terminal-row", model: model)
+    }
+
     /// One read of the importer's live activity, as the transcript's panel does while shown.
     private func followActivityOnce(_ remote: SessionsRemoteStore) async {
         let follow = Task { await remote.followActivity(session: importer) }

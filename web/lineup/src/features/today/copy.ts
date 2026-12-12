@@ -64,6 +64,19 @@ const fr = {
     muted: 'Notifications coupées',
   },
 
+  /** A terminal session waiting there (`live=1`): read here, answered in the terminal. */
+  terminal: {
+    reason: {
+      permission: 'Attend ton accord',
+      question: 'Te pose une question',
+      plan: 'Plan à valider',
+      auth: 'Connexion requise',
+      input: 'Attend ta réponse',
+    } as Record<string, string>,
+    fallback: 'Attend ta réponse',
+    answerThere: 'Réponds dans le terminal',
+  },
+
   failure: {
     github: 'Pull requests indisponibles',
     ado: 'PR Azure DevOps indisponibles',
@@ -212,6 +225,18 @@ const en: typeof fr = {
 
   needsYou: {
     muted: 'Notifications muted',
+  },
+
+  terminal: {
+    reason: {
+      permission: 'Waits for your go',
+      question: 'Asks you a question',
+      plan: 'Plan to approve',
+      auth: 'Sign-in needed',
+      input: 'Waits for your answer',
+    },
+    fallback: 'Waits for your answer',
+    answerThere: 'Answer in the terminal',
   },
 
   failure: {
@@ -363,6 +388,18 @@ const es: typeof fr = {
     muted: 'Notificaciones silenciadas',
   },
 
+  terminal: {
+    reason: {
+      permission: 'Espera tu aprobación',
+      question: 'Te hace una pregunta',
+      plan: 'Plan por aprobar',
+      auth: 'Hay que iniciar sesión',
+      input: 'Espera tu respuesta',
+    },
+    fallback: 'Espera tu respuesta',
+    answerThere: 'Responde en el terminal',
+  },
+
   failure: {
     github: 'Pull requests no disponibles',
     ado: 'PR de Azure DevOps no disponibles',
@@ -509,6 +546,18 @@ const zh: typeof fr = {
 
   needsYou: {
     muted: '通知已静音',
+  },
+
+  terminal: {
+    reason: {
+      permission: '等你批准',
+      question: '向你提问',
+      plan: '计划待确认',
+      auth: '需要登录',
+      input: '等你回答',
+    },
+    fallback: '等你回答',
+    answerThere: '请在终端中回答',
   },
 
   failure: {

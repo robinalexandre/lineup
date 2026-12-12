@@ -399,6 +399,7 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | Setting | Default | What it does |
 |---|---|---|
 | `HUB_SESSIONS` | `false` | Take the Claude Code sessions each computer's uploader sends, and serve them to Lineup (`HUB_ENABLED`): list, transcript, search, which are open. |
+| `HUB_SESSIONS_LIVE_PUSH_SECONDS` | `60` | A terminal session that waits for you (a permission prompt, a question, a sign-in) pushes once it waited this long, so you are not pinged while at the keyboard ([sessions.md](sessions.md#live-state-of-terminal-sessions)); `0` never pushes. The app's mutes apply. |
 
 ### Dev activity
 
