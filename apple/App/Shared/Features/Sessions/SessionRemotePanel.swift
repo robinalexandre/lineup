@@ -1,13 +1,19 @@
 import HubAPI
 import HubCore
 import HubDesign
+import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The foot of a session's transcript when its computer can be talked to (DESIGN §6.7): the
-/// prompts it waits on, the messages sent from the app and where each stands, and the composer.
-/// Read again every few seconds while shown; there is no push for a prompt yet.
+/// prompts it waits on, what the run does live, the messages sent from the app and where each
+/// stands, and the composer (images and "send now" where the hub and the runner take them).
+/// Read again every few seconds while shown, the live activity by a long poll; a prompt nobody
+/// looks at also comes as a push.
 struct SessionRemotePanel: View {
     let session: SessionSummary
+    /// The transcript screen's height, the panel included; 0 before it is measured.
+    var screenHeight: CGFloat = 0
     /// Reads the transcript's new messages: a reply arrives through the uploader.
     let refreshTranscript: @MainActor () async -> Void
 
@@ -19,6 +25,11 @@ struct SessionRemotePanel: View {
     @State private var draftKey = UUID().uuidString.lowercased()
     @State private var isSending = false
     @State private var problem: String?
+    @State private var images: [ChatStore.Attachment] = []
+    @State private var showsLibrary = false
+    @State private var libraryItems: [PhotosPickerItem] = []
+    @State private var showsFiles = false
+    @State private var upperHeight: CGFloat = 0
     @FocusState private var composerFocused: Bool
 
     static let pollEvery: Duration = .seconds(4)
@@ -52,17 +63,16 @@ struct SessionRemotePanel: View {
             Color.clear.frame(height: 0)
             if isVisible {
                 VStack(alignment: .leading, spacing: Spacing.s) {
-                    // The oldest first: it expires first. The others follow once it is answered.
-                    if let first = prompts.first {
-                        RemotePromptCard(prompt: first)
-                            .id(first.id)
-                        if prompts.count > 1 {
-                            Text(SessionsRemoteCopy.string("sessions.remote.prompt.more \(prompts.count - 1)"))
-                                .font(.hub.footnote)
-                                .foregroundStyle(.secondary)
+                    // What waits and runs scrolls past a height, so the transcript keeps its room.
+                    if hasUpper {
+                        ScrollView {
+                            upper
+                                .padding(.top, Spacing.s)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { upperHeight = $0 }
                         }
+                        .scrollIndicators(.automatic)
+                        .frame(height: min(max(upperHeight, 1), upperMaxHeight))
                     }
-                    ForEach(shownCommands) { commandRow($0) }
                     if remote.canDrive(session) {
                         if let machine, !machine.online {
                             Text(SessionsRemoteCopy.string("sessions.remote.composer.offline \(remote.overview?.queueHours.default ?? 48)"))
@@ -81,7 +91,8 @@ struct SessionRemotePanel: View {
                     }
                 }
                 .padding(.horizontal, Spacing.l)
-                .padding(.vertical, Spacing.s)
+                .padding(.bottom, Spacing.s)
+                .padding(.top, hasUpper ? 0 : Spacing.s)
                 .frame(maxWidth: 680)
                 .frame(maxWidth: .infinity)
                 .background(.bar)
@@ -89,11 +100,164 @@ struct SessionRemotePanel: View {
             }
         }
         .task(id: session.id) { await poll() }
+        .task(id: session.id) { await remote.followActivity(session: session.id, onTurnEnd: refreshTranscript) }
+        .photosPicker(
+            isPresented: $showsLibrary, selection: $libraryItems, maxSelectionCount: max(1, RemoteImage.maxCount - images.count),
+            matching: .images, preferredItemEncoding: .compatible)
+        .onChange(of: libraryItems) { _, items in
+            guard !items.isEmpty else { return }
+            libraryItems = []
+            Task { await addPhotos(items) }
+        }
+        .fileImporter(isPresented: $showsFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { Task { await addFiles(urls) } }
+        }
     }
 
     // MARK: Parts
 
+    /// What waits and runs gets what the transcript and the composer leave, between 100 and
+    /// 360 pt: the transcript keeps the larger part of the screen.
+    private var upperMaxHeight: CGFloat {
+        guard screenHeight > 0 else { return 120 }
+        return min(max(screenHeight * 0.5 - 260, 110), 300)
+    }
+
+    private var hasUpper: Bool { !prompts.isEmpty || showsLive || !shownCommands.isEmpty }
+
+    /// The prompt waiting, the live lines, the messages sent.
+    private var upper: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            // The oldest first: it expires first. The others follow once it is answered.
+            if let first = prompts.first {
+                RemotePromptCard(prompt: first)
+                    .id(first.id)
+                if prompts.count > 1 {
+                    Text(SessionsRemoteCopy.string("sessions.remote.prompt.more \(prompts.count - 1)"))
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if showsLive { liveView }
+            ForEach(shownCommands) { commandRow($0) }
+        }
+    }
+
+    private var feed: RemoteActivityFeed { remote.activity(for: session.id) }
+
+    /// While a message of the session waits or runs: the transcript stays the record.
+    private var showsLive: Bool { feed.active && !feed.isEmpty }
+
+    /// What the run does now: its last tool lines, the reply as it streams, a turn's end.
+    private var liveView: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            HStack(spacing: Spacing.s) {
+                StatusGlyph(.running)
+                Text(SessionsRemoteCopy.string("sessions.remote.live"))
+                    .font(.hub.kicker)
+                Spacer(minLength: 0)
+            }
+            ForEach(feed.tools()) { item in
+                Label {
+                    Text(SessionsCopy.redacted(item.text ?? item.tool ?? ""))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                } icon: {
+                    Image(systemName: "wrench.and.screwdriver")
+                }
+                .font(.hub.footnote.monospaced())
+                .foregroundStyle(.secondary)
+            }
+            if let reply = feed.reply?.text {
+                Text(SessionsCopy.redacted(Self.tail(reply)))
+                    .font(.hub.body)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let end = feed.turnEnded {
+                Label {
+                    if let text = end.text {
+                        Text(SessionsCopy.redacted(text))
+                    } else {
+                        Text(SessionsRemoteCopy.string("sessions.remote.live.turn_end"))
+                    }
+                } icon: {
+                    Image(systemName: end.text == nil ? "checkmark.circle" : "exclamationmark.circle")
+                }
+                .font(.hub.footnote)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(Spacing.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.08), in: .rect(cornerRadius: Radius.thumbnail))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("SessionLiveActivity")
+    }
+
+    /// The end of a long reply: what is being written now.
+    static func tail(_ text: String, limit: Int = 600) -> String {
+        guard text.count > limit else { return text }
+        return "…" + String(text.suffix(limit))
+    }
+
+    private var takesImages: Bool { remote.takesImagesAndSendNow(session) }
+
+    /// "Send now" interrupts the turn under way: only while one runs.
+    private var offersSendNow: Bool { takesImages && remote.isRunning(session.id) }
+
     private var composer: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            if !images.isEmpty {
+                AttachmentStrip(attachments: images, removable: true) { id in
+                    images.removeAll { $0.id == id }
+                }
+            }
+            composerRow
+            if offersSendNow {
+                HStack(spacing: Spacing.s) {
+                    Text(SessionsRemoteCopy.string("sessions.remote.composer.send_now.footer"))
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: Spacing.s)
+                    Button {
+                        sendDraft(now: true)
+                    } label: {
+                        Label(SessionsRemoteCopy.string("sessions.remote.composer.send_now"), systemImage: "bolt.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!canSend)
+                    .help(SessionsRemoteCopy.string("sessions.remote.composer.send_now.footer"))
+                    .accessibilityIdentifier("SessionComposerSendNow")
+                }
+            }
+        }
+    }
+
+    private var attachMenu: some View {
+        Menu {
+            Button(SessionsRemoteCopy.string("sessions.remote.composer.attach.photos"), systemImage: "photo.on.rectangle") {
+                showsLibrary = true
+            }
+            Button(SessionsRemoteCopy.string("sessions.remote.composer.attach.files"), systemImage: "folder") {
+                showsFiles = true
+            }
+        } label: {
+            Label(SessionsRemoteCopy.string("sessions.remote.composer.attach"), systemImage: "paperclip")
+                .labelStyle(.iconOnly)
+                .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+        }
+        .menuIndicator(.hidden)
+        .buttonStyle(.borderless)
+        .fixedSize()
+        .disabled(images.count >= RemoteImage.maxCount || isSending)
+        .help(SessionsRemoteCopy.string("sessions.remote.composer.attach"))
+        .accessibilityIdentifier("SessionComposerAttach")
+    }
+
+    private var composerRow: some View {
         HStack(alignment: .bottom, spacing: Spacing.s) {
             Menu {
                 Picker(SessionsRemoteCopy.string("sessions.remote.composer.mode"), selection: $mode) {
@@ -113,15 +277,19 @@ struct SessionRemotePanel: View {
             .accessibilityValue(SessionsRemoteCopy.mode(mode))
             .help(SessionsRemoteCopy.mode(mode))
 
+            if takesImages { attachMenu }
+
             TextField(SessionsRemoteCopy.string("sessions.remote.composer.placeholder"), text: $draft, axis: .vertical)
                 .lineLimit(1...6)
                 .textFieldStyle(.roundedBorder)
                 .focused($composerFocused)
                 .disabled(isSending)
-                .onSubmit(sendDraft)
+                .onSubmit { sendDraft() }
                 .accessibilityIdentifier("SessionComposer")
 
-            Button(action: sendDraft) {
+            Button {
+                sendDraft()
+            } label: {
                 Label(SessionsRemoteCopy.string("sessions.remote.composer.send"), systemImage: "arrow.up.circle.fill")
                     .labelStyle(.iconOnly)
                     .font(.title2)
@@ -149,6 +317,20 @@ struct SessionRemotePanel: View {
                         .font(.hub.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                }
+                if !command.attachments.isEmpty || command.now {
+                    HStack(spacing: Spacing.s) {
+                        if !command.attachments.isEmpty {
+                            Label(
+                                SessionsRemoteCopy.string("sessions.remote.command.images \(command.attachments.count)"),
+                                systemImage: "photo.on.rectangle")
+                        }
+                        if command.now {
+                            Label(SessionsRemoteCopy.string("sessions.remote.command.now"), systemImage: "bolt.fill")
+                        }
+                    }
+                    .font(.hub.footnote)
+                    .foregroundStyle(.secondary)
                 }
                 if let detail = command.detail, !detail.isEmpty, command.state == .failed || command.state == .running {
                     Text(SessionsCopy.redacted(detail))
@@ -187,17 +369,21 @@ struct SessionRemotePanel: View {
 
     // MARK: Actions
 
-    private func sendDraft() {
+    private func sendDraft(now: Bool = false) {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend, !text.isEmpty else { return }
         isSending = true
         problem = nil
-        let message = RemoteSend(sessionID: session.id, text: String(text.prefix(20_000)), permissionMode: mode == "default" ? nil : mode)
+        let attachments = takesImages ? images.compactMap { RemoteImage(data: $0.data) } : []
+        let message = RemoteSend(
+            sessionID: session.id, text: String(text.prefix(20_000)), permissionMode: mode == "default" ? nil : mode,
+            attachments: attachments, now: now && offersSendNow)
         Task {
             defer { isSending = false }
             do throws(APIError) {
                 _ = try await remote.send(message, key: draftKey)
                 draft = ""
+                images = []
                 draftKey = UUID().uuidString.lowercased()
                 toasts.show(ToastItem(SessionsRemoteCopy.string("sessions.remote.toast.sent"), symbol: "paperplane", duration: 3))
                 await remote.refresh(session: session.id)
@@ -206,6 +392,50 @@ struct SessionRemotePanel: View {
                 if error.sessionRemoteRefusal != nil { await remote.refreshOverview() }
             }
         }
+    }
+
+    // MARK: Images
+
+    private func addPhotos(_ items: [PhotosPickerItem]) async {
+        for item in items {
+            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+            await addImage(data)
+        }
+    }
+
+    private func addFiles(_ urls: [URL]) async {
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            let data = try? Data(contentsOf: url)
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            if let data { await addImage(data) }
+        }
+    }
+
+    /// Kept as it is when the hub takes it; a photo in another format (HEIC) or too large is
+    /// sent as a JPEG that fits.
+    private func addImage(_ data: Data) async {
+        guard images.count < RemoteImage.maxCount else {
+            problem = SessionsRemoteCopy.string("sessions.remote.composer.image.too_many")
+            return
+        }
+        guard let fitted = await Task.detached(priority: .userInitiated, operation: { Self.fitted(data) }).value,
+            let type = RemoteImage.mediaType(of: fitted)
+        else {
+            problem = SessionsRemoteCopy.string("sessions.remote.composer.image.refused")
+            return
+        }
+        problem = nil
+        let name = "image-\(images.count + 1).\(type.split(separator: "/").last ?? "img")"
+        images.append(ChatStore.Attachment(name: name, mimetype: type, data: fitted))
+    }
+
+    nonisolated static func fitted(_ data: Data) -> Data? {
+        if RemoteImage(data: data) != nil { return data }
+        for side: CGFloat in [2048, 1600, 1200] {
+            if let jpeg = PhotoProcessing.resized(data, longSide: side), RemoteImage(data: jpeg) != nil { return jpeg }
+        }
+        return nil
     }
 
     private func cancel(_ command: RemoteCommand) {

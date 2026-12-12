@@ -144,6 +144,20 @@ struct NotificationActionPlanTests {
         #expect(url?.absoluteString == "hub://chat")
     }
 
+    /// A session's prompt only opens the session: its command, risk and rules are read on the
+    /// card before any allow, and answering needs a trusted app.
+    @Test func sessionPromptOnlyOpens() {
+        #expect(NotificationCategory(kind: .sessionPrompt) == .sessionPrompt)
+        #expect(NotificationCategory.sessionPrompt.actions == [.open])
+        #expect(NotificationCategory.sessionPrompt.feature == .sessionsRemote)
+        #expect(NotificationCategory.sessionPrompt.space == .pro)
+        #expect(NotificationCategory.sessionPrompt.actions(offering: { $0 != .sessionsRemote }).isEmpty)
+        #expect(PushKind.sessionPrompt.category == .sessionPrompt)
+        let url = "hub://sessions/3f2a9c1e-7b4d-4c2a-9e51-0a8b6c1d2e3f"
+        #expect(payload(.sessionPrompt, "rp_1", url: url).openURL?.absoluteString == url)
+        #expect(payload(.sessionPrompt, "rp_1").openURL?.absoluteString == "hub://sessions", "a prompt's id is no session's")
+    }
+
     @Test func reminderButtons() {
         #expect(write(planner.plan(.done, payload: payload(.reminderDue)))?.route == "POST /reminders/item-1/done")
         #expect(body(write(planner.plan(.doneForToday, payload: payload(.reminderDue))))["stop"] as? Bool == false)

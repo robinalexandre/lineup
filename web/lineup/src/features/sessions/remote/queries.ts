@@ -4,12 +4,21 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { isHubError } from '../../../api/errors';
 import { hub } from '../../../api/hub';
-import { getRemote, getRights, listCommands, listPrompts, type RemoteStatus } from '../../../api/sessionsRemote';
+import {
+  getActivity,
+  getRemote,
+  getRights,
+  listCommands,
+  listPrompts,
+  type ActivityItem,
+  type RemoteStatus,
+} from '../../../api/sessionsRemote';
 import { passkeysSupported, unlockWithPasskey } from '../../../auth/passkey';
 import { offers } from '../../../shared/assistant';
-import { isActive } from './model';
+import { isActive, mergeActivity } from './model';
 
 export const REMOTE_KEY = ['sessions', 'remote'] as const;
 const STATUS_KEY = [...REMOTE_KEY, 'status'] as const;
@@ -79,6 +88,75 @@ export function useRights(sessionId: string) {
     queryFn: ({ signal }) => getRights(hub, sessionId, signal),
     staleTime: 30_000,
   });
+}
+
+const LONG_POLL_S = 25;
+const RETRY_MS = 5_000;
+/** At most one read this often, so a hub answering at once never spins the loop. */
+const MIN_GAP_MS = 1_000;
+
+export interface LiveActivity {
+  /** Null until the first answer; false on a hub without the route (`404`). */
+  supported: boolean | null;
+  active: boolean;
+  items: ActivityItem[];
+}
+
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+/**
+ * A session's live activity, long-polled while its screen is shown and stopped when it
+ * leaves. A turn's end calls `onTurnEnd` (the transcript reads its tail again).
+ */
+export function useLiveActivity(sessionId: string, enabled: boolean, onTurnEnd?: () => void): LiveActivity {
+  const [state, setState] = useState<LiveActivity>({ supported: null, active: false, items: [] });
+  const turnEnd = useRef(onTurnEnd);
+  turnEnd.current = onTurnEnd;
+
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setState({ supported: null, active: false, items: [] });
+    const run = async () => {
+      let after = 0;
+      let first = true;
+      let items: ActivityItem[] = [];
+      while (!signal.aborted) {
+        const started = Date.now();
+        try {
+          const page = await getActivity(hub, { session_id: sessionId, after, wait: first ? 0 : LONG_POLL_S }, signal);
+          if (signal.aborted) return;
+          const ended = !first && page.items.some((item) => item.kind === 'turn_end');
+          first = false;
+          after = Math.max(after, page.last);
+          items = mergeActivity(items, page.items);
+          setState({ supported: true, active: page.active, items });
+          if (ended) turnEnd.current?.();
+          await pause(Math.max(0, MIN_GAP_MS - (Date.now() - started)), signal);
+        } catch (error) {
+          if (signal.aborted) return;
+          if (isHubError(error, 'not_found')) {
+            setState({ supported: false, active: false, items: [] });
+            return;
+          }
+          await pause(RETRY_MS, signal);
+        }
+      }
+    };
+    void run();
+    return () => controller.abort();
+  }, [sessionId, enabled]);
+
+  return state;
 }
 
 /**

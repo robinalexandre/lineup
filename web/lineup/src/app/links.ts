@@ -32,6 +32,8 @@ export const DEEP_LINKS = {
   reminder: 'reminder/:id',
   handoff: 'handoff/:id',
   session: 'session/:id',
+  /** The link of a session prompt's push (§11.3): the session, or the list without an id. */
+  sessions: 'sessions/:id?',
   guide: 'guide/:id',
   /** A logged session, opened in its log form (`add_workout_session` links here). */
   log: 'log/:id',

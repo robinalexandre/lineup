@@ -4,8 +4,10 @@ import HubDesign
 import SwiftUI
 
 /// What a session waits on, answered from the app (DESIGN §6.7): a permission prompt (Allow /
-/// Deny), a plan to approve, or questions with choices to tap, one or several. Nothing runs
-/// without the user's allow; no answer within the hub's delay is a deny on the computer.
+/// Deny, and "Always for this session" with the exact rules it adds when the hub offers it), a
+/// plan to approve, or questions with choices to tap, one or several. A prompt the runner flags
+/// as risky says why and preselects Deny. Nothing runs without the user's allow; no answer
+/// within the hub's delay is a deny on the computer.
 struct RemotePromptCard: View {
     let prompt: RemotePrompt
 
@@ -22,6 +24,20 @@ struct RemotePromptCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
             header
+            if prompt.isRisky {
+                Label {
+                    Text(SessionsRemoteCopy.riskLine(prompt))
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                }
+                .font(.hub.footnote.weight(.semibold))
+                .foregroundStyle(Color.hub.statusAttentionText)
+                .padding(Spacing.s)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.hub.statusAttention.opacity(0.12), in: .rect(cornerRadius: Radius.thumbnail))
+                .accessibilityIdentifier("RemotePromptRisk")
+            }
             if let summary = prompt.summary, !summary.isEmpty {
                 Text(SessionsCopy.redacted(summary))
                     .font(.hub.rowTitle)
@@ -40,6 +56,9 @@ struct RemotePromptCard: View {
                     .font(.hub.footnote)
                     .foregroundStyle(Color.hub.statusAttentionText)
             }
+            if prompt.offersSessionScope {
+                alwaysRules
+            }
             buttons
             if let expires = prompt.expiresAt {
                 Text(SessionsRemoteCopy.string("sessions.remote.prompt.expires \(ages.clock(expires))"))
@@ -50,7 +69,7 @@ struct RemotePromptCard: View {
         .hubCard()
         .overlay(
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .strokeBorder(Color.hub.statusPending.opacity(0.6), lineWidth: 1))
+                .strokeBorder((prompt.isRisky ? Color.hub.statusAttention : Color.hub.statusPending).opacity(0.6), lineWidth: 1))
         .accessibilityElement(children: .contain)
         .alert(SessionsRemoteCopy.string("sessions.remote.prompt.deny"), isPresented: $asksReason) {
             TextField(SessionsRemoteCopy.string("sessions.remote.prompt.deny.reason"), text: $reason)
@@ -163,9 +182,25 @@ struct RemotePromptCard: View {
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
-    @ViewBuilder
+    /// Allow, "Always for this session" and Deny on one line where they fit, else "Always" under
+    /// the other two.
     private var buttons: some View {
-        HStack(spacing: Spacing.m) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Spacing.m) {
+                answerButtons
+                if prompt.offersSessionScope { alwaysButton(expands: false) }
+            }
+            VStack(spacing: Spacing.s) {
+                HStack(spacing: Spacing.m) { answerButtons }
+                if prompt.offersSessionScope { alwaysButton(expands: true) }
+            }
+        }
+        .controlSize(.large)
+    }
+
+    @ViewBuilder
+    private var answerButtons: some View {
+        Group {
             if prompt.isQuestion {
                 Button {
                     send(.allow, answers: answers)
@@ -182,8 +217,9 @@ struct RemotePromptCard: View {
                     Text(SessionsRemoteCopy.string(prompt.kind == .plan ? "sessions.remote.prompt.approve_plan" : "sessions.remote.prompt.allow"))
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .preselected(!deniesFirst)
                 .disabled(isSending)
+                .accessibilityIdentifier("RemotePromptAllow")
             }
             Button(role: .destructive) {
                 reason = ""
@@ -192,10 +228,47 @@ struct RemotePromptCard: View {
                 Text(SessionsRemoteCopy.string("sessions.remote.prompt.deny"))
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bordered)
+            .preselected(deniesFirst, takesReturn: true)
             .disabled(isSending)
+            .accessibilityIdentifier("RemotePromptDeny")
         }
-        .controlSize(.large)
+    }
+
+    /// Deny is the preselected answer: the hub says so, or the prompt is risky.
+    private var deniesFirst: Bool { !prompt.isQuestion && prompt.preselected == .deny }
+
+    /// Beside Allow and Deny it keeps its own width, so its longer words are never cut.
+    private func alwaysButton(expands: Bool) -> some View {
+        Button {
+            send(.allow, scope: .session)
+        } label: {
+            Label(SessionsRemoteCopy.string("sessions.remote.prompt.always"), systemImage: "checkmark.seal")
+                .lineLimit(1)
+                .fixedSize(horizontal: !expands, vertical: false)
+                .frame(maxWidth: expands ? .infinity : nil)
+        }
+        .buttonStyle(.bordered)
+        .disabled(isSending)
+        .accessibilityIdentifier("RemotePromptAlways")
+    }
+
+    /// The exact rules "Always for this session" adds, shown before it can be tapped.
+    private var alwaysRules: some View {
+        VStack(alignment: .leading, spacing: Spacing.xxs) {
+            Text(SessionsRemoteCopy.string("sessions.remote.prompt.always.rules"))
+                .font(.hub.footnote)
+                .foregroundStyle(.secondary)
+            ForEach(prompt.sessionRules, id: \.self) { rule in
+                Text(SessionsCopy.redacted(rule))
+                    .font(.hub.footnote.monospaced())
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(Spacing.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.1), in: .rect(cornerRadius: Radius.thumbnail))
+        .accessibilityElement(children: .combine)
     }
 
     /// One answer per question once each has a choice or words; words win over a choice for a
@@ -231,19 +304,44 @@ struct RemotePromptCard: View {
         choices[question.question] = set
     }
 
-    private func send(_ decision: RemoteDecision, message: String? = nil, answers: [String: RemoteAnswerValue]? = nil) {
+    private enum Scope { case once, session }
+
+    private func send(
+        _ decision: RemoteDecision, message: String? = nil, answers: [String: RemoteAnswerValue]? = nil, scope: Scope = .once
+    ) {
         let trimmed = message?.trimmingCharacters(in: .whitespacesAndNewlines)
         isSending = true
         problem = nil
+        let answer =
+            scope == .session
+            ? RemoteAnswer.alwaysForSession(prompt)
+            : RemoteAnswer(decision: decision, message: trimmed?.isEmpty == false ? String(trimmed!.prefix(1000)) : nil, answers: answers)
         Task {
             defer { isSending = false }
             do throws(APIError) {
-                try await remote.answer(
-                    prompt,
-                    RemoteAnswer(decision: decision, message: trimmed?.isEmpty == false ? String(trimmed!.prefix(1000)) : nil, answers: answers))
+                try await remote.answer(prompt, answer)
             } catch {
                 problem = SessionsRemoteCopy.message(for: error)
+                // The rules changed meanwhile: read the prompt again before the user decides.
+                if case .invalid(let field?, _) = error, field == "scope" || field == "session_digest" {
+                    await remote.refresh(session: prompt.sessionID)
+                }
             }
+        }
+    }
+}
+
+private extension View {
+    /// The answer preselected is the prominent button; a preselected Deny also takes Return on a
+    /// keyboard, an Allow never does.
+    @ViewBuilder
+    func preselected(_ isPreselected: Bool, takesReturn: Bool = false) -> some View {
+        if isPreselected, takesReturn {
+            buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        } else if isPreselected {
+            buttonStyle(.borderedProminent)
+        } else {
+            buttonStyle(.bordered)
         }
     }
 }

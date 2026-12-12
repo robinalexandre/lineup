@@ -1,9 +1,25 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { HubError } from '../../../api/errors';
-import { readCommand, readPrompt, readSessionRights, readStatus, type PromptQuestion } from '../../../api/sessionsRemote';
+import { readActivity, readCommand, readPrompt, readSessionRights, readStatus, type PromptQuestion } from '../../../api/sessionsRemote';
 import { inEnglish } from '../../../test/english';
-import { answersOf, commandStateText, plainBranch, remoteErrorText, sendBlocker, shownCommands, toggled } from './model';
-import { commands, permissionPrompt, questionPrompt, remoteStatus, rights } from './testFixtures';
+import {
+  answersOf,
+  base64Of,
+  commandStateText,
+  defaultDecision,
+  imageProblem,
+  liveView,
+  mergeActivity,
+  offersSessionScope,
+  plainBranch,
+  remoteErrorText,
+  sendBlocker,
+  shownCommands,
+  sniffImage,
+  toggled,
+  versionAtLeast,
+} from './model';
+import { activityPage, commands, permissionPrompt, questionPrompt, remoteStatus, rights, riskyPrompt } from './testFixtures';
 
 beforeEach(() => inEnglish());
 
@@ -26,8 +42,38 @@ describe('reading the hub leniently', () => {
     expect(commandStateText(command!)).toBe('Unknown state');
     const prompt = readPrompt({ ...permissionPrompt, state: 'pending', decision: 'always' });
     expect(prompt?.decision).toBe('always');
-    expect(prompt).not.toHaveProperty('risk');
+    // A risk of another shape reads as normal; an older hub's prompt offers no "always".
+    expect(prompt?.risk).toEqual({ level: 'normal', reasons: [] });
+    expect(prompt?.session_rules).toEqual([]);
+    expect(prompt?.default_decision).toBeNull();
     expect(readPrompt({ kind: 'permission' })).toBeNull();
+  });
+
+  it('reads what #406 adds to a prompt and #418 to a command', () => {
+    const prompt = readPrompt({ ...riskyPrompt, risk: { level: 'extreme', reasons: ['x', 3] } })!;
+    expect(prompt.risk).toEqual({ level: 'normal', reasons: ['x'] });
+    const risky = readPrompt(riskyPrompt)!;
+    expect(risky.risk).toEqual({ level: 'high', reasons: ['force push'] });
+    expect(risky.session_rules).toEqual(['Bash(git push:*)']);
+    expect(risky.session_digest).toBe('a'.repeat(64));
+    expect(risky.pushed).toBe(true);
+    const command = readCommand({
+      ...commands[1],
+      now: true,
+      attempts: 2,
+      attachments: [{ type: 'image', media_type: 'image/png', bytes: 48213 }, 'nonsense'],
+    })!;
+    expect(command.attachments).toEqual([{ type: 'image', media_type: 'image/png', bytes: 48213 }]);
+    expect(command.now).toBe(true);
+    expect(command.attempts).toBe(2);
+    expect(readCommand(commands[0])).toMatchObject({ attachments: [], now: false, attempts: 1 });
+  });
+
+  it('reads the live activity and skips a kind it does not know', () => {
+    const page = readActivity(activityPage, 0);
+    expect(page.items.map((item) => item.seq)).toEqual([1, 2, 3]);
+    expect(page.active).toBe(true);
+    expect(readActivity({}, 7)).toEqual({ items: [], last: 7, active: false });
   });
 
   it('reads the rights, and a session no run reported yet', () => {
@@ -87,6 +133,65 @@ describe('what the screens say', () => {
     expect(answersOf(questions, picks)?.['Which format?']).toBe('JSON');
     picks = { ...picks, [columns!.question]: { picked: [], own: 'All of them' } };
     expect(answersOf(questions, picks)?.['Which columns?']).toBe('All of them');
+  });
+
+  it('preselects Deny on a risky prompt and offers "always" only with its rules and digest', () => {
+    const risky = readPrompt(riskyPrompt)!;
+    expect(defaultDecision(risky)).toBe('deny');
+    expect(defaultDecision({ ...risky, default_decision: null })).toBe('deny');
+    expect(defaultDecision(readPrompt(permissionPrompt)!)).toBe('allow');
+    expect(offersSessionScope(risky)).toBe(true);
+    expect(offersSessionScope({ ...risky, session_digest: null })).toBe(false);
+    expect(offersSessionScope({ ...risky, kind: 'question' })).toBe(false);
+    expect(offersSessionScope(readPrompt(permissionPrompt)!)).toBe(false);
+  });
+
+  it('says in words why "always" or an image was refused', () => {
+    const invalid = (field: string) => new HubError({ code: 'invalid', status: 422, detail: 'x', field });
+    expect(remoteErrorText(invalid('session_digest'))).toBe('The request changed meanwhile: look again before allowing.');
+    expect(remoteErrorText(invalid('scope'))).toBe('The request changed meanwhile: look again before allowing.');
+    expect(remoteErrorText(invalid('attachments[1]'))).toBe('This image was refused: PNG, JPEG, GIF or WebP up to 3.75 MB.');
+  });
+
+  it('compares runner versions by their numbers', () => {
+    expect(versionAtLeast('1.1', '1.1')).toBe(true);
+    expect(versionAtLeast('1.10', '1.9')).toBe(true);
+    expect(versionAtLeast('2', '1.1')).toBe(true);
+    expect(versionAtLeast('1.0', '1.1')).toBe(false);
+    expect(versionAtLeast(null, '1.1')).toBe(false);
+  });
+
+  it('reads an image’s type from its own bytes', () => {
+    const bytes = (...values: number[]) => new Uint8Array(values);
+    const ascii = (text: string) => [...text].map((ch) => ch.charCodeAt(0));
+    expect(sniffImage(bytes(0x89, ...ascii('PNG'), 13, 10))).toBe('image/png');
+    expect(sniffImage(bytes(0xff, 0xd8, 0xff, 0xe0))).toBe('image/jpeg');
+    expect(sniffImage(bytes(...ascii('GIF89a')))).toBe('image/gif');
+    expect(sniffImage(bytes(...ascii('RIFF'), 0, 0, 0, 0, ...ascii('WEBP')))).toBe('image/webp');
+    expect(sniffImage(bytes(...ascii('<svg ')))).toBeNull();
+    const png = bytes(0x89, ...ascii('PNG'));
+    expect(imageProblem('a.png', 'image/png', png)).toBeNull();
+    expect(imageProblem('a.jpg', 'image/jpeg', png)).toBe('a.jpg isn’t a PNG, JPEG, GIF or WebP image.');
+    expect(imageProblem('a.svg', 'image/svg+xml', bytes(...ascii('<svg')))).toBe('a.svg isn’t a PNG, JPEG, GIF or WebP image.');
+    const big = new Uint8Array(3_750_001);
+    big.set(png);
+    expect(imageProblem('big.png', 'image/png', big)).toBe('big.png is over 3.75 MB.');
+    expect(base64Of(bytes(...ascii('Hi!')))).toBe('SGkh');
+  });
+
+  it('keeps the newest command’s activity, a text replaced under its key', () => {
+    const first = readActivity(activityPage, 0).items;
+    let items = mergeActivity([], first);
+    expect(items.map((item) => item.seq)).toEqual([1, 3]);
+    expect(liveView(items)).toEqual({ tools: [first[0]], text: 'All green so far', ended: null });
+    const end = { seq: 5, command_id: 'rc_0000000000000002', kind: 'turn_end' as const, tool: null, key: null, text: null, at: null };
+    items = mergeActivity(items, [end]);
+    expect(liveView(items).ended).toBe('Turn ended');
+    expect(liveView(mergeActivity(items, [{ ...end, seq: 6, text: 'Claude Code ended: error_max_turns' }])).ended).toBe(
+      'Claude Code ended: error_max_turns',
+    );
+    const next = { ...first[0]!, seq: 7, command_id: 'rc_0000000000000009', text: 'Reading README.md' };
+    expect(mergeActivity(items, [next]).map((item) => item.seq)).toEqual([7]);
   });
 
   it('checks a branch name as the hub does', () => {

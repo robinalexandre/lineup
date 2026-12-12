@@ -8981,6 +8981,64 @@
         }
       }
     },
+    "settings.notifications.session_prompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A session waits for your go"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una sesión espera tu aprobación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une session attend ton accord"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话等你同意"
+          }
+        }
+      }
+    },
+    "settings.notifications.session_prompt.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A permission, a question or a plan from a session run from Lineup, when no screen shows it"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un permiso, una pregunta o un plan de una sesión iniciada desde Lineup, cuando ninguna pantalla lo muestra"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une autorisation, une question ou un plan d’une session lancée depuis Lineup, quand aucun écran ne l’affiche"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从 Lineup 运行的会话请求权限、提问或提交计划，且没有屏幕正在显示时"
+          }
+        }
+      }
+    },
     "settings.notifications.work" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -232,6 +232,9 @@ public enum PushCategory: String, Codable, CaseIterable, Sendable {
     case chatReply = "chat_reply"
     /// Actions wait for the user's go in the app's chat (§20.7).
     case chatProposal = "chat_proposal"
+    /// A coding session's permission prompt, question or plan waits while no app looks at it
+    /// (§8.4). An older hub ignores the name.
+    case sessionPrompt = "session_prompt"
 
     /// On by default, except the meal estimates (§11.1's example).
     public var isOnByDefault: Bool { self != .mealEstimated }
@@ -307,6 +310,7 @@ public enum PushKind: String, LenientEnum, CaseIterable {
     case mealEstimated = "meal.estimated"
     case chatReply = "chat.reply"
     case chatProposal = "chat.proposal"
+    case sessionPrompt = "session.prompt"
     case unknown
 
     public static let unknownValue = PushKind.unknown
@@ -328,7 +332,7 @@ public enum PushKind: String, LenientEnum, CaseIterable {
         case .issueUpdated: .issue
         case .handoffNew, .handoffNeedsYou, .handoffDone: .handoff
         case .reminderDue: .reminder
-        case .mealEstimated, .chatReply, .chatProposal, .unknown: .unknown
+        case .mealEstimated, .chatReply, .chatProposal, .sessionPrompt, .unknown: .unknown
         }
     }
 }

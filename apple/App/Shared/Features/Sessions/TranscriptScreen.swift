@@ -35,6 +35,8 @@ private struct TranscriptContent: View {
 
     @State private var model: TranscriptModel
     @State private var scrolledID: Int?
+    /// The screen's whole height, the panel under the transcript included: it sizes that panel.
+    @State private var screenHeight: CGFloat = 0
     @State private var showsOutline = SessionsLaunch.outline
     @State private var showsFind: Bool
     @State private var showsInfo = SessionsLaunch.info
@@ -78,6 +80,7 @@ private struct TranscriptContent: View {
 
     var body: some View {
         content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.bottom } action: { screenHeight = $0 }
             .navigationTitle(barTitle)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -96,7 +99,7 @@ private struct TranscriptContent: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !target.isAgent, let session, remote.isAvailable {
-                    SessionRemotePanel(session: session) { await refreshTranscript() }
+                    SessionRemotePanel(session: session, screenHeight: screenHeight) { await refreshTranscript() }
                 }
             }
             .inspectorSheet(isPresented: $showsOutline) {

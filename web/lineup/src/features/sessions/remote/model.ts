@@ -1,7 +1,7 @@
 /** What the remote screens say about a computer, a command or a prompt: pure functions, tested alone. */
 
 import { isHubError } from '../../../api/errors';
-import type { PromptQuestion, RemoteCommand, RemoteMachine, RemotePrompt } from '../../../api/sessionsRemote';
+import type { ActivityItem, PromptQuestion, RemoteCommand, RemoteMachine, RemotePrompt } from '../../../api/sessionsRemote';
 import { PasskeyCancelled } from '../../../auth/passkey';
 import { commonCopy, errorMessage } from '../../../shared/copy';
 import { agoAge, parseInstant } from '../../../shared/format';
@@ -47,8 +47,111 @@ export function remoteErrorText(error: unknown): string {
     if (error.field === 'repo') return copy.repo;
     if (error.field === 'branch') return copy.branch;
     if (error.field === 'answers') return copy.answers;
+    if (error.field?.startsWith('attachments')) return copy.image;
+    if (promptChanged(error)) return copy.sessionChanged;
   }
   return errorMessage(error);
+}
+
+/** A "for this session" answer the hub refused because the prompt's rules are not the ones shown. */
+export function promptChanged(error: unknown): boolean {
+  return isHubError(error, 'invalid') && (error.field === 'scope' || error.field === 'session_digest');
+}
+
+/** Whether a runner's version is at least `wanted` ("1.1"), by dotted numbers; null is an old runner. */
+export function versionAtLeast(version: string | null, wanted: string): boolean {
+  if (!version) return false;
+  const have = version.split('.').map((part) => Number.parseInt(part, 10) || 0);
+  const want = wanted.split('.').map((part) => Number.parseInt(part, 10) || 0);
+  for (let i = 0; i < Math.max(have.length, want.length); i += 1) {
+    const a = have[i] ?? 0;
+    const b = want[i] ?? 0;
+    if (a !== b) return a > b;
+  }
+  return true;
+}
+
+/** The runner that takes images and "send now" (#405). */
+export const RUNNER_WITH_IMAGES = '1.1';
+
+/** What the card preselects: the hub's word, else Deny on a risky prompt. */
+export function defaultDecision(prompt: RemotePrompt): 'allow' | 'deny' {
+  return prompt.default_decision ?? (prompt.risk.level === 'high' ? 'deny' : 'allow');
+}
+
+/** Whether "Always for this session" is offered: a permission with rules and their digest. */
+export function offersSessionScope(prompt: RemotePrompt): boolean {
+  return prompt.kind === 'permission' && prompt.session_rules.length > 0 && Boolean(prompt.session_digest);
+}
+
+// --- Images ------------------------------------------------------------------------------
+
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
+export const MAX_IMAGES = 4;
+export const MAX_IMAGE_BYTES = 3_750_000;
+
+/** The image type its own first bytes say, as the hub reads it; null for anything else. */
+export function sniffImage(bytes: Uint8Array): string | null {
+  const at = (i: number) => bytes[i] ?? -1;
+  const ascii = (from: number, text: string) => [...text].every((ch, i) => at(from + i) === ch.charCodeAt(0));
+  if (at(0) === 0x89 && ascii(1, 'PNG')) return 'image/png';
+  if (at(0) === 0xff && at(1) === 0xd8 && at(2) === 0xff) return 'image/jpeg';
+  if (ascii(0, 'GIF8')) return 'image/gif';
+  if (ascii(0, 'RIFF') && ascii(8, 'WEBP')) return 'image/webp';
+  return null;
+}
+
+/** Why an image cannot go, or null: its real type, its size, and the type it claims. */
+export function imageProblem(name: string, claimed: string, bytes: Uint8Array): string | null {
+  const copy = remoteCopy.composer;
+  const real = sniffImage(bytes);
+  if (!real || (claimed && claimed !== real)) return copy.notImage(name);
+  if (bytes.length > MAX_IMAGE_BYTES) return copy.tooBig(name);
+  return null;
+}
+
+export function base64Of(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+// --- Live activity -----------------------------------------------------------------------
+
+/**
+ * The items of a session's live activity merged with a new page: by `seq`, a text replacing
+ * the one shown under its key, and only the newest command's.
+ */
+export function mergeActivity(shown: readonly ActivityItem[], page: readonly ActivityItem[]): ActivityItem[] {
+  const bySeq = new Map<number, ActivityItem>();
+  for (const item of [...shown, ...page]) bySeq.set(item.seq, item);
+  const ordered = [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+  const newest = ordered.at(-1)?.command_id;
+  const latestOfKey = new Map<string, number>();
+  for (const item of ordered) if (item.kind === 'text' && item.key) latestOfKey.set(item.key, item.seq);
+  return ordered.filter(
+    (item) => item.command_id === newest && (item.kind !== 'text' || !item.key || latestOfKey.get(item.key) === item.seq),
+  );
+}
+
+export interface LiveView {
+  tools: ActivityItem[];
+  text: string | null;
+  /** Null while the turn runs; the line to show once it ended. */
+  ended: string | null;
+}
+
+/** What the live panel shows: the last tool lines, the reply so far, and the turn's end. */
+export function liveView(items: readonly ActivityItem[], tools = 6): LiveView {
+  const last = items.at(-1);
+  const text = [...items].reverse().find((item) => item.kind === 'text' && item.text);
+  return {
+    tools: items.filter((item) => item.kind === 'tool' && item.text).slice(-tools),
+    text: text?.text ?? null,
+    ended: last?.kind === 'turn_end' ? (last.text ?? remoteCopy.live.turnEnded) : null,
+  };
 }
 
 /** Whether a command still waits or runs. */

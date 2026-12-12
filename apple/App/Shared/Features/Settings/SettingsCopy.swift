@@ -92,6 +92,7 @@ enum SettingsCopy {
         case .mealEstimated: string("settings.notifications.meal_estimated")
         case .chatReply: string("settings.notifications.chat_reply")
         case .chatProposal: string("settings.notifications.chat_proposal")
+        case .sessionPrompt: string("settings.notifications.session_prompt")
         }
     }
 

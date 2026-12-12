@@ -86,9 +86,32 @@ final class SessionsSnapshots: XCTestCase {
         XCTAssertEqual(remote.pending(for: importer).first?.kind, .permission)
         await remote.refreshPending()
         XCTAssertEqual(model.summary(of: .sessions).count, 1, "the prompt waiting is the count of Sessions")
+        await followActivityOnce(remote)
+        XCTAssertTrue(remote.activity(for: importer).active, "the run's live lines are read")
+        XCTAssertTrue(remote.takesImagesAndSendNow(store.summary(importer)), "a 1.1 runner takes images and send now")
+        XCTAssertTrue(remote.pending(for: importer).first?.offersSessionScope == true)
 
+        // Live lines, "always for this session" with its rule, the paperclip and "send now".
         model.router.showDetail(TranscriptTarget.session(importer).route)
         try snapshot(SessionsScreen(), model: model, named: "sessions-remote-prompt", settle: 2)
+
+        // Allowed for the session; a push then asks again, flagged risky with Deny preselected.
+        let asked = try XCTUnwrap(remote.pending(for: importer).first)
+        try await remote.answer(asked, .alwaysForSession(asked))
+        for _ in 0..<2 {
+            try await Task.sleep(for: .seconds(1.6))
+            await remote.refresh(session: importer)
+        }
+        _ = try await remote.send(RemoteSend(sessionID: importer, text: "Push the fix to main"), key: "snapshot-push")
+        for _ in 0..<3 {
+            try await Task.sleep(for: .seconds(1.6))
+            await remote.refresh(session: importer)
+        }
+        let risky = try XCTUnwrap(remote.pending(for: importer).first)
+        XCTAssertTrue(risky.isRisky)
+        XCTAssertEqual(risky.preselected, .deny)
+        await followActivityOnce(remote)
+        try snapshot(SessionsScreen(), model: model, named: "sessions-remote-risky", settle: 2)
 
         await remote.refreshRights(importer)
         XCTAssertNotNil(remote.rights(for: importer).value?.rights)
@@ -171,6 +194,14 @@ final class SessionsSnapshots: XCTestCase {
         await prime(target, in: paged)
         model.router.showDetail(target.route)
         try snapshot(SessionsScreen().environment(paged), model: model, named: "transcript-paged")
+    }
+
+    /// One read of the importer's live activity, as the transcript's panel does while shown.
+    private func followActivityOnce(_ remote: SessionsRemoteStore) async {
+        let follow = Task { await remote.followActivity(session: importer) }
+        try? await Task.sleep(for: .seconds(0.5))
+        follow.cancel()
+        _ = await follow.value
     }
 
     private func prime(_ target: TranscriptTarget, in store: SessionsStore) async {

@@ -310,4 +310,199 @@ struct SessionsRemoteTests {
         let active = try await mock.send(Routes.SessionsRemote.commands(active: true)).commands
         #expect(active.isEmpty)
     }
+
+    // MARK: Live activity, images, send now, richer prompts (#405, #406, #407)
+
+    @Test("A prompt reads its risk, default, rules and digest; an older hub's falls back to Allow and no always")
+    func richerPrompt() throws {
+        let json = #"""
+            {"prompts": [
+              {"id": "rp_1", "session_id": "s", "machine": "mac", "kind": "permission", "state": "pending", "tool": "Bash",
+               "detail": "git push --force origin main",
+               "risk": {"level": "high", "reasons": ["force push", 3, "push to main"]}, "default_decision": "deny",
+               "session_rules": ["Bash(git push:*)", "", 7], "session_digest": "\#(String(repeating: "a", count: 64))",
+               "scope": null, "pushed": true},
+              {"id": "rp_2", "session_id": "s", "machine": "mac", "kind": "permission", "state": "pending",
+               "risk": {"level": "extreme"}},
+              {"id": "rp_3", "session_id": "s", "machine": "mac", "kind": "permission", "state": "pending",
+               "risk": {"level": "high", "reasons": []}, "session_rules": ["Bash(rm:*)"]},
+              {"id": "rp_4", "session_id": "s", "machine": "mac", "kind": "question", "state": "pending",
+               "session_rules": ["Bash"], "session_digest": "abc",
+               "questions": [{"question": "Which?", "options": [{"label": "A"}]}]}]}
+            """#
+        let prompts = try HubJSON.decode(RemotePromptsPage.self, from: Data(json.utf8)).prompts
+        #expect(prompts.count == 4)
+        let risky = prompts[0]
+        #expect(risky.isRisky && risky.risk?.reasons == ["force push", "push to main"])
+        #expect(risky.preselected == .deny && risky.pushed)
+        #expect(risky.sessionRules == ["Bash(git push:*)"] && risky.offersSessionScope)
+        let older = prompts[1]
+        #expect(older.risk?.level == .unknown && !older.isRisky && older.preselected == .allow)
+        #expect(older.sessionRules.isEmpty && !older.offersSessionScope)
+        #expect(prompts[2].preselected == .deny, "high without a default denies first")
+        #expect(!prompts[2].offersSessionScope, "rules without their digest are not offered")
+        #expect(!prompts[3].offersSessionScope, "only a permission offers always")
+    }
+
+    @Test("A command reads its images, send now and claims; an older hub's has none")
+    func commandExtras() throws {
+        let json = #"""
+            {"commands": [
+              {"id": "rc_1", "machine": "mac", "session_id": "s", "state": "running", "now": true, "attempts": 2,
+               "attachments": [{"type": "image", "media_type": "image/png", "bytes": 48213}, {"bytes": "many"}, 4]},
+              {"id": "rc_2", "machine": "mac", "session_id": "s", "state": "done"}]}
+            """#
+        let commands = try HubJSON.decode(RemoteCommandsPage.self, from: Data(json.utf8)).commands
+        #expect(commands[0].now && commands[0].attempts == 2)
+        #expect(commands[0].attachments.first == RemoteAttachment(type: "image", mediaType: "image/png", bytes: 48213))
+        #expect(commands[0].attachments.count == 2)
+        #expect(!commands[1].now && commands[1].attachments.isEmpty && commands[1].attempts == nil)
+    }
+
+    @Test("A runner from 1.1 on takes images and send now")
+    func runnerVersions() {
+        func takes(_ version: String?) -> Bool { RemoteMachine(machine: "m", runnerVersion: version).takesImagesAndSendNow }
+        #expect(!takes(nil) && !takes("1.0") && !takes("0.9") && !takes("later"))
+        #expect(takes("1.1") && takes("1.10") && takes("2.0") && takes("1.1.3"))
+    }
+
+    @Test("An image is one of four types by its own bytes, and at most 3 750 000 bytes")
+    func images() {
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0])
+        #expect(RemoteImage.mediaType(of: png) == "image/png")
+        #expect(RemoteImage.mediaType(of: Data([0xFF, 0xD8, 0xFF, 0xE0])) == "image/jpeg")
+        #expect(RemoteImage.mediaType(of: Data("GIF89a....".utf8)) == "image/gif")
+        #expect(RemoteImage.mediaType(of: Data("RIFF\0\0\0\0WEBPVP8 ".utf8)) == "image/webp")
+        #expect(RemoteImage.mediaType(of: Data("RIFF\0\0\0\0WAVE".utf8)) == nil)
+        #expect(RemoteImage.mediaType(of: Data("<svg xmlns=".utf8)) == nil)
+        #expect(RemoteImage(data: png)?.data == png.base64EncodedString())
+        #expect(RemoteImage(data: png + Data(count: RemoteImage.maxBytes)) == nil)
+    }
+
+    @Test("Send leaves out images and now unless set; always sends its scope and the prompt's digest")
+    func newBodies() throws {
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        let plain = bodyObject(Routes.SessionsRemote.send(RemoteSend(sessionID: "s", text: "Hi")).body)
+        #expect(plain.keys.sorted() == ["session_id", "text"])
+        let image = try #require(RemoteImage(data: png))
+        let full = bodyObject(Routes.SessionsRemote.send(RemoteSend(sessionID: "s", text: "Hi", attachments: [image], now: true)).body)
+        #expect(full["now"] as? Bool == true)
+        let sent = try #require((full["attachments"] as? [[String: Any]])?.first)
+        #expect(sent["type"] as? String == "image" && sent["media_type"] as? String == "image/png")
+        #expect(sent["data"] as? String == png.base64EncodedString())
+
+        let prompt = RemotePrompt(
+            id: "rp_1", sessionID: "s", machine: "mac", kind: .permission, sessionRules: ["Bash(npm test:*)"], sessionDigest: "d1")
+        let always = bodyObject(Routes.SessionsRemote.answer("rp_1", .alwaysForSession(prompt)).body)
+        #expect(always["decision"] as? String == "allow" && always["scope"] as? String == "session")
+        #expect(always["session_digest"] as? String == "d1")
+        let once = bodyObject(Routes.SessionsRemote.answer("rp_1", RemoteAnswer(decision: .deny)).body)
+        #expect(once["scope"] == nil && once["session_digest"] == nil)
+
+        let activity = Routes.SessionsRemote.activity(sessionID: "s", after: 12, wait: 90)
+        #expect(activity.routeDescription == "GET /sessions/remote/activity")
+        #expect(query(activity) == ["session_id": "s", "after": "12", "wait": "25"])
+    }
+
+    @Test("The feed keeps the newest command's lines, a text replaced under its key, unknown kinds left out")
+    func activityFeed() {
+        var feed = RemoteActivityFeed()
+        feed.apply(
+            RemoteActivityPage(
+                items: [
+                    RemoteActivityItem(seq: 1, commandID: "rc_1", kind: .tool, text: "Reading README.md"),
+                    RemoteActivityItem(seq: 2, commandID: "rc_1", kind: .text, key: "m:0", text: "All"),
+                    RemoteActivityItem(seq: 3, commandID: "rc_1", kind: .unknown, text: "later"),
+                ], last: 3, active: true))
+        #expect(feed.items.map(\.seq) == [1, 2] && feed.last == 3 && feed.active)
+        feed.apply(
+            RemoteActivityPage(
+                items: [
+                    RemoteActivityItem(seq: 5, commandID: "rc_1", kind: .text, key: "m:0", text: "All green so far"),
+                    RemoteActivityItem(seq: 4, commandID: "rc_1", kind: .tool, text: "Running Bash: npm test"),
+                ], last: 5, active: true))
+        #expect(feed.items.map(\.seq) == [1, 4, 5])
+        #expect(feed.reply?.text == "All green so far" && feed.turnEnded == nil)
+        #expect(feed.tools(limit: 1).map(\.text) == ["Running Bash: npm test"])
+        feed.apply(RemoteActivityPage(items: [RemoteActivityItem(seq: 6, commandID: "rc_1", kind: .turnEnd)], last: 6, active: false))
+        #expect(feed.turnEnded?.seq == 6 && !feed.active)
+        feed.apply(RemoteActivityPage(items: [RemoteActivityItem(seq: 7, commandID: "rc_2", kind: .tool, text: "Editing a.py")], last: 7, active: true))
+        #expect(feed.items.map(\.seq) == [7], "a newer command's lines replace the older one's")
+        feed.apply(RemoteActivityPage(items: [], last: 7, active: true))
+        #expect(feed.last == 7)
+    }
+
+    @Test("Mock: a run says what it does live, then its turn's end; an unknown session is not found")
+    func mockActivity() async throws {
+        let mock = await quickMock()
+        let queued = try await mock.send(Routes.SessionsRemote.send(RemoteSend(sessionID: Self.open, text: "Run the tests again"))).command
+        var prompt: RemotePrompt?
+        for _ in 0..<4 where prompt == nil {
+            prompt = try await mock.send(Routes.SessionsRemote.prompts(sessionID: Self.open)).prompts.first
+        }
+        let asked = try #require(prompt)
+        let first = try await mock.send(Routes.SessionsRemote.activity(sessionID: Self.open))
+        #expect(first.active && first.items.allSatisfy { $0.commandID == queued.id })
+        #expect(first.items.contains { $0.kind == .tool && $0.text == "Running Bash: npm test" })
+        _ = try await mock.send(Routes.SessionsRemote.answer(asked.id, RemoteAnswer(decision: .allow)))
+        var feed = RemoteActivityFeed()
+        feed.apply(first)
+        for _ in 0..<4 where feed.turnEnded == nil {
+            feed.apply(try await mock.send(Routes.SessionsRemote.activity(sessionID: Self.open, after: feed.last)))
+        }
+        #expect(feed.turnEnded != nil && feed.reply?.text?.isEmpty == false)
+        await #expect(throws: APIError.notFound) {
+            _ = try await mock.send(Routes.SessionsRemote.activity(sessionID: "00000000-0000-4000-8000-000000000000"))
+        }
+    }
+
+    @Test("Mock: always for this session needs the prompt's digest, then the same rule asks no more")
+    func mockAlways() async throws {
+        let mock = await quickMock()
+        func nextPrompt() async throws -> RemotePrompt? {
+            var prompt: RemotePrompt?
+            for _ in 0..<4 where prompt == nil {
+                prompt = try await mock.send(Routes.SessionsRemote.prompts(sessionID: Self.open)).prompts.first
+            }
+            return prompt
+        }
+        _ = try await mock.send(Routes.SessionsRemote.send(RemoteSend(sessionID: Self.open, text: "Run the tests again")))
+        let asked = try #require(try await nextPrompt())
+        #expect(asked.offersSessionScope && !asked.isRisky && asked.preselected == .allow)
+        await #expect(throws: APIError.invalid(field: "session_digest", detail: "session_digest is the prompt's own.")) {
+            _ = try await mock.send(
+                Routes.SessionsRemote.answer(asked.id, RemoteAnswer(decision: .allow, scope: "session", sessionDigest: "other")))
+        }
+        let answered = try await mock.send(Routes.SessionsRemote.answer(asked.id, .alwaysForSession(asked))).prompt
+        #expect(answered.scope == "session")
+
+        let again = try await mock.send(Routes.SessionsRemote.send(RemoteSend(sessionID: Self.open, text: "And once more"))).command
+        for _ in 0..<5 { _ = try await mock.send(Routes.SessionsRemote.prompts(sessionID: Self.open)) }
+        let done = try await mock.send(Routes.SessionsRemote.command(again.id)).command
+        #expect(done.state == .done, "the rule allowed for the session asks no more")
+
+        _ = try await mock.send(Routes.SessionsRemote.send(RemoteSend(sessionID: Self.open, text: "Push the fix")))
+        let risky = try #require(try await nextPrompt())
+        #expect(risky.isRisky && risky.preselected == .deny && risky.risk?.reasons.contains("force push") == true)
+    }
+
+    @Test("Mock: images are checked by their bytes, and send now ends the running turn")
+    func mockImagesAndNow() async throws {
+        let mock = await quickMock()
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3])
+        let image = try #require(RemoteImage(data: png))
+        var renamed = image
+        renamed.mediaType = "image/jpeg"
+        await #expect(throws: APIError.invalid(field: "attachments[0]", detail: "A PNG, JPEG, GIF or WebP image of the type given.")) {
+            _ = try await mock.send(Routes.SessionsRemote.send(RemoteSend(sessionID: Self.open, text: "Look", attachments: [renamed])))
+        }
+        let first = try await mock.send(Routes.SessionsRemote.send(RemoteSend(sessionID: Self.open, text: "Look", attachments: [image]))).command
+        #expect(first.attachments == [RemoteAttachment(type: "image", mediaType: "image/png", bytes: png.count)])
+        for _ in 0..<3 { _ = try await mock.send(Routes.SessionsRemote.prompts(sessionID: Self.open)) }
+        #expect(try await mock.send(Routes.SessionsRemote.command(first.id)).command.state == .running)
+        let now = try await mock.send(Routes.SessionsRemote.send(RemoteSend(sessionID: Self.open, text: "Stop, do this", now: true))).command
+        #expect(now.now)
+        let interrupted = try await mock.send(Routes.SessionsRemote.command(first.id)).command
+        #expect(interrupted.state == .done && interrupted.detail == "Interrupted by a newer message.")
+    }
 }

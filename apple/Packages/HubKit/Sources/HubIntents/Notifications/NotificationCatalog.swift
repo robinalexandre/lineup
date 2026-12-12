@@ -119,6 +119,10 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
     /// Actions wait for the user's go in the app's chat. Approving needs the card: each line is
     /// read before it runs, so the notification only opens it.
     case chatProposal = "chat.proposal"
+    /// A coding session waits on a permission prompt, a question or a plan (§8.4). Answering
+    /// needs the card: the command, the risk and the rules "always" would add are read before
+    /// any allow, and only a trusted app may answer, so the notification only opens the session.
+    case sessionPrompt = "session.prompt"
     /// Local: a kitchen timer reached its end.
     case timerDone = "timer.done"
     /// Local: the next step of a workout while the app is in the background.
@@ -146,7 +150,7 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
         case .reminderDueRepeating: [.doneForToday, .inAnHour, .tomorrow]
         case .timerDone: [.stopTimer, .addMinute]
         case .chatReply: [.reply, .open]
-        case .chatProposal: [.open]
+        case .chatProposal, .sessionPrompt: [.open]
         }
     }
 
@@ -174,6 +178,7 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
         case .mealEstimated: .meals
         case .workoutStep: .guides
         case .chatReply, .chatProposal: .chat
+        case .sessionPrompt: .sessionsRemote
         case .timerDone: nil
         }
     }
@@ -203,6 +208,9 @@ extension PushPayload {
     public var openURL: URL? {
         if let url, let parsed = URL(string: url), parsed.scheme == "hub" { return parsed }
         if kind.isChat { return URL(string: "hub://chat") }
+        // A session prompt's id is the prompt's, not its session's: without the push's own
+        // link (a relayed or Pro one), the Sessions list, whose badge counts it.
+        if kind == .sessionPrompt { return URL(string: "hub://sessions") }
         guard let id, let host = kind.linkHost else { return nil }
         var components = URLComponents()
         components.scheme = "hub"
@@ -224,7 +232,7 @@ extension PushKind {
         case .reminderDue: "reminder"
         case .reviewRequested: "review"
         case .mealEstimated: "meals"
-        case .chatReply, .chatProposal, .unknown: nil
+        case .chatReply, .chatProposal, .sessionPrompt, .unknown: nil
         }
     }
 }

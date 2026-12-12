@@ -4,7 +4,7 @@
  * badge, and nothing of it on a hub without `sessions_remote`.
  */
 
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetStepUp } from '../../../auth/passkey';
@@ -14,10 +14,30 @@ import { fixtures } from '../../../test/fixtures';
 import { mockFetch, renderApp, signIn, type FetchCall, type MockRoutes } from '../../../test/renderApp';
 import { b64url, fakeWebAuthn } from '../../../test/webauthn';
 import { SESSION_ID, sessionFixtures } from '../testFixtures';
-import { commands, NEW_SESSION_ID, permissionPrompt, questionPrompt, remoteStatus, rights } from './testFixtures';
+import {
+  activityPage,
+  commands,
+  NEW_SESSION_ID,
+  newerStatus,
+  permissionPrompt,
+  questionPrompt,
+  remoteStatus,
+  rights,
+  riskyPrompt,
+} from './testFixtures';
 
 const NOW = new Date('2026-11-26T14:35:00Z');
-const data = dataStrings(sessionFixtures, fixtures.overview, remoteStatus, commands, permissionPrompt, questionPrompt, rights);
+const data = dataStrings(
+  sessionFixtures,
+  fixtures.overview,
+  remoteStatus,
+  commands,
+  permissionPrompt,
+  questionPrompt,
+  riskyPrompt,
+  activityPage,
+  rights,
+);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -269,6 +289,131 @@ describe('a session from Lineup', () => {
     await user.type(within(dialog).getByRole('textbox', { name: 'First message' }), 'Hello');
     await user.click(within(dialog).getByRole('button', { name: 'Start' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('This computer allows no folder (session_remote.py allow <folder>).');
+  });
+});
+
+describe('a hub and a runner with live activity, images and richer prompts', () => {
+  const activity = (_init: RequestInit, url: URL) =>
+    url.searchParams.get('after') === '0' ? { body: activityPage } : { body: { items: [], last: 4, active: true } };
+  const newer = (extra: MockRoutes = {}) =>
+    open(`/session/${SESSION_ID}`, {
+      'GET /hub/v1/sessions/remote': { body: newerStatus },
+      'GET /hub/v1/sessions/remote/activity': activity,
+      ...extra,
+    });
+
+  it('shows what the run does live: its tool lines and the reply as it streams', async () => {
+    const { calls } = newer();
+    const live = await screen.findByRole('region', { name: 'What the session is doing' });
+    expect(live).toHaveTextContent('Live');
+    expect(live).toHaveTextContent('Running Bash: npm test');
+    expect(live).toHaveTextContent('All green so far');
+    expect(live).not.toHaveTextContent(/All green(?! so far)/);
+    expect(calls.find((call) => call.path.startsWith('/hub/v1/sessions/remote/activity'))?.path).toBe(
+      `/hub/v1/sessions/remote/activity?session_id=${SESSION_ID}&after=0&wait=0`,
+    );
+    await waitFor(() => expect(calls.some((call) => call.path.includes('after=4&wait=25'))).toBe(true), { timeout: 3000 });
+    expect(frenchLeft(main(), data)).toEqual([]);
+  });
+
+  it('hides the live panel once nothing of the session runs', async () => {
+    newer({ 'GET /hub/v1/sessions/remote/activity': { body: { ...activityPage, active: false } } });
+    expect(await screen.findByRole('button', { name: 'Attach images' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'What the session is doing' })).toBeNull();
+  });
+
+  it('sends now while a turn runs, with an image', async () => {
+    const user = userEvent.setup();
+    const { calls } = newer({ 'POST /hub/v1/sessions/remote/send': created({ id: 'rc_000000000000000b', now: true }) });
+    const input = await screen.findByTestId('remote-image-input');
+    const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a])], 'shot.png', { type: 'image/png' });
+    fireEvent.change(input, { target: { files: [png] } });
+    expect(await screen.findByRole('img', { name: 'shot.png' })).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: 'Message to the session' }), 'Stop, use pnpm');
+    await user.click(screen.getByRole('button', { name: 'Send now' }));
+    expect(await screen.findByText('Sent. mac runs it as soon as it can.')).toBeInTheDocument();
+    expect(posted(calls, '/hub/v1/sessions/remote/send')[0]?.body).toEqual({
+      session_id: SESSION_ID,
+      text: 'Stop, use pnpm',
+      permission_mode: 'default',
+      attachments: [{ type: 'image', media_type: 'image/png', data: 'iVBORw0K' }],
+      now: true,
+    });
+    expect(screen.queryByRole('img', { name: 'shot.png' })).toBeNull();
+  });
+
+  it('refuses a file that is not an image in words', async () => {
+    newer();
+    const input = await screen.findByTestId('remote-image-input');
+    const svg = new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'logo.png', { type: 'image/png' });
+    fireEvent.change(input, { target: { files: [svg] } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('logo.png isn’t a PNG, JPEG, GIF or WebP image.');
+    expect(screen.queryByRole('img', { name: 'logo.png' })).toBeNull();
+  });
+
+  it('offers no "send now" while nothing runs', async () => {
+    newer({ 'GET /hub/v1/sessions/remote/commands': { body: { commands: [commands[0], commands[2]] } } });
+    expect(await screen.findByRole('button', { name: 'Attach images' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+  });
+
+  it('offers neither images nor "send now" to an older runner or hub', async () => {
+    open(`/session/${SESSION_ID}`, { 'GET /hub/v1/sessions/remote/activity': activity });
+    expect(await screen.findByRole('region', { name: 'What the session is doing' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Attach images' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+  });
+
+  it('shows nothing live on a hub without the route (404)', async () => {
+    open(`/session/${SESSION_ID}`, { 'GET /hub/v1/sessions/remote': { body: newerStatus } });
+    expect(await screen.findByRole('textbox', { name: 'Message to the session' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'What the session is doing' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Attach images' })).toBeNull();
+  });
+
+  it('flags a risky prompt, preselects Deny, and allows it for the session with the rules shown', async () => {
+    const user = userEvent.setup();
+    const { calls } = open(`/session/${SESSION_ID}`, {
+      'GET /hub/v1/sessions/remote/prompts': { body: { prompts: [riskyPrompt] } },
+      [`POST /hub/v1/sessions/remote/prompts/${riskyPrompt.id}/answer`]: {
+        body: { prompt: { ...riskyPrompt, state: 'answered', decision: 'allow', scope: 'session' } },
+      },
+    });
+    const card = await screen.findByRole('listitem', { name: 'Claude asks to use Bash' });
+    expect(within(card).getByRole('note')).toHaveTextContent('Risky: force push');
+    expect(within(card).getByRole('button', { name: 'Deny' })).toHaveClass('button--primary');
+    expect(within(card).getByRole('button', { name: 'Allow' })).not.toHaveClass('button--primary');
+    expect(card).toHaveTextContent('Always would allow, for this session only:Bash(git push:*)');
+    await user.click(within(card).getByRole('button', { name: 'Always for this session' }));
+    expect(await screen.findByText('Allowed for this session.')).toBeInTheDocument();
+    expect(posted(calls, `/hub/v1/sessions/remote/prompts/${riskyPrompt.id}/answer`)[0]?.body).toEqual({
+      decision: 'allow',
+      scope: 'session',
+      session_digest: 'a'.repeat(64),
+    });
+    expect(frenchLeft(main(), data, ['Bash(git push:*)', 'force push'])).toEqual([]);
+  });
+
+  it('says when the rules changed before "always" went through', async () => {
+    const user = userEvent.setup();
+    open(`/session/${SESSION_ID}`, {
+      'GET /hub/v1/sessions/remote/prompts': { body: { prompts: [riskyPrompt] } },
+      [`POST /hub/v1/sessions/remote/prompts/${riskyPrompt.id}/answer`]: {
+        status: 422,
+        body: { code: 'invalid', detail: 'Not this prompt’s digest.', field: 'session_digest' },
+      },
+    });
+    const card = await screen.findByRole('listitem', { name: 'Claude asks to use Bash' });
+    await user.click(within(card).getByRole('button', { name: 'Always for this session' }));
+    expect(await within(card).findByRole('alert')).toHaveTextContent('The request changed meanwhile: look again before allowing.');
+  });
+
+  it('offers no "always" on an older hub’s prompt', async () => {
+    open(`/session/${SESSION_ID}`);
+    const card = await screen.findByRole('listitem', { name: 'Claude asks to use Bash' });
+    expect(within(card).queryByRole('button', { name: 'Always for this session' })).toBeNull();
+    expect(within(card).getByRole('button', { name: 'Allow' })).toHaveClass('button--primary');
+    expect(within(card).queryByRole('note')).toBeNull();
   });
 });
 

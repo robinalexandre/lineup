@@ -115,6 +115,38 @@ export const questionPrompt = {
   ],
 };
 
+/** A prompt of a hub with #406: risky, with what "always for this session" would allow. */
+export const riskyPrompt = {
+  ...permissionPrompt,
+  id: 'rp_0000000000000003',
+  summary: 'Push the branch',
+  detail: 'git push --force origin feat/export',
+  risk: { level: 'high', reasons: ['force push'] },
+  default_decision: 'deny',
+  session_rules: ['Bash(git push:*)'],
+  session_digest: 'a'.repeat(64),
+  scope: null,
+  pushed: true,
+};
+
+/** A runner of #418 and later: it takes images and "send now". */
+export const newerStatus = {
+  ...remoteStatus,
+  machines: [{ ...remoteStatus.machines[0], runner_version: '1.1' }, remoteStatus.machines[1]],
+};
+
+export const activityPage = {
+  items: [
+    { seq: 1, command_id: 'rc_0000000000000002', kind: 'tool', tool: 'Bash', key: null, text: 'Running Bash: npm test', at: '2026-11-26T14:32:00Z' },
+    { seq: 2, command_id: 'rc_0000000000000002', kind: 'text', tool: null, key: 'msg_01:0', text: 'All green', at: '2026-11-26T14:33:00Z' },
+    { seq: 3, command_id: 'rc_0000000000000002', kind: 'text', tool: null, key: 'msg_01:0', text: 'All green so far', at: '2026-11-26T14:34:00Z' },
+    // A kind a later hub adds: skipped.
+    { seq: 4, command_id: 'rc_0000000000000002', kind: 'thinking', text: 'x', at: '2026-11-26T14:34:00Z' },
+  ],
+  last: 4,
+  active: true,
+};
+
 export const rights = {
   session_id: SESSION_ID,
   machine: 'mac',

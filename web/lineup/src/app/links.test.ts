@@ -80,6 +80,8 @@ describe('deep links', () => {
       ['reminder', paths.reminder('x'), 'hub://reminder/x'],
       ['handoff', paths.handoff('h'), 'hub://handoff/h'],
       ['session', paths.session('s', 3), 'hub://session/s?m=3'],
+      // Only the hub writes it (a session prompt's push); the app's own links use `session`.
+      ['sessions', '/sessions/s', 'hub://sessions/s'],
       ['guide', paths.guide('g'), 'hub://guide/g'],
       ['log', paths.log('b314700461e0'), 'hub://log/b314700461e0'],
       ['note', paths.note('n'), 'hub://note/n'],

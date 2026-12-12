@@ -54,6 +54,12 @@ export interface PromptQuestion {
 export type PromptKind = 'permission' | 'question' | 'plan' | (string & {});
 export type PromptState = 'pending' | 'answered' | 'expired' | 'canceled' | 'unknown';
 
+/** The runner's judgment of a prompt; `normal` when the hub sent none (an older hub). */
+export interface PromptRisk {
+  level: 'normal' | 'high';
+  reasons: string[];
+}
+
 export interface RemotePrompt {
   id: string;
   command_id: string | null;
@@ -68,9 +74,48 @@ export interface RemotePrompt {
   decision: string | null;
   message: string | null;
   answers: Record<string, unknown> | null;
+  risk: PromptRisk;
+  /** What the app preselects; null when the hub did not say (an older hub). */
+  default_decision: 'allow' | 'deny' | null;
+  /** What "always for this session" allows; [] when not offered. */
+  session_rules: string[];
+  session_digest: string | null;
+  scope: string | null;
+  pushed: boolean;
   created_at: Instant | null;
   expires_at: Instant | null;
   answered_at: Instant | null;
+}
+
+export interface CommandAttachment {
+  type: string;
+  media_type: string | null;
+  bytes: number | null;
+}
+
+/** An image sent with a message (§8.4): its bytes in base64. */
+export interface ImageUpload {
+  type: 'image';
+  media_type: string;
+  data: string;
+}
+
+export type ActivityKind = 'tool' | 'text' | 'turn_end';
+
+export interface ActivityItem {
+  seq: number;
+  command_id: string;
+  kind: ActivityKind;
+  tool: string | null;
+  key: string | null;
+  text: string | null;
+  at: Instant | null;
+}
+
+export interface ActivityPage {
+  items: ActivityItem[];
+  last: number;
+  active: boolean;
 }
 
 export interface RemoteCommand {
@@ -91,6 +136,11 @@ export interface RemoteCommand {
   finished_at: Instant | null;
   detail: string | null;
   prompt: RemotePrompt | null;
+  /** Sent with "send now". */
+  now: boolean;
+  /** The images sent with it, listed without their data; [] on an older hub. */
+  attachments: CommandAttachment[];
+  attempts: number;
 }
 
 export type RuleKind = 'allow' | 'ask' | 'deny';
@@ -136,6 +186,9 @@ export interface Answer {
   decision: 'allow' | 'deny';
   message?: string;
   answers?: Record<string, string | string[]>;
+  /** "Always for this session": an allow, with the prompt's own digest. */
+  scope?: 'once' | 'session';
+  session_digest?: string;
 }
 
 // --- Lenient readers ---------------------------------------------------------------------
@@ -209,6 +262,49 @@ function readQuestion(raw: unknown): PromptQuestion | null {
   };
 }
 
+function readRisk(raw: unknown): PromptRisk {
+  const r = obj(raw);
+  return {
+    level: r.level === 'high' ? 'high' : 'normal',
+    reasons: list(r.reasons).filter((reason): reason is string => typeof reason === 'string'),
+  };
+}
+
+function readAttachment(raw: unknown): CommandAttachment | null {
+  const a = obj(raw);
+  const type = str(a.type);
+  if (!type) return null;
+  return { type, media_type: str(a.media_type), bytes: typeof a.bytes === 'number' ? a.bytes : null };
+}
+
+const ACTIVITY_KINDS = ['tool', 'text', 'turn_end'] as const;
+
+export function readActivityItem(raw: unknown): ActivityItem | null {
+  const i = obj(raw);
+  const kind = i.kind;
+  if (typeof i.seq !== 'number' || typeof kind !== 'string' || !(ACTIVITY_KINDS as readonly string[]).includes(kind)) return null;
+  return {
+    seq: i.seq,
+    command_id: str(i.command_id) ?? '',
+    kind: kind as ActivityKind,
+    tool: str(i.tool),
+    key: str(i.key),
+    text: str(i.text),
+    at: str(i.at),
+  };
+}
+
+export function readActivity(raw: unknown, after: number): ActivityPage {
+  const a = obj(raw);
+  return {
+    items: list(a.items)
+      .map(readActivityItem)
+      .filter((item): item is ActivityItem => item !== null),
+    last: num(a.last, after),
+    active: bool(a.active),
+  };
+}
+
 export function readPrompt(raw: unknown): RemotePrompt | null {
   const p = obj(raw);
   const id = str(p.id);
@@ -230,6 +326,12 @@ export function readPrompt(raw: unknown): RemotePrompt | null {
     decision: str(p.decision),
     message: str(p.message),
     answers: p.answers && typeof p.answers === 'object' ? (p.answers as Record<string, unknown>) : null,
+    risk: readRisk(p.risk),
+    default_decision: p.default_decision === 'allow' || p.default_decision === 'deny' ? p.default_decision : null,
+    session_rules: list(p.session_rules).filter((rule): rule is string => typeof rule === 'string'),
+    session_digest: str(p.session_digest),
+    scope: str(p.scope),
+    pushed: bool(p.pushed),
     created_at: str(p.created_at),
     expires_at: str(p.expires_at),
     answered_at: str(p.answered_at),
@@ -260,6 +362,11 @@ export function readCommand(raw: unknown): RemoteCommand | null {
     finished_at: str(c.finished_at),
     detail: str(c.detail),
     prompt: c.prompt ? readPrompt(c.prompt) : null,
+    now: bool(c.now),
+    attachments: list(c.attachments)
+      .map(readAttachment)
+      .filter((attachment): attachment is CommandAttachment => attachment !== null),
+    attempts: num(c.attempts, 1),
   };
 }
 
@@ -340,7 +447,7 @@ export async function setMachineEnabled(client: HubClient, machine: string, enab
 
 export async function sendToSession(
   client: HubClient,
-  body: { session_id: string; text: string; permission_mode?: PermissionMode },
+  body: { session_id: string; text: string; permission_mode?: PermissionMode; attachments?: ImageUpload[]; now?: boolean },
   idempotencyKey: string,
 ): Promise<RemoteCommand> {
   return commandOf(await client.request<unknown>('/sessions/remote/send', { method: 'POST', body, idempotencyKey }));
@@ -389,6 +496,21 @@ export async function listPrompts(
 export async function answerPrompt(client: HubClient, id: string, answer: Answer): Promise<RemotePrompt | null> {
   const body = await client.request<unknown>(`/sessions/remote/prompts/${enc(id)}/answer`, { method: 'POST', body: answer });
   return readPrompt(obj(body).prompt);
+}
+
+/** One long poll of a session's live activity (`wait` 0-25 s); `404` on a hub without it. */
+export async function getActivity(
+  client: HubClient,
+  query: { session_id: string; after: number; wait: number },
+  signal?: AbortSignal,
+): Promise<ActivityPage> {
+  const answer = await client.request<unknown>('/sessions/remote/activity', {
+    query: { session_id: query.session_id, after: query.after, wait: query.wait },
+    signal,
+    // The hub holds the answer up to `wait` seconds: the usual 20 s limit would cut it.
+    timeoutMs: (query.wait + 15) * 1000,
+  });
+  return readActivity(answer, query.after);
 }
 
 export async function getRights(client: HubClient, sessionId: string, signal?: AbortSignal): Promise<SessionRights> {

@@ -19,8 +19,18 @@ enum SessionsRemoteCopy {
     /// the app's usual error sentence.
     static func message(for error: APIError) -> String {
         if let refusal = error.sessionRemoteRefusal { return named("sessions.remote.refusal.\(refusal.rawValue)") }
-        if case .invalid(let field?, _) = error, field == "branch" { return string("sessions.remote.new.branch.invalid") }
+        if case .invalid(let field?, _) = error {
+            if field == "branch" { return string("sessions.remote.new.branch.invalid") }
+            if field == "scope" || field == "session_digest" { return string("sessions.remote.prompt.always.changed") }
+            if field.hasPrefix("attachments") { return string("sessions.remote.composer.image.refused") }
+        }
         return ErrorCopy.message(for: SessionsCopy.errorCase(error))
+    }
+
+    /// The risk's reasons as the runner names them ("force push"), in one line.
+    static func riskLine(_ prompt: RemotePrompt) -> String {
+        let reasons = (prompt.risk?.reasons ?? []).joined(separator: ", ")
+        return reasons.isEmpty ? string("sessions.remote.prompt.risk") : string("sessions.remote.prompt.risk.reasons \(reasons)")
     }
 
     /// A computer's state in one line: ready, or what is missing, or how long it has been away.

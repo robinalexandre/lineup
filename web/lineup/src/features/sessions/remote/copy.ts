@@ -45,6 +45,14 @@ const fr = {
     repo: 'Cet ordinateur ne propose pas ce dépôt.',
     branch: 'Un nom de branche simple, sans espace.',
     answers: 'Réponds à chaque question.',
+    image: `Image refusée${NNB}: PNG, JPEG, GIF ou WebP jusqu’à 3,75${NNB}Mo.`,
+    sessionChanged: `La demande a changé entre-temps${NNB}: relis-la avant d’autoriser.`,
+  },
+
+  live: {
+    label: 'Ce que fait la session',
+    title: 'En direct',
+    turnEnded: 'Tour terminé',
   },
 
   mode: {
@@ -66,6 +74,14 @@ const fr = {
     noRunner: (machine: string) => `Aucun runner appairé sur ${machine}.`,
     settings: 'Réglages',
     rights: 'Droits accordés',
+    attach: 'Joindre des images',
+    removeImage: (name: string) => `Retirer ${name}`,
+    sendNow: 'Envoyer maintenant',
+    sendNowHelp: 'Arrête le tour en cours et envoie ceci tout de suite',
+    tooMany: 'Quatre images au plus.',
+    tooBig: (name: string) => `${name} dépasse 3,75${NNB}Mo.`,
+    notImage: (name: string) => `${name} n’est pas une image PNG, JPEG, GIF ou WebP.`,
+    images: (n: number) => `${n} ${pluralFr(n, 'image', 'images')}`,
   },
 
   command: {
@@ -106,6 +122,11 @@ const fr = {
     answered: 'Réponse envoyée.',
     expires: (minutes: number) => `Expire dans ${minutes}${NNB}min`,
     waiting: (n: number) => `${n} ${pluralFr(n, 'demande attend ta réponse', 'demandes attendent ta réponse')}`,
+    risky: (reasons: string) => `Risqué${NNB}: ${reasons}`,
+    riskyAny: 'Risqué',
+    always: 'Toujours pour cette session',
+    alwaysRules: `« Toujours » autoriserait, pour cette session seulement${NNB}:`,
+    allowedSession: 'Autorisé pour cette session.',
   },
 
   start: {
@@ -197,6 +218,14 @@ const en: typeof fr = {
     repo: 'This computer doesn’t offer that repository.',
     branch: 'A plain branch name, with no space.',
     answers: 'Answer every question.',
+    image: 'This image was refused: PNG, JPEG, GIF or WebP up to 3.75 MB.',
+    sessionChanged: 'The request changed meanwhile: look again before allowing.',
+  },
+
+  live: {
+    label: 'What the session is doing',
+    title: 'Live',
+    turnEnded: 'Turn ended',
   },
 
   mode: {
@@ -218,6 +247,14 @@ const en: typeof fr = {
     noRunner: (machine: string) => `No runner paired on ${machine}.`,
     settings: 'Settings',
     rights: 'Rights granted',
+    attach: 'Attach images',
+    removeImage: (name: string) => `Remove ${name}`,
+    sendNow: 'Send now',
+    sendNowHelp: 'Stops the turn under way and sends this at once',
+    tooMany: 'Four images at most.',
+    tooBig: (name: string) => `${name} is over 3.75 MB.`,
+    notImage: (name: string) => `${name} isn’t a PNG, JPEG, GIF or WebP image.`,
+    images: (n: number) => `${n} ${pluralEn(n, 'image', 'images')}`,
   },
 
   command: {
@@ -258,6 +295,11 @@ const en: typeof fr = {
     answered: 'Answer sent.',
     expires: (minutes: number) => `Expires in ${minutes} min`,
     waiting: (n: number) => `${n} ${pluralEn(n, 'request waits for your answer', 'requests wait for your answer')}`,
+    risky: (reasons: string) => `Risky: ${reasons}`,
+    riskyAny: 'Risky',
+    always: 'Always for this session',
+    alwaysRules: 'Always would allow, for this session only:',
+    allowedSession: 'Allowed for this session.',
   },
 
   start: {
@@ -349,6 +391,14 @@ const es: typeof fr = {
     repo: 'Este ordenador no ofrece ese repositorio.',
     branch: 'Un nombre de rama simple, sin espacios.',
     answers: 'Responde a cada pregunta.',
+    image: 'Imagen rechazada: PNG, JPEG, GIF o WebP de hasta 3,75 MB.',
+    sessionChanged: 'La petición ha cambiado entretanto: vuelve a mirarla antes de permitir.',
+  },
+
+  live: {
+    label: 'Lo que hace la sesión',
+    title: 'En directo',
+    turnEnded: 'Turno terminado',
   },
 
   mode: {
@@ -370,6 +420,14 @@ const es: typeof fr = {
     noRunner: (machine: string) => `Ningún runner emparejado en ${machine}.`,
     settings: 'Ajustes',
     rights: 'Permisos concedidos',
+    attach: 'Adjuntar imágenes',
+    removeImage: (name: string) => `Quitar ${name}`,
+    sendNow: 'Enviar ahora',
+    sendNowHelp: 'Detiene el turno en curso y envía esto enseguida',
+    tooMany: 'Cuatro imágenes como máximo.',
+    tooBig: (name: string) => `${name} supera 3,75 MB.`,
+    notImage: (name: string) => `${name} no es una imagen PNG, JPEG, GIF o WebP.`,
+    images: (n: number) => `${n} ${pluralEs(n, 'imagen', 'imágenes')}`,
   },
 
   command: {
@@ -410,6 +468,11 @@ const es: typeof fr = {
     answered: 'Respuesta enviada.',
     expires: (minutes: number) => `Caduca en ${minutes} min`,
     waiting: (n: number) => `${n} ${pluralEs(n, 'petición espera tu respuesta', 'peticiones esperan tu respuesta')}`,
+    risky: (reasons: string) => `Arriesgado: ${reasons}`,
+    riskyAny: 'Arriesgado',
+    always: 'Siempre en esta sesión',
+    alwaysRules: '«Siempre» permitiría, solo en esta sesión:',
+    allowedSession: 'Permitido en esta sesión.',
   },
 
   start: {
@@ -500,6 +563,14 @@ const zh: typeof fr = {
     repo: '此电脑不提供该仓库。',
     branch: '请输入简单的分支名，不含空格。',
     answers: '请回答每个问题。',
+    image: '图片被拒绝：仅限 PNG、JPEG、GIF 或 WebP，最大 3.75 MB。',
+    sessionChanged: '请求在此期间已变化：请重新查看后再允许。',
+  },
+
+  live: {
+    label: '会话正在做什么',
+    title: '实时',
+    turnEnded: '本轮已结束',
   },
 
   mode: {
@@ -521,6 +592,14 @@ const zh: typeof fr = {
     noRunner: (machine: string) => `${machine} 上没有配对的 runner。`,
     settings: '设置',
     rights: '已授予的权限',
+    attach: '添加图片',
+    removeImage: (name: string) => `移除 ${name}`,
+    sendNow: '立即发送',
+    sendNowHelp: '停止当前这一轮，立即发送这条消息',
+    tooMany: '最多 4 张图片。',
+    tooBig: (name: string) => `${name} 超过 3.75 MB。`,
+    notImage: (name: string) => `${name} 不是 PNG、JPEG、GIF 或 WebP 图片。`,
+    images: (n: number) => `${n} 张图片`,
   },
 
   command: {
@@ -561,6 +640,11 @@ const zh: typeof fr = {
     answered: '回答已发送。',
     expires: (minutes: number) => `${minutes} 分钟后过期`,
     waiting: (n: number) => `${n} 个请求等你回复`,
+    risky: (reasons: string) => `有风险：${reasons}`,
+    riskyAny: '有风险',
+    always: '本会话中始终允许',
+    alwaysRules: '“始终允许”将在本会话中允许：',
+    allowedSession: '已在本会话中允许。',
   },
 
   start: {
