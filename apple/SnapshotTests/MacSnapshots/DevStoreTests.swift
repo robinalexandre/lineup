@@ -25,7 +25,8 @@ final class DevStoreTests: XCTestCase {
         await store.refresh()
         let id = "shop-api-79-4c67ba3c"
         let pr = try XCTUnwrap(store.pullRequest(id))
-        XCTAssertEqual(pr.devStatus, .attention)
+        XCTAssertEqual(pr.ciState, .failed)
+        XCTAssertEqual(pr.devStatus, .failed)
         XCTAssertEqual(pr.attentionReason, "Commentaire de Jane Doe")
         XCTAssertEqual(pr.waitingStatus, .quiet)
         let outcome = try await store.markRead(pr: id).commit()
