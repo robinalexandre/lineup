@@ -253,7 +253,7 @@ struct MockDatabase: Sendable {
         buildDetail = load("dev-build", as: BuildDetail.self)
         failedJob = load("dev-check-job", as: CheckJob.self)
         passedJob = load("dev-check-job-passed", as: CheckJob.self)
-        sessions = load("sessions", as: SessionsPage.self)?.sessions ?? []
+        sessions = Self.withUsage(load("sessions", as: SessionsPage.self)?.sessions ?? [])
         sessionDetail = load("session", as: SessionDetail.self)
         sessionMessages = load("session-messages", as: MessagesPage.self)
         sessionsRemote = .demo(machines: Set(sessions.map(\.machine)).sorted())
@@ -395,6 +395,25 @@ extension MockDatabase {
             if let log { logs.append(log) }
         }
         return logs
+    }
+
+    /// Each session's tokens, estimated cost and lines (§8.3), drawn from its size; the
+    /// automations were sent before their computer counted.
+    static func withUsage(_ sessions: [SessionSummary]) -> [SessionSummary] {
+        sessions.map { session in
+            guard session.kind == .interactive else { return session }
+            var counted = session
+            let size = max(session.messages, 1)
+            counted.usage = SessionUsage(
+                inputTokens: size * 40, outputTokens: size * 900, cacheReadTokens: size * 52_000,
+                cacheWriteTokens: size * 6_000, costUSD: Double(size) * 0.061, models: ["claude-opus-5-5"],
+                linesAdded: size * 3, linesRemoved: size,
+                quota: [
+                    "seven_day": QuotaShare(share: Double(size) * 0.02),
+                    "five_hour": QuotaShare(share: Double(size) * 0.18, partial: session.open),
+                ])
+            return counted
+        }
     }
 
     static func seedMeals(clock: MockClock, words: MockWords = .asWritten) -> [Meal] {

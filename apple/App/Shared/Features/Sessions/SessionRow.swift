@@ -9,11 +9,17 @@ struct SessionRow: View {
     let session: SessionSummary
     var status: WorkStatus = .idle
     var showsLastPrompt = true
+    /// The plan window closest to its limit: the row adds the session's share of it when it is
+    /// the 5-hour one.
+    var tightestWindow: String?
     /// The capsules open their PR when the row lets inner buttons through (the Mac's list);
     /// otherwise they publish where they are drawn, for `SessionLinkRow` to lay buttons over them.
     var openPR: ((SessionPR) -> Void)?
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
     @ScaledMetric(relativeTo: .body) private var capHalf: CGFloat = 5
     private let ages = RelativeAge()
 
@@ -46,6 +52,7 @@ struct SessionRow: View {
                 capsules
             }
             lastPromptView
+            usageView
         }
     }
 
@@ -54,6 +61,7 @@ struct SessionRow: View {
             titleView
             contextView
             lastPromptView
+            usageView
             HStack(spacing: Spacing.s) {
                 age(now: now)
                 capsules
@@ -93,6 +101,38 @@ struct SessionRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
+    }
+
+    /// "≈ 4 % du quota hebdo · ≈ 2,31 $ équivalent API · +120 −40": the plan share leads; on an
+    /// iPhone the API equivalent waits in the session's info, so the line stays one line.
+    @ViewBuilder
+    private var usageView: some View {
+        if let line = UsageCopy.line(session.usage, tightest: tightestWindow, withCost: !isCompact) {
+            Text(line)
+                .font(.hub.meta)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                .help(usageHelp)
+        }
+    }
+
+    private var usageHelp: String {
+        let usage = session.usage
+        var parts: [String] = []
+        if let usage, !usage.quotaShown(tightest: tightestWindow).isEmpty {
+            parts.append(UsageCopy.string("sessions.usage.quota.estimated"))
+        }
+        if usage?.costUSD != nil { parts.append(UsageCopy.string("sessions.usage.cost.estimated")) }
+        return parts.joined(separator: "\n")
+    }
+
+    private var isCompact: Bool {
+        #if os(iOS)
+        sizeClass == .compact
+        #else
+        false
+        #endif
     }
 
     private func age(now: Date) -> some View {
@@ -159,6 +199,7 @@ struct SessionRow: View {
         if session.open { parts.append(SessionsCopy.string("sessions.row.open_now")) }
         if let last = session.lastAt ?? session.startedAt { parts.append(ages.spoken(last)) }
         parts += session.prs.map { SessionsCopy.string("sessions.row.pr \($0.number)") }
+        if let usage = UsageCopy.spoken(session.usage, tightest: tightestWindow) { parts.append(usage) }
         return parts.joined(separator: ", ")
     }
 

@@ -626,6 +626,9 @@ public enum Routes {
 
         /// What the latest run from the app may do in its folder (§8.4); `rights: null` before one reported.
         public static func rights(_ id: String) -> Endpoint<SessionRightsReport> { .get("/sessions/\(segment(id))/rights") }
+
+        /// Feature `sessions_usage`: each computer's Claude plan windows (§8.6); `404` on an older hub.
+        public static func usage() -> Endpoint<PlanUsage> { .get("/sessions/usage") }
     }
 
     // MARK: Talking to a session from the app (§8.4)

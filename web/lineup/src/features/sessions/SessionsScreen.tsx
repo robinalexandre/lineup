@@ -28,6 +28,7 @@ import { ScopePickerRow, SearchHome, SearchResultsPane, SessionsListPane } from 
 import { SessionsRemoteBar } from './remote/entry';
 import { RightsView } from './remote/RightsView';
 import { TranscriptView } from './TranscriptView';
+import { PlanUsageStrip } from './usage/PlanUsageStrip';
 import './sessions.css';
 
 function scopeOf(value: string | null): SearchScope {
@@ -122,6 +123,7 @@ export function SessionsScreen({ rights = false }: { rights?: boolean } = {}) {
     <div className="sessions-column" ref={column}>
       <h1 className="visually-hidden">{sessionsCopy.title}</h1>
       <SessionsRemoteBar />
+      <PlanUsageStrip />
       <div className="sessions-field">
         <Icon name="search" size={14} />
         <input

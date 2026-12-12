@@ -187,7 +187,11 @@ src/lineup_agent/
   lineup_links.py   hub:// deep links and their universal links under /lineup, and the
                     apple-app-site-association that hands them to a self-built app
   hub_sessions.py   the coding sessions the uploaders send (docs/sessions.md): ingest by
-                    line offsets, list, transcript, full-text search (sessions.sqlite)
+                    line offsets, list, transcript, full-text search (sessions.sqlite), and
+                    each session's tokens and edited lines; claude_prices.py the one price
+                    table behind its API-price equivalent; hub_session_usage.py each
+                    computer's Claude plan windows and readings (docs/hub-api.md §8.6);
+                    claude_quota.py each session's estimated share of those windows
   hub_prs.py        pr-watch's rules as pure functions (waiting, attention, acks, ids);
                     hub_dev.py serves GET /dev and the writes to pr-watch's files,
                     hub_github.py the GitHub refresh and host actions, hub_github_sync.py
@@ -228,7 +232,9 @@ coder/                   the coder container (its own image, compose/coder.yml):
                          (coder/codex.py); agents/coder.md holds its house rules,
                          environments/coder.yaml the Managed Agents sandbox
 clients/session_upload/  the session uploader each computer runs as a Claude Code hook
-                         (standard library, Python 3.9+, ruff's target py39 there)
+                         (standard library, Python 3.9+, ruff's target py39 there), the
+                         runner, and statusline.py (the status line wrapped for the plan's
+                         windows)
 scripts/dc               docker compose with the settings from .env, or from Doppler when
                          there is no .env (docs/secrets.md); update.sh runs through it
 scripts/update.sh        git pull and rebuild on the server, the coder left running

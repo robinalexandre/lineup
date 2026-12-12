@@ -152,6 +152,7 @@ struct SessionsScreen: View {
         if shownTranscript != nil { requests.refresh += 1 }
         await store.refresh()
         await store.refreshFacets()
+        await store.refreshPlanUsage()
     }
 
     private func close() {
@@ -235,9 +236,16 @@ struct SessionsBrowser: View {
                     try? await Task.sleep(for: .seconds(15))
                 }
             }
+            .task {
+                while !Task.isCancelled, store.showsPlanUsage {
+                    await store.refreshPlanUsage()
+                    try? await Task.sleep(for: .seconds(60))
+                }
+            }
             .refreshable {
                 await store.refresh()
                 await store.refreshFacets()
+                await store.refreshPlanUsage()
             }
     }
 
@@ -314,6 +322,7 @@ struct SessionsList: View {
     var body: some View {
         SessionsSelectableList(selection: $selection) {
             filterRow
+            PlanUsageRow()
             if let banner { banner.sessionsBannerRow() }
             content
         }
@@ -510,6 +519,7 @@ struct SessionLinkRow: View {
 
     @Environment(\.openURL) private var openURL
     @Environment(SessionsRemoteStore.self) private var remote
+    @Environment(SessionsStore.self) private var store
 
     var body: some View {
         link
@@ -520,11 +530,15 @@ struct SessionLinkRow: View {
     private var link: some View {
         #if os(macOS)
         SessionListLink(target: .session(session.id)) {
-            SessionRow(session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt, openPR: open)
+            SessionRow(
+                session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt,
+                tightestWindow: store.tightestWindow, openPR: open)
         }
         #else
         SessionListLink(target: .session(session.id)) {
-            SessionRow(session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt)
+            SessionRow(
+                session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt,
+                tightestWindow: store.tightestWindow)
         }
         .overlayPreferenceValue(SessionPRBounds.self) { anchors in
             GeometryReader { proxy in

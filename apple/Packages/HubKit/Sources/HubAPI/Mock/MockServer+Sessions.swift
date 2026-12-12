@@ -9,6 +9,7 @@ extension MockServer {
         guard request.method == "GET" else { throw .forbidden }
         let id = parts.first ?? ""
         if parts.count == 2, parts[1] == "rights" { return try sessionRightsRoute(id) }
+        if parts == ["usage"] { return .json(planUsage()) }
         switch Self.shape(parts, words: ["facets", "search", "messages"]) {
         case "":
             let filtered = try filterSessions(request)
@@ -58,6 +59,26 @@ extension MockServer {
         default:
             throw .notFound
         }
+    }
+
+    /// `GET /sessions/usage` (§8.6): the first computer near its weekly limit, the next one
+    /// between two windows (nothing running), seen by the mock's clock.
+    func planUsage() -> PlanUsage {
+        let now = db.clock.now
+        let machines = Set(db.sessions.map(\.machine)).sorted()
+        guard let first = machines.first else { return PlanUsage() }
+        let windows = [
+            PlanWindow(kind: "seven_day", usedPercentage: 83, resetsAt: now.addingTimeInterval(2.5 * 86_400)),
+            PlanWindow(kind: "five_hour", usedPercentage: 41, resetsAt: now.addingTimeInterval(2.2 * 3_600)),
+        ]
+        var computers = [
+            MachinePlanUsage(machine: first, observedAt: now.addingTimeInterval(-90), source: "statusline", windows: windows)
+        ]
+        for other in machines.dropFirst() {
+            computers.append(MachinePlanUsage(machine: other, observedAt: now.addingTimeInterval(-26 * 3_600), source: "stream"))
+        }
+        let overall = windows.map { PlanWindow(kind: $0.kind, usedPercentage: $0.usedPercentage, resetsAt: $0.resetsAt, machine: first) }
+        return PlanUsage(machines: computers, overall: PlanUsage.Overall(windows: overall))
     }
 
     func sessionsFreshness() -> SessionUploads? {

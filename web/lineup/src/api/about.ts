@@ -48,6 +48,8 @@ export const FEATURES = [
   // Today's one "Needs you" inbox (§5.1): the sessions' prompts in À traiter, what was opened
   // read on every device, the mutes and sounds. Absent from a hub that predates it.
   'needs_you',
+  // The Claude plan's gauges and each session's estimated cost (§8.6): absent before.
+  'sessions_usage',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

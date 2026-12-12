@@ -12,7 +12,7 @@ import type { HubClient } from './client';
 export function hubFeatureName(feature: Feature): string {
   if (feature === 'knowledge') return 'kb';
   // Served with the sessions (hub_features.py's `also`): switched with them.
-  if (feature === 'sessions_remote') return 'sessions';
+  if (feature === 'sessions_remote' || feature === 'sessions_usage') return 'sessions';
   return feature;
 }
 

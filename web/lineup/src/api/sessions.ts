@@ -154,6 +154,36 @@ export function listSessions(
   });
 }
 
+/** A window of the Claude plan (§8.6): the share used and when it resets. */
+export interface UsageWindow {
+  kind: 'five_hour' | 'seven_day' | (string & {});
+  used_percentage: number;
+  resets_at: Instant;
+  /** On the overall gauge: the computer it was seen on. */
+  machine?: string;
+}
+
+export interface MachineUsage {
+  machine: string;
+  observed_at: Instant;
+  source: string | null;
+  /** Running windows, tightest first; empty when every one has reset since. */
+  windows: UsageWindow[];
+  warning: boolean;
+}
+
+/** `GET /sessions/usage`. */
+export interface PlanUsage {
+  warn_at: number;
+  machines: MachineUsage[];
+  overall: { windows: UsageWindow[] } | null;
+  warning: boolean;
+}
+
+export function getPlanUsage(client: HubClient, signal?: AbortSignal): Promise<PlanUsage> {
+  return client.request<PlanUsage>('/sessions/usage', { signal });
+}
+
 export function getFacets(client: HubClient): Promise<SessionFacets> {
   return client.request<SessionFacets>('/sessions/facets');
 }

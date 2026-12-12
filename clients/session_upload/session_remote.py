@@ -1882,6 +1882,9 @@ class Live:
                         else:
                             delivery.outcome = ("done", None)
                         changed = True
+        if kind == "rate_limit_event":
+            # The plan's window it names, for the uploader to send (API §8.6).
+            su.note_rate_limit(self.runner.paths, event)
         if changed:
             self._save_state()
 
