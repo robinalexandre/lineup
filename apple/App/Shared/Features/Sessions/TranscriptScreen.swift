@@ -735,6 +735,7 @@ struct TranscriptHeader: View {
     let openPR: (SessionPR) -> Void
 
     private let ages = RelativeAge()
+    @Environment(SessionsStore.self) private var store
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var isNarrow: Bool { sizeClass == .compact }
@@ -842,10 +843,23 @@ struct TranscriptHeader: View {
                     Chip(duration, symbol: "clock")
                 }
             }
-            if let usage = UsageCopy.line(session.usage) {
-                Chip(usage, symbol: "dollarsign.circle")
-                    .help(UsageCopy.string("sessions.usage.cost.estimated"))
-                    .accessibilityLabel(UsageCopy.spoken(session.usage) ?? usage)
+            if let usage = session.usage {
+                ForEach(usage.quotaShown(tightest: store.tightestWindow), id: \.kind) { item in
+                    let text = UsageCopy.quota(item.kind, item.share)
+                    Chip(text, symbol: "gauge.with.dots.needle.33percent")
+                        .help(UsageCopy.string("sessions.usage.quota.estimated"))
+                        .accessibilityLabel("\(text), \(UsageCopy.string("sessions.usage.quota.estimated"))")
+                }
+                // On an iPhone the API equivalent waits in the info, behind the button below.
+                if !isNarrow || usage.quota.isEmpty, let cost = UsageCopy.costLine(usage) {
+                    Chip(cost, symbol: "dollarsign.circle")
+                        .help(UsageCopy.string("sessions.usage.cost.estimated"))
+                        .accessibilityLabel("\(cost), \(UsageCopy.string("sessions.usage.cost.estimated"))")
+                }
+                if let lines = UsageCopy.linesLine(usage) {
+                    Chip(lines, symbol: "plusminus")
+                        .accessibilityLabel(UsageCopy.linesSpoken(usage))
+                }
             }
             ForEach(session.prs, id: \.self) { pr in
                 Button {
@@ -902,11 +916,27 @@ private struct TranscriptInfo: View {
                         Text(UsageCopy.cache(usage))
                     }
                 }
+                if !usage.quotaAll.isEmpty {
+                    GridRow(alignment: .firstTextBaseline) {
+                        Text(UsageCopy.string("sessions.usage.info.quota")).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: Spacing.xxs) {
+                            ForEach(usage.quotaAll, id: \.kind) { item in
+                                Text(UsageCopy.quota(item.kind, item.share))
+                            }
+                            Text(UsageCopy.string("sessions.usage.quota.estimated")).foregroundStyle(.secondary)
+                            if usage.quotaPartial {
+                                Text(UsageCopy.string("sessions.usage.info.quota_partial")).foregroundStyle(.secondary)
+                            }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if let cost = usage.costUSD {
                     GridRow(alignment: .firstTextBaseline) {
                         Text(UsageCopy.string("sessions.usage.info.cost")).foregroundStyle(.secondary)
                         VStack(alignment: .leading, spacing: Spacing.xxs) {
-                            Text(UsageCopy.cost(cost)).help(UsageCopy.string("sessions.usage.cost.estimated"))
+                            Text(UsageCopy.cost(cost))
+                            Text(UsageCopy.string("sessions.usage.cost.estimated")).foregroundStyle(.secondary)
                             if usage.partial { Text(UsageCopy.string("sessions.usage.info.partial")).foregroundStyle(.secondary) }
                             if usage.unpriced { Text(UsageCopy.string("sessions.usage.info.unpriced")).foregroundStyle(.secondary) }
                         }

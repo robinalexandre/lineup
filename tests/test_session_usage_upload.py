@@ -96,7 +96,14 @@ def test_a_response_gives_its_id_model_and_counts_only():
         "cache_read": 1000,
         "cache_write": 400,
         "cache_write_1h": 400,
+        "at": "2026-11-26T14:01:02.000Z",
     }
+
+
+def test_a_response_with_an_odd_time_is_sent_without_it():
+    for odd in ("yesterday", 1764165662, "2026-11-26T14:01:02.000Z; rm -rf"):
+        entry = {**answer(2, "msg_a"), "timestamp": odd}
+        assert "at" not in su.count_usage(entry, 2)
 
 
 @pytest.mark.parametrize(

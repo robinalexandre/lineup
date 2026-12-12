@@ -31,27 +31,51 @@ enum UsageCopy {
         return string("sessions.usage.gauge \(name) \(percent(window.usedPercentage)) \(resets(window.resetsAt, now: now))")
     }
 
-    /// "≈ 2,31 $US", "≈ 0,004 $US" under a cent.
+    /// "≈ 2,31 $US équivalent API", "≈ 0,004 $US équivalent API" under a cent: never a bill.
     static func cost(_ usd: Double) -> String {
         let digits = usd > 0 && usd < 0.01 ? 3 : 2
         let amount = usd.formatted(.currency(code: "USD").precision(.fractionLength(digits)).locale(.hub))
         return string("sessions.usage.cost \(amount)")
     }
 
+    /// "≈ 4 %", "≈ 0,4 %", "< 0,1 %": a share of a window, never more precise than it is.
+    static func share(_ value: Double) -> String {
+        if value > 0, value < 0.1 {
+            return string("sessions.usage.share.below \(0.001.formatted(.percent.precision(.fractionLength(1)).locale(.hub)))")
+        }
+        let digits = value < 10 ? 0...1 : 0...0
+        let shown = (min(value, 999) / 100).formatted(.percent.precision(.fractionLength(digits)).locale(.hub))
+        return string("sessions.usage.share.about \(shown)")
+    }
+
+    /// "≈ 4 % du quota hebdo".
+    static func quota(_ kind: String, _ share: QuotaShare) -> String {
+        let value = self.share(share.share)
+        return kind == "five_hour"
+            ? string("sessions.usage.quota.five_hour \(value)")
+            : string("sessions.usage.quota.seven_day \(value)")
+    }
+
     static func count(_ n: Int) -> String { n.formatted(.number.notation(.compactName).locale(.hub)) }
 
-    /// A row's line: the cost (or "coût inconnu") and "+120 −40"; `nil` when not counted.
-    static func line(_ usage: SessionUsage?) -> String? {
+    /// The API equivalent as a row shows it, or "équivalent API inconnu"; `nil` when none.
+    static func costLine(_ usage: SessionUsage) -> String? {
+        if let usd = usage.costUSD { return cost(usd) }
+        return usage.unpriced ? string("sessions.usage.cost.unknown") : nil
+    }
+
+    static func linesLine(_ usage: SessionUsage) -> String? {
+        guard usage.linesAdded > 0 || usage.linesRemoved > 0 else { return nil }
+        return string("sessions.usage.lines \(count(usage.linesAdded)) \(count(usage.linesRemoved))")
+    }
+
+    /// A row's line: the plan share first, then the API equivalent (left to the session's info
+    /// when `withCost` is false) and "+120 −40"; `nil` when not counted.
+    static func line(_ usage: SessionUsage?, tightest: String? = nil, withCost: Bool = true) -> String? {
         guard let usage, usage.isShown else { return nil }
-        var parts: [String] = []
-        if let usd = usage.costUSD {
-            parts.append(cost(usd))
-        } else if usage.unpriced {
-            parts.append(string("sessions.usage.cost.unknown"))
-        }
-        if usage.linesAdded > 0 || usage.linesRemoved > 0 {
-            parts.append(string("sessions.usage.lines \(count(usage.linesAdded)) \(count(usage.linesRemoved))"))
-        }
+        var parts = usage.quotaShown(tightest: tightest).map { quota($0.kind, $0.share) }
+        if withCost || parts.isEmpty, let cost = costLine(usage) { parts.append(cost) }
+        if let lines = linesLine(usage) { parts.append(lines) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -59,12 +83,15 @@ enum UsageCopy {
         string("sessions.usage.lines.spoken \(usage.linesAdded) \(usage.linesRemoved)")
     }
 
-    /// What VoiceOver reads of a session's usage.
-    static func spoken(_ usage: SessionUsage?) -> String? {
+    /// What VoiceOver reads of a session's usage: each figure, then how it was estimated.
+    static func spoken(_ usage: SessionUsage?, tightest: String? = nil) -> String? {
         guard let usage, usage.isShown else { return nil }
-        var parts: [String] = []
+        let shares = usage.quotaShown(tightest: tightest)
+        var parts = shares.map { quota($0.kind, $0.share) }
         if let usd = usage.costUSD { parts.append(cost(usd)) }
         if usage.linesAdded > 0 || usage.linesRemoved > 0 { parts.append(linesSpoken(usage)) }
+        if !shares.isEmpty { parts.append(string("sessions.usage.quota.estimated")) }
+        if usage.costUSD != nil { parts.append(string("sessions.usage.cost.estimated")) }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 

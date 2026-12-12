@@ -3931,6 +3931,8 @@ _USAGE_FIELDS = (
 )
 _MODEL_ID = re.compile(r"[A-Za-z0-9<>][A-Za-z0-9._:@/<>-]{0,99}")
 _RESPONSE_ID = re.compile(r"[\x21-\x7e]{1,200}")
+# When the response's line was written: it places the response between two plan readings.
+_INSTANT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]{8,15}(?:Z|[+-][0-9]{2}:[0-9]{2})")
 
 
 def _tokens(value: Any) -> int:
@@ -3957,7 +3959,11 @@ def count_usage(entry: Any, line: int) -> dict[str, Any] | None:
         return None
     model = body.get("model")
     model = model if isinstance(model, str) and _MODEL_ID.fullmatch(model) else None
-    return {"line": line, "id": key, "model": model, **counts}
+    found = {"line": line, "id": key, "model": model, **counts}
+    at = entry.get("timestamp")
+    if isinstance(at, str) and _INSTANT.fullmatch(at):
+        found["at"] = at
+    return found
 
 
 def count_edit(entry: Any, line: int) -> dict[str, Any] | None:

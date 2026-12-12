@@ -61,11 +61,12 @@ session from the app is another (`sessions_remote`, listed with `sessions`,
 app shows the sessions read-only, as before. Its token kind `runner` is new too: an older
 app lists such a device as it lists an uploader, and an older uploader never sees a
 command, since only a `runner` token reads the queue. The Claude plan's gauges and each
-session's estimated cost (`sessions_usage`, listed with `sessions`,
+session's API-price equivalent and quota share (`sessions_usage`, listed with `sessions`,
 [hub-api.md §8.6](hub-api.md#86-the-claude-plans-limits)) add two routes and an optional
 `usage` field on a session: an older app skips the field and never calls the routes, an
-older uploader sends no counts (its sessions show no cost) and an older hub ignores the
-counts a newer uploader sends. Sending a pull request's failed CI,
+older uploader sends no counts (its sessions show no figure) and an older hub ignores the
+counts a newer uploader sends. A response's `at` is optional (the hub falls back to its
+message's time) and `usage.quota` may be missing or null: the app then shows no share. Sending a pull request's failed CI,
 review comment or conflict to its session (`dev_to_session`, listed with `sessions`,
 [hub-api.md §8.5](hub-api.md#85-a-pull-requests-or-a-runs-news-sent-to-its-session)) adds
 one read-only route; the send itself is §8.4's, so an app without the name shows the Pull

@@ -16,7 +16,7 @@ import re
 import sqlite3
 import threading
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Annotated, Any
@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from lineup_agent import claude_prices, hub_session_prs
+from lineup_agent import claude_prices, claude_quota, hub_session_prs
 from lineup_agent.hub import (
     ROUTE,
     HubError,
@@ -201,12 +201,14 @@ class Incoming:
 
 @dataclass(frozen=True, slots=True)
 class UsageLine:
-    """One model response's tokens (API §8.2, ``usage``); ``key`` is its message id."""
+    """One model response's tokens (API §8.2, ``usage``); ``key`` is its message id, ``at``
+    when its transcript line was written (what places it between two plan readings)."""
 
     line: int
     key: str
     model: str | None
     tokens: claude_prices.Tokens
+    at: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -465,6 +467,7 @@ def parse_batch(body: dict[str, Any], device: Device) -> Batch:
     messages = tuple(by_line[line] for line in sorted(by_line))
     counted = bool(_flag(body, "counts", "counts"))
     usage = _usage_lines(body.get("usage"), from_line, to_line) if counted else ()
+    usage = _dated(usage, messages)
     edits = _edit_lines(body.get("edits"), from_line, to_line) if counted else ()
     return Batch(machine, session, from_line, to_line, reset, messages, counted, usage, edits)
 
@@ -501,6 +504,7 @@ def _usage_lines(value: Any, from_line: int, to_line: int) -> tuple[UsageLine, .
         counts = [
             _integer(item, name, f"{where}.{name}", 0, MAX_TOKENS) or 0 for name in TOKEN_FIELDS
         ]
+        at = _instant(item.get("at"), f"{where}.at")
         if not key:
             continue
         tokens = claude_prices.Tokens(*counts)
@@ -511,8 +515,27 @@ def _usage_lines(value: Any, from_line: int, to_line: int) -> tuple[UsageLine, .
                 *(max(a, b) for a, b in zip(counts, _token_values(known.tokens), strict=True))
             )
             line = min(line, known.line)
-        found[key] = UsageLine(line, key, model or (known.model if known else None), tokens)
+            at = max(filter(None, (at, known.at)), default=None)
+        found[key] = UsageLine(line, key, model or (known.model if known else None), tokens, at)
     return tuple(found.values())
+
+
+def _dated(usage: tuple[UsageLine, ...], messages: tuple[Incoming, ...]) -> tuple[UsageLine, ...]:
+    """An uploader that sends no ``at`` (1.1 before it did): the time of the response's own
+    message lines in the batch, else of the message on its line."""
+    if all(u.at for u in usage):
+        return usage
+    by_id: dict[str, str] = {}
+    by_line: dict[int, str] = {}
+    for message in messages:
+        if not message.ts:
+            continue
+        by_line[message.line] = message.ts
+        if message.message_id:
+            by_id[message.message_id] = max(message.ts, by_id.get(message.message_id, ""))
+    return tuple(
+        u if u.at else replace(u, at=by_id.get(u.key) or by_line.get(u.line)) for u in usage
+    )
 
 
 def _token_values(tokens: claude_prices.Tokens) -> tuple[int, int, int, int, int]:
@@ -911,7 +934,8 @@ _SCHEMA = (
     );
     """,
     # A session's tokens per model response and lines per file edit, counted by the
-    # uploader (API §8.2), and each computer's plan limits (hub_session_usage.py, §8.6).
+    # uploader (API §8.2), and each computer's plan limits (hub_session_usage.py, §8.6):
+    # its latest windows, and every reading kept a while for the sessions' quota shares.
     # ``counted_from``: the first line of the stream sent with counts (0: all of it).
     """
     CREATE TABLE session_usage (
@@ -925,8 +949,10 @@ _SCHEMA = (
         cache_read INTEGER NOT NULL DEFAULT 0,
         cache_write INTEGER NOT NULL DEFAULT 0,
         cache_write_1h INTEGER NOT NULL DEFAULT 0,
+        at TEXT,
         PRIMARY KEY (session_id, stream, key)
     );
+    CREATE INDEX session_usage_at ON session_usage (at);
     CREATE TABLE session_edits (
         session_id TEXT NOT NULL,
         stream TEXT NOT NULL,
@@ -941,8 +967,18 @@ _SCHEMA = (
         windows TEXT NOT NULL DEFAULT '{}',
         source TEXT,
         observed_at TEXT NOT NULL,
-        received_at TEXT NOT NULL
+        received_at TEXT NOT NULL,
+        since TEXT
     );
+    CREATE TABLE limit_points (
+        machine TEXT NOT NULL,
+        window TEXT NOT NULL,
+        observed_at TEXT NOT NULL,
+        resets_at TEXT NOT NULL,
+        used REAL NOT NULL,
+        PRIMARY KEY (machine, window, observed_at)
+    );
+    CREATE INDEX limit_points_observed ON limit_points (observed_at);
     """,
 )
 
@@ -1033,6 +1069,20 @@ def _local_day(instant: str | None, zone: ZoneInfo) -> str | None:
 
 def _placeholders(values: Iterable[Any]) -> str:
     return ", ".join("?" for _ in values)
+
+
+def _response(row: sqlite3.Row) -> claude_quota.Response | None:
+    """A stored response as the quota split weighs it; one with no tokens weighs nothing."""
+    tokens = claude_prices.Tokens(*(row[name] or 0 for name in TOKEN_FIELDS))
+    weight = claude_prices.weight(row["model"], tokens)
+    if weight <= 0:
+        return None
+    try:
+        at = datetime.fromisoformat(row["at"]) if row["at"] else None
+    except ValueError:
+        at = None
+    key = f"{row['stream']}/{row['key']}"
+    return claude_quota.Response(row["session_id"], key, row["machine"], at, weight)
 
 
 class SessionStore:
@@ -1295,15 +1345,17 @@ class SessionStore:
         )
         db.executemany(
             "INSERT INTO session_usage (session_id, stream, key, line, model, input, output, "
-            "cache_read, cache_write, cache_write_1h) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "cache_read, cache_write, cache_write_1h, at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (session_id, stream, key) DO UPDATE SET "
             "line = MIN(line, excluded.line), model = COALESCE(excluded.model, model), "
             "input = MAX(input, excluded.input), output = MAX(output, excluded.output), "
             "cache_read = MAX(cache_read, excluded.cache_read), "
             "cache_write = MAX(cache_write, excluded.cache_write), "
-            "cache_write_1h = MAX(cache_write_1h, excluded.cache_write_1h)",
+            "cache_write_1h = MAX(cache_write_1h, excluded.cache_write_1h), "
+            "at = COALESCE(MAX(at, excluded.at), at, excluded.at)",
             [
-                (meta.id, meta.stream, u.key, u.line, u.model, *_token_values(u.tokens))
+                (meta.id, meta.stream, u.key, u.line, u.model, *_token_values(u.tokens), u.at)
                 for u in batch.usage
             ],
         )
@@ -1366,6 +1418,7 @@ class SessionStore:
             ):
                 if row[name]:
                     over.setdefault(threshold, claude_prices.Tokens()).add(tokens)
+        quota = self._quota_of(counted)
         found = {}
         for session_id, partial in counted.items():
             total = claude_prices.Tokens()
@@ -1392,8 +1445,68 @@ class SessionStore:
                 "models": sorted(models),
                 "lines_added": added,
                 "lines_removed": removed,
+                "quota": quota.get(session_id),
             }
         return found
+
+    def _quota_of(self, counted: dict[str, bool]) -> dict[str, dict[str, Any]]:
+        """Each session's estimated share of the plan's windows (API §8.3 ``usage.quota``):
+        claude_quota splits each rise of a window between two readings across the responses
+        written in between, by price-weighted tokens. ``counted``: session id to whether its
+        counts are partial."""
+        db = self._db
+        ids = list(counted)
+        columns = (
+            "u.session_id, u.stream, u.key, s.machine, u.at, u.model, u.input, u.output, "
+            "u.cache_read, "
+            "u.cache_write, u.cache_write_1h FROM session_usage u "
+            "JOIN sessions s ON s.id = u.session_id"
+        )
+        own = [
+            response
+            for row in db.execute(
+                f"SELECT {columns} WHERE u.session_id IN ({_placeholders(ids)})",  # noqa: S608
+                ids,
+            )
+            if (response := _response(row)) is not None
+        ]
+        dated = [r for r in own if r.at is not None]
+        if not dated:
+            return {}
+        reach = claude_quota.LONGEST_WINDOW + claude_quota.SAME_PERIOD
+        start = iso(min(r.at for r in dated) - reach)
+        end = iso(max(r.at for r in dated) + reach)
+        points = [
+            claude_quota.Point(
+                row["machine"],
+                row["window"],
+                datetime.fromisoformat(row["resets_at"]),
+                float(row["used"]),
+                datetime.fromisoformat(row["observed_at"]),
+            )
+            for row in db.execute(
+                "SELECT machine, window, resets_at, used, observed_at FROM limit_points "
+                "WHERE observed_at BETWEEN ? AND ?",
+                (start, end),
+            )
+        ]
+        since = {
+            row["machine"]: datetime.fromisoformat(row["since"])
+            for row in db.execute("SELECT machine, since FROM machine_limits")
+            if row["since"]
+        }
+        timeline = claude_quota.intervals(points, since)
+        spans = claude_quota.covering(timeline, dated)
+        others: list[claude_quota.Response] = []
+        for chunk in (spans[i : i + 100] for i in range(0, len(spans), 100)):
+            where = " OR ".join("(u.at > ? AND u.at <= ?)" for _ in chunk)
+            bounds = [iso(moment) for span in chunk for moment in span]
+            others.extend(
+                response
+                for row in db.execute(f"SELECT {columns} WHERE {where}", bounds)  # noqa: S608
+                if (response := _response(row)) is not None
+            )
+        return claude_quota.shares(timeline, others, own, partial=counted)
 
     def _fold(self, session_id: str, stream: str, start_line: int) -> None:
         """Numbers the stream's folded view from ``start_line`` on: consecutive tool calls

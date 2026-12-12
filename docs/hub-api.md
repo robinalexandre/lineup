@@ -2018,14 +2018,17 @@ Response `200 {"session_id": "…", "stream": "main", "next_line": 1140, "stored
   ```json
   "counts": true,
   "usage": [{"line": 1084, "id": "msg_…", "model": "claude-opus-5-5", "input": 3,
-             "output": 305, "cache_read": 21089, "cache_write": 69436, "cache_write_1h": 69436}],
+             "output": 305, "cache_read": 21089, "cache_write": 69436, "cache_write_1h": 69436,
+             "at": "2026-11-26T14:02:10.512Z"}],
   "edits": [{"line": 1085, "added": 12, "removed": 3}]
   ```
 
   `usage` is one entry per assistant line with a `message.usage`: the response's message id
   (the same on every line of one response, so the hub keeps one row per id with the largest
-  of each count, as the counts grow while a response streams), its model and its token
-  counts (`cache_write_1h` is the part of `cache_write` written for an hour). `edits` is one
+  of each count, as the counts grow while a response streams), its model, its token counts
+  (`cache_write_1h` is the part of `cache_write` written for an hour) and `at`, the line's
+  `timestamp` (optional; without it the hub takes the time of the response's message lines
+  in the batch; it places the response between two plan readings, §8.6). `edits` is one
   entry per tool result of a file edit that worked: the lines its patch added and removed,
   or a new file's line count. Lines are within `from_line` and `to_line`; counts are
   integers from 0 to 10⁹ (10⁷ for lines); at most 2000 entries in each list (`413
@@ -2071,7 +2074,13 @@ SessionUsage = {
   "unpriced": false,                 // some tokens are of a model without a price
   "partial": false,                  // part of the session was sent before its computer counted
   "models": ["claude-opus-5-5"],
-  "lines_added": 120, "lines_removed": 40
+  "lines_added": 120, "lines_removed": 40,
+  "quota": {"five_hour"?: QuotaShare, "seven_day"?: QuotaShare} | null  // null: no reading covers it (§8.6)
+}
+
+QuotaShare = {
+  "share": 4.2,                      // estimated percentage points of that window
+  "partial": false                   // some of the session's responses no reading covers
 }
 
 SessionPR = {
@@ -2585,8 +2594,9 @@ most once a minute, and every ten minutes while they stay the same:
  "seven_day": {"used_percentage": 81, "resets_at": "2026-11-30T09:00:00Z"} | null}
 ```
 
-Answers `{"machine": "mac", "stored": true}`; a report seen before the one stored changes
-nothing (`stored: false`). A window left out or `null` is unknown. `422` (`machine`,
+Answers `{"machine": "mac", "stored": true}`; a report seen before the one stored does not
+change the gauges (`stored: false`) but still joins the readings below. A window left out
+or `null` is unknown. `422` (`machine`,
 `observed_at`, `source`, `five_hour…`, `seven_day…`) for a malformed report: a percentage
 outside 0 to 1000, a reset more than a week from now, an instant without its offset.
 
@@ -2616,6 +2626,25 @@ PlanWindow = {"kind": "five_hour" | "seven_day", "used_percentage": 81.0, "reset
 - `machines` empty: no computer reports usage, and the app shows nothing of it.
 - Not covered: extra usage credits (the status line does not report them), and an account
   on an API key (no plan, no windows).
+
+**Each session's share** (`SessionUsage.quota`, §8.3). The hub keeps every reading 90 days
+and splits each rise of a window between two readings across the responses written in
+between (`usage[].at`, §8.2) on the computers that read that window, in proportion to
+their list price (the cost table's weights, so an Opus answer counts more than a Haiku
+one); a session sums the parts of its responses (`src/lineup_agent/claude_quota.py`).
+
+- Readings whose `resets_at` agree within an hour are one period of one account's window,
+  whatever computer sent them; a computer on another account reads other reset times and
+  never takes a share of this one's rises.
+- A period starts at 0 at its reset minus its length when one of its computers already
+  reported before then; otherwise its first reading only sets the level.
+- The level only goes up within a period; a reset starts the next period.
+- A response no two readings surround (before reporting began, after the last reading, or
+  older than the readings kept) gets nothing: a session none of whose responses is covered
+  has no share for that window (never 0), and one with some uncovered is `partial` (as is
+  a session whose counts are).
+- It is an estimate: use outside these sessions (claude.ai, a computer without the
+  uploader) raises the gauge too and lands on the sessions running then.
 
 ## 9. Guides, workouts, meals
 

@@ -73,4 +73,31 @@ private func instant(_ hours: Double) -> String { Instant.format(now.addingTimeI
     #expect(read.costUSD == nil)
     #expect(read.linesAdded == 0)
     #expect(!read.isShown)
+    #expect(read.quota.isEmpty)
+}
+
+private func usage(quota: String) throws -> SessionUsage {
+    let body = #"{"cost_usd": 2.31, "lines_added": 1, "quota": \#(quota)}"#
+    return try HubJSON.decode(SessionUsage.self, from: Data(body.utf8))
+}
+
+@Test func aSessionReadsItsShareOfEachWindow() throws {
+    let read = try usage(quota: #"{"seven_day": {"share": 4.2, "partial": false}, "five_hour": {"share": 12.4, "partial": true}}"#)
+    #expect(read.quota["seven_day"] == QuotaShare(share: 4.2))
+    #expect(read.quotaPartial)
+    #expect(read.quotaAll.map(\.kind) == ["seven_day", "five_hour"])
+    // The weekly share leads; the 5-hour one joins while that window is the tightest.
+    #expect(read.quotaShown(tightest: nil).map(\.kind) == ["seven_day"])
+    #expect(read.quotaShown(tightest: "seven_day").map(\.kind) == ["seven_day"])
+    #expect(read.quotaShown(tightest: "five_hour").map(\.kind) == ["seven_day", "five_hour"])
+    let alone = try usage(quota: #"{"five_hour": {"share": 0.4}}"#)
+    #expect(alone.quotaShown(tightest: nil).map(\.kind) == ["five_hour"])
+}
+
+@Test func noReadingIsNoShareNeverZero() throws {
+    #expect(try usage(quota: "null").quota.isEmpty)
+    #expect(try usage(quota: "{}").quotaShown(tightest: "five_hour").isEmpty)
+    #expect(try usage(quota: #"{"seven_day": {"share": "a lot"}}"#).quota.isEmpty)
+    #expect(try usage(quota: #"{"seven_day": {"share": -1}}"#).quota.isEmpty)
+    #expect(try HubJSON.decode(SessionUsage.self, from: Data(#"{"cost_usd": 1}"#.utf8)).quota.isEmpty)
 }

@@ -160,3 +160,17 @@ def estimate(
         tokens.cache_write_1h - long.cache_write_1h,
     )
     return _priced(price.rates, short) + _priced(price.long_context, long)
+
+
+# What a response of a model missing from the table weighs in a quota split.
+_UNPRICED_WEIGHT = _SONNET_3.rates
+
+
+def weight(model: str | None, tokens: Tokens) -> float:
+    """One response's list price, the weight it carries when a rise of the plan's gauge is
+    split across the responses that caused it: an Opus answer counts more than a Haiku
+    one. A model without a price weighs as a mid-range one rather than nothing."""
+    prompt = tokens.input + tokens.cache_read + tokens.cache_write
+    over = {threshold: tokens for threshold in LONG_CONTEXT_THRESHOLDS if prompt > threshold}
+    price = estimate(model, tokens, over)
+    return price if price is not None else _priced(_UNPRICED_WEIGHT, tokens)

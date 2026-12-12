@@ -18,6 +18,7 @@ from tests.test_hub_sessions import (
     prompt,
     reply,
     result,
+    sid,
     tool,
 )
 from tests.test_hub_sessions import app_token as _app_token
@@ -28,8 +29,8 @@ from tests.test_hub_sessions import uploader as _uploader
 env, client, uploader, app_token = _env, _client, _uploader, _app_token
 
 
-def usage(line, key, model="claude-opus-5-5", **counts):
-    return {
+def usage(line, key, model="claude-opus-5-5", at=None, **counts):
+    entry = {
         "line": line,
         "id": key,
         "model": model,
@@ -39,6 +40,9 @@ def usage(line, key, model="claude-opus-5-5", **counts):
         "cache_write": counts.get("cache_write", 0),
         "cache_write_1h": counts.get("cache_write_1h", 0),
     }
+    if at is not None:
+        entry["at"] = at
+    return entry
 
 
 def counted(
@@ -352,3 +356,91 @@ def test_only_an_uploader_reports_and_only_the_app_reads(client, uploader, app_t
     assert report(client, app_token).status_code == 403
     answer = client.get(f"{BASE}/sessions/usage", headers=bearer(uploader))
     assert answer.status_code == 403
+
+
+# --- Each session's share of the plan ----------------------------------------------------
+
+
+def ago(minutes: float) -> str:
+    return (datetime.now(UTC) - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def windows(five_hour: float, seven_day: float) -> dict:
+    return {
+        "five_hour": {"used_percentage": five_hour, "resets_at": soon(3)},
+        "seven_day": {"used_percentage": seven_day, "resets_at": soon(100)},
+    }
+
+
+def test_each_session_gets_its_share_of_the_rise_by_price(client, uploader, app_token):
+    report(client, uploader, observed_at=ago(60), **windows(10, 20))
+    opus, haiku = sid("opus"), sid("haiku")
+    counted(
+        client,
+        uploader,
+        [prompt(1, "Fix the importer")],
+        to_line=2,
+        usage=[usage(2, "msg_a", output=1_000, at=ago(30))],
+        session_id=opus,
+    )
+    counted(
+        client,
+        uploader,
+        [prompt(1, "Rename a file")],
+        to_line=2,
+        usage=[usage(2, "msg_b", model="claude-haiku-4-5", output=1_000, at=ago(20))],
+        session_id=haiku,
+    )
+    report(client, uploader, observed_at=ago(1), **windows(14, 21))
+    # Opus 5.5 output is $20 a million, Haiku 4.5 $5: 4/5 and 1/5 of each rise.
+    quota = summary(client, app_token, opus)["usage"]["quota"]
+    assert quota["five_hour"] == {"share": pytest.approx(3.2), "partial": False}
+    assert quota["seven_day"] == {"share": pytest.approx(0.8), "partial": False}
+    listed = {s["id"]: s["usage"]["quota"] for s in get(client, app_token, "/sessions")["sessions"]}
+    assert listed[haiku]["five_hour"]["share"] == pytest.approx(0.8)
+    assert listed[opus] == quota
+
+
+def test_a_response_without_its_time_takes_its_message_time(client, uploader, app_token):
+    report(client, uploader, observed_at=ago(60), **windows(10, 20))
+    answer = {"line": 2, "ts": ago(30), "role": "assistant", "kind": "text", "text": "Done"}
+    counted(
+        client,
+        uploader,
+        [prompt(1, "Go"), {**answer, "message_id": "msg_a", "block": 0}],
+        to_line=2,
+        usage=[usage(2, "msg_a", output=1_000)],
+    )
+    report(client, uploader, observed_at=ago(1), **windows(12, 20))
+    assert summary(client, app_token)["usage"]["quota"]["five_hour"]["share"] == pytest.approx(2)
+
+
+def test_a_session_no_reading_covers_has_no_share(client, uploader, app_token):
+    report(client, uploader, observed_at=ago(60), **windows(10, 20))
+    counted(
+        client,
+        uploader,
+        [prompt(1, "Go")],
+        to_line=2,
+        usage=[usage(2, "msg_a", output=1_000, at=ago(30))],
+    )
+    found = summary(client, app_token)["usage"]
+    assert found["quota"] is None
+    assert found["cost_usd"] > 0
+
+
+def test_an_older_report_still_counts_for_the_shares(client, uploader, app_token):
+    report(client, uploader, observed_at=ago(1), **windows(14, 21))
+    counted(
+        client,
+        uploader,
+        [prompt(1, "Go")],
+        to_line=2,
+        usage=[usage(2, "msg_a", output=1_000, at=ago(30))],
+    )
+    # Sent late (another computer's Stop hook): history, not the gauges.
+    late = report(client, uploader, observed_at=ago(60), **windows(10, 20))
+    assert late.json()["stored"] is False
+    assert summary(client, app_token)["usage"]["quota"]["five_hour"]["share"] == pytest.approx(4)
+    gauges = get(client, app_token, "/sessions/usage")["machines"][0]["windows"]
+    assert {w["kind"]: w["used_percentage"] for w in gauges} == {"five_hour": 14, "seven_day": 21}

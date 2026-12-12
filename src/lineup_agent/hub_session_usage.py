@@ -27,6 +27,8 @@ WARN_AT = 80
 # A reset time this far from now is not one of a 5-hour or a weekly window.
 RESET_RANGE = timedelta(days=8)
 LIMITS_BODY = 16 * 1024
+# How long each reading is kept: a session older than this shows no quota share any more.
+POINTS_KEPT = timedelta(days=90)
 
 router = APIRouter(prefix=ROUTE, include_in_schema=False)
 
@@ -84,25 +86,45 @@ def parse_report(body: dict[str, Any], device: Device, now: datetime) -> dict[st
 
 
 def store_report(store: SessionStore, report: dict[str, Any]) -> bool:
-    """Keeps the computer's latest report; one seen before the stored one changes nothing."""
-    stamp = iso(store.now())
+    """Keeps every reading a while, for the sessions' quota shares (claude_quota), and the
+    computer's latest as its gauges; one seen before the stored latest is only history."""
+    now = store.now()
+    machine, observed_at = report["machine"], report["observed_at"]
     with store.lock, store.db:
+        store.db.executemany(
+            "INSERT OR IGNORE INTO limit_points (machine, window, observed_at, resets_at, used) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [
+                (machine, kind, observed_at, window["resets_at"], window["used_percentage"])
+                for kind, window in report["windows"].items()
+            ],
+        )
+        store.db.execute(
+            "DELETE FROM limit_points WHERE observed_at < ?", (iso(now - POINTS_KEPT),)
+        )
         row = store.db.execute(
-            "SELECT observed_at FROM machine_limits WHERE machine = ?", (report["machine"],)
+            "SELECT observed_at FROM machine_limits WHERE machine = ?", (machine,)
         ).fetchone()
-        if row is not None and row["observed_at"] > report["observed_at"]:
+        if row is not None and row["observed_at"] > observed_at:
+            store.db.execute(
+                "UPDATE machine_limits SET since = MIN(COALESCE(since, ?), ?) WHERE machine = ?",
+                (observed_at, observed_at, machine),
+            )
             return False
         store.db.execute(
-            "INSERT INTO machine_limits (machine, windows, source, observed_at, received_at) "
-            "VALUES (?, ?, ?, ?, ?) ON CONFLICT (machine) DO UPDATE SET "
+            "INSERT INTO machine_limits "
+            "(machine, windows, source, observed_at, received_at, since) "
+            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (machine) DO UPDATE SET "
             "windows = excluded.windows, source = excluded.source, "
-            "observed_at = excluded.observed_at, received_at = excluded.received_at",
+            "observed_at = excluded.observed_at, received_at = excluded.received_at, "
+            "since = MIN(COALESCE(since, excluded.since), excluded.since)",
             (
-                report["machine"],
+                machine,
                 json.dumps(report["windows"]),
                 report["source"],
-                report["observed_at"],
-                stamp,
+                observed_at,
+                iso(now),
+                observed_at,
             ),
         )
     return True

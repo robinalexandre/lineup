@@ -141,6 +141,13 @@ final class SessionsStore {
     /// Shown at all: offered and not found missing.
     var showsPlanUsage: Bool { offersPlanUsage() && !isPlanUsageAbsent }
 
+    /// The plan window closest to its limit now (`five_hour`, `seven_day`), or nil when none
+    /// runs: a session row adds its 5-hour share while that window is the tightest.
+    var tightestWindow: String? {
+        guard showsPlanUsage, case .windows(let windows, _) = planUsage?.state(now: HubClock.now) else { return nil }
+        return windows.first?.kind
+    }
+
     func refreshPlanUsage() async {
         guard showsPlanUsage else { return }
         do throws(APIError) {

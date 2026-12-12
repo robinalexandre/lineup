@@ -519,6 +519,7 @@ struct SessionLinkRow: View {
 
     @Environment(\.openURL) private var openURL
     @Environment(SessionsRemoteStore.self) private var remote
+    @Environment(SessionsStore.self) private var store
 
     var body: some View {
         link
@@ -529,11 +530,15 @@ struct SessionLinkRow: View {
     private var link: some View {
         #if os(macOS)
         SessionListLink(target: .session(session.id)) {
-            SessionRow(session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt, openPR: open)
+            SessionRow(
+                session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt,
+                tightestWindow: store.tightestWindow, openPR: open)
         }
         #else
         SessionListLink(target: .session(session.id)) {
-            SessionRow(session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt)
+            SessionRow(
+                session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt,
+                tightestWindow: store.tightestWindow)
         }
         .overlayPreferenceValue(SessionPRBounds.self) { anchors in
             GeometryReader { proxy in

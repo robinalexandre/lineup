@@ -58,7 +58,8 @@ import { copyText, useSessionDetail } from './queries';
 import { AgentLink, isLong, LabelledAnswer, Marker, PromptBlock, ReplyBlock, ToolsLine, type BlockContext } from './TranscriptBlocks';
 import { TranscriptLoader, type TranscriptState } from './transcriptLoader';
 import { usageCopy } from './usage/copy';
-import { compactCount, costText, usageLine } from './usage/model';
+import { compactCount, costText, quotaPartial, shareText, usageLine } from './usage/model';
+import { useTightestWindow } from './usage/queries';
 import { VirtualList, type RowKey, type VirtualListHandle } from './VirtualList';
 
 const EMPTY_STATE: TranscriptState = {
@@ -872,6 +873,7 @@ function TranscriptHeader({
   const start = parseInstant(session?.started_at);
   const end = parseInstant(session?.last_at);
   const place = session ? placeOf(session) : null;
+  const usage = usageLine(session?.usage, useTightestWindow());
   let agentSpan: string | null = null;
   if (isAgent && loaded) {
     const times = loaded.map((item) => parseInstant(item.ts)).filter((d): d is Date => d !== null);
@@ -928,11 +930,17 @@ function TranscriptHeader({
               {!session.open ? <Chip icon="computer">{session.machine}</Chip> : null}
               {spanText(start, end, now) ? <Chip icon="calendar">{spanText(start, end, now)}</Chip> : null}
               {sessionDuration(start, end) ? <Chip icon="clock">{sessionDuration(start, end)}</Chip> : null}
-              {usageLine(session.usage) ? (
+              {usage?.quota.map((share) => (
+                <span key={share} className="meta-chip" title={usageCopy.quotaTitle}>
+                  {share}
+                </span>
+              ))}
+              {usage?.cost ? (
                 <span className="meta-chip" title={usageCopy.costTitle}>
-                  {[usageLine(session.usage)?.cost, usageLine(session.usage)?.lines].filter(Boolean).join(' · ')}
+                  {usage.cost}
                 </span>
               ) : null}
+              {usage?.lines ? <span className="meta-chip">{usage.lines}</span> : null}
               {session.prs.map((pr) => {
                 const url = safeUrl(pr.url);
                 const label = prLabel(pr);
@@ -1001,11 +1009,35 @@ function TranscriptInfo({ session }: { session: SessionSummary }) {
         {u.cache(compactCount(usage.cache_read_tokens ?? 0), compactCount(usage.cache_write_tokens ?? 0))}
       </>,
     ]);
+    const quota = usage.quota && typeof usage.quota === 'object' ? usage.quota : null;
+    const shares = (['seven_day', 'five_hour'] as const).filter((kind) => typeof quota?.[kind]?.share === 'number');
+    if (quota && shares.length > 0) {
+      rows.push([
+        u.quota,
+        <>
+          {shares.map((kind) => (
+            <span key={kind}>
+              {usageCopy.quota[kind]!(shareText(quota[kind]!.share))}
+              <br />
+            </span>
+          ))}
+          <span className="t-secondary">{usageCopy.quotaTitle}</span>
+          {quotaPartial(usage) ? (
+            <>
+              <br />
+              {u.quotaPartial}
+            </>
+          ) : null}
+        </>,
+      ]);
+    }
     if (typeof usage.cost_usd === 'number') {
       rows.push([
         u.cost,
         <>
-          <span title={usageCopy.costTitle}>{usageCopy.cost(costText(usage.cost_usd))}</span>
+          <span>{usageCopy.cost(costText(usage.cost_usd))}</span>
+          <br />
+          <span className="t-secondary">{usageCopy.costTitle}</span>
           {usage.partial ? (
             <>
               <br />

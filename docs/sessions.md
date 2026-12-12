@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **What it does** | Your Claude Code sessions, from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked. Each session's estimated cost and lines changed, and the Claude plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)). |
+| **What it does** | Your Claude Code sessions, from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked. Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)). |
 | **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. On each computer, Python 3.9 or later and the uploader (`clients/session_upload/session_upload.py`) paired with the hub. To talk to sessions from the app: the runner beside it (`session_remote.py`), paired and turned on, and Claude Code on that computer. |
 | **Settings** | `HUB_SESSIONS=true`; whether sessions are Pro is the rule set's kind `session` (`HUB_PRO_KINDS`, or the app's settings). All of them: [settings.md](settings.md#coding-sessions). Talking from the app has no setting: each computer is turned on in the app and on the computer. |
 | **Check it works** | Pair an uploader (below), work a minute in Claude Code, then `python3 -I ~/.claude/hooks/session_upload.py status --check`: it names the hub and the last send. The session shows in Lineup's Sessions. For the runner: `python3 -I ~/.claude/hooks/session_remote.py status`, then `run --once` with a message waiting. |
@@ -48,7 +48,7 @@ and where each of its sessions stands (running, waiting for you, silent, cut by 
 - **Sent:** typed prompts, slash and `!` commands, Claude's text replies, each tool's name
   and a short label (its description, the file or the URL's host and path), questions and
   plans, the session's title, branch (and the other branches it was on), folder and pull
-  request links; with the uploader 1.1, each response's token counts and model and each
+  request links; with the uploader 1.1, each response's token counts, model and time, each
   edit's line counts, and the plan's windows the status line showed (numbers only, below).
 - **Never sent:** tool output of any kind (only whether it worked), thinking, images (only
   their count), Claude Code's own framing.
@@ -77,10 +77,19 @@ read, cache written for five minutes or an hour), and per file edit that worked,
 it added and removed (from the edit's patch, or a new file's line count): never a file, an
 edit or a command. The hub sums them per session, sub-agents included, and prices each
 model's tokens with one table, `src/lineup_agent/claude_prices.py` (the API's list prices;
-update a row there to reprice every session). The app shows the result as an estimate: a
-plan is not billed by the token. A session sent before its computer counted shows no cost,
-or one marked partial when only its end was counted; a model missing from the table is
-counted but not priced.
+update a row there to reprice every session). The app labels the result an API-price
+equivalent, never a bill: a subscription is not billed per session. A session sent before
+its computer counted shows no figure, or one marked partial when only its end was counted;
+a model missing from the table is counted but not priced.
+
+**Each session's share of the plan.** The windows belong to the account, so a session's
+share is estimated: between two readings of a window, the hub splits how much it rose
+across the responses written in between on the computers of that account, weighted by
+their list price (an Opus answer counts more than a Haiku one), and each session sums its
+parts ([hub-api.md §8.6](hub-api.md#86-the-claude-plans-limits)). A session no two readings
+surround shows no share (never 0 %); one only partly covered is marked partial. Use outside
+these sessions (claude.ai, a computer without the wrapper) lands on the sessions running at
+the time, which is why it stays an estimate. Readings are kept 90 days.
 
 **The plan's 5-hour and weekly windows.** Claude Code gives its status line the share of each
 window used and when it resets (`rate_limits`, for a Pro, Max or Ultra plan, after the first
@@ -110,8 +119,11 @@ Without a status line of your own it prints nothing, as before.
   computer's own windows and when they were seen. "Usage unavailable" when computers
   reported but no window is running now (a window past its reset says nothing, never 0);
   nothing at all while no computer ever reported.
-- On each session's row and in its header, "≈ $2.31 · +120 −40"; the session's info adds the
-  tokens, the cost marked as estimated and partial when it is, and the lines changed.
+- On each session's row, its share of the weekly quota first ("≈ 4 % of weekly quota", and
+  of the 5-hour one while that window is the tightest), then "≈ $2.31 API equivalent" and
+  "+120 −40"; on an iPhone the API equivalent waits in the session's info. Hovered or read
+  aloud, each says how it was estimated. The session's header and info add the tokens, the
+  shares and the API equivalent marked partial when they are, and the lines changed.
 
 Not covered: extra usage credits (Claude Code does not report them to the status line), an
 account on an API key (no plan windows), and a computer without the wrapper (its sessions

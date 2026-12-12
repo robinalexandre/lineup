@@ -113,3 +113,9 @@
 .session-row__usage span + span::before {
   content: ' · ';
 }
+/* On a phone the plan share leads and the API equivalent waits in the session's info. */
+@media (max-width: 600px) {
+  .session-row__quota ~ .session-row__cost {
+    display: none;
+  }
+}

@@ -407,7 +407,11 @@ extension MockDatabase {
             counted.usage = SessionUsage(
                 inputTokens: size * 40, outputTokens: size * 900, cacheReadTokens: size * 52_000,
                 cacheWriteTokens: size * 6_000, costUSD: Double(size) * 0.061, models: ["claude-opus-5-5"],
-                linesAdded: size * 3, linesRemoved: size)
+                linesAdded: size * 3, linesRemoved: size,
+                quota: [
+                    "seven_day": QuotaShare(share: Double(size) * 0.02),
+                    "five_hour": QuotaShare(share: Double(size) * 0.18, partial: session.open),
+                ])
             return counted
         }
     }

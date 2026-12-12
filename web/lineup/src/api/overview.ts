@@ -181,6 +181,15 @@ export interface SessionUsage {
   models: string[];
   lines_added: number;
   lines_removed: number;
+  /** The session's estimated share of each plan window; null or absent when no reading covers it. */
+  quota?: Partial<Record<'five_hour' | 'seven_day', QuotaShare>> | null;
+}
+
+/** Percentage points of one plan window, split from its rises by price-weighted tokens. */
+export interface QuotaShare {
+  share: number;
+  /** Some of the session's responses no reading covers. */
+  partial: boolean;
 }
 
 export type SessionState = 'running' | 'waiting' | 'silent' | 'cut';

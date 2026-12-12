@@ -13,7 +13,7 @@ import { inEnglish } from '../../../test/english';
 import { fixtures } from '../../../test/fixtures';
 import { mockFetch, renderApp, signIn, type MockRoutes } from '../../../test/renderApp';
 import { SESSION_ID, sessionFixtures } from '../testFixtures';
-import { planState, running, usageLine } from './model';
+import { planState, quotaPartial, running, shareText, usageLine } from './model';
 
 const NOW = new Date('2026-11-26T14:35:00Z');
 const at = (hours: number) => new Date(NOW.getTime() + hours * 3_600_000).toISOString();
@@ -56,6 +56,11 @@ const counted = {
   lines_removed: 40,
 };
 
+const shared = {
+  ...counted,
+  quota: { seven_day: { share: 4.2, partial: false }, five_hour: { share: 12.4, partial: false } },
+};
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
@@ -67,16 +72,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function open(path: string, extra: MockRoutes = {}) {
+function open(path: string, extra: MockRoutes = {}, sessionUsage: typeof counted = counted) {
   signIn();
   const page = sessionFixtures.sessions;
-  const sessions = { ...page, sessions: page.sessions.map((s, i) => (i === 0 ? { ...s, usage: counted } : s)) };
+  const sessions = { ...page, sessions: page.sessions.map((s, i) => (i === 0 ? { ...s, usage: sessionUsage } : s)) };
   const calls = mockFetch({
     'GET /hub/v1/overview': { body: fixtures.overview },
     'GET /hub/v1/sessions': { body: sessions },
     'GET /hub/v1/sessions/facets': { body: sessionFixtures.facets },
     [`GET /hub/v1/sessions/${SESSION_ID}`]: {
-      body: { ...sessionFixtures.session, session: { ...sessionFixtures.session.session, usage: counted } },
+      body: { ...sessionFixtures.session, session: { ...sessionFixtures.session.session, usage: sessionUsage } },
     },
     [`GET /hub/v1/sessions/${SESSION_ID}/messages`]: { body: sessionFixtures.messages },
     'GET /hub/v1/sessions/usage': { body: usage },
@@ -105,13 +110,32 @@ describe('the model', () => {
     expect(planState(usage, NOW)).toMatchObject({ kind: 'windows', warning: true });
   });
 
-  it('reads a session’s cost and lines, and nothing from an older hub', () => {
-    expect(usageLine(counted)).toEqual({ cost: '≈ $2.31', lines: '+120 −40' });
+  it('reads a session’s API equivalent and lines, and nothing from an older hub', () => {
+    expect(usageLine(counted)).toEqual({ quota: [], cost: '≈ $2.31 API equivalent', lines: '+120 −40' });
     expect(usageLine(undefined)).toBeNull();
     expect(usageLine({ ...counted, cost_usd: null, unpriced: true, lines_added: 0, lines_removed: 0 })).toEqual({
-      cost: 'cost unknown',
+      quota: [],
+      cost: 'API equivalent unknown',
       lines: null,
     });
+  });
+
+  it('leads with the weekly share, adds the 5-hour one while it is the tightest', () => {
+    expect(usageLine(shared)?.quota).toEqual(['≈ 4.2% of weekly quota']);
+    expect(usageLine(shared, 'seven_day')?.quota).toEqual(['≈ 4.2% of weekly quota']);
+    expect(usageLine(shared, 'five_hour')?.quota).toEqual(['≈ 4.2% of weekly quota', '≈ 12% of 5-hour quota']);
+    const fiveHourOnly = { ...counted, quota: { five_hour: { share: 0.4, partial: false } } };
+    expect(usageLine(fiveHourOnly)?.quota).toEqual(['≈ 0.4% of 5-hour quota']);
+  });
+
+  it('never shows a share no reading covered, and never claims more precision than it has', () => {
+    expect(usageLine({ ...counted, quota: null })?.quota).toEqual([]);
+    expect(usageLine({ ...counted, quota: {} })?.quota).toEqual([]);
+    expect(shareText(0.03)).toBe('< 0.1%');
+    expect(shareText(0)).toBe('≈ 0%');
+    expect(shareText(12.4)).toBe('≈ 12%');
+    expect(quotaPartial(shared)).toBe(false);
+    expect(quotaPartial({ ...counted, quota: { seven_day: { share: 1, partial: true } } })).toBe(true);
   });
 });
 
@@ -160,11 +184,42 @@ describe('the plan above Sessions', () => {
   });
 });
 
-describe('a session’s cost', () => {
-  it('shows the estimated cost and the lines on the row and in the transcript', async () => {
+describe('a session’s share and API equivalent', () => {
+  it('labels the dollar figure an API equivalent, never a bill', async () => {
     open(`/session/${SESSION_ID}`);
-    const costs = await screen.findAllByText('≈ $2.31');
-    expect(costs[0]).toHaveAttribute('title', expect.stringMatching(/Estimated/));
-    expect(await screen.findByText('≈ $2.31 · +120 −40')).toBeInTheDocument();
+    const costs = await screen.findAllByText('≈ $2.31 API equivalent');
+    for (const cost of costs) expect(cost).toHaveAttribute('title', expect.stringMatching(/your plan doesn’t bill per session/));
+    expect(screen.getAllByText('+120 −40').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/of weekly quota/)).toBeNull();
+  });
+
+  it('leads the row with the weekly share, the API equivalent after it', async () => {
+    open('/sessions', {}, shared);
+    const share = await screen.findByText('≈ 4.2% of weekly quota');
+    expect(share).toHaveAttribute('title', expect.stringMatching(/^Estimate: /));
+    const line = share.parentElement!;
+    expect(line.firstElementChild).toBe(share);
+    expect(within(line).getByText('≈ $2.31 API equivalent')).toBeInTheDocument();
+    // The week is the tightest window here: the 5-hour share stays in the session's info.
+    expect(screen.queryByText(/of 5-hour quota/)).toBeNull();
+  });
+
+  it('adds the 5-hour share while that window is the tightest', async () => {
+    const tight: PlanUsage = {
+      ...usage,
+      overall: { windows: [{ kind: 'five_hour', used_percentage: 92, resets_at: at(2), machine: 'mac' }] },
+    };
+    open('/sessions', { 'GET /hub/v1/sessions/usage': { body: tight } }, shared);
+    expect(await screen.findByText('≈ 12% of 5-hour quota')).toBeInTheDocument();
+    expect(screen.getByText('≈ 4.2% of weekly quota')).toBeInTheDocument();
+  });
+
+  it('explains both figures in the session’s info', async () => {
+    open(`/session/${SESSION_ID}`, {}, shared);
+    await userEvent.click(await screen.findByRole('button', { name: 'Session info' }));
+    const info = document.querySelector<HTMLElement>('dl.transcript-info')!;
+    expect(within(info).getByText('Public API price for these tokens; your plan doesn’t bill per session.')).toBeInTheDocument();
+    expect(within(info).getByText(/^Estimate: how much the plan’s gauge rose/)).toBeInTheDocument();
+    expect(within(info).getByText('≈ 12% of 5-hour quota')).toBeInTheDocument();
   });
 });

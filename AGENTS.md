@@ -189,8 +189,9 @@ src/lineup_agent/
   hub_sessions.py   the coding sessions the uploaders send (docs/sessions.md): ingest by
                     line offsets, list, transcript, full-text search (sessions.sqlite), and
                     each session's tokens and edited lines; claude_prices.py the one price
-                    table behind its estimated cost; hub_session_usage.py each computer's
-                    Claude plan windows (docs/hub-api.md §8.6)
+                    table behind its API-price equivalent; hub_session_usage.py each
+                    computer's Claude plan windows and readings (docs/hub-api.md §8.6);
+                    claude_quota.py each session's estimated share of those windows
   hub_prs.py        pr-watch's rules as pure functions (waiting, attention, acks, ids);
                     hub_dev.py serves GET /dev and the writes to pr-watch's files,
                     hub_github.py the GitHub refresh and host actions, hub_github_sync.py

@@ -24,7 +24,7 @@ names them, are read: the Hub refuses any other session id.
 | Compaction, turn duration and away-summary markers | Claude Code's own framing: caveats, reminders, task notifications, `!` and local command output (`<bash-stdout>`, `<local-command-stdout>`), IDE context (`<ide_opened_file>`, `<ide_selection>`), and any other element named with a hyphen or an underscore that opens as Claude Code's wrappers do, with no attribute at the start of a line (a wrapper it may add later; `<app-nav [items]="x">` or a `<router-outlet>` mid-sentence is typed markup and stays), `isMeta` lines, interrupts. Framing is dropped block by block, whatever its length: the typed text next to it is kept. A command output left open takes the rest of the text with it, and so does any tag past the first MiB of a line |
 | | Compaction summaries (`isCompactSummary`): written by the model, the compaction marker stands for them |
 | Title, last prompt, PR links, cwd, branch (and the last 20 branches it was on), version, entry point | |
-| Per model response: its message id, model and token counts; per file edit that worked: the lines added and removed (API §8.2 `usage`, `edits`) | The file, the edit, the patch, the response |
+| Per model response: its message id, model, token counts and the line's timestamp; per file edit that worked: the lines added and removed (API §8.2 `usage`, `edits`) | The file, the edit, the patch, the response |
 | The plan's 5-hour and weekly windows Claude Code showed: the share used, the reset, when seen (API §8.6) | The rest of the status line's input (cost, paths, model, session) |
 
 Every text is redacted here before it is sent, then cut at 20 000 characters; the server

@@ -14,6 +14,7 @@ import { useSessionWorkStatus } from './remote/queries';
 import { displayTitle, lastPromptLine, prLabel, safeUrl, sessionContext, sessionTitle } from './model';
 import { usageCopy } from './usage/copy';
 import { usageLine } from './usage/model';
+import { useTightestWindow } from './usage/queries';
 import './usage/usage.css';
 
 export function SessionRow({
@@ -35,7 +36,7 @@ export function SessionRow({
   const untitled = displayTitle(session) === null;
   const prs = Math.min(session.prs.length, 3);
   const status = useSessionWorkStatus(session);
-  const usage = usageLine(session.usage);
+  const usage = usageLine(session.usage, useTightestWindow());
   return (
     <li className="row session-row">
       <Link
@@ -67,7 +68,16 @@ export function SessionRow({
           {prompt ? <span className="session-row__prompt">{prompt}</span> : null}
           {usage ? (
             <span className="session-row__usage">
-              {usage.cost ? <span title={usageCopy.costTitle}>{usage.cost}</span> : null}
+              {usage.quota.map((share) => (
+                <span key={share} className="session-row__quota" title={usageCopy.quotaTitle}>
+                  {share}
+                </span>
+              ))}
+              {usage.cost ? (
+                <span className="session-row__cost" title={usageCopy.costTitle}>
+                  {usage.cost}
+                </span>
+              ) : null}
               {usage.lines ? (
                 <span title={usageCopy.linesTitle(session.usage?.lines_added ?? 0, session.usage?.lines_removed ?? 0)}>{usage.lines}</span>
               ) : null}

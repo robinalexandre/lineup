@@ -5,6 +5,7 @@ import { isHubError } from '../../../api/errors';
 import { hub } from '../../../api/hub';
 import { getPlanUsage, type PlanUsage } from '../../../api/sessions';
 import { offers } from '../../../shared/assistant';
+import { planState } from './model';
 
 export const USAGE_KEY = ['sessions', 'usage'] as const;
 const POLL_MS = 60_000;
@@ -30,4 +31,11 @@ export function usePlanUsage() {
       }
     },
   });
+}
+
+/** The plan window closest to its limit now ('five_hour', 'seven_day'), or null when none runs. */
+export function useTightestWindow(): string | null {
+  const { data } = usePlanUsage();
+  const state = planState(data, new Date());
+  return state.kind === 'windows' ? (state.windows[0]?.kind ?? null) : null;
 }

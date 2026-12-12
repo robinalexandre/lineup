@@ -156,11 +156,14 @@ public struct SessionUsage: Codable, Hashable, Sendable {
     public var models: [String]
     public var linesAdded: Int
     public var linesRemoved: Int
+    /// The session's estimated share of each plan window, by kind (`five_hour`, `seven_day`);
+    /// empty when no reading covers it (or the hub predates it): no share is shown, never 0.
+    public var quota: [String: QuotaShare]
 
     public init(
         inputTokens: Int = 0, outputTokens: Int = 0, cacheReadTokens: Int = 0, cacheWriteTokens: Int = 0,
         costUSD: Double? = nil, unpriced: Bool = false, partial: Bool = false, models: [String] = [],
-        linesAdded: Int = 0, linesRemoved: Int = 0
+        linesAdded: Int = 0, linesRemoved: Int = 0, quota: [String: QuotaShare] = [:]
     ) {
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
@@ -172,10 +175,11 @@ public struct SessionUsage: Codable, Hashable, Sendable {
         self.models = models
         self.linesAdded = linesAdded
         self.linesRemoved = linesRemoved
+        self.quota = quota
     }
 
     enum CodingKeys: String, CodingKey {
-        case unpriced, partial, models
+        case unpriced, partial, models, quota
         case inputTokens = "input_tokens"
         case outputTokens = "output_tokens"
         case cacheReadTokens = "cache_read_tokens"
@@ -197,11 +201,53 @@ public struct SessionUsage: Codable, Hashable, Sendable {
             unpriced: (try? c.decodeIfPresent(Bool.self, forKey: .unpriced)) ?? false,
             partial: (try? c.decodeIfPresent(Bool.self, forKey: .partial)) ?? false,
             models: (try? c.decodeIfPresent([String].self, forKey: .models)) ?? [],
-            linesAdded: int(.linesAdded), linesRemoved: int(.linesRemoved))
+            linesAdded: int(.linesAdded), linesRemoved: int(.linesRemoved),
+            quota: (try? c.decodeIfPresent([String: QuotaShare].self, forKey: .quota)) ?? [:])
     }
 
-    /// Whether the row has anything to show: a cost, or lines changed.
-    public var isShown: Bool { costUSD != nil || unpriced || linesAdded > 0 || linesRemoved > 0 }
+    /// Whether the row has anything to show: a share, an API equivalent, or lines changed.
+    public var isShown: Bool { !quota.isEmpty || costUSD != nil || unpriced || linesAdded > 0 || linesRemoved > 0 }
+
+    /// The shares a row shows: the weekly one first, and the 5-hour one while that window is
+    /// the tightest (or when it is the only one).
+    public func quotaShown(tightest: String?) -> [(kind: String, share: QuotaShare)] {
+        let kinds = ["seven_day", "five_hour"].filter { quota[$0] != nil }
+        return kinds
+            .filter { $0 == "seven_day" || $0 == tightest || !kinds.contains("seven_day") }
+            .compactMap { kind in quota[kind].map { (kind, $0) } }
+    }
+
+    /// Every share the session has, weekly first.
+    public var quotaAll: [(kind: String, share: QuotaShare)] {
+        ["seven_day", "five_hour"].compactMap { kind in quota[kind].map { (kind, $0) } }
+    }
+
+    /// Some share leaves part of the session out.
+    public var quotaPartial: Bool { quota.values.contains { $0.partial } }
+}
+
+/// A session's estimated share of one plan window (§8.3 `usage.quota`): percentage points
+/// of the window, split from its rises by the price-weighted tokens of the sessions then.
+public struct QuotaShare: Codable, Hashable, Sendable {
+    public var share: Double
+    /// Some of the session's responses no reading covers.
+    public var partial: Bool
+
+    public init(share: Double, partial: Bool = false) {
+        self.share = share
+        self.partial = partial
+    }
+
+    enum CodingKeys: String, CodingKey { case share, partial }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let share = try c.decode(Double.self, forKey: .share)
+        guard share.isFinite, share >= 0 else {
+            throw DecodingError.dataCorruptedError(forKey: .share, in: c, debugDescription: "A share is a number from 0.")
+        }
+        self.init(share: share, partial: (try? c.decodeIfPresent(Bool.self, forKey: .partial)) ?? false)
+    }
 }
 
 /// A window of the Claude plan (§8.6): the share used and when it resets.

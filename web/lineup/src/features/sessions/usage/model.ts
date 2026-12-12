@@ -63,14 +63,40 @@ export function compactCount(n: number): string {
   return new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 }
 
-/** A session's usage as the row shows it, or null when it was not counted. */
-export function usageLine(usage: SessionUsage | null | undefined): { cost: string | null; lines: string | null } | null {
+/** "≈ 4 %", "≈ 0,4 %", "< 0,1 %": a share of a window, never more precise than it is. */
+export function shareText(value: number): string {
+  const format = (n: number, digits: number) => new Intl.NumberFormat(locale(), { maximumFractionDigits: digits }).format(n);
+  if (value > 0 && value < 0.1) return usageCopy.below(usageCopy.percent(format(0.1, 1)));
+  return usageCopy.about(usageCopy.percent(format(Math.min(value, 999), value < 10 ? 1 : 0)));
+}
+
+/** The windows whose share a row shows: the weekly one, and the 5-hour one while it is the tightest (or alone). */
+export function quotaShares(usage: SessionUsage | null | undefined, tightest: string | null = null): { kind: string; text: string }[] {
+  const quota = usage && typeof usage === 'object' ? usage.quota : null;
+  if (!quota || typeof quota !== 'object') return [];
+  const kinds = (['seven_day', 'five_hour'] as const).filter((kind) => typeof quota[kind]?.share === 'number');
+  const shown = kinds.filter((kind) => kind === 'seven_day' || kind === tightest || !kinds.includes('seven_day'));
+  return shown.map((kind) => ({ kind, text: usageCopy.quota[kind]!(shareText(quota[kind]!.share)) }));
+}
+
+/** Whether a session's quota share leaves part of it out. */
+export function quotaPartial(usage: SessionUsage | null | undefined): boolean {
+  const quota = usage?.quota;
+  return !!quota && Object.values(quota).some((share) => share?.partial === true);
+}
+
+/** A session's usage as the row shows it, or null when it was not counted: its plan share first. */
+export function usageLine(
+  usage: SessionUsage | null | undefined,
+  tightest: string | null = null,
+): { quota: string[]; cost: string | null; lines: string | null } | null {
   if (!usage || typeof usage !== 'object') return null;
+  const quota = quotaShares(usage, tightest).map((share) => share.text);
   const cost =
     typeof usage.cost_usd === 'number' ? usageCopy.cost(costText(usage.cost_usd)) : usage.unpriced ? usageCopy.costUnknown : null;
   const added = Number(usage.lines_added) || 0;
   const removed = Number(usage.lines_removed) || 0;
   const lines = added || removed ? usageCopy.lines(compactCount(added), compactCount(removed)) : null;
-  if (!cost && !lines) return null;
-  return { cost, lines };
+  if (quota.length === 0 && !cost && !lines) return null;
+  return { quota, cost, lines };
 }

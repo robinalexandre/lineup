@@ -6820,25 +6820,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "≈ %@"
+            "value" : "≈ %@ API equivalent"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "≈ %@"
+            "value" : "≈ %@ equivalente API"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "≈ %@"
+            "value" : "≈ %@ équivalent API"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "≈ %@"
+            "value" : "≈ %@（API 等价）"
           }
         }
       }
@@ -6849,25 +6849,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Estimated at the API list price; a plan is not billed by the token."
+            "value" : "Public API price for these tokens; your plan doesn’t bill per session."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Estimado al precio público de la API; un plan no se paga por token."
+            "value" : "Precio público de la API para estos tokens; tu suscripción no cobra por sesión."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Coût estimé au prix public de l’API ; un forfait ne se paie pas au jeton."
+            "value" : "Prix public de l’API pour ces tokens ; ton abonnement ne facture pas à la session."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "按 API 公开价格估算；套餐不按 token 计费。"
+            "value" : "这些 token 按 API 公开价格计算；你的订阅不按会话计费。"
           }
         }
       }
@@ -6878,25 +6878,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "cost unknown"
+            "value" : "API equivalent unknown"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "coste desconocido"
+            "value" : "equivalente API desconocido"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "coût inconnu"
+            "value" : "équivalent API inconnu"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "费用未知"
+            "value" : "API 等价未知"
           }
         }
       }
@@ -7023,25 +7023,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Estimated cost"
+            "value" : "API equivalent"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Coste estimado"
+            "value" : "Equivalente API"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Coût estimé"
+            "value" : "Équivalent API"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "估算费用"
+            "value" : "API 等价"
           }
         }
       }
@@ -7100,6 +7100,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "部分：会话在这台电脑开始计数前就已开始。"
+          }
+        }
+      }
+    },
+    "sessions.usage.info.quota" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan share"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parte del plan"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part du forfait"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "套餐占比"
+          }
+        }
+      }
+    },
+    "sessions.usage.info.quota_partial" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partly: no plan reading covers part of the session."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En parte: ninguna lectura del plan cubre parte de la sesión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En partie : aucun relevé du forfait ne couvre une partie de la session."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分：会话的一部分没有套餐读数覆盖。"
           }
         }
       }
@@ -7278,6 +7336,93 @@
         }
       }
     },
+    "sessions.usage.quota.estimated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimate: how much the plan’s gauge rose while this session ran, split across the sessions running then by their price-weighted tokens."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimación: lo que subió el indicador del plan mientras corría esta sesión, repartido entre las sesiones activas según sus tokens ponderados por precio."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimation : la hausse de la jauge du forfait pendant cette session, répartie entre les sessions en cours selon leurs tokens pondérés par le prix."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "估算：本会话运行期间套餐用量的增长，按当时各会话按价格加权的 token 分摊。"
+          }
+        }
+      }
+    },
+    "sessions.usage.quota.five_hour %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ of 5-hour quota"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ de la cuota de 5 h"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ du quota 5 h"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 小时额度的 %@"
+          }
+        }
+      }
+    },
+    "sessions.usage.quota.seven_day %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ of weekly quota"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ de la cuota semanal"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ du quota hebdo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每周额度的 %@"
+          }
+        }
+      }
+    },
     "sessions.usage.resets_on %@ %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7361,6 +7506,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@看到"
+          }
+        }
+      }
+    },
+    "sessions.usage.share.about %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@"
+          }
+        }
+      }
+    },
+    "sessions.usage.share.below %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "< %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "< %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "< %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "< %@"
           }
         }
       }
