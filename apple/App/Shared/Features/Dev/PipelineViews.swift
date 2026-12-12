@@ -376,11 +376,7 @@ struct PipelineStepRow: View {
 
     private var line: some View {
         HStack(spacing: Spacing.m) {
-            Image(systemName: Self.symbol(step.state))
-                .symbolRenderingMode(.monochrome)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Self.color(step.state))
-                .frame(width: HubSize.statusGlyph)
+            StatusGlyph(Self.status(step.state))
                 .accessibilityHidden(true)
             Text(step.name)
                 .font(.hub.ref(.subheadline))
@@ -418,25 +414,14 @@ struct PipelineStepRow: View {
         .transition(HubMotion.slide(edge: .top, reduceMotion: reduceMotion))
     }
 
-    static func symbol(_ state: StepState) -> String {
+    /// A step in the shared vocabulary: one that succeeded with warnings is done, its word says
+    /// the rest; canceled and skipped stopped on purpose.
+    static func status(_ state: StepState) -> ItemStatus {
         switch state {
-        case .succeeded: "checkmark.circle.fill"
-        case .issues: "exclamationmark.triangle.fill"
-        case .failed: "xmark.circle.fill"
-        case .canceled: "slash.circle"
-        case .skipped: "minus.circle"
-        case .running: "arrow.triangle.2.circlepath"
-        case .queued: "circle.dotted"
-        case .unknown: "questionmark.circle"
-        }
-    }
-
-    static func color(_ state: StepState) -> Color {
-        switch state {
-        case .succeeded: .hub.statusOk
-        case .issues, .running: .hub.statusPendingText
-        case .failed: .hub.statusAttention
-        case .canceled, .skipped, .queued, .unknown: .secondary
+        case .succeeded, .issues: .ready
+        case .failed: .failed
+        case .running: .running
+        case .canceled, .skipped, .queued, .unknown: .quiet
         }
     }
 }

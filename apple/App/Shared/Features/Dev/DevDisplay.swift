@@ -8,11 +8,17 @@ extension PullRequest {
     var devStatus: ItemStatus {
         if parked != nil { return .parked }
         if ack != nil && !attention { return .acknowledged }
-        if status.isFinal { return .quiet }
+        if status.isFinal { return waitingCode.isMerged ? .ready : .quiet }
+        return Self.status(tone: tone, code: waitingCode, ciState: ciState)
+    }
+
+    /// The server's tone, which already quiets acked and reviewed PRs, read in the shared
+    /// vocabulary: a red CI is a failure, the rest of "attention" needs the user.
+    private static func status(tone: Tone, code: WaitingCode, ciState: CIState) -> ItemStatus {
         switch tone {
-        case .attention: return .attention
+        case .attention: return code == .ciFix || ciState == .failed ? .failed : .attention
         case .ok: return .ready
-        case .pending: return ciState == .running || waitingCode == .ci ? .running : .waiting
+        case .pending: return ciState == .running || code == .ci ? .running : .waiting
         case .quiet: return .quiet
         }
     }
@@ -32,12 +38,7 @@ extension PullRequest {
     /// `attentionReason`, the PR's status otherwise.
     var waitingStatus: ItemStatus {
         guard attentionReason != nil else { return devStatus }
-        switch waitingCode.tone {
-        case .attention: return .attention
-        case .ok: return .ready
-        case .pending: return ciState == .running || waitingCode == .ci ? .running : .waiting
-        case .quiet: return .quiet
-        }
+        return Self.status(tone: waitingCode.tone, code: waitingCode, ciState: ciState)
     }
 
     /// Why pr-watch follows the PR, from the server's English note.
@@ -98,13 +99,7 @@ extension ReviewRequest {
 extension Build {
     var devStatus: ItemStatus {
         if ack != nil && status == .failed { return .acknowledged }
-        switch status {
-        case .queued: return .waiting
-        case .running: return .running
-        case .succeeded, .partiallySucceeded: return .ready
-        case .failed: return attention ? .attention : .quiet
-        case .canceled, .unknown: return .quiet
-        }
+        return ItemStatus(WorkStatus(build: status))
     }
 
     var runTitle: String { "\(pipeline) \(number)" }

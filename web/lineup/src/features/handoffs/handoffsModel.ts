@@ -6,7 +6,8 @@
  */
 
 import type { Handoff } from '../../api/handoffs';
-import type { ItemStatus } from '../../design/components';
+import { itemStatusOf, type ItemStatus } from '../../design/components';
+import { handoffRunWorkStatus } from '../../shared/workStatus';
 import { shortDate, timeOfDay } from '../../shared/format';
 import { locale } from '../../shared/i18n';
 import { handoffsCopy as copy } from './copy';
@@ -145,19 +146,10 @@ export function itemStatus(handoff: Handoff): ItemStatus {
   if (handoff.state === 'done') return 'ready';
   if (handoff.state !== 'open') return 'quiet';
   if (runsByItself(handoff)) {
-    switch (handoff.status) {
-      case 'running':
-        return 'running';
-      case 'needs-you':
-      case 'failed':
-        return 'attention';
-      case 'done':
-        return 'ready';
-      default:
-        return 'waiting';
-    }
+    const work = handoffRunWorkStatus(handoff.status);
+    return work === 'idle' ? 'waiting' : itemStatusOf(work);
   }
-  return handoff.waits_for_you ? 'waiting' : 'quiet';
+  return handoff.waits_for_you ? 'attention' : 'quiet';
 }
 
 /** The status word of the row, in its colour: "en cours", "attend ta réponse"… */
@@ -173,7 +165,7 @@ export function statusWord(handoff: Handoff, now: Date): { text: string; status:
     case 'needs-you':
       return { text: copy.status.needsYou, status: 'attention' };
     case 'failed':
-      return { text: copy.status.failed, status: 'attention' };
+      return { text: copy.status.failed, status: 'failed' };
     default: {
       const when = handoff.run && handoff.run !== 'now' ? noteMoment(handoff.run, now) : null;
       return when ? { text: copy.status.scheduled(when), status: 'waiting' } : { text: copy.status.queued, status: 'waiting' };

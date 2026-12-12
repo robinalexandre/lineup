@@ -79,7 +79,7 @@ export function ReviewDetail({ review }: { review: ReviewRequest }) {
         <HostChip host={review.host} />
         {review.author ? <Chip icon="person">{devCopy.review.by(review.author)}</Chip> : null}
       </DetailHeader>
-      <StateCard status="waiting" sentence={devCopy.review.sentence}>
+      <StateCard status="attention" sentence={devCopy.review.sentence}>
         {updated ? <StateLine icon="clock">{devCopy.review.updated(agoAge(updated, now))}</StateLine> : null}
         {review.host === 'ado' ? <StateLine icon="building">{devCopy.ado.hostOnly}</StateLine> : null}
       </StateCard>

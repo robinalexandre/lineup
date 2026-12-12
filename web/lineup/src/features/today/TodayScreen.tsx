@@ -19,6 +19,7 @@ import {
   ErrorChip,
   FreshnessChip,
   ItemRow,
+  itemStatusOf,
   ListSection,
   SkeletonRow,
   StatusGlyph,
@@ -34,6 +35,7 @@ import { hostCapsules } from '../../shared/hosts';
 import { useScreenKeys } from '../../shared/keys';
 import { inScope, useScope } from '../../shared/scope';
 import { useOverview } from '../../shared/useOverview';
+import { sessionWorkStatus } from '../../shared/workStatus';
 import { todayCopy, type TodaySectionId } from './copy';
 import { PersoHero } from './PersoHero';
 import { readsAsNews, rowKey, useNewsReads, type NewsReads } from './useNewsReads';
@@ -227,7 +229,7 @@ export function TodayContent({
                   key={session.id}
                   to={paths.session(session.id)}
                   title={sessionTitle(session)}
-                  symbol={{ icon: 'sessions', color: 'var(--label-secondary)' }}
+                  status={itemStatusOf(sessionWorkStatus(session))}
                   context={context}
                 />
               );

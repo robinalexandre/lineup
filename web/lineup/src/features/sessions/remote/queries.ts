@@ -17,7 +17,9 @@ import {
   type RemoteStatus,
 } from '../../../api/sessionsRemote';
 import { passkeysSupported, unlockWithPasskey } from '../../../auth/passkey';
+import type { SessionSummary } from '../../../api/overview';
 import { offers } from '../../../shared/assistant';
+import { sessionWorkStatus, type WorkStatus } from '../../../shared/workStatus';
 import { isActive, mergeActivity } from './model';
 
 export const REMOTE_KEY = ['sessions', 'remote'] as const;
@@ -80,6 +82,13 @@ export function usePendingPrompts() {
     refetchInterval: IDLE_POLL_MS,
     staleTime: 10_000,
   });
+}
+
+/** A session's state in the shared vocabulary (DESIGN §4.2), with the prompts it waits on. */
+export function useSessionWorkStatus(session: SessionSummary): WorkStatus {
+  const prompts = usePendingPrompts();
+  const waiting = (prompts.data ?? []).filter((prompt) => prompt.session_id === session.id && prompt.state === 'pending').length;
+  return sessionWorkStatus(session, { waitingPrompts: waiting });
 }
 
 export function useRights(sessionId: string) {

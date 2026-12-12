@@ -4,6 +4,8 @@
  */
 
 import type { ReactElement } from 'react';
+import { StatusGlyph } from '../../design/components';
+import { runWorkStatus } from '../../shared/workStatus';
 
 const PATHS = {
   passed: (
@@ -170,37 +172,14 @@ export function DevIcon({ name, size = 16, label }: { name: DevIconName; size?: 
   );
 }
 
-/** A check's, a job step's or a run step's mark, with its colour class. */
-export function markOf(state: string): { icon: DevIconName; tone: 'ok' | 'attention' | 'pending' | 'quiet' } {
-  switch (state) {
-    case 'passed':
-    case 'succeeded':
-      return { icon: 'passed', tone: 'ok' };
-    case 'failed':
-    case 'broken':
-      return { icon: 'failed', tone: 'attention' };
-    case 'running':
-      return { icon: 'running', tone: 'pending' };
-    case 'queued':
-      return { icon: 'queued', tone: 'pending' };
-    case 'expired':
-      return { icon: 'expired', tone: 'pending' };
-    case 'issues':
-      return { icon: 'issues', tone: 'pending' };
-    case 'skipped':
-      return { icon: 'skipped', tone: 'quiet' };
-    case 'canceled':
-      return { icon: 'canceled', tone: 'quiet' };
-    default:
-      return { icon: 'unknown', tone: 'quiet' };
-  }
-}
-
-export function Mark({ state, size = 16 }: { state: string; size?: number }) {
-  const mark = markOf(state);
+/**
+ * A check's, a job step's or a run step's mark: the shared status glyph (DESIGN §4.2). The row
+ * says the state in words beside it, so the glyph is not read twice.
+ */
+export function Mark({ state }: { state: string }) {
   return (
-    <span className={`glyph glyph--${mark.tone} dev-mark`}>
-      <DevIcon name={mark.icon} size={size} />
+    <span className="dev-mark">
+      <StatusGlyph work={runWorkStatus(state)} decorative />
     </span>
   );
 }

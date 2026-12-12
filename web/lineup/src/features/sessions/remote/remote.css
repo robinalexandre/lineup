@@ -124,12 +124,6 @@
   color: var(--label-secondary);
   text-transform: uppercase;
 }
-.remote-live__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--tint);
-}
 .remote-live__tools {
   display: grid;
   gap: var(--space-xxs);
@@ -245,25 +239,8 @@
   align-items: flex-start;
   gap: var(--space-s);
 }
-.remote-command__dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 5px;
-  border-radius: 50%;
-  background: var(--status-quiet);
-}
-.remote-command--pending .remote-command__dot {
-  background: var(--status-pending);
-}
-.remote-command--running .remote-command__dot {
-  background: var(--tint);
-}
-.remote-command--ok .remote-command__dot {
-  background: var(--status-ok);
-}
-.remote-command--failed .remote-command__dot {
-  background: var(--status-attention);
+.remote-command > .glyph {
+  margin-top: 1px;
 }
 .remote-command__text {
   display: grid;

@@ -367,14 +367,96 @@ minimum), `expanded` (unfolded).
 
 ### 4.2 Status vocabulary
 
-| State | Symbol | Colour token | Used for |
-|---|---|---|---|
-| Needs you | `exclamationmark.circle.fill` | `status.attention` | Conflict, CI to fix, changes requested, CI to requeue, unread human comment, failed run, handoff waiting or failed, due reminder |
-| Pending | `clock.fill` (waiting) or `arrow.triangle.2.circlepath` (running) | `status.pending` | Review requested from Sam, running pipeline, updated issue |
-| Ready | `checkmark.circle.fill` | `status.ok` | Mergeable, CI green, done |
-| Acknowledged | `bell.slash.fill` | `status.quiet` | Acked until it changes |
-| Quiet | `circle`, or `moon.fill` when parked | `status.quiet` | Waiting for others, parked, upcoming, final |
-| As last seen | The state's symbol drawn in outline (non-fill variant) | Same colour at 60% | Azure DevOps rows past the stale threshold, `stale` builds |
+One vocabulary for every state a session, a pull request, a run or a Today item can be in:
+five states, one glyph each, the same words everywhere. The glyph always carries its word as
+its accessibility label (or the row says it beside it), never colour alone.
+
+| State | Glyph (Apple / web) | Colour token | Label (fr · en · es · zh-Hans) | Means |
+|---|---|---|---|---|
+| Working | `progress.indicator`, animated / a spinning arc | `tint` | En cours · Working · En curso · 进行中 | Something runs now: a turn, a command, a CI, a pipeline, a handoff's run |
+| Needs you | `questionmark.circle.fill`, amber "?" | `status.pending` (text: `status.pendingText`) | À toi · Needs you · Te necesita · 需要你处理 | The next move is the user's: a prompt, a question, a conflict, changes requested, a review, a due reminder |
+| Done | `checkmark.circle.fill` | `status.ok` | Terminé · Done · Hecho · 已完成 | Finished well: CI green, a run or command that succeeded, a merged PR, a mergeable PR |
+| Failed | `xmark.circle.fill` | `status.attention` (red) | Échec · Failed · Fallido · 失败 | Failed or interrupted: a red CI, a failed run, check or handoff, a session cut by a restart |
+| Idle | `circle` | `status.quiet` (grey) | Au repos · Idle · Inactivo · 空闲 | Nothing runs and nothing is asked: waiting on others, queued, closed, canceled |
+
+- **Idle marks.** Acknowledged (`bell.slash.fill`) and parked (`moon.fill`) are idle with a mark
+  of their own and their own word ("Acquitté", "De côté").
+- **As last seen.** The state's symbol drawn in outline at 60% (Azure DevOps rows past the
+  stale threshold, `stale` builds); working stays still.
+- **Reduce Motion** keeps working's mark still, never removes it. **Increase Contrast** draws
+  needs you in its text tone, where amber on white loses its shape.
+- **Words in a row** take the state's text colour: amber for needs you, red for failed, green
+  for done; working and idle stay secondary.
+
+**One definition per platform.** Apple: `WorkStatus` and every mapping below (HubCore,
+`WorkStatus.swift`), the glyph `StatusGlyph`, the labels and `ItemStatus` (HubDesign,
+`StatusGlyph.swift`, the `status.work.*` and `status.group.*` keys of `Common.xcstrings`).
+Web: `shared/workStatus.ts` (the type and the mappings), `StatusGlyph`, `statusWord` and
+`statusTone` (`design/components.tsx`), `commonCopy.work` and `commonCopy.statusGroup`.
+`ItemStatus` stays the rows' type for the idle marks; it is always drawn and read through
+`WorkStatus`.
+
+**How every state maps** (the same on both platforms; tests: `WorkStatusTests`,
+`shared/workStatus.test.tsx`)
+
+| Source | Working | Needs you | Done | Failed | Idle |
+|---|---|---|---|---|---|
+| Session, as its computer reports it | `running`, `silent` (mid-turn, quiet) | `waiting`; a remote prompt waiting for an answer | no state and every PR merged or closed (`pr_state: done`) | `cut` (a restart interrupted it) | no state reported, open or not |
+| Message sent to a session (remote command) | `running` | | `done` | `failed` | `queued` (held or not), `canceled`, `expired` |
+| Pull request (after acks and parking, which are idle marks) | `ci` waiting, or CI running | conflict, CI to requeue, changes requested, an unread human comment | mergeable (`merge`), merged | CI to fix, or any red CI | waiting for review, for others, `merge_first`, closed, abandoned |
+| Review requested from the user | | always | | | |
+| CI check, Actions job or step, pipeline step | `running` | | `passed`, `succeeded`, with warnings | `failed`, `broken`, `expired` | `queued`, `skipped`, `canceled` |
+| Pipeline run | `running` | | `succeeded`, partially | `failed` (acknowledged: idle mark) | `queued`, `canceled` |
+| Deployment waiting | | the user may review it | | | it waits for someone else |
+| Handoff | its run is `running` | `needs-you`; a plain note written elsewhere for this computer | its run is `done`, or the note is closed done | its run `failed` | queued, scheduled, plain, canceled |
+| Today, widgets, menu bar (`tone` + `reason`) | reason `running`, a pending build | tone `attention`; pending `review_requested`, `open_elsewhere` | tone `ok` | reason `run_failed`, `failed`, `ci_fix` | tone `quiet`, other pending (an updated issue) |
+| Reminder | | due | done | | later, expired |
+
+**Audit** (December 2026, #434): every screen that shows a session, PR, run or Today state,
+and the glyph it draws now.
+
+| Screen | Apple (iPhone, Mac) | Web |
+|---|---|---|
+| Aujourd'hui: À traiter, Nouveautés, Depuis hier, Prêt | `ItemRow` with `StatusGlyph`, `AttentionItem.workStatus` (`TodayMapping`) | `ItemRow`, `itemStatus` → `itemWorkStatus` |
+| Aujourd'hui: En cours | `StatusGlyph(.running)` (working) | the same |
+| Aujourd'hui: Reprendre | Was `text.bubble`; now the session's glyph | Was the sessions icon; now the session's glyph |
+| Pull requests (list, sections, search) | `PullRequest.devStatus` | `prStatus` |
+| PR detail: state card | `StateCard` with the PR's glyph | the same |
+| PR detail: CI checks | Was hand-drawn marks (`CheckRow`); now `StatusGlyph`, `WorkStatus(check:)` | Was `Mark` with its own icons; now `StatusGlyph`, `runWorkStatus` |
+| Check detail: Actions jobs and steps | Was hand-drawn marks (`JobStepRow`); now `StatusGlyph` | `Mark` → `StatusGlyph` |
+| Revues demandées (list, detail, search) | Was pending clock; now needs you | the same |
+| Pipelines (list, search) | `Build.devStatus` → `WorkStatus(build:)` | `runStatus` → `runWorkStatus` |
+| Run detail: steps | Was hand-drawn marks; now `StatusGlyph` | `Mark` → `StatusGlyph` |
+| Déploiements en attente | `StatusGlyph`: needs you, or idle | n/a (Apple only) |
+| Issues | Idle (an unread one is idle with the unread dot) | the same |
+| Handoffs (list, detail, search) | `Handoff.itemStatus`, `WorkStatus(handoffRun:)` | `itemStatus`, `handoffRunWorkStatus` |
+| Sessions list | Was a green "open" dot; now the session's glyph (open stays in the spoken label). iPhone: grouped À toi / En cours / Au repos (§6.7); Mac: by day | Was the green dot; now the session's glyph; grouped by day |
+| Transcript: messages sent, En direct | `StatusGlyph`, `WorkStatus(command:)` | Was coloured dots; now `StatusGlyph`, `commandWorkStatus` |
+| Réglages › Sessions: each computer | `StatusGlyph`: done when ready, needs you when blocked, idle when off or away | n/a (text only) |
+| Recherche and the palette | the item's own mapping above | the same (`search/engine.ts`) |
+| Widgets, Mac menu bar | `ItemStatus(item.workStatus)` | n/a |
+| Rappel detail | due: needs you; done: done | the same |
+
+Not states of this vocabulary, left as they are: a transcript's tool lines (a tool's own
+"ok / erreur"), the chat's cards (an action waiting for the user's go), the outbox's "En
+attente d'envoi" mark (a write's sync, §10), Réglages' connection checks.
+
+**Pushes.** The hub writes every push's words (`i18n.py`, `hub_push_*`); the apps only show
+them, so this change sends none. Where a push carries a state, it already says it with this
+vocabulary's word, or a longer form of it:
+
+| Hub words (`hub_push_…`) | fr / en | State |
+|---|---|---|
+| `handoff_done` | "Terminé sur windows" / "Done on windows" | Done |
+| `handoff_failed` | "Échec sur windows" / "Failed on windows" | Failed |
+| `run_failed` | "Pipeline échoué" / "Pipeline failed" | Failed |
+| `ci_failed`, `ci_fix` | "CI à réparer : … en échec" / "CI to fix: … failed" | Failed |
+| `conflict`, `changes`, `needs_attention` | "Conflit à résoudre", "Demande ton attention" | Needs you |
+| `handoff_needs_you`, `session_prompt` | "windows attend ta réponse", "Claude Code sur mac attend ton accord" | Needs you |
+| `pr_ready` | "widgets #412 est prête à fusionner" | Done |
+
+A follow-up on the hub could lead those titles with the label itself ("À toi · …"); it is
+left out here, since this change touches neither the server nor the runner.
 
 ### 4.3 Row actions
 
@@ -655,19 +737,19 @@ Sections, in this order, collapsible, state remembered:
 
 **Waiting phrases**
 
-| `waiting_code` | Copy | Tone |
-|---|---|---|
-| `conflict_fix` | "Conflit à résoudre" | attention |
-| `ci_requeue` | "CI à relancer" | attention |
-| `ci_fix` | "CI à réparer" | attention |
-| `changes_from_us` | "Modifications demandées" | attention |
-| `merge_first` | "Attend la fusion de #398" | quiet |
-| `ci` | "CI en cours" | pending |
-| `review` | "En attente de revue" | quiet |
-| `review_then_ci_requeue` | "En attente de revue, puis CI à relancer" | quiet |
-| `merge` | "Prête à fusionner" | ok |
-| `merged`, `completed` | "Fusionnée" | quiet |
-| `closed` / `abandoned` | "Fermée" / "Abandonnée" | quiet |
+| `waiting_code` | Copy | Tone | State (§4.2) |
+|---|---|---|---|
+| `conflict_fix` | "Conflit à résoudre" | attention | needs you |
+| `ci_requeue` | "CI à relancer" | attention | needs you |
+| `ci_fix` | "CI à réparer" | attention | failed |
+| `changes_from_us` | "Modifications demandées" | attention | needs you |
+| `merge_first` | "Attend la fusion de #398" | quiet | idle |
+| `ci` | "CI en cours" | pending | working |
+| `review` | "En attente de revue" | quiet | idle |
+| `review_then_ci_requeue` | "En attente de revue, puis CI à relancer" | quiet | idle |
+| `merge` | "Prête à fusionner" | ok | done |
+| `merged`, `completed` | "Fusionnée" | quiet | done |
+| `closed` / `abandoned` | "Fermée" / "Abandonnée" | quiet | idle |
 
 **States.** No PR at all: "Aucune PR suivie." with "Les PR ouvertes avec Claude Code
 apparaissent ici." A section filter with nothing: "Aucune PR à traiter."
@@ -690,9 +772,8 @@ appears; unread rows then fade from semibold to regular.
    monospaced and the text as plain quoted text. Third-party text is never rendered as
    markdown and links in it are not live.
 4. **CI**: a summary line ("CI échouée · 1 optionnelle échouée"), then a `CheckRow` per
-   check: mark (`checkmark.circle.fill` passed, `xmark.circle.fill` failed,
-   `arrow.triangle.2.circlepath` running, `minus.circle` skipped, `circle.dotted`
-   queued, `clock.badge.exclamationmark` expired), name, "requise" or "optionnelle",
+   check: its status glyph (§4.2: done when passed, failed when failed, broken or expired,
+   working when running, idle when queued or skipped), name, "requise" or "optionnelle",
    trailing "Relancer" or a link. A failed check unfolds "Étapes en échec" with error
    lines in monospaced, selectable.
 5. **Votes**: reviewer and vote in words ("a approuvé", "a approuvé avec suggestions",
@@ -925,9 +1006,9 @@ failed), **Ouverts**, **Terminés** (collapsed, 60 days). Grouped by the tail of
 repo, else "Général". Newest first.
 
 - Row context: "26 nov. · de mac · widgets · s'exécute seul sur windows · en cours".
-  Status words: "en file" (`queued`, pending), "en cours" (pending, spinner), "terminé"
-  (ok), "attend ta réponse" (attention), "échoué" (attention). A run note with
-  `signed: false` adds "à signer sur un ordinateur" (attention): it will not run by itself.
+  Status words: "en file" (`queued`, idle), "en cours" (working), "terminé" (done), "attend
+  ta réponse" (needs you), "échoué" (failed). A run note with `signed: false` adds "à signer
+  sur un ordinateur" (needs you): it will not run by itself.
 - Empty: "Aucun handoff."
 
 **Detail.** Chips: De, Écrit le, Dépôt, Branche, "S'exécute sur windows · portée push",
@@ -1002,13 +1083,17 @@ version shown). Toasts "Se lance sur Mac à sa prochaine synchro", "Se lancera s
 
 ### 6.7 Sessions
 
-**List.** Grouped by day ("Aujourd'hui", "Hier", "lundi 23 novembre"). Search field
-always visible.
+**List.** On iPhone, grouped by status: **À toi** (needs you, and failed: a cut session waits
+to be picked up again), **En cours** (working), **Au repos** (idle and done), each shown only
+when it has a session, each keeping the list's order (newest first). On the Mac and the web,
+grouped by day ("Aujourd'hui", "Hier", "lundi 23 novembre"). Search field always visible.
 
-- Row: title (custom title, else AI title, else first prompt), context
-  "`lineup@hub-app` · `feat/hub/native-app` · mac", age. Third line (secondary, one
-  line): the last prompt. Trailing PR capsules ("#135", tappable). A green dot when the
-  session is open now on a computer.
+- Row: the session's status glyph (§4.2: what its computer reports, sharpened by a remote
+  prompt waiting or a message from the app running), title (custom title, else AI title,
+  else first prompt), context "`lineup@hub-app` · `feat/hub/native-app` · mac", age. Third
+  line (secondary, one line): the last prompt. Trailing PR capsules ("#135", tappable). A
+  session open now on a computer says "ouverte en ce moment" in its spoken label (the green
+  dot it had is gone: green now means done).
 - Filter chips: "Interactives" (default) / "Automatisations", Dépôt, Ordinateur (mac /
   windows), Période ("7 jours", "30 jours", "Tout").
 - Footer: "Indexé depuis le 1er oct. · 412 sessions" and the per-computer upload
@@ -2320,10 +2405,10 @@ colours (`label`, `secondaryLabel`, `tertiaryLabel`, `separator`, `systemBackgro
 
 | Token | Light | Dark | High contrast (light / dark) | Use |
 |---|---|---|---|---|
-| `tint` | `#5856D6` | `#7D7AFF` | `#3634A3` / `#A5A3FF` | The only interactive colour: buttons, links, selection, unread dot |
-| `status.attention` | `#FF3B30` | `#FF453A` | `#D70015` / `#FF6961` | Needs you, failed |
-| `status.pending` (fill, glyph) | `#FFCC00` | `#FFD60A` | `#B25000` / `#FFD426` | Running, review, stale |
-| `status.pendingText` | `#A04800` | `#FFD60A` | `#8A3E00` / `#FFD426` | Text in a pending state (never white on yellow); `#B25000` gave 4.43:1 on the stale banner's amber wash over the grouped background |
+| `tint` | `#5856D6` | `#7D7AFF` | `#3634A3` / `#A5A3FF` | The only interactive colour: buttons, links, selection, unread dot; and the working glyph (§4.2) |
+| `status.attention` | `#FF3B30` | `#FF453A` | `#D70015` / `#FF6961` | Failed (§4.2) |
+| `status.pending` (fill, glyph) | `#FFCC00` | `#FFD60A` | `#B25000` / `#FFD426` | Needs you (§4.2), stale |
+| `status.pendingText` | `#A04800` | `#FFD60A` | `#8A3E00` / `#FFD426` | Text in a needs-you state (never white on yellow); `#B25000` gave 4.43:1 on the stale banner's amber wash over the grouped background |
 | `status.ok` | `#34C759` | `#30D158` | `#248A3D` / `#30DB5B` | Passed, mergeable, in the band |
 | `status.okText` | `#1E7B34` | `#30D158` | `#14602A` / `#30DB5B` | Text in an ok state |
 | `status.quiet` | `secondaryLabel` | `secondaryLabel` | system | Acked, parked, final, waiting for others |

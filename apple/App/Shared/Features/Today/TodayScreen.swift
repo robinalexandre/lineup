@@ -333,7 +333,7 @@ struct TodayInbox: View {
                     link(session.todayRowID, .sessions(.transcript(id: session.id, message: nil))) {
                         ItemRow(
                             session.todayTitle,
-                            leading: .symbol("text.bubble", .secondary),
+                            leading: .status(ItemStatus(session.workStatus)),
                             context: sessionContext(session)
                         )
                     }

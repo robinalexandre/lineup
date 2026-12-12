@@ -196,6 +196,44 @@ final class SessionsSnapshots: XCTestCase {
         try snapshot(SessionsScreen().environment(paged), model: model, named: "transcript-paged")
     }
 
+    /// A session row in each of the five states of the shared vocabulary (DESIGN §4.2), with
+    /// and without PR capsules: the glyph leads the title on the row's first line.
+    func testSessionRowsInEveryState() throws {
+        let model = AppModel.preview()
+        let started = Date(timeIntervalSince1970: 1_795_699_920)
+        let rows: [(SessionSummary, WorkStatus)] = [
+            (SessionSummary(
+                id: "a", machine: "mac", repo: "acme/widgets", branch: "fix/importer/paris-dates",
+                title: "Fix the statement importer dates", lastPrompt: "Run the tests again",
+                lastAt: started, prs: [SessionPR(repo: "acme/widgets", number: 412)], state: "waiting"), .needsYou),
+            (SessionSummary(
+                id: "b", machine: "coder", repo: "acme/shop-api", branch: "feat/cart/keep-basket",
+                title: "Keep the basket across sessions", lastAt: started.addingTimeInterval(-600), state: "running"), .working),
+            (SessionSummary(
+                id: "c", machine: "coder", repo: "acme/widgets", title: "Bump the deps", lastAt: started.addingTimeInterval(-3600),
+                state: "cut"), .failed),
+            (SessionSummary(
+                id: "d", machine: "windows", repo: "acme/widgets", title: "Document the importer",
+                lastAt: started.addingTimeInterval(-7200), prs: [SessionPR(repo: "acme/widgets", number: 398)], prState: "done"),
+             .done),
+            (SessionSummary(
+                id: "e", machine: "mac", repo: "acme/shop-api", title: nil, lastPrompt: "Look at the flaky test",
+                lastAt: started.addingTimeInterval(-86400)), .idle),
+        ]
+        let list = List {
+            ForEach(StatusGroup.group(rows) { $0.1 }) { group in
+                Section(group.group.title) {
+                    ForEach(group.items, id: \.0.id) { row in
+                        SessionRow(session: row.0, status: row.1, openPR: { _ in })
+                    }
+                }
+            }
+        }
+        .listStyle(.inset)
+        .frame(width: 420, height: 460)
+        try snapshot(list, model: model, named: "sessions-rows-status")
+    }
+
     /// One read of the importer's live activity, as the transcript's panel does while shown.
     private func followActivityOnce(_ remote: SessionsRemoteStore) async {
         let follow = Task { await remote.followActivity(session: importer) }

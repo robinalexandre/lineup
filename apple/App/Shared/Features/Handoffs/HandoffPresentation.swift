@@ -75,14 +75,10 @@ extension Handoff {
         case .open: break
         }
         if runsByItself {
-            switch status {
-            case .running: return .running
-            case .needsYou, .failed: return .attention
-            case .done: return .ready
-            case nil, .queued, .unknown: return .waiting
-            }
+            let work = WorkStatus(handoffRun: status)
+            return work == .idle ? .waiting : ItemStatus(work)
         }
-        return waitsForYou ? .waiting : .quiet
+        return waitsForYou ? .attention : .quiet
     }
 
     /// The status word of the context line, in its colour: "en cours", "attend ta réponse"…
@@ -97,7 +93,7 @@ extension Handoff {
         case .running: return (HandoffsCopy.string("handoffs.status.running"), .running)
         case .done: return (HandoffsCopy.string("handoffs.status.done"), .ready)
         case .needsYou: return (HandoffsCopy.string("handoffs.status.needs_you"), .attention)
-        case .failed: return (HandoffsCopy.string("handoffs.status.failed"), .attention)
+        case .failed: return (HandoffsCopy.string("handoffs.status.failed"), .failed)
         case nil, .queued, .unknown:
             if let run, run != "now", let when = NoteDates.moment(run) {
                 return (HandoffsCopy.string("handoffs.status.scheduled \(when)"), .waiting)

@@ -1,14 +1,16 @@
 /**
- * A session in a list (DESIGN §6.7), in the grammar of `ItemRow`: title, context
- * (`repo@worktree · branch · machine`), the last prompt on a third line, the age, the PR
- * capsules, and a green dot while the session is open on a computer. The capsules sit after
- * the row's link, so a click on one opens its PR and never the session.
+ * A session in a list (DESIGN §6.7), in the grammar of `ItemRow`: its status glyph, title,
+ * context (`repo@worktree · branch · machine`), the last prompt on a third line, the age, the PR
+ * capsules. The capsules sit after the row's link, so a click on one opens its PR and never
+ * the session.
  */
 
 import { Link } from 'react-router';
 import type { SessionSummary } from '../../api/overview';
+import { StatusGlyph } from '../../design/components';
 import { compactAge, parseInstant } from '../../shared/format';
 import { sessionsCopy } from './copy';
+import { useSessionWorkStatus } from './remote/queries';
 import { displayTitle, lastPromptLine, prLabel, safeUrl, sessionContext, sessionTitle } from './model';
 
 export function SessionRow({
@@ -29,6 +31,7 @@ export function SessionRow({
   const context = sessionContext(session);
   const untitled = displayTitle(session) === null;
   const prs = Math.min(session.prs.length, 3);
+  const status = useSessionWorkStatus(session);
   return (
     <li className="row session-row">
       <Link
@@ -38,10 +41,9 @@ export function SessionRow({
         aria-current={selected ? 'true' : undefined}
       >
         <span className="row__lead">
-          {session.open ? (
-            <span className="session-row__open" role="img" aria-label={sessionsCopy.row.openNow} title={sessionsCopy.row.openNow} />
-          ) : null}
+          <StatusGlyph work={status} />
         </span>
+        {session.open ? <span className="visually-hidden">{sessionsCopy.row.openNow}</span> : null}
         <span className="row__main">
           <span className="row__title-line">
             <span className={`row__title${untitled ? ' t-secondary' : ''}`}>{sessionTitle(session)}</span>

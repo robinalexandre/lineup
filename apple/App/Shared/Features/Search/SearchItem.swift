@@ -122,17 +122,6 @@ struct SearchItem: Identifiable, Hashable, Sendable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-extension ItemStatus {
-    init(searchTone tone: Tone) {
-        self = switch tone {
-        case .attention: .attention
-        case .pending: .waiting
-        case .ok: .ready
-        case .quiet: .quiet
-        }
-    }
-}
-
 extension Space {
     var searchKind: SpaceKind { self == .pro ? .pro : .perso }
 }

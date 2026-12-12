@@ -93,11 +93,11 @@ struct ReviewRow: View {
         ItemRow(
             review.title,
             titleLanguage: english,
-            leading: .status(.waiting, asLastSeen: asLastSeen),
+            leading: .status(.attention, asLastSeen: asLastSeen),
             context: [
                 .ref(rowRef(review.ref, number: review.number, underRepoHeader: underRepoHeader)),
                 .text(review.author),
-                .status(DevCopy.string("dev.review.waiting"), .waiting),
+                .status(DevCopy.string("dev.review.waiting"), .attention),
             ],
             trailing: review.updated.map { .age($0) } ?? .none,
             unreadGender: .feminine,

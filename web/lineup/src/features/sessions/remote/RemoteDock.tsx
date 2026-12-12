@@ -22,16 +22,17 @@ import {
   type RemoteMachine,
   type RemotePrompt,
 } from '../../../api/sessionsRemote';
+import { StatusGlyph } from '../../../design/components';
 import { Icon } from '../../../design/Icon';
 import { agoAge, parseInstant } from '../../../shared/format';
 import { useNow } from '../../../shared/hooks';
 import { useToast } from '../../../shared/toast';
+import { commandWorkStatus } from '../../../shared/workStatus';
 import { remoteCopy } from './copy';
 import {
   answersOf,
   base64Of,
   commandStateText,
-  commandTone,
   defaultDecision,
   IMAGE_TYPES,
   imageProblem,
@@ -144,7 +145,7 @@ function LivePanel({ items }: { items: ActivityItem[] }) {
   return (
     <section className="remote-live" aria-label={copy.label} aria-live="polite">
       <header className="remote-live__head t-caption">
-        <span className="remote-live__dot" aria-hidden="true" />
+        <StatusGlyph work="working" decorative />
         {copy.title}
       </header>
       {view.tools.length > 0 ? (
@@ -189,8 +190,8 @@ function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId:
   };
 
   return (
-    <li className={`remote-command remote-command--${commandTone(command)}`}>
-      <span className="remote-command__dot" aria-hidden="true" />
+    <li className="remote-command">
+      <StatusGlyph work={commandWorkStatus(command.state)} decorative />
       <span className="remote-command__text">
         <span className="remote-command__state t-subheadline">
           {command.kind === 'start' ? `${remoteCopy.command.started} · ` : ''}

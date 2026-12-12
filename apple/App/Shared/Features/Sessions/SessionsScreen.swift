@@ -309,6 +309,7 @@ struct SessionsList: View {
     @Binding var selection: TranscriptTarget?
 
     @Environment(SessionsStore.self) private var store
+    @Environment(SessionsRemoteStore.self) private var remote
 
     var body: some View {
         SessionsSelectableList(selection: $selection) {
@@ -383,26 +384,32 @@ struct SessionsList: View {
         .sessionsPlainRow()
     }
 
+    /// iPhone: Needs you, Working, Idle, each in the list's order (DESIGN §6.7). Mac: by day.
     @ViewBuilder
     private func rows(_ page: SessionsPage) -> some View {
-        let today = HubClock.today(in: .current)
         let lastID = page.sessions.last?.id
+        #if os(iOS)
+        ForEach(StatusGroup.group(page.sessions, by: remote.workStatus(of:))) { group in
+            Section {
+                ForEach(group.items) { session in row(session, lastID: lastID, page: page) }
+            } header: {
+                Text(group.group.title)
+                    .hubSectionHeaderStyle()
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
+        #else
+        let today = HubClock.today(in: .current)
         ForEach(SessionDays.group(page.sessions)) { group in
             Section {
-                ForEach(group.sessions) { session in
-                    SessionLinkRow(session: session)
-                        .onAppear {
-                            if session.id == lastID, page.nextCursor != nil, !store.loadMoreFailed {
-                                Task { await store.loadMore() }
-                            }
-                        }
-                }
+                ForEach(group.sessions) { session in row(session, lastID: lastID, page: page) }
             } header: {
                 Text(Formatters.dayTitle(group.day, today: today))
                     .hubSectionHeaderStyle()
                     .accessibilityAddTraits(.isHeader)
             }
         }
+        #endif
         if page.nextCursor != nil {
             if store.loadMoreFailed {
                 SessionsRetryRow { Task { await store.loadMore() } }
@@ -410,6 +417,15 @@ struct SessionsList: View {
                 SessionsSkeletonRows(count: 2)
             }
         }
+    }
+
+    private func row(_ session: SessionSummary, lastID: String?, page: SessionsPage) -> some View {
+        SessionLinkRow(session: session)
+            .onAppear {
+                if session.id == lastID, page.nextCursor != nil, !store.loadMoreFailed {
+                    Task { await store.loadMore() }
+                }
+            }
     }
 
     private func footer(_ page: SessionsPage) -> some View {
@@ -493,6 +509,7 @@ struct SessionLinkRow: View {
     var showsLastPrompt = true
 
     @Environment(\.openURL) private var openURL
+    @Environment(SessionsRemoteStore.self) private var remote
 
     var body: some View {
         link
@@ -503,11 +520,11 @@ struct SessionLinkRow: View {
     private var link: some View {
         #if os(macOS)
         SessionListLink(target: .session(session.id)) {
-            SessionRow(session: session, showsLastPrompt: showsLastPrompt, openPR: open)
+            SessionRow(session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt, openPR: open)
         }
         #else
         SessionListLink(target: .session(session.id)) {
-            SessionRow(session: session, showsLastPrompt: showsLastPrompt)
+            SessionRow(session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt)
         }
         .overlayPreferenceValue(SessionPRBounds.self) { anchors in
             GeometryReader { proxy in

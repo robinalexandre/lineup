@@ -49,12 +49,7 @@ enum TodayMapping {
     }
 
     static func status(for item: AttentionItem) -> ItemStatus {
-        switch item.tone {
-        case .attention: .attention
-        case .pending: item.reason == .running ? .running : .waiting
-        case .ok: .ready
-        case .quiet: .quiet
-        }
+        ItemStatus(item.workStatus)
     }
 
     static func space(_ space: Space) -> SpaceKind {

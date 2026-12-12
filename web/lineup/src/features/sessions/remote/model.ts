@@ -181,23 +181,6 @@ export function commandStateText(command: RemoteCommand): string {
   }
 }
 
-export type CommandTone = 'pending' | 'running' | 'ok' | 'failed' | 'quiet';
-
-export function commandTone(command: RemoteCommand): CommandTone {
-  switch (command.state) {
-    case 'queued':
-      return 'pending';
-    case 'running':
-      return 'running';
-    case 'done':
-      return 'ok';
-    case 'failed':
-      return 'failed';
-    default:
-      return 'quiet';
-  }
-}
-
 /** The label of a permission mode; an unknown one (a newer hub's) as the hub names it. */
 export function modeLabel(mode: string): string {
   return remoteCopy.mode[mode] ?? mode;

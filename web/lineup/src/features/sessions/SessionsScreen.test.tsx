@@ -55,7 +55,8 @@ describe('Sessions list', () => {
     expect(importer).toHaveAttribute('href', `/lineup/session/${SESSION_ID}`);
     expect(importer).toHaveTextContent(/widgets\s*·\s*fix\/importer\/paris-dates\s*·\s*mac/);
     expect(importer).toHaveTextContent('Ouvre la PR.');
-    expect(within(importer).getByRole('img', { name: 'ouverte en ce moment' })).toBeInTheDocument();
+    expect(within(importer).getByRole('img', { name: 'Au repos' })).toBeInTheDocument();
+    expect(importer).toHaveTextContent('ouverte en ce moment');
     expect(within(today).getByRole('link', { name: 'Ouvrir la PR #412' })).toHaveAttribute(
       'href',
       'https://github.com/acme/widgets/pull/412',

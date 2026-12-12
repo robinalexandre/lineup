@@ -32,16 +32,14 @@ enum SessionsCopy {
         if let place = session.place { parts.append(.ref(place)) }
         if let branch = session.branch, !branch.isEmpty { parts.append(.ref(branch)) }
         parts.append(.text(session.machine))
-        if let state = session.state, let status = stateStatus[state] {
-            parts.append(.status(named("sessions.row.state.\(state)"), status))
+        if let state = session.state, knownStates.contains(state) {
+            parts.append(.status(named("sessions.row.state.\(state)"), ItemStatus(WorkStatus(sessionState: state))))
         }
         return parts
     }
 
-    /// The states a computer reports (the coder), in a status's colour.
-    private static let stateStatus: [String: ItemStatus] = [
-        "running": .running, "waiting": .attention, "silent": .waiting, "cut": .quiet,
-    ]
+    /// The states a computer reports (the coder), each with its words in the table.
+    private static let knownStates: Set<String> = ["running", "waiting", "silent", "cut"]
 
     static func prLabel(_ pr: SessionPR) -> String { "#\(pr.number)" }
 

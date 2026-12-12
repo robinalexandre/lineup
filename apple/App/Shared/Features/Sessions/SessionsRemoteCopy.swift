@@ -62,13 +62,7 @@ enum SessionsRemoteCopy {
     }
 
     static func tone(of command: RemoteCommand) -> ItemStatus {
-        switch command.state {
-        case .queued: .waiting
-        case .running: .running
-        case .done: .ready
-        case .failed: .attention
-        case .canceled, .expired, .unknown: .quiet
-        }
+        ItemStatus(WorkStatus(command: command.state))
     }
 
     static func promptTitle(_ prompt: RemotePrompt) -> String {

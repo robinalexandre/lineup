@@ -438,14 +438,7 @@ extension AttentionItem {
         self.init(kind: .reminder, itemID: reminder.id, space: reminder.space, title: reminder.title, reason: .unknown, tone: .quiet)
     }
 
-    var menuBarStatus: ItemStatus {
-        switch tone {
-        case .attention: .attention
-        case .pending: (kind == .build || reason == .running) ? .running : .waiting
-        case .ok: .ready
-        case .quiet: .quiet
-        }
-    }
+    var menuBarStatus: ItemStatus { ItemStatus(workStatus) }
 
     /// The sidebar item and the detail the main window opens on.
     var menuBarRoutes: (list: Route, detail: Route?) {

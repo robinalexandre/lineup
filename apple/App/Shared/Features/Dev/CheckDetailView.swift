@@ -246,19 +246,8 @@ struct CheckDetailView: View {
     // MARK: Words
 
     private static func status(_ item: Check, _ job: ActionsJob?) -> ItemStatus {
-        switch job?.state {
-        case .passed?: return .ready
-        case .failed?: return .attention
-        case .running?, .queued?: return .running
-        case .canceled?, .skipped?: return .quiet
-        case .unknown?, nil: break
-        }
-        switch item.state {
-        case .passed: return .ready
-        case .running, .queued: return .running
-        case .skipped, .unknown: return .quiet
-        case .failed, .broken, .expired: return .attention
-        }
+        if let state = job?.state, state != .unknown { return JobStepRow.status(state) }
+        return ItemStatus(WorkStatus(check: item.state))
     }
 
     private static func sentence(_ item: Check, _ job: CheckJob?) -> String {
@@ -292,11 +281,7 @@ struct JobStepRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
-            Image(systemName: Self.symbol(step.state))
-                .symbolRenderingMode(.monochrome)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Self.color(step.state))
-                .frame(width: HubSize.statusGlyph)
+            StatusGlyph(Self.status(step.state))
             let layout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xxs))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Spacing.s))
@@ -335,24 +320,13 @@ struct JobStepRow: View {
         return parts.joined(separator: ", ")
     }
 
-    static func symbol(_ state: JobState) -> String {
+    /// A job or a step in the shared vocabulary: canceled and skipped stopped on purpose.
+    static func status(_ state: JobState) -> ItemStatus {
         switch state {
-        case .passed: "checkmark.circle.fill"
-        case .failed: "xmark.circle.fill"
-        case .canceled: "slash.circle"
-        case .skipped: "minus.circle"
-        case .running: "arrow.triangle.2.circlepath"
-        case .queued: "circle.dotted"
-        case .unknown: "questionmark.circle"
-        }
-    }
-
-    static func color(_ state: JobState) -> Color {
-        switch state {
-        case .passed: .hub.statusOk
-        case .failed: .hub.statusAttention
-        case .running, .queued: .hub.statusPendingText
-        case .canceled, .skipped, .unknown: .secondary
+        case .passed: .ready
+        case .failed: .failed
+        case .running: .running
+        case .queued, .canceled, .skipped, .unknown: .quiet
         }
     }
 }
