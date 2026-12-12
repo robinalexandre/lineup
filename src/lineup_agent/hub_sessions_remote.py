@@ -59,9 +59,12 @@ from lineup_agent.hub_sessions import (
     clean_line,
     clean_text,
     session_store,
+    shown_plan,
+    stored_plan,
 )
 from lineup_agent.hub_store import Device, iso
 from lineup_agent.i18n import strings
+from lineup_agent.session_plan import read_plan
 
 router = APIRouter(prefix=ROUTE, include_in_schema=False)
 
@@ -83,7 +86,7 @@ PUSH_AFTER = 20.0
 # An app that asked about a session within this long is looking at it.
 WATCH_WINDOW = timedelta(seconds=30)
 EVENTS = ("started", "progress", "activity", "done", "failed", "canceled")
-ACTIVITY_KINDS = ("tool", "text", "turn_end")
+ACTIVITY_KINDS = ("tool", "text", "turn_end", "plan")
 # Items in one activity event, rows kept per command, and their sizes.
 MAX_ACTIVITY_ITEMS = 50
 MAX_ACTIVITY_ROWS = 300
@@ -1005,7 +1008,13 @@ class RemoteQueue:
                     (machine,),
                 ).fetchall()
                 commands = [_runner_command(r) for r in rows]
-            return {"enabled": enabled, "commands": commands, "stop": stop}
+            # The activity kinds taken here: a runner sends a plan only when "plan" is one.
+            return {
+                "enabled": enabled,
+                "commands": commands,
+                "stop": stop,
+                "activity_kinds": list(ACTIVITY_KINDS),
+            }
 
         return self._locked(work)
 
@@ -1116,6 +1125,14 @@ class RemoteQueue:
                     "DELETE FROM remote_activity WHERE command_id = ? AND key = ?",
                     (row["id"], item["key"]),
                 )
+            if item["kind"] == "plan":
+                # The latest plan only, kept as JSON in ``text``, and the session's own.
+                db.execute(
+                    "DELETE FROM remote_activity WHERE command_id = ? AND kind = 'plan'",
+                    (row["id"],),
+                )
+                item = {**item, "text": json.dumps(item["plan"])}
+                self._live_plan(row["session_id"], item["plan"])
             db.execute(
                 "INSERT INTO remote_activity (command_id, session_id, machine, kind, tool, key, "
                 "text, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1135,6 +1152,18 @@ class RemoteQueue:
             "remote_activity WHERE command_id = ? ORDER BY seq DESC LIMIT ?)",
             (row["id"], row["id"], MAX_ACTIVITY_ROWS),
         )
+
+    def _live_plan(self, session_id: str, plan: dict[str, Any]) -> None:
+        """A run's live plan becomes the session's, marked live, keeping the transcript line
+        of the one it replaces: the uploader's next plan, from that line on, replaces it."""
+        db = self.store.db
+        row = db.execute("SELECT plan FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        if row is None:
+            return
+        kept = stored_plan(row["plan"])
+        line = kept.get("line") if kept else None
+        live = {**plan, "line": line, "live": True}
+        db.execute("UPDATE sessions SET plan = ? WHERE id = ?", (json.dumps(live), session_id))
 
     def activity(self, session_id: str, after: int) -> dict[str, Any] | None:
         """What runs from the app did in a session after ``after`` (oldest first, at most
@@ -1162,18 +1191,7 @@ class RemoteQueue:
                 (session_id,),
             ).fetchone()
             return {
-                "items": [
-                    {
-                        "seq": r["seq"],
-                        "command_id": r["command_id"],
-                        "kind": r["kind"],
-                        "tool": r["tool"],
-                        "key": r["key"],
-                        "text": r["text"],
-                        "at": r["created_at"],
-                    }
-                    for r in rows
-                ],
+                "items": [_activity_json(r) for r in rows],
                 "last": rows[-1]["seq"] if rows else after,
                 "active": running is not None,
             }
@@ -1832,6 +1850,23 @@ async def runner_event(command_id: str, request: Request, device: RunnerDevice) 
     return respond(request, found)
 
 
+def _activity_json(row: Any) -> dict[str, Any]:
+    """An activity row as the app reads it (API §8.4); a plan's JSON as ``plan``."""
+    item = {
+        "seq": row["seq"],
+        "command_id": row["command_id"],
+        "kind": row["kind"],
+        "tool": row["tool"],
+        "key": row["key"],
+        "text": row["text"],
+        "at": row["created_at"],
+    }
+    if row["kind"] == "plan":
+        item["text"] = None
+        item["plan"] = shown_plan(stored_plan(row["text"]))
+    return item
+
+
 def _activity_items(value: Any) -> list[dict[str, Any]]:
     """What a runner says its run is doing, checked and redacted here again."""
     if not isinstance(value, list) or not 1 <= len(value) <= MAX_ACTIVITY_ITEMS:
@@ -1856,6 +1891,12 @@ def _activity_items(value: Any) -> list[dict[str, Any]]:
                 raise invalid(where, "A text has its key: letters, digits and _ : . -")
             entry["key"] = key
             entry["text"] = clean_text(text or "", ACTIVITY_TEXT_LIMIT) or None
+        elif kind == "plan":
+            plan = read_plan(item.get("plan"), clean_line)
+            if plan is None:
+                raise invalid(where, "A plan has its source and steps (API §8.4).")
+            plan.pop("line", None)
+            entry["plan"] = plan
         else:
             entry["text"] = clean_line(text, ACTIVITY_LINE_LIMIT) or None if text else None
         kept.append(entry)

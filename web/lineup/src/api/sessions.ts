@@ -39,10 +39,62 @@ export interface SessionAgent {
   messages: number;
 }
 
+export type PlanStepStatus = 'pending' | 'in_progress' | 'completed';
+
+export interface PlanStep {
+  id: string | null;
+  text: string;
+  /** What Claude says while on the step ("Running the tests"). */
+  active: string | null;
+  status: PlanStepStatus;
+}
+
+/** Claude's plan in a session (§8.3, feature `sessions_plan`): its to-do list or its tasks. */
+export interface SessionPlan {
+  source: string;
+  steps: PlanStep[];
+  done: number;
+  in_progress: number;
+  total: number;
+  /** Sent last by a run's live activity, before the uploader's next batch. */
+  live: boolean;
+}
+
 export interface SessionDetail {
   session: SessionSummary;
   outline: OutlineEntry[];
   agents: SessionAgent[];
+  /** Absent on a hub without `sessions_plan`; read it through `readPlan`. */
+  plan?: unknown;
+}
+
+const PLAN_STATUSES: readonly string[] = ['pending', 'in_progress', 'completed'];
+
+/** A plan as the hub sent it, or null: a step without text is skipped, an unknown status is pending. */
+export function readPlan(raw: unknown): SessionPlan | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.source !== 'string' || !Array.isArray(value.steps)) return null;
+  const steps: PlanStep[] = [];
+  for (const entry of value.steps) {
+    if (!entry || typeof entry !== 'object') continue;
+    const step = entry as Record<string, unknown>;
+    if (typeof step.text !== 'string' || !step.text.trim()) continue;
+    steps.push({
+      id: typeof step.id === 'string' ? step.id : null,
+      text: step.text,
+      active: typeof step.active === 'string' && step.active.trim() ? step.active : null,
+      status: typeof step.status === 'string' && PLAN_STATUSES.includes(step.status) ? (step.status as PlanStepStatus) : 'pending',
+    });
+  }
+  return {
+    source: value.source,
+    steps,
+    done: steps.filter((step) => step.status === 'completed').length,
+    in_progress: steps.filter((step) => step.status === 'in_progress').length,
+    total: steps.length,
+    live: value.live === true,
+  };
 }
 
 export interface MessageAgent {

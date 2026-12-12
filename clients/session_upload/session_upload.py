@@ -53,7 +53,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.3"
+VERSION = "1.4"
 BUDGET_SECONDS = 5.0
 MAX_TEXT = 20_000
 # How much of one user line is read for framing and command tags; the rest is dropped.
@@ -3523,6 +3523,143 @@ def pick_title(
 # --- shared session title: end ---
 
 
+# Claude's plan in the session (docs/sessions.md, "Claude's plan"): the server's parser in
+# src/lineup_agent/session_plan.py, copied here by scripts/vendor_redaction.py; the runner
+# uses it too, for a run's live activity.
+# --- shared session plan: begin (scripts/vendor_redaction.py copies this block) ---
+PLAN_STATUSES = ("pending", "in_progress", "completed")
+PLAN_SOURCES = ("todo", "tasks")
+PLAN_TOOLS = ("TodoWrite", "TaskCreate", "TaskUpdate")
+MAX_PLAN_STEPS = 50
+PLAN_TEXT_LIMIT = 200
+# The TaskCreate calls whose result may still give the task's number, at most this many.
+_PLAN_CALLS = 200
+_PLAN_CREATED = re.compile(r"Task #([A-Za-z0-9_-]{1,40}) created")
+_PLAN_ID = re.compile(r"[A-Za-z0-9_-]{1,40}")
+
+
+def new_plan() -> dict[str, Any]:
+    """An empty plan: no source yet, no to-do list, no task."""
+    return {"source": None, "todos": [], "tasks": [], "made": 0, "calls": {}}
+
+
+def _plan_status(value: Any) -> str:
+    return value if value in PLAN_STATUSES else "pending"
+
+
+def _plan_words(value: Any, clean: Callable[[str, int], str]) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return clean(value, PLAN_TEXT_LIMIT) or None
+
+
+def plan_tool_use(
+    plan: dict[str, Any],
+    name: Any,
+    tool_input: Any,
+    tool_id: Any,
+    clean: Callable[[str, int], str],
+) -> bool:
+    """Folds one tool call into the plan; whether it changed. ``clean`` folds a text to one
+    line and redacts it (the caller's own ``clean_line``)."""
+    if name not in PLAN_TOOLS or not isinstance(tool_input, dict):
+        return False
+    calls = plan.setdefault("calls", {})
+    if isinstance(tool_id, str) and tool_id in calls:
+        return False
+    if name == "TodoWrite":
+        todos = tool_input.get("todos")
+        if not isinstance(todos, list):
+            return False
+        steps = []
+        for todo in todos[:MAX_PLAN_STEPS]:
+            text = _plan_words(todo.get("content"), clean) if isinstance(todo, dict) else None
+            if text:
+                active = _plan_words(todo.get("activeForm"), clean)
+                status = _plan_status(todo.get("status"))
+                steps.append({"text": text, "active": active, "status": status})
+        plan["todos"] = steps
+        plan["source"] = "todo"
+        return True
+    tasks = plan.setdefault("tasks", [])
+    if name == "TaskCreate":
+        text = _plan_words(tool_input.get("subject"), clean)
+        if not text or len(tasks) >= MAX_PLAN_STEPS:
+            return False
+        plan["made"] = int(plan.get("made") or 0) + 1
+        task_id = str(plan["made"])
+        active = _plan_words(tool_input.get("activeForm"), clean)
+        tasks.append({"id": task_id, "text": text, "active": active, "status": "pending"})
+        if isinstance(tool_id, str) and tool_id:
+            calls[tool_id] = task_id
+            for old in list(calls)[:-_PLAN_CALLS]:
+                del calls[old]
+        plan["source"] = "tasks"
+        return True
+    task_id = tool_input.get("taskId")
+    task_id = str(task_id) if isinstance(task_id, (str, int)) else ""
+    task = next((t for t in tasks if t.get("id") == task_id), None)
+    if task is None:
+        return False
+    status = tool_input.get("status")
+    if status == "deleted":
+        tasks.remove(task)
+    else:
+        if status in PLAN_STATUSES:
+            task["status"] = status
+        text = _plan_words(tool_input.get("subject"), clean)
+        if text:
+            task["text"] = text
+        active = _plan_words(tool_input.get("activeForm"), clean)
+        if active:
+            task["active"] = active
+    plan["source"] = "tasks"
+    return True
+
+
+def plan_tool_result(plan: dict[str, Any], tool_use_id: Any, text: Any, failed: bool) -> bool:
+    """Folds a TaskCreate's result: the number Claude Code gave the task ("Task #4 created
+    successfully: …"), or the task taken back when the call failed; whether it changed."""
+    calls = plan.get("calls")
+    if not isinstance(calls, dict) or not isinstance(tool_use_id, str):
+        return False
+    task_id = calls.pop(tool_use_id, None)
+    tasks = plan.get("tasks")
+    task = next((t for t in tasks or [] if t.get("id") == task_id), None)
+    if task is None:
+        return False
+    if failed:
+        tasks.remove(task)
+        return True
+    found = _PLAN_CREATED.search(text) if isinstance(text, str) else None
+    if found is None or found.group(1) == task_id:
+        return False
+    task["id"] = found.group(1)
+    if found.group(1).isdigit():
+        plan["made"] = max(int(plan.get("made") or 0), int(found.group(1)))
+    return True
+
+
+def plan_view(plan: Any) -> dict[str, Any] | None:
+    """What is sent of the plan: its source and steps (text, what Claude says while on it,
+    status), at most MAX_PLAN_STEPS; None before any to-do list or task."""
+    if not isinstance(plan, dict) or plan.get("source") not in PLAN_SOURCES:
+        return None
+    rows = plan.get("todos") if plan["source"] == "todo" else plan.get("tasks")
+    steps = []
+    for row in rows if isinstance(rows, list) else []:
+        if isinstance(row, dict) and isinstance(row.get("text"), str):
+            status = _plan_status(row.get("status"))
+            step = {"text": row["text"], "active": row.get("active"), "status": status}
+            if isinstance(row.get("id"), str) and _PLAN_ID.fullmatch(row["id"]):
+                step["id"] = row["id"]
+            steps.append(step)
+    return {"source": plan["source"], "steps": steps[:MAX_PLAN_STEPS]}
+
+
+# --- shared session plan: end ---
+
+
 _SURROGATE = re.compile(r"[\ud800-\udfff]")
 
 
@@ -4003,6 +4140,67 @@ def _fold_meta(entry: dict[str, Any], meta: dict[str, Any]) -> None:
             prs.append(pr)
 
 
+def result_text(content: Any) -> str:
+    """A tool result's text, whether Claude Code wrote it as a string or as text blocks."""
+    if isinstance(content, str):
+        return content
+    blocks = content if isinstance(content, list) else []
+    return "\n".join(
+        str(b.get("text") or "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"
+    )
+
+
+def fold_plan(entry: Any, meta: dict[str, Any], line: int) -> bool:
+    """Claude's plan (API §8.2 ``plan``): a line's TodoWrite, TaskCreate and TaskUpdate
+    calls, and the TaskCreate results that number the tasks, folded into ``meta["plan"]``;
+    ``meta["plan_line"]`` is the line of its last change. Whether it changed."""
+    if not isinstance(entry, dict) or entry.get("type") not in ("assistant", "user"):
+        return False
+    body = entry.get("message")
+    content = body.get("content") if isinstance(body, dict) else None
+    if not isinstance(content, list):
+        return False
+    plan = meta.get("plan")
+    changed = False
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "tool_use" and block.get("name") in PLAN_TOOLS:
+            if not isinstance(plan, dict):
+                plan = meta["plan"] = new_plan()
+            name, tool_input, tool_id = block.get("name"), block.get("input"), block.get("id")
+            changed = plan_tool_use(plan, name, tool_input, tool_id, clean_line) or changed
+        elif block.get("type") == "tool_result" and isinstance(plan, dict) and plan.get("calls"):
+            text, failed = result_text(block.get("content")), bool(block.get("is_error"))
+            changed = plan_tool_result(plan, block.get("tool_use_id"), text, failed) or changed
+    if changed:
+        meta["plan_line"] = line
+    return changed
+
+
+# The lines that may change a plan: its tools' calls, and TaskCreate's results.
+_PLAN_MARKS = (b'"TodoWrite"', b'"TaskCreate"', b'"TaskUpdate"', b"Task #")
+
+
+def transcript_plan(projects: Path, session_id: str) -> dict[str, Any]:
+    """The plan a session's transcript holds so far (the runner's start for a resumed
+    session): only the lines that can change it are parsed."""
+    meta: dict[str, Any] = {}
+    if not SESSION_ID.fullmatch(session_id):
+        return new_plan()
+    for transcript in projects.glob(f"*/{session_id}.jsonl"):
+        try:
+            with transcript.open("rb") as fh:
+                for number, raw in enumerate(fh, 1):
+                    if any(mark in raw for mark in _PLAN_MARKS):
+                        fold_plan(parse(raw), meta, number)
+        except OSError:
+            continue
+        break
+    plan = meta.get("plan")
+    return plan if isinstance(plan, dict) else new_plan()
+
+
 def convert(
     entry: Any, line: int, ctx: dict[str, Any], meta: dict[str, Any], sidechain: bool = False
 ) -> dict[str, Any] | None:
@@ -4010,6 +4208,8 @@ def convert(
     if not isinstance(entry, dict):
         return None
     _fold_meta(entry, meta)
+    if not sidechain:
+        fold_plan(entry, meta, line)
     kind = entry.get("type")
     base = {"line": line, "uuid": entry.get("uuid"), "ts": entry.get("timestamp")}
     if kind == "user":
@@ -4411,11 +4611,22 @@ def _title_fields(meta: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _plan_fields(meta: dict[str, Any]) -> dict[str, Any]:
+    """Claude's plan as the hub keeps it (API §8.2 ``plan``), with the line of its last
+    change; nothing before the session made one."""
+    view = plan_view(meta.get("plan"))
+    if view is None:
+        return {}
+    line = meta.get("plan_line")
+    return {"plan": {**view, "line": line if _integer(line) and line > 0 else None}}
+
+
 def session_payload(source: Source, meta: dict[str, Any]) -> dict[str, Any]:
     cwd = str(meta.get("cwd") or "")
     repo, worktree = repo_of(cwd, os.environ.get("CLAUDE_DEV_ROOT"))
     branch = meta.get("branch")
     return {
+        **_plan_fields(meta),
         "id": source.session_id,
         "stream": source.stream,
         "parent_id": None if source.stream == "main" else source.session_id,

@@ -41,6 +41,7 @@ from lineup_agent.hub import (
 from lineup_agent.hub import visible as _visible
 from lineup_agent.hub_store import Device, iso
 from lineup_agent.redaction import bounded, holds_secret, redact
+from lineup_agent.session_plan import plan_counts, read_plan
 from lineup_agent.session_titles import pick_title
 
 log = logging.getLogger(__name__)
@@ -175,6 +176,8 @@ class SessionMeta:
     branches: tuple[str, ...] = ()
     # Every name the transcript gave (API §8.2 ``titles``, uploader 1.3): custom, ai, agent.
     titles: tuple[str | None, str | None, str | None] | None = None
+    # Claude's plan so far (API §8.2 ``plan``, uploader 1.4), checked by session_plan.
+    plan: dict[str, Any] | None = None
 
 
 def session_kind(entrypoint: str | None, scripted: bool) -> str:
@@ -408,6 +411,7 @@ def _session_meta(value: Any) -> SessionMeta:
         scripted=bool(_flag(session, "scripted_hint", "session.scripted_hint")),
         branches=_branches(session.get("branches")),
         titles=_titles(session.get("titles")),
+        plan=read_plan(session.get("plan"), clean_line, MAX_LINE),
     )
 
 
@@ -1018,6 +1022,11 @@ _SCHEMA = (
     """
     ALTER TABLE sessions ADD COLUMN agent_title TEXT;
     """,
+    # Claude's plan (session_plan.py, API §8.3 ``plan``): the latest the uploader or a run's
+    # live activity sent, as JSON, with the transcript line of its last change.
+    """
+    ALTER TABLE sessions ADD COLUMN plan TEXT;
+    """,
 )
 
 # How long a live state says something (API §8.7): working needs a fresh hook within
@@ -1105,6 +1114,40 @@ def _summary(
         "agents": row["agents"],
         "usage": (usage or {}).get(row["id"]),
         "live": _shown_live((live or {}).get(row["id"])),
+    }
+
+
+def stored_plan(raw: str | None) -> dict[str, Any] | None:
+    """A plan as kept in ``sessions.plan``; None for none, or for one that does not read."""
+    if not raw:
+        return None
+    try:
+        plan = json.loads(raw)
+    except ValueError:
+        return None
+    return plan if isinstance(plan, dict) and isinstance(plan.get("steps"), list) else None
+
+
+def shown_plan(plan: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Claude's plan as the app reads it (API §8.3 ``plan``): its source, its steps, how
+    many are done and in progress, and whether a run's live activity sent it last."""
+    if plan is None:
+        return None
+    steps = [
+        {
+            "id": step.get("id"),
+            "text": step.get("text"),
+            "active": step.get("active"),
+            "status": step.get("status"),
+        }
+        for step in plan["steps"]
+        if isinstance(step, dict) and step.get("text")
+    ]
+    return {
+        "source": plan.get("source"),
+        "steps": steps,
+        **(plan_counts({"steps": steps}) or {}),
+        "live": bool(plan.get("live")),
     }
 
 
@@ -1214,6 +1257,8 @@ class SessionStore:
                     "UPDATE streams SET counted_from = NULL WHERE session_id = ? AND stream = ?",
                     (meta.id, meta.stream),
                 )
+                if meta.stream == MAIN:
+                    db.execute("UPDATE sessions SET plan = NULL WHERE id = ?", (meta.id,))
                 offset = 0
             elif batch.from_line > offset:
                 raise Gap(offset)
@@ -1330,6 +1375,22 @@ class SessionStore:
         )
         if main or known is None:
             self._record_branches(meta.id, meta.branches, meta.branch)
+        if main and meta.plan is not None:
+            self._store_plan(meta.id, meta.plan, reset=reset)
+
+    def _store_plan(self, session_id: str, plan: dict[str, Any], *, reset: bool = False) -> None:
+        """The session's plan, unless the one kept came from a later line of its transcript
+        (a batch sent again after a gap carries an older one); a reset replaces it."""
+        row = self._db.execute("SELECT plan FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        kept = stored_plan(row["plan"] if row else None)
+        kept_line = kept.get("line") if kept else None
+        line = plan.get("line")
+        older = isinstance(kept_line, int) and (not isinstance(line, int) or line < kept_line)
+        if older and not reset:
+            return
+        self._db.execute(
+            "UPDATE sessions SET plan = ? WHERE id = ?", (json.dumps(plan), session_id)
+        )
 
     def _record_branches(self, session_id: str, sent: tuple[str, ...], branch: str | None) -> None:
         """The branches the session was on, latest last: those sent (the uploader's whole
@@ -1955,8 +2016,12 @@ class SessionStore:
                 "ORDER BY launched IS NULL, launched, st.stream",
                 (session_id,),
             ).fetchall()
+            plan = self._db.execute(
+                "SELECT plan FROM sessions WHERE id = ?", (session_id,)
+            ).fetchone()
         return {
             "session": summary,
+            "plan": shown_plan(stored_plan(plan["plan"] if plan else None)),
             "outline": [
                 {
                     "index": row["idx"],

@@ -33,6 +33,10 @@ final class SessionsSnapshots: XCTestCase {
         try snapshot(
             SessionsScreen(agent: TranscriptTarget(sessionID: importer, stream: "agent-a7c1", agentTitle: "Check the other importers")),
             model: model, named: "sessions-agent")
+        let plan = try XCTUnwrap(store.detail(importer).value?.plan)
+        try snapshot(
+            VStack(spacing: 0) { SessionPlanStrip(plan: plan, expanded: true); Spacer() },
+            model: model, named: "sessions-plan-steps")
 
 
         model.router.showDetail(TranscriptTarget.session(importer, message: 2).route)

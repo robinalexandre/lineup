@@ -1068,3 +1068,56 @@ a.meta-chip--tint:hover {
 .dialog__spacer {
   flex: 1;
 }
+
+/* Claude's plan above the transcript (PlanStrip). */
+.plan-strip {
+  flex: none;
+  border-bottom: 1px solid var(--separator);
+  max-height: 40vh;
+  overflow: auto;
+}
+.plan-strip__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-xs) var(--space-l);
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.plan-strip__head:hover {
+  background: var(--fill-quaternary);
+}
+.plan-strip__line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-strip__live {
+  color: var(--label-secondary);
+  text-transform: uppercase;
+}
+.plan-strip__steps {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0 var(--space-l) var(--space-m);
+  list-style: none;
+}
+.plan-step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-s);
+}
+.plan-step.is-completed .plan-step__text {
+  color: var(--label-secondary);
+}
+.plan-step.is-in_progress .plan-step__text {
+  font-weight: 600;
+}

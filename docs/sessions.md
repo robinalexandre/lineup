@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **What it does** | Your Claude Code sessions, from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked; a terminal session's live state (working, needs you, done, failed) within seconds, its waits in Today's "Needs you" ([Live state of terminal sessions](#live-state-of-terminal-sessions)). Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)). |
+| **What it does** | Your Claude Code sessions, from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked; Claude's plan on each session, its steps ticking as it works ([Claude's plan](#claudes-plan)); a terminal session's live state (working, needs you, done, failed) within seconds, its waits in Today's "Needs you" ([Live state of terminal sessions](#live-state-of-terminal-sessions)). Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)). |
 | **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. On each computer, Python 3.9 or later and the uploader (`clients/session_upload/session_upload.py`) paired with the hub. To talk to sessions from the app: the runner beside it (`session_remote.py`), paired and turned on, and Claude Code on that computer. |
 | **Settings** | `HUB_SESSIONS=true`; whether sessions are Pro is the rule set's kind `session` (`HUB_PRO_KINDS`, or the app's settings). All of them: [settings.md](settings.md#coding-sessions). Talking from the app has no setting: each computer is turned on in the app and on the computer. |
 | **Check it works** | Pair an uploader (below), work a minute in Claude Code, then `python3 -I ~/.claude/hooks/session_upload.py status --check`: it names the hub and the last send. The session shows in Lineup's Sessions. For the runner: `python3 -I ~/.claude/hooks/session_remote.py status`, then `run --once` with a message waiting. |
-| **Verified** | The test suite only, against a fake hub for the uploader and simulated uploads for the hub. Ported from a private deployment where the uploader runs on several computers and the coder every day. The runner was tested against a fake hub and a stand-in for Claude Code that calls its permission hook. Against a real Claude Code (2.1.346, macOS), with the tests' fake hub: a new session started, a second message sent with "send now" interrupted the first turn in the same process and ran, the transcript kept each message's uuid (an interrupted one listed as dropped), and both ended `done`; a PNG sent with a message reached Claude, which named its colour; a Bash permission prompt went through the `PermissionRequest` hook in `-p` mode to the hub and the allow came back (the command ran); the live activity came through (tool lines, the reply's text as it streamed, the turn's end); an `AskUserQuestion` with three choices reached the hook (only once the run had `--permission-prompt-tool stdio`: without it the tool is not offered headless) and Claude got the choice back; "always for this session" on a `mkdir` prompt was taken (Claude Code's suggestions applied with destination `session`, the second `mkdir` asked nothing). Not seen working yet: the app answering a question or a prompt (the fake hub answered), a push reaching a phone, a runner killed mid-turn on a real computer, and the whole path with a real hub and the app. The runner's worktree removal was run in the tests against real git repositories (a bare remote, worktrees clean, changed, unpushed, made by hand) with a fake hub, never by a runner on a real computer yet. A new worktree's setup (copies, links, script, and the cleanup that takes the links away first) was run in the tests against real git repositories on macOS, a Node project's test passing with node in a new worktree through its linked `node_modules`; the Windows junction path only against a stand-in, never on Windows. The app's screens for it (web, iPhone, iPad, Mac) were tested against the Apple app's mock hub and the web app's test doubles only, never against a real hub and computer. The plan's gauges and the costs: the token and edit counts were checked against the shape of real transcripts (Claude Code 2.1.346) and the status line's `rate_limits` against Claude Code's documentation, in the tests only; the wrapper never ran as a real status line yet, and a headless run's `rate_limit_event` is read as the Agent SDKs document it, never seen from a real run. The live state of terminal sessions: the hooks' events as Claude Code's hooks reference documents them, run in the tests only (the uploader against a fake hub, the hub against simulated reports, the apps against their mocks); never run as real hooks of a real Claude Code yet, and the push never seen on a phone. Shared folders asking first: against a real Claude Code (2.1.346, macOS, `-p` with stream-json and `--permission-prompt-tool stdio`), the runner's `shared-guard` hook (run by the system's Python 3.9) sent `cd . && npm install left-pad --dry-run` to the `PermissionRequest` hook although an allow rule `Bash(npm install:*)` covered it, `echo ok` ran without a prompt, the command did not run on the hook's deny, and the `--append-system-prompt` note reached Claude; the same with the uploader's live-state hooks added as installed (async, `LINEUP_RUNNER=1`): the guard still asked and nothing else changed; with a stand-in `PermissionRequest` hook, not the runner with a hub and the app. |
+| **Verified** | The test suite only, against a fake hub for the uploader and simulated uploads for the hub. Ported from a private deployment where the uploader runs on several computers and the coder every day. The runner was tested against a fake hub and a stand-in for Claude Code that calls its permission hook. Against a real Claude Code (2.1.346, macOS), with the tests' fake hub: a new session started, a second message sent with "send now" interrupted the first turn in the same process and ran, the transcript kept each message's uuid (an interrupted one listed as dropped), and both ended `done`; a PNG sent with a message reached Claude, which named its colour; a Bash permission prompt went through the `PermissionRequest` hook in `-p` mode to the hub and the allow came back (the command ran); the live activity came through (tool lines, the reply's text as it streamed, the turn's end); an `AskUserQuestion` with three choices reached the hook (only once the run had `--permission-prompt-tool stdio`: without it the tool is not offered headless) and Claude got the choice back; "always for this session" on a `mkdir` prompt was taken (Claude Code's suggestions applied with destination `session`, the second `mkdir` asked nothing). Not seen working yet: the app answering a question or a prompt (the fake hub answered), a push reaching a phone, a runner killed mid-turn on a real computer, and the whole path with a real hub and the app. The runner's worktree removal was run in the tests against real git repositories (a bare remote, worktrees clean, changed, unpushed, made by hand) with a fake hub, never by a runner on a real computer yet. A new worktree's setup (copies, links, script, and the cleanup that takes the links away first) was run in the tests against real git repositories on macOS, a Node project's test passing with node in a new worktree through its linked `node_modules`; the Windows junction path only against a stand-in, never on Windows. The app's screens for it (web, iPhone, iPad, Mac) were tested against the Apple app's mock hub and the web app's test doubles only, never against a real hub and computer. The plan's gauges and the costs: the token and edit counts were checked against the shape of real transcripts (Claude Code 2.1.346) and the status line's `rate_limits` against Claude Code's documentation, in the tests only; the wrapper never ran as a real status line yet, and a headless run's `rate_limit_event` is read as the Agent SDKs document it, never seen from a real run. The live state of terminal sessions: the hooks' events as Claude Code's hooks reference documents them, run in the tests only (the uploader against a fake hub, the hub against simulated reports, the apps against their mocks); never run as real hooks of a real Claude Code yet, and the push never seen on a phone. Shared folders asking first: against a real Claude Code (2.1.346, macOS, `-p` with stream-json and `--permission-prompt-tool stdio`), the runner's `shared-guard` hook (run by the system's Python 3.9) sent `cd . && npm install left-pad --dry-run` to the `PermissionRequest` hook although an allow rule `Bash(npm install:*)` covered it, `echo ok` ran without a prompt, the command did not run on the hook's deny, and the `--append-system-prompt` note reached Claude; the same with the uploader's live-state hooks added as installed (async, `LINEUP_RUNNER=1`): the guard still asked and nothing else changed; with a stand-in `PermissionRequest` hook, not the runner with a hub and the app. Claude's plan: the parser on transcripts shaped as Claude Code 2.1.346 writes them (a to-do list, tasks numbered by their results), the runner on stand-in stream-json events, the apps against their mocks; never from a real run yet. |
 
 The hub keeps the sessions in `HUB_DIR/sessions.sqlite` (SQLite with full-text search);
 the app reads them through the hub API ([hub-api.md](hub-api.md#8-sessions)). Nothing
@@ -49,7 +49,8 @@ and where each of its sessions stands (running, waiting for you, silent, cut by 
 - **Sent:** typed prompts, slash and `!` commands, Claude's text replies, each tool's name
   and a short label (its description, the file or the URL's host and path), questions and
   plans, the session's names (its `/rename`, AI title and agent name: [The session's
-  title](#the-sessions-title)), branch (and the other branches it was on), folder and pull
+  title](#the-sessions-title)), the steps of Claude's plan ([Claude's
+  plan](#claudes-plan)), branch (and the other branches it was on), folder and pull
   request links; with the uploader 1.1, each response's token counts, model and time, each
   edit's line counts, and the plan's windows the status line showed (numbers only, below).
 - **Never sent:** tool output of any kind (only whether it worked), thinking, images (only
@@ -94,6 +95,38 @@ markers keeps its words.
 The real-shaped transcripts the rule is tested on are in `tests/fixtures/session_titles/`.
 An older uploader sends only the winning name; the hub then applies the same rule to what it
 has. A session's title in the search index follows the pick of its last upload.
+
+## Claude's plan
+
+When Claude plans its work, the session shows the plan: each step, the one in progress, the
+ones done, ticking as Claude works. Claude Code keeps a plan in one of two ways, and both are
+read from its tool calls:
+
+- **A to-do list** (`TodoWrite`): Claude writes the whole list each time it changes it;
+- **Tasks** (`TaskCreate`, then `TaskUpdate` to start, finish, rename or delete one): each
+  task keeps the number Claude Code gave it, read from the creation's result (`Task #4
+  created successfully`), so a session that continues an earlier task list stays right.
+
+Whichever changed last is the plan shown. One pure parser does it,
+`src/lineup_agent/session_plan.py`; the uploader (1.4) carries it byte for byte and the
+runner (1.2) uses the uploader's copy. Only the steps' words leave the computer (folded to
+one line, at most 200 characters each and 50 steps, secrets masked as everywhere), never a
+task's description.
+
+- **From the transcript:** the uploader sends the plan as it stands with each batch, and the
+  hub keeps the latest (a batch sent again after a gap never brings an older one back).
+- **Live, for a session run from the app:** the runner reads the same tool calls from
+  Claude Code's output and sends the plan with the live activity as soon as it changes
+  ([hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app), "Live activity"); it
+  becomes the session's plan at once, until the uploader's next batch replaces it. A runner
+  sends it only to a hub that says it takes it, so an older hub sees nothing new.
+- **In the app** (only while the hub lists `sessions_plan` in `GET /about`): a "Plan" strip
+  above the transcript, "2 of 5 done" with what Claude is doing now ("Running the tests"),
+  opens the steps, each with the shared status glyph: done, working for the one in progress,
+  idle for those to come. A session that never made a plan shows nothing.
+
+The real-shaped transcripts the parser is tested on are in `tests/fixtures/session_plan/`.
+Not seen yet: a plan from a real Claude Code reaching a phone.
 
 ## The Claude plan and each session's cost
 
@@ -549,7 +582,8 @@ moves every session at once.
 ## What it keeps
 
 `HUB_DIR/sessions.sqlite`: the sessions, their messages (as sent, after the hub's own
-redaction pass), which are open on which computer, and when each computer last sent; each
+redaction pass), each session's latest plan, which are open on which computer, and when each
+computer last sent; each
 response's token counts and each edit's line counts, and each computer's latest plan
 windows, and each terminal session's latest live state (its reason, tool and folder name,
 when it was seen). With

@@ -22,6 +22,7 @@ private struct TranscriptContent: View {
 
     @Environment(SessionsStore.self) private var store
     @Environment(SessionsRemoteStore.self) private var remote
+    @Environment(HubCapabilities.self) private var capabilities
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.openTranscript) private var openTranscript
@@ -76,6 +77,13 @@ private struct TranscriptContent: View {
         return detail?.agents.first { $0.stream == target.stream }
     }
 
+    /// Claude's plan, on the session's own transcript only, from a hub that serves plans.
+    private var shownPlan: ClaudePlan? {
+        guard !target.isAgent, capabilities.offers(.sessionsPlan), let plan = detail?.plan, !plan.steps.isEmpty
+        else { return nil }
+        return plan
+    }
+
     var body: some View {
         content
             .navigationTitle(barTitle)
@@ -92,6 +100,11 @@ private struct TranscriptContent: View {
                             focusFindOnAppear = false
                             Task { findFocused = true }
                         }
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let plan = shownPlan {
+                    SessionPlanStrip(plan: plan)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {

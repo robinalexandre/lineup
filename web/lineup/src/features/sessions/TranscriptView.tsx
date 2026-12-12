@@ -22,10 +22,11 @@ import { Link, useNavigate } from 'react-router';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import type { SessionSummary } from '../../api/overview';
-import type { Message, MessageAgent, OutlineEntry, SessionAgent, SessionDetail } from '../../api/sessions';
+import { readPlan, type Message, type MessageAgent, type OutlineEntry, type SessionAgent, type SessionDetail } from '../../api/sessions';
 import { EmptyState, SkeletonRow, StatusGlyph } from '../../design/components';
 import { Icon } from '../../design/Icon';
 import { JumpToBottom } from '../../design/JumpToBottom';
+import { offers } from '../../shared/assistant';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { clock, parseInstant } from '../../shared/format';
 import { useNarrow, useNow } from '../../shared/hooks';
@@ -55,6 +56,8 @@ import {
   spanText,
   displayTitle,
 } from './model';
+import { shownPlan } from './plan';
+import { PlanStrip } from './PlanStrip';
 import { copyText, useSessionDetail } from './queries';
 import { AgentLink, isLong, LabelledAnswer, Marker, PromptBlock, ReplyBlock, ToolsLine, type BlockContext } from './TranscriptBlocks';
 import { TranscriptLoader, type TranscriptState } from './transcriptLoader';
@@ -171,6 +174,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
   const detail: SessionDetail | undefined = detailQuery.data;
   const session = detail?.session;
   const agent = isAgent ? detail?.agents.find((a) => a.stream === stream) : undefined;
+  const plan = isAgent ? null : shownPlan(readPlan(detail?.plan), offers('sessions_plan'));
 
   const list = useRef<VirtualListHandle>(null);
   const [topKey, setTopKey] = useState<RowKey | null>(null);
@@ -721,6 +725,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
 
       <div className="transcript__body">
         <div className="transcript__main">
+          {plan ? <PlanStrip plan={plan} /> : null}
           <div className="transcript__stage">
             {content}
             <JumpToBottom visible={!atEnd && messages.length > 0} unread={unread} label={commonCopy.jumpToLatest} onClick={toEnd} />

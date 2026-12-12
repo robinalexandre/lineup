@@ -1,8 +1,9 @@
 """Copies the code the session uploader shares with the server into it: the redaction rules
-(src/lineup_agent/redaction.py) and the session title rule (src/lineup_agent/session_titles.py).
-The uploader (clients/session_upload/session_upload.py) runs alone on each computer and
-cannot import them. Run it after changing either; ``--check`` only says whether the copies
-differ (exit 1 when they do), as tests/test_redaction.py and tests/test_session_titles.py do.
+(src/lineup_agent/redaction.py), the session title rule (src/lineup_agent/session_titles.py)
+and the plan parser (src/lineup_agent/session_plan.py). The uploader
+(clients/session_upload/session_upload.py) runs alone on each computer and cannot import
+them. Run it after changing one; ``--check`` only says whether the copies differ (exit 1 when
+they do), as tests/test_redaction.py, test_session_titles.py and test_session_plan.py do.
 
     python3 scripts/vendor_redaction.py [--check]
 """
@@ -21,8 +22,15 @@ END = "# --- shared redaction: end ---"
 TITLES = ROOT / "src" / "lineup_agent" / "session_titles.py"
 TITLES_BEGIN = "# --- shared session title: begin"
 TITLES_END = "# --- shared session title: end ---"
+PLAN = ROOT / "src" / "lineup_agent" / "session_plan.py"
+PLAN_BEGIN = "# --- shared session plan: begin"
+PLAN_END = "# --- shared session plan: end ---"
 # Each shared block: the file it comes from and the lines that open and close it.
-BLOCKS = ((SOURCE, BEGIN, END), (TITLES, TITLES_BEGIN, TITLES_END))
+BLOCKS = (
+    (SOURCE, BEGIN, END),
+    (TITLES, TITLES_BEGIN, TITLES_END),
+    (PLAN, PLAN_BEGIN, PLAN_END),
+)
 
 
 def block(text: str, where: Path, begin: str = BEGIN, end: str = END) -> tuple[int, int]:

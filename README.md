@@ -447,6 +447,9 @@ was **not run against the real service** yet, collected from the feature pages:
   rule (a `/rename` first, then a readable AI title or agent name, then the first prompt)
   was checked on transcripts shaped as Claude Code 2.1.346 writes them, garbled renames
   included, in the tests only ([sessions.md](docs/sessions.md#the-sessions-title)).
+- **Claude's plan on a session**: the parser ran on transcripts shaped as Claude Code
+  2.1.346 writes them, the runner's live plan on stand-in events, and the apps against
+  their mocks; never from a real run yet ([sessions.md](docs/sessions.md#claudes-plan)).
 - **Talking to a session from the app**: the runner drove a real Claude Code (2.1.346, on
   a Mac) against the tests' fake hub: a new session, a second message with "Send now", a
   picture, a permission prompt, a question with choices, "always for this session" and

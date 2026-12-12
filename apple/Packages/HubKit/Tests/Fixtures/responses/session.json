@@ -51,5 +51,38 @@
       "launched_at_index": 7,
       "messages": 3
     }
-  ]
+  ],
+  "plan": {
+    "source": "todo",
+    "steps": [
+      {
+        "id": null,
+        "text": "Read the statement importer",
+        "active": "Reading the statement importer",
+        "status": "completed"
+      },
+      {
+        "id": null,
+        "text": "Parse the dates in Europe/Paris",
+        "active": "Parsing the dates in Europe/Paris",
+        "status": "completed"
+      },
+      {
+        "id": null,
+        "text": "Check the other importers",
+        "active": "Checking the other importers",
+        "status": "in_progress"
+      },
+      {
+        "id": null,
+        "text": "Open the PR",
+        "active": "Opening the PR",
+        "status": "pending"
+      }
+    ],
+    "done": 2,
+    "in_progress": 1,
+    "total": 4,
+    "live": false
+  }
 }

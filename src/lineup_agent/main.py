@@ -3352,7 +3352,13 @@ def start_hub(
         features.add("handoff_signing")
         log.info("hub handoff signing: on; each computer trusts it once: %s", key.trust_command)
     if app.state.hub_sessions is not None:
-        features |= {"sessions", "sessions_remote", "sessions_usage", "sessions_live_state"}
+        features |= {
+            "sessions",
+            "sessions_remote",
+            "sessions_usage",
+            "sessions_live_state",
+            "sessions_plan",
+        }
     if app.state.hub_pr_snapshot is not None:
         features |= {"dev"}
         if getattr(app.state, "hub_github", None) is not None:
