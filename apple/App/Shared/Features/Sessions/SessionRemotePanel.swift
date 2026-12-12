@@ -12,8 +12,6 @@ import UniformTypeIdentifiers
 /// looks at also comes as a push.
 struct SessionRemotePanel: View {
     let session: SessionSummary
-    /// The transcript screen's height, the panel included; 0 before it is measured.
-    var screenHeight: CGFloat = 0
     /// Reads the transcript's new messages: a reply arrives through the uploader.
     let refreshTranscript: @MainActor () async -> Void
 
@@ -29,7 +27,6 @@ struct SessionRemotePanel: View {
     @State private var showsLibrary = false
     @State private var libraryItems: [PhotosPickerItem] = []
     @State private var showsFiles = false
-    @State private var upperHeight: CGFloat = 0
     @FocusState private var composerFocused: Bool
 
     static let pollEvery: Duration = .seconds(4)
@@ -64,14 +61,17 @@ struct SessionRemotePanel: View {
             if isVisible {
                 VStack(alignment: .leading, spacing: Spacing.s) {
                     // What waits and runs scrolls past a height, so the transcript keeps its room.
+                    // Nothing measured (a layout loop guard forbids it): the content as it is when
+                    // it fits, else the same in a scroll area of that height.
                     if hasUpper {
-                        ScrollView {
-                            upper
-                                .padding(.top, Spacing.s)
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { upperHeight = $0 }
+                        ViewThatFits(in: .vertical) {
+                            upper.padding(.top, Spacing.s)
+                            ScrollView {
+                                upper.padding(.top, Spacing.s)
+                            }
+                            .scrollIndicators(.automatic)
                         }
-                        .scrollIndicators(.automatic)
-                        .frame(height: min(max(upperHeight, 1), upperMaxHeight))
+                        .frame(maxHeight: Self.upperMaxHeight)
                     }
                     if remote.canDrive(session) {
                         if let machine, !machine.online {
@@ -116,12 +116,12 @@ struct SessionRemotePanel: View {
 
     // MARK: Parts
 
-    /// What waits and runs gets what the transcript and the composer leave, between 100 and
-    /// 360 pt: the transcript keeps the larger part of the screen.
-    private var upperMaxHeight: CGFloat {
-        guard screenHeight > 0 else { return 120 }
-        return min(max(screenHeight * 0.5 - 260, 110), 300)
-    }
+    /// What waits and runs stops there and scrolls, so the transcript keeps the larger part.
+    #if os(macOS)
+        static let upperMaxHeight: CGFloat = 160
+    #else
+        static let upperMaxHeight: CGFloat = 220
+    #endif
 
     private var hasUpper: Bool { !prompts.isEmpty || showsLive || !shownCommands.isEmpty }
 
