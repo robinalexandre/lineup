@@ -300,13 +300,38 @@ TIDY_EVERY = 600.0
 LOCAL_STATES = (
     "clean",
     "uncommitted",
+    "ignored_files",
     "unpushed",
     "open_session",
     "other_branch",
     "locked",
     "unknown",
 )
+# What git ignores and a build or an install makes again: it may go with a worktree. Any
+# other ignored file (a local .env, notes) keeps the worktree.
+REGENERABLE = frozenset(
+    {
+        "node_modules",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".pytest_cache",
+        ".ruff_cache",
+        "dist",
+        "build",
+        ".next",
+        "target",
+        ".gradle",
+        "DerivedData",
+        ".DS_Store",
+        "Thumbs.db",
+    }
+)
+# Guards the record file.
 _worktrees_lock = threading.Lock()
+# Held while a run picks its folder and while a pass re-checks and removes a worktree, so
+# a run never starts in a worktree being removed.
+selection_lock = threading.Lock()
 
 
 def worktree_id(path: str) -> str:
@@ -450,6 +475,27 @@ def _in_use(runner: Runner, sessions: list[str], target: str) -> bool:
     return False
 
 
+def lost_if_removed(target: str) -> list[str] | None:
+    """The ignored paths a removal would delete that nothing makes again (a local .env):
+    each ignored path git lists, unless one of its parts is in REGENERABLE. In ``matching``
+    mode a folder an ignore rule names is listed once (``node_modules`` is never walked)
+    and a folder ignored only for its contents lists them. None when git could not tell."""
+    listed = _git(
+        target, "status", "--porcelain", "-z", "--ignored=matching", "--untracked-files=all"
+    )
+    if listed.returncode:
+        return None
+    lost = []
+    for item in listed.stdout.split("\0"):
+        if not item.startswith("!! "):
+            continue
+        path = item[3:]
+        parts = [part for part in re.split(r"[/\\]", path) if part]
+        if not any(part in REGENERABLE for part in parts):
+            lost.append(path)
+    return lost
+
+
 def local_state(runner: Runner, entry: dict[str, Any], sessions: list[str], target: str) -> str:
     """Whether the worktree could go with nothing lost (``clean``), else why it stays;
     ``missing`` when git no longer lists it."""
@@ -467,6 +513,11 @@ def local_state(runner: Runner, entry: dict[str, Any], sessions: list[str], targ
         return "unknown"
     if status.stdout.strip():
         return "uncommitted"
+    ignored = lost_if_removed(target)
+    if ignored is None:
+        return "unknown"
+    if ignored:
+        return "ignored_files"
     ahead = _git(target, "rev-list", "--count", "HEAD", "--not", "--remotes")
     if ahead.returncode or not ahead.stdout.strip().isdigit():
         return "unknown"
@@ -521,15 +572,35 @@ def tidy(runner: Runner) -> dict[str, Any]:
         if not isinstance(item, dict) or item.get("remove") is not True:
             continue
         key = item.get("id")
-        if key not in found:
-            continue
-        entry, target, sessions = found[key]
-        if local_state(runner, entry, sessions, target) == "clean" and remove_worktree(
-            runner, entry, target
-        ):
+        if key in found and _remove_if_still_clean(runner, key, found[key]):
             removed.append(key)
     _forget_worktrees(runner.files, set(removed))
     return {"reported": len(reports), "removed": removed}
+
+
+def _picking(runner: Runner) -> bool:
+    """A run of this runner has not chosen its folder yet: it may be about to use any one."""
+    return any(live.thread.is_alive() and live.cwd is None for live in list(runner.lives.values()))
+
+
+def _remove_if_still_clean(
+    runner: Runner, key: str, seen: tuple[dict[str, Any], str, list[str]]
+) -> bool:
+    """The last look and the removal, under the lock a run holds while it picks its folder:
+    the record read again, the runs read again (none still picking, none in it), and the
+    worktree as clean as when it was reported."""
+    entry, target, sessions = seen
+    with selection_lock:
+        with _worktrees_lock:
+            now = made_worktrees(runner.files).get(key)
+        if now is None or now.get("path") != entry["path"] or _picking(runner):
+            return False
+        if safe_target(now, runner.config) != target:
+            return False
+        sessions = sorted(set(sessions) | set(_sessions_in(runner.paths, now, target)))
+        if local_state(runner, now, sessions, target) != "clean":
+            return False
+        return remove_worktree(runner, now, target)
 
 
 def tidy_quietly(runner: Runner) -> None:
@@ -1156,7 +1227,8 @@ class Live:
         settings_file = files.runs / f"{self.key}.settings.json"
         errors_file = files.runs / f"{self.key}.stderr"
         try:
-            cwd = self.cwd = folder_for(self.runner, self.first.command)
+            with selection_lock:
+                cwd = self.cwd = folder_for(self.runner, self.first.command)
             su.private_dir(files.runs)
             settings = self._settings(cwd)
             su.write_json(settings_file, settings)

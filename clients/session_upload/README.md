@@ -269,8 +269,10 @@ removed (`git worktree remove`, never `--force`, then `git branch -D` for a bran
 whose commits are all on a remote) only when the hub says every pull request of its sessions
 and of its branch ended and none of them runs, and when, looked at again just before, its
 path is exactly `<allowed folder>/.claude/worktrees/lineup-<branch>` with no link on the
-way, git lists it on that branch, and it has no change, untracked file, unpushed commit or
-Claude Code process in it. The hub gets an id (`wt_` and a digest of the path), the
+way, git lists it on that branch, and it has no change, untracked file, unpushed commit,
+ignored file outside the regenerable folders ([docs/sessions.md](../../docs/sessions.md)
+lists them) or Claude Code process in it. That last look and the removal hold the lock a
+run holds while it picks its folder, and wait for a pass where no run is still picking. The hub gets an id (`wt_` and a digest of the path), the
 folder's id, the branch and the sessions, never a path. The run carries `LINEUP_RUNNER=1`, so
 the coder's own permission hook leaves its prompts to the runner; Claude Code starts in a
 process group of its own (`claude.exe` before `claude.cmd` on Windows) and a stop ends its

@@ -117,8 +117,9 @@ runs Claude Code headless:
 
 **Its worktrees go once their work is merged.** The runner keeps a record of the worktrees
 it added (`~/.claude/session-upload/remote-worktrees.json`) and, every ten minutes, removes
-one when nothing can be lost: no uncommitted change or untracked file, no commit that is on
-no remote, no Claude Code process working in it, no message from the app waiting or running
+one when nothing can be lost: no uncommitted change or untracked file, no ignored file that
+a build does not make again (below), no commit that is on no remote, no Claude Code process
+working in it or about to start in it, no message from the app waiting or running
 for its sessions, and every pull request of those sessions and of its branch merged or
 closed ([A session and its pull requests](#a-session-and-its-pull-requests)). Git removes it
 (it refuses a dirty one too), and the branch goes with it when the runner made it. A
@@ -126,9 +127,12 @@ worktree or a branch you made is never touched, nor one outside a folder allowed
 reached through a link. Otherwise it stays, and the app can list it with why
 ([hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app), "Worktrees").
 `session_remote.py worktrees` lists them on the computer, `session_remote.py tidy` runs a
-pass now. Files git ignores (dependencies, build output, a local `.env`) go with a removed
-worktree; a branch whose remote copy was deleted after the merge and pruned here counts as
-unpushed and stays.
+pass now. Of the files git ignores, only these go with a removed worktree, as anything a
+build or an install makes again: whatever sits under `node_modules`, `.venv`, `venv`,
+`__pycache__`, `.pytest_cache`, `.ruff_cache`, `dist`, `build`, `.next`, `target`, `.gradle`
+or `DerivedData`, and the system's `.DS_Store` and `Thumbs.db`. Any other ignored file (a
+local `.env`, notes) keeps the worktree (`ignored_files`). A branch whose remote copy was
+deleted after the merge and pruned here counts as unpushed and stays.
 
 The message goes in on standard input, never on the command line, so nothing typed is read
 as an option or by a shell: Claude Code runs with `--input-format stream-json
