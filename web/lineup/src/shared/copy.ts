@@ -98,6 +98,8 @@ const fr = {
     offlineEmpty: 'Hors ligne, et rien en mémoire pour l’instant.',
     sendFailed: 'Échec de l’envoi',
     unavailableOffline: 'Indisponible hors ligne',
+    rolledBack: (label: string, reason: string) => `${label} : pas enregistré · ${reason}`,
+    inProgress: 'En cours',
   },
 
   status: {
@@ -225,6 +227,8 @@ const en: typeof fr = {
     offlineEmpty: 'Offline, and nothing saved yet.',
     sendFailed: 'Couldn’t send',
     unavailableOffline: 'Unavailable offline',
+    rolledBack: (label: string, reason: string) => `${label}: not saved · ${reason}`,
+    inProgress: 'In progress',
   },
 
   status: {
@@ -353,6 +357,8 @@ const es: typeof fr = {
     offlineEmpty: 'Sin conexión, y aún no hay nada guardado.',
     sendFailed: 'No se pudo enviar',
     unavailableOffline: 'No disponible sin conexión',
+    rolledBack: (label: string, reason: string) => `${label}: no se guardó · ${reason}`,
+    inProgress: 'En curso',
   },
 
   status: {
@@ -479,6 +485,8 @@ const zh: typeof fr = {
     offlineEmpty: '离线，暂时没有缓存内容。',
     sendFailed: '发送失败',
     unavailableOffline: '离线时不可用',
+    rolledBack: (label: string, reason: string) => `${label}：未保存 · ${reason}`,
+    inProgress: '进行中',
   },
 
   status: {

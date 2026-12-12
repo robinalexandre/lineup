@@ -451,8 +451,19 @@ struct DevBarButton: View {
         self.action = action
     }
 
+    /// Set by `.pendingFeedback` on a confirmed action (DESIGN §4.6): the spinner takes the
+    /// label's place, the label keeps its width.
+    @Environment(\.pendingPhase) private var phase
+
     var body: some View {
-        Button(action: action) { HubBarLabel(title, systemImage: systemImage) }
+        Button(action: action) {
+            HubBarLabel(title, systemImage: systemImage)
+                .opacity(phase >= .spinner ? 0 : 1)
+                .overlay {
+                    if phase >= .spinner { ProgressView().controlSize(.small) }
+                }
+                .accessibilityValue(phase >= .disabled ? CommonCopy.string("pending.in_progress") : "")
+        }
     }
 }
 

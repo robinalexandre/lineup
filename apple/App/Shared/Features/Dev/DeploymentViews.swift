@@ -326,7 +326,8 @@ struct DeploymentReviewSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     confirmButton
                         .devSheetButton()
-                        .disabled(!canSend)
+                        .disabled(!canSend && !isSending)
+                        .pendingFeedback(isSending, expecting: .seconds)
                 }
             }
         }
@@ -344,11 +345,13 @@ struct DeploymentReviewSheet: View {
 
     @ViewBuilder private var confirmButton: some View {
         if approves {
-            Button(DevCopy.string("dev.deployment.approve"), systemImage: "checkmark.seal.fill") { send() }
+            Button { send() } label: { PendingLabel(DevCopy.string("dev.deployment.approve"), systemImage: "checkmark.seal.fill") }
                 .devProminent()
         } else {
-            Button(DevCopy.string("dev.deployment.reject"), systemImage: "xmark.octagon.fill", role: .destructive) { send() }
-                .tint(Color.hub.statusAttention)
+            Button(role: .destructive) { send() } label: {
+                PendingLabel(DevCopy.string("dev.deployment.reject"), systemImage: "xmark.octagon.fill")
+            }
+            .tint(Color.hub.statusAttention)
         }
     }
 

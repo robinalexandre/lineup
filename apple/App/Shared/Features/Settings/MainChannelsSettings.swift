@@ -1,6 +1,7 @@
 import HubAPI
 import HubCore
 import HubDesign
+import HubStore
 import SwiftUI
 
 /// Réglages › Assistant › Discussion principale: the chats where the assistant writes by itself
@@ -30,13 +31,10 @@ struct MainChannelsSection: View {
     private func turn(_ channel: MainChannel, on: Bool) async {
         guard let before = state else { return }
         let wanted = before.turning(channel.id, on: on)
-        state = wanted
-        do {
-            state = try await model.repository.client.send(Routes.MainChannels.set(wanted.main))
-        } catch {
-            state = before
-            model.toasts.show(ToastItem(Self.message(for: error), symbol: "exclamationmark.triangle.fill"))
-        }
+        await model.repository.mutate(
+            channel.label, Routes.MainChannels.set(wanted.main), queues: false,
+            apply: { state = wanted }, rollback: { state = before }, settle: { state = $0 },
+            reason: { Self.message(for: $0) })
     }
 
     static func message(for error: APIError) -> String {

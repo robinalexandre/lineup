@@ -87,7 +87,7 @@ export function useDevCommands() {
               : devCopy.conversation.confirmReady(ref, head.slice(0, 7)),
             button: draft ? devCopy.conversation.toDraft : devCopy.conversation.ready,
             onConfirm: () =>
-              void actions.host(
+              actions.host(
                 draft ? devCopy.conversation.drafted(ref) : devCopy.conversation.readied(ref),
                 () => setDraft(hub, item.id, head, draft),
                 (data, answer) => putPr(data, answer.pr),
@@ -103,7 +103,7 @@ export function useDevCommands() {
             button: state === 'closed' ? devCopy.conversation.close : devCopy.conversation.reopen,
             destructive: state === 'closed',
             onConfirm: () =>
-              void actions.host(
+              actions.host(
                 state === 'closed' ? devCopy.conversation.closed(ref) : devCopy.conversation.reopened(ref),
                 () => setPrState(hub, item.id, head, state),
                 (data, answer) => putPr(data, answer.pr),
@@ -128,7 +128,7 @@ export function useDevCommands() {
             title: devCopy.confirm.approve(ref),
             button: devCopy.action.approve,
             onConfirm: () =>
-              void actions.host(devCopy.toast.approved(ref), () => approvePullRequest(hub, item.id), (data, answer) =>
+              actions.host(devCopy.toast.approved(ref), () => approvePullRequest(hub, item.id), (data, answer) =>
                 putPr(data, answer.pr),
               ),
           }),
@@ -138,7 +138,7 @@ export function useDevCommands() {
             title: devCopy.confirm.merge(ref, item.target),
             button: devCopy.confirm.mergeButton,
             onConfirm: () =>
-              void actions.host(devCopy.toast.merged(ref), () => mergePullRequest(hub, item.id), (data, answer) =>
+              actions.host(devCopy.toast.merged(ref), () => mergePullRequest(hub, item.id), (data, answer) =>
                 putPr(data, answer.pr),
               ),
           }),
@@ -148,7 +148,7 @@ export function useDevCommands() {
             title: devCopy.confirm.rerunCheck(name, ref),
             button: devCopy.action.rerun,
             onConfirm: () =>
-              void actions.host(devCopy.toast.rerun(name), () => rerunCheck(hub, item.id, name), (data, answer) =>
+              actions.host(devCopy.toast.rerun(name), () => rerunCheck(hub, item.id, name), (data, answer) =>
                 putPr(data, answer.pr),
               ),
           }),
@@ -158,7 +158,7 @@ export function useDevCommands() {
             title: devCopy.confirm.rerunCi(ref),
             button: devCopy.action.rerun,
             onConfirm: () =>
-              void actions.host(devCopy.toast.rerunCi, async () => {
+              actions.host(devCopy.toast.rerunCi, async () => {
                 let last: { pr: PullRequest } | null = null;
                 for (const check of rerunnableChecks(item)) last = await rerunCheck(hub, item.id, check.name);
                 return last;
@@ -186,7 +186,7 @@ export function useDevCommands() {
             title: devCopy.confirm.approve(ref),
             button: devCopy.action.approve,
             onConfirm: () => {
-              void actions
+              return actions
                 .host(devCopy.toast.approved(ref), () => approvePullRequest(hub, item.id), (data, answer) => ({
                   ...putPr(data, answer.pr),
                   reviews: data.reviews.filter((r) => r.id !== item.id),
@@ -211,7 +211,7 @@ export function useDevCommands() {
             title: devCopy.confirm.rerunRun(title),
             button: devCopy.action.rerun,
             onConfirm: () =>
-              void actions.host(devCopy.toast.rerun(title), () => rerunBuild(hub, item.id), (data, answer) =>
+              actions.host(devCopy.toast.rerun(title), () => rerunBuild(hub, item.id), (data, answer) =>
                 putBuild(data, answer.build),
               ),
           }),
@@ -255,7 +255,7 @@ export function useDevCommands() {
             title: devCopy.conversation.confirmReopen(ref, head.slice(0, 7)),
             button: devCopy.conversation.reopen,
             onConfirm: () =>
-              void actions.host(devCopy.conversation.reopened(ref), () => setPrState(hub, item.id, head, 'open'), (data, answer) =>
+              actions.host(devCopy.conversation.reopened(ref), () => setPrState(hub, item.id, head, 'open'), (data, answer) =>
                 putPr(data, answer.pr),
               ),
           }),

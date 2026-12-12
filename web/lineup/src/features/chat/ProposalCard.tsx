@@ -10,6 +10,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { emailOf, isEmailItem, type CardItem, type Chosen, type Decision } from '../../api/chat';
 import { isHubError } from '../../api/errors';
 import { Icon, type IconName } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { errorMessage } from '../../shared/copy';
 import { assistantName } from '../../shared/assistant';
 import { cardRead, defaultSelection, pendingItems, statusWord } from './chatModel';
@@ -200,25 +201,25 @@ export function ProposalCard({ items, onDecide, note, title }: CardProps) {
       </ul>
       {pending.length ? (
         <div className="proposal-card__actions">
-          <button
-            type="button"
-            className="button button--primary"
+          <PendingButton
+            pending={busy === 'approve'}
+            expecting="seconds"
+            className="button--primary"
             onClick={() => void run('approve', chosen, 'approve')}
-            disabled={!chosen.length || busy !== null}
+            disabled={!chosen.length || (busy !== null && busy !== 'approve')}
             aria-keyshortcuts="Control+Enter Meta+Enter"
           >
-            {busy === 'approve' ? <Icon name="running" size={14} /> : null}
             {chatCopy.card.approveSelected(chosen.length)}
-          </button>
-          <button
-            type="button"
-            className={`button${confirmAll ? ' button--confirm' : ''}`}
+          </PendingButton>
+          <PendingButton
+            pending={busy === 'all'}
+            expecting="seconds"
+            className={confirmAll ? 'button--confirm' : undefined}
             onClick={approveAll}
-            disabled={busy !== null}
+            disabled={busy !== null && busy !== 'all'}
           >
-            {busy === 'all' ? <Icon name="running" size={14} /> : null}
             {confirmAll ? chatCopy.card.confirmAll : chatCopy.card.approveAll}
-          </button>
+          </PendingButton>
           <button
             type="button"
             className="button button--plain proposal-card__decline"

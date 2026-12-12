@@ -152,6 +152,15 @@ final class AppModel {
                     SettingsCopy.updateResult(status), symbol: status.state == .done ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
                     actionTitle: nil, duration: 8))
         }
+        // A write `Repository.mutate` took back says so in one line (DESIGN §4.5).
+        repository.rollbacks.onRollback = { [toasts] rollback in
+            let reason = TodayMapping.errorCase(rollback.error, dataFrom: nil)
+            toasts.show(
+                ToastItem(
+                    ErrorCopy.rollback(rollback.label, reason: rollback.reason ?? ErrorCopy.message(for: reason)),
+                    symbol: ErrorCopy.symbol(for: reason),
+                    symbolColor: .hub.statusAttention, actionTitle: nil))
+        }
     }
 
     /// The scope as the design system's picker reads it.

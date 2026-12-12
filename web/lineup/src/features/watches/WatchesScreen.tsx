@@ -29,6 +29,7 @@ import { Icon, type IconName } from '../../design/Icon';
 import { commonCopy } from '../../shared/copy';
 import { agoAge, parseInstant } from '../../shared/format';
 import { useNow } from '../../shared/hooks';
+import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { AssistantProblem, assistantErrorText } from '../settings/AssistantParts';
 import { watchesCopy as copy } from './copy';
@@ -52,6 +53,7 @@ export function WatchesScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const optimistic = useOptimistic();
   const now = useNow(30_000);
   const list = useQuery(watchesQuery(hub));
   const single = useQuery({ ...watchQuery(hub, id ?? ''), enabled: Boolean(id) });
@@ -77,17 +79,22 @@ export function WatchesScreen() {
 
   const failed = (error: unknown) => toast.show({ text: assistantErrorText(error, copy.off) });
 
+  /** Pause and resume show at once; a refusal puts the watch back and the toast says why. */
   const setPaused = async (watch: WatchSummary, paused: boolean) => {
-    setBusy(true);
-    try {
-      const { watch: changed } = await updateWatch(hub, watch.id, { paused });
-      queryClient.setQueryData(watchQuery(hub, watch.id).queryKey, { watch: changed });
+    type Single = { watch: WatchDetail };
+    const result = await optimistic(
+      watch.name,
+      {
+        key: watchQuery(hub, watch.id).queryKey,
+        apply: (data: Single) => ({ watch: { ...data.watch, paused, ...(paused ? { status: 'paused' } : {}) } }),
+        send: () => updateWatch(hub, watch.id, { paused }),
+        settle: (_data: Single, answer: Single) => ({ watch: answer.watch }),
+      },
+      { reason: (error) => assistantErrorText(error, copy.off) },
+    );
+    if (result.ok) {
       toast.show({ text: paused ? copy.toast.paused : copy.toast.resumed });
       await refresh();
-    } catch (error) {
-      failed(error);
-    } finally {
-      setBusy(false);
     }
   };
 

@@ -11,6 +11,7 @@ import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import { cancelHold, refusalCode } from '../../api/mailSend';
 import { Icon, type IconName } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { assistantName } from '../../shared/assistant';
 import { errorMessage } from '../../shared/copy';
 import { parseInstant } from '../../shared/format';
@@ -129,16 +130,17 @@ export function EmailProposal({ item, email, onDecide }: EmailProposalProps) {
       {open ? (
         <>
           <div className="email-proposal__actions">
-            <button
-              type="button"
-              className="button button--primary"
+            <PendingButton
+              pending={busy === 'approve'}
+              expecting="seconds"
+              className="button--primary"
               onClick={() => void decide('approve')}
-              disabled={busy !== null || mustUnfold}
+              disabled={(busy !== null && busy !== 'approve') || mustUnfold}
               aria-describedby={mustUnfold ? unfoldHintId : undefined}
             >
-              {busy === 'approve' ? <Icon name="running" size={14} /> : <Icon name="paperplane" size={14} />}
+              <Icon name="paperplane" size={14} />
               {chatCopy.email.send}
-            </button>
+            </PendingButton>
             <button
               type="button"
               className="button button--plain email-proposal__decline"

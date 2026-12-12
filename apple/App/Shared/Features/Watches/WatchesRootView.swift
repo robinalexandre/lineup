@@ -1,6 +1,7 @@
 import HubAPI
 import HubCore
 import HubDesign
+import HubStore
 import Observation
 import SwiftUI
 
@@ -392,15 +393,16 @@ struct WatchDetailScreen: View {
         if (try? await client.send(Routes.Watches.seen(id))) != nil { WatchesChanges.shared.changed() }
     }
 
+    /// Pause and resume show at once; a refusal puts the watch back and the toast says why.
     private func setPaused(_ paused: Bool) async {
-        working = true
-        defer { working = false }
-        do throws(APIError) {
-            watch = try await client.send(Routes.Watches.setPaused(id, paused)).watch
-            WatchesChanges.shared.changed()
-        } catch {
-            withAnimation { self.error = error }
-        }
+        guard let before = watch else { return }
+        var wanted = before
+        wanted.summary.paused = paused
+        if paused { wanted.summary.status = .paused }
+        let outcome = await model.repository.mutate(
+            before.summary.name, Routes.Watches.setPaused(id, paused), queues: false,
+            apply: { watch = wanted }, rollback: { watch = before }, settle: { watch = $0.watch })
+        if !outcome.isRolledBack { WatchesChanges.shared.changed() }
     }
 
     private func delete() async {

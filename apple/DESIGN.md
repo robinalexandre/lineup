@@ -425,6 +425,122 @@ Other chip suffixes: "· actualisation ralentie (batterie)" when `low_power`, an
 yellow chip "La veille des PR a rencontré une erreur" with a detail popover when the
 source reports errors.
 
+### 4.5 Optimistic, confirmed or queued
+
+Every action that writes is one of three kinds.
+
+- **Optimistic**: the screen shows the result at once, the write goes to the hub, and the
+  hub's answer replaces what was shown. When the hub refuses, or the write cannot go and
+  may not wait, the screen goes back to how it was and a toast says why in one line:
+  "Rappel « Pain » : pas enregistré · Hors ligne." The writes behind an `UndoToast` (§4.4)
+  are optimistic too: staged at once, sent when the toast ends.
+- **Queued**: an optimistic write that may wait. On iPhone and Mac, a write that cannot
+  reach the hub goes to the outbox, stays shown with "En attente d'envoi" and is replayed
+  in order (ARCHITECTURE §4). The web app has no outbox: it rolls the write back with
+  "Hors ligne".
+- **Confirmed**: the person must see the hub's answer before anything changes. Merge,
+  approve, a deployment's review, anything sent to a person (an email, a comment, a reply),
+  anything sent to the assistant or a Claude session, irreversible or destructive actions,
+  sign-ins and security settings, server installs and restarts, and payments (none today).
+  They keep a progress state, timed by §4.6, and change nothing early, so nothing is rolled
+  back.
+
+**One helper per platform.**
+
+- Apple: `Repository.mutate` (HubStore, `Optimistic.swift`) runs `apply`, sends, `settle`s
+  the answer or calls `rollback`, and reports the failure to `RollbackCenter`, which the app
+  turns into the toast (`AppModel`). `queues: false` rolls back instead of queueing.
+  `rollback` undoes this write only (the item's previous value), so writes on other items
+  made meanwhile survive.
+- Web: `useOptimistic` and `mutateOptimistic` (`web/lineup/src/shared/optimistic.ts`), the
+  same steps on React Query's cache, with the same toast.
+
+**Audit** (December 2026). "Outbox", "staged" and "cache" were optimistic before this table;
+"helper" marks what now goes through the shared helper; "to convert" is optimistic by rule
+but still waits for the hub, a follow-up.
+
+| Area | Action | Kind | iPhone and Mac | Web |
+|---|---|---|---|---|
+| Rappels | Fait, Fait pour aujourd'hui, Reporter, Supprimer | Optimistic, queued, undo | Outbox (`RemindersStore`) | Staged (`useReminders`) |
+| Rappels | Arrêter (after its dialog), Restaurer, Déplacer vers Pro/Perso | Optimistic, queued | Outbox | Held; the move to convert |
+| Rappels | Créer, Modifier (form) | Optimistic, queued | Outbox, the form waits for its answer | Form waits, to convert |
+| Aujourd'hui | Row actions (fait, lu, acquitter, passer, terminer, ne plus suivre), Tout marquer lu | Optimistic, queued, undo | Outbox (`OverviewStore`) | Staged |
+| Aujourd'hui, Dev | Relancer un run, un check, la CI | Confirmed | Dialog, then waits | Dialog with §4.6 |
+| Tâches | Passer aujourd'hui, Annuler, Déplacer | Optimistic, queued | Outbox (`TasksStore`) | Staged |
+| Handoffs | Terminer, Annuler, Restaurer | Optimistic, queued | Outbox (`HandoffsStore`) | Helper |
+| Handoffs | Supprimer | Optimistic, queued, undo | Outbox | Staged |
+| Handoffs | Créer, Modifier (form) | Optimistic, queued | Outbox, the form waits | Form waits |
+| Handoffs | Répondre à un run | Confirmed (a run reads it) | Waits, queued offline | Waits |
+| Handoffs | Envoyer à l'assistant, Lancer, Relancer ailleurs | Confirmed (assistant) | Waits | Waits |
+| Dev | Lu, Acquitter, Réactiver, Mettre de côté, Reprendre, Ne plus suivre, Suivre une revue, acquitter un run, issue lue ou écartée | Optimistic, queued, undo | Outbox (`DevStore.write`) | Cache (`devWrites`) |
+| Dev | Fusionner, Approuver une PR ou une revue | Confirmed | §4.6 on the bar button | §4.6 in the dialog |
+| Dev | Prête ou brouillon, Fermer, Rouvrir | Confirmed | Dialog, then waits | §4.6 in the dialog |
+| Dev | Commenter, Répondre, Réagir | Confirmed (a person reads it) | Waits | §4.6 on Publier |
+| Dev | Approuver ou refuser un déploiement | Confirmed | §4.6 on the sheet's button | §4.6 on the sheet's button |
+| Dev | Confier à Claude, Envoyer à la session | Confirmed (Claude) | Waits | Waits |
+| Dépôts suivis | Pause, follow kinds, réseau local | Optimistic | Optimistic by hand, to move to the helper | Waits, to convert |
+| Dépôts suivis | Ajouter un compte, jeton, connexion | Confirmed (security) | Waits | Waits |
+| Dépôts suivis | Retirer un compte ou un dépôt | Confirmed (destructive) | Waits | Waits |
+| Sport | Noter une séance, la modifier | Optimistic, queued | Outbox, the form waits | Form waits, to convert |
+| Sport, Recettes, Repas | Supprimer (séance, recette, repas) | Optimistic, queued, undo | Outbox | Staged |
+| Sport | Créneaux de la semaine | Optimistic | Waits, to convert | Waits, to convert |
+| Séance | Enregistrer le bilan | Queued | Outbox | Waits |
+| Recettes | Modifier | Optimistic, queued | Outbox, the sheet waits | Form waits |
+| Repas | Noter, Modifier, Corriger l'estimation, Relancer l'estimation | Optimistic, queued | Outbox | Form waits, to convert |
+| Repas, Recettes | Conseil du jour, Demander une recette à l'assistant | Confirmed (assistant) | Waits | Waits |
+| Discussion | Envoyer un message, une note vocale | Confirmed (assistant) | Bubble "envoi" with Réessayer | Waits |
+| Discussion | Approuver, refuser une carte; envoyer un email; annuler un envoi | Confirmed (a person, an action) | §4.6 on the card | §4.6 on the buttons |
+| Discussion | Répondre à un choix | Optimistic | Optimistic by hand | Waits, to convert |
+| Réglages | Fonctionnalité on/off | Optimistic | Optimistic by hand | Cache by hand |
+| Réglages | Discussion principale | Optimistic | Helper | Helper |
+| Réglages | Sentinelle: règle on/off, Je le connais, Signaler | Optimistic | Helper | Helper |
+| Réglages | Sentinelle: renommer | Optimistic | Waits, to convert | Dialog waits, to convert |
+| Réglages | Sentinelle: oublier | Confirmed (destructive) | Dialog, then waits | Dialog, then waits |
+| Réglages | Autorisations on/off et seuil; relances on/off et délai; envoi de mails par boîte; règle de mail on/off; tâche de zone on/off; mode de mise à jour | Optimistic | Optimistic by hand | Cache by hand |
+| Réglages | Accorder ou retirer une autorisation permanente; accepter une règle proposée; annuler une action de mail | Confirmed (security) | Waits | Waits |
+| Réglages | Déplacer une relance; durée de perte du téléphone | Optimistic | Waits, to convert | Waits, to convert |
+| Réglages | Abandonner une relance; supprimer une règle, un lieu, une tâche de zone; raccourcir l'historique | Confirmed (destructive) | Waits | Waits |
+| Réglages | Comptes: services, agendas, pause | Optimistic | Optimistic by hand | Helper |
+| Réglages | Comptes: ajouter, retirer, relire les agendas | Confirmed | Waits | Waits |
+| Réglages | Noms confidentiels, groupes Pro, nom de l'appareil, ordinateur | Optimistic, queued | Outbox | Waits, to convert |
+| Réglages | Révoquer un appareil, désappairer, se déconnecter, couper Santé | Confirmed (destructive) | Waits | Waits |
+| Réglages | Installer une mise à jour, redémarrer le serveur, ajouter une partie | Confirmed | Waits, then follows the job | Waits, then follows the job |
+| Réglages | Connecteurs, mots de passe du navigateur, confiance des handoffs, sorties du navigateur | Confirmed (security) | Waits | Waits |
+| Veilles | Pause, Reprendre | Optimistic | Helper | Helper |
+| Veilles | Créer, modifier (form) | Optimistic | Form waits | Form waits |
+| Veilles | Supprimer | Confirmed (destructive) | Dialog, then waits | Dialog, then waits |
+| Objectifs, Projets | Créer, modifier (form) | Optimistic | Form waits | Form waits |
+| Projets | Terminer une étape, ajouter ou retirer une étape proposée | Optimistic | Waits, to convert | Waits, to convert |
+| Projets | Valider les étapes (elles deviennent des rappels) | Confirmed | Waits | Waits |
+| Objectifs, Projets | Supprimer | Confirmed (destructive) | Dialog, then waits | Dialog, then waits |
+| Nuit | Garder ou écarter un rêve, un fait, une idée | Optimistic | Waits, to convert | Waits, to convert |
+| Nuit | Adopter, refuser, oublier le portrait ou une ligne | Confirmed (destructive) | Waits | Waits |
+| Barre des menus, widgets, notifications, Siri | Fait, Reporter, Acquitter, Lu | Optimistic, queued | Outbox, or `PendingWrites` for the extensions | n/a |
+| Palette (⌘K) | Fait, Reporter | Optimistic, queued, undo | Undo toast, but the row is not changed first: to convert | n/a |
+| Sessions | Envoyer à une session, démarrer, annuler une commande, répondre à une demande d'autorisation, autoriser un ordinateur, confier un handoff | Confirmed (Claude) | Waits: to convert after the sessions UI lands | Waits: to convert after the sessions UI lands |
+
+### 4.6 Feedback timing for confirmed actions
+
+A confirmed action's control shows how long it has been waiting, never more:
+
+| Time since the tap | What the control shows |
+|---|---|
+| Under ~100 ms | Nothing: it looks as it did, so a quick answer never flickers. Taps are ignored already. |
+| Up to 1 s | Disabled (dimmed). |
+| 1 to 3 s | A spinner in place of the label. An action known to take that long (a merge, a deployment's review, an approval) shows it after ~200 ms instead. |
+| Over 3 s | The spinner and the stage the action is at ("Fusion sur GitHub…"), when the action names its stages; otherwise the spinner stays. |
+
+The control keeps its width throughout: the label stays in the layout, hidden, and every
+stage the action can name is laid out hidden too, so the longest fits from the start and
+nothing around the control moves. VoiceOver hears "En cours".
+
+- Apple: `FeedbackTiming` (HubCore) for the phases, `.pendingFeedback(_:expecting:stage:)`
+  on the control and `PendingLabel` inside it (HubDesign). `DevBarButton` reads the phase
+  itself.
+- Web: `feedbackPhase` and `usePendingPhase` (`shared/feedbackTiming.ts`), `PendingButton`
+  (`design/PendingButton.tsx`); the Dev confirmation dialog keeps itself open with its button
+  pending while the host answers.
+
 ## 5. Aujourd'hui
 
 **Layout (iPhone).** `ScopePicker` in the navigation bar. Kicker: the date in lower case

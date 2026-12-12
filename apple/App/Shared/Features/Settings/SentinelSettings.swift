@@ -1,6 +1,7 @@
 import HubAPI
 import HubCore
 import HubDesign
+import HubStore
 import SwiftUI
 
 /// Sentinelle: the home's fixed rules with their switches and what each lacks to run, the
@@ -152,12 +153,12 @@ struct SentinelSettings: View {
             Menu {
                 if device.status != .known {
                     Button(SettingsCopy.string("settings.sentinel.mark.known"), systemImage: "checkmark.circle") {
-                        Task { await update(device, NetworkDeviceUpdate(status: .known)) }
+                        Task { await mark(device, .known) }
                     }
                 }
                 if device.status != .flagged {
                     Button(SettingsCopy.string("settings.sentinel.mark.flagged"), systemImage: "exclamationmark.triangle") {
-                        Task { await update(device, NetworkDeviceUpdate(status: .flagged)) }
+                        Task { await mark(device, .flagged) }
                     }
                 }
                 Button(SettingsCopy.string("settings.sentinel.rename"), systemImage: "pencil") {
@@ -247,17 +248,30 @@ struct SentinelSettings: View {
         loaded = true
     }
 
-    /// The switch answers at once; the hub's answer replaces the rule, a refusal puts it back.
+    /// The switch answers at once; the hub's answer replaces the rule, a refusal puts it back
+    /// and the toast says why (DESIGN §4.5).
     private func setRule(_ id: String, _ on: Bool) async {
-        guard let index = overview?.rules.firstIndex(where: { $0.id == id }), let before = overview?.rules[index] else { return }
-        overview?.rules[index].enabled = on
-        do throws(APIError) {
-            let rule = try await client.send(Routes.Sentinel.setRule(id, enabled: on)).rule
+        guard let before = overview?.rules.first(where: { $0.id == id }) else { return }
+        func put(_ rule: SentinelRule) {
             if let index = overview?.rules.firstIndex(where: { $0.id == id }) { overview?.rules[index] = rule }
-        } catch {
-            if let index = overview?.rules.firstIndex(where: { $0.id == id }) { overview?.rules[index] = before }
-            withAnimation { self.error = error }
         }
+        var wanted = before
+        wanted.enabled = on
+        await model.repository.mutate(
+            before.title, Routes.Sentinel.setRule(id, enabled: on), queues: false,
+            apply: { put(wanted) }, rollback: { put(before) }, settle: { put($0.rule) })
+    }
+
+    /// "Je le connais" and "Signaler" show at once, like the rule switches.
+    private func mark(_ device: NetworkDevice, _ status: NetworkDeviceStatus) async {
+        func put(_ next: NetworkDevice) {
+            if let index = devices.firstIndex(where: { $0.mac == device.mac }) { devices[index] = next }
+        }
+        var wanted = device
+        wanted.status = status
+        await model.repository.mutate(
+            device.label ?? device.name, Routes.Sentinel.updateDevice(device.mac, NetworkDeviceUpdate(status: status)),
+            queues: false, apply: { put(wanted) }, rollback: { put(device) }, settle: { put($0.device) })
     }
 
     private func update(_ device: NetworkDevice, _ update: NetworkDeviceUpdate) async {

@@ -105,7 +105,7 @@ struct ProposalPoll: View {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(read == .hostile ? Color.hub.statusAttention.opacity(0.7) : Color.primary.opacity(0.08), lineWidth: read == .hostile ? 1.5 : 1)
         }
-        .disabled(isBusy)
+        .pendingFeedback(isBusy, expecting: .seconds)
         .sensoryFeedback(.selection, trigger: selected)
         .sensoryFeedback(.warning, trigger: confirming != nil) { _, shown in shown && read == .hostile }
         .confirmationDialog(

@@ -8,6 +8,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { newIdempotencyKey } from '../../api/client';
 import { postComment, reviewDeployment, type AckBody, type CommentBody, type Deployment } from '../../api/dev';
 import { hub } from '../../api/hub';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
 import { ConfirmDialog, Modal } from './components';
@@ -286,9 +287,14 @@ export function CommentSheet({
               <button type="button" className="button" onClick={cancel} data-dismiss>
                 {commonCopy.cancel}
               </button>
-              <button type="button" className="button button--primary" onClick={() => void send()} disabled={text.trim() === '' || sending}>
+              <PendingButton
+                pending={sending}
+                className="button--primary"
+                onClick={() => void send()}
+                disabled={text.trim() === ''}
+              >
                 {devCopy.conversation.post}
-              </button>
+              </PendingButton>
             </>
           }
         >
@@ -376,14 +382,14 @@ export function DeploymentReviewSheet({
               <button type="button" className="button" onClick={cancel} data-dismiss>
                 {commonCopy.cancel}
               </button>
-              <button
-                type="button"
-                className={`button ${state === 'approved' ? 'button--primary' : 'button--destructive'}`}
+              <PendingButton
+                pending={sending}
+                expecting="seconds"
+                className={state === 'approved' ? 'button--primary' : 'button--destructive'}
                 onClick={() => void send()}
-                disabled={sending}
               >
                 {state === 'approved' ? copy.approve : copy.reject}
-              </button>
+              </PendingButton>
             </>
           }
         >
