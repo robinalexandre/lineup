@@ -6,7 +6,7 @@
 | **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. On each computer, Python 3.9 or later and the uploader (`clients/session_upload/session_upload.py`) paired with the hub. To talk to sessions from the app: the runner beside it (`session_remote.py`), paired and turned on, and Claude Code on that computer. |
 | **Settings** | `HUB_SESSIONS=true`; whether sessions are Pro is the rule set's kind `session` (`HUB_PRO_KINDS`, or the app's settings). All of them: [settings.md](settings.md#coding-sessions). Talking from the app has no setting: each computer is turned on in the app and on the computer. |
 | **Check it works** | Pair an uploader (below), work a minute in Claude Code, then `python3 -I ~/.claude/hooks/session_upload.py status --check`: it names the hub and the last send. The session shows in Lineup's Sessions. For the runner: `python3 -I ~/.claude/hooks/session_remote.py status`, then `run --once` with a message waiting. |
-| **Verified** | The test suite only, against a fake hub for the uploader and simulated uploads for the hub. Ported from a private deployment where the uploader runs on several computers and the coder every day. The runner was tested against a fake hub and a stand-in for Claude Code that calls its permission hook. Against a real Claude Code (2.1.346, macOS), with the tests' fake hub: a new session started, a second message sent with "send now" interrupted the first turn in the same process and ran, the transcript kept each message's uuid (an interrupted one listed as dropped), and both ended `done`; a PNG sent with a message reached Claude, which named its colour; a Bash permission prompt went through the `PermissionRequest` hook in `-p` mode to the hub and the allow came back (the command ran); the live activity came through (tool lines, the reply's text as it streamed, the turn's end); an `AskUserQuestion` with three choices reached the hook (only once the run had `--permission-prompt-tool stdio`: without it the tool is not offered headless) and Claude got the choice back; "always for this session" on a `mkdir` prompt was taken (Claude Code's suggestions applied with destination `session`, the second `mkdir` asked nothing). Not seen working yet: the app answering a question or a prompt (the fake hub answered), a push reaching a phone, a runner killed mid-turn on a real computer, and the whole path with a real hub and the app. The runner's worktree removal was run in the tests against real git repositories (a bare remote, worktrees clean, changed, unpushed, made by hand) with a fake hub, never by a runner on a real computer yet. A new worktree's setup (copies, links, script, and the cleanup that takes the links away first) was run in the tests against real git repositories on macOS, a Node project's test passing with node in a new worktree through its linked `node_modules`; the Windows junction path only against a stand-in, never on Windows. The app's screens for it (web, iPhone, iPad, Mac) were tested against the Apple app's mock hub and the web app's test doubles only, never against a real hub and computer. The plan's gauges and the costs: the token and edit counts were checked against the shape of real transcripts (Claude Code 2.1.346) and the status line's `rate_limits` against Claude Code's documentation, in the tests only; the wrapper never ran as a real status line yet, and a headless run's `rate_limit_event` is read as the Agent SDKs document it, never seen from a real run. The live state of terminal sessions: the hooks' events as Claude Code's hooks reference documents them, run in the tests only (the uploader against a fake hub, the hub against simulated reports, the apps against their mocks); never run as real hooks of a real Claude Code yet, and the push never seen on a phone. |
+| **Verified** | The test suite only, against a fake hub for the uploader and simulated uploads for the hub. Ported from a private deployment where the uploader runs on several computers and the coder every day. The runner was tested against a fake hub and a stand-in for Claude Code that calls its permission hook. Against a real Claude Code (2.1.346, macOS), with the tests' fake hub: a new session started, a second message sent with "send now" interrupted the first turn in the same process and ran, the transcript kept each message's uuid (an interrupted one listed as dropped), and both ended `done`; a PNG sent with a message reached Claude, which named its colour; a Bash permission prompt went through the `PermissionRequest` hook in `-p` mode to the hub and the allow came back (the command ran); the live activity came through (tool lines, the reply's text as it streamed, the turn's end); an `AskUserQuestion` with three choices reached the hook (only once the run had `--permission-prompt-tool stdio`: without it the tool is not offered headless) and Claude got the choice back; "always for this session" on a `mkdir` prompt was taken (Claude Code's suggestions applied with destination `session`, the second `mkdir` asked nothing). Not seen working yet: the app answering a question or a prompt (the fake hub answered), a push reaching a phone, a runner killed mid-turn on a real computer, and the whole path with a real hub and the app. The runner's worktree removal was run in the tests against real git repositories (a bare remote, worktrees clean, changed, unpushed, made by hand) with a fake hub, never by a runner on a real computer yet. A new worktree's setup (copies, links, script, and the cleanup that takes the links away first) was run in the tests against real git repositories on macOS, a Node project's test passing with node in a new worktree through its linked `node_modules`; the Windows junction path only against a stand-in, never on Windows. The app's screens for it (web, iPhone, iPad, Mac) were tested against the Apple app's mock hub and the web app's test doubles only, never against a real hub and computer. The plan's gauges and the costs: the token and edit counts were checked against the shape of real transcripts (Claude Code 2.1.346) and the status line's `rate_limits` against Claude Code's documentation, in the tests only; the wrapper never ran as a real status line yet, and a headless run's `rate_limit_event` is read as the Agent SDKs document it, never seen from a real run. The live state of terminal sessions: the hooks' events as Claude Code's hooks reference documents them, run in the tests only (the uploader against a fake hub, the hub against simulated reports, the apps against their mocks); never run as real hooks of a real Claude Code yet, and the push never seen on a phone. Shared folders asking first: against a real Claude Code (2.1.346, macOS, `-p` with stream-json and `--permission-prompt-tool stdio`), the runner's `shared-guard` hook (run by the system's Python 3.9) sent `cd . && npm install left-pad --dry-run` to the `PermissionRequest` hook although an allow rule `Bash(npm install:*)` covered it, `echo ok` ran without a prompt, the command did not run on the hook's deny, and the `--append-system-prompt` note reached Claude; the same with the uploader's live-state hooks added as installed (async, `LINEUP_RUNNER=1`): the guard still asked and nothing else changed; with a stand-in `PermissionRequest` hook, not the runner with a hub and the app. |
 
 The hub keeps the sessions in `HUB_DIR/sessions.sqlite` (SQLite with full-text search);
 the app reads them through the hub API ([hub-api.md](hub-api.md#8-sessions)). Nothing
@@ -282,10 +282,10 @@ them):
   already). The folder is shared, not copied: whatever acts on `node_modules` or `.venv`
   in the worktree acts on the main checkout's. `npm ci` there empties the main checkout's
   `node_modules` through the link (seen with npm 10, Node 22), and so would a `pip install`
-  into the `.venv`, an `rm -rf node_modules`, or a session that adds a dependency. Claude
-  Code is not told of it: in a worktree with shared folders, ask it to leave them alone and
-  not to install, or give the folder a setup script. `setup <name> --link web/node_modules`
-  names the folders instead, `--no-link` shares none.
+  into the `.venv`, an `rm -rf node_modules`, or a session that adds a dependency. So a
+  run in a worktree with at least one such link is told, and asks first (see "Shared
+  folders ask first" below). `setup <name> --link web/node_modules` names the folders
+  instead, `--no-link` shares none; a setup script installs in the worktree instead.
 - **A setup script**, only when you set one for that folder on this computer: `setup
   <name> --script "npm ci"` (any `sh -c` command; Git's own `sh` on Windows). With a
   script, no folder is shared: the script installs into the worktree's own folders
@@ -369,6 +369,29 @@ unexpected: the hook denies. What the computer's own Claude Code settings alread
   or a deploy, `sudo`, a write to `.env`, and similar: the list is in
   [hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app)), and the app then
   preselects Deny. A hint: you decide.
+- **Shared folders ask first.** In a worktree where the runner linked `node_modules` or
+  `.venv` from the main checkout (and only there: a session without links is unchanged),
+  Claude Code starts with a fixed extra instruction (`--append-system-prompt`): those
+  folders are shared with the main checkout, so it must not install, upgrade or remove
+  dependencies, or delete them, without asking first. The runner also enforces it: a
+  `PreToolUse` hook of the run (`session_remote.py shared-guard`) makes every Bash command
+  that would change them ask, even when the project's allow rules would let it run, and
+  the prompt reaches the app through the `PermissionRequest` hook as any other, flagged
+  risky with the reason "changes node_modules/.venv shared with your main checkout". What
+  asks: npm, pnpm, yarn and bun `install`/`i`/`ci`/`add`/`remove`/`rm`/`update`/`up` and
+  their aliases (`npm --prefix x install`, `yarn workspace a add b`, a bare `yarn`, `npm
+  audit fix` included), `pip`/`pip3`/`python -m pip` `install`/`uninstall`, `uv add`,
+  `uv remove`, `uv sync`, `uv venv`, `uv pip install`, `poetry install`/`add`/`remove`/
+  `update`/`sync`, `pipenv install`/`uninstall`/`sync`, `python -m venv .venv`, and `rm`,
+  `mv` or `find -delete` on a path through `node_modules` or `.venv`, anywhere in a line
+  (`cd web && npm i`, `;`, `|`, `$(…)`, `bash -c "…"`, `sudo`, `env`, `xargs`). A line it
+  cannot read (a quote left open, a command substituted inside quotes) asks when it
+  mentions one of those tools or folders. "Always for this session" works as for any
+  prompt: Claude Code's own suggestion when it has one, else that exact command; the hook
+  then lets what the app allowed for the session through, and nothing else. Not caught: a
+  script or a `make` target that installs, `uv run` or `poetry run` syncing the
+  environment, an Edit or Write of a file under those folders. If the hook cannot start at
+  all (Python missing), Claude Code goes on with the project's rules.
 - **A push** when a prompt or a question has waited 20 seconds and no app is looking at
   that session (no app asked about it in the last 30 seconds): one per prompt, through the
   hub's pushes ([hub-api.md §11](hub-api.md#11-push-notifications)), category
@@ -386,7 +409,8 @@ permission rules, their default mode and their hooks) exactly as when you run `c
 there yourself, a branch checked out from the remote included. A headless run shows no
 trust prompt, so each run tells the hub, as it starts, the rights it gets there: every
 allow, ask and deny rule, the default mode, the run's own mode, and every hook (event,
-matcher, command), each with the file it comes from, plus the hook the runner adds itself.
+matcher, command), each with the file it comes from, plus the hooks the runner adds itself
+(and, in a worktree with shared folders, its ask on what would change them).
 They are redacted like everything else, and the app shows them on a page of the session
 (`GET /sessions/<id>/rights`, [hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app)).
 Allow only folders whose settings and remotes you trust.

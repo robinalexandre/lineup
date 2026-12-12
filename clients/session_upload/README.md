@@ -294,13 +294,22 @@ hub client, the files and the redaction), so the two are installed together.
 | `worktrees` | The worktrees this runner made, each with why it stays (`uncommitted`, `unpushed`…) or `clean` |
 | `tidy` | One pass now: reports its worktrees to the hub and removes those the hub says ended |
 | `setup NAME [--script CMD \| --no-script] [--timeout S] [--link PATH]… [--no-link \| --auto-link] [--include \| --no-include]` | How a new worktree of that folder is made ready, on this computer only: the ignored files `.worktreeinclude` names copied, then the setup script (none unless set here) or, without one, `node_modules` and `.venv` linked when safe (shared with the main checkout: an install in the worktree acts on both). No option: shows them ([docs/sessions.md](../../docs/sessions.md), "A new worktree is ready to work") |
-| `permission --command ID --run ID [--live KEY] --home DIR` | The `PermissionRequest` hook the runner writes into each process's settings; not for you to call |
+| `permission --command ID --run ID [--live KEY] [--shared] --home DIR` | The `PermissionRequest` hook the runner writes into each process's settings; not for you to call |
+| `shared-guard --home DIR` | The `PreToolUse` hook (matcher `Bash`) of a run in a worktree with shared `node_modules`/`.venv`: a command that would change them asks, whatever the project's allow rules say; not for you to call |
 
 What it runs, and nothing else: `claude -p --input-format stream-json --output-format
 stream-json --verbose --replay-user-messages --include-partial-messages
 --permission-prompt-tool stdio --permission-mode <default|acceptEdits|plan>
 --settings <the run's file> --resume <id>` (a message) or `--session-id <id>` (a new
-session). Each message goes on standard input as one stream-json user message under the
+session), plus `--append-system-prompt <a fixed note>` in a worktree where it linked
+`node_modules` or `.venv`: the folders are shared with the main checkout, so no install,
+upgrade or removal of dependencies there without asking. There, its `PreToolUse` hook
+also makes every Bash command that would change them (`npm i`, `pnpm add`, `pip install`,
+`uv sync`, `poetry add`, `rm -rf node_modules`…, chained with `&&`, `;`, `|` or inside
+`bash -c` included) ask the app, with the reason "changes node_modules/.venv shared with
+your main checkout", even when the project's rules allow it; a line it cannot read asks
+too. "Always for this session" still applies; a session without links is unchanged
+([docs/sessions.md](../../docs/sessions.md), "Shared folders ask first"). Each message goes on standard input as one stream-json user message under the
 uuid the hub gave it, with its images (checked again here on their bytes); the stdin stays
 open while the process runs, so a later message to the same session goes into the same
 process (after an interrupt request for "send now"), and the process stays
@@ -314,7 +323,8 @@ end), redacted. The
 the branch has no worktree yet. Each command it gets is checked again here (ids, mode,
 folder, branch) whatever the hub said. As a run starts, it tells the hub the rights the
 session gets in that folder (the permission rules, the default mode and the hooks of
-`.claude/settings.json` and `.claude/settings.local.json`, and its own hook), each with
+`.claude/settings.json` and `.claude/settings.local.json`, its own hooks and, with shared
+folders, its ask on what would change them), each with
 its file, redacted, for the app's page about them. A worktree it adds is recorded; it is
 removed (`git worktree remove`, never `--force`, then `git branch -D` for a branch it made
 whose commits are all on a remote) only when the hub says every pull request of its sessions
@@ -340,7 +350,8 @@ whole tree.
 | `remote.log` | Errors, one line each |
 
 `tests/test_session_remote.py` runs it against a fake hub, with a stand-in for Claude Code
-that calls its permission hook as Claude Code would.
+that calls its permission hook as Claude Code would; `tests/test_session_remote_shared_deps.py`
+covers the shared folders' note, the command matching and the hook pair in a linked worktree.
 
 ## Tests
 
