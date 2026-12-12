@@ -826,7 +826,8 @@ class RemoteQueue:
             rows = self.store.db.execute(
                 "SELECT p.*, s.repo AS s_repo, s.worktree AS s_worktree, s.branch AS s_branch, "
                 "s.cwd AS s_cwd, s.custom_title AS s_custom_title, s.ai_title AS s_ai_title, "
-                "s.first_prompt AS s_first_prompt FROM remote_prompts p "
+                "s.agent_title AS s_agent_title, s.first_prompt AS s_first_prompt "
+                "FROM remote_prompts p "
                 "LEFT JOIN sessions s ON s.id = p.session_id "
                 "WHERE p.state = 'pending' ORDER BY p.created_at LIMIT ?",
                 (MAX_LIST,),
@@ -867,8 +868,8 @@ class RemoteQueue:
                 "UPDATE remote_prompts SET pushed_at = ? WHERE id = ?", (iso(self.now), prompt_id)
             )
             session = db.execute(
-                "SELECT repo, worktree, branch, cwd, custom_title, ai_title, first_prompt "
-                "FROM sessions WHERE id = ?",
+                "SELECT repo, worktree, branch, cwd, custom_title, ai_title, agent_title, "
+                "first_prompt FROM sessions WHERE id = ?",
                 (row["session_id"],),
             ).fetchone()
             found = _prompt_json(row)

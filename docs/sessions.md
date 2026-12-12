@@ -48,7 +48,8 @@ and where each of its sessions stands (running, waiting for you, silent, cut by 
 
 - **Sent:** typed prompts, slash and `!` commands, Claude's text replies, each tool's name
   and a short label (its description, the file or the URL's host and path), questions and
-  plans, the session's title, branch (and the other branches it was on), folder and pull
+  plans, the session's names (its `/rename`, AI title and agent name: [The session's
+  title](#the-sessions-title)), branch (and the other branches it was on), folder and pull
   request links; with the uploader 1.1, each response's token counts, model and time, each
   edit's line counts, and the plan's windows the status line showed (numbers only, below).
 - **Never sent:** tool output of any kind (only whether it worked), thinking, images (only
@@ -66,6 +67,33 @@ and where each of its sessions stands (running, waiting for you, silent, cut by 
 
 The same rules guard the notes the agent and the app write to your notes repository: a
 note holding a key or token shape is refused, and the app's free text is masked first.
+
+## The session's title
+
+Claude Code writes several names into a transcript: a `custom-title` line when you run
+`/rename` (with an `agent-name` line beside it), and `ai-title` lines when it names the
+session itself. The Sessions list shows one, picked by a single rule that the uploader and
+the hub both run (`src/lineup_agent/session_titles.py`; the uploader 1.3 carries it byte for
+byte, so every computer agrees):
+
+1. your `/rename`, when it is readable;
+2. else a readable AI title;
+3. else a readable agent name;
+4. else the first prompt you typed (or the first slash command when there is none);
+5. when none of them is readable, the first that is there, in that order.
+
+**Readable** means all of: at least two letters, of any script, once the redaction's masks
+(`[secret]`) are taken out; letters and digits at least half of the characters, spaces
+aside; no mark of a garbled name (a `�`, keys typed as `^[[A`, a paste marker `[200~`, or
+UTF-8 read in the wrong encoding such as `Ã©` for `é`); and not a bare UUID or hex id.
+Terminal sequences and invisible characters are dropped first, and the name is folded to one
+line and cut at 120 characters. So a `/rename` typed with arrow keys, or a rename that was a
+pasted token, gives way to the AI title, while a rename pasted with its terminal's paste
+markers keeps its words.
+
+The real-shaped transcripts the rule is tested on are in `tests/fixtures/session_titles/`.
+An older uploader sends only the winning name; the hub then applies the same rule to what it
+has. A session's title in the search index follows the pick of its last upload.
 
 ## The Claude plan and each session's cost
 

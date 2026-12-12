@@ -1,0 +1,3 @@
+{"parentUuid":null,"isSidechain":false,"userType":"external","cwd":"/Users/sam/dev/widgets","sessionId":"7c1d2e3f-0007-4000-8000-00000000a007","version":"2.1.346","gitBranch":"main","entrypoint":"cli","type":"user","message":{"role":"user","content":"  bump   the parser\nto 4.2  "},"uuid":"9a000000-0007-4000-8000-000000000001","timestamp":"2026-12-07T08:00:00.000Z","origin":{"kind":"human"},"permissionMode":"default","promptId":"5b000000-0007-4000-8000-000000000001"}
+{"type":"ai-title","aiTitle":"7c1d2e3f-0007-4000-8000-00000000a007","sessionId":"7c1d2e3f-0007-4000-8000-00000000a007"}
+{"type":"agent-name","agentName":"3e4f5a6b7c8d","sessionId":"7c1d2e3f-0007-4000-8000-00000000a007"}

@@ -443,7 +443,10 @@ was **not run against the real service** yet, collected from the feature pages:
 - **The hub's backup**: the archive was tested by the test suite; the restore commands ran
   on the private deployment this comes from, not from this repository.
 - **Coding sessions**: the uploader and the hub ran together in a private deployment;
-  from this repository only against the test suite's fake hub and transcripts.
+  from this repository only against the test suite's fake hub and transcripts. The title
+  rule (a `/rename` first, then a readable AI title or agent name, then the first prompt)
+  was checked on transcripts shaped as Claude Code 2.1.346 writes them, garbled renames
+  included, in the tests only ([sessions.md](docs/sessions.md#the-sessions-title)).
 - **Talking to a session from the app**: the runner drove a real Claude Code (2.1.346, on
   a Mac) against the tests' fake hub: a new session, a second message with "Send now", a
   picture, a permission prompt, a question with choices, "always for this session" and

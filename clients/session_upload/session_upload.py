@@ -53,7 +53,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.2"
+VERSION = "1.3"
 BUDGET_SECONDS = 5.0
 MAX_TEXT = 20_000
 # How much of one user line is read for framing and command tags; the rest is dropped.
@@ -3447,6 +3447,82 @@ def _key_body_end(text: str, pos: int) -> int:
 # --- shared redaction: end ---
 
 
+# The session's title (docs/sessions.md, "The session's title"): the server's rule in
+# src/lineup_agent/session_titles.py, copied here by scripts/vendor_redaction.py, so every
+# computer and the hub pick the same one.
+# --- shared session title: begin (scripts/vendor_redaction.py copies this block) ---
+# The names a transcript gives a session, in the order they win, and the first prompt last.
+TITLE_SOURCES = ("custom", "ai", "agent", "prompt")
+TITLE_LIMIT = 120
+# A terminal's colour, cursor or bracketed-paste sequence, and a title it set (OSC).
+_TITLE_ESCAPE = re.compile(
+    r"\x1b\[[0-9;?]{0,32}[ -/]{0,4}[@-~]|\x1b\][^\x07\x1b]{0,500}(?:\x07|\x1b\\)?"
+)
+# Controls, zero-width and direction marks: never part of a name.
+_TITLE_HIDDEN = re.compile(r"[\x00-\x1f\x7f-\x9f​-‏ -‮⁠-⁤﻿]")
+# The marks of a garbled name: a replacement character (bytes that were not UTF-8), a key
+# typed as caret notation (`^[[A`) or a paste marker left without its escape (`[200~`), and
+# UTF-8 read as Windows-1252 or Latin-1 (`Ã©` for `é`, `Ã‰` for `É`, `â€™` for `’`).
+_TITLE_GARBLED = re.compile(r"�|\^\[|\[20[01]~|[ÃÂ][^\x00-\x7f]|â€")
+_TITLE_MASKS = re.compile(r"\[(?:secret|redacted)\]")
+_TITLE_UUID = re.compile(r"[0-9a-fA-F]{8}(?:-?[0-9a-fA-F]{4}){3}-?[0-9a-fA-F]{12}")
+_TITLE_HEX = re.compile(r"(?=[a-fA-F]*[0-9])[0-9a-fA-F]{7,64}")
+
+
+def title_text(value: object) -> str:
+    """A name as one line: terminal sequences and invisible characters dropped, whitespace
+    folded, cut at TITLE_LIMIT characters."""
+    if not isinstance(value, str):
+        return ""
+    text = _TITLE_ESCAPE.sub("", value[: TITLE_LIMIT * 8])
+    text = " ".join(_TITLE_HIDDEN.sub(" ", text).split())
+    return text if len(text) <= TITLE_LIMIT else text[: TITLE_LIMIT - 1].rstrip() + "…"
+
+
+def readable_title(text: str) -> bool:
+    """Whether a name (as ``title_text`` gives it) reads as one. Readable means all four:
+
+    1. at least two letters, of any script, once the redaction's masks are taken out;
+    2. letters and digits make at least half of its characters, spaces aside (`^[[A^[[B`
+       and `#!/$%` are not names);
+    3. no mark of a garbled name (``_TITLE_GARBLED``);
+    4. not a bare identifier: a UUID, or a run of hex digits with a digit in it (a commit,
+       a session id).
+    """
+    if not text or _TITLE_GARBLED.search(text):
+        return False
+    core = "".join(_TITLE_MASKS.sub("", text).split())
+    if _TITLE_UUID.fullmatch(core) or _TITLE_HEX.fullmatch(core):
+        return False
+    letters = sum(1 for ch in core if ch.isalpha())
+    words = sum(1 for ch in core if ch.isalnum())
+    return letters >= 2 and words * 2 >= len(core)
+
+
+def pick_title(
+    custom: object, ai: object, agent: object, first_prompt: object
+) -> tuple[str | None, str | None]:
+    """The session's title and where it comes from (one of TITLE_SOURCES): the first
+    readable of the user's rename, the AI title, the agent name and the first prompt; else
+    the first that is not empty; else (None, None)."""
+    candidates = [
+        ("custom", title_text(custom)),
+        ("ai", title_text(ai)),
+        ("agent", title_text(agent)),
+        ("prompt", title_text(first_prompt)),
+    ]
+    for source, text in candidates:
+        if readable_title(text):
+            return text, source
+    for source, text in candidates:
+        if text:
+            return text, source
+    return None, None
+
+
+# --- shared session title: end ---
+
+
 _SURROGATE = re.compile(r"[\ud800-\udfff]")
 
 
@@ -3890,6 +3966,14 @@ def _fold_branch(branch: Any, meta: dict[str, Any]) -> None:
     del seen[:-MAX_BRANCHES]
 
 
+# The transcript lines that name the session: their field, and the meta key that keeps it.
+_TITLE_LINES = {
+    "custom-title": ("customTitle", "custom_title"),
+    "ai-title": ("aiTitle", "ai_title"),
+    "agent-name": ("agentName", "agent_name"),
+}
+
+
 def _fold_meta(entry: dict[str, Any], meta: dict[str, Any]) -> None:
     for key, name in (("cwd", "cwd"), ("gitBranch", "branch"), ("entrypoint", "entrypoint")):
         value = entry.get(key)
@@ -3899,12 +3983,10 @@ def _fold_meta(entry: dict[str, Any], meta: dict[str, Any]) -> None:
     if isinstance(entry.get("version"), str):
         meta["version"] = entry["version"]
     kind = entry.get("type")
-    if kind == "custom-title" and entry.get("customTitle"):
-        meta["title"] = clean(entry["customTitle"], MAX_LABEL)
-        meta["title_source"] = "custom"
-    elif kind == "ai-title" and entry.get("aiTitle") and meta.get("title_source") != "custom":
-        meta["title"] = clean(entry["aiTitle"], MAX_LABEL)
-        meta["title_source"] = "ai"
+    named = _TITLE_LINES.get(kind) if isinstance(kind, str) else None
+    if named and isinstance(entry.get(named[0]), str) and entry[named[0]].strip():
+        # The latest of each kind of name; which one the session shows is `pick_title`'s.
+        meta[named[1]] = clean_line(entry[named[0]], MAX_LABEL)
     elif kind == "last-prompt" and entry.get("lastPrompt"):
         meta["last_prompt"] = clean_line(entry["lastPrompt"], MAX_LAST_PROMPT)
     elif kind == "pr-link" and entry.get("prNumber"):
@@ -4178,6 +4260,8 @@ def _user(
     if not ctx.get("prompted"):
         ctx["prompted"] = True
         meta["scripted_hint"] = who != "human"
+        if not sidechain and text.strip():
+            meta["first_prompt"] = clean_line(text, TITLE_LIMIT)
     message: dict[str, Any] = {"role": "user", "kind": "prompt", "text": clean(text)}
     message["origin"] = who
     if images:
@@ -4297,6 +4381,36 @@ def _sent_branches(branches: Any) -> list[str]:
     return sent
 
 
+def _names(meta: dict[str, Any]) -> dict[str, str | None]:
+    """The session's latest name of each kind (API §8.2, ``titles``); a state written by an
+    uploader before 1.3 kept only the winner, as ``title`` and ``title_source``."""
+    names = {
+        "custom": meta.get("custom_title"),
+        "ai": meta.get("ai_title"),
+        "agent": meta.get("agent_name"),
+    }
+    legacy = meta.get("title_source")
+    if legacy in ("custom", "ai") and not names[legacy]:
+        names[legacy] = meta.get("title")
+    return {kind: _meta_line(name, MAX_LABEL) for kind, name in names.items()}
+
+
+def _title_fields(meta: dict[str, Any]) -> dict[str, Any]:
+    """The title as an older hub reads it (``title``, ``title_source`` custom or ai: an agent
+    name goes as ai), only when it is a name and not the first prompt, which the hub finds
+    itself; and every name, for the hub to pick with the same rule."""
+    names = _names(meta)
+    first = meta.get("first_prompt")
+    title, source = pick_title(names["custom"], names["ai"], names["agent"], first)
+    if source not in ("custom", "ai", "agent"):
+        title = source = None
+    return {
+        "title": title,
+        "title_source": "custom" if source == "custom" else "ai" if source else None,
+        "titles": names,
+    }
+
+
 def session_payload(source: Source, meta: dict[str, Any]) -> dict[str, Any]:
     cwd = str(meta.get("cwd") or "")
     repo, worktree = repo_of(cwd, os.environ.get("CLAUDE_DEV_ROOT"))
@@ -4312,8 +4426,7 @@ def session_payload(source: Source, meta: dict[str, Any]) -> dict[str, Any]:
         "branch": None if branch in (None, "", "HEAD") else _meta_line(branch, 250),
         "entrypoint": _meta_line(meta.get("entrypoint"), 40),
         "version": _meta_line(meta.get("version"), 40),
-        "title": meta.get("title"),
-        "title_source": meta.get("title_source"),
+        **_title_fields(meta),
         "last_prompt": meta.get("last_prompt"),
         "prs": _sent_prs(meta.get("prs")),
         "branches": _sent_branches(meta.get("branches")),
