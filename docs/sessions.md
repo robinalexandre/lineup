@@ -6,7 +6,7 @@
 | **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. On each computer, Python 3.9 or later and the uploader (`clients/session_upload/session_upload.py`) paired with the hub. To talk to sessions from the app: the runner beside it (`session_remote.py`), paired and turned on, and Claude Code on that computer. |
 | **Settings** | `HUB_SESSIONS=true`; whether sessions are Pro is the rule set's kind `session` (`HUB_PRO_KINDS`, or the app's settings). All of them: [settings.md](settings.md#coding-sessions). Talking from the app has no setting: each computer is turned on in the app and on the computer. |
 | **Check it works** | Pair an uploader (below), work a minute in Claude Code, then `python3 -I ~/.claude/hooks/session_upload.py status --check`: it names the hub and the last send. The session shows in Lineup's Sessions. For the runner: `python3 -I ~/.claude/hooks/session_remote.py status`, then `run --once` with a message waiting. |
-| **Verified** | The test suite only, against a fake hub for the uploader and simulated uploads for the hub. Ported from a private deployment where the uploader runs on several computers and the coder every day. The runner was tested against a fake hub and a stand-in for Claude Code that calls its permission hook. Against a real Claude Code (2.1.346, macOS), with the tests' fake hub: a new session started, a second message sent with "send now" interrupted the first turn in the same process and ran, the transcript kept each message's uuid (an interrupted one listed as dropped), and both ended `done`; a PNG sent with a message reached Claude, which named its colour; a Bash permission prompt went through the `PermissionRequest` hook in `-p` mode to the hub and the allow came back (the command ran); the live activity came through (tool lines, the reply's text as it streamed, the turn's end); an `AskUserQuestion` with three choices reached the hook (only once the run had `--permission-prompt-tool stdio`: without it the tool is not offered headless) and Claude got the choice back; "always for this session" on a `mkdir` prompt was taken (Claude Code's suggestions applied with destination `session`, the second `mkdir` asked nothing). Not seen working yet: the app answering a question or a prompt (the fake hub answered), a push reaching a phone, a runner killed mid-turn on a real computer, and the whole path with a real hub and the app. The app's screens for it (web, iPhone, iPad, Mac) were tested against the Apple app's mock hub and the web app's test doubles only, never against a real hub and computer. |
+| **Verified** | The test suite only, against a fake hub for the uploader and simulated uploads for the hub. Ported from a private deployment where the uploader runs on several computers and the coder every day. The runner was tested against a fake hub and a stand-in for Claude Code that calls its permission hook. Against a real Claude Code (2.1.346, macOS), with the tests' fake hub: a new session started, a second message sent with "send now" interrupted the first turn in the same process and ran, the transcript kept each message's uuid (an interrupted one listed as dropped), and both ended `done`; a PNG sent with a message reached Claude, which named its colour; a Bash permission prompt went through the `PermissionRequest` hook in `-p` mode to the hub and the allow came back (the command ran); the live activity came through (tool lines, the reply's text as it streamed, the turn's end); an `AskUserQuestion` with three choices reached the hook (only once the run had `--permission-prompt-tool stdio`: without it the tool is not offered headless) and Claude got the choice back; "always for this session" on a `mkdir` prompt was taken (Claude Code's suggestions applied with destination `session`, the second `mkdir` asked nothing). Not seen working yet: the app answering a question or a prompt (the fake hub answered), a push reaching a phone, a runner killed mid-turn on a real computer, and the whole path with a real hub and the app. The runner's worktree removal was run in the tests against real git repositories (a bare remote, worktrees clean, changed, unpushed, made by hand) with a fake hub, never by a runner on a real computer yet. The app's screens for it (web, iPhone, iPad, Mac) were tested against the Apple app's mock hub and the web app's test doubles only, never against a real hub and computer. |
 
 The hub keeps the sessions in `HUB_DIR/sessions.sqlite` (SQLite with full-text search);
 the app reads them through the hub API ([hub-api.md](hub-api.md#8-sessions)). Nothing
@@ -114,6 +114,21 @@ runs Claude Code headless:
   a branch, in that branch's worktree (`<folder>/.claude/worktrees/lineup-<branch>`, made
   with `git worktree add` when the branch has none; the folder's own checkout is never
   switched).
+
+**Its worktrees go once their work is merged.** The runner keeps a record of the worktrees
+it added (`~/.claude/session-upload/remote-worktrees.json`) and, every ten minutes, removes
+one when nothing can be lost: no uncommitted change or untracked file, no commit that is on
+no remote, no Claude Code process working in it, no message from the app waiting or running
+for its sessions, and every pull request of those sessions and of its branch merged or
+closed ([A session and its pull requests](#a-session-and-its-pull-requests)). Git removes it
+(it refuses a dirty one too), and the branch goes with it when the runner made it. A
+worktree or a branch you made is never touched, nor one outside a folder allowed here or
+reached through a link. Otherwise it stays, and the app can list it with why
+([hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app), "Worktrees").
+`session_remote.py worktrees` lists them on the computer, `session_remote.py tidy` runs a
+pass now. Files git ignores (dependencies, build output, a local `.env`) go with a removed
+worktree; a branch whose remote copy was deleted after the merge and pruned here counts as
+unpushed and stays.
 
 The message goes in on standard input, never on the command line, so nothing typed is read
 as an option or by a shell: Claude Code runs with `--input-format stream-json
@@ -300,7 +315,9 @@ moves every session at once.
 `HUB_DIR/sessions.sqlite`: the sessions, their messages (as sent, after the hub's own
 redaction pass), which are open on which computer, and when each computer last sent. With
 talking from the app: each computer's switch, the messages waiting or run (a message's
-text and images are dropped once it ran) and the prompts, forgotten 30 days after they ended. Each
+text and images are dropped once it ran) and the prompts, forgotten 30 days after they ended,
+and the worktrees each runner keeps (an id, the folder's name, the branch, the sessions and
+why), replaced at each of its reports. Each
 computer keeps its own state in `~/.claude/session-upload/` (never synced): the runner's
 `runner-token` and `remote.json` (its switch and allowed folders) sit there too. Unpairing a
 computer (the app's list of devices) stops its uploads; what it sent stays until you

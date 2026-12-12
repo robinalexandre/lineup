@@ -109,6 +109,11 @@ class Files:
     def runs(self) -> Path:
         return self.home / "remote-runs"
 
+    @property
+    def worktrees(self) -> Path:
+        """The worktrees this runner made, the only ones it may ever remove."""
+        return self.home / "remote-worktrees.json"
+
     @classmethod
     def default(cls, env: dict[str, str] | None = None) -> Files:
         return cls(su.Paths.default(env))
@@ -233,9 +238,15 @@ def _git(repo: str, *args: str) -> subprocess.CompletedProcess:
     )
 
 
-def worktree_for(repo: str, branch: str) -> str:
+def worktree_path(repo: str, branch: str) -> str:
+    """Where this runner makes a branch's worktree: ``<repo>/.claude/worktrees/lineup-<branch>``."""
+    return str(Path(repo) / ".claude" / "worktrees" / ("lineup-" + branch.replace("/", "-")))
+
+
+def worktree_for(repo: str, branch: str, made: Callable[[str, bool], None] | None = None) -> str:
     """The folder to work on ``branch`` in: its worktree if it has one, else a new one under
-    ``<repo>/.claude/worktrees/``, never the repo's own checkout switched under the user."""
+    ``<repo>/.claude/worktrees/``, never the repo's own checkout switched under the user.
+    ``made`` hears of a worktree added here, and whether its branch was made with it."""
     if not valid_branch(branch) or _git(repo, "check-ref-format", "--branch", branch).returncode:
         raise RuntimeError("not a plain branch name")
     listed = _git(repo, "worktree", "list", "--porcelain")
@@ -247,9 +258,11 @@ def worktree_for(repo: str, branch: str) -> str:
             path = line[len("worktree ") :]
         elif line == f"branch refs/heads/{branch}" and path:
             return path
-    target = str(Path(repo) / ".claude" / "worktrees" / ("lineup-" + branch.replace("/", "-")))
+    target = worktree_path(repo, branch)
+    new_branch = True
     if _git(repo, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}").returncode == 0:
         added = _git(repo, "worktree", "add", target, branch)
+        new_branch = False
     elif (
         _git(repo, "show-ref", "--verify", "--quiet", f"refs/remotes/origin/{branch}").returncode
         == 0
@@ -259,6 +272,8 @@ def worktree_for(repo: str, branch: str) -> str:
         added = _git(repo, "worktree", "add", "-b", branch, target)
     if added.returncode:
         raise RuntimeError("git could not add a worktree: " + added.stderr.strip()[:200])
+    if made is not None:
+        made(target, new_branch)
     return target
 
 
@@ -272,6 +287,257 @@ def open_in_a_terminal(paths: Any, session_id: str, own: set[int]) -> bool:
         if su.alive(pid) and int(pid) not in own:
             return True
     return False
+
+
+# --- The worktrees this runner made ------------------------------------------------------
+
+WORKTREE_ID = re.compile(r"wt_[0-9a-f]{16}")
+MAX_WORKTREES = 200
+MAX_WORKTREE_SESSIONS = 50
+# A pass over them every ten minutes while the runner runs.
+TIDY_EVERY = 600.0
+# Why a worktree is kept, as this computer sees it; "clean" may go once the hub agrees.
+LOCAL_STATES = (
+    "clean",
+    "uncommitted",
+    "unpushed",
+    "open_session",
+    "other_branch",
+    "locked",
+    "unknown",
+)
+_worktrees_lock = threading.Lock()
+
+
+def worktree_id(path: str) -> str:
+    """What the hub knows a worktree by: a digest of its real path, never the path."""
+    digest = hashlib.sha256(_real(path).encode("utf-8", "surrogatepass")).hexdigest()
+    return "wt_" + digest[:16]
+
+
+def _sound(entry: Any) -> bool:
+    return (
+        isinstance(entry, dict)
+        and all(isinstance(entry.get(key), str) for key in ("path", "folder", "repo", "branch"))
+        and isinstance(entry.get("sessions", []), list)
+    )
+
+
+def made_worktrees(files: Files) -> dict[str, dict[str, Any]]:
+    """The record of the worktrees this runner added (``remote-worktrees.json``)."""
+    data = su.read_json(files.worktrees, {})
+    found = data.get("worktrees") if isinstance(data, dict) else None
+    if not isinstance(found, dict):
+        return {}
+    return {
+        key: dict(entry)
+        for key, entry in found.items()
+        if WORKTREE_ID.fullmatch(key) and _sound(entry)
+    }
+
+
+def _save_worktrees(files: Files, made: dict[str, dict[str, Any]]) -> None:
+    su.private_dir(files.home)
+    su.write_json(files.worktrees, {"version": 1, "worktrees": made})
+
+
+def remember_worktree(
+    files: Files, repo: str, folder: str, branch: str, path: str, new_branch: bool
+) -> None:
+    """A worktree this runner just added, and whether it made its branch too."""
+    with _worktrees_lock:
+        made = made_worktrees(files)
+        made[worktree_id(path)] = {
+            "path": path,
+            "folder": folder,
+            "repo": repo,
+            "branch": branch,
+            "made_branch": new_branch,
+            "made_at": su.iso(time.time()),
+            "sessions": [],
+        }
+        if len(made) > MAX_WORKTREES:
+            oldest = sorted(made, key=lambda key: str(made[key].get("made_at")))
+            for key in oldest[: len(made) - MAX_WORKTREES]:
+                del made[key]
+        _save_worktrees(files, made)
+
+
+def note_session(files: Files, cwd: str, session_id: str) -> None:
+    """A session run in a worktree this runner made: its pull requests say when it is done."""
+    with _worktrees_lock:
+        made = made_worktrees(files)
+        changed = False
+        for entry in made.values():
+            sessions = [s for s in entry.get("sessions", []) if isinstance(s, str)]
+            if session_id not in sessions and inside(cwd, entry["path"]):
+                entry["sessions"] = [*sessions, session_id][-MAX_WORKTREE_SESSIONS:]
+                changed = True
+        if changed:
+            _save_worktrees(files, made)
+
+
+def _forget_worktrees(files: Files, keys: set[str]) -> None:
+    if not keys:
+        return
+    with _worktrees_lock:
+        made = made_worktrees(files)
+        for key in keys:
+            made.pop(key, None)
+        _save_worktrees(files, made)
+
+
+def safe_target(entry: dict[str, Any], config: dict[str, Any]) -> str | None:
+    """The worktree's real path when it is exactly where this runner makes them
+    (``<folder>/.claude/worktrees/lineup-<branch>``), its folder still allowed here and no
+    link on the way leading elsewhere; None otherwise, and it is then never touched."""
+    branch, folder, path = entry["branch"], entry["folder"], entry["path"]
+    if not valid_branch(branch) or not os.path.isabs(path):
+        return None
+    allowed_folder = config["repos"].get(entry["repo"])
+    if not isinstance(allowed_folder, str) or _real(allowed_folder) != _real(folder):
+        return None
+    expected = worktree_path(os.path.realpath(folder), branch)
+    if _real(path) != os.path.normcase(expected):
+        return None
+    probe = Path(path)
+    if any(part.is_symlink() for part in (probe, probe.parent, probe.parent.parent)):
+        return None
+    return expected if os.path.isdir(expected) else None
+
+
+def _worktree_block(folder: str, target: str) -> dict[str, str] | None:
+    """What ``git worktree list --porcelain`` says of that worktree of ``folder`` (its
+    ``branch``, ``detached`` or ``locked`` lines), None when git does not list it."""
+    listed = _git(folder, "worktree", "list", "--porcelain")
+    if listed.returncode:
+        return None
+    for block in listed.stdout.split("\n\n"):
+        fields: dict[str, str] = {}
+        for line in block.splitlines():
+            key, _, value = line.partition(" ")
+            fields[key] = value
+        if "worktree" in fields and _real(fields["worktree"]) == _real(target):
+            return fields
+    return None
+
+
+def _sessions_in(paths: Any, entry: dict[str, Any], target: str) -> list[str]:
+    """The sessions run in the worktree: those this runner ran there, and the transcripts
+    Claude Code keeps for that folder (its path with every other character a dash)."""
+    found = [s for s in entry.get("sessions", []) if isinstance(s, str) and SESSION_ID.fullmatch(s)]
+    for path in {entry["path"], target}:
+        folder = paths.projects / re.sub(r"[^A-Za-z0-9]", "-", path)
+        with contextlib.suppress(OSError):
+            found += [t.stem for t in folder.glob("*.jsonl") if SESSION_ID.fullmatch(t.stem)]
+    return sorted(set(found))[:MAX_WORKTREE_SESSIONS]
+
+
+def _in_use(runner: Runner, sessions: list[str], target: str) -> bool:
+    """A Claude Code process works in it: one this runner runs, or one in a terminal."""
+    for live in list(runner.lives.values()):
+        if live.thread.is_alive() and (
+            live.session_id in sessions or (live.cwd is not None and inside(live.cwd, target))
+        ):
+            return True
+    for record in runner.paths.registry.glob("*.json"):
+        data = su.read_json(record, {})
+        if not isinstance(data, dict) or not su.alive(data.get("pid")):
+            continue
+        cwd = data.get("cwd")
+        if data.get("sessionId") in sessions or (isinstance(cwd, str) and inside(cwd, target)):
+            return True
+    return False
+
+
+def local_state(runner: Runner, entry: dict[str, Any], sessions: list[str], target: str) -> str:
+    """Whether the worktree could go with nothing lost (``clean``), else why it stays;
+    ``missing`` when git no longer lists it."""
+    block = _worktree_block(os.path.realpath(entry["folder"]), target)
+    if block is None:
+        return "missing"
+    if "locked" in block:
+        return "locked"
+    if block.get("branch") != f"refs/heads/{entry['branch']}":
+        return "other_branch"
+    if _in_use(runner, sessions, target):
+        return "open_session"
+    status = _git(target, "status", "--porcelain", "--untracked-files=all")
+    if status.returncode:
+        return "unknown"
+    if status.stdout.strip():
+        return "uncommitted"
+    ahead = _git(target, "rev-list", "--count", "HEAD", "--not", "--remotes")
+    if ahead.returncode or not ahead.stdout.strip().isdigit():
+        return "unknown"
+    return "unpushed" if int(ahead.stdout) else "clean"
+
+
+def remove_worktree(runner: Runner, entry: dict[str, Any], target: str) -> bool:
+    """The worktree removed by git itself (which refuses a dirty one), then its branch when
+    this runner made it and every commit of it is on a remote."""
+    folder = os.path.realpath(entry["folder"])
+    gone = _git(folder, "worktree", "remove", target)
+    if gone.returncode:
+        log(runner.files, f"worktree {entry['repo']} {entry['branch']} kept: {gone.stderr[:200]}")
+        return False
+    branch = entry["branch"]
+    if entry.get("made_branch") is True:
+        ahead = _git(folder, "rev-list", "--count", f"refs/heads/{branch}", "--not", "--remotes")
+        if ahead.returncode == 0 and ahead.stdout.strip() == "0":
+            _git(folder, "branch", "-D", branch)
+    log(runner.files, f"worktree {entry['repo']} {branch} removed: its pull requests ended")
+    return True
+
+
+def tidy(runner: Runner) -> dict[str, Any]:
+    """One pass over the worktrees this runner made: each is reported to the hub with what
+    this computer sees, and removed when the hub answers that every pull request of its
+    sessions ended and none of them runs, after one more look that nothing can be lost."""
+    reports: list[dict[str, Any]] = []
+    found: dict[str, tuple[dict[str, Any], str, list[str]]] = {}
+    gone: set[str] = set()
+    with _worktrees_lock:
+        made = made_worktrees(runner.files)
+    for key, entry in made.items():
+        if not os.path.lexists(entry["path"]):
+            gone.add(key)
+            continue
+        target = safe_target(entry, runner.config)
+        if target is None:
+            continue
+        sessions = _sessions_in(runner.paths, entry, target)
+        state = local_state(runner, entry, sessions, target)
+        if state == "missing":
+            gone.add(key)
+            continue
+        found[key] = (entry, target, sessions)
+        report = {"id": key, "repo": entry["repo"], "branch": entry["branch"]}
+        reports.append({**report, "sessions": sessions, "local": state})
+    _forget_worktrees(runner.files, gone)
+    answer = runner.hub.call("POST", "/sessions/remote/runner/worktrees", {"worktrees": reports})
+    removed = []
+    for item in answer.get("worktrees") or []:
+        if not isinstance(item, dict) or item.get("remove") is not True:
+            continue
+        key = item.get("id")
+        if key not in found:
+            continue
+        entry, target, sessions = found[key]
+        if local_state(runner, entry, sessions, target) == "clean" and remove_worktree(
+            runner, entry, target
+        ):
+            removed.append(key)
+    _forget_worktrees(runner.files, set(removed))
+    return {"reported": len(reports), "removed": removed}
+
+
+def tidy_quietly(runner: Runner) -> None:
+    """A pass whose failure (a hub out of reach, an older hub, git) waits for the next one."""
+    try:
+        tidy(runner)
+    except (su.HubError, su.Unreachable, OSError, subprocess.SubprocessError) as error:
+        log(runner.files, f"worktrees: {error}")
 
 
 # --- One run -----------------------------------------------------------------------------
@@ -467,18 +733,24 @@ def folder_for(runner: Runner, command: dict[str, Any]) -> str:
             raise RuntimeError("this session's transcript is not on this computer")
         if not os.path.isdir(cwd) or not allowed(config, cwd):
             raise RuntimeError("this session worked outside the folders allowed here")
+        note_session(runner.files, cwd, command["session_id"])
         return cwd
     repo = command.get("repo") or config.get("default")
     if not isinstance(repo, str) or repo not in config["repos"]:
         raise RuntimeError("this folder is not allowed here")
-    folder = config["repos"][repo]
+    root = folder = config["repos"][repo]
     if not os.path.isdir(folder):
         raise RuntimeError("this folder is gone")
     branch = command.get("branch")
     if branch:
-        folder = worktree_for(folder, branch)
+
+        def made(path: str, new_branch: bool) -> None:
+            remember_worktree(runner.files, repo, root, branch, path, new_branch)
+
+        folder = worktree_for(folder, branch, made)
         if not allowed(config, folder):
             raise RuntimeError("that branch's worktree is outside the folders allowed here")
+    note_session(runner.files, folder, command["session_id"])
     return folder
 
 
@@ -674,6 +946,8 @@ class Live:
         self.lifecycle = False
         self.interrupts = 0
         self.rights: dict[str, Any] | None = None
+        # The folder it runs in, once known: a worktree it works in is never removed.
+        self.cwd: str | None = None
         self.activity = Activity()
         self.thread = threading.Thread(target=self._main, daemon=True)
 
@@ -882,7 +1156,7 @@ class Live:
         settings_file = files.runs / f"{self.key}.settings.json"
         errors_file = files.runs / f"{self.key}.stderr"
         try:
-            cwd = folder_for(self.runner, self.first.command)
+            cwd = self.cwd = folder_for(self.runner, self.first.command)
             su.private_dir(files.runs)
             settings = self._settings(cwd)
             su.write_json(settings_file, settings)
@@ -1354,6 +1628,7 @@ def run_loop(files: Files, once: bool = False) -> int:
     and looks again every minute."""
     failures = 0
     runner: Runner | None = None
+    next_tidy = 0.0
     while True:
         config = load_config(files)
         try:
@@ -1378,6 +1653,9 @@ def run_loop(files: Files, once: bool = False) -> int:
                 return 1
             time.sleep(BACKOFF[min(failures, len(BACKOFF) - 1)])
             failures += 1
+        if not once and time.monotonic() >= next_tidy:
+            next_tidy = time.monotonic() + TIDY_EVERY
+            tidy_quietly(runner)
         if once:
             runner.keep_alive = 0.0
             runner.join()
@@ -1880,6 +2158,8 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("status", help="the switch, the folders, the hub")
     ru = commands.add_parser("run", help="ask the hub for work (a service, or --once)")
     ru.add_argument("--once", action="store_true")
+    commands.add_parser("worktrees", help="the worktrees this runner made, and why each stays")
+    commands.add_parser("tidy", help="remove now the worktrees whose pull requests ended")
     pe = commands.add_parser("permission", help="Claude Code's PermissionRequest hook")
     pe.add_argument("--command", dest="command_id", required=True)
     pe.add_argument("--run", required=True)
@@ -1941,7 +2221,42 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
     if args.command == "status":
         print(render_status(files, config))
         return 0
+    if args.command in ("worktrees", "tidy"):
+        return worktrees_command(files, config, args.command == "tidy")
     return run_loop(files, once=args.once)
+
+
+def worktrees_command(files: Files, config: dict[str, Any], remove: bool) -> int:
+    """``worktrees`` lists what this runner made and why each stays; ``tidy`` runs a pass."""
+    try:
+        hub = hub_of(files)
+    except ValueError as error:
+        print(f"Hub refused: {error}.", file=sys.stderr)
+        return 2
+    runner = Runner(files, hub or Hub("", "", str(config.get("machine") or "")), config, "claude")
+    if remove:
+        if hub is None or not config["enabled"]:
+            print("Not paired, or off here: nothing removed.", file=sys.stderr)
+            return 1
+        try:
+            done = tidy(runner)
+        except (su.HubError, su.Unreachable) as error:
+            print(f"The hub did not answer: {error}.", file=sys.stderr)
+            return 1
+        print(f"Worktrees reported: {done['reported']}, removed: {len(done['removed'])}.")
+        return 0
+    made = made_worktrees(files)
+    if not made:
+        print("No worktree made by this runner.")
+        return 0
+    for entry in made.values():
+        target = safe_target(entry, config) if os.path.lexists(entry["path"]) else None
+        if target is None:
+            state = "gone or outside the folders allowed here: left alone"
+        else:
+            state = local_state(runner, entry, _sessions_in(runner.paths, entry, target), target)
+        print(f"{entry['repo']}  {entry['branch']}  {state}  {entry['path']}")
+    return 0
 
 
 def render_status(files: Files, config: dict[str, Any]) -> str:
