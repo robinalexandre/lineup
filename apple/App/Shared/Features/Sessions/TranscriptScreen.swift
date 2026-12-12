@@ -155,9 +155,9 @@ private struct TranscriptContent: View {
                         .padding(.bottom, Spacing.xl)
                         .id(Self.headerID)
                     if model.hasEarlier { edge(.top) }
-                    ForEach(Array(model.messages.enumerated()), id: \.element.index) { position, message in
-                        block(message, previous: position > 0 ? model.messages[position - 1] : nil)
-                            .id(message.index)
+                    ForEach(model.messages.withPrevious, id: \.element.index) { row in
+                        block(row.element, previous: row.previous)
+                            .id(row.element.index)
                     }
                     if model.hasLater { edge(.bottom) }
                     Color.clear.frame(height: Spacing.jumbo + Spacing.xxl)
