@@ -148,6 +148,10 @@ already list every feature.
    at a path with `fetch` mocked, `src/test/fixtures.ts` loads the hub's answers
    from `src/test/responses/` (fictional data).
 
+7. Review each new screen against the UI rubric in `apple/DESIGN.md` §20 (empty states
+   with their action, toast or inline errors, loading / not paired / unavailable, feedback
+   timing); it applies to the web app as it does to the native one.
+
 A new sidebar entry, a new route outside a feature or a new deep link kind is a change to
 `shell/places.ts` or `app/links.ts`: keep those small and say so in the PR.
 

@@ -2755,3 +2755,79 @@ The simulator cannot be unfolded from the command line, so these wait for Sam's 
    title (checked on 2026-11-28; the split probe and the path bindings were ruled out).
    Folded and landscape keep the large title. Check whether the real inner display does
    the same before working around it.
+
+## 20. UI review rubric
+
+A short checklist for every new or changed screen, native and web alike. Run it before
+the screen is called done and quote the failing lines in the review. It restates rules
+found elsewhere in this file (§3.2, §4.4, §9.2, §10, §11.1) as questions, and adds the
+ones that were missing. When a line here and a screen's own section disagree, the
+section wins and this list gets fixed. Inspired in part by Orca (MIT, stablyai/orca).
+
+A review names the three changes that would help most first, then the smaller notes,
+each pointing at the element it is about.
+
+**Empty and failed**
+
+1. **An empty state offers what fills it.** "Aucun rappel" comes with "Nouveau rappel",
+   "Rien de connecté" with the link to Réglages. A screen that is empty because of a
+   missing setup says which setup and links to it. A sentence with no action is allowed
+   only when nothing the person does can change it (§10: at most one action).
+2. **Toast or inline.** A toast is for a passing problem or a confirmation that costs
+   nothing to miss. An error the person must read, copy or retry stays on screen, under
+   the field or the row it names, until it is solved or dismissed. Never a toast alone
+   for a failed save of a form with typed text (§10, 422 and 412).
+3. **Three states, three treatments.** Loading (skeleton, §10), not signed in or not
+   paired (the banner of §9.2) and unavailable (offline, the hub says "no", the feature
+   is off for this server) never share a sentence or a view. Each says what is true and
+   what to do about it; "unavailable" never shows a spinner.
+4. **Recovery climbs one step at a time.** Réessayer first. When a retry cannot work
+   because the pairing is gone, the same place offers "Appairer à nouveau", not a second
+   Réessayer. A retry that keeps failing says why once, then stops looping.
+
+**Creating and arriving**
+
+5. **A create dialog closes at once.** Enregistrer dismisses the sheet; the new item
+   appears as a row with a progress mark (the optimistic row of §10) and fails on the
+   row, with Réessayer. The sheet never waits on the network to close, and never hides a
+   failure behind its own closing.
+6. **A tapped push opens the exact screen.** The notification, widget or link lands on
+   the item it names, with the list behind it, through the links of §3.6, also when the
+   app was not running. An item that is gone shows the 404 line of §10, never the tab
+   root.
+
+**Buttons**
+
+7. **Cancel and Dismiss are not destructive.** "Annuler", "Fermer", "Plus tard" and
+   "Continuer la saisie" use the plain role, never red. Red is for the action that
+   removes or overwrites something ("Abandonner", "Supprimer", "Fermer la PR"), and the
+   confirmation names the object (§4.4). A cancel that would lose typed text asks first
+   (§3.2).
+
+**Feedback timing**
+
+8. **Answer the touch, at the right pace.** A control reacts on press; the work it
+   starts answers by the clock below, and the control keeps its width in every state so
+   nothing around it moves.
+
+| The work takes | What the person sees |
+|---|---|
+| Under about 100 ms | Nothing extra: no flash, no spinner |
+| Up to 1 s | The control is disabled while it runs, nothing else changes |
+| 1 s to 3 s | A spinner, shown only after about 200 ms so quick answers never flicker |
+| More than 3 s | Stage labels ("Envoi…", "Vérification…", "Presque fini"), so the wait has a shape |
+
+Reserve the width of the widest label or the spinner in the control before the work
+starts. Reduce Motion keeps a still "working" mark rather than none (§13.1).
+
+**Also check**
+
+- The primary action is the one prominent control; rare ones sit in the "Plus" menu.
+- Common flows take one or two taps from where the person already is.
+- Focus starts on the field or button the person most likely uses; Return confirms and
+  Escape or Annuler backs out (§3.4).
+- Copy is short, specific and typo-free: typographic apostrophe, a non-breaking space
+  before `? ! : ;`, no filler ("simplement", "veuillez").
+- Rows and columns line up; numbers and trailing metadata sit on the trailing edge.
+- Icon-only controls carry an accessibility label (§14); a link to the provider's page
+  sits next to the error or setup step that needs it.
