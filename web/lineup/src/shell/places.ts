@@ -66,7 +66,9 @@ export const TODAY: Place = {
   to: paths.today(),
   space: null,
   matches: (pathname) => pathname === '/' || under('/today')(pathname),
-  count: (overview, scope) => inScope(overview.attention, scope).length,
+  // What waits and was not opened yet, on any device (§5.1); an older hub has no read state,
+  // and every row counts.
+  count: (overview, scope) => inScope(overview.attention, scope).filter((item) => item.seen !== true).length,
 };
 
 export const CHAT: Place = {

@@ -53,7 +53,16 @@ const fr = {
       return `${assistantName()} a estimé tes repas`;
     },
     merge: 'Prête à fusionner',
+    prompt: 'Demande ton accord',
+    question: 'Te pose une question',
+    plan: 'Plan à valider',
+    deploy_waiting: 'Déploiement à revoir',
   } satisfies Partial<Record<AttentionReason, string>>,
+
+  /** À traiter as the "Needs you" inbox (DESIGN §5). */
+  needsYou: {
+    muted: 'Notifications coupées',
+  },
 
   failure: {
     github: 'Pull requests indisponibles',
@@ -195,6 +204,14 @@ const en: typeof fr = {
       return `${assistantName()} estimated your meals`;
     },
     merge: 'Ready to merge',
+    prompt: 'Asks for your go',
+    question: 'Asks you a question',
+    plan: 'Plan to approve',
+    deploy_waiting: 'Deployment to review',
+  },
+
+  needsYou: {
+    muted: 'Notifications muted',
   },
 
   failure: {
@@ -336,6 +353,14 @@ const es: typeof fr = {
       return `${assistantName()} estimó tus comidas`;
     },
     merge: 'Lista para fusionar',
+    prompt: 'Pide tu aprobación',
+    question: 'Te hace una pregunta',
+    plan: 'Plan por aprobar',
+    deploy_waiting: 'Despliegue por revisar',
+  },
+
+  needsYou: {
+    muted: 'Notificaciones silenciadas',
   },
 
   failure: {
@@ -476,6 +501,14 @@ const zh: typeof fr = {
       return `${assistantName()}估算了你的餐食`;
     },
     merge: '可以合并',
+    prompt: '等你同意',
+    question: '向你提问',
+    plan: '待批准的计划',
+    deploy_waiting: '待审查的部署',
+  },
+
+  needsYou: {
+    muted: '通知已静音',
   },
 
   failure: {

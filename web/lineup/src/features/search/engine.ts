@@ -487,7 +487,8 @@ const KIND_GROUP: Record<string, SearchGroup> = {
 function attentionItem(row: AttentionItem): SearchItem | null {
   const group = KIND_GROUP[row.kind];
   const link = itemLink(row);
-  if (!group || !link) return null;
+  const to = link?.to;
+  if (!group || !link || !to) return null;
   return indexed({
     id: `${row.kind}:${row.id}`,
     group,
@@ -499,7 +500,7 @@ function attentionItem(row: AttentionItem): SearchItem | null {
     status: itemStatus(row),
     date: parseInstant(row.at),
     unread: row.unread,
-    to: link.to,
+    to,
     linkState: link.state,
   });
 }

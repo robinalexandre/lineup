@@ -45,6 +45,9 @@ export const FEATURES = [
   'projects',
   // Talking to a session and starting one from the app (§8.4): absent from a hub that predates it.
   'sessions_remote',
+  // Today's one "Needs you" inbox (§5.1): the sessions' prompts in À traiter, what was opened
+  // read on every device, the mutes and sounds. Absent from a hub that predates it.
+  'needs_you',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

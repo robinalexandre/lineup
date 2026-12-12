@@ -18,6 +18,7 @@ import { remoteOffered } from '../sessions/remote/queries';
 import { settingsCopy as copy } from './copy';
 import { ConfidentialSection } from './ConfidentialSection';
 import { MainChannelsSection } from './MainChannelsSection';
+import { NeedsYouSection } from './NeedsYouSection';
 import { UpdatesSection } from './UpdatesSection';
 import './settings.css';
 
@@ -91,6 +92,7 @@ export function SettingsScreen() {
         </nav>
       </div>
       <MainChannelsSection />
+      <NeedsYouSection />
       <ConfidentialSection />
       <UpdatesSection />
       {links.length > 0 ? (

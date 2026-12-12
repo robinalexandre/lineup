@@ -38,6 +38,7 @@ import { useOverview } from '../../shared/useOverview';
 import { sessionWorkStatus } from '../../shared/workStatus';
 import { todayCopy, type TodaySectionId } from './copy';
 import { PersoHero } from './PersoHero';
+import { attentionUnread, useOpenRow } from './useNeedsYou';
 import { readsAsNews, rowKey, useNewsReads, type NewsReads } from './useNewsReads';
 import {
   ATTENTION_LIMIT,
@@ -66,6 +67,7 @@ export function TodayScreen() {
   const overview = useOverview();
   const now = useNow(30_000);
   const reads = useNewsReads();
+  const openRow = useOpenRow();
   const value = overview.data?.data;
   useScreenKeys(({ key, mod, shift }) => (mod && !shift && key === 'z' ? reads.undoLast() : false));
 
@@ -104,6 +106,7 @@ export function TodayScreen() {
       retry={() => void overview.refetch()}
       hero={<PersoHero lastWorkout={value.today.last_workout} schedule={value.today.workout_schedule} />}
       reads={reads}
+      openRow={openRow}
     />
   );
 }
@@ -116,6 +119,7 @@ export function TodayContent({
   retry,
   hero = null,
   reads,
+  openRow,
 }: {
   overview: Overview;
   scope: Scope;
@@ -126,6 +130,8 @@ export function TodayContent({
   hero?: ReactNode;
   /** « Marquer comme lu » and « Tout marquer lu » in « Nouveautés »; none without it. */
   reads?: NewsReads;
+  /** A row of À traiter opened: read on every device (§5.1). */
+  openRow?: (item: AttentionItem) => void;
 }) {
   const offered = offeredOverview(served);
   const overview = reads ? { ...offered, news: offered.news.filter((item) => !reads.hidden.has(rowKey(item))) } : offered;
@@ -139,6 +145,18 @@ export function TodayContent({
 
   const row = (item: AttentionItem) => (
     <TodayItemRow key={`${item.kind}:${item.id}`} item={item} showsSpace={showsSpace} asLastSeen={adoStale} now={now} />
+  );
+  // À traiter is the "Needs you" inbox (§5.1): its dot is "not opened yet, on any device".
+  const attentionRow = (item: AttentionItem) => (
+    <TodayItemRow
+      key={`${item.kind}:${item.id}`}
+      item={item}
+      showsSpace={showsSpace}
+      asLastSeen={adoStale}
+      now={now}
+      needsYou
+      onOpen={openRow ? () => openRow(item) : undefined}
+    />
   );
 
   const section = (id: TodaySectionId) => {
@@ -158,7 +176,7 @@ export function TodayContent({
             id="today-attention"
             title={todayCopy.section.attention}
             items={layout.attention}
-            render={row}
+            render={attentionRow}
             before={layout.failures.map((failure) => (
               <li key={failure} className="today-failure">
                 <Icon name="warning" size={16} />
@@ -305,6 +323,8 @@ function TodayItemRow({
   now,
   onRead,
   readSlot = false,
+  needsYou = false,
+  onOpen,
 }: {
   item: AttentionItem;
   showsSpace: boolean;
@@ -314,6 +334,9 @@ function TodayItemRow({
   onRead?: () => void;
   /** Keeps the button's room on a row without it, so the ages of the section line up. */
   readSlot?: boolean;
+  /** A row of À traiter: its dot says "not opened yet", and a muted one says so. */
+  needsYou?: boolean;
+  onOpen?: () => void;
 }) {
   const status = itemStatus(item);
   const context: ContextPart[] = [];
@@ -325,18 +348,33 @@ function TodayItemRow({
   }
   const at = parseInstant(item.at);
   const link = itemLink(item);
+  const age = at ? compactAge(at, now) : null;
+  const muted = needsYou && item.muted === true;
   return (
     <ItemRow
       to={link?.to ?? null}
+      href={link?.href ?? null}
+      onOpen={onOpen}
       linkState={link?.state}
       title={item.title}
       titleLang={isRef(item) ? 'en' : undefined}
       status={status}
       asLastSeen={asLastSeen && item.host === 'ado'}
       context={context}
-      trailing={at ? compactAge(at, now) : null}
+      trailing={
+        muted ? (
+          <span className="today-muted">
+            <span role="img" aria-label={todayCopy.needsYou.muted} title={todayCopy.needsYou.muted}>
+              <Icon name="acknowledged" size={12} />
+            </span>
+            {age}
+          </span>
+        ) : (
+          age
+        )
+      }
       space={showsSpace ? item.space : null}
-      unread={item.unread}
+      unread={needsYou ? attentionUnread(item) : item.unread}
       unreadFeminine={isFeminine(item)}
       capsules={hostCapsules(item.host)}
       accessory={

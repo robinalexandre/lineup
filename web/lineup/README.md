@@ -78,8 +78,11 @@ web/lineup/
    └─ features/<name>/            one folder per feature: routes.tsx, copy.ts, screens, css
 ```
 
-Features, all built: `today` (with the Perso hero card), `pairing`, `settings` (this device
-and « Déconnecter », then the assistant's Relances, Sentinelle and Autorisations under
+Features, all built: `today` (with the Perso hero card; its À traiter is the one "Needs you"
+inbox, docs/hub-api.md §5.1: a session's prompts and the deployments waiting join it, and a
+row opened here is read on every device, while `/about` lists `needs_you`), `pairing`,
+`settings` (this device and « Déconnecter », À toi (the repositories and computers muted,
+a sound per kind of notification), then the assistant's Relances, Sentinelle and Autorisations under
 `/settings/followups`, `/settings/sentinel` and `/settings/approvals`), `dev` (pull requests, revues, pipelines, issues), `reminders`,
 `handoffs`, `sessions`, `knowledge` (Savoir), `search`, and the Perso ones: `sport`
 (programmes, exercise sheets, Historique, the log form at `/log/<id>`, the runner at
@@ -183,6 +186,8 @@ What the web app does today, action by action:
 | Rappels | Arrêter, Restaurer | Optimistic | Held |
 | Rappels | Déplacer, Créer, Modifier | Optimistic | Waits, to convert |
 | Aujourd’hui | Row actions, Tout marquer lu | Optimistic, undo | Staged |
+| Aujourd’hui | A row of À traiter opened (read on every device, `POST /overview/seen`) | Optimistic | `mutateOptimistic`, rolled back without a toast |
+| Réglages › À toi | Couper ou réactiver un dépôt ou un ordinateur, son d’une catégorie | Optimistic | `useOptimistic` |
 | Tâches | Passer, Annuler, Déplacer | Optimistic | Staged or held |
 | Handoffs | Terminer, Annuler, Restaurer | Optimistic | `useOptimistic` |
 | Handoffs | Supprimer | Optimistic, undo | Staged |

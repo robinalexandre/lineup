@@ -147,8 +147,10 @@ export function isFeminine(item: AttentionItem): boolean {
 }
 
 export interface RowLink {
-  to: string;
+  to: string | null;
   state?: { space: string };
+  /** A page outside the app: a deployment's run on GitHub (the web app has no deployments screen). */
+  href?: string;
 }
 
 /** Where a row leads: the deep link path of its kind (`app/links.ts`). */
@@ -167,7 +169,10 @@ function itemFeature(item: AttentionItem): Feature | null {
     case 'task':
       return 'tasks';
     case 'session':
+    case 'prompt':
       return 'sessions';
+    case 'deployment':
+      return 'dev';
     default:
       return item.reason === 'estimated' ? 'meals' : null;
   }
@@ -217,6 +222,11 @@ export function itemLink(item: AttentionItem): RowLink | null {
       return { to: paths.handoff(item.id) };
     case 'task':
       return { to: paths.tasks() };
+    case 'prompt':
+      // Answered in its session, where the prompt waits.
+      return item.session_id ? { to: paths.session(item.session_id) } : null;
+    case 'deployment':
+      return item.url?.startsWith('https://') ? { to: null, href: item.url } : null;
     default:
       // "<assistant> a estimé tes repas" comes with no kind of its own.
       return item.reason === 'estimated' ? { to: paths.meals() } : null;

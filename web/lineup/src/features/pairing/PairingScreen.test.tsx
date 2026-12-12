@@ -75,7 +75,8 @@ describe('PairingScreen', () => {
       client: 'web',
     });
     expect(tokenStore.token()).toBe(fixtures.devicePair.token);
-    const overview = calls.find((call) => call.path === '/hub/v1/overview?space=all')!;
+    // The test hub lists every feature, "Needs you" included (docs/hub-api.md §5.1).
+    const overview = calls.find((call) => call.path === '/hub/v1/overview?space=all&needs_you=1')!;
     expect(overview.headers.get('Authorization')).toBe(`Bearer ${fixtures.devicePair.token}`);
   });
 

@@ -5,7 +5,17 @@ import type { HubClient, HubResponse } from './client';
 import type { WorkoutSchedule } from './guides';
 import type { Host, Instant, LocalDay, LocalMoment, Scope, Sources, Space } from './types';
 
-export type AttentionKind = 'pr' | 'review' | 'build' | 'issue' | 'reminder' | 'handoff' | 'task';
+export type AttentionKind =
+  | 'pr'
+  | 'review'
+  | 'build'
+  | 'issue'
+  | 'reminder'
+  | 'handoff'
+  | 'task'
+  // With "Needs you" (§5.1): a session's prompt, a deployment waiting for a review.
+  | 'prompt'
+  | 'deployment';
 export type Tone = 'attention' | 'pending' | 'ok' | 'quiet';
 
 /**
@@ -34,6 +44,10 @@ export type AttentionReason =
   | 'updated'
   | 'estimated'
   | 'merge'
+  | 'prompt'
+  | 'question'
+  | 'plan'
+  | 'deploy_waiting'
   | (string & {});
 
 export interface AttentionItem {
@@ -48,6 +62,20 @@ export interface AttentionItem {
   host: Host | null;
   at: Instant | null;
   unread: boolean;
+  // Absent on an older server (§5, §5.1).
+  repo?: string | null;
+  machine?: string | null;
+  /** Waits for the user's answer: it leaves once answered, never dismissed. */
+  needs_answer?: boolean;
+  /** In `attention`: what the row says now, whether it was opened at that, on any device. */
+  version?: string;
+  seen?: boolean;
+  /** Its repository or computer is muted: no push, still here. */
+  muted?: boolean;
+  /** A prompt's session. */
+  session_id?: string;
+  /** A deployment's run on GitHub. */
+  url?: string;
 }
 
 /** A reminder as `/reminders` and the overview's `today.reminders_later` give it (§6.1). */
@@ -150,7 +178,15 @@ export interface SessionPR {
 export interface Overview {
   space: Scope;
   generated_at: Instant;
-  counts: { attention: number; pro_attention: number; perso_attention: number };
+  counts: {
+    attention: number;
+    pro_attention: number;
+    perso_attention: number;
+    /** The rows of `attention` not opened yet (§5.1); absent on an older server. */
+    unseen?: number;
+    pro_unseen?: number;
+    perso_unseen?: number;
+  };
   attention: AttentionItem[];
   running: AttentionItem[];
   news: AttentionItem[];
@@ -171,18 +207,19 @@ export interface Overview {
   sources: Sources;
 }
 
-export function getOverview(client: HubClient, scope: Scope = 'all'): Promise<HubResponse<Overview>> {
-  return client.send<Overview>('/overview', { query: { space: scope } });
+export function getOverview(client: HubClient, scope: Scope = 'all', needsYou = false): Promise<HubResponse<Overview>> {
+  return client.send<Overview>('/overview', { query: needsYou ? { space: scope, needs_you: '1' } : { space: scope } });
 }
 
 /**
  * The overview of every space, fetched once: the scope filters it on the client, so the
- * picker switches at once and the sidebar counts both spaces.
+ * picker switches at once and the sidebar counts both spaces. `needsYou` asks for the whole
+ * "Needs you" (§5.1), only from a hub that lists it.
  */
-export function overviewQuery(client: HubClient) {
+export function overviewQuery(client: HubClient, needsYou = false) {
   return queryOptions({
-    queryKey: ['overview'] as const,
-    queryFn: () => getOverview(client, 'all'),
+    queryKey: ['overview', { needsYou }] as const,
+    queryFn: () => getOverview(client, 'all', needsYou),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
