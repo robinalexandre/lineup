@@ -140,7 +140,19 @@ _SCHEMA = (
     );
     CREATE INDEX passkeys_device ON passkeys (device_id);
     """,
+    # What of Today's "Needs you" the user opened, on any device (hub_needs_you.py): the
+    # version of each item seen, so a change makes it unread again.
+    """
+    CREATE TABLE needs_you_seen (
+        key TEXT PRIMARY KEY,
+        version TEXT NOT NULL,
+        seen_at TEXT NOT NULL
+    );
+    CREATE INDEX needs_you_seen_at ON needs_you_seen (seen_at);
+    """,
 )
+# An item opened longer ago than this is forgotten: shown again, it is unread.
+SEEN_LIFETIME = timedelta(days=30)
 # A notification's real text, fetched by the app when the push itself carried none
 # (relayed pushes, hidden titles: API §11.2).
 NOTIFICATION_LIFETIME = timedelta(days=7)
@@ -816,6 +828,28 @@ class HubStore:
         with self._lock, self._db:
             self._db.execute(
                 "INSERT OR REPLACE INTO server_state (name, value) VALUES (?, ?)", (name, value)
+            )
+
+    # --- What "Needs you" the user opened (hub_needs_you.py) ---------------------------
+
+    def seen_versions(self) -> dict[str, str]:
+        """The version of each item the user opened in the last ``SEEN_LIFETIME``."""
+        since = iso(self.now() - SEEN_LIFETIME)
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT key, version FROM needs_you_seen WHERE seen_at >= ?", (since,)
+            ).fetchall()
+        return {row[0]: row[1] for row in rows}
+
+    def mark_seen(self, versions: dict[str, str]) -> None:
+        now = self.now()
+        with self._lock, self._db:
+            self._db.execute(
+                "DELETE FROM needs_you_seen WHERE seen_at < ?", (iso(now - SEEN_LIFETIME),)
+            )
+            self._db.executemany(
+                "INSERT OR REPLACE INTO needs_you_seen (key, version, seen_at) VALUES (?, ?, ?)",
+                [(key, version, iso(now)) for key, version in versions.items()],
             )
 
     # --- Idempotency keys ------------------------------------------------------------

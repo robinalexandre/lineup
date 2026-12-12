@@ -932,7 +932,13 @@ AttentionItem = {
   "host": "github" | "ado" | null,
   "at": "2026-11-26T12:10:00Z",
   "unread": true,
-  "also": []
+  "also": [],
+  "repo": "widgets" | null,
+  "machine": "mac" | null,
+  "needs_answer": false,
+  "version": "ci_fix|2026-11-26T12:10:00Z",  // in attention only (§5.1)
+  "seen": false,                              // in attention only (§5.1)
+  "muted": false                              // in attention only (§5.1)
 }
 ```
 
@@ -978,6 +984,14 @@ AttentionItem = {
   one: its first time today), a handoff's `date` (a run note: when it ended or started).
 - `counts.attention` counts the scope's `attention`; `pro_attention` and
   `perso_attention` count both spaces whatever the scope, for the switch's badges.
+  `counts.unseen`, `pro_unseen` and `perso_unseen` count the rows of `attention` not
+  `seen` the same way (§5.1).
+- `repo` is the repository an item is about (a PR's, a run's, a handoff's), `machine` the
+  computer it waits on (a run note's, the computer a plain note came from), both `null`
+  when there is none. `needs_answer` is true for a row that waits for the user's answer:
+  a run note that asked something (`needs_you`), and with §5.1 a session's prompt and a
+  deployment waiting. Such a row leaves only once answered: the apps offer no way to
+  dismiss it (no "Terminer", no "Acquitter"), opening it reads it, never removes it.
 - Which handoffs wait uses the requesting device's `machine`; a device with none (an
   iPhone) counts as `iphone`, the `from` of the notes it writes.
 - `today.reminders_later` holds the reminders not due yet that come later today (a
@@ -998,6 +1012,52 @@ AttentionItem = {
 - The full objects are fetched from the resource routes; the overview is what Today,
   the widgets and the menu bar need in one call. `/about` lists `overview` whenever the
   hub is on.
+
+### 5.1 Needs you
+
+Feature `needs_you` in `GET /about` (listed whenever the hub is on; an older server does
+not list it, and the app then shows Today as before). Today's `attention` is the one
+"Needs you" inbox: no second list. What this adds to it:
+
+- **More sources, on request.** `GET /overview?needs_you=1` also puts in `attention` the
+  prompts, questions and plans of the sessions driven from the app that wait for an
+  answer (§8.4, while `pending`), and the GitHub deployments the user may review
+  (§7.5, `can_approve`, from the server's last read of them within 30 minutes: Today never
+  asks GitHub itself). An app that does not send `needs_you=1` (an older one) gets the
+  overview as before, its counts included.
+
+  ```json
+  {"kind": "prompt", "id": "rp_…", "reason": "prompt" | "question" | "plan",
+   "severity": 1, "tone": "attention", "title": "Bash: npm test", "ref": "widgets · mac",
+   "repo": "widgets", "machine": "mac", "needs_answer": true,
+   "session_id": "3f2a…", "expires_at": instant, "risk": "normal" | "high", …}
+  {"kind": "deployment", "id": "d_…", "reason": "deploy_waiting", "severity": 3,
+   "tone": "attention", "title": "deploy", "ref": "widgets · production", "host": "github",
+   "repo": "widgets", "needs_answer": true, "url": "https://github.com/…/actions/runs/…", …}
+  ```
+
+  A prompt opens its session (`hub://sessions/<session_id>`), where it is answered; its
+  space is the session's (§8.4's push rule). A deployment opens its review
+  (`hub://deployment/<id>`, Apple) or its run on GitHub (`url`, the web app). Once
+  answered they leave `attention` on every device: answering a prompt sends a silent
+  refresh naming `sessions` and `overview` and clears its notification everywhere.
+- **Read on one device, read on all.** Each row of `attention` carries `version` (what it
+  says now: its `reason` and `at`), `seen` (the user opened it at that version, on any
+  device) and `muted` (its `repo` or `machine` is muted, below). `POST /overview/seen`
+  with `{"items": [{"kind", "id", "version"}]}` (1 to 100 rows) records the rows opened,
+  answers `{"seen": ["kind:id", …]}`, clears their notifications on every device and
+  sends a silent refresh naming `overview`. A row whose `reason` or `at` changes is
+  unread again. What was opened is kept 30 days. An unknown `kind` or a malformed `id`
+  answers `422` with `field` set to the item.
+- **Mutes and sounds, shared by every device.** `GET /needs-you/settings` answers
+  `{"muted_repos": ["widgets"], "muted_machines": ["windows"], "sounds": {"<category>":
+  "default" | "none", …}, "sound_choices": ["default", "none"]}`, a sound for every push
+  category of §11.1. `PUT /needs-you/settings` takes any of the first three and keeps
+  what it leaves out (at most 200 names of 100 characters; a sound of an unknown category
+  or value answers `422`). A muted repository or computer pushes nothing (§11.3) and its
+  rows stay in Today with `muted: true`; names compare without case. A category's sound
+  `none` keeps its banner silent; `default` is the system's sound. The relay takes no
+  other sound (§11.4), so no named tone is offered.
 
 ## 6. Reminders, handoffs, assistant tasks
 
@@ -2794,7 +2854,9 @@ sent.
 - **Silent refresh**: `{"aps": {"content-available": 1}, "hub": {"changed": ["reminders",
   "handoffs", "tasks", "guides", "meals"], "cleared": ["n_…"]}}` with `apns-push-type: background`.
   `cleared` lists notifications to remove because the item was handled (done, closed,
-  gone), at most 100. Changes within 5 seconds share one silent push.
+  gone), at most 100. Changes within 5 seconds share one silent push. `overview` (§5.1:
+  a row opened, a prompt raised or answered, a mute changed) asks for Today again; an
+  app that does not know a name skips it.
 - **Asking for a position**: a silent push whose `hub` also holds `locate`, a request id
   the app answers with `PUT /location` (§15, "Asking for a position"). Sent alone, at once,
   only to the devices that share their location.
@@ -2826,6 +2888,10 @@ sent.
 | A session's permission prompt, question or plan has waited 20 s and no app asked about that session within 30 s (§8.4); once per prompt, `url` `hub://sessions/<session id>`. Its space comes from the rule set applied to the session's own fields (machine, repository, folder, title) and the prompt's words; Pro when the rule cannot judge | `session.prompt` | time-sensitive |
 
 - The first read of the copy is a baseline, not news.
+- **Muted** (§5.1): an event about a muted repository (a PR's, a review's, a run's, an
+  issue's, a deployment's, a session prompt's) or a muted computer (a session prompt's, a
+  handoff's run or author) sends no alert; the silent refreshes and the badge still count
+  it. A category whose sound is `none` sends its alert without `sound`.
 - The dev pushes (with `HUB_DEV`) follow pr-watch's own rules, read from the records on
   the default branch: a new comment is a new `new comment by …` line in a record's
   `unread`, and a bot's line (`(bot)`) never pushes. Parked and acknowledged items never
@@ -2940,6 +3006,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /settings`, `PUT /settings` | `app` | §3 |
 | `POST /refresh` | `app` | §4 |
 | `GET /overview` | `app` | §5 |
+| `POST /overview/seen`, `GET`/`PUT /needs-you/settings` (feature `needs_you`) | `app` | §5.1 |
 | `GET /reminders`, `POST /reminders`, `GET`/`PUT`/`DELETE /reminders/{id}`, `POST /reminders/{id}/done`, `/snooze`, `/restore` | `app` | §6.1 |
 | `GET /handoffs`, `POST /handoffs`, `GET`/`PUT`/`DELETE /handoffs/{id}`, `POST /handoffs/{id}/done`, `/cancel`, `/restore`, `/reply`, `/copy`, `GET /repos`, `POST /handoffs/draft` | `app` | §6.2 |
 | `GET /tasks`, `POST /tasks/{id}/skip`, `/cancel`, `PUT /tasks/{id}/space` | `app` | §6.3 |

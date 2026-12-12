@@ -255,7 +255,15 @@ async def test_attention_is_ordered_by_severity_then_age(hub):
         ("handoff", "h-windows", "open_elsewhere"),
         ("handoff", "h-iphone", "open_elsewhere"),
     ]
-    assert body["counts"] == {"attention": 15, "pro_attention": 11, "perso_attention": 4}
+    assert body["counts"] == {
+        "attention": 15,
+        "pro_attention": 11,
+        "perso_attention": 4,
+        # Nothing opened yet (§5.1).
+        "unseen": 15,
+        "pro_unseen": 11,
+        "perso_unseen": 4,
+    }
 
 
 async def test_attention_items_say_what_and_why(hub):
@@ -274,6 +282,12 @@ async def test_attention_items_say_what_and_why(hub):
         "at": "2026-11-26T14:20:00Z",
         "unread": True,
         "also": [],
+        "repo": "widgets",
+        "machine": None,
+        "needs_answer": False,
+        "version": "ci_fix|2026-11-26T14:20:00Z",
+        "seen": False,
+        "muted": False,
     }
     run = items[build_id(RUNS + "500")]
     assert (run["severity"], run["title"], run["ref"], run["at"]) == (
@@ -555,7 +569,14 @@ async def test_a_scope_keeps_its_own_items_and_counts_both(hub):
         ("reminder", "plain", "due"),
         ("handoff", "h-iphone", "open_elsewhere"),
     ]
-    assert perso["counts"] == {"attention": 4, "pro_attention": 11, "perso_attention": 4}
+    assert perso["counts"] == {
+        "attention": 4,
+        "pro_attention": 11,
+        "perso_attention": 4,
+        "unseen": 4,
+        "pro_unseen": 11,
+        "perso_unseen": 4,
+    }
     assert perso["recent_sessions"] == [] and perso["today"]["meals"] is not None
     assert perso["running"] == perso["ready"] == perso["since_yesterday"] == []
     assert [r["id"] for r in perso["today"]["reminders_later"]] == ["r-later"]
@@ -754,6 +775,12 @@ async def test_a_followed_review_request_is_one_row_with_both_statuses(hub, gith
             "at": "2026-11-26T11:00:00Z",
             "unread": False,
             "also": ["ci_failing"],
+            "repo": "gadgets",
+            "machine": None,
+            "needs_answer": False,
+            "version": "review_requested|2026-11-26T11:00:00Z",
+            "seen": False,
+            "muted": False,
         }
     ]
     assert body["counts"]["attention"] == 15

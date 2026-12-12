@@ -177,6 +177,15 @@ class Deployments:
     def forget(self) -> None:
         self._kept = None
 
+    def last(self, within: timedelta) -> Listing | None:
+        """The last listing read, when it is younger than ``within``: what Today shows
+        without asking GitHub (the background reads keep it fresh)."""
+        if self._kept is None:
+            return None
+        listing = self._kept[1]
+        fetched = datetime.fromisoformat(listing.fetched.replace("Z", "+00:00"))
+        return listing if self.github.now() - fetched <= within else None
+
     async def listing(self, fresh: bool = False) -> Listing:
         now = self.github.now()
         async with self._lock:

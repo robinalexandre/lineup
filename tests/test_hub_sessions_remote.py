@@ -986,15 +986,29 @@ def test_always_for_this_session_goes_back_to_the_runner(client, app_token, uplo
     assert seen["prompt"]["session_digest"] == DIGEST
 
 
+class FakeNotifications:
+    def __init__(self) -> None:
+        self.cleared: list = []
+
+    def clear_notifications(self, items):
+        self.cleared += list(items)
+        return [f"n_{item_id}" for _, item_id in items]
+
+
 class FakePush:
     enabled = True
 
     def __init__(self) -> None:
         self.events: list = []
+        self.refreshed: list = []
+        self.store = FakeNotifications()
 
     def notify(self, event, world=None):
         self.events.append(event)
         return "n_1"
+
+    def refresh_devices(self, changed, cleared):
+        self.refreshed.append((set(changed), list(cleared)))
 
     async def aclose(self) -> None:
         pass
@@ -1053,6 +1067,11 @@ def test_a_prompt_the_app_is_looking_at_or_answered_does_not_push(
     answer(client, app_token, answered["id"], decision="deny")
     time.sleep(0.6)
     assert center.events == []
+    # Raised, then answered: every device reads its sessions and Today again, and the
+    # answered prompt's notification leaves every device.
+    assert center.refreshed[0] == ({"sessions", "overview"}, [])
+    assert center.refreshed[-1] == ({"sessions", "overview"}, [f"n_{answered['id']}"])
+    assert center.store.cleared == [("session", answered["id"])]
 
 
 class FakeRule:

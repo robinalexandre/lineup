@@ -150,6 +150,8 @@ from lineup_agent.hub_mail import router as hub_mail_router
 from lineup_agent.hub_mail_automations import router as hub_mail_automations_router
 from lineup_agent.hub_mail_send import router as hub_mail_send_router
 from lineup_agent.hub_meals import router as hub_meals_router
+from lineup_agent.hub_needs_you import needs_you_items
+from lineup_agent.hub_needs_you import router as hub_needs_you_router
 from lineup_agent.hub_notes import router as hub_notes_router
 from lineup_agent.hub_overview import router as hub_overview_router
 from lineup_agent.hub_passkeys import router as hub_passkeys_router
@@ -169,7 +171,7 @@ from lineup_agent.hub_sentinel import router as hub_sentinel_router
 from lineup_agent.hub_session_drafts import router as hub_session_drafts_router
 from lineup_agent.hub_sessions import open_sessions
 from lineup_agent.hub_sessions import router as hub_sessions_router
-from lineup_agent.hub_sessions_remote import RemoteQueue
+from lineup_agent.hub_sessions_remote import RemoteQueue, waiting_rows
 from lineup_agent.hub_sessions_remote import router as hub_sessions_remote_router
 from lineup_agent.hub_signing import load_key, note_signer
 from lineup_agent.hub_space import open_space_settings
@@ -3281,10 +3283,14 @@ def start_hub(
     serve_watches(app, getattr(registry, "watches", None))
     app.state.health = getattr(registry, "health", None)
     serve_browser_exits(app, settings, http, getattr(registry, "browser", None))
+    # Today's "Needs you" adds the sessions' prompts and the deployments waiting to the
+    # overview for an app that asks, and keeps what the user opened (hub_needs_you.py).
+    app.state.hub_overview_extras = [waiting_rows, needs_you_items]
     # What runs, for GET /hub/v1/about: it lists what of it the user did not turn off
     # (hub_features.py), so the app offers only the screens served here. The overview
     # (Today) is built from whatever else is served, so it is always there.
-    features = {"settings", "overview"} | ({"push"} if app.state.hub_push.enabled else set())
+    features = {"settings", "overview", "needs_you"}
+    features |= {"push"} if app.state.hub_push.enabled else set()
     features |= {
         name
         for name in (
@@ -4754,6 +4760,7 @@ app.include_router(hub_dev_router)
 app.include_router(hub_repos_router)
 app.include_router(hub_webhook_router)
 app.include_router(hub_overview_router)
+app.include_router(hub_needs_you_router)
 
 
 def require_api_docs(request: Request) -> None:
