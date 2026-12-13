@@ -669,7 +669,7 @@ struct SessionActionsModifier: ViewModifier {
     }
 
     private var leading: [ItemAction] {
-        guard let command = ResumeCommand.command(for: session.id) else { return [] }
+        guard let command = ResumeCommand.command(for: session.id, cwd: session.cwd) else { return [] }
         return [
             ItemAction(SessionsCopy.string("sessions.session.action.copy_resume"), symbol: "terminal", role: .primary) {
                 SessionsClipboard.copy(command)

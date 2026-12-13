@@ -13,7 +13,7 @@ import { inEnglish } from '../../../test/english';
 import { fixtures } from '../../../test/fixtures';
 import { mockFetch, renderApp, signIn, type MockRoutes } from '../../../test/renderApp';
 import { sessionFixtures } from '../testFixtures';
-import { figures, sizeText, summary, warningNames } from './model';
+import { figures, needsUpdate, sizeText, summary, versionTexts, warningNames } from './model';
 
 const NOW = new Date('2026-12-13T10:00:00Z');
 const GIB = 2 ** 30;
@@ -107,6 +107,15 @@ describe('the model', () => {
     expect(summary([mac, tower])).toEqual({ count: '2 computers', warnings: ['Disk almost full on tower'] });
   });
 
+  it('lists the reported versions and flags what needs an update', () => {
+    const reported = { ...mac, uploader_version: '1.6', runner_version: '1.3', needs_update: ['runner'] };
+    expect(versionTexts(reported)).toEqual(['Session uploader 1.6', 'Runner 1.3']);
+    expect(needsUpdate(reported)).toBe(true);
+    expect(versionTexts(mac)).toEqual([]);
+    expect(needsUpdate({ ...mac, needs_update: [] })).toBe(false);
+    expect(needsUpdate(mac)).toBe(false);
+  });
+
   it('reads an older hub’s answer without a field', () => {
     const bare = { machine: 'old', observed_at: ago(1) } as unknown as ComputerStatus;
     expect(() => figures({ ...bare, warnings: [] })).not.toThrow();
@@ -138,6 +147,30 @@ describe('the computers under the plan', () => {
     expect(rows[1]).toHaveTextContent('Disk almost full');
     expect(rows[1]).not.toHaveTextContent('Battery');
     expect(rows[1]).not.toHaveTextContent('CPU');
+  });
+
+  it('shows the versions and a "Needs update" badge with its hint, and nothing for an unknown version', async () => {
+    const old = { ...tower, uploader_version: '1.5', runner_version: null, needs_update: ['uploader'] };
+    const current = { ...mac, uploader_version: '1.6', runner_version: '1.3', needs_update: [] };
+    open([current, old]);
+    const strip = await screen.findByRole('region', { name: 'Computers' });
+    await userEvent.click(within(strip).getByRole('button', { expanded: false }));
+    const rows = within(within(strip).getByRole('list', { name: 'By computer' })).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Session uploader 1.6 · Runner 1.3');
+    expect(rows[0]).not.toHaveTextContent('Needs update');
+    expect(rows[1]).toHaveTextContent('Session uploader 1.5');
+    expect(rows[1]).not.toHaveTextContent('Runner');
+    expect(rows[1]).toHaveTextContent('Needs update');
+    expect(rows[1]).toHaveTextContent('Update clients/session_upload on this computer.');
+  });
+
+  it('shows no version line from an older hub', async () => {
+    open([mac]);
+    const strip = await screen.findByRole('region', { name: 'Computers' });
+    await userEvent.click(within(strip).getByRole('button', { expanded: false }));
+    const [row] = within(within(strip).getByRole('list', { name: 'By computer' })).getAllByRole('listitem');
+    expect(row).not.toHaveTextContent('Runner');
+    expect(row).not.toHaveTextContent('Needs update');
   });
 
   it('shows nothing when no computer ever reported', async () => {

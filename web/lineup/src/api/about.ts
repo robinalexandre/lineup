@@ -47,6 +47,8 @@ export const FEATURES = [
   'sessions_remote',
   // A `!` command run in a session's folder from the composer (§8.4): absent before.
   'sessions_shell',
+  // Saved quick commands that fill the `!` mode, per repo (§8.4): absent before.
+  'sessions_quick_commands',
   // Today's one "Needs you" inbox (§5.1): the sessions' prompts in À traiter, what was opened
   // read on every device, the mutes and sounds. Absent from a hub that predates it.
   'needs_you',

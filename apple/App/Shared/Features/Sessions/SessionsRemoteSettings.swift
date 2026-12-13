@@ -60,6 +60,11 @@ struct SessionsRemoteSettingsSection: View {
                     .font(.hub.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if machine.runnerNeedsUpdate {
+                    Label(SessionsRemoteCopy.string("sessions.remote.settings.runner_update"), systemImage: "arrow.triangle.2.circlepath")
+                        .font(.hub.footnote)
+                        .foregroundStyle(Color.hub.statusAttentionText)
+                }
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(SessionsRemoteCopy.string("sessions.remote.settings.toggle")), \(machine.machine)")

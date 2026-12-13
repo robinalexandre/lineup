@@ -53,7 +53,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.5"
+VERSION = "1.6"
 BUDGET_SECONDS = 5.0
 MAX_TEXT = 20_000
 # How much of one user line is read for framing and command tags; the rest is dropped.
@@ -5779,7 +5779,7 @@ def send_status(
     now = time.time() if now is None else now
     if not status_due(state, now):
         return False
-    body = {"machine": machine, **computer_status(now)}
+    body = {"machine": machine, **computer_status(now), "uploader_version": VERSION}
     try:
         client.call("PUT", "/sessions/status", body)
     except HubError as error:

@@ -59,12 +59,15 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     /// Shell commands from the app, the computer's own switch (`session_remote.py shell on`) as
     /// its runner last said; `nil` from a runner older than 1.3 or an older hub.
     public var shell: ComputerSwitch?
+    /// Its runner is behind the hub's expected version; `false` from an older hub.
+    public var runnerNeedsUpdate: Bool
 
     public init(
         machine: String, enabled: Bool = false, computer: ComputerSwitch? = nil, runner: Bool = false,
         online: Bool = false, lastPollAt: Date? = nil, repos: [RemoteRepo] = [], coder: Bool = false,
-        runnerVersion: String? = nil, ready: Bool = false, shell: ComputerSwitch? = nil
+        runnerVersion: String? = nil, ready: Bool = false, shell: ComputerSwitch? = nil, runnerNeedsUpdate: Bool = false
     ) {
+        self.runnerNeedsUpdate = runnerNeedsUpdate
         self.shell = shell
         self.machine = machine
         self.enabled = enabled
@@ -82,10 +85,12 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
         case machine, enabled, computer, runner, online, repos, coder, ready, shell
         case lastPollAt = "last_poll_at"
         case runnerVersion = "runner_version"
+        case runnerNeedsUpdate = "runner_needs_update"
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        runnerNeedsUpdate = (try? c.decodeIfPresent(Bool.self, forKey: .runnerNeedsUpdate)) ?? false
         machine = try c.decode(String.self, forKey: .machine)
         enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? false
         computer = try? c.decodeIfPresent(ComputerSwitch.self, forKey: .computer)

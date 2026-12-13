@@ -88,9 +88,23 @@ export function safeUrl(url: string | null | undefined): string | null {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** `claude --resume <id>`, offered only for a real session id (a UUID), never anything else. */
-export function resumeCommand(id: string): string | null {
-  return UUID.test(id) ? `claude --resume ${id.toLowerCase()}` : null;
+const WINDOWS_PATH = /^[a-z]:[\\/]|\\/i;
+
+/** A folder quoted for the shell it most likely came from: double quotes for Windows paths, else single. */
+export function quotedFolder(folder: string): string {
+  if (WINDOWS_PATH.test(folder)) return `"${folder.replace(/"/g, '')}"`;
+  return `'${folder.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * `claude --resume <id>`, with `cd <folder> &&` before it when the session's folder is known;
+ * offered only for a real session id (a UUID), never anything else.
+ */
+export function resumeCommand(id: string, cwd?: string | null): string | null {
+  if (!UUID.test(id)) return null;
+  const resume = `claude --resume ${id.toLowerCase()}`;
+  const folder = cwd?.trim();
+  return folder ? `cd ${quotedFolder(folder)} && ${resume}` : resume;
 }
 
 export function entrypointLabel(value: string | null): string | null {

@@ -91,6 +91,13 @@ final class HubCapabilities {
             || (about?.runsShellCommands ?? false) && offers(HubFeature.sessions) && offers(HubFeature.sessionsRemote)
     }
 
+    /// Commands saved per repo for the `!` mode (hub-api.md §8.4 "Quick commands"): the hub lists
+    /// `sessions_quick_commands` with the `!` mode. An older hub shows nothing of it.
+    var keepsQuickCommands: Bool {
+        servesEverything
+            || (about?.keepsQuickCommands ?? false) && offers(HubFeature.sessions) && offers(HubFeature.sessionsRemote)
+    }
+
     /// The demo lists no features and serves them all (`AppModel` sets it).
     @ObservationIgnored var servesEverything = false
 

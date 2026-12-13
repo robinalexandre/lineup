@@ -174,12 +174,12 @@ enum SessionsCopy {
     static let secretMark = "[secret]"
 }
 
-/// `claude --resume <id>`, offered only for a real session id (a UUID), never for anything else
-/// the server might send.
+/// `cd <folder> && claude --resume <id>` (`claude --resume <id>` without a known folder), offered
+/// only for a real session id (a UUID), never for anything else the server might send.
 enum ResumeCommand {
-    static func command(for id: String) -> String? {
+    static func command(for id: String, cwd: String? = nil) -> String? {
         guard let uuid = UUID(uuidString: id), uuid.uuidString.lowercased() == id.lowercased() else { return nil }
-        return "claude --resume \(id.lowercased())"
+        return SessionResumeCommand.line(sessionID: id.lowercased(), cwd: cwd)
     }
 }
 

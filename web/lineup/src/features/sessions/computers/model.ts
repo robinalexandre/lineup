@@ -79,6 +79,19 @@ export function figures(computer: ComputerStatus): ComputerFigure[] {
   return shown;
 }
 
+/** The versions the computer reported, as short texts; an unknown (null or absent) one is left out. */
+export function versionTexts(computer: ComputerStatus): string[] {
+  const texts: string[] = [];
+  if (computer.uploader_version) texts.push(computersCopy.uploaderVersion(computer.uploader_version));
+  if (computer.runner_version) texts.push(computersCopy.runnerVersion(computer.runner_version));
+  return texts;
+}
+
+/** The computer's clients the hub expects newer; an older hub sends none. */
+export function needsUpdate(computer: ComputerStatus): boolean {
+  return Array.isArray(computer.needs_update) && computer.needs_update.length > 0;
+}
+
 /** The warnings this app has words for; one a newer hub adds is left out rather than shown raw. */
 export function warningNames(computer: ComputerStatus): string[] {
   return (computer.warnings ?? []).filter((kind) => kind in computersCopy.warnings).map((kind) => computersCopy.warnings[kind]!);

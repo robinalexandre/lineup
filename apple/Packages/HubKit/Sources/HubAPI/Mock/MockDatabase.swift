@@ -276,6 +276,11 @@ struct MockDatabase: Sendable {
         if let tests = sessions.first(where: { $0.id == "e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a8b" }) {
             sessionsRemote.seedShell(in: tests, at: clock.now)
         }
+        for index in sessions.indices where sessions[index].cwd == nil {
+            guard let repo = sessions[index].repo else { continue }
+            sessions[index].cwd =
+                sessions[index].machine == "windows" ? "C:\\Users\\demo\\dev\\\(repo)" : "/Users/demo/dev/\(repo)"
+        }
         sessions = Self.withLive(sessions, clock: clock)
         guides = ["guide-workout", "guide-recipe", "guide-steps"].compactMap { load($0, as: GuideResponse.self)?.guide }
         graph = load("kb-graph", as: KBGraphResponse.self)

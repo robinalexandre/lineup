@@ -27,6 +27,10 @@ const fr = {
   warningHint: 'À surveiller pendant qu’une session tourne.',
   warningsOn: (names: string, machine: string) => `${names} sur ${machine}`,
   running: 'session en cours',
+  uploaderVersion: (version: string) => `Session uploader ${version}`,
+  runnerVersion: (version: string) => `Runner ${version}`,
+  needsUpdate: 'Mise à jour nécessaire',
+  updateHint: 'Mettez à jour clients/session_upload sur cet ordinateur.',
   gb: (n: string) => `${n}${NNB}Go`,
   tb: (n: string) => `${n}${NNB}To`,
 };
@@ -54,6 +58,10 @@ const en: typeof fr = {
   warningHint: 'Worth a look while a session runs.',
   warningsOn: (names, machine) => `${names} on ${machine}`,
   running: 'session running',
+  uploaderVersion: (version) => `Session uploader ${version}`,
+  runnerVersion: (version) => `Runner ${version}`,
+  needsUpdate: 'Needs update',
+  updateHint: 'Update clients/session_upload on this computer.',
   gb: (n) => `${n} GB`,
   tb: (n) => `${n} TB`,
 };
@@ -81,6 +89,10 @@ const es: typeof fr = {
   warningHint: 'Conviene mirarlo mientras corre una sesión.',
   warningsOn: (names, machine) => `${names} en ${machine}`,
   running: 'sesión en curso',
+  uploaderVersion: (version) => `Session uploader ${version}`,
+  runnerVersion: (version) => `Runner ${version}`,
+  needsUpdate: 'Requiere actualización',
+  updateHint: 'Actualiza clients/session_upload en este ordenador.',
   gb: (n) => `${n}${NNB}GB`,
   tb: (n) => `${n}${NNB}TB`,
 };
@@ -108,6 +120,10 @@ const zh: typeof fr = {
   warningHint: '会话运行时值得留意。',
   warningsOn: (names, machine) => `${machine}：${names}`,
   running: '有会话在运行',
+  uploaderVersion: (version) => `Session uploader ${version}`,
+  runnerVersion: (version) => `Runner ${version}`,
+  needsUpdate: '需要更新',
+  updateHint: '请在这台电脑上更新 clients/session_upload。',
   gb: (n) => `${n} GB`,
   tb: (n) => `${n} TB`,
 };

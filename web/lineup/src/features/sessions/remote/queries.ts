@@ -9,11 +9,13 @@ import { isHubError } from '../../../api/errors';
 import { hub } from '../../../api/hub';
 import {
   getActivity,
+  getQuickCommands,
   getRemote,
   getRights,
   listCommands,
   listPrompts,
   type ActivityItem,
+  type QuickCommands,
   type RemoteStatus,
 } from '../../../api/sessionsRemote';
 import { passkeysSupported, unlockWithPasskey } from '../../../auth/passkey';
@@ -38,6 +40,30 @@ export function remoteOffered(): boolean {
 /** Whether this hub takes `!` commands from the composer (`sessions_shell`). */
 export function shellOffered(): boolean {
   return remoteOffered() && offers('sessions_shell');
+}
+
+/** Whether this hub keeps quick commands for the `!` mode (`sessions_quick_commands`). */
+export function quickCommandsOffered(): boolean {
+  return shellOffered() && offers('sessions_quick_commands');
+}
+
+export const QUICK_KEY = [...REMOTE_KEY, 'quick-commands'] as const;
+
+/** Every repo's quick commands, or null on a hub without the route. */
+export function useQuickCommands(enabled: boolean) {
+  return useQuery({
+    queryKey: QUICK_KEY,
+    enabled: enabled && quickCommandsOffered(),
+    staleTime: 60_000,
+    queryFn: async ({ signal }): Promise<QuickCommands | null> => {
+      try {
+        return await getQuickCommands(hub, signal);
+      } catch (error) {
+        if (isHubError(error, 'not_found')) return null;
+        throw error;
+      }
+    },
+  });
 }
 
 /** Every computer's switches, or null on a hub without the feature. */

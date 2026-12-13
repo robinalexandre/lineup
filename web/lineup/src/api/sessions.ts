@@ -286,10 +286,25 @@ export interface ComputerStatus {
   warnings: string[];
   /** A session is open on that computer. */
   running: boolean;
+  /** The versions the computer reported; absent or null from an older hub or an older client. */
+  runner_version?: string | null;
+  uploader_version?: string | null;
+  /** Which of the computer's clients are older than the hub expects: 'uploader', 'runner'. */
+  needs_update?: string[];
 }
 
-export function getComputers(client: HubClient, signal?: AbortSignal): Promise<{ computers: ComputerStatus[] }> {
-  return client.request<{ computers: ComputerStatus[] }>('/sessions/computers', { signal });
+export interface ExpectedVersions {
+  uploader: string | null;
+  runner: string | null;
+}
+
+export interface ComputersAnswer {
+  computers: ComputerStatus[];
+  expected_versions?: Partial<ExpectedVersions> | null;
+}
+
+export function getComputers(client: HubClient, signal?: AbortSignal): Promise<ComputersAnswer> {
+  return client.request<ComputersAnswer>('/sessions/computers', { signal });
 }
 
 export function getFacets(client: HubClient): Promise<SessionFacets> {

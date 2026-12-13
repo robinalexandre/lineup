@@ -40,6 +40,14 @@ enum ComputersCopy {
         return formatter.string(from: TimeInterval(max(seconds, 60))) ?? ""
     }
 
+    /// "Uploader 1.6", "Runner 1.3": only the versions the computer reported, never a blank.
+    static func versions(of computer: ComputerStatus) -> [String] {
+        var lines: [String] = []
+        if let version = computer.uploaderVersion { lines.append(string("sessions.computers.version.uploader \(version)")) }
+        if let version = computer.runnerVersion { lines.append(string("sessions.computers.version.runner \(version)")) }
+        return lines
+    }
+
     /// One figure as the row shows it; an unknown one has no row, never 0.
     struct Figure: Identifiable, Hashable {
         enum Kind: String { case battery, cpu, memory, disk, uptime }
@@ -190,6 +198,20 @@ private struct ComputerLine: View {
             }
             ForEach(ComputersCopy.figures(computer)) { figure in
                 FigureLine(figure: figure)
+            }
+            let versions = ComputersCopy.versions(of: computer)
+            if !versions.isEmpty {
+                Text(versions.joined(separator: " · "))
+                    .font(.hub.meta)
+                    .foregroundStyle(.secondary)
+            }
+            if computer.needsClientUpdate {
+                Chip(
+                    ComputersCopy.string("sessions.computers.needs_update"), symbol: "arrow.triangle.2.circlepath",
+                    tone: .status(.waiting), size: .small)
+                Text(ComputersCopy.string("sessions.computers.needs_update.hint"))
+                    .font(.hub.meta)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.leading, Spacing.s)

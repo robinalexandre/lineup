@@ -110,6 +110,17 @@ describe('the computers’ switches', () => {
     expect(frenchLeft(main(), data)).toEqual([]);
   });
 
+  it('says when a computer’s runner needs an update, and says nothing otherwise', async () => {
+    open('/settings/sessions', {
+      'GET /hub/v1/sessions/remote': {
+        body: { ...remoteStatus, machines: [{ ...remoteStatus.machines[0], runner_needs_update: true }, remoteStatus.machines[1]] },
+      },
+    });
+    const section = await screen.findByRole('region', { name: 'Pilot sessions from Lineup' });
+    expect(within(section).getAllByText('Runner needs an update')).toHaveLength(1);
+    expect(within(section.querySelectorAll<HTMLElement>('.remote-machine')[1]!).queryByText('Runner needs an update')).toBeNull();
+  });
+
   it('says in words why a browser’s pairing cannot turn a computer on', async () => {
     const user = userEvent.setup();
     const { calls } = open('/settings/sessions', {

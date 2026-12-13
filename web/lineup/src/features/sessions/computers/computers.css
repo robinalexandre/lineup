@@ -58,6 +58,10 @@
 .computer__seen {
   margin-left: auto;
 }
+.computer__update {
+  flex-basis: 100%;
+  margin: 0;
+}
 .computer__figures {
   display: flex;
   flex-wrap: wrap;

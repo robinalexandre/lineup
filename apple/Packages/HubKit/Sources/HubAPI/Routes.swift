@@ -690,6 +690,17 @@ public enum Routes {
             .send(.post, "/sessions/remote/shell", body: command, creating: true)
         }
 
+        /// Feature `sessions_quick_commands`: the commands saved per repo. Any app token reads.
+        public static func quickCommands() -> Endpoint<QuickCommandsPage> {
+            .get("/sessions/remote/quick-commands")
+        }
+
+        /// Replaces one repo's whole list (an empty one forgets the repo). Trusted app only
+        /// (`403`); `422 invalid` with its `field`, `409 too_many`.
+        public static func saveQuickCommands(_ save: QuickCommandsSave) -> Endpoint<QuickCommandsAnswer> {
+            .send(.put, "/sessions/remote/quick-commands", body: save)
+        }
+
         public static func commands(
             sessionID: String? = nil, machine: String? = nil, active: Bool = false, limit: Int = 50
         ) -> Endpoint<RemoteCommandsPage> {

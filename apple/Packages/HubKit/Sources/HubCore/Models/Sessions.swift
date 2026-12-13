@@ -103,6 +103,8 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     /// What a terminal session's hooks said last (§8.3 `live`, feature `sessions_live_state`);
     /// `nil` from an older hub, or once the hub let it expire.
     public var live: SessionLive?
+    /// The session's folder on its computer (§8.3 `cwd`); `nil` from an older hub.
+    public var cwd: String?
 
     public init(
         id: String, space: Space = .pro, kind: SessionKind = .interactive, machine: String, repo: String? = nil,
@@ -110,8 +112,9 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         entrypoint: String? = nil, version: String? = nil, startedAt: Date? = nil, lastAt: Date? = nil,
         messages: Int = 0, prompts: Int = 0, prs: [SessionPR] = [], pr: SessionPR? = nil, prState: String? = nil,
         open: Bool = false, state: String? = nil, agents: Int = 0, usage: SessionUsage? = nil,
-        live: SessionLive? = nil, lastReply: String? = nil
+        live: SessionLive? = nil, lastReply: String? = nil, cwd: String? = nil
     ) {
+        self.cwd = cwd
         self.lastReply = lastReply
         self.usage = usage
         self.live = live
@@ -140,7 +143,7 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
 
     enum CodingKeys: String, CodingKey {
         case id, space, kind, machine, repo, worktree, branch, title, entrypoint, version
-        case messages, prompts, prs, pr, open, state, agents, usage, live
+        case messages, prompts, prs, pr, open, state, agents, usage, live, cwd
         case prState = "pr_state"
         case lastPrompt = "last_prompt"
         case lastReply = "last_reply"
@@ -162,8 +165,9 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         return nil
     }
 
-    /// `claude --resume <id>`, for "Copier la commande de reprise".
-    public var resumeCommand: String { "claude --resume \(id)" }
+    /// `cd <folder> && claude --resume <id>` (just `claude --resume <id>` without a folder), for
+    /// "Copier la commande de reprise".
+    public var resumeCommand: String { SessionResumeCommand.line(sessionID: id, cwd: cwd) }
 
     /// `lineup@hub-app`: the repo, with its worktree when there is one.
     public var place: String? {
@@ -529,11 +533,21 @@ public struct ComputerStatus: Codable, Hashable, Sendable, Identifiable {
     public var warnings: [String]
     /// A session is open on that computer.
     public var running: Bool
+    /// The client versions this computer runs, as it reported them; `nil` from an older hub or
+    /// a client that never said.
+    public var uploaderVersion: String?
+    public var runnerVersion: String?
+    /// What is behind the hub's expected versions: `uploader`, `runner`; empty from an older hub.
+    public var needsUpdate: [String]
 
     public init(
         machine: String, os: String = "other", observedAt: Date? = nil, battery: Battery? = nil, cpu: Cpu? = nil,
-        memory: Space? = nil, disk: Space? = nil, uptimeSeconds: Int? = nil, warnings: [String] = [], running: Bool = false
+        memory: Space? = nil, disk: Space? = nil, uptimeSeconds: Int? = nil, warnings: [String] = [], running: Bool = false,
+        uploaderVersion: String? = nil, runnerVersion: String? = nil, needsUpdate: [String] = []
     ) {
+        self.uploaderVersion = uploaderVersion
+        self.runnerVersion = runnerVersion
+        self.needsUpdate = needsUpdate
         self.machine = machine
         self.os = os
         self.observedAt = observedAt
@@ -552,6 +566,9 @@ public struct ComputerStatus: Codable, Hashable, Sendable, Identifiable {
         case machine, os, battery, cpu, memory, disk, warnings, running
         case observedAt = "observed_at"
         case uptimeSeconds = "uptime_seconds"
+        case uploaderVersion = "uploader_version"
+        case runnerVersion = "runner_version"
+        case needsUpdate = "needs_update"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -566,7 +583,18 @@ public struct ComputerStatus: Codable, Hashable, Sendable, Identifiable {
         uptimeSeconds = (try? c.decodeIfPresent(Int.self, forKey: .uptimeSeconds)) ?? nil
         warnings = (try? c.decodeIfPresent([String].self, forKey: .warnings)) ?? []
         running = (try? c.decodeIfPresent(Bool.self, forKey: .running)) ?? false
+        uploaderVersion = Self.version(c, .uploaderVersion)
+        runnerVersion = Self.version(c, .runnerVersion)
+        needsUpdate = (try? c.decodeIfPresent([String].self, forKey: .needsUpdate)) ?? []
     }
+
+    private static func version(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> String? {
+        let text = ((try? c.decodeIfPresent(String.self, forKey: key)) ?? nil)?.trimmingCharacters(in: .whitespaces)
+        return text?.isEmpty == false ? text : nil
+    }
+
+    /// Something on this computer is behind what the hub expects.
+    public var needsClientUpdate: Bool { !needsUpdate.isEmpty }
 
     /// The warnings the app has words for, in the order the hub gave them.
     public var knownWarnings: [Warning] { warnings.compactMap(Warning.init(rawValue:)) }
@@ -591,17 +619,44 @@ public struct ComputerStatus: Codable, Hashable, Sendable, Identifiable {
 
 /// `GET /sessions/computers`: every computer that ever reported, by name.
 public struct ComputersStatus: Codable, Hashable, Sendable {
-    public var computers: [ComputerStatus]
+    /// The client versions the hub expects; `nil` from an older hub.
+    public struct ExpectedVersions: Codable, Hashable, Sendable {
+        public var uploader: String?
+        public var runner: String?
 
-    public init(computers: [ComputerStatus] = []) { self.computers = computers }
+        public init(uploader: String? = nil, runner: String? = nil) {
+            self.uploader = uploader
+            self.runner = runner
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            uploader = (try? c.decodeIfPresent(String.self, forKey: .uploader)) ?? nil
+            runner = (try? c.decodeIfPresent(String.self, forKey: .runner)) ?? nil
+        }
+
+        enum CodingKeys: String, CodingKey { case uploader, runner }
+    }
+
+    public var computers: [ComputerStatus]
+    public var expectedVersions: ExpectedVersions?
+
+    public init(computers: [ComputerStatus] = [], expectedVersions: ExpectedVersions? = nil) {
+        self.computers = computers
+        self.expectedVersions = expectedVersions
+    }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let read = (try? c.decodeIfPresent([Lenient<ComputerStatus>].self, forKey: .computers)) ?? []
         computers = read.compactMap(\.value)
+        expectedVersions = (try? c.decodeIfPresent(ExpectedVersions.self, forKey: .expectedVersions)) ?? nil
     }
 
-    enum CodingKeys: String, CodingKey { case computers }
+    enum CodingKeys: String, CodingKey {
+        case computers
+        case expectedVersions = "expected_versions"
+    }
 }
 
 /// `GET /sessions`

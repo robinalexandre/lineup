@@ -1,7 +1,16 @@
 /** What the remote screens say about a computer, a command or a prompt: pure functions, tested alone. */
 
 import { isHubError } from '../../../api/errors';
-import type { ActivityItem, PromptQuestion, RemoteCommand, RemoteMachine, RemotePrompt } from '../../../api/sessionsRemote';
+import type {
+  ActivityItem,
+  PromptQuestion,
+  QuickCommand,
+  QuickCommandInput,
+  QuickCommandLimits,
+  RemoteCommand,
+  RemoteMachine,
+  RemotePrompt,
+} from '../../../api/sessionsRemote';
 import { PasskeyCancelled } from '../../../auth/passkey';
 import { commonCopy, errorMessage } from '../../../shared/copy';
 import { agoAge, parseInstant } from '../../../shared/format';
@@ -222,6 +231,58 @@ export function shellBlocker(machine: RemoteMachine): string | null {
 /** Typing "!" first in an empty box enters shell mode, as in Claude Code; the "!" is not kept. */
 export function entersShell(before: string, after: string): boolean {
   return before === '' && after.startsWith('!');
+}
+
+// --- Quick commands ----------------------------------------------------------------------
+
+/** A quick command being edited: `id` is absent until the hub gives one. */
+export interface QuickDraft {
+  key: string;
+  id?: string;
+  label: string;
+  command: string;
+}
+
+/** What a chip says: the label, else the command's first line. */
+export function quickLabel(quick: { label: string | null; command: string }): string {
+  return quick.label?.trim() || quick.command.split('\n')[0]!.trim();
+}
+
+export function quickDrafts(commands: readonly QuickCommand[]): QuickDraft[] {
+  return commands.map((quick) => ({ key: quick.id, id: quick.id, label: quick.label ?? '', command: quick.command }));
+}
+
+export function quickInputs(drafts: readonly QuickDraft[]): QuickCommandInput[] {
+  return drafts.map((draft) => ({
+    ...(draft.id ? { id: draft.id } : {}),
+    ...(draft.label.trim() ? { label: draft.label.trim() } : {}),
+    command: draft.command.trim(),
+  }));
+}
+
+/** The first row that breaks a limit, with what is wrong: the rows are named by position. */
+export function quickProblem(
+  drafts: readonly QuickDraft[],
+  limits: Pick<QuickCommandLimits, 'command' | 'label'>,
+): { index: number; field: 'label' | 'command'; text: string } | null {
+  const copy = remoteCopy.quick;
+  for (const [index, draft] of drafts.entries()) {
+    if (draft.label.trim().length > limits.label) return { index, field: 'label', text: copy.labelTooLong(limits.label) };
+    const command = draft.command.trim();
+    if (!command) return { index, field: 'command', text: copy.commandEmpty };
+    if (command.length > limits.command) return { index, field: 'command', text: copy.commandTooLong(limits.command) };
+  }
+  return null;
+}
+
+/** A refusal of the quick-commands route in words; the shell routes' wording for the rest. */
+export function quickErrorText(error: unknown): string {
+  if (isHubError(error)) {
+    if (serverCode(error) === 'too_many') return remoteCopy.quick.tooMany;
+    if (error.code === 'invalid' && error.field?.includes('label')) return remoteCopy.quick.labelInvalid;
+    if (error.code === 'invalid' && error.field?.includes('command')) return remoteCopy.quick.commandInvalid;
+  }
+  return remoteErrorText(error);
 }
 
 /** One line on where a computer's runner stands. */

@@ -217,7 +217,8 @@ Device = {
   a session or unlinked by hand, §8.8) and `computers_status` (each computer's battery, CPU,
   memory and disk, §8.9) and `sessions_last_reply` (the start of Claude's latest reply on
   each session, §8.3) and `sessions_shell` (a `!` command run in a session's folder, each
-  computer turning it on itself, §8.4) with `HUB_SESSIONS`,
+  computer turning it on itself, §8.4) and `sessions_quick_commands` (saved quick commands per
+  repo for that `!` mode, §8.4) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
@@ -2176,6 +2177,7 @@ session of that computer only, and for 10 minutes after the report. Any other sh
 SessionSummary = {
   "id": "3f2a…", "space": "pro" | "perso", "kind": "interactive" | "automation",
   "machine": "mac", "repo": "widgets", "worktree": "feature-wt" | null, "branch": "main" | null,
+  "cwd": "/Users/x/dev/widgets" | null,  // the folder on its computer, for the resume line; absent on an older server
   "title": "Fix the importer", "last_prompt": "run the tests again",
   "last_reply": "All green, the PR is open." | null,  // feature sessions_last_reply; absent on an older server
   "title_source": "custom" | "ai" | "agent" | "prompt" | null,  // absent on an older server
@@ -2372,6 +2374,7 @@ RemoteMachine = {
   "repos": [{"id": "widgets", "default": true}], // the folders it allows a new session in
   "coder": false,                // the coder container
   "runner_version": "1.0" | null,
+  "runner_needs_update": false,  // older than the hub expects (§8.9); absent on an older server
   "ready": false,                // enabled, computer on and a runner: send and start work
   "worktrees": [Worktree],       // the worktrees its runner made and keeps, and why
   "shell": "on" | "off" | null   // shell commands from the app, the computer's own switch as
@@ -2681,6 +2684,27 @@ whose runner said `on`; the runner refuses again on its side when its switch is 
   typed in a terminal is still never sent. `GET /sessions/{id}/messages` gives `ok` on a
   `shell_output` message (`null` on the others); an app that does not know the kind skips it.
 - **On the rights page**, `GET /sessions/{id}/rights` adds `shell` (below).
+
+**Quick commands** (feature `sessions_quick_commands`, listed with `sessions_shell`; an older
+server lists none and answers `404`: show no chips). A list of saved commands per repo
+(`SessionSummary.repo`, at most 200 characters), such as `npm test`, that the app offers
+before a free `!` command. They are only text kept on the hub: **there is no route that runs
+one.** An app fills the `!` box with the chosen command and sends it to `POST
+/sessions/remote/shell` after the same confirmation as a typed one, so the switches, the
+trusted-app bar, the shared-folder second answer and every refusal above apply unchanged.
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /sessions/remote/quick-commands` | | `{"repos": [{"repo": "widgets", "commands": [QuickCommand]}], "limits": {"per_repo": 12, "repos": 100, "command": 4000, "label": 40}}`, repos by name, commands in the order kept. Any paired app |
+| `PUT /sessions/remote/quick-commands` | `{"repo": string, "commands": [{"id"?: "qc_" + 8 hex, "label"?: string, "command": string (1-4000)}] (≤12)}` | `{"repo", "commands": [QuickCommand]}`. Replaces the repo's whole list; an empty list forgets the repo. Trusted app only (`403 untrusted_pairing`, `no_passkey`, `passkey_required`, as for send); `409 too_many` past 100 repos; `422` (`repo`, `commands`, `command`, `commands[i]`) |
+
+```json
+QuickCommand = {"id": "qc_1a2b3c4d", "label": "Tests", "command": "npm test"}
+```
+
+A missing `label` is the command's first line; a label is one line of 40 characters at most.
+An `id` the hub gave is kept when sent back, else a new one is made. The list belongs to the
+hub's one owner, not to a computer: the same chips show on every computer that has the repo.
 
 ```json
 "shell": {
@@ -3016,7 +3040,8 @@ without failing the poll:
  "cpu": {"percent": 23.5, "cores": 8} | null,
  "memory": {"total": 17179869184, "available": 6442450944} | null,
  "disk": {"total": 494384795648, "free": 210000000000} | null,
- "uptime_seconds": 86400 | null}
+ "uptime_seconds": 86400 | null,
+ "uploader_version"?: "1.6"}   // the uploader's own version (uploader 1.6 and later)
 ```
 
 Answers `{"machine": "mac", "stored": true}`; a report older than the one kept is not stored
@@ -3037,11 +3062,26 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "battery": … | null, "cpu": … | null, "memory": … | null, "disk": … | null,
                 "uptime_seconds": 86400 | null,
                 "warnings": ["disk_low", "battery_low"],   // those that hold now
-                "running": true}]}                          // a session is open there
+                "running": true,                            // a session is open there
+                "uploader_version": "1.6" | null,           // as its uploader last said
+                "runner_version": "1.3" | null,             // as its runner last polled
+                "needs_update": ["uploader", "runner"]}],   // those older than expected, else []
+ "expected_versions": {"uploader": "1.6", "runner": "1.3"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
 last figures with that age, never 0.
+
+**Versions.** The hub carries the version of `clients/session_upload` it expects for each of
+the two programs (`EXPECTED_UPLOADER`, `EXPECTED_RUNNER` in `hub_computers.py`) and answers
+them as `expected_versions`. `needs_update` lists the programs whose reported version is older
+(compared as dotted numbers: `1.10` is newer than `1.9`). A version not reported (an uploader
+before 1.6, a computer with no runner) is `null` and is never listed: unknown is not outdated.
+A later report that carries no version keeps the last one known. `GET /sessions/remote`
+(§8.4) gives the runner's side on each machine as `runner_needs_update`. An app on an older
+hub finds none of these fields: show no version and no "needs update". Updating is done on the
+computer itself ([clients/session_upload](../clients/session_upload/README.md)); the hub
+never updates a client.
 
 **Warnings.** `disk_low` starts when the free share is under 5 % or under 2 GiB, and ends
 at 8 % and 3 GiB; `battery_low` when the battery is at 15 % or less and not plugged in, and
@@ -3582,7 +3622,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/live` (feature `sessions_live_state`) | `uploader` | §8.7 |
 | `PUT /sessions/status` (feature `computers_status`) | `uploader` | §8.9 |
 | `GET /sessions/computers` (feature `computers_status`) | `app` | §8.9 |
-| `GET /sessions/remote`, `PUT /sessions/remote/machines/{machine}`, `POST /sessions/remote/send`, `POST /sessions/remote/start`, `GET /sessions/remote/commands`, `GET /sessions/remote/commands/{id}`, `POST /sessions/remote/commands/{id}/cancel`, `GET /sessions/remote/prompts`, `POST /sessions/remote/prompts/{id}/answer`, `GET /sessions/remote/activity`, `GET /sessions/{id}/rights` (feature `sessions_remote`) | `app` | §8.4 |
+| `GET /sessions/remote`, `PUT /sessions/remote/machines/{machine}`, `POST /sessions/remote/send`, `POST /sessions/remote/start`, `GET /sessions/remote/commands`, `GET /sessions/remote/commands/{id}`, `POST /sessions/remote/commands/{id}/cancel`, `GET /sessions/remote/prompts`, `POST /sessions/remote/prompts/{id}/answer`, `GET /sessions/remote/activity`, `GET /sessions/{id}/rights` (feature `sessions_remote`), `POST /sessions/remote/shell` (`sessions_shell`), `GET`, `PUT /sessions/remote/quick-commands` (`sessions_quick_commands`) | `app` | §8.4 |
 | `POST /sessions/remote/runner/poll`, `POST /sessions/remote/runner/commands/{id}/claim`, `/events`, `/prompts`, `GET /sessions/remote/runner/prompts/{id}` | `runner` | §8.4 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |
 | `GET /guides`, `GET`/`PUT`/`DELETE /guides/{id}`, `POST /guides/{id}/restore`, `POST /guides/{id}/logs` | `app` | §9.1 |

@@ -53,7 +53,7 @@ from lineup_agent.hub import (
     respond,
     visible,
 )
-from lineup_agent.hub_computers import note_runner_status
+from lineup_agent.hub_computers import EXPECTED_RUNNER, is_older, note_runner_status
 from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_push import Event
 from lineup_agent.hub_sessions import (
@@ -128,6 +128,11 @@ SHELL_QUEUE_HOURS = 1
 MAX_SHELL_QUEUE_HOURS = 24
 MAX_SHELL_COMMAND = 4_000
 SHELL_OUTPUT_CHARS = 30_000
+# Saved quick commands (API §8.4, "Quick commands"): per repo, as many repos, a label's length.
+MAX_QUICK_PER_REPO = 12
+MAX_QUICK_REPOS = 100
+QUICK_LABEL = 40
+_QUICK_ID = re.compile(r"qc_[0-9a-f]{8}")
 # A command back in the queue waits at least this long for its computer.
 REQUEUE_WAIT = timedelta(hours=1)
 # Images sent with a message: a few, each within what Claude takes (5 MB in base64).
@@ -462,6 +467,7 @@ class RemoteQueue:
             "repos": _repos(row["repos"]) if row else [],
             "coder": bool(row and row["coder"]),
             "runner_version": row["runner_version"] if row else None,
+            "runner_needs_update": bool(row) and is_older(row["runner_version"], EXPECTED_RUNNER),
             "ready": enabled and computer == "on" and machine in runners,
             "worktrees": self._kept_worktrees(machine),
             "shell": row["shell"] if row and row["shell"] in COMPUTER else None,
@@ -683,6 +689,48 @@ class RemoteQueue:
                 by,
                 timeout=timeout,
             )
+
+        return self._locked(work)
+
+    # --- Saved quick commands (API §8.4, "Quick commands") ----------------------------
+
+    def quick_commands(self) -> dict[str, list[dict[str, str]]]:
+        """Every repo's saved commands, in the order the user kept them. They only fill the
+        `!` box: running one is a request to ``shell`` like any other."""
+
+        def work() -> dict[str, list[dict[str, str]]]:
+            rows = self.store.db.execute(
+                "SELECT repo, id, label, command FROM quick_commands ORDER BY repo, position"
+            ).fetchall()
+            found: dict[str, list[dict[str, str]]] = {}
+            for row in rows:
+                found.setdefault(row["repo"], []).append(
+                    {"id": row["id"], "label": row["label"], "command": row["command"]}
+                )
+            return found
+
+        with self.store.lock:
+            return work()
+
+    def set_quick_commands(self, repo: str, items: list[dict[str, str]]) -> list[dict[str, str]]:
+        """Replaces one repo's list; an empty one forgets the repo."""
+
+        def work() -> list[dict[str, str]]:
+            db = self.store.db
+            known = db.execute("SELECT DISTINCT repo FROM quick_commands").fetchall()
+            if items and repo not in {row["repo"] for row in known}:
+                if len(known) >= MAX_QUICK_REPOS:
+                    raise Refused(
+                        409, "too_many", f"Quick commands are kept for {MAX_QUICK_REPOS} repos."
+                    )
+            db.execute("DELETE FROM quick_commands WHERE repo = ?", (repo,))
+            for position, item in enumerate(items):
+                db.execute(
+                    "INSERT INTO quick_commands (repo, position, id, label, command) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (repo, position, item["id"], item["label"], item["command"]),
+                )
+            return items
 
         return self._locked(work)
 
@@ -1809,6 +1857,60 @@ async def run_shell(request: Request, device: AppDevice) -> Response:
         return 201, {"command": found}
 
     return await idempotent(request, "sessions.remote", create, body)
+
+
+def _quick_items(value: Any) -> list[dict[str, str]]:
+    if not isinstance(value, list) or len(value) > MAX_QUICK_PER_REPO:
+        raise invalid("commands", f"commands is a list of at most {MAX_QUICK_PER_REPO}.")
+    items: list[dict[str, str]] = []
+    for index, entry in enumerate(value):
+        field = f"commands[{index}]"
+        if not isinstance(entry, dict):
+            raise invalid(field, "a quick command is an object with a command.")
+        command = _text(entry, "command", MAX_SHELL_COMMAND)
+        label = entry.get("label")
+        if label is not None and not isinstance(label, str):
+            raise invalid(field, "label is text.")
+        named = visible(label or "").strip() or command
+        label = named.splitlines()[0][:QUICK_LABEL]
+        given = entry.get("id")
+        if given is not None and (not isinstance(given, str) or not _QUICK_ID.fullmatch(given)):
+            raise invalid(field, "id is the one the hub gave.")
+        taken = {item["id"] for item in items}
+        item_id = given if given and given not in taken else f"qc_{secrets.token_hex(4)}"
+        items.append({"id": item_id, "label": label, "command": command})
+    return items
+
+
+@router.get("/sessions/remote/quick-commands")
+async def get_quick_commands(request: Request, _: AppDevice) -> Response:
+    found = await _call(remote_queue(request).quick_commands)
+    return respond(
+        request,
+        {
+            "repos": [{"repo": repo, "commands": items} for repo, items in found.items()],
+            "limits": {
+                "per_repo": MAX_QUICK_PER_REPO,
+                "repos": MAX_QUICK_REPOS,
+                "command": MAX_SHELL_COMMAND,
+                "label": QUICK_LABEL,
+            },
+        },
+    )
+
+
+@router.put("/sessions/remote/quick-commands")
+async def put_quick_commands(request: Request, device: AppDevice) -> Response:
+    """A repo's list replaced, by a trusted app only. A saved command is text: running it
+    is `POST /sessions/remote/shell`, with the same confirmation and switches."""
+    check_trusted(request, device)
+    body = await read_json(request)
+    repo = body.get("repo")
+    if not isinstance(repo, str) or not visible(repo).strip() or len(repo) > 200:
+        raise invalid("repo", "repo is the session's repo, at most 200 characters.")
+    items = _quick_items(body.get("commands"))
+    saved = await _call(remote_queue(request).set_quick_commands, visible(repo).strip(), items)
+    return respond(request, {"repo": visible(repo).strip(), "commands": saved})
 
 
 @router.get("/sessions/remote/commands")

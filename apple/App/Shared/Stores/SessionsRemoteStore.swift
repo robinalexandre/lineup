@@ -31,6 +31,8 @@ final class SessionsRemoteStore {
     /// there after the app was closed and opened again.
     private(set) var queued: [QueuedSessionMessage] = []
     private var answerProblems: [String: String] = [:]
+    /// The commands saved per repo for the `!` mode, as the hub last said (§8.4 "Quick commands").
+    private(set) var quickCommands = QuickCommandsPage()
     /// The shell commands sent from this device, by command id, as typed.
     private var shellTexts: [String: String] = [:]
     /// Messages shown before the hub's answer: in flight, or waiting in the outbox under the
@@ -307,6 +309,34 @@ final class SessionsRemoteStore {
     /// ended, the sent list still names it. Kept in memory only.
     func shellText(of command: RemoteCommand) -> String? {
         command.text ?? shellTexts[command.id]
+    }
+
+    // MARK: Quick commands (hub-api.md §8.4)
+
+    /// The repo's saved commands, in the order the user kept them.
+    func quickCommands(for repo: String?) -> [QuickCommand] {
+        repo.map { quickCommands.commands(for: $0) } ?? []
+    }
+
+    /// A failed read keeps the list as it was: the chips are a convenience, never a blocker.
+    func refreshQuickCommands() async {
+        guard isOffered(), !isAbsent else { return }
+        if let page = try? await repository.client.send(Routes.SessionsRemote.quickCommands()) {
+            quickCommands = page
+        }
+    }
+
+    /// Replaces the repo's whole list; an empty one forgets the repo. Needs a trusted app.
+    func saveQuickCommands(repo: String, _ commands: [QuickCommand]) async throws(APIError) {
+        let answer = try await repository.client.send(
+            Routes.SessionsRemote.saveQuickCommands(QuickCommandsSave(repo: repo, commands: commands)))
+        var page = quickCommands
+        page.repos.removeAll { $0.repo == answer.repo }
+        if !answer.commands.isEmpty {
+            page.repos.append(RepoQuickCommands(repo: answer.repo, commands: answer.commands))
+            page.repos.sort { $0.repo < $1.repo }
+        }
+        quickCommands = page
     }
 
     func start(_ session: RemoteStart, key: String) async throws(APIError) -> RemoteCommand {

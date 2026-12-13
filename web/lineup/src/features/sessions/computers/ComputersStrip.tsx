@@ -9,7 +9,8 @@ import type { ComputerStatus } from '../../../api/sessions';
 import { agoAge, parseInstant } from '../../../shared/format';
 import { useNow } from '../../../shared/hooks';
 import { computersCopy } from './copy';
-import { figures, summary, warningNames } from './model';
+import { Icon } from '../../../design/Icon';
+import { figures, needsUpdate, summary, versionTexts, warningNames } from './model';
 import { useComputers } from './queries';
 import '../usage/usage.css';
 import './computers.css';
@@ -62,6 +63,7 @@ export function ComputersStrip() {
 function ComputerRow({ computer, now }: { computer: ComputerStatus; now: Date }) {
   const seen = parseInstant(computer.observed_at);
   const warnings = warningNames(computer);
+  const versions = versionTexts(computer);
   return (
     <li className="computer">
       <span className="computer__name t-mono">{computer.machine}</span>
@@ -70,8 +72,16 @@ function ComputerRow({ computer, now }: { computer: ComputerStatus; now: Date })
           {text}
         </span>
       ))}
+      {needsUpdate(computer) ? (
+        <span className="chip chip--amber" title={computersCopy.updateHint}>
+          <Icon name="warning" size={12} />
+          {computersCopy.needsUpdate}
+        </span>
+      ) : null}
       {computer.running ? <span className="computer__running t-caption">{computersCopy.running}</span> : null}
       {seen ? <span className="computer__seen t-caption">{computersCopy.seen(agoAge(seen, now))}</span> : null}
+      {versions.length > 0 ? <span className="computer__versions t-caption t-mono">{versions.join(' · ')}</span> : null}
+      {needsUpdate(computer) ? <p className="computer__update t-footnote">{computersCopy.updateHint}</p> : null}
       <dl className="computer__figures">
         {figures(computer).map((figure) => (
           <div key={figure.key} className="computer__figure">

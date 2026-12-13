@@ -1065,6 +1065,19 @@ _SCHEMA = (
     ALTER TABLE remote_machines ADD COLUMN shell TEXT;
     ALTER TABLE remote_commands ADD COLUMN timeout_seconds INTEGER;
     """,
+    # Saved quick commands per repo (hub_sessions_remote.py, API §8.4) and the version each
+    # uploader reports (hub_computers.py, API §8.9).
+    """
+    CREATE TABLE quick_commands (
+        repo TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        id TEXT NOT NULL,
+        label TEXT NOT NULL,
+        command TEXT NOT NULL,
+        PRIMARY KEY (repo, position)
+    );
+    ALTER TABLE machine_status ADD COLUMN uploader_version TEXT;
+    """,
 )
 
 # How long a live state says something (API §8.7): working needs a fresh hook within
@@ -1079,7 +1092,7 @@ LIVE_LIFETIMES = {
 _SUMMARY_COLUMNS = (
     "s.id, s.kind, s.machine, s.repo, s.worktree, s.branch, s.custom_title, s.ai_title, "
     "s.agent_title, s.first_prompt, s.last_prompt, s.sent_last_prompt, s.entrypoint, s.version, "
-    "s.started_at, s.last_at, s.messages, s.prompts, s.prs, s.agents"
+    "s.started_at, s.last_at, s.messages, s.prompts, s.prs, s.agents, s.cwd"
 )
 
 
@@ -1138,6 +1151,7 @@ def _summary(
         "repo": row["repo"],
         "worktree": row["worktree"],
         "branch": row["branch"],
+        "cwd": row["cwd"],
         "title": title,
         "title_source": title_source,
         "last_prompt": row["last_prompt"] or row["sent_last_prompt"],
