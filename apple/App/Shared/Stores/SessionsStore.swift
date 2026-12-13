@@ -35,6 +35,13 @@ final class SessionsStore {
     /// Whether the paired hub may serve it (`/about` lists `sessions_usage`).
     @ObservationIgnored var offersPlanUsage: @MainActor () -> Bool = { false }
     @ObservationIgnored var onPlanUsageAbsent: (@MainActor () -> Void)?
+    /// Each computer's battery, CPU, memory and disk (API §8.9), read while Sessions is shown.
+    private(set) var computers: [ComputerStatus] = []
+    private(set) var computersError: APIError?
+    private(set) var isComputersAbsent = false
+    /// Whether the paired hub may serve it (`/about` lists `computers_status`).
+    @ObservationIgnored var offersComputers: @MainActor () -> Bool = { false }
+    @ObservationIgnored var onComputersAbsent: (@MainActor () -> Void)?
 
     /// Messages per transcript page. Pages sit on fixed bounds (page `k` holds the indexes
     /// `k × size` to `(k + 1) × size − 1`), so each one has a stable cache key.
@@ -160,6 +167,26 @@ final class SessionsStore {
                 onPlanUsageAbsent?()
             } else {
                 planUsageError = error
+            }
+        }
+    }
+
+    // MARK: The computers
+
+    var showsComputers: Bool { offersComputers() && !isComputersAbsent }
+
+    func refreshComputers() async {
+        guard showsComputers else { return }
+        do throws(APIError) {
+            computers = try await repository.client.send(Routes.Sessions.computers()).computers
+            computersError = nil
+        } catch {
+            if error.isNotOnThisServer {
+                isComputersAbsent = true
+                computers = []
+                onComputersAbsent?()
+            } else {
+                computersError = error
             }
         }
     }

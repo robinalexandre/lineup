@@ -164,6 +164,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A PR linked to a session, or unlinked, by hand (§8.8). Only with `sessions`; an older hub
     /// serves neither route and `prs` carries no `manual` mark.
     case sessionsPrLinksManual = "sessions_pr_links_manual"
+    /// Each computer's battery, CPU, memory, free disk and uptime, with when it was last seen
+    /// (§8.9). Only with `sessions`; an older hub has no route for it.
+    case computersStatus = "computers_status"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).
@@ -194,6 +197,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
         case "/projects": self = .projects
         case "/sessions/remote": self = .sessionsRemote
         case "/sessions/usage": self = .sessionsUsage
+        case "/sessions/computers": self = .computersStatus
         case "/automations": self = .automations
         default: return nil
         }

@@ -28,6 +28,7 @@ names them, are read: the Hub refuses any other session id.
 | Per model response: its message id, model, token counts and the line's timestamp; per file edit that worked: the lines added and removed (API §8.2 `usage`, `edits`) | The file, the edit, the patch, the response |
 | The plan's 5-hour and weekly windows Claude Code showed: the share used, the reset, when seen (API §8.6) | The rest of the status line's input (cost, paths, model, session) |
 | What a session does now (working, needs you, done, failed), the reason of a wait (permission, question, plan, auth, input), the waiting tool's name, the folder's name and the time (API §8.7) | The hook's prompt, message, command, tool input and paths |
+| The computer's battery percentage and whether it charges or is plugged in, CPU busy share and cores, memory and disk as byte counts, uptime and the system's name (macOS, Linux, Windows), at most every 15 minutes (API §8.9) | Processes, files, volume, user and network names |
 
 Every text is redacted here before it is sent, then cut at 20 000 characters; the server
 redacts again. Both run the same rules: they live in `src/lineup_agent/redaction.py`, and

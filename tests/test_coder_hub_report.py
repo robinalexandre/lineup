@@ -52,6 +52,8 @@ class Hub:
 
             def do_PUT(self) -> None:  # noqa: N802
                 body = self._body()
+                if self.path.endswith("/sessions/status"):
+                    return self._answer({"machine": body["machine"], "stored": True})
                 hub.opened.append(body)
                 self._answer({"machine": body["machine"], "open": body["open"]})
 

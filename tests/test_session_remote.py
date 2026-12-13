@@ -1462,3 +1462,14 @@ def test_allow_and_disallow_folders(files, repo):
     assert sr.main(["allow", str(repo), "--name", "bad name"], files) == 2
     assert sr.main(["disallow", "widgets"], files) == 0
     assert sr.load_config(files)["repos"] == {}
+
+
+def test_the_polls_carry_the_computers_status_every_fifteen_minutes(paired, monkeypatch):
+    monkeypatch.setattr(
+        su, "computer_status", lambda now=None, platform=None: {"os": "linux", "disk": None}
+    )
+    found = runner(paired)
+    assert found.report(0)["status"] == {"os": "linux", "disk": None}
+    assert "status" not in found.report(0), "the next polls carry none"
+    found.status_state["status"]["at"] -= 901
+    assert "status" in found.report(0)

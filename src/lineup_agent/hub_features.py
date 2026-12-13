@@ -605,7 +605,8 @@ FEATURES: tuple[Feature, ...] = (
         # each computer's plan limits and each session's estimated cost (hub_session_usage.py);
         # the live state of terminal sessions, from their hooks (hub_session_live.py);
         # Claude's plan in a session (session_plan.py, the detail's ``plan``);
-        # a pull request linked to a session or unlinked by hand (hub_session_prs.py, §8.8).
+        # a pull request linked to a session or unlinked by hand (hub_session_prs.py, §8.8);
+        # each computer's battery, CPU, memory and disk (hub_computers.py).
         also=(
             "sessions_remote",
             "dev_to_session",
@@ -613,6 +614,7 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_live_state",
             "sessions_plan",
             "sessions_pr_links_manual",
+            "computers_status",
         ),
     ),
     Feature(

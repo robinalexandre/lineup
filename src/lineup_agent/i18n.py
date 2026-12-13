@@ -601,6 +601,10 @@ class Strings:
     hub_push_session_terminal: str  # {machine}
     hub_push_session_terminal_body: str  # {what}
     hub_push_session_waits: dict[str, str]  # reason -> words
+    hub_push_computer_disk: str  # {machine}
+    hub_push_computer_disk_body: str  # {free} {total}
+    hub_push_computer_battery: str  # {machine}
+    hub_push_computer_battery_body: str  # {percent}
     hub_push_handoff_failed: str  # {where}; led by the Failed state word
     hub_push_handoff_done: str  # {where}; led by the Done state word
     # The shared state vocabulary (apple/DESIGN.md §4.2) that leads every push's title, so
@@ -1684,6 +1688,10 @@ LANGUAGES: dict[str, Strings] = {
             "auth": "Needs you to sign in",
             "input": "Waiting for your answer",
         },
+        hub_push_computer_disk="{machine} is almost out of disk space",
+        hub_push_computer_disk_body="{free} free of {total} while a session runs",
+        hub_push_computer_battery="{machine} has a low battery",
+        hub_push_computer_battery_body="{percent}% left while a session runs, not plugged in",
         hub_push_handoff_failed="Handoff on {where}",
         hub_push_handoff_done="Handoff on {where}",
         hub_push_states={
@@ -2889,6 +2897,12 @@ LANGUAGES: dict[str, Strings] = {
             "auth": "Connexion requise",
             "input": "Attend ta réponse",
         },
+        hub_push_computer_disk="{machine} n'a presque plus de place sur son disque",
+        hub_push_computer_disk_body="{free} libres sur {total} pendant qu'une session tourne",
+        hub_push_computer_battery="{machine} a une batterie faible",
+        hub_push_computer_battery_body=(
+            "Il reste {percent} % pendant qu'une session tourne, sans secteur"
+        ),
         hub_push_handoff_failed="Handoff sur {where}",
         hub_push_handoff_done="Handoff sur {where}",
         hub_push_states={
@@ -4060,6 +4074,12 @@ LANGUAGES: dict[str, Strings] = {
             "auth": "Hay que iniciar sesión",
             "input": "Espera tu respuesta",
         },
+        hub_push_computer_disk="{machine} casi no tiene espacio en el disco",
+        hub_push_computer_disk_body="{free} libres de {total} mientras corre una sesión",
+        hub_push_computer_battery="{machine} tiene la batería baja",
+        hub_push_computer_battery_body=(
+            "Queda un {percent} % mientras corre una sesión, sin cargador"
+        ),
         hub_push_handoff_failed="Handoff en {where}",
         hub_push_handoff_done="Handoff en {where}",
         hub_push_states={
@@ -5142,6 +5162,10 @@ LANGUAGES: dict[str, Strings] = {
             "auth": "需要登录",
             "input": "等你回答",
         },
+        hub_push_computer_disk="{machine} 的磁盘空间快满了",
+        hub_push_computer_disk_body="会话运行期间，{total} 中只剩 {free}",
+        hub_push_computer_battery="{machine} 电量低",
+        hub_push_computer_battery_body="会话运行期间只剩 {percent}%，未接电源",
         hub_push_handoff_failed="{where}上的交接",
         hub_push_handoff_done="{where}上的交接",
         hub_push_states={

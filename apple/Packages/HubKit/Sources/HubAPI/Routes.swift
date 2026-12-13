@@ -658,6 +658,9 @@ public enum Routes {
 
         /// Feature `sessions_usage`: each computer's Claude plan windows (§8.6); `404` on an older hub.
         public static func usage() -> Endpoint<PlanUsage> { .get("/sessions/usage") }
+
+        /// Feature `computers_status`: each computer's battery, CPU, memory and disk (§8.9); `404` on an older hub.
+        public static func computers() -> Endpoint<ComputersStatus> { .get("/sessions/computers") }
     }
 
     // MARK: Talking to a session from the app (§8.4)

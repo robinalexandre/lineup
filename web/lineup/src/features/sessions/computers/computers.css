@@ -1,0 +1,83 @@
+/* The computers' status under the plan's gauges (DESIGN §6.7). */
+
+.computers-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-xs) 0;
+  font-size: var(--text-caption);
+  color: var(--label-secondary);
+}
+.computers-strip--quiet {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-s);
+}
+.computers-strip__text {
+  flex: 1;
+}
+.computers-strip__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-s);
+  width: 100%;
+  padding: var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.computers-strip__summary:hover {
+  background: var(--fill-quaternary);
+}
+.computers-strip__label {
+  font-weight: 600;
+  color: var(--label);
+}
+.computers-strip__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+  margin: 0;
+  padding: 0 var(--space-xs);
+  list-style: none;
+}
+.computer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-s);
+}
+.computer__name {
+  color: var(--label);
+}
+.computer__seen {
+  margin-left: auto;
+}
+.computer__figures {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: var(--space-xs) var(--space-m);
+  margin: 0;
+}
+.computer__figure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.computer__figure dt {
+  min-width: 4.5em;
+}
+.computer__figure dd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+  color: var(--label);
+  font-variant-numeric: tabular-nums;
+}

@@ -253,10 +253,17 @@ struct SessionsBrowser: View {
                     try? await Task.sleep(for: .seconds(60))
                 }
             }
+            .task {
+                while !Task.isCancelled, store.showsComputers {
+                    await store.refreshComputers()
+                    try? await Task.sleep(for: .seconds(60))
+                }
+            }
             .refreshable {
                 await store.refresh()
                 await store.refreshFacets()
                 await store.refreshPlanUsage()
+                await store.refreshComputers()
             }
     }
 
@@ -334,6 +341,7 @@ struct SessionsList: View {
         SessionsSelectableList(selection: $selection) {
             filterRow
             PlanUsageRow()
+            ComputersRow()
             if let banner { banner.sessionsBannerRow() }
             content
         }

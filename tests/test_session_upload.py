@@ -54,6 +54,9 @@ class FakeHub:
         # POST /sessions/live; False plays a hub without the route (404).
         self.live_route = True
         self.live: list[dict[str, Any]] = []
+        # PUT /sessions/status; False plays a hub without the route (404).
+        self.status_route = True
+        self.statuses: list[dict[str, Any]] = []
         hub = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -126,6 +129,10 @@ class FakeHub:
                 if self.path == "/hub/v1/sessions/usage" and self.command == "PUT" and hub.usage:
                     hub.limits.append(body)
                     return self._answer(200, {"machine": body["machine"], "stored": True})
+                if self.path == "/hub/v1/sessions/status" and self.command == "PUT":
+                    if hub.status_route:
+                        hub.statuses.append(body)
+                        return self._answer(200, {"machine": body["machine"], "stored": True})
                 if self.path == "/hub/v1/sessions/live" and self.command == "POST":
                     if hub.live_route:
                         hub.live.append(body)

@@ -120,6 +120,7 @@ from lineup_agent.hub_cache import HubCache
 from lineup_agent.hub_cache import router as hub_cache_router
 from lineup_agent.hub_chat import LINEUP, SETTLED, AppChat, open_chat
 from lineup_agent.hub_chat import router as hub_chat_router
+from lineup_agent.hub_computers import router as hub_computers_router
 from lineup_agent.hub_connector_sign_in import router as hub_connector_sign_in_router
 from lineup_agent.hub_deployments import open_deployments
 from lineup_agent.hub_deployments import router as hub_deployments_router
@@ -3359,6 +3360,7 @@ def start_hub(
             "sessions_live_state",
             "sessions_plan",
             "sessions_pr_links_manual",
+            "computers_status",
         }
     if app.state.hub_pr_snapshot is not None:
         features |= {"dev"}
@@ -4822,6 +4824,7 @@ app.include_router(hub_sessions_remote_router)
 app.include_router(hub_automations_router)
 app.include_router(hub_session_drafts_router)
 app.include_router(hub_session_usage_router)
+app.include_router(hub_computers_router)
 app.include_router(hub_session_live_router)
 app.include_router(hub_sessions_router)
 app.include_router(hub_github_router)
