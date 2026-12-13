@@ -90,7 +90,7 @@ export function WatchesScreen() {
         send: () => updateWatch(hub, watch.id, { paused }),
         settle: (_data: Single, answer: Single) => ({ watch: answer.watch }),
       },
-      { reason: (error) => assistantErrorText(error, copy.off) },
+      { reason: (error) => assistantErrorText(error, copy.off), action: paused ? 'watch_pause' : 'watch_resume' },
     );
     if (result.ok) {
       toast.show({ text: paused ? copy.toast.paused : copy.toast.resumed });

@@ -102,6 +102,8 @@ export const PAGES = {
   mailSend: 'settings/mail-send',
   accounts: 'settings/accounts',
   features: 'settings/features',
+  /** The usage summary kept on the hub (§35). */
+  usage: 'settings/usage',
   /** Which computers take messages and new sessions from the app (§8.4). */
   sessionsSettings: 'settings/sessions',
   /** Where a service sends the browser back after a connector's sign-in (docs/hub-api.md §2.10). */
@@ -184,6 +186,7 @@ export const paths = {
   mailSend: () => '/settings/mail-send',
   accounts: () => '/settings/accounts',
   features: () => '/settings/features',
+  usage: () => '/settings/usage',
   sessionsSettings: () => '/settings/sessions',
   connectorsCallback: () => '/connectors/callback',
   followedRepos: () => '/settings/repos',

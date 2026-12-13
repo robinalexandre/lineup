@@ -8,6 +8,7 @@ import { FollowUpsScreen } from './FollowUpsScreen';
 import { MailSendScreen } from './MailSendScreen';
 import { SentinelScreen } from './SentinelScreen';
 import { SettingsScreen } from './SettingsScreen';
+import { UsageScreen } from '../usage/UsageScreen';
 
 export const settingsRoutes: RouteObject[] = [
   { path: PAGES.settings, element: <SettingsScreen /> },
@@ -34,6 +35,14 @@ export const settingsRoutes: RouteObject[] = [
     element: (
       <Offered feature="autonomy">
         <ApprovalsScreen />
+      </Offered>
+    ),
+  },
+  {
+    path: PAGES.usage,
+    element: (
+      <Offered feature="usage_analytics">
+        <UsageScreen />
       </Offered>
     ),
   },

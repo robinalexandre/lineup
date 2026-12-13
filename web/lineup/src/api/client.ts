@@ -13,9 +13,18 @@
  * token never leaves this origin nor appears in a URL.
  */
 
+import { slug, trackSlowLoad } from '../shared/usage';
 import { HubError, asCode } from './errors';
 
 export const API_PREFIX = '/hub/v1';
+
+/** A slow GET, named after its resource ("/reminders/abc?x=1" is `api.reminders`), never its id. */
+function noteSlowLoad(path: string, ms: number): void {
+  const resource = path.replace(/^\//, '').split(/[/?]/)[0] ?? '';
+  if (resource === 'usage') return;
+  const name = slug(resource);
+  if (name !== null) trackSlowLoad(`api.${name}`, ms);
+}
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export type QueryValue = string | number | boolean | null | undefined;
@@ -38,6 +47,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Default 20 s. */
   timeoutMs?: number;
+  /** Let the request outlive the page (the usage batch sent as it is hidden). */
+  keepalive?: boolean;
 }
 
 /** What a call answered, with how: `fromCache` when a 304 or the offline copy served it. */
@@ -120,7 +131,13 @@ export class HubClient {
     const cached = useEtag ? this.etags.get(url) : undefined;
     if (cached) headers.set('If-None-Match', cached.etag);
 
-    const response = await this.fetchWithTimeout(url, { method, headers, body }, options);
+    const started = performance.now();
+    const response = await this.fetchWithTimeout(
+      url,
+      { method, headers, body, ...(options.keepalive ? { keepalive: true } : {}) },
+      options,
+    );
+    if (method === 'GET' && response.ok) noteSlowLoad(path, performance.now() - started);
 
     if (response.status === 304 && cached) {
       return { data: cached.data as T, status: 304, fromCache: true, offline: false };

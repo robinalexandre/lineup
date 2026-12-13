@@ -18,6 +18,7 @@ import { useNarrow, useOnline } from '../shared/hooks';
 import { usePendingWrites } from '../shared/OutboxRelay';
 import { useScope } from '../shared/scope';
 import { useToast } from '../shared/toast';
+import { useUsageTracking } from '../shared/usageScreens';
 import { useOverview } from '../shared/useOverview';
 import { isHubError } from '../api/errors';
 import { FollowReposPrompt } from '../features/repos/entry';
@@ -73,6 +74,7 @@ export function Shell() {
     [setScope, mutate],
   );
   useShortcuts(handlers);
+  useUsageTracking();
 
   const data = overview.data?.data;
   const dataTime = data ? clock(parseInstant(data.generated_at) ?? new Date(overview.dataUpdatedAt)) : null;

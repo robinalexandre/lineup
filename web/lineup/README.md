@@ -98,6 +98,10 @@ watches and the tasks run on arriving or leaving, docs/hub-api.md §15), shown w
 lists `location`. The position history is never read on the web: the native app opens it
 behind Face ID or Touch ID, and Lieux says so.
 
+`usage` (Réglages › Bilan d’usage at `/settings/usage`, docs/hub-api.md §35): the screens and actions
+used most and least, the slow loads and the retention, kept on the user's hub; shown while `/about`
+lists `usage_analytics`.
+
 Shared and free for every feature: `design/Dialog.tsx` (sheet, confirmation, field error,
 the grouped form classes of `dialog.css`), `design/Menu.tsx` (the « Plus » menu),
 `design/HubImage.tsx` (a guide image or meal photo, loaded with the token through
@@ -157,6 +161,23 @@ already list every feature.
 
 A new sidebar entry, a new route outside a feature or a new deep link kind is a change to
 `shell/places.ts` or `app/links.ts`: keep those small and say so in the PR.
+
+## Usage analytics
+
+One tracker, `shared/usage.ts`, sends how the app is used to the user's own hub and nowhere else
+(docs/hub-api.md §35, docs/usage-analytics.md). It is hooked in three places and no screen is edited
+for it: `useUsageTracking()` in the shell counts each route as a kind of screen (`screenOf` in
+`shared/usageScreens.ts`: `pull_requests`, never `/pr/<id>`); `api/client.ts` times every GET and
+reports one slower than 1.5 s as `api.<resource>`; `useOptimistic()` counts a write once it went
+out when its call passes `action` (a slug such as `watch_pause`; add it at a call site to count it).
+
+What it will never send: text. Names must fit the hub's slug (`[a-z][a-z0-9_.]{0,39}`) or the
+event is dropped, there is no free-text field, and an item's id is never a name. Events wait in
+memory and go in one batch 3 s after the first, at 20, or when the page is hidden; a failed post
+is dropped, never retried; a `404` stops the tracker until `/about` stops listing
+`usage_analytics` and lists it again. Nothing is sent while the server does not list it. The web
+app has no push, so it sends no notification events (the native app does). Tests send nothing
+unless they ask (`resetUsage({ suspend: false })`).
 
 ## Writes: optimistic, confirmed or queued
 
@@ -227,6 +248,8 @@ What the web app does today, action by action:
 | Réglages | Rallumer une fonctionnalité coupée (depuis l’écran qu’elle cache) | Confirmed | Waits: the screen can only open once the hub turned it on |
 | Réglages | Oublier, supprimer, révoquer, retirer, se déconnecter, raccourcir l’historique | Confirmed | Dialog, then waits |
 | Réglages | Mises à jour, redémarrage, connecteurs, mots de passe, confiance, autorisations permanentes | Confirmed | Waits |
+| Réglages › Bilan d’usage | Durée de conservation | Optimistic | `useOptimistic` |
+| Réglages › Bilan d’usage | Effacer le bilan, couper le bilan | Confirmed | Dialog, then waits |
 | Veilles | Pause, Reprendre | Optimistic | `useOptimistic` |
 | Veilles | Supprimer | Confirmed | Dialog, then waits |
 | Projets | Terminer une étape, retirer une étape proposée | Optimistic | `useOptimistic` |

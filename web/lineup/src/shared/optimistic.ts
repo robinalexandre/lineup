@@ -15,6 +15,7 @@ import { outbox as appOutbox } from './appOutbox';
 import { commonCopy, errorMessage } from './copy';
 import { isReplaySafe, queuesWrite, type Outbox, type OutboxEntry, type OutboxRequest } from './outbox';
 import { useToast } from './toast';
+import { trackAction } from './usage';
 
 /**
  * `T` is what the query caches: the bare value, or a `HubResponse` for the routes read through
@@ -151,6 +152,8 @@ export interface OptimisticOptions {
   retry?: boolean;
   /** The one-line reason, for a screen with its own wording of an error. */
   reason?: (error: unknown) => string;
+  /** The write's kind for the usage summary ("reminder_done"): a slug, counted once it went out. */
+  action?: string;
 }
 
 /**
@@ -163,6 +166,7 @@ export function useOptimistic(): RunOptimistic {
   return useCallback(
     async function run<T, R>(label: string, write: OptimisticWrite<T, R>, options: OptimisticOptions = {}): Promise<OptimisticResult<R>> {
       const result = await mutateOptimistic(queryClient, write, { label });
+      if (result.ok && options.action) trackAction(options.action);
       if (result.ok && result.queued) toast.show({ text: commonCopy.state.queued(label) });
       if (!result.ok) {
         const retryable = options.retry !== false && (!isHubError(result.error) || RETRYABLE.has(result.error.code));

@@ -71,7 +71,7 @@ export function SentinelScreen() {
         settle: (data: Overview, answer: { rule: SentinelRule }) => swap(data, answer.rule),
         rollback: (data: Overview) => swap(data, rule),
       },
-      { reason: offReason },
+      { reason: offReason, action: 'sentinel_rule' },
     );
   };
 
