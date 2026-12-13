@@ -160,6 +160,18 @@ shows no version and no "needs update". An uploader 1.6 sends `uploader_version`
 status, which an older hub skips as an unknown field; an older uploader sends none, and the
 hub then never claims it is outdated.
 
+Other coding agents (`sessions_agents`, same section) are optional fields only: `agent` and
+`native_id` on a session, `agents` on a computer and `agent` on a command and on a start's
+body. An older app never sends `agent` (it checks the name) and shows every session as Claude
+Code's, as before; the hub's default is Claude Code, so a start without the field is what it
+always was. A runner older than 1.5 sends no `agents`: the hub takes it to run Claude Code
+alone, never queues another agent for it, and ends `failed` what was queued for one, so an
+older runner never runs a Codex command as Claude Code (it would not know the field). A
+runner 1.5 sends `agents` to an older hub, which skips the field and only ever sends Claude
+Code commands. An uploader 1.7 sends `coding_agent` and `native_id`, which an older hub skips
+as unknown fields: there, a Codex session is listed like any other, without its agent's name,
+and its resume line is Claude Code's.
+
 The worktree clean-up's preview and archive script are optional fields only
 ([hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app), "Worktrees"):
 `RemoteMachine.cleanup`, a runner's `cleanup` poll field and a worktree's `archive` report
