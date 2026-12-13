@@ -290,7 +290,7 @@ MADE FOR IPHONE, IPAD AND MAC
 
 PRIVATE BY DESIGN
 • Your assistant runs on your server, with the AI model you choose, even one running at home.
-• No account with us, no analytics, no ads, no tracking: we never see your data. The optional usage summary is kept on your own server only.
+• No account with us, no ads, no tracking: we never see your data, even usage stats.
 • Its safety rules live in its code: what it reads in an email or a web page can never make it act on its own.
 
 HOW IT WORKS

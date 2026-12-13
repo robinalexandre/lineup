@@ -1100,7 +1100,7 @@ def test_about_answers_without_a_token_and_with_one(client):
         "languages": ["en", "fr", "es", "zh"],
         # The app's chat comes with the hub, and the requests answered in it; the
         # portrait with the memory, local by default; the main chats and the accounts
-        # with the hub.
+        # with the hub; the usage summary on by default, kept on this server.
         "features": [
             "accounts",
             "chat",
@@ -1111,6 +1111,7 @@ def test_about_answers_without_a_token_and_with_one(client):
             "portrait",
             "requests",
             "settings",
+            "usage_analytics",
         ],
         "api_level": API_LEVEL,
     }
@@ -1150,6 +1151,7 @@ def test_about_names_the_server_language_first_and_push_when_it_is_on(env, monke
         "push",
         "requests",
         "settings",
+        "usage_analytics",
     ]
 
 
