@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 7b9a51130fd57574dc8cf721615a9b98b1e6074ad91db49f7c4160709e34dbc2
+source-sha256: e293c2d9f01868169d2e365e15367315b611a5b9ba794894040adb6d5def3fe2
 ---
 
 # Lineup
@@ -144,7 +144,7 @@ Tout est éteint tant que vous ne l'avez pas configuré, et l'assistant ne conna
 qui est allumé.
 
 <!-- features:start -->
-267 fonctions en 18 catégories, chacune en une ligne ici :
+268 fonctions en 18 catégories, chacune en une ligne ici :
 
 - **Il apprend à vous connaître** (13) : Avec le temps, il apprend comment vous vivez et travaillez, en fait plus avant que vous demandiez et vous demande moins : une pensée chaque matin, des habitudes qu'il vérifie face à ce que vous avez vraiment fait, des idées, de petites tâches qu'il propose de faire seul quand vous dites toujours oui, un portrait de vous que vous lisez puis adoptez ou écartez. Tout reste sur votre ordinateur.<br><img src="../images/features/learns.webp" width="420" alt="Il apprend à vous connaître">
 - **Il se souvient, et vous voyez tout** (14) : Il retient ce que vous lui dites, garde la trace de vos conversations passées et cherche dans vos propres notes avant de dire qu'il ne sait pas. Tout ce qu'il sait tient dans des fichiers que vous pouvez lire et ranger, et dans l'app sous forme de carte.<br><img src="../images/features/memory.webp" width="420" alt="Il se souvient, et vous voyez tout">
@@ -159,13 +159,13 @@ qui est allumé.
 - **Alimentation et santé** (17) : Un journal alimentaire à partir d'une photo, des programmes d'entraînement et leur lecteur, des recettes avec minuteurs, le poids, le sommeil, le cœur et le sport de Withings, le tout gardé sur votre serveur.<br><img src="../images/features/health.webp" width="420" alt="Alimentation et santé">
 - **Rappels et tâches** (7) : Des tâches programmées qui se taisent quand il n'y a rien de neuf, des rappels sur votre téléphone, dans un dépôt ou dans Rappels d'Apple.<br><img src="../images/features/tasks.webp" width="420" alt="Rappels et tâches">
 - **Web et navigateur** (19) : La recherche avec n'importe quel modèle, des pages lues de site en site, les pages hostiles repérées, des enquêtes, et un vrai Chrome pour les sites derrière votre connexion.<br><img src="../images/features/web.webp" width="420" alt="Web et navigateur">
-- **Travail et code** (32) : Pour qui code : vos sessions Claude Code suivies et pilotées depuis le téléphone, les pull requests avec leurs fichiers et leur conversation, des déploiements à approuver, des tâches de code qui finissent en pull request, une veille de sécurité, des passations qui se lancent seules, vos serveurs.<br><img src="../images/features/code.webp" width="420" alt="Travail et code">
+- **Travail et code** (33) : Pour qui code : vos sessions Claude Code suivies et pilotées depuis le téléphone, les pull requests avec leurs fichiers et leur conversation, des déploiements à approuver, des tâches de code qui finissent en pull request, une veille de sécurité, des passations qui se lancent seules, vos serveurs.<br><img src="../images/features/code.webp" width="420" alt="Travail et code">
 - **Argent** (7) : Vos placements, en lecture seule, Qonto et sa paperasse, vos locations, et toute banque ou outil de comptabilité doté d'un serveur MCP.
 - **Apps et services** (3) : Notes d'Apple et la connexion iCloud, tout service doté d'un serveur MCP.
 - **Sécurité** (13) : Tenu par le code, quoi qu'on dise au modèle : ce qu'il lit ne peut pas le faire agir, chaque écriture est montrée d'abord, mot pour mot, et serrures, suppressions et monde extérieur attendent votre oui.<br><img src="../images/features/security.webp" width="420" alt="Sécurité">
 - **Auto-hébergement** (20) : Un assistant d'installation, n'importe quel modèle ou votre abonnement Claude, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
 
-**[Les 267 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
+**[Les 268 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
 <!-- features:end -->
 
 L'app native pour iPhone, iPad et Mac est
@@ -286,7 +286,7 @@ Chaque fonction ajoute ses propres règles par-dessus, décrites sur sa page :
 | [La mémoire sur la carte des connaissances](memory-notes.md#ce-quil-écrit-et-où) | Allumé par défaut avec la base de connaissances. Une copie de la mémoire, écrite seulement sur votre serveur ou dans un dossier qu'un dépôt de notes chiffre, et jamais envoyée vers un dépôt distant quand les notes y partent ; une ligne qui ressemble à une clé, un jeton ou un mot de passe ne devient pas une note. Le texte de chaque fait part une fois au modèle, comme des données, pour trouver ses sujets. |
 | [Les pensées de la nuit](dreams.md#règles) | Éteint par défaut. Deux appels au modèle sans outils ; ce que disent le journal, les notes, les événements et les rappels, ce sont des données. Une pensée ou un fait à retenir est une proposition racontée dans le point du matin, et rien n'est écrit dans la mémoire sans votre oui. |
 | [Ce que l'assistant apprend de vous](foresight.md#règles) | Éteint par défaut. Pas d'outils ; les pronostics ne sont dits qu'une fois qu'ils se révèlent justes, et ne font jamais agir. Le portrait n'est lu par les demandes qu'après votre propre oui, donné proprement, et son texte est celui de la nuit ; le score ne garde que des chiffres, si bien que les mots d'autrui n'atteignent jamais ce qui dure. |
-| [Sessions de code](../sessions.md#what-leaves-a-computer-and-what-the-hub-keeps) | Éteint par défaut. L'envoyeur de chaque ordinateur a son propre jeton, qui peut envoyer mais ne lit rien, et seulement pour sa propre machine ; il envoie les prompts, les réponses et les noms d'outils, jamais la sortie des outils, la réflexion ou les images, avec les secrets masqués selon les mêmes règles des deux côtés. Les sessions sont des données : aucun outil de l'assistant ne les lit. Parler à une session depuis l'app reste éteint tant qu'un ordinateur n'est pas activé dans l'app et sur l'ordinateur lui-même ; un jeton d'exécuteur à part ne lit que la file de son ordinateur, que seul le jeton de l'app remplit (jamais l'assistant, un mail ou une page) ; il ne tourne que dans les dossiers autorisés là-bas, et chaque demande de permission attend votre réponse dans l'app. Un check en échec, un commentaire de revue, un conflit ou vos notes de revue sur son diff ne partent vers la session d'une pull request que sur votre tap, après lecture du message : les mots des autres (commentaires, lignes de log, le code) y sont cités comme des données, secrets masqués. |
+| [Sessions de code](../sessions.md#what-leaves-a-computer-and-what-the-hub-keeps) | Éteint par défaut. L'envoyeur de chaque ordinateur a son propre jeton, qui peut envoyer mais ne lit rien, et seulement pour sa propre machine ; il envoie les prompts, les réponses et les noms d'outils, jamais la sortie des outils, la réflexion ou les images, avec les secrets masqués selon les mêmes règles des deux côtés. Les sessions sont des données : aucun outil de l'assistant ne les lit. Parler à une session depuis l'app reste éteint tant qu'un ordinateur n'est pas activé dans l'app et sur l'ordinateur lui-même ; un jeton d'exécuteur à part ne lit que la file de son ordinateur, que seul le jeton de l'app remplit (jamais l'assistant, un mail ou une page) ; il ne tourne que dans les dossiers autorisés là-bas, et chaque demande de permission attend votre réponse dans l'app. Un check en échec, un commentaire de revue, un conflit ou vos notes de revue sur son diff ne partent vers la session d'une pull request que sur votre tap, après lecture du message, seuls ou plusieurs dans un même message : les mots des autres (commentaires, lignes de log, le code) y sont cités comme des données, secrets masqués. |
 | [Activité de dev](../dev-activity.md#what-it-may-not-do) | Éteint par défaut. Le webhook de GitHub est vérifié d'après sa signature sur le corps brut, et une adresse qui en envoie de mauvaises est mise à l'écart sans retarder les envois signés. Approuver, fusionner et relancer demandent leur propre réglage ; une fusion est refusée si la PR ne l'attend pas. Azure DevOps n'est jamais appelé. Le texte des tiers est de la simple donnée, et ce qui ressemble à une clé ou à un jeton est masqué dans les enregistrements et les journaux qu'il garde. |
 | [Automatisations](../automations.md#what-may-set-one-up-and-what-may-not) | Désactivées par défaut, et chaque automatisation est créée désactivée. Seules les routes de l'app les écrivent ; les créer, les changer et les activer demande un appareil de confiance (l'app Apple appairée avec un code de confiance, ou un navigateur après sa vérification par passkey), jamais l'assistant, un mail, une page, une issue ou un webhook. Un événement ne transmet que des faits vérifiés (un dépôt, un numéro, le nom d'un check ou d'un label), comme des données, jamais le texte d'une issue ou d'une PR ni le corps d'un webhook ; une exécution qu'il lance demande avant d'agir. Chaque webhook a son propre secret HMAC, les appels sont limités, et chaque automatisation tourne une fois par événement et au plus six fois par heure. |
 | [Tâches de code](../jobs.md#guardrails), [revue de nuit](../review.md) | Le coder n'a aucun des secrets de l'agent et ne peut toucher que ce que son jeton GitHub permet. Ce que disent ses sessions, ce sont des données, et seul votre propre message est transmis à l'une d'elles. La revue confie une journée de vos conversations au coder, et seulement à un dépôt privé. |
@@ -534,10 +534,11 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   GitHub et Azure DevOps ; depuis ce dépôt, seulement face à des réponses et des webhooks
   GitHub simulés, et pas encore avec les apps Lineup. Les fichiers d'une pull request et la
   question sur un changement, les notes de revue épinglées sur son diff et envoyées à sa
-  session, sa conversation et ses actions, et les déploiements qui attendent une relecture
-  ont été essayés face à des réponses de GitHub enregistrées et aux hubs simulés des apps
-  seulement ; les appels qui passent une PR prête ou en brouillon n'ont jamais atteint
-  GitHub ([dev-activity.md](../dev-activity.md)).
+  session, sa conversation et ses actions, plusieurs points envoyés à une session en un seul
+  message, et les déploiements qui attendent une relecture ont été essayés face à des
+  réponses de GitHub enregistrées et aux hubs simulés des apps seulement ; les appels qui
+  passent une PR prête ou en brouillon, ou activent ou coupent son auto-merge, n'ont jamais
+  atteint GitHub ([dev-activity.md](../dev-activity.md)).
 - **La mémoire sur la carte des connaissances** : reprise d'un déploiement privé où elle
   tourne avec GitHub et le conteneur kb ; depuis ce dépôt, seulement face à un GitHub et un
   modèle simulés.

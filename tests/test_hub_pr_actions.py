@@ -81,7 +81,12 @@ class Writes:
             if path == "graphql":
                 if self.graphql_error:
                     return httpx.Response(200, json={"errors": [{"message": self.graphql_error}]})
-                pull["draft"] = "convertPullRequestToDraft" in body["query"]
+                if "enablePullRequestAutoMerge" in body["query"]:
+                    pull["auto_merge"] = {"merge_method": body["variables"]["method"].lower()}
+                elif "disablePullRequestAutoMerge" in body["query"]:
+                    pull["auto_merge"] = None
+                else:
+                    pull["draft"] = "convertPullRequestToDraft" in body["query"]
                 return httpx.Response(200, json={"data": {}})
             if request.method == "PATCH" and path == "repos/acme/widgets/pulls/412":
                 pull["state"] = body["state"]
@@ -300,6 +305,58 @@ async def test_graphql_refusing_is_a_host_refusal(routes):
     assert "not accessible" in assert_error(answer, 409, "host_refused")["detail"]
 
 
+async def test_auto_merge_is_turned_on_and_off_at_the_head_shown(routes):
+    body = (await call(routes, "GET", pr("/conversation"))).json()
+    assert body["auto_merge"] is False
+    answer = await call(routes, "POST", pr("/auto-merge"), {"head": HEAD, "enabled": True})
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["auto_merge"] is True and answer.json()["pr"]["id"] == PR_ID
+    method, path, sent = routes.writes.calls[0]
+    assert (method, path) == ("POST", "graphql")
+    assert "enablePullRequestAutoMerge" in sent["query"]
+    assert sent["variables"] == {"id": "PR_kw1", "method": "SQUASH"}
+    assert (await call(routes, "GET", pr("/conversation"))).json()["auto_merge"] is True
+    # Already as asked: nothing more is asked of GitHub.
+    await call(routes, "POST", pr("/auto-merge"), {"head": HEAD, "enabled": True})
+    assert len(routes.writes.calls) == 1
+    answer = await call(routes, "POST", pr("/auto-merge"), {"head": HEAD, "enabled": False})
+    assert answer.json()["auto_merge"] is False
+    assert "disablePullRequestAutoMerge" in routes.writes.calls[1][2]["query"]
+    assert routes.writes.calls[1][2]["variables"] == {"id": "PR_kw1"}
+
+
+async def test_auto_merge_uses_the_way_the_repository_allows(routes):
+    routes.w.host.repo = {"allow_squash_merge": False, "allow_merge_commit": False}
+    await call(routes, "POST", pr("/auto-merge"), {"head": HEAD, "enabled": True})
+    assert routes.writes.calls[0][2]["variables"]["method"] == "REBASE"
+
+
+async def test_auto_merge_refuses_a_moved_head_a_closed_pr_and_a_malformed_body(routes):
+    other = "d" * 40
+    assert_error(
+        await call(routes, "POST", pr("/auto-merge"), {"head": other, "enabled": True}),
+        409,
+        "head_moved",
+    )
+    for body, field in (
+        ({"head": HEAD}, "enabled"),
+        ({"head": HEAD, "enabled": "yes"}, "enabled"),
+        ({"enabled": True}, "head"),
+    ):
+        answer = await call(routes, "POST", pr("/auto-merge"), body)
+        assert_error(answer, 422, "invalid", field)
+    routes.w.host.pulls[("acme", "widgets", 412)].update(state="closed")
+    answer = await call(routes, "POST", pr("/auto-merge"), {"head": HEAD, "enabled": True})
+    assert_error(answer, 409, "host_refused")
+    routes.writes.graphql_error = "Pull request is in clean status"
+    routes.w.host.pulls[("acme", "widgets", 412)].update(state="open")
+    answer = await call(routes, "POST", pr("/auto-merge"), {"head": HEAD, "enabled": True})
+    assert "clean status" in assert_error(answer, 409, "host_refused")["detail"]
+    routes.w.github.actions = False
+    answer = await call(routes, "POST", pr("/auto-merge"), {"head": HEAD, "enabled": True})
+    assert_error(answer, 503, "disabled")
+
+
 async def test_close_then_reopen(routes):
     answer = await call(routes, "POST", pr("/state"), {"head": HEAD, "state": "closed"})
     assert answer.status_code == 200, answer.text
@@ -331,9 +388,10 @@ def test_the_feature_comes_with_the_dev_activity_and_the_main_app_mounts_the_rou
     from lineup_agent.main import app
 
     dev = next(f for f in hub_features.FEATURES if f.name == "dev")
-    assert "dev_pr_actions" in dev.names
+    assert "dev_pr_actions" in dev.names and "dev_auto_merge" in dev.names
     for method, path in (
         ("GET", "/conversation"),
+        ("POST", "/auto-merge"),
         ("POST", "/comments"),
         ("POST", "/reactions"),
         ("POST", "/ready"),

@@ -3368,7 +3368,7 @@ def start_hub(
         if getattr(app.state, "hub_github", None) is not None:
             # A GitHub PR's changed files, read on GitHub for the diff view (hub_pr_files.py),
             # and its conversation and the actions taken in it (hub_pr_actions.py).
-            features |= {"dev_pr_files", "dev_pr_actions"}
+            features |= {"dev_pr_files", "dev_pr_actions", "dev_auto_merge"}
             # The user's review notes pinned on those files, kept per PR (hub_pr_notes.py).
             app.state.hub_pr_notes = PrNotes(Path(settings.hub_path) / PR_NOTES_FILE)
             features.add("dev_pr_notes")
@@ -3377,7 +3377,7 @@ def start_hub(
             features.add("dev_deployments")
     if {"sessions", "dev"} <= features:
         # A PR's or a run's failure offered to its session (hub_session_drafts.py).
-        features.add("dev_to_session")
+        features |= {"dev_to_session", "dev_batch_send"}
     if app.state.hub_automations is not None:
         # Prompts run on a schedule or an event, for a session or a job (hub_automations.py).
         features.add("automations")

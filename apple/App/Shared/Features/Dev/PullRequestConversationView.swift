@@ -17,13 +17,18 @@ struct PullRequestConversationSection: View {
     @Environment(\.openURL) private var openURL
     @State private var composing: PullRequestCommentDraft?
     @State private var isReacting = false
+    /// Review threads newest first (a thread by its latest comment), or in the order they started.
+    @State private var newestFirst = true
 
     private var actions: DevActions { DevActions(store: store, toasts: toasts, router: router, openURL: openURL) }
     private var isOffline: Bool { store.state.error?.isConnectivity == true }
 
     var body: some View {
         let loaded = store.conversation(pr: pr.id)
-        DetailSection(DevCopy.string("dev.conversation.title"), count: loaded.value.map { $0.comments.count }) {
+        DetailSection(
+            title: DevCopy.string("dev.conversation.title"), count: loaded.value.map { $0.comments.count },
+            accessory: { orderToggle(loaded.value) }
+        ) {
             switch loaded {
             case .cached(let talk, _), .fresh(let talk, _), .failed(_, let talk?):
                 content(talk)
@@ -45,14 +50,36 @@ struct PullRequestConversationSection: View {
         let updated: Date?
     }
 
+    /// "Plus récents d'abord" / "Plus anciens d'abord", where there is more than one thread.
+    @ViewBuilder
+    private func orderToggle(_ talk: PullRequestConversation?) -> some View {
+        if let talk, talk.threads.count > 1 {
+            Button(
+                newestFirst ? DevCopy.string("dev.batch.newest_first") : DevCopy.string("dev.batch.oldest_first"),
+                systemImage: "arrow.up.arrow.down"
+            ) {
+                newestFirst.toggle()
+            }
+            .font(.footnote.weight(.semibold))
+            .buttonStyle(.borderless)
+            .tint(Color.hub.tint)
+            .accessibilityLabel(DevCopy.string("dev.batch.order"))
+            .accessibilityValue(newestFirst ? DevCopy.string("dev.batch.newest_first") : DevCopy.string("dev.batch.oldest_first"))
+        }
+    }
+
     // MARK: Content
 
     @ViewBuilder
     private func content(_ talk: PullRequestConversation) -> some View {
         let acts = talk.canAct && !isOffline
-        let threads = talk.threads
+        let threads = newestFirst ? PullRequestThread.newestFirst(talk.threads, of: talk.comments) : talk.threads
         if talk.draft {
             note(DevCopy.string("dev.conversation.is_draft"), symbol: "pencil.circle")
+            Divider()
+        }
+        if talk.autoMerge {
+            note(DevCopy.string("dev.batch.auto_merge.is_on"), symbol: "arrow.triangle.merge")
             Divider()
         }
         if threads.isEmpty {

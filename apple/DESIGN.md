@@ -956,6 +956,28 @@ without being merged offers "Rouvrir la PR" in its `ellipsis` menu. Each asks fi
 dialog naming the PR and the commit: "Fermer widgets #412 sans la fusionner, au commit
 3f9c012 ?"
 
+**Auto-merge and thread order** (with the hub's `dev_auto_merge`, API §7.4). The same menu
+section starts with "Activer l’auto-merge" (`arrow.triangle.merge`), or "Couper l’auto-merge"
+once it is on; it is not offered on a draft. It asks first, naming the PR and the commit
+("Activer l’auto-merge de widgets #412, au commit 3f9c012 ? GitHub la fusionnera dès que les
+contrôles et les revues demandés passent."), then confirms with a toast: confirmed, never
+optimistic (§4.5), because GitHub can refuse it (auto-merge not enabled on the repository)
+and says why in its own words. A line in the conversation says it is on. The conversation lists
+review threads by their latest comment, newest first, with "Plus récents d’abord" / "Plus
+anciens d’abord" at the right of its header (kept while the screen is open; the PR's own
+order of comments inside a thread never changes).
+
+**Plusieurs points à envoyer** (with the hub's `dev_batch_send`, API §8.5; an open PR with at
+least two things to send). A section above "Fichiers modifiés" lists the PR's failed checks,
+the comments people wrote and its conflict as rows with a tick (`circle` / `checkmark.circle.fill`,
+read as selected), then "Envoyer N à la session…", disabled under two and over twelve (the
+reason said inline). It opens the same "Envoyer à la session" sheet (§ above): the hub writes
+one numbered message, each item quoted as data; nothing is sent by the list, and the sheet's
+rules (trusted device, a tap) apply unchanged. An item gone by then (a comment deleted, a
+conflict fixed) makes the hub refuse the whole message: the sheet says nothing is left to send,
+as for one item. Rubric §20: the empty case is absence (under two items the section is not
+drawn), the failure is inline in the sheet, the feedback is the sheet's own "En file".
+
 **Sheets**
 
 - *Acquitter*: optional "Jusqu'au" date, optional note, toggle "Créer aussi un rappel".

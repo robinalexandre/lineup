@@ -111,6 +111,19 @@ final class HubCapabilities {
 
     static var actingOnPullRequests: Bool { current?.actsOnPullRequests ?? false }
 
+    /// "Envoyer N à la session": several items of a PR in one message (hub-api.md §8.5, `dev_batch_send`).
+    var batchesSessionMessages: Bool {
+        (about?.batchesSessionMessages ?? false) && sendsToSessions
+    }
+
+    /// Auto-merge on a GitHub PR (hub-api.md §7.4, `dev_auto_merge`).
+    var togglesAutoMerge: Bool {
+        (about?.togglesAutoMerge ?? false) && actsOnPullRequests
+    }
+
+    static var batchingSessionMessages: Bool { current?.batchesSessionMessages ?? false }
+    static var togglingAutoMerge: Bool { current?.togglesAutoMerge ?? false }
+
     /// The GitHub deployments waiting for a review, at the top of Pipelines: the hub lists
     /// `dev_deployments` (hub-api.md §7.5).
     var reviewsDeployments: Bool {

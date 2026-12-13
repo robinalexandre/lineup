@@ -577,7 +577,9 @@ none, the app offers to start one there. The app shows the message first and sen
 when you tap, through the same queue, once
 ([hub-api.md §8.5](hub-api.md#85-a-pull-requests-or-a-runs-news-sent-to-its-session)).
 Your review notes pinned on a PR's diff go the same way, all the unresolved ones in one
-message ([dev-activity.md](dev-activity.md#review-notes-pinned-on-the-diff)).
+message ([dev-activity.md](dev-activity.md#review-notes-pinned-on-the-diff)), and so can
+several failed checks, comments and the conflict of one PR, ticked and sent as one numbered
+message ([dev-activity.md](dev-activity.md#several-items-at-once-and-auto-merge)).
 
 **The coder** runs the same runner (`coder/entrypoint.sh`), quiet until paired and turned
 on inside the container (`scripts/dc exec coder python -I

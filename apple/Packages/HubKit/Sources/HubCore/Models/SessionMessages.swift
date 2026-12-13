@@ -20,6 +20,27 @@ public struct SessionMessageDraftRequest: Codable, Hashable, Sendable {
         case hunk
         /// The PR's unresolved review notes, as one message (feature `dev_pr_notes` too).
         case notes
+        /// Several of the PR's items as one message (feature `dev_batch_send`).
+        case batch
+    }
+
+    /// One item of a `batch`: a failed check by its name, a review comment by its `Change.text`,
+    /// or the conflict. The hub builds each as when sent alone and refuses the whole message when
+    /// one is gone.
+    public struct Item: Codable, Hashable, Sendable {
+        public var topic: Topic
+        public var check: String?
+        public var comment: String?
+
+        public init(topic: Topic, check: String? = nil, comment: String? = nil) {
+            self.topic = topic
+            self.check = check
+            self.comment = comment
+        }
+
+        public static func failedCheck(_ name: String) -> Item { Item(topic: .ci, check: name) }
+        public static func comment(_ change: Change) -> Item { Item(topic: .comment, comment: change.text) }
+        public static let conflict = Item(topic: .conflict)
     }
 
     public struct About: Codable, Hashable, Sendable {
@@ -55,9 +76,15 @@ public struct SessionMessageDraftRequest: Codable, Hashable, Sendable {
     public var hunk: Hunk?
     /// `hunk`: the user's own question, line breaks kept; absent to have the change explained.
     public var question: String?
+    /// `batch`: 2 to `maxBatch` distinct items of the PR.
+    public var items: [Item]?
+
+    /// The most items the hub puts in one message (`BATCH_ITEMS`).
+    public static let maxBatch = 12
 
     public init(
-        about: About, topic: Topic, check: String? = nil, comment: String? = nil, hunk: Hunk? = nil, question: String? = nil
+        about: About, topic: Topic, check: String? = nil, comment: String? = nil, hunk: Hunk? = nil,
+        question: String? = nil, items: [Item]? = nil
     ) {
         self.about = about
         self.topic = topic
@@ -65,6 +92,12 @@ public struct SessionMessageDraftRequest: Codable, Hashable, Sendable {
         self.comment = comment
         self.hunk = hunk
         self.question = question
+        self.items = items
+    }
+
+    /// Several items of a PR, in one message.
+    public static func batch(_ items: [Item], pr id: String) -> SessionMessageDraftRequest {
+        SessionMessageDraftRequest(about: About(kind: .pr, id: id), topic: .batch, items: items)
     }
 
     /// A hunk of a PR's diff, explained (`question` nil or blank) or asked about.

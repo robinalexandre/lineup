@@ -50,6 +50,7 @@ import {
   trackingNote,
   waitingPhrase,
 } from './model';
+import { BatchSection } from './PrBatch';
 import { ConversationSection, stateEntries, useConversation } from './PrConversation';
 import { offersSessionLinks, PrSessionsSection } from './PrSessions';
 import { useDev } from './useDev';
@@ -229,6 +230,8 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
           )}
         </DetailSection>
       </div>
+
+      <BatchSection pr={pr} news={shownChanges} />
 
       {offersSessionLinks() ? <PrSessionsSection pr={pr} /> : null}
 

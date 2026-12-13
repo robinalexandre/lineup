@@ -69,6 +69,15 @@ _DRAFT = (
     "mutation($id: ID!) { convertPullRequestToDraft(input: {pullRequestId: $id})"
     " { pullRequest { isDraft } } }"
 )
+_AUTO_ON = (
+    "mutation($id: ID!, $method: PullRequestMergeMethod!) {"
+    " enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: $method})"
+    " { pullRequest { autoMergeRequest { enabledAt } } } }"
+)
+_AUTO_OFF = (
+    "mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id})"
+    " { pullRequest { id } } }"
+)
 
 
 @dataclass(frozen=True)
@@ -83,6 +92,7 @@ class Conversation:
     comments: list[dict[str, Any]]
     truncated: bool
     fetched: str
+    auto_merge: bool = False
 
 
 def head_moved() -> HubError:
@@ -194,6 +204,7 @@ class Reader:
                 isinstance(items, list) and len(items) >= PAGE for items in (issue, review)
             ),
             fetched=iso(now),
+            auto_merge=isinstance(pull.get("auto_merge"), dict),
         )
         async with self._lock:
             self._kept[key] = (now + KEPT, found)
@@ -288,6 +299,25 @@ async def _now(github: HubGitHub, request: Request, target: Target, head: str) -
     return found
 
 
+async def _graphql(github: HubGitHub, query: str, variables: dict[str, Any]) -> None:
+    """A mutation; GitHub's refusal, said in its own words, is a ``HostRefused``."""
+    answer = await github.host.call("POST", "graphql", {"query": query, "variables": variables})
+    errors = answer.get("errors") if isinstance(answer, dict) else None
+    if errors:
+        first = errors[0] if isinstance(errors, list) and errors else {}
+        said = first.get("message") if isinstance(first, dict) else None
+        raise HostRefused(422, f"GitHub: {hub_prs.plain(said, 200) or 'refused'}")
+
+
+async def _merge_method(github: HubGitHub, ref: PullRef) -> str:
+    """The way the repository allows, as ``HubGitHub.merge`` picks it: squash, else a merge
+    commit, else a rebase; GraphQL's name for it."""
+    repo = await github.host.call("GET", f"repos/{ref.owner}/{ref.repo}")
+    if not isinstance(repo, dict) or repo.get("allow_squash_merge", True):
+        return "SQUASH"
+    return "MERGE" if repo.get("allow_merge_commit", True) else "REBASE"
+
+
 def _fallback(target: Target, **seen: Any) -> CachedFile:
     if target.cached is not None and isinstance(target.cached.data, dict):
         known = target.cached.data.get("seen") if isinstance(target.cached.data, dict) else None
@@ -312,6 +342,7 @@ async def get_conversation(pr_id: str, request: Request, me: AppDevice) -> Respo
         "head": found.head,
         "state": found.state,
         "draft": found.draft,
+        "auto_merge": found.auto_merge,
         "author": found.author,
         "me": github.host.login or None,
         "can_act": github.actions,
@@ -428,16 +459,7 @@ async def post_ready(pr_id: str, request: Request, me: AppDevice) -> Response:
         if found.draft != draft:
             if not found.node:
                 raise HostDown("GitHub answered oddly.")
-            answer = await github.host.call(
-                "POST",
-                "graphql",
-                {"query": _DRAFT if draft else _READY, "variables": {"id": found.node}},
-            )
-            errors = answer.get("errors") if isinstance(answer, dict) else None
-            if errors:
-                first = errors[0] if isinstance(errors, list) and errors else {}
-                said = first.get("message") if isinstance(first, dict) else None
-                raise HostRefused(422, f"GitHub: {hub_prs.plain(said, 200) or 'refused'}")
+            await _graphql(github, _DRAFT if draft else _READY, {"id": found.node})
     except (HostDown, HostRefused) as exc:
         raise _host_error(exc) from exc
     reader_of(request, github).forget(ref)
@@ -445,6 +467,38 @@ async def post_ready(pr_id: str, request: Request, me: AppDevice) -> Response:
     path = await _after_action(github, target.path, ref)
     pr = _present_pr(request, github, path, _fallback(target))
     return respond(request, {"pr": pr, "draft": draft})
+
+
+@router.post("/dev/prs/{pr_id}/auto-merge")
+async def post_auto_merge(pr_id: str, request: Request, me: AppDevice) -> Response:
+    """GitHub's auto-merge on an open PR: ``enabled: true`` merges it once its required checks
+    and reviews pass, ``false`` takes that back. The head commit is the one the app showed."""
+    body = await read_json(request)
+    github, target = await _resolve(request, pr_id, acting=True)
+    head = _head(body)
+    enabled = body.get("enabled")
+    if not isinstance(enabled, bool):
+        raise invalid("enabled", "enabled is true (merge when ready) or false (stop doing so).")
+    ref = target.ref
+    try:
+        found = await _now(github, request, target, head)
+        if found.state != "open":
+            raise HostRefused(409, f"The PR is {found.state}: only an open one changes.")
+        if found.auto_merge != enabled:
+            if not found.node:
+                raise HostDown("GitHub answered oddly.")
+            if enabled:
+                method = await _merge_method(github, ref)
+                await _graphql(github, _AUTO_ON, {"id": found.node, "method": method})
+            else:
+                await _graphql(github, _AUTO_OFF, {"id": found.node})
+    except (HostDown, HostRefused) as exc:
+        raise _host_error(exc) from exc
+    reader_of(request, github).forget(ref)
+    log.info("Hub: %s auto-merge %s from device %s", ref.label, "on" if enabled else "off", me.id)
+    path = await _after_action(github, target.path, ref)
+    pr = _present_pr(request, github, path, _fallback(target))
+    return respond(request, {"pr": pr, "auto_merge": enabled})
 
 
 @router.post("/dev/prs/{pr_id}/state")

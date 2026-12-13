@@ -343,6 +343,120 @@ async def test_a_conflict_names_the_base_branch(routes):
     assert "> merge conflicts with main" in text
 
 
+# --- Several items at once ---------------------------------------------------------------
+
+
+async def a_pr_with_three_things(routes) -> None:
+    comments = {
+        **SEEN["comments"],
+        "review/55": {
+            "author": "jane",
+            "author_id": "jane",
+            "text": "Please rename `x` here.",
+            "file": "src/a.py",
+        },
+    }
+    checks = {"build": {"state": "failed", "link": JOB_LINK, "run": 88}}
+    await with_entry(
+        routes.w,
+        seen={**SEEN, "comments": comments, "conflicts": True, "checks": checks},
+        unread=[COMMENT_LINE, "merge conflicts with main"],
+    )
+
+
+def batch_items():
+    return [
+        {"topic": "ci", "check": "build"},
+        {"topic": "comment", "comment": COMMENT_LINE},
+        {"topic": "conflict"},
+    ]
+
+
+async def test_several_items_are_one_message_each_quoted_as_data(routes):
+    await a_pr_with_three_things(routes)
+    await a_session(routes)
+    await ready(routes)
+    answer = await draft(routes, "batch", items=batch_items())
+    assert answer.status_code == 200, answer.text
+    body = answer.json()
+    text = body["text"]
+    assert body["topic"] == "batch" and body["session"]["id"] == SID and body["can_send"] is True
+    assert text.startswith(f"Several things to deal with on widgets #412 (branch `{BRANCH}`).")
+    assert "- Items: 3." in text
+    one, two, three = (text.index(f"Item {n}:") for n in (1, 2, 3))
+    assert one < two < three
+    assert "Item 1: failed check build" in text and "Item 3: merge conflicts with `main`" in text
+    assert "> Check: build" in text and "```text\nRun pytest -q\n" in text
+    assert "> Comment by: jane\n> File: src/a.py\n> Please rename 'x' here." in text
+    assert "> merge conflicts with main" in text
+    # The pull request is said once, not once per item.
+    assert text.count(f"- Pull request on GitHub: {URL}") == 1
+    assert text.count("> Pull request title:") == 1
+    assert TOKEN not in text and len(text) < 20_000
+    assert await queued(routes) == []
+
+
+async def test_a_long_log_is_cut_to_the_items_share_and_keeps_its_end(routes):
+    await a_pr_with_three_things(routes)
+    routes.w.host.logs[88] = "\n".join(f"line {n:02d} " + "x" * 90 for n in range(70))
+    text = (await draft(routes, "batch", items=batch_items())).json()["text"]
+    assert len(text) < 20_000 and "line 69" in text and "line 00" not in text
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        None,
+        [],
+        [{"topic": "conflict"}],
+        [{"topic": "conflict"}] * 2,
+        [{"topic": "conflict"}, {"topic": "ci"}],
+        [{"topic": "conflict"}, {"topic": "comment", "comment": 3}],
+        [{"topic": "conflict"}, "ci"],
+        [{"topic": "ci", "check": f"c{n}"} for n in range(13)],
+    ],
+)
+async def test_a_batch_takes_two_to_twelve_distinct_named_items(routes, items):
+    assert_error(await draft(routes, "batch", items=items), 422, "invalid", "items")
+
+
+async def test_a_batch_holds_only_ci_comment_and_conflict_items(routes):
+    items = [{"topic": "conflict"}, {"topic": "hunk"}]
+    assert_error(await draft(routes, "batch", items=items), 422, "invalid", "topic")
+
+
+async def test_an_item_the_pr_no_longer_has_refuses_the_whole_message(routes):
+    await a_pr_with_three_things(routes)
+    gone = [{"topic": "conflict"}, {"topic": "comment", "comment": "new comment by bob: Hi"}]
+    assert (await draft(routes, "batch", items=gone)).status_code == 404
+    passed = [{"topic": "ci", "check": "lint"}, {"topic": "conflict"}]
+    assert (await draft(routes, "batch", items=passed)).status_code == 404
+    await with_entry(routes.w, seen={**SEEN, "conflicts": False})
+    assert_error(await draft(routes, "batch", items=batch_items()), 409, "nothing_to_send")
+
+
+async def test_a_batch_is_for_a_pr_and_an_untrusted_app_may_not_send_it(routes):
+    await a_pr_with_three_things(routes)
+    assert_error(
+        await draft(routes, "batch", kind="build", item=BUILD_ID, items=batch_items()),
+        422,
+        "invalid",
+        "topic",
+    )
+    hub = routes.app.state.hub
+    minted = hub.mint_code("app", None, "device", trusted=False)
+    untrusted = hub.pair(minted.code, None, "ios", None, None, "iPhone")[1]
+    body = (await draft(routes, "batch", token=untrusted, items=batch_items())).json()
+    assert body["can_send"] is False and body["refusal"] == "untrusted_pairing"
+
+
+async def test_the_batch_goes_in_the_users_own_language(routes):
+    await a_pr_with_three_things(routes)
+    routes.app.state.settings.language = "fr"
+    text = (await draft(routes, "batch", items=batch_items())).json()["text"]
+    assert "Plusieurs points à traiter sur widgets #412" in text and "Point 1" in text
+
+
 # --- A pipeline run ----------------------------------------------------------------------
 
 

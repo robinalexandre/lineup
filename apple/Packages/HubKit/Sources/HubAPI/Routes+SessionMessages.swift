@@ -38,6 +38,13 @@ extension HubAbout {
         return [HubFeature.devPrFiles, .dev].allSatisfy { features.contains($0.rawValue) }
     }
 
+    /// Several of a PR's items go to its session as one message (topic `batch`): the hub lists
+    /// `dev_batch_send` besides `dev_to_session`. An older hub shows one send per item.
+    public var batchesSessionMessages: Bool {
+        guard let features else { return false }
+        return sendsDevToSessions && features.contains(HubFeature.devBatchSend.rawValue)
+    }
+
     /// A hunk of those files can be explained by, or asked of, the PR's session (topic `hunk`).
     public var asksSessionsAboutHunks: Bool { sendsDevToSessions && readsPullRequestFiles }
 }

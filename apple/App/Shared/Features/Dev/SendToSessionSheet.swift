@@ -155,6 +155,7 @@ struct SendToSessionSheet: View {
         case .ci: request.check.map { DevCopy.string("dev.session.topic.check \($0)") } ?? DevCopy.string("dev.session.topic.ci")
         case .comment: DevCopy.string("dev.session.topic.comment")
         case .conflict: DevCopy.string("dev.session.topic.conflict")
+        case .batch: DevCopy.string("dev.session.topic.batch \(request.items?.count ?? 0)")
         case .hunk:
             if let path = request.hunk?.path {
                 if let range = hunk?.lineRange {
@@ -182,6 +183,7 @@ struct SendToSessionSheet: View {
         case .conflict: "arrow.triangle.merge"
         case .hunk: "text.magnifyingglass"
         case .notes: "note.text"
+        case .batch: "checklist"
         }
     }
 

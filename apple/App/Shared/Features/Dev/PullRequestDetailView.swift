@@ -62,6 +62,7 @@ struct PullRequestDetailView: View {
                 if !changes.isEmpty { news(changes, pr: pr) }
                 ci(pr)
             }
+            if PullRequestBatchSection.offers(pr, news: changes) { PullRequestBatchSection(pr: pr, news: changes) }
             if showsFiles(pr) { filesRow(pr) }
             if HubCapabilities.linkingPullRequestsByHand { PullRequestSessionsSection(pr: pr) }
             if showsConversation(pr) { PullRequestConversationSection(pr: pr) }
@@ -530,6 +531,14 @@ struct PullRequestDetailView: View {
             }
             if let talk = openConversation(pr) {
                 Section {
+                    if HubCapabilities.togglingAutoMerge && (talk.autoMerge || !talk.draft) {
+                        Button(
+                            talk.autoMerge ? DevCopy.string("dev.batch.auto_merge.off") : DevCopy.string("dev.batch.auto_merge.on"),
+                            systemImage: talk.autoMerge ? "xmark.circle" : "arrow.triangle.merge"
+                        ) {
+                            confirmation = .autoMerge(pr.ref, head: talk.head, enabled: !talk.autoMerge)
+                        }
+                    }
                     if talk.draft {
                         Button(DevCopy.string("dev.action.ready"), systemImage: "eye") {
                             confirmation = .ready(pr.ref, head: talk.head)
@@ -639,6 +648,12 @@ struct PullRequestDetailView: View {
                 await actions.onConversation(success, symbol: draft ? "pencil.circle.fill" : "eye.fill") {
                     () async throws(APIError) in try await store.setDraft(pr: pr.id, head: head, draft: draft)
                 }
+            case .autoMerge(_, let head, let enabled):
+                let success = enabled
+                    ? DevCopy.string("dev.batch.auto_merge.enabled \(pr.ref)") : DevCopy.string("dev.batch.auto_merge.disabled \(pr.ref)")
+                await actions.onConversation(success, symbol: "arrow.triangle.merge") {
+                    () async throws(APIError) in try await store.setAutoMerge(pr: pr.id, head: head, enabled: enabled)
+                }
             case .close(_, let head):
                 await actions.onConversation(DevCopy.string("dev.toast.closed \(pr.ref)"), symbol: "xmark.circle.fill") {
                     () async throws(APIError) in try await store.setState(pr: pr.id, head: head, .closed)
@@ -695,6 +710,8 @@ enum HostConfirmation: Hashable, Identifiable {
     case draft(String, head: String)
     case close(String, head: String)
     case reopen(String, head: String)
+    /// GitHub's auto-merge on or off (`dev_auto_merge`), at the head shown.
+    case autoMerge(String, head: String, enabled: Bool)
 
     var id: Self { self }
 
@@ -709,6 +726,10 @@ enum HostConfirmation: Hashable, Identifiable {
         case .draft(let ref, let head): DevCopy.string("dev.confirm.draft \(ref) \(Self.short(head))")
         case .close(let ref, let head): DevCopy.string("dev.confirm.close \(ref) \(Self.short(head))")
         case .reopen(let ref, let head): DevCopy.string("dev.confirm.reopen \(ref) \(Self.short(head))")
+        case .autoMerge(let ref, let head, let enabled):
+            enabled
+                ? DevCopy.string("dev.batch.auto_merge.confirm_on \(ref) \(Self.short(head))")
+                : DevCopy.string("dev.batch.auto_merge.confirm_off \(ref) \(Self.short(head))")
         }
     }
 
@@ -721,6 +742,8 @@ enum HostConfirmation: Hashable, Identifiable {
         case .draft: DevCopy.string("dev.action.to_draft")
         case .close: DevCopy.string("dev.action.close_pr")
         case .reopen: DevCopy.string("dev.action.reopen_pr")
+        case .autoMerge(_, _, let enabled):
+            enabled ? DevCopy.string("dev.batch.auto_merge.on") : DevCopy.string("dev.batch.auto_merge.off")
         }
     }
 

@@ -12,7 +12,13 @@ import { HubError } from './errors';
 import type { SessionSummary } from './overview';
 
 export type DraftAboutKind = 'pr' | 'build';
-export type FeedbackTopic = 'ci' | 'comment' | 'conflict' | 'hunk' | 'notes';
+export type FeedbackTopic = 'ci' | 'comment' | 'conflict' | 'hunk' | 'notes' | 'batch';
+
+/** One item of a `batch` (§8.5): a failed check by name, a review comment by its line, or the conflict. */
+export type BatchItem = { topic: 'ci'; check: string } | { topic: 'comment'; comment: string } | { topic: 'conflict' };
+
+/** How many items one message holds (`hub_session_drafts.BATCH_ITEMS`). */
+export const BATCH_MAX = 12;
 
 /** A hunk of `GET /dev/prs/{id}/files`, at the head commit those files were read at. */
 export interface HunkRef {
@@ -31,6 +37,8 @@ export interface SessionDraftRequest {
   /** `hunk`: the hunk asked about, and the user's own question (none: explain it). */
   hunk?: HunkRef;
   question?: string;
+  /** `batch`: 2 to `BATCH_MAX` distinct items of the PR, sent as one message. */
+  items?: BatchItem[];
   /** Client only, never sent: the sheet's subject line ("3 notes sur 2 fichiers"). */
   subject?: string;
 }
@@ -91,6 +99,16 @@ export function offersPrActions(): boolean {
 /** The server lists GitHub deployments waiting for a review, and reviews them. */
 export function offersDeployments(): boolean {
   return aboutStore.get().features?.includes('dev_deployments') === true;
+}
+
+/** The server can put several of a PR's items in one message to its session (`dev_batch_send`). */
+export function offersBatchSend(): boolean {
+  return offersSessionFeedback() && aboutStore.get().features?.includes('dev_batch_send') === true;
+}
+
+/** The server turns GitHub's auto-merge on and off (`dev_auto_merge`, with the PR actions). */
+export function offersAutoMerge(): boolean {
+  return offersPrActions() && aboutStore.get().features?.includes('dev_auto_merge') === true;
 }
 
 export function offersHunkQuestions(): boolean {

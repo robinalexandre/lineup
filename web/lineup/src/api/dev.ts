@@ -512,6 +512,8 @@ export interface Conversation {
   head: string;
   state: 'open' | 'closed' | 'merged';
   draft: boolean;
+  /** GitHub's auto-merge is on (`dev_auto_merge`); absent on an older server. */
+  auto_merge?: boolean;
   author: string;
   me: string | null;
   can_act: boolean;
@@ -553,6 +555,14 @@ export function setDraft(client: HubClient, id: string, head: string, draft: boo
   return client.request<PRAnswer & { draft: boolean }>(`/dev/prs/${enc(id)}/ready`, {
     method: 'POST',
     body: { head, draft },
+    idempotencyKey: key,
+  });
+}
+
+export function setAutoMerge(client: HubClient, id: string, head: string, enabled: boolean, key = newIdempotencyKey()) {
+  return client.request<PRAnswer & { auto_merge: boolean }>(`/dev/prs/${enc(id)}/auto-merge`, {
+    method: 'POST',
+    body: { head, enabled },
     idempotencyKey: key,
   });
 }
