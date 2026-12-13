@@ -1,0 +1,29 @@
+{
+  "version": "1.8.0",
+  "notes": {
+    "en": [
+      "Sessions: the coding helper installed with Lineup is now ready for the app by itself, with nothing to pair by hand.",
+      "Sessions: one command keeps the session runner going on your Mac, Linux or Windows computer, started again at each login.",
+      "Sessions: the message field now uses the whole width and grows with your text, with its buttons underneath.",
+      "Settings: the confidential sites, repositories and computers now show in your language."
+    ],
+    "fr": [
+      "Sessions : l’assistant de code installé avec Lineup est désormais prêt pour l’app tout seul, sans rien appairer à la main.",
+      "Sessions : une seule commande garde le runner des sessions actif sur ton Mac, Linux ou Windows, relancé à chaque ouverture de session.",
+      "Sessions : le champ de message prend toute la largeur et grandit avec ton texte, ses boutons en dessous.",
+      "Réglages : les sites, dépôts et ordinateurs confidentiels s’affichent enfin dans ta langue."
+    ],
+    "es": [
+      "Sesiones: el asistente de código instalado con Lineup queda listo para la app por sí solo, sin emparejar nada a mano.",
+      "Sesiones: un solo comando mantiene activo el ejecutor de sesiones en tu Mac, Linux o Windows, y lo vuelve a iniciar en cada inicio de sesión.",
+      "Sesiones: el campo de mensaje ocupa el ancho completo y crece con tu texto, con sus botones debajo.",
+      "Ajustes: los sitios, repositorios y ordenadores confidenciales ya se muestran en tu idioma."
+    ],
+    "zh-Hans": [
+      "会话：随 Lineup 安装的编码助手现在会自动为应用准备好，无需手动配对。",
+      "会话：一条命令即可让会话运行器在你的 Mac、Linux 或 Windows 电脑上持续运行，每次登录时自动启动。",
+      "会话：消息输入框现在占满整个宽度，并随文字增高，按钮位于下方。",
+      "设置：机密网站、代码库和电脑现在以你的语言显示。"
+    ]
+  }
+}
