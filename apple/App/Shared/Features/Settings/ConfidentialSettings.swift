@@ -31,11 +31,17 @@ struct ConfidentialSettings: View {
 
     private func list(_ list: SettingsStore.ConfidentialList, key: String, in current: HubSettings) -> some View {
         ConfidentialNames(
-            title: SettingsCopy.string("settings.confidential.\(key)"),
-            help: SettingsCopy.string("settings.confidential.\(key).help"),
-            placeholder: SettingsCopy.string("settings.confidential.\(key).placeholder"),
+            title: text("settings.confidential.\(key)"),
+            help: text("settings.confidential.\(key).help"),
+            placeholder: text("settings.confidential.\(key).placeholder"),
             names: list.names(in: current)
         ) { names in save(list, names) }
+    }
+
+    /// The whole key, looked up as it is: an interpolated `LocalizationValue` would look up
+    /// `settings.confidential.%@` instead.
+    private func text(_ key: String) -> String {
+        SettingsCopy.string(String.LocalizationValue(key))
     }
 
     /// What is confidential decides what the Pro lock hides: changing it asks for the owner
