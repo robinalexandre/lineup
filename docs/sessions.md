@@ -345,11 +345,14 @@ nothing, and never receives a command.
      --code <CODE> --machine mac
    python3 -I ~/.claude/hooks/session_remote.py allow ~/dev/widgets   # each folder
    python3 -I ~/.claude/hooks/session_remote.py on
-   python3 -I ~/.claude/hooks/session_remote.py run                   # keep it running
+   python3 -I ~/.claude/hooks/session_remote.py service install      # keep it running
    ```
 
-   `run` is a long-running process: start it at login (a launchd agent, a systemd user
-   unit, a Windows scheduled task at logon). [clients/session_upload/README.md](../clients/session_upload/README.md#the-runner)
+   `run` is a long-running process: `service install` starts it at login and restarts it if
+   it stops (a launchd agent, a systemd user unit, a Windows scheduled task at logon), with
+   the Python and the script's path as they are, and a `PATH` that finds `claude`, `codex`
+   and `git`. `service uninstall` removes it; `status` says whether it runs. On a Linux
+   server nobody logs in to, also run `loginctl enable-linger` once. [clients/session_upload/README.md](../clients/session_upload/README.md#the-runner)
    has the details.
 3. Turn the computer on in the app.
 

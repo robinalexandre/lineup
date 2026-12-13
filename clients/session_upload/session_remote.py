@@ -28,6 +28,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import plistlib
 import re
 import shlex
 import shutil
@@ -41,7 +42,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.6"
+VERSION = "1.7"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -4579,6 +4580,18 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("status", help="the switch, the folders, the hub")
     ru = commands.add_parser("run", help="ask the hub for work (a service, or --once)")
     ru.add_argument("--once", action="store_true")
+    sv = commands.add_parser(
+        "service",
+        help="keep the runner running at login (install, uninstall; none: show)",
+        description=(
+            "install makes this computer start 'run' at login and restart it if it stops: a "
+            "LaunchAgent on macOS, a systemd user unit on Linux, a scheduled task on Windows. "
+            "It uses the Python running this script, this script's path and a PATH that finds "
+            "claude, codex and git. uninstall stops and removes it. With no action, says "
+            "whether it is installed and running."
+        ),
+    )
+    sv.add_argument("action", nargs="?", choices=("install", "uninstall"))
     sh = commands.add_parser(
         "shell",
         help="let the app run ! commands in its sessions' folders here (on, off; none: show)",
@@ -4724,6 +4737,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
             return 0
         print(install_codex_hook(files, remove=args.action == "uninstall"))
         return 0
+    if args.command == "service":
+        return service_command_main(files, args.action)
     if args.command == "pair":
         try:
             machine = pair(files, args.url, args.code, args.name, args.machine)
@@ -4734,12 +4749,15 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
             print(f"Pairing refused: {error}.", file=sys.stderr)
             return 1
         print(f"Paired as {machine}. Still off here: run 'on' and 'allow' when you want it.")
+        _print_service_hint()
         return 0
     config = load_config(files)
     if args.command in ("on", "off"):
         config["enabled"] = args.command == "on"
         save_config(files, config)
         print(f"Sessions from Lineup: {args.command} on this computer ({tell_hub(files)}).")
+        if args.command == "on":
+            _print_service_hint()
         return 0
     if args.command == "allow":
         folder = os.path.realpath(os.path.expanduser(args.folder))
@@ -4785,6 +4803,12 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
     if args.command == "models":
         return models_command(files, config, args.agent, args.names, args.default)
     return run_loop(files, once=args.once)
+
+
+def _print_service_hint() -> None:
+    hint = service_hint(service_platform())
+    if hint:
+        print(hint)
 
 
 def models_command(
@@ -4997,7 +5021,8 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         f"  Shell commands    {'on' if shell_on(config) else 'off · run shell on to allow'}",
         f"  Worktree clean-up {'on' if cleanup_on(config) else 'off · preview only'}",
         f"  Hub               {where}",
-        "  Folders           " + (", ".join(sorted(config["repos"])) or "none · run allow"),
+        f"  Service           {service_summary(service_platform())}",
+        "  Folders         " + (", ".join(sorted(config["repos"])) or "none · run allow"),
         f"  Default           {config.get('default') or '-'}",
         "  Setup scripts     "
         + (
@@ -5007,6 +5032,239 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         f"  Log               {files.log}",
     ]
     return "\n".join(lines)
+
+
+# --- The runner as a service -------------------------------------------------------------
+
+SERVICE_LABEL = "tech.lineup.session-remote"
+SERVICE_UNIT = "lineup-session-remote.service"
+SERVICE_TASK = "Lineup session runner"
+SERVICE_TOOLS = ("claude", "codex", "git", "node")
+SERVICE_DIRS = (
+    "~/.local/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    "/usr/bin",
+    "/bin",
+    "/usr/sbin",
+    "/sbin",
+)
+SERVICE_TIMEOUT = 30
+LINGER_HINT = (
+    "On a server nobody logs in to, run 'loginctl enable-linger' once so it starts at boot."
+)
+
+
+def service_platform() -> str:
+    if sys.platform == "darwin":
+        return "macos"
+    if sys.platform.startswith("linux"):
+        return "linux"
+    if sys.platform in ("win32", "cygwin", "msys"):
+        return "windows"
+    return sys.platform
+
+
+def service_exec(argv: list[str]) -> tuple[int, str]:
+    """The one place the service commands run, so a test can answer in their stead."""
+    try:
+        done = subprocess.run(  # noqa: S603 (a list, no shell; fixed commands)
+            argv, capture_output=True, text=True, timeout=SERVICE_TIMEOUT, check=False
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        return 127, str(error)
+    return done.returncode, (done.stdout + done.stderr).strip()
+
+
+def service_uid() -> int:
+    return os.getuid()
+
+
+def service_path() -> str:
+    found = [os.path.dirname(p) for p in (shutil.which(t) for t in SERVICE_TOOLS) if p]
+    dirs = found + [os.path.expanduser(d) for d in SERVICE_DIRS]
+    return os.pathsep.join(dict.fromkeys(d for d in dirs if d))
+
+
+def service_command(platform: str) -> list[str]:
+    python = sys.executable
+    if platform == "windows":
+        windowless = Path(python).with_name("pythonw.exe")
+        if windowless.is_file():
+            python = str(windowless)
+    return [python, "-I", str(Path(__file__).resolve()), "run"]
+
+
+def service_file(platform: str) -> Path | None:
+    home = Path.home()
+    if platform == "macos":
+        return home / "Library" / "LaunchAgents" / f"{SERVICE_LABEL}.plist"
+    if platform == "linux":
+        return home / ".config" / "systemd" / "user" / SERVICE_UNIT
+    return None
+
+
+def _unit_quote(text: str) -> str:
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$")
+    return f'"{escaped}"'
+
+
+def service_unit(command: list[str], path: str) -> str:
+    return "\n".join(
+        [
+            "[Unit]",
+            "Description=Lineup session runner",
+            "After=network-online.target",
+            "",
+            "[Service]",
+            "ExecStart=" + " ".join(_unit_quote(a) for a in command),
+            "Restart=always",
+            "RestartSec=30",
+            "Environment=" + _unit_quote("PATH=" + path),
+            "",
+            "[Install]",
+            "WantedBy=default.target",
+            "",
+        ]
+    )
+
+
+def service_plist(files: Files, command: list[str], path: str) -> bytes:
+    return plistlib.dumps(
+        {
+            "Label": SERVICE_LABEL,
+            "ProgramArguments": command,
+            "RunAtLoad": True,
+            "KeepAlive": True,
+            "ThrottleInterval": 30,
+            "EnvironmentVariables": {"PATH": path, "HOME": str(Path.home())},
+            "StandardErrorPath": str(files.home / "remote-service.log"),
+        }
+    )
+
+
+def service_state(platform: str) -> tuple[bool, bool | None]:
+    """Whether the service is installed and, when the platform says, running."""
+    if platform in ("macos", "linux"):
+        target = service_file(platform)
+        if target is None or not target.is_file():
+            return False, None
+        if platform == "macos":
+            code, out = service_exec(["launchctl", "print", f"gui/{service_uid()}/{SERVICE_LABEL}"])
+            return True, code == 0 and "state = running" in out
+        code, _ = service_exec(["systemctl", "--user", "is-active", "--quiet", SERVICE_UNIT])
+        return True, code == 0
+    if platform == "windows":
+        code, out = service_exec(["schtasks", "/Query", "/TN", SERVICE_TASK, "/FO", "LIST", "/V"])
+        return code == 0, (code == 0 and "Running" in out) or None
+    return False, None
+
+
+def service_summary(platform: str) -> str:
+    installed, running = service_state(platform)
+    if not installed:
+        return "not installed · run service install"
+    if running is None:
+        return "installed"
+    return "installed · running" if running else "installed · not running"
+
+
+def service_hint(platform: str) -> str | None:
+    """The command left to run when nothing keeps the runner alive."""
+    if platform not in ("macos", "linux", "windows") or service_state(platform)[0]:
+        return None
+    return "Keep it running at login: run 'service install'."
+
+
+def _service_failed(what: str, out: str) -> int:
+    print(f"{what} failed: {out or 'no answer'}", file=sys.stderr)
+    return 1
+
+
+def service_install(files: Files, platform: str) -> int:
+    command = service_command(platform)
+    su.private_dir(files.home)
+    if platform == "macos":
+        target = service_file(platform)
+        assert target is not None
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(service_plist(files, command, service_path()))
+        domain = f"gui/{service_uid()}"
+        service_exec(["launchctl", "bootout", f"{domain}/{SERVICE_LABEL}"])
+        code, out = service_exec(["launchctl", "bootstrap", domain, str(target)])
+        if code != 0:
+            return _service_failed("launchctl bootstrap", out)
+        print(f"Service installed and started: {target}")
+    elif platform == "linux":
+        target = service_file(platform)
+        assert target is not None
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(service_unit(command, service_path()), encoding="utf-8")
+        for step in (
+            ["daemon-reload"],
+            ["enable", "--now", SERVICE_UNIT],
+            ["restart", SERVICE_UNIT],
+        ):
+            code, out = service_exec(["systemctl", "--user", *step])
+            if code != 0:
+                return _service_failed(f"systemctl --user {step[0]}", out)
+        print(f"Service installed and started: {target}")
+        print(LINGER_HINT)
+    elif platform == "windows":
+        service_exec(["schtasks", "/End", "/TN", SERVICE_TASK])
+        run = " ".join(f'"{a}"' for a in command)
+        made = ["schtasks", "/Create", "/TN", SERVICE_TASK, "/SC", "ONLOGON", "/RL", "LIMITED"]
+        code, out = service_exec([*made, "/F", "/TR", run])
+        if code != 0:
+            return _service_failed("schtasks /Create", out)
+        code, out = service_exec(["schtasks", "/Run", "/TN", SERVICE_TASK])
+        if code != 0:
+            return _service_failed("schtasks /Run", out)
+        print(f'Service installed and started: scheduled task "{SERVICE_TASK}" (at logon)')
+    else:
+        print(f"No service support on {platform}: run 'run' yourself.", file=sys.stderr)
+        return 2
+    print(f"It uses {command[0]} and logs to {files.log}")
+    return 0
+
+
+def service_uninstall(platform: str) -> int:
+    if platform == "macos":
+        service_exec(["launchctl", "bootout", f"gui/{service_uid()}/{SERVICE_LABEL}"])
+    elif platform == "linux":
+        service_exec(["systemctl", "--user", "disable", "--now", SERVICE_UNIT])
+    elif platform == "windows":
+        service_exec(["schtasks", "/End", "/TN", SERVICE_TASK])
+        code, out = service_exec(["schtasks", "/Delete", "/TN", SERVICE_TASK, "/F"])
+        if code != 0 and not service_state(platform)[0]:
+            print("No service installed.")
+            return 0
+        if code != 0:
+            return _service_failed("schtasks /Delete", out)
+        print("Service stopped and removed.")
+        return 0
+    else:
+        print(f"No service support on {platform}.", file=sys.stderr)
+        return 2
+    target = service_file(platform)
+    assert target is not None
+    existed = target.is_file()
+    target.unlink(missing_ok=True)
+    if platform == "linux":
+        service_exec(["systemctl", "--user", "daemon-reload"])
+    print("Service stopped and removed." if existed else "No service installed.")
+    return 0
+
+
+def service_command_main(files: Files, action: str | None) -> int:
+    """``service [install|uninstall]``: keeps ``run`` alive at login on this computer."""
+    platform = service_platform()
+    if action == "install":
+        return service_install(files, platform)
+    if action == "uninstall":
+        return service_uninstall(platform)
+    print(f"Service: {service_summary(platform)}")
+    return 0
 
 
 if __name__ == "__main__":
