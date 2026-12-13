@@ -1,0 +1,29 @@
+{
+  "version": "1.9.0",
+  "notes": {
+    "en": [
+      "Models: connect more AI models from the app, with a key, your Claude or ChatGPT plan, or a model on your own network, and test each one first.",
+      "Models: switch the model that answers from Settings or next to the chat's message field; your conversations, memory and features stay.",
+      "Models: the model set on your server is listed like the others, and you can turn it off once another one answers.",
+      "Models: choose which model handles background work, such as searches, scans and summaries, or keep the one you chat with."
+    ],
+    "fr": [
+      "Modèles : connectez d’autres modèles d’IA depuis l’app, avec une clé, votre abonnement Claude ou ChatGPT, ou un modèle chez vous, et testez-les d’abord.",
+      "Modèles : changez le modèle qui répond dans les Réglages ou à côté du champ de message du chat ; conversations, mémoire et fonctions restent.",
+      "Modèles : le modèle réglé sur votre serveur apparaît comme les autres, et vous pouvez le désactiver dès qu’un autre répond.",
+      "Modèles : choisissez le modèle qui s’occupe du travail de fond, comme les recherches, les scans et les résumés, ou gardez celui du chat."
+    ],
+    "es": [
+      "Modelos: conecta más modelos de IA desde la app, con una clave, tu plan de Claude o ChatGPT, o un modelo en tu propia red, y pruébalos antes.",
+      "Modelos: cambia el modelo que responde desde Ajustes o junto al campo de mensaje del chat; tus conversaciones, memoria y funciones siguen igual.",
+      "Modelos: el modelo configurado en tu servidor aparece como los demás, y puedes desactivarlo en cuanto otro responda.",
+      "Modelos: elige qué modelo se encarga del trabajo de fondo, como búsquedas, escaneos y resúmenes, o mantén el del chat."
+    ],
+    "zh-Hans": [
+      "模型：在应用中连接更多 AI 模型，可使用密钥、你的 Claude 或 ChatGPT 订阅，或你自己网络中的模型，并先逐一测试。",
+      "模型：在设置中或聊天输入框旁切换回答的模型；你的对话、记忆和功能都保持不变。",
+      "模型：服务器上设置的模型与其他模型一样列出，一旦有其他模型在回答，就可以将它关闭。",
+      "模型：选择由哪个模型处理后台工作，例如搜索、扫描和摘要，或沿用聊天所用的模型。"
+    ]
+  }
+}
