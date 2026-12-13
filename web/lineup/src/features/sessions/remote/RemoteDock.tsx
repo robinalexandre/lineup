@@ -67,9 +67,13 @@ import {
   sniffImage,
   toggled,
   versionAtLeast,
+  agentNotes,
+  agentSupports,
+  sessionAgent,
   type QuestionPick,
 } from './model';
 import {
+  agentsOffered,
   COMMANDS_KEY,
   PROMPTS_KEY,
   quickCommandsOffered,
@@ -130,6 +134,9 @@ export function RemoteDock({
   // The activity route answering means a hub that takes images and "send now"; the runner must too.
   const newer = live.supported === true && versionAtLeast(machine?.runner_version ?? null, RUNNER_WITH_IMAGES);
   const turnRunning = (commands.data ?? []).some((command) => command.state === 'running');
+  // Another agent than Claude Code takes only what its runner says it can: never offered otherwise.
+  const agent = sessionAgent(session?.agent, agentsOffered());
+  const supports = agentSupports(machine, agent);
 
   return (
     <section className="remote-dock" aria-label={remoteCopy.composer.label}>
@@ -155,8 +162,10 @@ export function RemoteDock({
           machine={composer}
           modes={status.data.permission_modes}
           queueHours={status.data.queue_hours.default}
-          images={newer}
-          sendNow={newer && turnRunning}
+          images={newer && supports.images}
+          sendNow={newer && turnRunning && supports.send_now}
+          shellTaken={supports.shell}
+          notes={agentNotes(agent, supports)}
         />
       ) : null}
     </section>
@@ -282,6 +291,8 @@ function Composer({
   queueHours,
   images: takesImages,
   sendNow,
+  shellTaken,
+  notes,
 }: {
   sessionId: string;
   session: SessionSummary | undefined;
@@ -292,6 +303,10 @@ function Composer({
   images: boolean;
   /** Offer "Send now": a turn of this session runs, on a hub and runner that take it. */
   sendNow: boolean;
+  /** The session's agent takes `!` commands (Claude Code only today). */
+  shellTaken: boolean;
+  /** What the session's agent cannot do from here, said once above the field. */
+  notes: string[];
 }) {
   const copy = remoteCopy.composer;
   const shellCopy = remoteCopy.shell;
@@ -316,7 +331,7 @@ function Composer({
   const [shellHint, setShellHint] = useState(false);
   const blocker = sendBlocker(machine);
   // The "!" mode exists only on a hub with `sessions_shell`, for a computer that takes work now.
-  const shellShown = shellOffered() && !blocker;
+  const shellShown = shellOffered() && shellTaken && !blocker;
   const shellOff = shellShown ? shellBlocker(machine) : null;
   const inShell = shell && shellShown && !shellOff;
   const hint = shellOff && (shellHint || text.startsWith('!')) ? shellOff : null;
@@ -509,6 +524,11 @@ function Composer({
           {inShell ? shellCopy.away(machine.machine) : copy.away(machine.machine, queueHours)}
         </p>
       ) : null}
+      {notes.map((note) => (
+        <p key={note} className="remote-composer__note t-footnote t-secondary">
+          {note}
+        </p>
+      ))}
       {inShell ? (
         <p className="remote-composer__note remote-composer__shell-line t-footnote">
           <Icon name="terminal" size={12} />

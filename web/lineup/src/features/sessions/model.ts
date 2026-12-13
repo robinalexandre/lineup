@@ -97,12 +97,20 @@ export function quotedFolder(folder: string): string {
 }
 
 /**
- * `claude --resume <id>`, with `cd <folder> &&` before it when the session's folder is known;
+ * `claude --resume <id>` (or `codex resume <thread>` for a Codex session, its own id when the
+ * hub named it first), with `cd <folder> &&` before it when the session's folder is known;
  * offered only for a real session id (a UUID), never anything else.
  */
-export function resumeCommand(id: string, cwd?: string | null): string | null {
-  if (!UUID.test(id)) return null;
-  const resume = `claude --resume ${id.toLowerCase()}`;
+export function resumeCommand(
+  id: string,
+  cwd?: string | null,
+  agent?: string | null,
+  nativeId?: string | null,
+): string | null {
+  if (agent && agent !== 'claude' && agent !== 'codex') return null;
+  const target = agent === 'codex' && nativeId ? nativeId : id;
+  if (!UUID.test(target)) return null;
+  const resume = agent === 'codex' ? `codex resume ${target.toLowerCase()}` : `claude --resume ${target.toLowerCase()}`;
   const folder = cwd?.trim();
   return folder ? `cd ${quotedFolder(folder)} && ${resume}` : resume;
 }

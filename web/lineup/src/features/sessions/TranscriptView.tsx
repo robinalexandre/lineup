@@ -37,6 +37,7 @@ import { DelegateDialog } from './DelegateDialog';
 import { PrLinksDialog } from './PrLinksDialog';
 import { prLinksCopy } from './prLinksCopy';
 import { remoteCopy } from './remote/copy';
+import { agentName } from './remote/model';
 import { useRemoteStatus } from './remote/queries';
 import { RemoteDock } from './remote/RemoteDock';
 import { Glyph } from './Glyph';
@@ -383,7 +384,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
     [toast],
   );
   const onCopyCode = useCallback((text: string) => void copy(text, sessionsCopy.action.codeCopied), [copy]);
-  const command = isAgent ? null : resumeCommand(sessionId, session?.cwd);
+  const command = isAgent ? null : resumeCommand(sessionId, session?.cwd, session?.agent, session?.native_id);
   const remote = useRemoteStatus().data ?? null;
   const onRemoteActivity = useCallback(() => {
     void loader?.refreshTail();
@@ -1022,7 +1023,8 @@ function TranscriptHeader({
 function TranscriptInfo({ session }: { session: SessionSummary }) {
   const copy = sessionsCopy.info;
   const rows: [string, ReactNode][] = [];
-  if (session.version) rows.push([copy.version, `Claude Code ${session.version}`]);
+  if (session.agent && session.agent !== 'claude') rows.push([remoteCopy.agent.label, agentName(session.agent)]);
+  if (session.version) rows.push([copy.version, `${agentName(session.agent)} ${session.version}`]);
   const entry = entrypointLabel(session.entrypoint);
   if (entry) rows.push([copy.entrypoint, entry]);
   rows.push([copy.kind, kindLabel(session.kind)]);

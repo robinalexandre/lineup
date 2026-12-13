@@ -11,6 +11,35 @@ import type { Instant } from './types';
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | (string & {});
 export type ComputerSwitch = 'on' | 'off' | null;
+/** A coding agent (feature `sessions_agents`): Claude Code unless the hub names another. */
+export type CodingAgent = 'claude' | 'codex' | (string & {});
+
+/** What an agent can do from the app on one computer, as its runner reports it. */
+export interface AgentSupports {
+  prompts: boolean;
+  questions: boolean;
+  session_rules: boolean;
+  images: boolean;
+  send_now: boolean;
+  shell: boolean;
+}
+
+export interface MachineAgent {
+  id: CodingAgent;
+  supports: AgentSupports;
+}
+
+const EVERYTHING: AgentSupports = {
+  prompts: true,
+  questions: true,
+  session_rules: true,
+  images: true,
+  send_now: true,
+  shell: true,
+};
+
+/** Claude Code alone, with everything: what a hub or a runner without agents means. */
+export const CLAUDE_ONLY: MachineAgent[] = [{ id: 'claude', supports: EVERYTHING }];
 
 export interface RemoteRepo {
   id: string;
@@ -34,6 +63,8 @@ export interface RemoteMachine {
   runner_needs_update: boolean;
   /** The worktree clean-up preview; null from a hub or a runner without it. */
   cleanup: MachineCleanup | null;
+  /** The coding agents its runner found; Claude Code alone on an older hub or runner. */
+  agents: MachineAgent[];
 }
 
 export type CleanupArchive = 'pending' | 'failed' | 'timeout' | null;
@@ -292,6 +323,29 @@ function readWorktree(raw: unknown): CleanupWorktree | null {
   };
 }
 
+function readAgents(raw: unknown): MachineAgent[] {
+  if (!Array.isArray(raw)) return CLAUDE_ONLY;
+  return raw
+    .map((item) => {
+      const a = obj(item);
+      const id = str(a.id);
+      if (!id) return null;
+      const s = obj(a.supports);
+      return {
+        id,
+        supports: {
+          prompts: bool(s.prompts),
+          questions: bool(s.questions),
+          session_rules: bool(s.session_rules),
+          images: bool(s.images),
+          send_now: bool(s.send_now),
+          shell: bool(s.shell),
+        },
+      };
+    })
+    .filter((agent): agent is MachineAgent => agent !== null);
+}
+
 function readCleanup(raw: unknown): MachineCleanup | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const c = obj(raw);
@@ -328,6 +382,7 @@ export function readMachine(raw: unknown): RemoteMachine | null {
     shell: switchOf(m.shell),
     runner_needs_update: bool(m.runner_needs_update),
     cleanup: readCleanup(m.cleanup),
+    agents: readAgents(m.agents),
   };
 }
 
@@ -635,7 +690,15 @@ export async function putQuickCommands(
 
 export async function startSession(
   client: HubClient,
-  body: { machine: string; repo?: string; branch?: string; text: string; permission_mode?: PermissionMode },
+  body: {
+    machine: string;
+    repo?: string;
+    branch?: string;
+    text: string;
+    permission_mode?: PermissionMode;
+    /** Sent only for another agent than Claude Code, and only to a hub with `sessions_agents`. */
+    agent?: CodingAgent;
+  },
   idempotencyKey: string,
 ): Promise<RemoteCommand> {
   return commandOf(await client.request<unknown>('/sessions/remote/start', { method: 'POST', body, idempotencyKey }));

@@ -10,6 +10,8 @@ import type { SessionSummary } from '../../api/overview';
 import { StatusGlyph } from '../../design/components';
 import { compactAge, parseInstant } from '../../shared/format';
 import { sessionsCopy } from './copy';
+import { remoteCopy } from './remote/copy';
+import { agentName } from './remote/model';
 import { useSessionWorkStatus } from './remote/queries';
 import { displayTitle, lastPromptLine, lastReplyLine, liveWaitLine, prLabel, safeUrl, sessionContext, sessionTitle } from './model';
 import { usageCopy } from './usage/copy';
@@ -54,6 +56,12 @@ export function SessionRow({
         <span className="row__main">
           <span className="row__title-line">
             <span className={`row__title${untitled ? ' t-secondary' : ''}`}>{sessionTitle(session)}</span>
+            {/* Claude Code is the default and stays unmarked; any other agent says its name. */}
+            {session.agent && session.agent !== 'claude' ? (
+              <span className="capsule session-row__agent" title={remoteCopy.agent.badge(agentName(session.agent))}>
+                {agentName(session.agent)}
+              </span>
+            ) : null}
           </span>
           <span className="session-row__context" style={prs > 0 ? { paddingRight: prs * 46 } : undefined}>
             {context.map((part, index) => (

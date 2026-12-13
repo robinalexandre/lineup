@@ -42,6 +42,11 @@ export function shellOffered(): boolean {
   return remoteOffered() && offers('sessions_shell');
 }
 
+/** Whether this hub says which coding agent each session is, and starts other agents (`sessions_agents`). */
+export function agentsOffered(): boolean {
+  return offers('sessions') && offers('sessions_agents');
+}
+
 /** Whether this hub keeps quick commands for the `!` mode (`sessions_quick_commands`). */
 export function quickCommandsOffered(): boolean {
   return shellOffered() && offers('sessions_quick_commands');

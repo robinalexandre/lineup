@@ -16,6 +16,7 @@ export function hubFeatureName(feature: Feature): string {
     feature === 'sessions_remote' ||
     feature === 'sessions_shell' ||
     feature === 'sessions_quick_commands' ||
+    feature === 'sessions_agents' ||
     feature === 'sessions_usage' ||
     feature === 'sessions_live_state' ||
     feature === 'computers_status'

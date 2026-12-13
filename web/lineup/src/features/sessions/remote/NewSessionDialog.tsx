@@ -15,18 +15,44 @@ import { Dialog, FieldProblem } from '../../../design/Dialog';
 import { commonCopy } from '../../../shared/copy';
 import { useToast } from '../../../shared/toast';
 import { remoteCopy } from './copy';
-import { defaultRepo, machineName, modeLabel, plainBranch, remoteErrorText, sendBlocker } from './model';
-import { COMMANDS_KEY, trusted } from './queries';
+import {
+  agentName,
+  agentNotes,
+  agentSupports,
+  defaultRepo,
+  machineName,
+  modeLabel,
+  plainBranch,
+  remoteErrorText,
+  sendBlocker,
+  startAgents,
+} from './model';
+import { COMMANDS_KEY, agentsOffered, trusted } from './queries';
 
 export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; onClose: () => void }) {
   const copy = remoteCopy.start;
   const toast = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const ids = { computer: useId(), repo: useId(), branch: useId(), mode: useId(), prompt: useId(), help: useId() };
+  const ids = {
+    computer: useId(),
+    agent: useId(),
+    agentHelp: useId(),
+    repo: useId(),
+    branch: useId(),
+    mode: useId(),
+    prompt: useId(),
+    help: useId(),
+  };
   const ready = status.machines.filter((machine) => machine.enabled && sendBlocker(machine) === null);
   const [machineId, setMachineId] = useState(ready[0]?.machine ?? '');
   const machine = ready.find((m) => m.machine === machineId);
+  // Only the agents the computer's runner found, on a hub that names them; Claude Code otherwise.
+  const offered = agentsOffered();
+  const agents = startAgents(machine, offered);
+  const [chosenAgent, setAgent] = useState(agents[0]?.id ?? 'claude');
+  const agent = agents.some((item) => item.id === chosenAgent) ? chosenAgent : (agents[0]?.id ?? 'claude');
+  const notes = agentNotes(agent, agentSupports(machine, agent));
   const [repo, setRepo] = useState(defaultRepo(machine));
   const [branch, setBranch] = useState('');
   const modes = status.permission_modes;
@@ -37,7 +63,8 @@ export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; on
   const [problem, setProblem] = useState<string | null>(null);
 
   const branchOk = plainBranch(branch);
-  const canStart = Boolean(machine) && Boolean(repo) && branchOk && text.trim() !== '' && !working;
+  const canStart =
+    Boolean(machine) && agents.length > 0 && Boolean(repo) && branchOk && text.trim() !== '' && !working;
 
   const start = async () => {
     if (!machine || !canStart) return;
@@ -53,6 +80,8 @@ export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; on
             ...(branch.trim() ? { branch: branch.trim() } : {}),
             text: text.trim(),
             permission_mode: mode,
+            // Claude Code is every hub's default: an older hub never sees the field.
+            ...(agent !== 'claude' ? { agent } : {}),
           },
           key,
         ),
@@ -112,6 +141,29 @@ export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; on
             ))}
           </select>
         </label>
+        {offered && (agents.length > 1 || agent !== 'claude') ? (
+          <div className="field">
+            <label className="field__label" htmlFor={ids.agent}>
+              {remoteCopy.agent.label}
+            </label>
+            <select
+              id={ids.agent}
+              className="assistant__select"
+              value={agent}
+              aria-describedby={ids.agentHelp}
+              onChange={(event) => setAgent(event.target.value)}
+            >
+              {agents.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {agentName(item.id)}
+                </option>
+              ))}
+            </select>
+            <span className="field__help" id={ids.agentHelp}>
+              {[remoteCopy.agent.help, ...notes].join(' ')}
+            </span>
+          </div>
+        ) : null}
         <label className="field" htmlFor={ids.repo}>
           <span className="field__label">{copy.repo}</span>
           {machine && machine.repos.length > 0 ? (
