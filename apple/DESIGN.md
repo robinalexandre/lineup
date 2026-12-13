@@ -1421,6 +1421,27 @@ itself (`session_remote.py on`).
   `!` mode instead of showing them disabled, and says why in one secondary line above the
   field, plus one more when the computer cannot relay Codex's approvals, with the command
   that fixes it (§20 rule 3: what is unavailable says what is true and what to do).
+- **Course entre agents** (`sessions_race`): a switch in Nouvelle session, under the branch.
+  On, the single Agent picker gives way to 2 to 4 "Exécution n" rows, each an agent and a
+  model the computer offers ("Par défaut" first), `minus.circle` to drop one down to two,
+  "Ajouter une exécution" up to four; the branch becomes the runs' prefix (its footer says
+  `-1`, `-2`…); under the rows, the plan's gauge as on the Sessions list and a footer saying
+  the race costs about N times one session's quota. "Lancer la course" (`flag.checkered`)
+  starts every run or none, then pushes **Course**: one card per run, columns scrolled
+  sideways on iPad and Mac (320 to 460 pt each), stacked on iPhone. A card: the shared
+  status glyph and "agent · model", the branch (middle-truncated), the command's state, the
+  session's usage line (quota share, API equivalent, lines) as on its row, the test line
+  (`checkmark.circle`, `xmark.circle` in attention red, or `questionmark.circle`) always
+  marked "(deviné)" with a help text saying it is read from the transcript, "Ouvrir la
+  session", and "Garder celle-ci" (prominent) until a run is kept; then the diff's counts and
+  each file folded, its hunks drawn by the PR files screen's own lines, read-only. Keeping
+  asks first in a confirmation dialog that says the others stop and nothing is merged or
+  pushed; then the kept card carries a "Gardée" status chip, the others a neutral "Écartée",
+  and a toast confirms. The screen reads the race again every 5 s while a run waits or
+  works. Sessions lists "Courses" with their count under the computers once one exists.
+  §20: empty states (no race, no diff yet, never started) say what is true; a refused keep
+  shows inline in attention red above the cards and the dialog stays the one way in; loading
+  is a spinner, a failed load an empty state with Retry.
 - **Droits accordés** (the transcript's `ellipsis` menu, `checkmark.shield`; pushed): what
   the latest run from the app reported (`GET /sessions/{id}/rights`). Modes ("Mode du
   lancement", "Mode par défaut du projet"); rules in three sections, "Autorisé sans

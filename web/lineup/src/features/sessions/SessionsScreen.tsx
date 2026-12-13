@@ -31,6 +31,7 @@ import { RightsView } from './remote/RightsView';
 import { TranscriptView } from './TranscriptView';
 import { ComputersStrip } from './computers/ComputersStrip';
 import { PlanUsageStrip } from './usage/PlanUsageStrip';
+import { RacesStrip } from './race/RacesStrip';
 import './sessions.css';
 
 function scopeOf(value: string | null): SearchScope {
@@ -126,6 +127,7 @@ export function SessionsScreen({ rights = false }: { rights?: boolean } = {}) {
       <h1 className="visually-hidden">{sessionsCopy.title}</h1>
       <SessionsRemoteBar />
       <AutomationsLink />
+      <RacesStrip />
       <PlanUsageStrip />
       <ComputersStrip />
       <div className="sessions-field">

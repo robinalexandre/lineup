@@ -41,7 +41,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.5"
+VERSION = "1.6"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -395,6 +395,10 @@ def remember_worktree(
             "made_at": su.iso(time.time()),
             "sessions": [],
         }
+        # The commit it started from: a race's diff is everything since (worktree_diff).
+        base = _git(path, "rev-parse", "HEAD")
+        if base.returncode == 0 and HEX_COMMIT.fullmatch(base.stdout.strip()):
+            made[worktree_id(path)]["base"] = base.stdout.strip()
         if len(made) > MAX_WORKTREES:
             oldest = sorted(made, key=lambda key: str(made[key].get("made_at")))
             for key in oldest[: len(made) - MAX_WORKTREES]:
@@ -565,6 +569,128 @@ def remove_worktree(runner: Runner, entry: dict[str, Any], target: str) -> bool:
             _git(folder, "branch", "-D", branch)
     log(runner.files, f"worktree {entry['repo']} {branch} removed: its pull requests ended")
     return True
+
+
+# --- A race's run: what its worktree changed (API §8.10) ---------------------------------
+
+HEX_COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
+DIFF_FILES = 300
+# All patches together, before the event's JSON (the hub takes 1 MiB).
+DIFF_CHARS = 150_000
+# A new file larger than this, or holding a NUL byte, is listed without its lines.
+NEW_FILE_BYTES = 256 * 1024
+_DIFF_HEADER = re.compile(r"^diff --git a/(.*) b/(.*)$")
+
+
+def _diff_blocks(text: str) -> list[dict[str, Any]]:
+    """``git diff`` cut per file: its path (and the one it was renamed from), its status,
+    its +/- line counts and its hunks from the first ``@@`` on (None for a binary)."""
+    files: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    for line in text.split("\n"):
+        header = _DIFF_HEADER.match(line)
+        if header is not None:
+            current = {"path": header[2], "status": "modified", "additions": 0, "deletions": 0}
+            current["lines"] = []
+            files.append(current)
+            continue
+        if current is None:
+            continue
+        if current["lines"]:
+            if line.startswith("+"):
+                current["additions"] += 1
+            elif line.startswith("-"):
+                current["deletions"] += 1
+            current["lines"].append(line)
+        elif line.startswith("@@"):
+            current["lines"].append(line)
+        elif line.startswith("new file mode"):
+            current["status"] = "added"
+        elif line.startswith("deleted file mode"):
+            current["status"] = "removed"
+        elif line.startswith("rename from "):
+            current["status"] = "renamed"
+            current["previous_path"] = line[len("rename from ") :]
+        elif line.startswith("rename to "):
+            current["path"] = line[len("rename to ") :]
+        elif line.startswith("+++ b/"):
+            current["path"] = line[len("+++ b/") :]
+        elif line.startswith("--- a/") and current["status"] == "removed":
+            current["path"] = line[len("--- a/") :]
+        elif line.startswith("Binary files "):
+            current["binary"] = True
+    for item in files:
+        lines = item.pop("lines")
+        while lines and lines[-1] == "":
+            lines.pop()
+        item["patch"] = None if item.pop("binary", False) else "\n".join(lines)
+    return files
+
+
+def _new_file(target: str, rel: str) -> dict[str, Any]:
+    """An untracked file as git would show it added; its lines only when it is text."""
+    item: dict[str, Any] = {"path": rel, "status": "added", "additions": 0, "deletions": 0}
+    item["patch"] = None
+    path = os.path.join(target, rel)
+    try:
+        if os.path.islink(path) or os.path.getsize(path) > NEW_FILE_BYTES:
+            return item
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        return item
+    if b"\0" in data:
+        return item
+    lines = data.decode("utf-8", "replace").splitlines()
+    item["additions"] = len(lines)
+    if lines:
+        item["patch"] = "\n".join([f"@@ -0,0 +1,{len(lines)} @@", *("+" + x for x in lines)])
+    return item
+
+
+def worktree_diff(files: Files, target: str) -> dict[str, Any] | None:
+    """What a race's run changed in its worktree since the commit the runner made it from:
+    commits, edits not committed and new files git does not ignore (an ignored ``.env``
+    never). Each patch redacted here, the hub redacting it again; at most DIFF_FILES files
+    and DIFF_CHARS of patches, the rest listed without lines (``truncated``). None when the
+    folder is not a worktree this runner made, or git cannot tell."""
+    entry = made_worktrees(files).get(worktree_id(target))
+    if entry is None:
+        return None
+    base = entry.get("base") if isinstance(entry.get("base"), str) else None
+    if base is None or not HEX_COMMIT.fullmatch(base):
+        return None
+    flags = ("-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-M")
+    tracked = subprocess.run(  # noqa: S603 (a list, no shell; base checked)
+        ["git", "-C", target, *flags, base, "--"],  # noqa: S607
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    others = _git(target, "ls-files", "--others", "--exclude-standard", "-z")
+    if tracked.returncode or others.returncode:
+        return None
+    found = _diff_blocks(tracked.stdout.decode("utf-8", "replace"))
+    known = {item["path"] for item in found}
+    for rel in sorted(p for p in others.stdout.split("\0") if p and p not in known):
+        if len(found) >= DIFF_FILES:
+            break
+        found.append(_new_file(target, rel))
+    truncated = len(found) > DIFF_FILES
+    left = DIFF_CHARS
+    shown = []
+    for item in found[:DIFF_FILES]:
+        patch = item.get("patch")
+        if isinstance(patch, str):
+            patch = su.redact(patch)
+            if len(patch) > left:
+                patch, truncated = None, True
+            else:
+                left -= len(patch)
+        shown.append({**item, "path": su.clean_line(item["path"], 300), "patch": patch})
+        if "previous_path" in item:
+            shown[-1]["previous_path"] = su.clean_line(item["previous_path"], 300)
+    return {"base": base, "files": shown, "truncated": truncated}
 
 
 def cleanup_on(config: dict[str, Any]) -> bool:
@@ -1498,6 +1624,7 @@ def claude_args(
     # on any failure), so nothing waits on this stdin for an answer.
     args += ["--permission-prompt-tool", "stdio"]
     args += ["--permission-mode", mode, "--settings", str(settings_file)]
+    args += model_args("claude", command)
     args += ["--resume", session_id] if resume else ["--session-id", session_id]
     if shared:
         args += ["--append-system-prompt", SHARED_NOTE]
@@ -2257,9 +2384,14 @@ class Live:
         if not ended:
             return
         self.runner.upload()
+        diff = None
+        if self.cwd is not None and any(d.command.get("diff") is True for d in ended):
+            # A race's run: what its worktree changed, for the app's side-by-side view.
+            diff = worktree_diff(self.files, self.cwd)
         for delivery in ended:
             state, detail = delivery.outcome or ("failed", None)
-            tell(self.runner, delivery, state, detail)
+            extra = {"diff": diff} if diff is not None and delivery.command.get("diff") else {}
+            tell(self.runner, delivery, state, detail, **extra)
 
 
 def _stderr_tail(path: Path) -> str:
@@ -2833,6 +2965,32 @@ class Codex:
 
 
 AGENTS: dict[str, Any] = {"claude": ClaudeCode(), "codex": Codex()}
+# The models offered from the app per agent, as each agent's own --model takes them: Claude
+# Code's aliases by default, none for Codex (its own default). `models AGENT NAME…` sets them.
+DEFAULT_MODELS: dict[str, tuple[str, ...]] = {"claude": ("opus", "sonnet", "haiku"), "codex": ()}
+MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,79}")
+MAX_MODELS = 20
+
+
+def models_of(config: dict[str, Any], agent: str) -> list[str]:
+    """The models this computer offers for ``agent``: its own list (remote.json ``models``),
+    else the default. A name that is not a plain model name is never offered."""
+    chosen = config.get("models")
+    found = chosen.get(agent) if isinstance(chosen, dict) else None
+    names = found if isinstance(found, list) else list(DEFAULT_MODELS.get(agent, ()))
+    return [n for n in names if isinstance(n, str) and MODEL.fullmatch(n)][:MAX_MODELS]
+
+
+def model_args(agent: str, command: dict[str, Any]) -> list[str]:
+    """The model flag of a command that names one (a race's run), checked again here."""
+    model = command.get("model")
+    if model is None:
+        return []
+    if not isinstance(model, str) or not MODEL.fullmatch(model):
+        raise RuntimeError("not a model name")
+    return ["-m", model] if agent == "codex" else ["--model", model]
+
+
 # A rollout written this recently by another process means a Codex session open elsewhere.
 CODEX_QUIET = 30.0
 # The sandbox and the approval policy of each mode: never danger-full-access, never a bypass.
@@ -2850,7 +3008,14 @@ def codex_args(codex: str, command: dict[str, Any], thread: str | None) -> list[
         raise RuntimeError(f"permission mode {mode!r} refused")
     if thread is not None and not SESSION_ID.fullmatch(thread):
         raise RuntimeError("not a thread id")
-    args = [codex, "exec", "--json", "--sandbox", CODEX_SANDBOX[mode]]
+    args = [
+        codex,
+        "exec",
+        "--json",
+        "--sandbox",
+        CODEX_SANDBOX[mode],
+        *model_args("codex", command),
+    ]
     args += ["-c", f'approval_policy="{CODEX_APPROVAL[mode]}"']
     args += ["-c", 'approvals_reviewer="user"', "-c", "features.hooks=true"]
     return [*args, "resume", thread, "-"] if thread else [*args, "-"]
@@ -3345,6 +3510,7 @@ class Runner:
                 "id": agent.id,
                 "installed": installed(self.program(agent.id)),
                 "supports": agent.supports_here(self.files),
+                "models": models_of(self.config, agent.id),
             }
             for agent in AGENTS.values()
         ]
@@ -3387,6 +3553,13 @@ class Runner:
             # agent is never tried where it was not found.
             if refusal is None and agent.id != "claude" and not installed(self.program(agent.id)):
                 refusal = f"{agent.name} is not installed on this computer."
+            model = command.get("model")
+            if (
+                refusal is None
+                and model is not None
+                and model not in models_of(self.config, agent.id)
+            ):
+                refusal = f"This computer offers no model {model} for {agent.name}."
             if refusal is not None:
                 self._refuse(command, refusal)
                 continue
@@ -3488,6 +3661,11 @@ def _sane(command: Any) -> bool:
     repo, branch = command.get("repo"), command.get("branch")
     message_uuid, attempt = command.get("message_uuid"), command.get("attempt")
     attachments = command.get("attachments")
+    model = command.get("model")
+    if model is not None and not (isinstance(model, str) and MODEL.fullmatch(model)):
+        return False
+    if command.get("diff") not in (None, True, False):
+        return False
     if command.get("kind") == "shell":
         # A shell command: its command and its time limit, nothing that would reach Claude.
         timeout = command.get("timeout_seconds")
@@ -4490,6 +4668,19 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     ch.add_argument("action", nargs="?", choices=("install", "uninstall"))
+    mo = commands.add_parser(
+        "models",
+        help="the models the app may pick for an agent here (claude, codex)",
+        description=(
+            "The models Lineup offers for each agent on this computer, as the agent's own "
+            "--model takes them (a race picks among them). Claude Code offers opus, sonnet and "
+            "haiku by default, Codex none (its own default). With names, replaces the agent's "
+            "list; with --default, back to the default; with none, shows it."
+        ),
+    )
+    mo.add_argument("agent", choices=AGENT_IDS)
+    mo.add_argument("names", nargs="*")
+    mo.add_argument("--default", action="store_true", help="back to the default list")
     return parser
 
 
@@ -4591,7 +4782,32 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         )
     if args.command == "setup":
         return setup_command(files, config, args)
+    if args.command == "models":
+        return models_command(files, config, args.agent, args.names, args.default)
     return run_loop(files, once=args.once)
+
+
+def models_command(
+    files: Files, config: dict[str, Any], agent: str, names: list[str], default: bool
+) -> int:
+    """``models AGENT [NAME…]``: the models the app may pick for that agent here, changed on
+    this computer only (remote.json); the hub hears of them with the next poll."""
+    chosen = config.get("models") if isinstance(config.get("models"), dict) else {}
+    if default or names:
+        bad = [n for n in names if not MODEL.fullmatch(n)]
+        if bad or len(names) > MAX_MODELS:
+            print(f"Not model names (at most {MAX_MODELS}): {' '.join(bad)}", file=sys.stderr)
+            return 2
+        chosen = dict(chosen)
+        if default:
+            chosen.pop(agent, None)
+        else:
+            chosen[agent] = list(dict.fromkeys(names))
+        config["models"] = chosen
+        save_config(files, config)
+    shown = models_of(config, agent)
+    print(f"{AGENTS[agent].name}: {' '.join(shown) if shown else 'its own default only'}")
+    return 0
 
 
 def shell_command(files: Files, config: dict[str, Any], state: str | None) -> int:

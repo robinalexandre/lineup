@@ -635,12 +635,14 @@ FEATURES: tuple[Feature, ...] = (
         # several of a PR's items in one message (the draft's topic ``batch``, §8.5);
         # a `!` command run in a session's folder, each computer turning it on itself;
         # saved quick commands per repo, offered before a free `!` command;
-        # each session's coding agent, and new sessions with Codex (``agent``, per computer).
+        # each session's coding agent, and new sessions with Codex (``agent``, per computer);
+        # one prompt raced by several agents and models, compared, one kept (§8.10).
         also=(
             "sessions_remote",
             "sessions_shell",
             "sessions_quick_commands",
             "sessions_agents",
+            "sessions_race",
             "dev_to_session",
             "dev_batch_send",
             "sessions_usage",

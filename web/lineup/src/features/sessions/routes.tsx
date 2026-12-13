@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router';
 import { DEEP_LINKS, PAGES } from '../../app/links';
 import { Offered } from '../settings/FeatureGate';
+import { RaceScreen } from './race/RaceScreen';
 import { RemoteSettingsScreen } from './remote/RemoteSettingsScreen';
 import { SessionsScreen } from './SessionsScreen';
 
@@ -14,6 +15,14 @@ export const sessionsRoutes: RouteObject[] = [
     element: (
       <Offered feature="sessions_remote">
         <SessionsScreen rights />
+      </Offered>
+    ),
+  },
+  {
+    path: PAGES.sessionRace,
+    element: (
+      <Offered feature="sessions_race">
+        <RaceScreen />
       </Offered>
     ),
   },

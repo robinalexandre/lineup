@@ -203,6 +203,10 @@ enum SessionsRoute: Hashable, Sendable {
     case automations
     /// One automation: what it does, when, and its runs.
     case automation(id: String)
+    /// "Course": one prompt's runs side by side, one kept (hub-api.md §8.10).
+    case race(id: String)
+    /// The latest races.
+    case races
 
     var presentation: Route.Presentation {
         switch self {

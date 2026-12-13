@@ -7,6 +7,8 @@
 
 import type { OutboxRequest } from '../shared/outbox';
 import type { HubClient } from './client';
+import type { ChangedFile, DiffHunk } from './dev';
+import type { SessionSummary } from './overview';
 import type { Instant } from './types';
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | (string & {});
@@ -27,6 +29,8 @@ export interface AgentSupports {
 export interface MachineAgent {
   id: CodingAgent;
   supports: AgentSupports;
+  /** The models its runner offers (feature `sessions_race`, runner 1.6); [] = the agent's default only. */
+  models?: string[];
 }
 
 const EVERYTHING: AgentSupports = {
@@ -230,6 +234,60 @@ export interface RemoteCommand {
   attempts: number;
   /** A shell command's time limit; null for the others and on an older hub. */
   timeout_seconds: number | null;
+  /** The model asked for (feature `sessions_race`); null for the agent's default and on an older hub. */
+  model?: string | null;
+}
+
+/** A race's run diff (§8.10): the files in the shape of a PR's (§7.1). */
+export interface RaceDiff {
+  base: string | null;
+  reported_at: Instant | null;
+  additions: number;
+  deletions: number;
+  changed_files: number;
+  truncated: boolean;
+  /** Null in the list of races: only one race read whole carries the lines. */
+  files: ChangedFile[] | null;
+}
+
+export interface RaceTests {
+  label: string;
+  ok: boolean | null;
+  at: Instant | null;
+}
+
+export interface RaceRun {
+  index: number;
+  agent: CodingAgent;
+  model: string | null;
+  branch: string | null;
+  session_id: string;
+  session: SessionSummary | null;
+  command: RemoteCommand | null;
+  state: CommandState | null;
+  outcome: 'kept' | 'discarded' | null;
+  diff: RaceDiff | null;
+  tests: RaceTests | null;
+}
+
+/** One prompt raced by several runs on one computer (feature `sessions_race`, §8.10). */
+export interface Race {
+  id: string;
+  machine: string;
+  repo: string | null;
+  title: string | null;
+  permission_mode: PermissionMode;
+  created_at: Instant | null;
+  kept: string | null;
+  kept_at: Instant | null;
+  runs: RaceRun[];
+}
+
+export interface RaceRunInput {
+  /** Claude Code when absent. */
+  agent?: CodingAgent;
+  /** One of the computer's `models` for that agent; absent for the agent's default. */
+  model?: string;
 }
 
 export type RuleKind = 'allow' | 'ask' | 'deny';
@@ -326,7 +384,7 @@ function readWorktree(raw: unknown): CleanupWorktree | null {
 function readAgents(raw: unknown): MachineAgent[] {
   if (!Array.isArray(raw)) return CLAUDE_ONLY;
   return raw
-    .map((item) => {
+    .map((item): MachineAgent | null => {
       const a = obj(item);
       const id = str(a.id);
       if (!id) return null;
@@ -341,6 +399,8 @@ function readAgents(raw: unknown): MachineAgent[] {
           send_now: bool(s.send_now),
           shell: bool(s.shell),
         },
+        // Absent from a hub or a runner older than races: the agent's default only.
+        models: Array.isArray(a.models) ? a.models.filter((model): model is string => typeof model === 'string') : undefined,
       };
     })
     .filter((agent): agent is MachineAgent => agent !== null);
@@ -560,8 +620,101 @@ export function readCommand(raw: unknown): RemoteCommand | null {
       .filter((attachment): attachment is CommandAttachment => attachment !== null),
     attempts: num(c.attempts, 1),
     timeout_seconds: positive(c.timeout_seconds),
+    model: str(c.model),
   };
 }
+
+function readHunk(raw: unknown, index: number): DiffHunk {
+  const h = obj(raw);
+  return {
+    index: num(h.index, index),
+    old_start: num(h.old_start, 0),
+    old_lines: num(h.old_lines, 0),
+    new_start: num(h.new_start, 0),
+    new_lines: num(h.new_lines, 0),
+    section: str(h.section) ?? '',
+    lines: list(h.lines).filter((line): line is string => typeof line === 'string'),
+  };
+}
+
+function readChangedFile(raw: unknown): ChangedFile | null {
+  const f = obj(raw);
+  const path = str(f.path);
+  if (!path) return null;
+  return {
+    path,
+    previous_path: str(f.previous_path),
+    status: str(f.status) ?? 'changed',
+    additions: num(f.additions, 0),
+    deletions: num(f.deletions, 0),
+    hunks: list(f.hunks).map(readHunk),
+    no_patch: bool(f.no_patch),
+    truncated: bool(f.truncated),
+  };
+}
+
+function readRaceDiff(raw: unknown): RaceDiff | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const d = obj(raw);
+  return {
+    base: str(d.base),
+    reported_at: str(d.reported_at),
+    additions: num(d.additions, 0),
+    deletions: num(d.deletions, 0),
+    changed_files: num(d.changed_files, 0),
+    truncated: bool(d.truncated),
+    files: Array.isArray(d.files)
+      ? d.files.map(readChangedFile).filter((file): file is ChangedFile => file !== null)
+      : null,
+  };
+}
+
+function readRaceRun(raw: unknown, index: number): RaceRun | null {
+  const r = obj(raw);
+  const sessionId = str(r.session_id);
+  if (!sessionId) return null;
+  const session = obj(r.session);
+  const tests = obj(r.tests);
+  const testsLabel = str(tests.label);
+  return {
+    index: num(r.index, index + 1),
+    agent: str(r.agent) ?? 'claude',
+    model: str(r.model),
+    branch: str(r.branch),
+    session_id: sessionId,
+    session: typeof session.id === 'string' ? (session as unknown as SessionSummary) : null,
+    command: r.command ? readCommand(r.command) : null,
+    state: r.state ? oneOf<CommandState>(r.state, COMMAND_STATES, 'unknown') : null,
+    outcome: r.outcome === 'kept' || r.outcome === 'discarded' ? r.outcome : null,
+    diff: readRaceDiff(r.diff),
+    tests: testsLabel ? { label: testsLabel, ok: typeof tests.ok === 'boolean' ? tests.ok : null, at: str(tests.at) } : null,
+  };
+}
+
+export function readRace(raw: unknown): Race | null {
+  const r = obj(raw);
+  const id = str(r.id);
+  if (!id) return null;
+  return {
+    id,
+    machine: str(r.machine) ?? '',
+    repo: str(r.repo),
+    title: str(r.title),
+    permission_mode: str(r.permission_mode) ?? 'default',
+    created_at: str(r.created_at),
+    kept: str(r.kept),
+    kept_at: str(r.kept_at),
+    runs: list(r.runs)
+      .map(readRaceRun)
+      .filter((run): run is RaceRun => run !== null),
+  };
+}
+
+const raceOf = (raw: unknown): Race => {
+  const race = readRace(obj(raw).race);
+  if (!race) throw new Error('The hub answered without a race.');
+  return race;
+};
 
 function readRights(raw: unknown): Rights | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -702,6 +855,40 @@ export async function startSession(
   idempotencyKey: string,
 ): Promise<RemoteCommand> {
   return commandOf(await client.request<unknown>('/sessions/remote/start', { method: 'POST', body, idempotencyKey }));
+}
+
+/** The same prompt to 2-4 runs, each in its own worktree (feature `sessions_race`, §8.10). */
+export async function startRace(
+  client: HubClient,
+  body: {
+    machine: string;
+    repo?: string;
+    branch?: string;
+    text: string;
+    permission_mode?: PermissionMode;
+    runs: RaceRunInput[];
+  },
+  idempotencyKey: string,
+): Promise<Race> {
+  return raceOf(await client.request<unknown>('/sessions/remote/races', { method: 'POST', body, idempotencyKey }));
+}
+
+export async function listRaces(client: HubClient, signal?: AbortSignal): Promise<Race[]> {
+  const answer = await client.request<unknown>('/sessions/remote/races', { query: { limit: 20 }, signal });
+  return list(obj(answer).races)
+    .map(readRace)
+    .filter((race): race is Race => race !== null);
+}
+
+export async function getRace(client: HubClient, id: string, signal?: AbortSignal): Promise<Race> {
+  return raceOf(await client.request<unknown>(`/sessions/remote/races/${enc(id)}`, { signal }));
+}
+
+/** Keeps one run: the others are stopped; nothing is merged or pushed. Trusted app only. */
+export async function keepRaceRun(client: HubClient, id: string, sessionId: string): Promise<Race> {
+  return raceOf(
+    await client.request<unknown>(`/sessions/remote/races/${enc(id)}/keep`, { method: 'POST', body: { session_id: sessionId } }),
+  );
 }
 
 export async function listCommands(

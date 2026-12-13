@@ -684,6 +684,29 @@ public enum Routes {
             .send(.post, "/sessions/remote/start", body: session, creating: true)
         }
 
+        /// Feature `sessions_race` (§8.10): the same prompt to 2 to 4 runs, each a start with its
+        /// checks, all queued or none. `201`; `422 invalid` (`runs[i].model`…), `409 agent_unavailable`,
+        /// `remote_off`, `no_runner`, `computer_off`. Send it with an idempotency key.
+        public static func startRace(_ race: RaceStart) -> Endpoint<RaceAnswer> {
+            .send(.post, "/sessions/remote/races", body: race, creating: true)
+        }
+
+        /// The latest races, newest first, each diff without its files.
+        public static func races(limit: Int = 20) -> Endpoint<RacesPage> {
+            .get("/sessions/remote/races", query: [QueryItem("limit", String(clamp(limit, 1, 50)))])
+        }
+
+        /// One race with its runs' files and hunks; `404` for an unknown one.
+        public static func race(_ id: String) -> Endpoint<RaceAnswer> {
+            .get("/sessions/remote/races/\(segment(id))")
+        }
+
+        /// The run kept; the others stopped. Nothing is merged or pushed. `409 kept` once another
+        /// was kept; trusted app only.
+        public static func keepRaceRun(_ id: String, sessionID: String) -> Endpoint<RaceAnswer> {
+            .send(.post, "/sessions/remote/races/\(segment(id))/keep", body: RaceKeep(sessionID: sessionID))
+        }
+
         /// Feature `sessions_shell`. `201` (`kind: "shell"`); `409 shell_off`, `remote_off`,
         /// `no_runner`, `computer_off`; `422` without `confirmed`. Never queued in the outbox.
         public static func shell(_ command: RemoteShell) -> Endpoint<RemoteCommandAnswer> {

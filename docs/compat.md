@@ -172,6 +172,17 @@ Code commands. An uploader 1.7 sends `coding_agent` and `native_id`, which an ol
 as unknown fields: there, a Codex session is listed like any other, without its agent's name,
 and its resume line is Claude Code's.
 
+Racing agents (`sessions_race`, [hub-api.md §8.10](hub-api.md#810-racing-agents-on-one-task))
+are new routes and optional fields: `models` on a computer's agents, `model` on a command and
+on a start's body, `model` and `diff` on a runner's command, `diff` on a runner's ending event.
+An app shows "Race" only on a hub that lists the feature; an older hub answers `404` on the
+routes. A runner older than 1.6 sends no `models` (only the agent's default is offered there)
+and ignores `model` and `diff` on a command: a race still runs on it, each run on its agent's
+default model and with no diff to show, which the app says. A runner 1.6 sends `models` to an
+older hub, which skips them, and sends a `diff` only for a command that asked for one, so an
+older hub never receives one. A discarded run's worktree may go without a PR: an older runner
+removes it by the hub's answer as for any other, after its own look that nothing can be lost.
+
 The worktree clean-up's preview and archive script are optional fields only
 ([hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app), "Worktrees"):
 `RemoteMachine.cleanup`, a runner's `cleanup` poll field and a worktree's `archive` report

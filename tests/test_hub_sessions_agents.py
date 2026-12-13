@@ -129,7 +129,7 @@ def test_each_computer_lists_the_agents_its_runner_found(client, app_token, runn
     # An older runner names none: Claude Code alone, as before.
     poll(client, runner)
     (mac,) = get(client, app_token, "/sessions/remote")["machines"]
-    assert mac["agents"] == [{"id": "claude", "supports": EVERYTHING}]
+    assert mac["agents"] == [{"id": "claude", "supports": EVERYTHING, "models": []}]
 
 
 def test_a_codex_session_starts_only_where_codex_is_installed(client, app_token, runner):

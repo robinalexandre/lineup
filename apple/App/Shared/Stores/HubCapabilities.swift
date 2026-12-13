@@ -104,6 +104,12 @@ final class HubCapabilities {
         servesEverything || (about?.drivesOtherAgents ?? false) && offers(HubFeature.sessions)
     }
 
+    /// One prompt raced by several agents or models, compared, one kept (hub-api.md §8.10): the
+    /// hub lists `sessions_race`. An older hub offers no race.
+    var raceOffered: Bool {
+        servesEverything || (about?.racesAgents ?? false) && offers(HubFeature.sessions)
+    }
+
     /// The demo lists no features and serves them all (`AppModel` sets it).
     @ObservationIgnored var servesEverything = false
 

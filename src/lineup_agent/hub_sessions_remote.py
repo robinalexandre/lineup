@@ -42,7 +42,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from lineup_agent import hub_needs_you, hub_session_prs
+from lineup_agent import hub_needs_you, hub_pr_files, hub_session_prs
 from lineup_agent.automations import TargetRefused
 from lineup_agent.hub import (
     _MACHINE,
@@ -110,7 +110,8 @@ RIGHT_SOURCES = ("project", "local", "runner")
 RIGHT_KINDS = ("allow", "ask", "deny")
 MAX_RULES = 200
 MAX_HOOKS = 50
-EVENT_LIMIT = 256 * 1024
+# Room for a race run's diff (runner 1.6 keeps its patches under 150 000 characters).
+EVENT_LIMIT = 1024 * 1024
 COMPUTER = ("on", "off")
 
 # A message waits this long for its computer by default, at most MAX_QUEUE_HOURS.
@@ -203,6 +204,23 @@ AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex"}
 MAX_AGENTS = 10
 # A runner that names no agent (older than 1.5) runs Claude Code, which can do everything.
 CLAUDE_ONLY = ({"id": "claude", "supports": dict.fromkeys(AGENT_SUPPORTS, True)},)
+# The models a runner (1.6) offers per agent, by the names the agent's own --model takes.
+MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,79}")
+MAX_MODELS = 20
+
+# Racing agents (API §8.10): one prompt to 2 to 4 runs, each in a worktree of its own.
+RACE_RUNS = (2, 4)
+_RACE_ID = re.compile(r"race_[0-9a-f]{16}")
+MAX_RACES = 50
+RACE_TEST = re.compile(
+    r"\b(tests?|pytest|vitest|jest|mocha|rspec|phpunit|ctest|tox|nox|nextest|unittest)\b",
+    re.IGNORECASE,
+)
+# A run's diff as its runner reports it: files in the shape of a PR's (§7.1).
+DIFF_FILES = 300
+DIFF_PATCH = 200_000
+DIFF_STATUSES = ("added", "removed", "modified", "renamed")
+_BASE = re.compile(r"[0-9a-f]{7,64}")
 
 
 def valid_branch(name: str) -> bool:
@@ -277,6 +295,25 @@ def _agent_ready(row: Any, machine: str, agent: str, images: bool = False) -> di
     if images and not supports.get("images"):
         raise Refused(422, "agent_unsupported", f"{name} takes text only here.", "attachments")
     return supports
+
+
+def _model_ready(row: Any, machine: str, agent: str, model: str | None, field: str) -> None:
+    """A model is one the computer's runner offers for that agent; None is its default."""
+    if model is None:
+        return
+    found = next((a for a in agents_of(row) if a.get("id") == agent), None) or {}
+    if model not in (found.get("models") or []):
+        name = AGENT_NAMES.get(agent, agent)
+        raise Refused(422, "invalid", f"{machine} offers no model {model} for {name}.", field)
+
+
+def _model(body: dict[str, Any], field: str = "model") -> str | None:
+    value = body.get("model")
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or not MODEL.fullmatch(value):
+        raise invalid(field, "model is one of the names the computer offers for that agent.")
+    return value
 
 
 def _hours(body: dict[str, Any]) -> int:
@@ -436,6 +473,18 @@ class RemoteQueue:
             "'expired') AND finished_at < ?",
             (old,),
         )
+        # A race goes with its commands: 30 days after it started, once none of them waits.
+        db.execute(
+            "DELETE FROM remote_race_runs WHERE race_id IN (SELECT id FROM remote_races "
+            "WHERE created_at < ?) AND session_id NOT IN (SELECT session_id FROM "
+            "remote_commands WHERE state IN ('queued', 'running'))",
+            (old,),
+        )
+        db.execute(
+            "DELETE FROM remote_races WHERE created_at < ? AND id NOT IN (SELECT race_id "
+            "FROM remote_race_runs)",
+            (old,),
+        )
 
     def _finish(self, command_id: str, state: str, detail: str | None, stamp: str) -> None:
         """Ends a command; the message it carried is not kept past its run."""
@@ -530,7 +579,11 @@ class RemoteQueue:
             "shell": row["shell"] if row and row["shell"] in COMPUTER else None,
             "cleanup": self._cleanup_preview(machine, row),
             # The coding agents a new session may start with there (feature sessions_agents).
-            "agents": [{"id": a["id"], "supports": a["supports"]} for a in agents_of(row)],
+            # With the models its runner offers for each (runner 1.6; [] the agent's default).
+            "agents": [
+                {"id": a["id"], "supports": a["supports"], "models": a.get("models") or []}
+                for a in agents_of(row)
+            ],
         }
 
     # --- The worktrees a runner made (API §8.4, "Worktrees") ---------------------------
@@ -632,7 +685,8 @@ class RemoteQueue:
                     kept = "running"
                 elif state == "open":
                     kept = "pr_open"
-                elif state != "done":
+                elif state != "done" and not (not linked and self._discarded(worktree["sessions"])):
+                    # A race's run another run won needs no PR to go (API §8.10).
                     kept = "pr_unknown" if linked else "no_pr"
                 answer.append({"id": worktree["id"], "remove": kept is None, "kept": kept})
                 preview_rows.append(
@@ -756,6 +810,10 @@ class RemoteQueue:
             supports = _agent_ready(machine_row, machine, agent, bool(images))
             # "Send now" interrupts a turn only where the agent can; elsewhere it waits.
             interrupt = now and bool(supports.get("send_now"))
+            # A race's run keeps the model it was started with.
+            raced = self.store.db.execute(
+                "SELECT model FROM remote_race_runs WHERE session_id = ?", (session_id,)
+            ).fetchone()
             return self._add(
                 machine,
                 "send",
@@ -769,6 +827,7 @@ class RemoteQueue:
                 images,
                 interrupt,
                 agent=agent,
+                model=raced["model"] if raced else None,
             )
 
         return self._locked(work)
@@ -873,32 +932,272 @@ class RemoteQueue:
         runners: set[str],
         images: list[tuple[str, bytes]] | None = None,
         agent: str = CODING_AGENTS[0],
+        model: str | None = None,
     ) -> dict[str, Any]:
         def work() -> dict[str, Any]:
             row = self._ready(machine, runners)
             _agent_ready(row, machine, agent, bool(images))
-            offered = {r.get("id") for r in _repos(row["repos"]) if isinstance(r, dict)}
-            if repo is not None and repo not in offered:
-                raise Refused(422, "invalid", f"{machine} does not offer {repo}.", "repo")
-            if repo is None and not offered:
-                raise Refused(409, "no_repo", f"{machine} offers no folder to start in yet.")
-            session_id = _session_uuid()
-            self._placeholder(session_id, machine, repo, branch, text, agent)
-            return self._add(
-                machine,
-                "start",
-                session_id,
-                repo,
-                branch,
-                text,
-                mode,
-                hours,
-                by,
-                images,
-                agent=agent,
+            _model_ready(row, machine, agent, model, "model")
+            self._offered(row, machine, repo)
+            return self._start_one(
+                machine, repo, branch, text, mode, hours, by, images, agent, model
             )
 
         return self._locked(work)
+
+    def _offered(self, row: Any, machine: str, repo: str | None) -> None:
+        offered = {r.get("id") for r in _repos(row["repos"]) if isinstance(r, dict)}
+        if repo is not None and repo not in offered:
+            raise Refused(422, "invalid", f"{machine} does not offer {repo}.", "repo")
+        if repo is None and not offered:
+            raise Refused(409, "no_repo", f"{machine} offers no folder to start in yet.")
+
+    def _start_one(
+        self,
+        machine: str,
+        repo: str | None,
+        branch: str | None,
+        text: str,
+        mode: str,
+        hours: int,
+        by: str,
+        images: list[tuple[str, bytes]] | None,
+        agent: str,
+        model: str | None,
+    ) -> dict[str, Any]:
+        session_id = _session_uuid()
+        self._placeholder(session_id, machine, repo, branch, text, agent)
+        return self._add(
+            machine,
+            "start",
+            session_id,
+            repo,
+            branch,
+            text,
+            mode,
+            hours,
+            by,
+            images,
+            agent=agent,
+            model=model,
+        )
+
+    # --- Racing agents (API §8.10) -----------------------------------------------------
+
+    def race_start(
+        self,
+        machine: str,
+        repo: str | None,
+        prefix: str | None,
+        text: str,
+        mode: str,
+        hours: int,
+        by: str,
+        runners: set[str],
+        runs: list[tuple[str, str | None]],
+    ) -> dict[str, Any]:
+        """The same prompt to every run, each a new session on a branch and a worktree of its
+        own (``<prefix>-<n>``), all queued or none: every run passes the checks of a start."""
+
+        def work() -> dict[str, Any]:
+            row = self._ready(machine, runners)
+            for index, (agent, model) in enumerate(runs):
+                try:
+                    _agent_ready(row, machine, agent)
+                except Refused as refused:
+                    refused.field = refused.field or f"runs[{index}].agent"
+                    raise
+                _model_ready(row, machine, agent, model, f"runs[{index}].model")
+            self._offered(row, machine, repo)
+            race_id = _new_id("race")
+            base = prefix or f"race/{race_id[5:11]}"
+            stamp = iso(self.now)
+            self.store.db.execute(
+                "INSERT INTO remote_races (id, machine, repo, title, permission_mode, "
+                "created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (race_id, machine, repo, clean_line(text, TITLE_LIMIT) or None, mode, stamp, by),
+            )
+            for index, (agent, model) in enumerate(runs, start=1):
+                branch = f"{base}-{index}"
+                if not valid_branch(branch):
+                    raise Refused(422, "invalid", "branch makes no plain branch name.", "branch")
+                command = self._start_one(
+                    machine, repo, branch, text, mode, hours, by, None, agent, model
+                )
+                self.store.db.execute(
+                    "INSERT INTO remote_race_runs (race_id, idx, session_id, agent, model, "
+                    "branch) VALUES (?, ?, ?, ?, ?, ?)",
+                    (race_id, index, command["session_id"], agent, model, branch),
+                )
+            return self._race_json(self._race_row(race_id), files=True)
+
+        return self._locked(work)
+
+    def _race_row(self, race_id: str) -> Any:
+        return self.store.db.execute(
+            "SELECT * FROM remote_races WHERE id = ?", (race_id,)
+        ).fetchone()
+
+    def _race_json(self, row: Any, files: bool) -> dict[str, Any]:
+        db = self.store.db
+        runs = db.execute(
+            "SELECT * FROM remote_race_runs WHERE race_id = ? ORDER BY idx", (row["id"],)
+        ).fetchall()
+        summaries = self.store._summaries_of([r["session_id"] for r in runs])
+        shown = []
+        for run in runs:
+            latest = db.execute(
+                "SELECT * FROM remote_commands WHERE session_id = ? AND kind != 'shell' "
+                "ORDER BY created_at DESC, id DESC LIMIT 1",
+                (run["session_id"],),
+            ).fetchone()
+            diff = _loads(run["diff"])
+            if isinstance(diff, dict) and not files:
+                diff = {**diff, "files": None}
+            shown.append(
+                {
+                    "index": run["idx"],
+                    "agent": run["agent"],
+                    "model": run["model"],
+                    "branch": run["branch"],
+                    "session_id": run["session_id"],
+                    "session": summaries.get(run["session_id"]),
+                    "command": self._command_json(latest) if latest else None,
+                    "state": latest["state"] if latest else None,
+                    "outcome": run["outcome"],
+                    "diff": diff if isinstance(diff, dict) else None,
+                    "tests": self._tests_of(run["session_id"]),
+                }
+            )
+        return {
+            "id": row["id"],
+            "machine": row["machine"],
+            "repo": row["repo"],
+            "title": row["title"],
+            "permission_mode": row["permission_mode"],
+            "created_at": row["created_at"],
+            "kept": row["kept"],
+            "kept_at": row["kept_at"],
+            "runs": shown,
+        }
+
+    def _tests_of(self, session_id: str) -> dict[str, Any] | None:
+        """Best effort: the latest command call of the transcript that reads as a test run
+        (its label names tests or a test runner), and whether it worked. A guess from the
+        label, which the apps say so."""
+        rows = self.store.db.execute(
+            "SELECT tool_id, tool_label, ts FROM messages WHERE session_id = ? AND stream = "
+            "'main' AND kind = 'tool' AND tool_name = 'Bash' AND tool_label IS NOT NULL "
+            "ORDER BY idx DESC, line DESC LIMIT 200",
+            (session_id,),
+        ).fetchall()
+        for row in rows:
+            if not RACE_TEST.search(row["tool_label"]):
+                continue
+            result = self.store.db.execute(
+                "SELECT ok FROM messages WHERE session_id = ? AND stream = 'main' "
+                "AND kind = 'result' AND tool_use_id = ? LIMIT 1",
+                (session_id, row["tool_id"]),
+            ).fetchone()
+            ok = None if result is None or result["ok"] is None else bool(result["ok"])
+            return {"label": row["tool_label"], "ok": ok, "at": row["ts"]}
+        return None
+
+    def races(self, limit: int) -> list[dict[str, Any]]:
+        def work() -> list[dict[str, Any]]:
+            rows = self.store.db.execute(
+                "SELECT * FROM remote_races ORDER BY created_at DESC, id DESC LIMIT ?", (limit,)
+            ).fetchall()
+            return [self._race_json(row, files=False) for row in rows]
+
+        return self._locked(work)
+
+    def race(self, race_id: str) -> dict[str, Any] | None:
+        def work() -> dict[str, Any] | None:
+            row = self._race_row(race_id)
+            return self._race_json(row, files=True) if row else None
+
+        return self._locked(work)
+
+    def race_keep(self, race_id: str, session_id: str) -> dict[str, Any]:
+        """The run kept: the others are stopped (what waits is canceled, what runs is asked
+        to stop) and marked discarded, which lets the worktree clean-up take their worktrees
+        by its own rules (``worktrees_reported``). Nothing is merged, pushed or deleted here."""
+
+        def work() -> dict[str, Any]:
+            db, stamp = self.store.db, iso(self.now)
+            row = self._race_row(race_id)
+            if row is None:
+                raise Refused(404, "not_found", "No such race.")
+            runs = db.execute(
+                "SELECT session_id FROM remote_race_runs WHERE race_id = ?", (race_id,)
+            ).fetchall()
+            if session_id not in {r["session_id"] for r in runs}:
+                raise Refused(422, "invalid", "session_id is one of the race's runs.", "session_id")
+            if row["kept"] is not None:
+                if row["kept"] != session_id:
+                    raise Refused(409, "kept", "Another run of this race was kept already.")
+                return self._race_json(row, files=True)
+            db.execute(
+                "UPDATE remote_races SET kept = ?, kept_at = ? WHERE id = ?",
+                (session_id, stamp, race_id),
+            )
+            db.execute(
+                "UPDATE remote_race_runs SET outcome = CASE WHEN session_id = ? THEN 'kept' "
+                "ELSE 'discarded' END WHERE race_id = ?",
+                (session_id, race_id),
+            )
+            for run in runs:
+                if run["session_id"] != session_id:
+                    self._stop_session(run["session_id"], stamp)
+            return self._race_json(self._race_row(race_id), files=True)
+
+        return self._locked(work)
+
+    def _stop_session(self, session_id: str, stamp: str) -> None:
+        db = self.store.db
+        for command in db.execute(
+            "SELECT id, kind, state FROM remote_commands WHERE session_id = ? "
+            "AND state IN ('queued', 'running')",
+            (session_id,),
+        ).fetchall():
+            if command["state"] == "queued":
+                self._finish(command["id"], "canceled", "Another run of the race was kept.", stamp)
+                if command["kind"] == "start":
+                    self._drop_placeholder(session_id)
+            else:
+                db.execute(
+                    "UPDATE remote_commands SET stop_requested = 1 WHERE id = ?", (command["id"],)
+                )
+
+    def _discarded(self, session_ids: list[str]) -> bool:
+        """Every one of these sessions is a race's run that another run won."""
+        if not session_ids:
+            return False
+        marks = ", ".join("?" for _ in session_ids)
+        found = self.store.db.execute(
+            "SELECT session_id FROM remote_race_runs WHERE outcome = 'discarded' "  # noqa: S608
+            f"AND session_id IN ({marks})",
+            session_ids,
+        ).fetchall()
+        return {r["session_id"] for r in found} == set(session_ids)
+
+    def _raced(self, session_ids: list[str]) -> set[str]:
+        if not session_ids:
+            return set()
+        marks = ", ".join("?" for _ in session_ids)
+        found = self.store.db.execute(
+            f"SELECT session_id FROM remote_race_runs WHERE session_id IN ({marks})",  # noqa: S608
+            session_ids,
+        ).fetchall()
+        return {r["session_id"] for r in found}
+
+    def _note_diff(self, session_id: str, diff: dict[str, Any], stamp: str) -> None:
+        """A run's diff as its runner reported it at the end of a command: the latest wins."""
+        self.store.db.execute(
+            "UPDATE remote_race_runs SET diff = ?, diff_at = ? WHERE session_id = ?",
+            (json.dumps({**diff, "reported_at": stamp}), stamp, session_id),
+        )
 
     def _placeholder(
         self,
@@ -939,6 +1238,7 @@ class RemoteQueue:
         send_now: bool = False,
         timeout: int | None = None,
         agent: str = CODING_AGENTS[0],
+        model: str | None = None,
     ) -> dict[str, Any]:
         command_id, now = _new_id("rc"), self.now
         images = images or []
@@ -946,8 +1246,8 @@ class RemoteQueue:
         self.store.db.execute(
             "INSERT INTO remote_commands (id, machine, kind, session_id, repo, branch, text, "
             "permission_mode, state, created_at, created_by, expires_at, message_uuid, "
-            "send_now, attachments, timeout_seconds, agent) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?)",
+            "send_now, attachments, timeout_seconds, agent, model) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 command_id,
                 machine,
@@ -965,6 +1265,7 @@ class RemoteQueue:
                 json.dumps(listed),
                 timeout,
                 agent,
+                model,
             ),
         )
         for index, (media_type, data) in enumerate(images):
@@ -1012,6 +1313,7 @@ class RemoteQueue:
             "attempts": row["attempts"],
             "timeout_seconds": row["timeout_seconds"],
             "agent": row["agent"] or CODING_AGENTS[0],
+            "model": row["model"],
         }
 
     def commands(
@@ -1291,7 +1593,8 @@ class RemoteQueue:
                     "ORDER BY created_at, id LIMIT 20",
                     (machine,),
                 ).fetchall()
-                commands = [_runner_command(r) for r in rows]
+                raced = self._raced([r["session_id"] for r in rows])
+                commands = [_runner_command(r, race=r["session_id"] in raced) for r in rows]
             # The activity kinds taken here: a runner sends a plan only when "plan" is one.
             return {
                 "enabled": enabled,
@@ -1314,8 +1617,9 @@ class RemoteQueue:
 
         def work() -> dict[str, Any]:
             row = self._own(machine, command_id)
+            race = bool(self._raced([row["session_id"]]))
             if row["state"] == "running" and row["run_id"] == run_id:
-                return _runner_command(row, self._images(command_id))
+                return _runner_command(row, self._images(command_id), race)
             if row["state"] != "queued":
                 raise Refused(409, "not_queued", f"This command is {row['state']}.")
             machine_row = self._machine_row(machine)
@@ -1332,7 +1636,7 @@ class RemoteQueue:
                 "message_uuid = COALESCE(message_uuid, ?) WHERE id = ? AND state = 'queued'",
                 (run_id, stamp, stamp, _session_uuid(), command_id),
             )
-            return _runner_command(self._command(command_id), self._images(command_id))
+            return _runner_command(self._command(command_id), self._images(command_id), race)
 
         return self._locked(work)
 
@@ -1365,10 +1669,14 @@ class RemoteQueue:
         detail: str | None,
         rights: dict[str, Any] | None = None,
         items: list[dict[str, Any]] | None = None,
+        diff: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         def work() -> dict[str, Any]:
             row = self._running(machine, command_id, run_id)
             stamp = iso(self.now)
+            if diff is not None:
+                # Kept only for a race's run, whatever the command's state by now.
+                self._note_diff(row["session_id"], diff, stamp)
             if items and row["state"] == "running":
                 self._add_activity(row, items, stamp)
             if rights is not None and row["state"] == "running":
@@ -1617,9 +1925,12 @@ def _listed(row: Any) -> list[dict[str, Any]]:
     return value if isinstance(value, list) else []
 
 
-def _runner_command(row: Any, images: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def _runner_command(
+    row: Any, images: list[dict[str, Any]] | None = None, race: bool = False
+) -> dict[str, Any]:
     """What a runner gets of a command: in a poll, the images listed; in its claim, their
-    data too. ``attempt`` is the claim this is (above 1 once its runner restarted)."""
+    data too. ``attempt`` is the claim this is (above 1 once its runner restarted). A race's
+    run asks for the worktree's diff with its last event (``diff``), and names its model."""
     queued = row["state"] == "queued"
     found = {
         "id": row["id"],
@@ -1641,6 +1952,10 @@ def _runner_command(row: Any, images: list[dict[str, Any]] | None = None) -> dic
         found["agent"] = row["agent"]
     if row["kind"] == "shell":
         found["timeout_seconds"] = row["timeout_seconds"] or SHELL_TIMEOUT
+    if row["model"]:
+        found["model"] = row["model"]
+    if race and row["kind"] != "shell":
+        found["diff"] = True
     return found
 
 
@@ -1733,10 +2048,16 @@ def _reported_agents(value: Any) -> list[dict[str, Any]] | None:
             continue
         supports = item.get("supports")
         supports = supports if isinstance(supports, dict) else {}
+        models = item.get("models")
+        models = models if isinstance(models, list) else []
         found[item["id"]] = {
             "id": item["id"],
             "installed": item.get("installed") is True,
             "supports": {name: supports.get(name) is True for name in AGENT_SUPPORTS},
+            # The models it offers (runner 1.6): names only, an odd one left out.
+            "models": list(
+                dict.fromkeys(m for m in models if isinstance(m, str) and MODEL.fullmatch(m))
+            )[:MAX_MODELS],
         }
     return list(found.values())
 
@@ -2010,6 +2331,7 @@ async def start_session(request: Request, device: AppDevice) -> Response:
     if branch is not None and not valid_branch(branch):
         raise invalid("branch", "branch is a plain branch name (letters, digits, . _ / -).")
     text, mode, hours, agent = _text(body), _mode(body), _hours(body), _agent(body)
+    model = _model(body)
     images = await run_in_threadpool(_attachments, body)
     queue = remote_queue(request)
 
@@ -2026,10 +2348,97 @@ async def start_session(request: Request, device: AppDevice) -> Response:
             _runners(request),
             images,
             agent,
+            model,
         )
         return 201, {"command": command}
 
     return await idempotent(request, "sessions.remote", create, body)
+
+
+def _race_runs(body: dict[str, Any]) -> list[tuple[str, str | None]]:
+    value = body.get("runs")
+    low, high = RACE_RUNS
+    if not isinstance(value, list) or not low <= len(value) <= high:
+        raise invalid("runs", f"runs lists {low} to {high} runs.")
+    runs = []
+    for index, item in enumerate(value):
+        if not isinstance(item, dict):
+            raise invalid(f"runs[{index}]", 'Each run is {"agent"?, "model"?}.')
+        try:
+            agent = _agent(item)
+        except HubError:
+            raise invalid(f"runs[{index}].agent", f"agent is one of {CODING_AGENTS}.") from None
+        runs.append((agent, _model(item, f"runs[{index}].model")))
+    return runs
+
+
+@router.post("/sessions/remote/races")
+async def start_race(request: Request, device: AppDevice) -> Response:
+    """The same prompt to 2 to 4 runs on one computer, each a new session in a worktree of
+    its own (API §8.10). Every run is a start, with every check of one; all or none."""
+    check_trusted(request, device)
+    body = await read_json(request)
+    machine = _machine_name(body.get("machine"))
+    repo = _optional(body, "repo")
+    if repo is not None and not REPO_ID.fullmatch(repo):
+        raise invalid("repo", "repo is one of the folders the computer offers.")
+    prefix = _optional(body, "branch")
+    if prefix is not None and not valid_branch(prefix):
+        raise invalid("branch", "branch is a plain branch name (letters, digits, . _ / -).")
+    text, mode, hours = _text(body), _mode(body), _hours(body)
+    runs = _race_runs(body)
+    queue = remote_queue(request)
+
+    async def create() -> tuple[int, Any]:
+        race = await _call(
+            queue.race_start,
+            machine,
+            repo,
+            prefix,
+            text,
+            mode,
+            hours,
+            device.id,
+            _runners(request),
+            runs,
+        )
+        return 201, {"race": race}
+
+    return await idempotent(request, "sessions.remote", create, body)
+
+
+@router.get("/sessions/remote/races")
+async def list_races(request: Request, _: AppDevice) -> Response:
+    limit = request.query_params.get("limit", "20")
+    if not limit.isdigit() or not 1 <= int(limit) <= MAX_RACES:
+        raise bad_request(f"limit is 1 to {MAX_RACES}.")
+    found = await _call(remote_queue(request).races, int(limit))
+    return respond(request, {"races": found})
+
+
+@router.get("/sessions/remote/races/{race_id}")
+async def get_race(race_id: str, request: Request, _: AppDevice) -> Response:
+    found = None
+    if _RACE_ID.fullmatch(race_id):
+        found = await _call(remote_queue(request).race, race_id)
+    if found is None:
+        raise not_found("No such race.")
+    return respond(request, {"race": found})
+
+
+@router.post("/sessions/remote/races/{race_id}/keep")
+async def keep_race_run(race_id: str, request: Request, device: AppDevice) -> Response:
+    """The run kept; the others are stopped and left to the worktree clean-up. Nothing is
+    merged or pushed: the kept run is a session like any other."""
+    if not _RACE_ID.fullmatch(race_id):
+        raise not_found("No such race.")
+    check_trusted(request, device)
+    body = await read_json(request)
+    session_id = body.get("session_id")
+    if not isinstance(session_id, str) or not _SESSION.fullmatch(session_id):
+        raise invalid("session_id", "session_id is the kept run's session.")
+    found = await _call(remote_queue(request).race_keep, race_id, session_id)
+    return respond(request, {"race": found})
 
 
 def _bounded(body: dict[str, Any], key: str, default: int, limit: int) -> int:
@@ -2279,6 +2688,11 @@ async def runner_event(command_id: str, request: Request, device: RunnerDevice) 
         if event != "activity":
             raise invalid("items", "items come with the activity event.")
         items = await run_in_threadpool(_activity_items, body.get("items"))
+    diff = None
+    if body.get("diff") is not None:
+        if event not in ("done", "failed", "canceled"):
+            raise invalid("diff", "diff comes with the event that ends a command.")
+        diff = await run_in_threadpool(_diff, body["diff"])
     found = await _call(
         remote_queue(request).event,
         machine,
@@ -2288,8 +2702,63 @@ async def runner_event(command_id: str, request: Request, device: RunnerDevice) 
         detail,
         rights,
         items,
+        diff,
     )
     return respond(request, found)
+
+
+def _diff(value: Any) -> dict[str, Any]:
+    """A race run's diff as its runner reports it (runner 1.6), redacted here again and cut
+    into the hunks of a PR's files (§7.1), so the apps show both alike."""
+    if not isinstance(value, dict):
+        raise invalid("diff", "diff is an object.")
+    base = value.get("base")
+    if base is not None and (not isinstance(base, str) or not _BASE.fullmatch(base)):
+        raise invalid("diff.base", "base is the commit the run started from.")
+    raw = value.get("files")
+    if not isinstance(raw, list) or len(raw) > DIFF_FILES:
+        raise invalid("diff.files", f"files lists at most {DIFF_FILES} files.")
+    files, budget, additions, deletions = [], hub_pr_files.LINES_TOTAL, 0, 0
+    for index, item in enumerate(raw):
+        where = f"diff.files[{index}]"
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+            raise invalid(where, 'Each file is {"path", "status", "additions", "deletions"}.')
+        counts = [item.get("additions", 0), item.get("deletions", 0)]
+        if not all(type(n) is int and 0 <= n <= 10**7 for n in counts):
+            raise invalid(where, "additions and deletions are line counts.")
+        patch = item.get("patch")
+        if patch is not None and not isinstance(patch, str):
+            raise invalid(where, "patch is the file's unified diff, or absent.")
+        previous = item.get("previous_path")
+        shown, used = hub_pr_files.file_of(
+            {
+                "filename": clean_line(item["path"], hub_pr_files.PATH_CHARS),
+                "previous_filename": (
+                    clean_line(previous, hub_pr_files.PATH_CHARS)
+                    if isinstance(previous, str)
+                    else None
+                ),
+                "status": item.get("status") if item.get("status") in DIFF_STATUSES else "modified",
+                "additions": counts[0],
+                "deletions": counts[1],
+                "patch": clean_text(patch, DIFF_PATCH) if patch else None,
+            },
+            min(hub_pr_files.LINES_PER_FILE, budget),
+        )
+        if shown is None:
+            continue
+        budget -= used
+        additions += counts[0]
+        deletions += counts[1]
+        files.append(shown)
+    return {
+        "base": base,
+        "additions": additions,
+        "deletions": deletions,
+        "changed_files": len(files),
+        "truncated": value.get("truncated") is True,
+        "files": files,
+    }
 
 
 def _activity_json(row: Any) -> dict[str, Any]:

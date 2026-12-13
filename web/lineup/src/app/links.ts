@@ -81,6 +81,8 @@ export const PAGES = {
   sessions: 'session',
   /** What a run from the app may do in a session (docs/hub-api.md §8.4, "The rights a run has"). */
   sessionRights: 'session/:id/rights',
+  /** One prompt raced by several agents, its runs side by side (docs/hub-api.md §8.10). */
+  sessionRace: 'session/race/:id',
   /** Prompts sent on a schedule or an event to a session or a job (§34), or one of them. */
   automations: 'automations/:id?',
   sport: 'sport',
@@ -162,6 +164,7 @@ export const paths = {
   handoffs: () => '/handoff',
   sessions: () => '/session',
   sessionRights: (id: string) => `/session/${enc(id)}/rights`,
+  sessionRace: (id: string) => `/session/race/${enc(id)}`,
   automations: () => '/automations',
   automation: (id: string) => `/automations/${enc(id)}`,
   sport: (day?: string | null) => withQuery('/sport', { day }),

@@ -719,8 +719,9 @@ private struct HunkView: View {
 }
 
 /// A hunk's lines: old and new numbers, the mark, the text; added and removed lines tinted.
-/// Someone else's code, monospaced and selectable, scrolled sideways rather than wrapped.
-private struct DiffLines: View {
+/// Someone else's code, monospaced and selectable, scrolled sideways rather than wrapped. A
+/// race's diff (RaceCompareScreen) shows its hunks with it too, read-only.
+struct DiffLines: View {
     let lines: [DiffLine]
     let digits: Int
     let file: PullRequestFile
@@ -729,6 +730,18 @@ private struct DiffLines: View {
     let comment: ((DiffLine) -> Void)?
     let notes: DiffNotes?
     @State private var visibleWidth = MeasuredWidth()
+
+    init(
+        lines: [DiffLine], digits: Int, file: PullRequestFile, hunk: DiffHunk, comment: ((DiffLine) -> Void)? = nil,
+        notes: DiffNotes? = nil
+    ) {
+        self.lines = lines
+        self.digits = digits
+        self.file = file
+        self.hunk = hunk
+        self.comment = comment
+        self.notes = notes
+    }
 
     var body: some View {
         ScrollView(.horizontal) {
