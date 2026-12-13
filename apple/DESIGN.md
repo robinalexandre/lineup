@@ -1332,15 +1332,20 @@ itself (`session_remote.py on`).
   and the thumbnail shows the result. On send the notes go under the text as a numbered list
   (`ScreenshotMarkup.notesText`, in English, quoted as the person's own words).
 - **Composer**, when the session's computer is ready (open or closed: a closed session is
-  resumed): a mode button (`slider.horizontal.3`; "Demander avant d'agir", "Accepter les
-  modifications", "Plan d'abord", or a mode a later hub adds by its name), a growing field
-  "Écrire à la session…", `arrow.up.circle.fill` (⌘↩). A computer offline still takes it:
+  resumed): one rounded container (`Radius.card`, `.fill.quaternary`, as the chat composer's).
+  The growing field "Écrire à la session…" (plain style, body font, one to eight lines) takes
+  the full width on its own line; under it a toolbar of 44 pt targets: a mode button
+  (`slider.horizontal.3`; "Demander avant d'agir", "Accepter les modifications", "Plan
+  d'abord", or a mode a later hub adds by its name), attach and `!` on the leading side,
+  `arrow.up.circle.fill` (⌘↩) on the trailing side. A computer offline still takes it:
   "L'ordinateur est hors ligne : le message attendra jusqu'à 48 h qu'il le demande." A
   computer turned on in the app but not ready shows its status line and "Réglages des
   sessions" instead of the field. A send reuses its idempotency key until it went through.
 - **`!` mode** (only with `sessions_shell`): a `!` toggle, or `!` typed first in an empty
-  field, turns the composer into a shell command: monospaced field, a time limit menu (60 s
-  by default), "Back to message" (and Escape); mode, images and "Send now" hidden. Send opens
+  field, turns the composer into a shell command, in the same container: the monospaced
+  field on top at full width; in the toolbar a time limit menu (60 s by default), "Back to
+  message" (icon, and Escape) and run on the trailing side; mode, images and "Send now"
+  hidden. Send opens
   a confirmation sheet with the exact command (wrapped, scrollable, never cut), the
   computer, the folder and the limit; Cancel is the plain role and Run has no keyboard
   shortcut, so Return never confirms. A shell command never goes to the outbox: a failure

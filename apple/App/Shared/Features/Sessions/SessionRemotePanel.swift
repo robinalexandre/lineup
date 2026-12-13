@@ -465,7 +465,15 @@ struct SessionRemotePanel: View {
     }
 
     private var composerRow: some View {
-        HStack(alignment: .bottom, spacing: Spacing.s) {
+        composerContainer {
+            TextField(SessionsRemoteCopy.string("sessions.remote.composer.placeholder"), text: $draft, axis: .vertical)
+                .font(.hub.body)
+                .lineLimit(1...8)
+                .textFieldStyle(.plain)
+                .focused($composerFocused)
+                .onSubmit { sendDraft() }
+                .accessibilityIdentifier("SessionComposer")
+        } toolbar: {
             Menu {
                 Picker(SessionsRemoteCopy.string("sessions.remote.composer.mode"), selection: $mode) {
                     ForEach(remote.overview?.permissionModes ?? RemoteOverview.knownModes, id: \.self) { mode in
@@ -487,12 +495,7 @@ struct SessionRemotePanel: View {
             if takesImages { attachMenu }
             if offersShell { shellToggle }
 
-            TextField(SessionsRemoteCopy.string("sessions.remote.composer.placeholder"), text: $draft, axis: .vertical)
-                .lineLimit(1...6)
-                .textFieldStyle(.roundedBorder)
-                .focused($composerFocused)
-                .onSubmit { sendDraft() }
-                .accessibilityIdentifier("SessionComposer")
+            Spacer(minLength: Spacing.s)
 
             Button {
                 sendDraft()
@@ -507,6 +510,22 @@ struct SessionRemotePanel: View {
             .disabled(!canSend)
             .keyboardShortcut(.return, modifiers: .command)
         }
+    }
+
+    /// The field on its own line at full width, the controls on a toolbar under it, in one rounded
+    /// container like the chat composer's.
+    private func composerContainer<Field: View, Toolbar: View>(
+        @ViewBuilder field: () -> Field, @ViewBuilder toolbar: () -> Toolbar
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            field()
+                .padding(.horizontal, Spacing.m)
+                .padding(.top, Spacing.s + 2)
+                .padding(.bottom, Spacing.xs)
+            HStack(spacing: Spacing.xs, content: toolbar)
+                .padding(.horizontal, Spacing.xs)
+        }
+        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
     private var canSend: Bool {
@@ -564,25 +583,13 @@ struct SessionRemotePanel: View {
                 Label(SessionsRemoteCopy.string("sessions.remote.shell.mode \(session.machine)"), systemImage: "terminal")
                     .font(.hub.kicker)
                     .foregroundStyle(Color.hub.tint)
-                Spacer(minLength: Spacing.s)
-                Button(action: leaveShell) {
-                    Label(SessionsRemoteCopy.string("sessions.remote.shell.back"), systemImage: "arrow.uturn.backward")
-                }
-                .buttonStyle(.borderless)
-                .font(.hub.footnote)
-                .accessibilityIdentifier("SessionShellBack")
             }
             if let repo = quickRepo { quickRow(repo) }
-            HStack(alignment: .bottom, spacing: Spacing.s) {
-                Text(verbatim: "!")
-                    .font(.hub.ref(.title3, weight: .bold))
-                    .foregroundStyle(Color.hub.tint)
-                    .frame(minHeight: HubSize.touchTarget)
-                    .accessibilityHidden(true)
+            composerContainer {
                 TextField(SessionsRemoteCopy.string("sessions.remote.shell.placeholder"), text: $shellCommand, axis: .vertical)
-                    .font(.hub.ref(.body))
-                    .lineLimit(1...6)
-                    .textFieldStyle(.roundedBorder)
+                    .font(.hub.ref(.body).monospaced())
+                    .lineLimit(1...8)
+                    .textFieldStyle(.plain)
                     .autocorrectionDisabled()
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
@@ -597,7 +604,18 @@ struct SessionRemotePanel: View {
                     .disabled(sendingShell)
                     .accessibilityLabel(SessionsRemoteCopy.string("sessions.remote.shell.toggle"))
                     .accessibilityIdentifier("SessionShellComposer")
+            } toolbar: {
                 timeoutMenu
+                Button(action: leaveShell) {
+                    Label(SessionsRemoteCopy.string("sessions.remote.shell.back"), systemImage: "arrow.uturn.backward")
+                        .labelStyle(.iconOnly)
+                        .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .help(SessionsRemoteCopy.string("sessions.remote.shell.back"))
+                .accessibilityIdentifier("SessionShellBack")
+                Spacer(minLength: Spacing.s)
                 Button(action: askToRunShell) {
                     ZStack {
                         Image(systemName: "arrow.up.circle.fill")
