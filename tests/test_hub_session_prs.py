@@ -478,3 +478,57 @@ async def test_a_runner_reports_for_its_own_computer_only(routes):
     assert twice.status_code == 422 and twice.json()["field"] == "worktrees[1].id"
     app = await call(routes.app, "POST", "/sessions/remote/runner/worktrees", routes.token, {})
     assert app.status_code == 403
+
+
+async def preview(routes) -> dict:
+    machines = routes.app.state.hub_sessions_remote.machines({"mac"}, set())
+    return next(m for m in machines if m["machine"] == "mac")["cleanup"]
+
+
+async def test_the_preview_lists_what_goes_and_what_stays_with_why(routes):
+    await two_prs(routes.w, second="merged")
+    assert (await preview(routes))["worktrees"] == []
+    answer = await decided(
+        routes, worktree(sessions=()), worktree(WT2, sessions=(), repo="gadgets")
+    )
+    assert answer == {WT: True, WT2: "no_pr"}
+    shown = await preview(routes)
+    assert shown["removal"] is None and shown["reported_at"]
+    verdicts = {w["id"]: (w["remove"], w["kept"]) for w in shown["worktrees"]}
+    # The preview is the very answer the runner acts on at its next pass.
+    assert verdicts == {WT: (True, None), WT2: (False, "no_pr")}
+    # The older list still holds only what stays.
+    assert [w["id"] for w in await kept(routes)] == [WT2]
+    await decided(routes)
+    assert (await preview(routes))["worktrees"] == []
+
+
+async def test_a_failed_archive_script_keeps_it_and_is_listed(routes):
+    await two_prs(routes.w, second="merged")
+    for state in ("failed", "timeout"):
+        found = await decided(routes, {**worktree(sessions=()), "archive": state})
+        assert found == {WT: "archive_failed"}
+    found = await decided(routes, {**worktree(sessions=()), "archive": "pending"})
+    assert found == {WT: True}
+    (item,) = (await preview(routes))["worktrees"]
+    assert item["remove"] is True and item["archive"] == "pending"
+    answer = await report(routes, {**worktree(), "archive": "later"})
+    assert answer.status_code == 422 and answer.json()["field"] == "worktrees[0].archive"
+
+
+async def test_the_poll_carries_the_removal_switch(routes):
+    base = {"machine": "mac", "computer": "on", "repos": [], "version": "1.4"}
+    for extra, stored in (({"cleanup": "off"}, "off"), ({}, None), ({"cleanup": "on"}, "on")):
+        answer = await call(
+            routes.app, "POST", "/sessions/remote/runner/poll", routes.runner, {**base, **extra}
+        )
+        assert answer.status_code == 200, answer.text
+        assert (await preview(routes))["removal"] == stored
+    answer = await call(
+        routes.app,
+        "POST",
+        "/sessions/remote/runner/poll",
+        routes.runner,
+        {**base, "cleanup": "maybe"},
+    )
+    assert answer.status_code == 422 and answer.json()["field"] == "cleanup"

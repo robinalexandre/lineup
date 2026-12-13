@@ -365,6 +365,8 @@ def test_odd_settings_fall_back_to_the_defaults():
         "link": None,
         "script": None,
         "timeout": sr.SETUP_TIMEOUT,
+        "archive": None,
+        "archive_timeout": sr.ARCHIVE_TIMEOUT,
     }
     assert sr.worktree_settings({"worktree_setup": "x"}, "widgets")["script"] is None
 

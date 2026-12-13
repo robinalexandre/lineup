@@ -174,6 +174,9 @@ WORKTREE_LOCAL = (
     "locked",
     "unknown",
 )
+# The state of a folder's archive script, as its computer reports it for a worktree: it runs
+# before the next removal, or its last try failed or timed out and the worktree is kept.
+WORKTREE_ARCHIVE = ("pending", "failed", "timeout")
 MAX_WORKTREES = 200
 MAX_WORKTREE_SESSIONS = 50
 
@@ -471,6 +474,7 @@ class RemoteQueue:
             "ready": enabled and computer == "on" and machine in runners,
             "worktrees": self._kept_worktrees(machine),
             "shell": row["shell"] if row and row["shell"] in COMPUTER else None,
+            "cleanup": self._cleanup_preview(machine, row),
         }
 
     # --- The worktrees a runner made (API §8.4, "Worktrees") ---------------------------
@@ -492,6 +496,32 @@ class RemoteQueue:
             }
             for row in rows
         ]
+
+    def _cleanup_preview(self, machine: str, row: Any) -> dict[str, Any]:
+        """What the next clean-up pass of this computer does with each worktree it reported:
+        ``remove`` true for one that goes, else why it is kept. It is the answer the runner
+        got at its last report, which is the one its next pass acts on."""
+        rows = self.store.db.execute(
+            "SELECT * FROM remote_cleanup WHERE machine = ? ORDER BY repo, branch, id", (machine,)
+        ).fetchall()
+        removal = row["cleanup"] if row and row["cleanup"] in COMPUTER else None
+        return {
+            "removal": removal,
+            "reported_at": max((r["reported_at"] for r in rows), default=None),
+            "worktrees": [
+                {
+                    "id": r["id"],
+                    "repo": r["repo"],
+                    "branch": r["branch"],
+                    "remove": r["kept"] is None,
+                    "kept": r["kept"],
+                    "archive": r["archive"],
+                    "sessions": _listed_json(r["sessions"]),
+                    "prs": _listed_json(r["prs"]),
+                }
+                for r in rows
+            ],
+        }
 
     def _busy(self, machine: str, session_ids: set[str]) -> set[str]:
         """The sessions of this computer a message from the app waits or runs for, open in a
@@ -533,13 +563,15 @@ class RemoteQueue:
         def work() -> list[dict[str, Any]]:
             db, stamp = self.store.db, iso(self.now)
             busy = self._busy(machine, {s for worktree in reported for s in worktree["sessions"]})
-            answer, kept_rows = [], []
+            answer, kept_rows, preview_rows = [], [], []
             for worktree in reported:
                 linked = prs.get(worktree["id"], [])
                 state = hub_session_prs.pr_state(linked)
                 kept: str | None = None
                 if worktree["local"] != "clean":
                     kept = worktree["local"]
+                elif worktree["archive"] in ("failed", "timeout"):
+                    kept = "archive_failed"
                 elif busy & set(worktree["sessions"]):
                     kept = "running"
                 elif state == "open":
@@ -547,6 +579,19 @@ class RemoteQueue:
                 elif state != "done":
                     kept = "pr_unknown" if linked else "no_pr"
                 answer.append({"id": worktree["id"], "remove": kept is None, "kept": kept})
+                preview_rows.append(
+                    (
+                        machine,
+                        worktree["id"],
+                        worktree["repo"],
+                        worktree["branch"],
+                        json.dumps(worktree["sessions"]),
+                        json.dumps(linked),
+                        kept,
+                        worktree["archive"],
+                        stamp,
+                    )
+                )
                 if kept is not None:
                     kept_rows.append(
                         (
@@ -565,6 +610,12 @@ class RemoteQueue:
                 "INSERT INTO remote_worktrees (machine, id, repo, branch, sessions, kept, prs, "
                 "reported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 kept_rows,
+            )
+            db.execute("DELETE FROM remote_cleanup WHERE machine = ?", (machine,))
+            db.executemany(
+                "INSERT INTO remote_cleanup (machine, id, repo, branch, sessions, prs, kept, "
+                "archive, reported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                preview_rows,
             )
             return answer
 
@@ -1058,10 +1109,11 @@ class RemoteQueue:
             db, stamp = self.store.db, iso(self.now)
             db.execute(
                 "INSERT INTO remote_machines (machine, computer, repos, runner_version, coder, "
-                "last_poll_at, shell) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (machine) DO "
-                "UPDATE SET computer = excluded.computer, repos = excluded.repos, "
+                "last_poll_at, shell, cleanup) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT "
+                "(machine) DO UPDATE SET computer = excluded.computer, repos = excluded.repos, "
                 "runner_version = excluded.runner_version, coder = excluded.coder, "
-                "last_poll_at = excluded.last_poll_at, shell = excluded.shell",
+                "last_poll_at = excluded.last_poll_at, shell = excluded.shell, "
+                "cleanup = excluded.cleanup",
                 (
                     machine,
                     report["computer"],
@@ -1070,6 +1122,7 @@ class RemoteQueue:
                     int(report["coder"]),
                     stamp,
                     report["shell"],
+                    report["cleanup"],
                 ),
             )
             if report["shell"] is None:
@@ -1533,9 +1586,19 @@ def _worktrees(body: dict[str, Any]) -> list[dict[str, Any]]:
         local = item.get("local")
         if local not in WORKTREE_LOCAL:
             raise invalid(f"{where}.local", f"local is one of {WORKTREE_LOCAL}.")
+        archive = item.get("archive")
+        if archive is not None and archive not in WORKTREE_ARCHIVE:
+            raise invalid(f"{where}.archive", f"archive is one of {WORKTREE_ARCHIVE}, or absent.")
         unique = list(dict.fromkeys(sessions))
         found.append(
-            {"id": worktree_id, "repo": repo, "branch": branch, "sessions": unique, "local": local}
+            {
+                "id": worktree_id,
+                "repo": repo,
+                "branch": branch,
+                "sessions": unique,
+                "local": local,
+                "archive": archive,
+            }
         )
     return found
 
@@ -1572,8 +1635,12 @@ def _report(body: dict[str, Any]) -> dict[str, Any]:
     shell = body.get("shell")
     if shell is not None and shell not in COMPUTER:
         raise invalid("shell", "shell is on or off: this computer's own switch for `!` commands.")
+    cleanup = body.get("cleanup")
+    if cleanup is not None and cleanup not in COMPUTER:
+        raise invalid("cleanup", "cleanup is on or off: this computer's own switch for removals.")
     return {
         "shell": shell,
+        "cleanup": cleanup,
         "computer": computer,
         "repos": repos,
         "running": running,
