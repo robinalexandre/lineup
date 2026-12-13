@@ -189,6 +189,8 @@ extend-immutable-calls = ["fastapi.Depends"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S105", "S106"]
+# Takes the runner's fake hub and folders as fixtures from tests/test_session_remote.py.
+"tests/test_session_agents.py" = ["S105", "S106", "F811"]
 # Runs the installed git-crypt, when there is one, to check the codec against it.
 "tests/test_config_crypt.py" = ["S105", "S106", "S603", "S607"]
 # Runs the installed ssh-keygen, when there is one, to check the hub's signatures against it.
