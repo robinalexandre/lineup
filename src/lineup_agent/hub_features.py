@@ -606,7 +606,8 @@ FEATURES: tuple[Feature, ...] = (
         # the live state of terminal sessions, from their hooks (hub_session_live.py);
         # Claude's plan in a session (session_plan.py, the detail's ``plan``);
         # a pull request linked to a session or unlinked by hand (hub_session_prs.py, §8.8);
-        # each computer's battery, CPU, memory and disk (hub_computers.py).
+        # each computer's battery, CPU, memory and disk (hub_computers.py);
+        # the start of the latest reply on each row of the list (``last_reply``).
         also=(
             "sessions_remote",
             "dev_to_session",
@@ -615,6 +616,7 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_plan",
             "sessions_pr_links_manual",
             "computers_status",
+            "sessions_last_reply",
         ),
     ),
     Feature(

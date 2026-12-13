@@ -625,7 +625,7 @@ own (the same steps, its own toast or inline line).
 | Nuit | Adopter, refuser, oublier le portrait ou une ligne | Confirmed (destructive) | Waits | Waits |
 | Barre des menus, widgets, notifications, Siri | Fait, Reporter, Acquitter, Lu | Optimistic, queued | Outbox, or `PendingWrites` for the extensions | n/a |
 | Palette (⌘K) | Fait, Reporter | Optimistic, queued, undo | Staged on the row (`RemindersStore`), sent when the undo toast ends; a reminder the list does not hold yet keeps the plain undo toast | n/a |
-| Sessions | Envoyer un message à une session | Optimistic, queued | Helper, queued with its `Idempotency-Key`: the message shows at once and the hub's copy replaces it; refused, the composer gets its text back with why | Confirmed: a browser passes the hub's trusted-app check with a passkey step, which a write shown early cannot wait for |
+| Sessions | Envoyer un message à une session | Optimistic, queued | Helper, queued with its `Idempotency-Key`: the message shows at once and the hub's copy replaces it; refused, the composer gets its text back with why. Queued, it is read back from the outbox itself (`Outbox.sessionMessages`), so it shows as "En attente d'envoi" after a restart too, with "Modifier", "Annuler" and, for several, "Tout envoyer" (§6.7) | Confirmed: a browser passes the hub's trusted-app check with a passkey step, which a write shown early cannot wait for |
 | Sessions | Répondre à une demande d'autorisation ou à une question | Optimistic | Helper, `queues: false` (a prompt expires in 30 min): it leaves at once, comes back refused with why on its card | Confirmed (passkey, as above) |
 | Sessions | Annuler un message | Optimistic, queued | Helper, queued (a second cancel answers the same) | Helper, queued |
 | Sessions | Couper un ordinateur | Optimistic | Helper, `queues: false` (messages would reach it meanwhile) | Helper |
@@ -1194,7 +1194,10 @@ grouped by day ("Aujourd'hui", "Hier", "lundi 23 novembre"). Search field always
   prompt waiting or a message from the app running), title (the hub's pick, docs/sessions.md
   "The session's title": a readable `/rename`, else a readable AI title or agent name, else
   the first prompt), context "`lineup@hub-app` · `feat/hub/native-app` · mac", age. Third
-  line (secondary, one line): the last prompt. Trailing PR capsules ("#135", tappable). A
+  line (secondary, one line): the last prompt; under it, while the hub lists
+  `sessions_last_reply`, the start of Claude's latest reply (`arrow.turn.down.right`, one
+  line, redacted and cut by the hub; nothing from an older hub; "Dernière réponse : …" in the
+  spoken label, none in search results). Trailing PR capsules ("#135", tappable). A
   session open now on a computer says "ouverte en ce moment" in its spoken label (the green
   dot it had is gone: green now means done).
 - Filter chips: "Interactives" (default) / "Automatisations", Dépôt, Ordinateur (mac /
@@ -1296,6 +1299,21 @@ itself (`session_remote.py on`).
   "L'ordinateur est hors ligne : le message attendra jusqu'à 48 h qu'il le demande." A
   computer turned on in the app but not ready shows its status line and "Réglages des
   sessions" instead of the field. A send reuses its idempotency key until it went through.
+- **Messages waiting in the outbox** (iPhone and Mac; the web confirms a send, so it queues
+  none): a message the app could not send stays in the outbox, kept on the device, and is
+  listed above the sent ones from the outbox itself, so it is still there after the app was
+  closed. Each row: `StatusGlyph` waiting, "En attente d'envoi", its text (two lines), "Images
+  : 2" when it carries pictures, "Modifier" and "Annuler". "Modifier" takes it out of the
+  outbox and puts its text, mode and images back in the composer, above what is already
+  typed; the edited message is a new one with a key of its own. "Annuler" drops it: the hub
+  never had it, so nothing is canceled there. A message the hub refused (a `4xx` that is no
+  retry) reads "Refusé par le hub : modifie-le ou annule-le". With two or more waiting,
+  "Tout envoyer (2)" (`paperplane`, bordered) sends the whole queue now, in order, and says
+  "Toujours hors ligne : les messages partiront dès que le réseau revient." when it could not.
+  The panel shows while a message waits, even if the computer's state is not known (the app
+  was opened offline); the box itself needs that state, which is not cached. What was typed
+  and not sent is kept per session in `local.json` (`session_drafts`), 0.8 s after the last
+  key, and comes back in the box; sending or emptying the box removes it.
 - **Messages sent**: the running and waiting ones, then the last one ended (for 15 min),
   each with its status glyph and state: "En attente de l'ordinateur", "En attente : la
   session est ouverte dans un terminal" (`held: open_in_terminal`), "En attente : un autre

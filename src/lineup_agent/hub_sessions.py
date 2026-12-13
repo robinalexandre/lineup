@@ -50,6 +50,7 @@ MAX_TEXT = 20_000
 LABEL_LIMIT = 120
 TITLE_LIMIT = 120
 LAST_PROMPT_LIMIT = 140
+LAST_REPLY_LIMIT = 140
 OUTLINE_LIMIT = 140
 AGENT_LIMIT = 300
 INGEST_RAW_LIMIT = 8 * 1024 * 1024
@@ -1120,6 +1121,7 @@ def _summary(
     space: str = "pro",
     usage: dict[str, dict[str, Any]] | None = None,
     live: dict[str, dict[str, Any]] | None = None,
+    replies: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     title, title_source = _title(row)
     return {
@@ -1133,6 +1135,7 @@ def _summary(
         "title": title,
         "title_source": title_source,
         "last_prompt": row["last_prompt"] or row["sent_last_prompt"],
+        "last_reply": (replies or {}).get(row["id"]),
         "entrypoint": row["entrypoint"],
         "version": row["version"],
         "started_at": row["started_at"],
@@ -1898,8 +1901,11 @@ class SessionStore:
             ).fetchall()
             usage = self._usage_of([row["id"] for row in rows[:limit]])
             live = self._live([row["id"] for row in rows[:limit]])
+            replies = self._last_replies([row["id"] for row in rows[:limit]])
         space = self.space()
-        page = [_summary(row, open_ids, states, space, usage, live) for row in rows[:limit]]
+        page = [
+            _summary(row, open_ids, states, space, usage, live, replies) for row in rows[:limit]
+        ]
         more = len(rows) > limit and page
         return page, ((page[-1]["last_at"], page[-1]["id"]) if more else None)
 
@@ -1915,8 +1921,27 @@ class SessionStore:
         ).fetchall()
         usage = self._usage_of([row["id"] for row in rows])
         live = self._live([row["id"] for row in rows])
+        replies = self._last_replies([row["id"] for row in rows])
         space = self.space()
-        return {row["id"]: _summary(row, open_ids, states, space, usage, live) for row in rows}
+        return {
+            row["id"]: _summary(row, open_ids, states, space, usage, live, replies) for row in rows
+        }
+
+    def _last_replies(self, session_ids: list[str]) -> dict[str, str]:
+        """The start of each session's latest reply of Claude (API §8.3 ``last_reply``): the
+        stored text is already redacted; folded to one line and cut."""
+        replies = {}
+        for session_id in session_ids:
+            row = self._db.execute(
+                "SELECT text FROM messages WHERE session_id = ? AND stream = 'main' "
+                "AND role = 'assistant' AND kind = 'text' AND text != '' "
+                "ORDER BY idx DESC, line DESC LIMIT 1",
+                (session_id,),
+            ).fetchone()
+            line = clean_line(row["text"], LAST_REPLY_LIMIT) if row else ""
+            if line:
+                replies[session_id] = line
+        return replies
 
     # --- What links sessions and pull requests (hub_session_prs.py) --------------------
 

@@ -45,21 +45,25 @@ public struct LocalSnapshot: Codable, Sendable, Hashable {
     public var cooking: [String: Cooking]
     public var timers: TimerBoard
     public var pendingEfforts: [PendingEffort]
+    /// What was typed to a session and not sent, by session id (DESIGN §6.7).
+    public var sessionDrafts: [String: String]
 
     public init(
         runs: [String: RunState] = [:], checks: [String: Set<Int>] = [:], cooking: [String: Cooking] = [:],
-        timers: TimerBoard = TimerBoard(), pendingEfforts: [PendingEffort] = []
+        timers: TimerBoard = TimerBoard(), pendingEfforts: [PendingEffort] = [], sessionDrafts: [String: String] = [:]
     ) {
         self.runs = runs
         self.checks = checks
         self.cooking = cooking
         self.timers = timers
         self.pendingEfforts = pendingEfforts
+        self.sessionDrafts = sessionDrafts
     }
 
     enum CodingKeys: String, CodingKey {
         case runs, checks, cooking, timers
         case pendingEfforts = "pending_efforts"
+        case sessionDrafts = "session_drafts"
     }
 
     /// Each part is read on its own: one that no longer decodes is lost, not the whole file.
@@ -70,6 +74,7 @@ public struct LocalSnapshot: Codable, Sendable, Hashable {
         cooking = (try? c.decodeIfPresent([String: Cooking].self, forKey: .cooking)) ?? [:]
         timers = (try? c.decodeIfPresent(TimerBoard.self, forKey: .timers)) ?? TimerBoard()
         pendingEfforts = (try? c.decodeIfPresent([PendingEffort].self, forKey: .pendingEfforts)) ?? []
+        sessionDrafts = (try? c.decodeIfPresent([String: String].self, forKey: .sessionDrafts)) ?? [:]
     }
 }
 
@@ -208,6 +213,17 @@ public actor LocalState {
 
     public func clearEfforts(for logID: String) throws {
         try update { $0.pendingEfforts.removeAll { $0.logID == logID } }
+    }
+
+    public func sessionDraft(for sessionID: String) -> String? {
+        value.sessionDrafts[sessionID]
+    }
+
+    /// Keeps what was typed to a session; nothing typed removes it.
+    public func saveSessionDraft(_ text: String, for sessionID: String) throws {
+        let kept = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+        guard value.sessionDrafts[sessionID] != kept else { return }
+        try update { $0.sessionDrafts[sessionID] = kept }
     }
 
     /// Drops the runs past their 6 hours, so the file does not grow with every workout.

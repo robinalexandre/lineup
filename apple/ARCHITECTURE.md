@@ -475,7 +475,7 @@ State/
   outbox.json                   pending writes
   outbox/<id>.body              a pending write's body over 64 KB (a meal photo)
   outbox.corrupt.json           an outbox.json that no longer parsed, moved aside
-  local.json                    run:<guideId>, check:<guideId>, cook:<guideId>, timers, pending effort queue
+  local.json                    run:<guideId>, check:<guideId>, cook:<guideId>, timers, pending effort queue, `session_drafts` (what was typed to a session and not sent)
   preferences.json              scope, launch_scope, sound, voice, voice_identifier, voice_rate,
                                 haptics, sounds_when_silenced, keep_screen_on, live_activities,
                                 notification_categories, hide_work_titles, badge, lock_pro,

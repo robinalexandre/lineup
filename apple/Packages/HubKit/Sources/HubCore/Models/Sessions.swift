@@ -76,6 +76,9 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     /// whose upload holds none of them (a resumed one, a sub-agent stream sent first).
     public var title: String?
     public var lastPrompt: String?
+    /// The start of Claude's latest reply, redacted and cut by the hub (§8.3 `last_reply`,
+    /// feature `sessions_last_reply`); `nil` from an older hub or before any reply.
+    public var lastReply: String?
     public var entrypoint: String?
     public var version: String?
     public var startedAt: Date?
@@ -107,8 +110,9 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         entrypoint: String? = nil, version: String? = nil, startedAt: Date? = nil, lastAt: Date? = nil,
         messages: Int = 0, prompts: Int = 0, prs: [SessionPR] = [], pr: SessionPR? = nil, prState: String? = nil,
         open: Bool = false, state: String? = nil, agents: Int = 0, usage: SessionUsage? = nil,
-        live: SessionLive? = nil
+        live: SessionLive? = nil, lastReply: String? = nil
     ) {
+        self.lastReply = lastReply
         self.usage = usage
         self.live = live
         self.id = id
@@ -139,6 +143,7 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         case messages, prompts, prs, pr, open, state, agents, usage, live
         case prState = "pr_state"
         case lastPrompt = "last_prompt"
+        case lastReply = "last_reply"
         case startedAt = "started_at"
         case lastAt = "last_at"
     }
