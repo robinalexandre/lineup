@@ -429,6 +429,11 @@ With `claude_code`, the jobs are not the only Claude Code sessions in the coder:
 Control opens one for each conversation you start from claude.ai/code or the Claude app.
 The agent follows them all, whichever way you talk to it.
 
+With the hub on, the coder also shows in the Lineup app (Settings, Computers) as the
+machine `coder`, its sessions listed and its runner on: the agent pairs it by itself, with
+no command. `CODER_AUTO_PAIR=false` turns that off
+([sessions.md](sessions.md#the-coder-pairs-by-itself)).
+
 - **Where each stands.** The coder reads the transcript of every session it holds
   (`coder/sessions.py`, under `CLAUDE_CONFIG_DIR`) and serves them on `GET /sessions`:
   title, folder, state, last activity, your last prompt and Claude's last words. The

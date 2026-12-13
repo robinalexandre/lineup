@@ -47,7 +47,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from coder import cleanup, codex, remote_control
+from coder import cleanup, codex, pairing, remote_control
 from coder import sessions as claude_sessions
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -691,3 +691,21 @@ async def cleanup_job(job_id: str, request: Request) -> dict[str, Any]:
 async def disk() -> dict[str, Any]:
     """What the coder holds on the server's disk (coder/cleanup.py, report)."""
     return await asyncio.to_thread(cleanup.report)
+
+
+class PairingRequest(BaseModel):
+    hub_url: str = Field(max_length=300)
+    uploader_code: str | None = Field(None, max_length=64)
+    runner_code: str | None = Field(None, max_length=64)
+
+
+@app.get("/pairing", dependencies=[Depends(require_token)])
+async def pairing_state() -> dict[str, bool]:
+    """Whether the uploader and the runner hold a hub token (coder/pairing.py)."""
+    return await asyncio.to_thread(lambda: pairing.state(pairing.remote()))
+
+
+@app.post("/pairing", dependencies=[Depends(require_token)])
+async def pair_with_hub(req: PairingRequest) -> dict[str, Any]:
+    """The agent hands over the codes it minted; only what is not paired yet is paired."""
+    return await asyncio.to_thread(pairing.pair, req.hub_url, req.uploader_code, req.runner_code)

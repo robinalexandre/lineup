@@ -39,9 +39,8 @@ sessions and read nothing.
    has the lines and every command.
 
 **The coder** ([jobs.md](jobs.md)) carries the uploader and its hooks already, as the
-machine `coder`; it waits quietly until paired. Pair it once from inside the container
-(`scripts/dc exec coder python -I /app/clients/session_upload/session_upload.py pair
---url … --code …`). Every minute it also sends the jobs' sessions, whose hooks never run,
+machine `coder`, and the agent pairs it by itself ([The coder pairs by itself](#the-coder-pairs-by-itself)).
+Every minute it also sends the jobs' sessions, whose hooks never run,
 and where each of its sessions stands (running, waiting for you, silent, cut by a restart).
 
 ## What leaves a computer and what the hub keeps
@@ -611,11 +610,30 @@ message ([dev-activity.md](dev-activity.md#review-notes-pinned-on-the-diff)), an
 several failed checks, comments and the conflict of one PR, ticked and sent as one numbered
 message ([dev-activity.md](dev-activity.md#several-items-at-once-and-auto-merge)).
 
-**The coder** runs the same runner (`coder/entrypoint.sh`), quiet until paired and turned
-on inside the container (`scripts/dc exec coder python -I
-/app/clients/session_upload/session_remote.py pair … --machine coder`, then `allow` its
-repositories and `on`). Not run for real yet; the coder's own permission hook (which asks
-in the chat) also runs there.
+**The coder** runs the same runner (`coder/entrypoint.sh`), paired, turned on and given its
+repositories by the agent ([below](#the-coder-pairs-by-itself)). Not run for real yet; the
+coder's own permission hook (which asks in the chat) also runs there.
+
+#### The coder pairs by itself
+
+With the hub on, `PUBLIC_URL` in https and the coder in the stack (`CODER_URL`), the agent
+pairs the coder's uploader and runner with the hub, as the machine `coder`, with no
+command: it mints one code for each in process and hands them to the coder over the
+internal network with `CODER_TOKEN` (`POST /pairing`). The coder never gets the agent's
+token. It pairs what is not paired yet, turns the runner on and allows each repository
+cloned in `/work/repos` under its folder name, the first one alphabetically being the
+default. It tries again every few minutes until both are paired (the coder may start after
+the agent), then once an hour to allow the repositories cloned since; a repository you took
+back with `disallow` stays out.
+
+It never redoes a pairing: the coder pairs only when it holds no token, so one you made by
+hand, or one you revoked from Settings, Computers, stays as it is. To pair again after a
+revoke, delete `runner-token` (and `token`) in the coder's `~/.claude/session-upload`
+folder and restart the agent. `CODER_AUTO_PAIR=false` turns it all off: pair by hand then
+(`scripts/dc exec coder python -I /app/clients/session_upload/session_upload.py pair --url
+… --code …`, the same with `session_remote.py` and `--machine coder`, then `allow` and
+`on`). With `PUBLIC_URL` in plain http the coder's clients refuse the address (https
+only): pair by hand there too.
 
 ### Shell commands from the app
 
