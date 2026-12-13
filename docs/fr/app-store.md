@@ -1,6 +1,6 @@
 ---
 source: docs/app-store.md
-source-sha256: 6be0b4d6f10a29a8a334ef7e3a28686f2260a3f277b91cdda27f936788a002cd
+source-sha256: 3e005055b2571cf169809c24f58b2ce9150ca3d3f5d3734ad7bc70e91bf1fb93
 ---
 
 # Publier Lineup sur l'App Store
@@ -161,7 +161,7 @@ Private AI on a server you run
 
 <!-- metadata: fr-FR/promotional_text.txt -->
 ```text
-Nouveau : tous tes comptes mail et agenda réunis, chaque fonction réglée depuis l’app, des veilles de prix. Ton assistant IA, sur ton serveur, agit sur ton accord.
+Change de modèle d’IA quand tu veux, tu gardes tout : mémoire, comptes, fonctions. Ton assistant, sur ton serveur, agit sur ton accord. Mails et agendas réunis.
 ```
 
 <!-- metadata: fr-FR/description.txt -->
@@ -245,7 +245,7 @@ confidentialité `https://lineup-agent.tech/fr/docs/privacy/`.
 
 <!-- metadata: en-US/promotional_text.txt -->
 ```text
-New: all your mail and calendar accounts in one place, every feature set up from the app, and price watches. Your own AI assistant, on your server, acting on your yes.
+Use any AI model and change it any time: your memory, accounts and features stay. Your own assistant, on your server, acting on your yes. Mail and calendars in one place.
 ```
 
 <!-- metadata: en-US/description.txt -->
