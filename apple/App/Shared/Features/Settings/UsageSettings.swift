@@ -21,12 +21,12 @@ struct UsageAnalyticsSettings: View {
     var body: some View {
         Form {
             Section {
-                SettingsNotice(symbol: "lock.shield", tone: .secondary, text: UsageCopy.string("usage.intro"))
+                SettingsNotice(symbol: "lock.shield", tone: .secondary, text: UsageStatsCopy.string("usage.intro"))
             }
             Section {
-                Picker(UsageCopy.string("usage.window"), selection: $days) {
+                Picker(UsageStatsCopy.string("usage.window"), selection: $days) {
                     ForEach(UsageSummary.windows, id: \.self) { value in
-                        Text(UsageCopy.window(value)).tag(value)
+                        Text(UsageStatsCopy.window(value)).tag(value)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -37,7 +37,7 @@ struct UsageAnalyticsSettings: View {
                     SettingsErrorRow(error: error) { Task { await load() } }
                 }
                 if let value = summary.value, value.events == 0 {
-                    SettingsNotice(symbol: "chart.bar", tone: .secondary, text: UsageCopy.string("usage.empty"))
+                    SettingsNotice(symbol: "chart.bar", tone: .secondary, text: UsageStatsCopy.string("usage.empty"))
                 }
             }
             if let value = summary.value, value.events > 0 {
@@ -48,32 +48,32 @@ struct UsageAnalyticsSettings: View {
                 Button(role: .destructive) {
                     confirmsClear = true
                 } label: {
-                    Label(UsageCopy.string("usage.clear"), systemImage: "trash")
+                    Label(UsageStatsCopy.string("usage.clear"), systemImage: "trash")
                 }
                 .disabled(isWorking || (held?.events ?? summary.value?.events ?? 0) == 0)
                 if !model.mode.isMock {
                     Button(role: .destructive) {
                         confirmsOff = true
                     } label: {
-                        Label(UsageCopy.string("usage.off"), systemImage: "eye.slash")
+                        Label(UsageStatsCopy.string("usage.off"), systemImage: "eye.slash")
                     }
                     .disabled(isWorking)
                 }
             } footer: {
-                SettingsFooter(UsageCopy.string("usage.off.footer"))
+                SettingsFooter(UsageStatsCopy.string("usage.off.footer"))
             }
         }
         .task(id: days) { await load() }
         .task { await loadSettings() }
-        .confirmationDialog(UsageCopy.string("usage.clear.confirm.title"), isPresented: $confirmsClear, titleVisibility: .visible) {
-            Button(UsageCopy.string("usage.clear.confirm.action"), role: .destructive) { Task { await clear() } }
+        .confirmationDialog(UsageStatsCopy.string("usage.clear.confirm.title"), isPresented: $confirmsClear, titleVisibility: .visible) {
+            Button(UsageStatsCopy.string("usage.clear.confirm.action"), role: .destructive) { Task { await clear() } }
         } message: {
-            Text(UsageCopy.string("usage.clear.confirm.message"))
+            Text(UsageStatsCopy.string("usage.clear.confirm.message"))
         }
-        .confirmationDialog(UsageCopy.string("usage.off.confirm.title"), isPresented: $confirmsOff, titleVisibility: .visible) {
-            Button(UsageCopy.string("usage.off.confirm.action"), role: .destructive) { Task { await turnOff() } }
+        .confirmationDialog(UsageStatsCopy.string("usage.off.confirm.title"), isPresented: $confirmsOff, titleVisibility: .visible) {
+            Button(UsageStatsCopy.string("usage.off.confirm.action"), role: .destructive) { Task { await turnOff() } }
         } message: {
-            Text(UsageCopy.string("usage.off.confirm.message"))
+            Text(UsageStatsCopy.string("usage.off.confirm.message"))
         }
     }
 
@@ -85,31 +85,31 @@ struct UsageAnalyticsSettings: View {
         if !value.slow.isEmpty {
             Section {
                 ForEach(value.slow) { row in
-                    LabeledContent(UsageCopy.title(of: row.name)) {
-                        Text(UsageCopy.string("usage.slow.row \(UsageCopy.seconds(row.medianMs)) \(UsageCopy.seconds(row.p90Ms))"))
+                    LabeledContent(UsageStatsCopy.title(of: row.name)) {
+                        Text(UsageStatsCopy.string("usage.slow.row \(UsageStatsCopy.seconds(row.medianMs)) \(UsageStatsCopy.seconds(row.p90Ms))"))
                             .foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
                 }
             } header: {
-                Text(UsageCopy.string("usage.slow.header"))
+                Text(UsageStatsCopy.string("usage.slow.header"))
             } footer: {
-                SettingsFooter(UsageCopy.string("usage.slow.footer"))
+                SettingsFooter(UsageStatsCopy.string("usage.slow.footer"))
             }
         }
         if !value.notifications.isEmpty {
             Section {
                 ForEach(value.notifications) { row in
-                    LabeledContent(UsageCopy.title(of: row.name)) {
-                        Text(UsageCopy.string("usage.notifications.row \(row.followed) \(row.opened)"))
+                    LabeledContent(UsageStatsCopy.title(of: row.name)) {
+                        Text(UsageStatsCopy.string("usage.notifications.row \(row.followed) \(row.opened)"))
                             .foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
                 }
             } header: {
-                Text(UsageCopy.string("usage.notifications.header"))
+                Text(UsageStatsCopy.string("usage.notifications.header"))
             } footer: {
-                SettingsFooter(UsageCopy.string("usage.notifications.footer"))
+                SettingsFooter(UsageStatsCopy.string("usage.notifications.footer"))
             }
         }
     }
@@ -118,13 +118,13 @@ struct UsageAnalyticsSettings: View {
         if !rows.isEmpty {
             Section {
                 ForEach(rows) { row in
-                    LabeledContent(UsageCopy.title(of: row.name)) {
+                    LabeledContent(UsageStatsCopy.title(of: row.name)) {
                         Text(row.count, format: .number.locale(.hub)).foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
                 }
             } header: {
-                Text(UsageCopy.string(header))
+                Text(UsageStatsCopy.string(header))
             }
         }
     }
@@ -132,13 +132,13 @@ struct UsageAnalyticsSettings: View {
     @ViewBuilder private var retentionSection: some View {
         if let held {
             Section {
-                Picker(UsageCopy.string("usage.retention"), selection: retention(held)) {
+                Picker(UsageStatsCopy.string("usage.retention"), selection: retention(held)) {
                     ForEach(held.retentionOptions, id: \.self) { value in
-                        Text(UsageCopy.retention(value)).tag(value)
+                        Text(UsageStatsCopy.retention(value)).tag(value)
                     }
                 }
             } footer: {
-                SettingsFooter(UsageCopy.string("usage.retention.footer"))
+                SettingsFooter(UsageStatsCopy.string("usage.retention.footer"))
             }
         }
     }
@@ -171,7 +171,7 @@ struct UsageAnalyticsSettings: View {
         var wanted = before
         wanted.retentionDays = days
         _ = await model.repository.mutate(
-            UsageCopy.string("usage.retention"), Routes.Usage.setRetention(days: days), queues: false,
+            UsageStatsCopy.string("usage.retention"), Routes.Usage.setRetention(days: days), queues: false,
             apply: { held = wanted }, rollback: { held = before }, settle: { held = $0 })
         await load()
     }
@@ -184,7 +184,7 @@ struct UsageAnalyticsSettings: View {
             _ = try await model.repository.client.send(Routes.Usage.forget())
             summary = .fresh(UsageSummary(days: days), at: Date())
             held?.events = 0
-            model.toasts.show(ToastItem(UsageCopy.string("usage.clear.done"), symbol: "checkmark.circle.fill"))
+            model.toasts.show(ToastItem(UsageStatsCopy.string("usage.clear.done"), symbol: "checkmark.circle.fill"))
         } catch {
             model.toasts.show(ToastItem(FeatureSwitching.message(for: error), symbol: "exclamationmark.triangle.fill"))
         }
@@ -196,7 +196,7 @@ struct UsageAnalyticsSettings: View {
         defer { isWorking = false }
         do {
             _ = try await FeatureSwitching.turn(HubFeature.usageAnalytics.rawValue, on: false, model: model)
-            model.toasts.show(ToastItem(UsageCopy.string("usage.off.done"), symbol: "eye.slash"))
+            model.toasts.show(ToastItem(UsageStatsCopy.string("usage.off.done"), symbol: "eye.slash"))
             dismiss()
         } catch {
             model.toasts.show(ToastItem(FeatureSwitching.message(for: error), symbol: "exclamationmark.triangle.fill"))
