@@ -196,6 +196,13 @@ final class HubCapabilities {
     /// The hub lists Apple Health in `/about`: a hub that lists no features is not taken for one that serves it.
     var listsAppleHealth: Bool { about?.features?.contains(HubFeature.appleHealth.rawValue) == true }
 
+    /// The hub lists local usage analytics in `/about` (§35): a hub that lists no features is not
+    /// taken for one that serves it, so the app sends nothing to it.
+    var listsUsageAnalytics: Bool { about?.features?.contains(HubFeature.usageAnalytics.rawValue) == true }
+
+    /// The Bilan d'usage screen has something to show: the hub lists it, or this is the demo.
+    var servesUsageAnalytics: Bool { servesEverything || listsUsageAnalytics }
+
     /// Asks the hub for `/about`: at launch, back in the foreground, after a switch and on a
     /// push naming `features` (hub-api.md §2.5). A hub without the route keeps the defaults.
     func refresh(using client: any HubClientProtocol) async {
@@ -317,6 +324,7 @@ extension SettingsRoute.Section {
         case .workout: .guides
         case .meals: .meals
         case .health: .appleHealth
+        case .usage: .usageAnalytics
         case .sessions: .sessions
         case .accounts: .accounts
         default: nil

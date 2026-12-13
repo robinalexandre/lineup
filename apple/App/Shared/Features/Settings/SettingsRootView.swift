@@ -78,6 +78,7 @@ struct SettingsSectionView: View {
                 #else
                 EmptyView()
                 #endif
+            case .usage: UsageAnalyticsSettings()
             case .sessions: SessionsSettings()
             case .assistant: AssistantSettings()
             case .security: SecuritySettings()
@@ -223,7 +224,7 @@ struct SettingsHome: View {
         case .health:
             health.enabled.isEmpty
                 ? nil : HealthCopy.string("health.home.count \(health.enabled.count) \(HealthDataType.allCases.count)")
-        case .workout, .meals, .sessions, .assistant, .features, .accounts: nil
+        case .workout, .meals, .sessions, .assistant, .features, .accounts, .usage: nil
         }
     }
 

@@ -86,6 +86,7 @@ Last compared: 2026-12-07, file by file, after renaming the earlier build's pers
 | Assistant: Relances, Sentinelle, Autorisations | hub-driven: the section takes `assistant_name` |
 | Assistant: Portrait, Rêves | here only, hub-driven (`portrait`, `dreams` in `GET /about`) |
 | Assistant: Envoi des mails (each mailbox's switch, off by default and greyed with the hub's reason where it cannot send; the limits, sends an hour and seconds to cancel; the sends of the last days with where their copy and draft went) | here only, hub-driven (`mail_send` in `GET /about`) |
+| Bilan d'usage (Réglages › Bilan d'usage): the screens and actions used, the slow loads and the notifications followed, as names, counts and durations kept on the user's own hub; "Garder le bilan", "Effacer", and the switch that turns it off and has the hub drop it | here only, hub-driven (`usage_analytics` in `GET /about`, hub-api.md §35); the app sends nothing to a hub that does not list it. The web app has the same screen |
 | Assistant: Discussion principale (the main chats: where the assistant writes by itself and asks its questions, several at once, at least one) | here only, hub-driven (`main_channels` in `GET /about`, `GET/PUT /main-channels`; hidden with one chat set up). The web app has it in Réglages, above the assistant's screens |
 | Sécurité (Pro lock, Face ID) | same |
 | Appareils (devices, position sharing, pair another device) | same |

@@ -284,7 +284,7 @@ final class OverviewStore {
         guard readsSynced, let version = item.version, item.seen == false, seenHere[item.id] != version else { return }
         let id = item.id
         _ = await repository.mutate(
-            item.title, Routes.NeedsYou.seen(SeenRequest([item])),
+            item.title, Routes.NeedsYou.seen(SeenRequest([item])), action: "needs_you.open",
             apply: { seenHere[id] = version },
             rollback: { if seenHere[id] == version { seenHere[id] = nil } })
     }

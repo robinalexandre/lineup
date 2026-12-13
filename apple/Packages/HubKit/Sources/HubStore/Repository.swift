@@ -17,15 +17,18 @@ public struct Repository: Sendable {
     public let now: @Sendable () -> Date
     /// Where `mutate` reports the writes it takes back (DESIGN §4.5).
     public let rollbacks: RollbackCenter
+    /// Told of the actions the user takes through `mutate(action:)`; `nil` outside the app.
+    public let usage: UsageTracker?
 
     public init(
         client: any HubClientProtocol, stores: HubStores, now: @escaping @Sendable () -> Date = { Date() },
-        rollbacks: RollbackCenter = RollbackCenter()
+        rollbacks: RollbackCenter = RollbackCenter(), usage: UsageTracker? = nil
     ) {
         self.client = client
         self.stores = stores
         self.now = now
         self.rollbacks = rollbacks
+        self.usage = usage
     }
 
     public func cached<Value: Decodable & Sendable>(_ key: CacheKey, as type: Value.Type) async -> Snapshot<Value>? {

@@ -9,14 +9,22 @@ struct RouteView: View {
     let route: Route
     @Environment(RemindersStore.self) private var reminders
     @Environment(HubCapabilities.self) private var capabilities
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         // A screen of a feature turned off on the hub, however it was reached, says so
         // (hub-api.md §2.5). Every Pro screen stands behind the Pro lock (DESIGN §9.3).
-        if let missing = capabilities.missingFeature(for: route) {
-            FeatureOffView(feature: missing)
-        } else {
-            content.proLockInStack(space: route.lockedSpace(reminderSpace: { reminders.reminder(id: $0)?.space }))
+        Group {
+            if let missing = capabilities.missingFeature(for: route) {
+                FeatureOffView(feature: missing)
+            } else {
+                content.proLockInStack(space: route.lockedSpace(reminderSpace: { reminders.reminder(id: $0)?.space }))
+            }
+        }
+        // The one place every screen passes through: its name, never its content, goes to the
+        // local usage summary (hub-api.md §35).
+        .onAppear {
+            if let name = route.usageName { model.usage?.screenOpened(name) }
         }
     }
 

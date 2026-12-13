@@ -52,6 +52,9 @@ final class AppModel {
     let toasts = ToastCenter()
 
     let repository: Repository
+    /// What the app tells its own hub of its use (hub-api.md §35): nothing unless the hub lists
+    /// `usage_analytics`; `nil` in the demo and in previews.
+    let usage: UsageTracker?
     let images: ImageStore
     /// The assistant's name and the features the paired hub serves.
     let capabilities: HubCapabilities
@@ -103,13 +106,14 @@ final class AppModel {
 
     init(
         mode: HubMode, client: any HubClientProtocol, stores: HubStores, pairing: Pairing,
-        capabilities: HubCapabilities = HubCapabilities(defaults: nil)
+        capabilities: HubCapabilities = HubCapabilities(defaults: nil), usage: UsageTracker? = nil
     ) {
         self.mode = mode
         self.capabilities = capabilities
         HubCapabilities.current = capabilities
         self.pairing = pairing
-        repository = Repository(client: client, stores: stores, now: { HubClock.now })
+        self.usage = usage
+        repository = Repository(client: client, stores: stores, now: { HubClock.now }, usage: usage)
         images = stores.images(client: client)
         overview = OverviewStore(repository: repository)
         placesOverview = OverviewStore(repository: repository)
@@ -370,6 +374,15 @@ final class AppModel {
         }
     }
 
+    /// A notification was tapped: its kind and the screen it leads to go to the local usage summary
+    /// (hub-api.md §35), as names. Its text, its id and its link never do.
+    func noteNotificationOpened(_ payload: PushPayload) {
+        guard let usage, let url = payload.openURL, case .route(let route)? = DeepLink(url, pairedHost: savedHost),
+            let target = route.usageName
+        else { return }
+        usage.notificationOpened(kind: payload.kind.rawValue, target: target)
+    }
+
     /// The last link from outside that arrived during onboarding.
     var heldRoute: Route?
 
@@ -518,11 +531,14 @@ final class AppModel {
             let hub = HubClient(
                 configuration: configuration, token: { keychain.token() },
                 onUnauthorized: { await relay.revoke() })
-            let client = FeatureWatchingClient(hub) { feature, served in
+            let watching = FeatureWatchingClient(hub) { feature, served in
                 await capabilities.record(feature, served: served)
             }
+            let usage = UsageTracker(client: watching, isOffered: { capabilities.listsUsageAnalytics })
+            let client = UsageTimingClient(watching, tracker: usage)
             let model = AppModel(
-                mode: mode, client: client, stores: stores, pairing: .paired(host: saved.host), capabilities: capabilities)
+                mode: mode, client: client, stores: stores, pairing: .paired(host: saved.host), capabilities: capabilities,
+                usage: usage)
             relay.model = model
             return model
         }
