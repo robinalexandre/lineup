@@ -76,6 +76,9 @@ export const FEATURES = [
   // Local usage analytics, kept on the user's server (§35): absent from a hub that predates it,
   // and from one where the user turned it off; the app then sends nothing and shows no summary.
   'usage_analytics',
+  // Réglages › Modèles and the switch by the chat's composer (§36): absent from a hub that
+  // predates it, and from one with MODELS_IN_APP off; the server's model then answers alone.
+  'models',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

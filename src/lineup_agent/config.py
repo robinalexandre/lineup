@@ -515,6 +515,11 @@ class Settings(BaseSettings):
     # Code process per turn, a few seconds a chat can wait for and a voice hardly can. The
     # API answers the others; without LLM_API_KEY the subscription answers everywhere.
     subscription_displays: CsvList = ["chat"]
+    # With the hub: more models added from the Lineup app (an API key, a plan's sign-in or a
+    # local server), tested, removed, and the one that answers picked there (llm_models.py,
+    # docs/models.md). Kept in DATA_DIR/models.json; the model above stays listed as the
+    # server's own and answers while no other is picked. Off: this model alone.
+    models_in_app: bool = True
 
     # --- Home Assistant (optional: without a token, the home tools are off) ------------
     ha_url: str = "http://homeassistant.local:8123"

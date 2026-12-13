@@ -1,0 +1,79 @@
+.models__model {
+  display: grid;
+  gap: var(--space-s);
+  padding-top: var(--space-l);
+  border-top: 1px solid var(--separator);
+}
+.models__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-m);
+}
+.models__chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+}
+.models__chip--active {
+  color: var(--status-ok-text);
+}
+.models__chip--attention {
+  color: var(--status-attention-text);
+}
+.models__url {
+  overflow-wrap: anywhere;
+}
+.models__test {
+  margin: 0;
+  color: var(--status-ok-text);
+}
+.models__test--failed {
+  color: var(--status-attention-text);
+}
+.models__actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.models__add {
+  justify-self: start;
+}
+.models__sign-in {
+  gap: var(--space-m);
+}
+.models__code {
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  user-select: all;
+}
+.models__code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-s);
+}
+
+/* The switch by the chat's composer. */
+.model-switch {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+  width: 100%;
+  max-width: var(--chat-measure);
+  margin: 0 auto;
+  padding: 0 var(--screen-margin);
+}
+.model-switch__select {
+  max-width: 16rem;
+  padding: 2px var(--space-xs);
+  border: 1px solid var(--separator);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-secondary);
+  text-overflow: ellipsis;
+}

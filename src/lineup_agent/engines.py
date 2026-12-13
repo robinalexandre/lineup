@@ -15,7 +15,7 @@ from pathlib import Path
 
 from lineup_agent.config import Settings
 from lineup_agent.engine import ClaudeCodeEngine, sdk_installed
-from lineup_agent.engine_cli import CLAUDE_CODE, CODEX, Program
+from lineup_agent.engine_cli import CLAUDE_CODE, CODEX, Cli, Program
 from lineup_agent.engine_codex import CodexEngine
 
 log = logging.getLogger(__name__)
@@ -67,6 +67,12 @@ def engine_program(settings: Settings) -> Program | None:
         cli = CLAUDE_CODE
     else:
         return None
+    return program_for(settings, cli)
+
+
+def program_for(settings: Settings, cli: Cli) -> Program:
+    """One program per engine and folder, whichever model needs it: .env's or one added in
+    the app (llm_models.py)."""
     root = engines_dir(settings)
     key = (cli.name, str(root))
     if key not in _PROGRAMS:

@@ -85,6 +85,18 @@ class Engine(Protocol):
     ) -> EngineTurn: ...
 
 
+@dataclass(frozen=True)
+class Brain:
+    """Who answers a turn: the API client and its model, and the plan's engine that takes
+    the turns it can (``engine_displays``; all of them without ``api_fallback``)."""
+
+    llm: LLMClient
+    model: str
+    engine: Engine | None = None
+    engine_displays: frozenset[str] = frozenset({"chat"})
+    api_fallback: bool = True
+
+
 @dataclass
 class AgentReply:
     text: str
@@ -137,6 +149,21 @@ class Agent:
     @property
     def engine(self) -> Engine | None:
         return self._engine
+
+    @property
+    def brain(self) -> Brain:
+        return Brain(
+            self._client, self._model, self._engine, self._engine_displays, self._api_fallback
+        )
+
+    def use(self, brain: Brain) -> None:
+        """Another model answers from the next turn on; a turn under way ends on the one it
+        started with. The conversations, the memory and the tools stay as they are."""
+        self._client = brain.llm
+        self._model = brain.model
+        self._engine = brain.engine
+        self._engine_displays = brain.engine_displays
+        self._api_fallback = brain.api_fallback
 
     @property
     def tools(self) -> ToolRegistry:
@@ -309,6 +336,8 @@ class Agent:
         display: str,
         progress: Callable[[str], Awaitable[None]] | None = None,
     ) -> str | None:
+        # Read once: a model picked in the app while this turn runs answers the next one.
+        brain = self.brain
         memory = await self._memory() if self._memory else ""
         ctx.leaks.add(memory)
         ctx.held_before = ctx.leaks.copy()
@@ -322,15 +351,14 @@ class Agent:
         chat = display == "chat"
         rounds = self._max_chat_iterations if chat else self._max_iterations
         tokens = self._max_chat_tokens if chat else self._max_tokens
-        if self._engine is not None and (
-            display in self._engine_displays or not self._api_fallback
-        ):
-            reply = await self._run_on_engine(conv, ctx, system, rounds, progress)
+        on_plan = display in brain.engine_displays or not brain.api_fallback
+        if brain.engine is not None and on_plan:
+            reply = await self._run_on_engine(brain, conv, ctx, system, rounds, progress)
             if reply is not None:
                 return reply
         for _ in range(rounds):
-            response = await self._client.create(
-                model=self._model,
+            response = await brain.llm.create(
+                model=brain.model,
                 max_tokens=tokens,
                 system=cached_system(system),
                 tools=cached_tools(self._tools.definitions()),
@@ -376,8 +404,8 @@ class Agent:
         # Out of rounds: answer with what was found rather than a bare error. This also
         # keeps the history from ending with dangling tool results.
         _add_note(conv.messages[-1], OUT_OF_ROUNDS)
-        response = await self._client.create(
-            model=self._model,
+        response = await brain.llm.create(
+            model=brain.model,
             max_tokens=tokens,
             system=cached_system(system),
             tools=cached_tools(self._tools.definitions()),
@@ -391,6 +419,7 @@ class Agent:
 
     async def _run_on_engine(
         self,
+        brain: Brain,
         conv: Conversation,
         ctx: ToolContext,
         system: str,
@@ -414,11 +443,13 @@ class Agent:
             return result["content"], bool(result.get("is_error"))
 
         words = strings(self._prompt.language)
+        engine = brain.engine
+        assert engine is not None
         try:
-            if not self._engine.available:
-                not_ready = getattr(self._engine, "not_ready", None)
+            if not engine.available:
+                not_ready = getattr(engine, "not_ready", None)
                 raise (not_ready and not_ready()) or SubscriptionUnavailable("the engine is paused")
-            turn = await self._engine.run_turn(
+            turn = await engine.run_turn(
                 system, conv.messages, self._tools, call, max_turns=rounds, progress=progress
             )
         except SubscriptionUnavailable as exc:
@@ -427,12 +458,12 @@ class Agent:
             # The plan's sign-in (Codex's device code) is the user's to do, once: they hear
             # how even when the API could answer instead.
             login = isinstance(exc, EngineNeedsLogin)
-            if self._api_fallback and not login:
+            if brain.api_fallback and not login:
                 log.warning("Engine unavailable, the API takes this turn: %s", exc)
                 return None
             # No API key: nothing else can answer, so the user hears why.
             log.warning("Engine unavailable and no API key to take this turn: %s", exc)
-            plan = getattr(self._engine, "plan", "Claude")
+            plan = getattr(engine, "plan", "Claude")
             if isinstance(exc, EngineNeedsLogin):
                 text = (
                     words.engine_sign_in.format(url=exc.url, code=exc.code)

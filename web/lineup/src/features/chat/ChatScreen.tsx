@@ -27,6 +27,7 @@ import { useChatLinks } from './ChatLinks';
 import { useSearchParams } from 'react-router';
 import { useLoginFill } from '../settings/useLoginFill';
 import { featuresCopy } from '../settings/copy';
+import { ModelSwitch } from '../models/ModelSwitch';
 import './chat.css';
 
 export function ChatScreen() {
@@ -245,6 +246,7 @@ export function ChatScreen() {
           {chatCopy.composer.dropHere}
         </div>
       ) : null}
+      <ModelSwitch />
       <Composer
         ref={composer}
         onSend={(text, files, to) => chat.send(text, files, to)}

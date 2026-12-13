@@ -223,6 +223,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// `HubAbout.racesAgents`.
     case sessionsRace = "sessions_race"
 
+    /// Réglages › Modèles and the switch by the chat's composer: the models that may answer,
+    /// added and picked from the app (§36). An older hub never has them.
+    case models
+
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).
     public init?(rootPath path: String) {
@@ -247,6 +251,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
         case "/watches": self = .watches
         case "/mail/send/accounts": self = .mailSend
         case "/accounts": self = .accounts
+        case "/models": self = .models
         case "/goals", "/activity": self = .goals
         case "/health": self = .appleHealth
         case "/projects": self = .projects

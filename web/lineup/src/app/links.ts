@@ -103,6 +103,8 @@ export const PAGES = {
   /** Sending emails: which mailboxes may send after the user's tap, and the sends. */
   mailSend: 'settings/mail-send',
   accounts: 'settings/accounts',
+  /** The models that may answer, and the one that does (§36). */
+  models: 'settings/models',
   features: 'settings/features',
   /** The usage summary kept on the hub (§35). */
   usage: 'settings/usage',
@@ -188,6 +190,7 @@ export const paths = {
   approvals: () => '/settings/approvals',
   mailSend: () => '/settings/mail-send',
   accounts: () => '/settings/accounts',
+  models: () => '/settings/models',
   features: () => '/settings/features',
   usage: () => '/settings/usage',
   sessionsSettings: () => '/settings/sessions',

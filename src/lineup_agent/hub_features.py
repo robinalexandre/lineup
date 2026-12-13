@@ -856,6 +856,24 @@ FEATURES: tuple[Feature, ...] = (
         paths=("/accounts",),
     ),
     Feature(
+        "models",
+        "MODELS_IN_APP",
+        {"en": "Models", "fr": "Modèles", "es": "Modelos", "zh": "模型"},
+        _wizard(
+            "Needs MODELS_IN_APP",
+            "Il faut MODELS_IN_APP",
+            "Necesita MODELS_IN_APP",
+            "需要 MODELS_IN_APP",
+        ),
+        _about(
+            "The models that can answer, added here, and the one that answers picked.",
+            "Les modèles qui peuvent répondre, ajoutés d'ici, et celui qui répond choisi.",
+            "Los modelos que pueden responder, añadidos desde aquí, y el que responde elegido.",
+            "可以回答的模型在这里添加，并选择由哪个模型回答。",
+        ),
+        paths=("/models",),
+    ),
+    Feature(
         "sentinel",
         "SENTINEL",
         {
@@ -2153,6 +2171,15 @@ def _server_add(
     return seen.server_add(feature.name, language)
 
 
+def _description(app: FastAPI, feature: Feature, language: str) -> str:
+    """The row's about line, and what this server adds to it as it runs
+    (``app.state.feature_notes``: ``name -> (language) -> str``), such as the model that
+    answers once Models is off."""
+    about = feature.text(feature.about, language)
+    note = (getattr(app.state, "feature_notes", None) or {}).get(feature.name)
+    return f"{about} {note(language)}" if note else about
+
+
 def _as_json(
     app: FastAPI, feature: Feature, language: str, seen: server_bricks.Snapshot | None = None
 ) -> dict[str, Any]:
@@ -2174,7 +2201,7 @@ def _as_json(
         "missing": None if state.ready else feature.text(feature.needs, language),
         "restart_needed": state.restart_needed,
         "set_in": feature.set_in,
-        "description": feature.text(feature.about, language),
+        "description": _description(app, feature, language),
         "group": group.key if group else None,
         "group_label": (group.label.get(language) or group.label["en"]) if group else None,
         "doc": item.doc if item else None,

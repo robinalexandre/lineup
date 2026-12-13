@@ -516,6 +516,38 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "回环、链路本地、多播或未指定地址",
     ),
     "a reserved address": ("une adresse réservée", "una dirección reservada", "保留地址"),
+    # The Models screen (§36).
+    "{} is {}: the server never calls it": (
+        "{} est {} : le serveur ne l'appelle jamais",
+        "{} es {}: el servidor nunca la llama",
+        "{} 是{}：服务器从不调用它",
+    ),
+    "{} is the server itself: type the model server's container name, such as "
+    "http://ollama:11434, or host.docker.internal for a model on the server's host.": (
+        "{} est le serveur lui-même : indiquez le nom du conteneur du serveur de modèles, "
+        "comme http://ollama:11434, ou host.docker.internal pour un modèle sur la machine du "
+        "serveur.",
+        "{} es el propio servidor: escribe el nombre del contenedor del servidor de modelos, "
+        "como http://ollama:11434, o host.docker.internal para un modelo en la máquina del "
+        "servidor.",
+        "{} 就是服务器本身：请填写模型服务器的容器名，例如 http://ollama:11434；"
+        "若模型在服务器所在的主机上，请填写 host.docker.internal。",
+    ),
+    "base_url is an http(s) address such as http://192.168.1.50:11434/v1.": (
+        "L'adresse est en http(s), comme http://192.168.1.50:11434/v1.",
+        "La dirección es http(s), como http://192.168.1.50:11434/v1.",
+        "地址须为 http(s)，例如 http://192.168.1.50:11434/v1。",
+    ),
+    "The server's model answers now: pick another model first.": (
+        "Le modèle du serveur répond en ce moment : choisissez d'abord un autre modèle.",
+        "El modelo del servidor responde ahora: elige antes otro modelo.",
+        "服务器的模型正在回答：请先选择另一个模型。",
+    ),
+    "The server's model is turned off: turn it on first.": (
+        "Le modèle du serveur est désactivé : activez-le d'abord.",
+        "El modelo del servidor está desactivado: actívalo antes.",
+        "服务器的模型已关闭：请先将其开启。",
+    ),
     "a private address": ("une adresse privée", "una dirección privada", "私有地址"),
     "Port {} of {} is not one the server calls.": (
         "Le port {} de {} n'est pas un de ceux que le serveur appelle.",

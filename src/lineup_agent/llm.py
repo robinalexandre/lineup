@@ -124,10 +124,14 @@ class OpenAICompatibleClient:
         *,
         timeout: float = 120.0,
         http: httpx.AsyncClient | None = None,
+        quiet: bool = False,
     ) -> None:
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._http = http or httpx.AsyncClient(timeout=timeout)
+        # A server typed in the app: its error bodies are never repeated, so the address
+        # can't be used to read what another server on the network answers.
+        self._quiet = quiet
         # OpenAI's own recent models refuse max_tokens; the other servers only know it.
         self._limit_key = "max_completion_tokens" if "api.openai.com" in base_url else "max_tokens"
 
@@ -147,6 +151,8 @@ class OpenAICompatibleClient:
         except httpx.HTTPError as exc:
             raise LLMError(f"The model server can't be reached: {type(exc).__name__}") from exc
         if response.status_code >= 400:
+            if self._quiet:
+                raise LLMError(f"The model server answered {response.status_code}.")
             # The body says why (unknown model, no tool support...), never the key.
             raise LLMError(
                 f"The model server answered {response.status_code}: {response.text[:300]}"
@@ -305,8 +311,15 @@ def from_chat_choice(choice: dict[str, Any]) -> LLMResponse:
 
 
 def build_llm_client(
-    provider: str, api_key: str | None = None, base_url: str | None = None
+    provider: str,
+    api_key: str | None = None,
+    base_url: str | None = None,
+    *,
+    http: httpx.AsyncClient | None = None,
+    quiet: bool = False,
 ) -> LLMClient:
+    """``http`` and ``quiet`` are for a server typed in the app (llm_models.py): every
+    connection checked, its error bodies never repeated."""
     if provider == ANTHROPIC:
         if not api_key:
             raise ValueError("LLM_PROVIDER=anthropic needs LLM_API_KEY")
@@ -314,7 +327,7 @@ def build_llm_client(
     if provider == CUSTOM:
         if not base_url:
             raise ValueError("LLM_PROVIDER=openai-compatible needs LLM_BASE_URL")
-        return OpenAICompatibleClient(base_url, api_key)
+        return OpenAICompatibleClient(base_url, api_key, http=http, quiet=quiet)
     try:
         endpoint = OPENAI_COMPATIBLE[provider]
     except KeyError:
@@ -323,4 +336,4 @@ def build_llm_client(
         ) from None
     if endpoint.needs_key and not api_key:
         raise ValueError(f"LLM_PROVIDER={provider} needs LLM_API_KEY")
-    return OpenAICompatibleClient(base_url or endpoint.base_url, api_key)
+    return OpenAICompatibleClient(base_url or endpoint.base_url, api_key, http=http, quiet=quiet)

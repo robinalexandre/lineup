@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 0dd5310483df127332c01f0ce455c706b199c738cfacf956e191a26aa7869a53
+source-sha256: 5acfb141e7ae58840f8a586063dfeb234adeb47defaf9f5e4cb8178bdc4c42d4
 ---
 
 # Lineup
@@ -297,6 +297,7 @@ Chaque fonction ajoute ses propres règles par-dessus, décrites sur sa page :
 | [Tâches de code](../jobs.md#guardrails), [revue de nuit](../review.md) | Le coder n'a aucun des secrets de l'agent et ne peut toucher que ce que son jeton GitHub permet. Ce que disent ses sessions, ce sont des données, et seul votre propre message est transmis à l'une d'elles. La revue confie une journée de vos conversations au coder, et seulement à un dépôt privé. |
 | [Abonnement Claude](subscription.md#ce-que-claude-code-a-le-droit-de-faire-ici) | Claude Code ne sert que de modèle : ses propres outils sont coupés, les outils et les règles de l'agent s'appliquent. |
 | [Abonnement ChatGPT](chatgpt-subscription.md#ce-que-codex-a-le-droit-de-faire-ici) | Codex ne sert que de modèle : chacun de ses propres outils est coupé, une demande de lancer une commande le coupe, les outils et les règles de l'agent s'appliquent ; la connexion reste sur le serveur. |
+| [Plusieurs modèles](../models.md#keys-and-addresses) | Seule une app appairée ajoute, retire ou choisit un modèle, qui reçoit alors vos conversations et votre mémoire comme le modèle de `.env`. Une clé ou le jeton d'un abonnement est envoyé une fois et gardé sur le serveur (mode 600), jamais renvoyé ni écrit au journal. L'adresse d'un serveur local n'est appelée qu'en http(s) sur une adresse publique ou du réseau de la maison, jamais celle du serveur lui-même, une adresse link-local ou les métadonnées du cloud, vérifiée à chaque connexion, ses pages d'erreur jamais répétées. Les outils et toutes les règles ci-dessus restent les mêmes quel que soit le modèle qui répond. |
 
 Ce qui sort de votre serveur, et vers qui : [docs/deployment.md](../deployment.md#data-that-leaves-the-server).
 
@@ -375,6 +376,8 @@ une passerelle). Avec `ENGINE=subscription`, Claude Code répond sur votre forfa
 avec les mêmes outils et les mêmes règles ; avec `ENGINE=chatgpt-subscription`, Codex sur
 votre forfait ChatGPT. Un fournisseur avec une autre API, c'est une
 classe ([AGENTS.md](../../AGENTS.md)).
+Avec le hub, d'autres modèles s'ajoutent depuis l'app Lineup et celui qui répond se choisit
+là, dès le message suivant ([models.md](../models.md)).
 
 Quelques fonctions ont besoin de ce que seuls certains fournisseurs ont, et le disent : la
 recherche web utilise l'outil propre à Anthropic avec Claude et un moteur de recherche de
@@ -453,6 +456,9 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   mail Outlook (IMAP, et SMTP pour l'envoi) par XOAUTH2 ont été écrits d'après leur documentation et testés seulement face à des
   réponses enregistrées ([accounts.md](accounts.md)). La vérification par Google de l'accès
   à Google Agenda est encore en cours.
+- **Plusieurs modèles depuis l'app** : l'ajout, le test et le changement de modèle n'ont
+  tourné que face à des doublures des fournisseurs ; un abonnement Claude ou ChatGPT ajouté
+  depuis l'app n'a jamais été connecté pour de vrai ([models.md](../models.md)).
 - **Apple Santé** : le côté serveur (les routes d'envoi, la fusion avec Withings) a tourné
   face à une app simulée seulement ; les lectures HealthKit de l'app et la livraison en
   arrière-plan n'ont jamais tourné sur un appareil depuis ce dépôt

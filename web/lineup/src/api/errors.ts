@@ -41,6 +41,11 @@ export type HubErrorCode =
   | 'exists'
   | 'not_available'
   | 'reauthorize'
+  // Models (§36).
+  | 'too_many'
+  | 'answering'
+  | 'off'
+  | 'installing'
   // Client side: the request never got an answer, or not one the client can read.
   | 'offline'
   | 'timeout'
@@ -83,6 +88,10 @@ const SERVER_CODES: ReadonlySet<string> = new Set<HubErrorCode>([
   'exists',
   'not_available',
   'reauthorize',
+  'too_many',
+  'answering',
+  'off',
+  'installing',
 ]);
 
 /** The code a status implies when the body is not the envelope (a proxy's HTML page). */

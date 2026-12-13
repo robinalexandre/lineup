@@ -339,6 +339,8 @@ enum SettingsRoute: Hashable, Sendable {
         case features
         /// Every mail, calendar and contacts account the assistant reads (hub-api.md §28).
         case accounts
+        /// The models the assistant may answer with, and the one that does (hub-api.md §36).
+        case models
         case notifications
         case workout
         case meals

@@ -10,6 +10,7 @@ extension SettingsRoute.Section {
         case .spaces: "square.split.2x1.fill"
         case .features: "switch.2"
         case .accounts: "at"
+        case .models: "cpu"
         case .notifications: "bell.badge.fill"
         case .workout: "figure.strengthtraining.traditional"
         case .meals: "fork.knife"
@@ -31,6 +32,7 @@ extension SettingsRoute.Section {
         case .spaces: .hub.tint
         case .features: .teal
         case .accounts: .cyan
+        case .models: .purple
         case .notifications: .hub.statusAttention
         case .workout: .hub.domainSport
         case .meals: .hub.domainMeals
@@ -52,7 +54,7 @@ extension SettingsRoute.Section {
     /// safe, and the rest.
     static var groups: [[Self]] {
         [
-            [.spaces, .features, .notifications, .appearance], [.accounts], [.workout, .meals, .health, .sessions], [.assistant],
+            [.spaces, .features, .notifications, .appearance], [.accounts, .models], [.workout, .meals, .health, .sessions], [.assistant],
             [.security, .devices, .data, .usage], [.updates, .about],
         ]
     }

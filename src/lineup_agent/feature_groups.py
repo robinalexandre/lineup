@@ -202,6 +202,19 @@ GROUPS: tuple[Group, ...] = (
                 doc="usage-analytics.md",
             ),
             Item(
+                "models",
+                _l(
+                    "Several models, switched in the app",
+                    "Plusieurs modèles, changés dans l'app",
+                    "Varios modelos, cambiados en la app",
+                    "多个模型，在 App 中切换",
+                ),
+                hub=("models",),
+                off={"MODELS_IN_APP": "false"},
+                default=True,
+                doc="models.md",
+            ),
+            Item(
                 "whatsapp",
                 _l("WhatsApp", "WhatsApp", "WhatsApp", "WhatsApp"),
                 hub=("whatsapp",),

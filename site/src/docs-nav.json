@@ -14,7 +14,8 @@
         ["updates", "Updates", "Mises à jour"],
         ["secrets", "Secrets", "Secrets"],
         ["subscription", "Claude subscription", "Abonnement Claude"],
-        ["chatgpt-subscription", "ChatGPT subscription", "Abonnement ChatGPT"]
+        ["chatgpt-subscription", "ChatGPT subscription", "Abonnement ChatGPT"],
+        ["models", "Several models", "Plusieurs modèles"]
       ]
     },
     {
