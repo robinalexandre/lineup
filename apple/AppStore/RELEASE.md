@@ -100,7 +100,7 @@ Integrate > Manage Workflows, or App Store Connect > Xcode Cloud):
 | Distribution | TestFlight internal testing | **"TestFlight and App Store"**, then TestFlight internal as a last check. A build archived "TestFlight (Internal Testing Only)" can never be submitted for review |
 | Environment | `LINEUP_TEAM_ID` (secret), and the identity variables of `ci_post_clone.sh` | the same, with `LINEUP_ASSISTANT_NAME` left out: it would make one person's assistant name a Siri name of the app for everyone |
 | Version | build number from Xcode Cloud | the same, and `MARKETING_VERSION` in `Config/Base.xcconfig` raised before tagging |
-| Notes | `TestFlight/WhatToTest.fr-FR.txt` | `metadata/<locale>/release_notes.txt` |
+| Notes | written for each build by `ci_scripts/ci_post_xcodebuild.sh` | `metadata/<locale>/release_notes.txt` |
 
 Nothing else differs: `Config/Release.xcconfig` registers for APNs production, both builds
 use the Release configuration, and Xcode Cloud signs with its cloud-managed distribution

@@ -1,9 +1,0 @@
-Lineup 1.0.2
-
-• Réglages › Comptes : ajoute un compte iCloud, Google ou Microsoft (mails, agendas, contacts) et un envoi par SMTP avec connexion OAuth.
-• Réglages › Fonctionnalités : la recherche, les groupes repliés, les interrupteurs et « Configurer » ; un connecteur affiche « Connecté en tant que… » ; « Ajouter au serveur » sur une ligne qui le propose.
-• Mails : un brouillon ne part qu’après ton geste sur ce mail précis.
-• Veilles : suis une recherche ou un prix sur plusieurs sites.
-• Navigateur distant : « Remplir depuis mes mots de passe » ouvre la feuille de remplissage (Face ID).
-• Sport : planifie tes séances par jour et heure ; Aujourd’hui ne propose la séance qu’autour.
-• Dépôts suivis (GitHub, GitLab, Azure DevOps), position demandée à l’app avant un départ Wi-Fi.
