@@ -65,7 +65,13 @@ class Rig:
 @pytest.fixture
 def no_dns(monkeypatch):
     """No test resolves a real name: these do, as the test says."""
-    names = {"ollama.example.com": ["192.168.1.50"], "own.example.com": ["127.0.0.1"]}
+    names = {
+        "ollama.example.com": ["192.168.1.50"],
+        "own.example.com": ["127.0.0.1"],
+        "localhost": ["127.0.0.1", "::1"],
+        # Another container of the server's Docker network, by its service name.
+        "ollama": ["172.18.0.5"],
+    }
 
     async def resolve(host: str, _port: int) -> list[str]:
         if host not in names:
@@ -167,11 +173,52 @@ async def test_removing_the_picked_model_hands_back_to_the_servers(rig):
     assert (await rig.agent.ask(Conversation(id="c"), "Hi")).text == "From the server's model."
 
 
-async def test_the_servers_own_model_cant_be_removed_and_unknown_ids_are_not_found(rig):
-    assert_error(await rig.call("DELETE", "/models/server"), 409, "not_removable")
+async def test_the_servers_own_model_cant_be_turned_off_while_it_answers(rig):
+    assert_error(await rig.call("DELETE", "/models/server"), 409, "answering")
+    assert_error(await rig.call("PUT", "/models/server", {"on": False}), 409, "answering")
+    assert_error(await rig.call("PUT", "/models/server", {"on": "no"}), 422, "invalid", "on")
     assert_error(await rig.call("PUT", "/models/active", {"id": "mdl_00000000"}), 404, "not_found")
     assert_error(await rig.call("PUT", "/models/active", {"id": "../x"}), 404, "not_found")
     assert (await rig.call("DELETE", "/models/mdl_00000000")).status_code == 204
+
+
+async def test_the_servers_model_is_turned_off_and_on_never_removed(rig, tmp_path):
+    model_id = (await add(rig)).json()["model"]["id"]
+    await rig.call("PUT", "/models/active", {"id": model_id})
+
+    answer = await rig.call("PUT", "/models/server", {"on": False})
+    assert answer.status_code == 200, answer.text
+    server = answer.json()["models"][0]
+    assert server["id"] == SERVER and server["off"] and not server["active"]
+    assert json.loads((tmp_path / MODELS_FILE).read_text())["server_off"] is True
+    # Off, it can't be picked; it stays listed.
+    assert_error(await rig.call("PUT", "/models/active", {"id": SERVER}), 409, "off")
+    assert (await rig.call("DELETE", "/models/server")).status_code == 204
+
+    answer = await rig.call("PUT", "/models/server", {"on": True})
+    assert not answer.json()["models"][0]["off"]
+    assert (await rig.call("PUT", "/models/active", {"id": SERVER})).status_code == 200
+
+
+async def test_removing_the_model_answering_turns_the_servers_back_on(rig):
+    model_id = (await add(rig)).json()["model"]["id"]
+    await rig.call("PUT", "/models/active", {"id": model_id})
+    await rig.call("PUT", "/models/server", {"on": False})
+    assert (await rig.call("DELETE", f"/models/{model_id}")).status_code == 204
+    [server] = (await rig.call("GET", "/models")).json()["models"]
+    assert server["active"] and not server["off"]
+    assert (await rig.agent.ask(Conversation(id="c"), "Hi")).text == "From the server's model."
+
+
+async def test_the_servers_address_reaches_the_app_without_a_login_query_or_fragment(rig):
+    url = "https://sam:hunter2-secret@proxy.example.com:8443/v1?key=sk-in-query#frag"
+    rig.models.settings = rig.models.settings.model_copy(update={"llm_base_url": url})
+    answer = await rig.call("GET", "/models")
+    assert answer.json()["models"][0]["base_url"] == "https://proxy.example.com:8443/v1"
+    for leaked in ("sam", "hunter2", "sk-in-query", "frag"):
+        assert leaked not in answer.text
+    assert llm_models.public_url("http://[::1]:11434/v1?x=1") == "http://[::1]:11434/v1"
+    assert llm_models.public_url("not an address") is None
 
 
 @pytest.mark.parametrize(
@@ -213,6 +260,25 @@ async def test_a_local_server_on_the_home_network_is_accepted_without_a_key(rig)
         rig, provider="lmstudio", model="qwen", api_key=None, base_url="http://192.168.1.51:1234/v1"
     )
     assert answer.status_code == 201, answer.text
+
+
+async def test_a_container_of_the_servers_docker_network_is_accepted(rig):
+    answer = await add(
+        rig, provider="ollama", model="llama3.1:8b", api_key=None, base_url="http://ollama:11434"
+    )
+    assert answer.status_code == 201, answer.text
+    assert answer.json()["model"]["base_url"] == "http://ollama:11434"
+
+
+async def test_localhost_is_refused_with_what_to_type_instead(rig):
+    body = {"provider": "ollama", "api_key": None, "base_url": "http://localhost:11434/v1"}
+    answer = await add(rig, **body)
+    assert_error(answer, 422, "invalid", "base_url")
+    detail = answer.json()["detail"]
+    assert "http://ollama:11434" in detail and "host.docker.internal" in detail
+    sent = {"engine": "api", "model": "llama3.1:8b", **body}
+    answer = await rig.call("POST", "/models/test", sent, **{"Accept-Language": "fr"})
+    assert answer.json()["detail"].startswith("localhost est le serveur lui-même :")
 
 
 async def test_a_chatgpt_plan_needs_no_key_nor_model_and_signs_in_only_there(rig):
@@ -358,10 +424,68 @@ def test_the_model_picked_answers_again_after_a_restart_or_the_servers_when_it_c
     def broken(_spec, _settings):
         raise llm_models.ModelError(409, "not_available", "no extra")
 
+    # Even turned off in the app, .env's model answers when the one picked can't.
+    kept = json.loads(path.read_text())
+    path.write_text(json.dumps({**kept, "server_off": True}))
     applied.clear()
     runtime = ModelsRuntime(settings, ModelStore(path), server, applied.append, builder=broken)
     runtime.start()
-    assert applied == [] and runtime.active == SERVER
+    assert applied == [server] and runtime.active == SERVER
+    listed = runtime.list_json()["models"][0]
+    assert listed["active"] and not listed["off"]
+
+
+def test_models_off_in_the_app_hands_the_turns_to_the_servers_model_at_once(tmp_path):
+    from lineup_agent.main import live_switches
+
+    settings = env(tmp_path, llm_api_key=ENV_KEY)
+    agent = make_agent(FakeLLM([]), ToolRegistry([]))
+    server = agent.brain
+    picked = Brain(FakeLLM([]), "gpt-test")
+    store = ModelStore(tmp_path / MODELS_FILE)
+    store.models.append(ModelSpec(id="mdl_0000000b", provider="openai", engine="api", model="m"))
+    store.active = "mdl_0000000b"
+    runtime = ModelsRuntime(settings, store, server, agent.use, builder=lambda _s, _t: picked)
+    runtime.start()
+    app = FastAPI()
+    app.state.agent, app.state.models, app.state.settings = agent, runtime, settings
+    app.state.hub_features = set()
+    switch = live_switches(app, settings, ToolRegistry([]))["models"]
+
+    assert agent.brain.model == "gpt-test"
+    assert switch(False) and agent.brain == server
+    assert runtime.active == "mdl_0000000b" and not app.state.settings.models_in_app
+    assert switch(True) and agent.brain.model == "gpt-test"
+    assert app.state.settings.models_in_app and "models" in app.state.hub_features
+
+
+def test_models_on_in_the_app_opens_the_list_when_the_server_started_without_it(tmp_path):
+    from lineup_agent.main import live_switches
+
+    settings = env(tmp_path, llm_api_key=ENV_KEY, models_in_app=False)
+    agent = make_agent(FakeLLM([]), ToolRegistry([]))
+    app = FastAPI()
+    app.state.agent, app.state.models, app.state.settings = agent, None, settings
+    app.state.hub_features = set()
+    assert live_switches(app, settings, ToolRegistry([]))["models"](True)
+    assert isinstance(app.state.models, ModelsRuntime) and app.state.models.active == SERVER
+    assert app.state.settings.models_in_app and "models" in app.state.hub_features
+
+
+def test_the_features_list_names_the_model_that_answers_once_models_is_off(tmp_path):
+    from lineup_agent.hub_features import BY_NAME, _description
+
+    settings = env(tmp_path, llm_api_key=ENV_KEY, llm_model="claude-sonnet-5-5")
+    app = FastAPI()
+    app.state.feature_notes = {"models": lambda language: llm_models.off_note(settings, language)}
+    english = _description(app, BY_NAME["models"], "en")
+    assert english.endswith(
+        "When off, the server's model answers: Anthropic (Claude) claude-sonnet-5-5."
+    )
+    assert " : Anthropic (Claude) claude-sonnet-5-5." in _description(app, BY_NAME["models"], "fr")
+    for language in ("es", "zh"):
+        assert "claude-sonnet-5-5" in _description(app, BY_NAME["models"], language)
+    assert _description(app, BY_NAME["meals"], "en") == BY_NAME["meals"].about["en"]
 
 
 def test_an_unreadable_file_leaves_the_servers_model(tmp_path):

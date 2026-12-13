@@ -2,14 +2,16 @@
 docs/hub-api.md §36; hub_models.py serves it).
 
 The model of ``.env`` is always listed first, as the server's own (``"source": "server"``,
-id ``server``): it answers until another is picked, it can't be removed from the app, and
-the server's own model calls (a web search's answer, a scan to read, the night's dream)
-stay on it whatever is picked. A model added in the app is a provider, a model name and how
-it answers: ``api`` (an API key, or a local server's address), ``subscription`` (Claude on
-a Claude plan, with the token ``claude setup-token`` prints) or ``chatgpt-subscription``
-(ChatGPT on a ChatGPT plan, signed in with Codex's device code, one login per server). A
-plan's model may carry an API key too: the API then takes what the plan can't, as with
-``.env``.
+id ``server``): it answers until another is picked, and the server's own model calls (a web
+search's answer, a scan to read, the night's dream) stay on it whatever is picked. Its
+settings live in ``.env``, so the app can't remove it: it turns it off (``server_off``),
+which takes it out of the choices, never while it answers. It answers anyway when the model
+picked can't at startup, and whenever the Models feature is off. A model added in the app is
+a provider, a model name and how it answers: ``api`` (an API key, or a local server's
+address), ``subscription`` (Claude on a Claude plan, with the token ``claude setup-token``
+prints) or ``chatgpt-subscription`` (ChatGPT on a ChatGPT plan, signed in with Codex's device
+code, one login per server). A plan's model may carry an API key too: the API then takes what
+the plan can't, as with ``.env``.
 
 Picking one swaps the agent's model (``Agent.use``) from the next turn: the conversations,
 the memory, the tools, the tasks and the features are the server's and stay as they are.
@@ -38,7 +40,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import httpcore
 import httpx
@@ -175,8 +177,46 @@ async def lan_addresses(host: str, port: int) -> list[str]:
         raise dev_providers.HostNotAllowed(f"{host} could not be resolved")
     for address in addresses:
         if (why := dev_providers.address_refused(address, True)) is not None:
+            if _loopback(address):
+                raise dev_providers.HostNotAllowed(LOOPBACK_REFUSED.format(host))
             raise dev_providers.HostNotAllowed(f"{host} is {why}: the server never calls it")
     return addresses
+
+
+# Said in the app's language through hub_messages.py: keep the two in step.
+LOOPBACK_REFUSED = (
+    "{} is the server itself: type the model server's container name, such as "
+    "http://ollama:11434, or host.docker.internal for a model on the server's host."
+)
+
+
+def _loopback(address: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(address.split("%")[0])
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback
+
+
+def public_url(url: str | None) -> str | None:
+    """An address as the apps may see it: scheme, host, port and path, without a login, a
+    query or a fragment (.env's LLM_BASE_URL may carry a key in any of them)."""
+    if not url:
+        return None
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    if not parts.scheme or not parts.hostname:
+        return None
+    host = parts.hostname
+    if ":" in host:
+        host = f"[{host}]"
+    netloc = f"{host}:{port}" if port is not None else host
+    return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
 
 
 class _LanBackend(dev_providers.GuardedBackend):
@@ -262,14 +302,15 @@ async def check_base_url(url: str) -> None:
 
 
 class ModelStore:
-    """``models.json``: the models added in the app and the one picked, written whole
-    through a temporary file, mode 600."""
+    """``models.json``: the models added in the app, the one picked and whether .env's is
+    turned off, written whole through a temporary file, mode 600."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
         self._lock = threading.RLock()
         self.models: list[ModelSpec] = []
         self.active = SERVER
+        self.server_off = False
         self._read()
 
     def _read(self) -> None:
@@ -290,11 +331,16 @@ class ModelStore:
         active = data.get("active")
         if isinstance(active, str) and any(m.id == active for m in self.models):
             self.active = active
+        self.server_off = data.get("server_off") is True
 
     def save(self) -> None:
         with self._lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            data = {"active": self.active, "models": [_to_json(m) for m in self.models]}
+            data = {
+                "active": self.active,
+                "server_off": self.server_off,
+                "models": [_to_json(m) for m in self.models],
+            }
             handle, temporary = tempfile.mkstemp(dir=self.path.parent, prefix=".models-")
             try:
                 with os.fdopen(handle, "w", encoding="utf-8") as file:
@@ -451,10 +497,18 @@ class ModelsRuntime:
     def find(self, model_id: str) -> ModelSpec | None:
         return next((m for m in self.models if m.id == model_id), None)
 
+    @property
+    def server_off(self) -> bool:
+        """.env's model turned off in the app: not offered, unless it is the one answering
+        (the model picked could not answer at startup)."""
+        return self.store.server_off and self.store.active != SERVER
+
     def start(self) -> None:
-        """At startup: the model picked last time answers, or .env's when it can't."""
+        """At startup, and when the Models feature is turned on again: the model picked
+        answers, or .env's when it can't, even turned off."""
         spec = self.find(self.store.active)
         if spec is None or spec.id == SERVER:
+            self._apply(self.server_brain)
             return
         try:
             self._apply(self._builder(spec, self.settings))
@@ -462,6 +516,13 @@ class ModelsRuntime:
         except (ModelError, ValueError) as exc:
             log.warning("The model picked in the app can't answer (%s): .env's answers", exc)
             self.store.active = SERVER
+            self._apply(self.server_brain)
+
+    def pause(self) -> None:
+        """The Models feature turned off: .env's model answers from the next turn; the model
+        picked stays in models.json for when it is turned on again."""
+        self._apply(self.server_brain)
+        log.info("Models turned off in the app: .env's model answers")
 
     def model_json(self, spec: ModelSpec) -> dict[str, Any]:
         signed_in: bool | None = None
@@ -476,12 +537,13 @@ class ModelsRuntime:
             "provider_name": NAMES.get(spec.provider, spec.provider),
             "engine": spec.engine,
             "model": spec.model or None,
-            "base_url": spec.base_url,
+            "base_url": public_url(spec.base_url),
             "source": spec.source,
             "active": spec.id == self.store.active,
             "has_api_key": spec.api_key is not None,
             "signed_in": signed_in,
             "removable": spec.source == "app",
+            "off": spec.id == SERVER and self.server_off,
         }
 
     def list_json(self) -> dict[str, Any]:
@@ -564,23 +626,41 @@ class ModelsRuntime:
         return spec
 
     async def remove(self, model_id: str) -> None:
+        """A model added in the app, gone with its key. The one answering removed, .env's
+        answers again, turned on if it was off: nothing else can."""
+        if model_id == SERVER:
+            await self.turn_server(False)
+            return
         async with self._lock:
-            if model_id == SERVER:
-                raise ModelError(409, "not_removable", "The server's own model stays listed.")
             kept = [m for m in self.store.models if m.id != model_id]
             if len(kept) == len(self.store.models):
                 return
             self.store.models = kept
             if self.store.active == model_id:
                 self.store.active = SERVER
+                self.store.server_off = False
                 self._apply(self.server_brain)
             self.store.save()
         log.info("Model %s removed", model_id)
+
+    async def turn_server(self, on: bool) -> None:
+        """.env's model turned off or on again. Its settings live in .env, so the app can't
+        remove it; off, it can't be picked, and it can't be turned off while it answers."""
+        async with self._lock:
+            if not on and self.store.active == SERVER:
+                raise ModelError(
+                    409, "answering", "The server's model answers now: pick another model first."
+                )
+            self.store.server_off = not on
+            self.store.save()
+        log.info(".env's model turned %s in the app", "on" if on else "off")
 
     async def pick(self, model_id: str) -> ModelSpec:
         spec = self.find(model_id)
         if spec is None:
             raise ModelError(404, "not_found", "No such model.")
+        if spec.id == SERVER and self.server_off:
+            raise ModelError(409, "off", "The server's model is turned off: turn it on first.")
         async with self._lock:
             try:
                 brain = (
@@ -672,6 +752,20 @@ def _secret(body: dict[str, Any], key: str) -> SecretStr | None:
     if not isinstance(value, str) or not _SECRET.fullmatch(value.strip()):
         raise ModelError(422, "invalid", f"{key} is not a key this server can keep.", key)
     return SecretStr(value.strip())
+
+
+_OFF_NOTE = {
+    "en": "When off, the server's model answers: {model}.",
+    "fr": "Une fois désactivé, le modèle du serveur répond : {model}.",
+    "es": "Si se desactiva, responde el modelo del servidor: {model}.",
+    "zh": "关闭后，由服务器的模型回答：{model}。",
+}
+
+
+def off_note(settings: Settings, language: str) -> str:
+    """The Models feature's row in the app's Features list: who answers once it is off."""
+    words = _OFF_NOTE.get(language) or _OFF_NOTE["en"]
+    return words.format(model=env_spec(settings).shown_label)
 
 
 def open_models(

@@ -5589,22 +5589,33 @@ Summary = {
 
 The models the assistant may answer with, and the one that does (`hub_models.py`, over
 `llm_models.py`; [models.md](models.md)). The model of `.env` is always listed first with
-`"id": "server"` and `"source": "server"`; it answers until another is picked and can't be
-removed. A model added in the app answers through the provider's API (`"engine": "api"`), a
-Claude plan (`"subscription"`) or a ChatGPT plan (`"chatgpt-subscription"`). Picking one
-applies from the next turn; the conversations, the memory and every feature stay as they are.
+`"id": "server"` and `"source": "server"`; it answers until another is picked. Its settings
+live in the server's `.env`, so the app can't remove it: it turns it off (`"off": true`) and
+on again (`PUT /models/server`). Off, it is not offered and can't be picked; it can't be
+turned off while it answers. A model added in the app answers through the provider's API
+(`"engine": "api"`), a Claude plan (`"subscription"`) or a ChatGPT plan
+(`"chatgpt-subscription"`). Picking one applies from the next turn; the conversations, the
+memory and every feature stay as they are.
 
 - **Feature detection.** Served while `GET /about` lists `models` (`MODELS_IN_APP`, on by
   default with the hub). An app that does not find it shows no Models screen and no switch by
-  the chat's composer; an older app never calls these routes. Off, they answer `404`.
+  the chat's composer; an older app never calls these routes. Off, they answer `404`, and the
+  model of `.env` answers from the next turn, turned off or not; turned on again, the model
+  picked answers again. The Models row of `GET /features` names that model in its
+  `description` ("When off, the server's model answers: Anthropic (Claude)
+  claude-sonnet-5-5.").
+- **The server's address.** `base_url` of `server` is `.env`'s `LLM_BASE_URL` without a login,
+  a query or a fragment: scheme, host, port and path only.
 - **Secrets go one way.** `api_key` and `token` are sent once, in a request body, and kept on
   the server (`DATA_DIR/models.json`, mode 600). No answer holds one; `has_api_key` and
   `signed_in` say whether there is one. They are left out of what the idempotency record keeps.
 - **Typed addresses.** `base_url` is taken for `ollama`, `lmstudio` (required there) and
   `openai-compatible` (required) only: http or https, no login, query or fragment, on a public
-  or a home network address, never loopback, link-local or multicast (`422 invalid` with
-  `field: "base_url"`), checked again at every connection. Such a server's error bodies are
-  never repeated in a test's `detail`.
+  or a home network address (another container by its service name, `host.docker.internal`,
+  a machine of the LAN), never loopback, link-local or multicast (`422 invalid` with
+  `field: "base_url"`, its `detail` in the app's language: for loopback, what to type instead),
+  checked again at every connection. Such a server's error bodies are never repeated in a
+  test's `detail`.
 
 | Method + path | Request | Response |
 |---|---|---|
@@ -5612,9 +5623,10 @@ applies from the next turn; the conversations, the memory and every feature stay
 | `POST /models` | `{"provider", "engine"?: "api", "model"?, "label"?, "api_key"?, "token"?, "base_url"?}`; `Idempotency-Key` | `201 {"model": Model}`. `422 invalid` with the `field` refused (a key an API needs, a plan's `token`, a model name, an address), `409 exists` for the same provider, engine, model and address listed already, `409 too_many` past 20. Not tested here: call the test first |
 | `POST /models/test` | the same body as `POST /models` | `{"test": Test}`: one short question to the model described, nothing kept |
 | `POST /models/{id}/test` | `{}` | `{"test": Test}` for a model of the list |
-| `PUT /models/active` | `{"id"}` | the same as `GET /models`, with `active` changed. `404` for no such model, `409 not_available` when it can't answer on this server (a Claude plan without the `subscription` extra) |
+| `PUT /models/active` | `{"id"}` | the same as `GET /models`, with `active` changed. `404` for no such model, `409 not_available` when it can't answer on this server (a Claude plan without the `subscription` extra), `409 off` for `server` turned off |
+| `PUT /models/server` | `{"on": bool}` | the same as `GET /models`: the model of `.env` turned off or on again (`models.json` keeps `server_off`). `409 answering` to turn it off while it answers: pick another model first |
 | `POST /models/{id}/sign-in` | `{}` | `{"sign_in": {"signed_in": true}}`, or `{"sign_in": {"signed_in": false, "url", "code"}}`: open `url` and type `code` (ChatGPT's device code; read `signed_in` on the model again after). `409 not_available` for a model not on a ChatGPT plan, `409 installing` while Codex is being installed, `502 upstream` when the sign-in can't start |
-| `DELETE /models/{id}` | | `204`, also when it is gone already; the server's own model answers again if it was the one picked. `409 not_removable` for `server` |
+| `DELETE /models/{id}` | | `204`, also when it is gone already; the server's own model answers again if it was the one picked, turned on again if it was off. For `server`, the same as `PUT /models/server` with `{"on": false}` (`409 answering`) |
 
 ```json
 Provider = {
@@ -5639,7 +5651,8 @@ Model = {
   "active": true,
   "has_api_key": true,
   "signed_in": true | false | null,           // a plan's sign-in; null with "api"
-  "removable": false
+  "removable": false,                         // true for "app"; "server" is turned off instead
+  "off": false                                // "server" turned off: not offered, not pickable
 }
 Test = {"ok": true} | {"ok": false, "error": "refused" | "timeout" | "sign_in" | "installing"
                                     | "unavailable" | "not_available" | "invalid",

@@ -228,6 +228,7 @@ from lineup_agent.llm import (
     LLMError,
     build_llm_client,
 )
+from lineup_agent.llm_models import off_note as models_off_note
 from lineup_agent.llm_models import open_models
 from lineup_agent.loop_watchdog import LoopWatchdog
 from lineup_agent.mail_automations import MailAutomations
@@ -3577,7 +3578,8 @@ def live_switches(
     """What the app's switches (hub_features.py) start or stop while the server runs; each
     answers whether nothing is left for the next start. The guides and the meals start for
     the app at once (the assistant's own tools for them come with the next start); standing
-    approvals and folder suggestions stop applying at once."""
+    approvals and folder suggestions stop applying at once; Models off hands the turns back
+    to .env's model at once."""
     granted = getattr(registry, "autonomy", None)
 
     def guides(on: bool) -> bool:
@@ -3690,9 +3692,28 @@ def live_switches(
 
         return switch
 
+    def models(on: bool) -> bool:
+        """Off: .env's model answers from the next turn, the model picked kept for later. On:
+        the model picked answers again (llm_models.ModelsRuntime.start)."""
+        agent = getattr(app.state, "agent", None)
+        runtime = getattr(app.state, "models", None)
+        if not isinstance(agent, Agent):
+            return False
+        if on and runtime is None:
+            app.state.models = open_models(settings, agent.brain, agent.use)
+        elif on:
+            runtime.start()
+        elif runtime is not None:
+            runtime.pause()
+        if on:
+            app.state.hub_features.add("models")
+        app.state.settings = app.state.settings.model_copy(update={"models_in_app": on})
+        return True
+
     http = getattr(app.state, "http", None)
     return {
         "guides": guides,
+        "models": models,
         "meals": meals,
         "goals": goals,
         "apple_health": apple_health,
@@ -4596,6 +4617,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     agent = app.state.agent
     if app.state.hub is not None and settings.models_in_app and isinstance(agent, Agent):
         app.state.models = open_models(settings, agent.brain, agent.use)
+    # The Features list says which model answers once Models is off (hub_features.py).
+    app.state.feature_notes = {"models": lambda language: models_off_note(settings, language)}
     # The engine's program (Claude Code), fetched at the first start, checked at each.
     app.state.engine_program = engine_program(settings)
     if app.state.engine_program is not None:

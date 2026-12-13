@@ -1,6 +1,7 @@
 """The Models screen of the Lineup app (docs/hub-api.md §36, over llm_models.py): the models
 the assistant may answer with, added with an API key, a plan's sign-in or a local server's
-address, tested, removed, and the one that answers picked, applied from the next turn.
+address, tested, removed (.env's turned off and on again), and the one that answers picked,
+applied from the next turn.
 
 An API key or a token comes in once and stays on the server; no answer holds one. An app
 that finds no ``models`` in ``GET /about`` shows no Models screen and no switch by the
@@ -19,6 +20,7 @@ from lineup_agent.hub import (
     AppDevice,
     HubError,
     idempotent,
+    invalid,
     no_content,
     not_found,
     read_json,
@@ -120,12 +122,31 @@ async def sign_in(model_id: str, request: Request, _me: AppDevice) -> Response:
     return respond(request, {"sign_in": found})
 
 
+@router.put("/models/server")
+async def turn_server_model(request: Request, me: AppDevice) -> Response:
+    """.env's model turned off (``{"on": false}``) or on again: its settings live on the
+    server, so the app never removes it. Off, it is not offered; never while it answers."""
+    models = _models(request)
+    body = await read_json(request)
+    on = body.get("on")
+    if not isinstance(on, bool):
+        raise invalid("on", "on must be true or false.")
+    try:
+        await models.turn_server(on)
+    except ModelError as exc:
+        raise _error(exc) from None
+    log.info(".env's model turned %s by %s", "on" if on else "off", me.id)
+    return respond(request, models.list_json())
+
+
 @router.delete("/models/{model_id}")
 async def remove_model(model_id: str, request: Request, me: AppDevice) -> Response:
+    """A model added in the app removed; ``server`` is turned off instead."""
     models = _models(request)
-    if model_id == SERVER:
-        raise HubError(409, "not_removable", "The server's own model stays listed.")
     if _MODEL_ID.fullmatch(model_id):
-        await models.remove(model_id)
-        log.info("Model %s removed by %s", model_id, me.id)
+        try:
+            await models.remove(model_id)
+        except ModelError as exc:
+            raise _error(exc) from None
+        log.info("Model %s %s by %s", model_id, "off" if model_id == SERVER else "removed", me.id)
     return no_content()

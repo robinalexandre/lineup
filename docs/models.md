@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **What it does** | More models are added from the Lineup app (web, iPhone, iPad, Mac) beside the server's own: an API key, your Claude or ChatGPT plan, or a local server (Ollama, LM Studio, any OpenAI-compatible address). Each can be tested and removed, and the one that answers is picked in Settings or by the chat's composer, from the next message on. |
+| **What it does** | More models are added from the Lineup app (web, iPhone, iPad, Mac) beside the server's own: an API key, your Claude or ChatGPT plan, or a local server (Ollama, LM Studio, any OpenAI-compatible address). Each can be tested and removed (the server's own turned off), and the one that answers is picked in Settings or by the chat's composer, from the next message on. |
 | **What you need** | The hub (`HUB_ENABLED`) and a paired app. For a Claude plan, the `subscription` extra on the server; for a ChatGPT plan, nothing more (Codex is downloaded at the first use). |
 | **Settings** | `MODELS_IN_APP` (on). The server's own model stays in `.env` ([setup.md, step 2](setup.md#2-the-model)). |
 | **Check it works** | Settings → Models lists the server's model first; add one, tap **Test**, then pick it: the next reply in the chat comes from it. |
@@ -10,9 +10,12 @@
 
 ## How it works
 
-The model set in `.env` is the server's own. It is always listed first, marked **Server**,
-answers until another is picked, and can't be removed from the app. A model added in the
-app is a provider, a model name and how it answers:
+The model set in `.env` is the server's own. It is listed first, like the others, and
+answers until another is picked. Its settings live in the server's settings (`.env` or
+Doppler), so the app can't remove it: **Turn off** takes it out of the choices (it stays
+listed, marked **Off**, with **Turn on**), and it can't be turned off while it answers: pick
+another model first. A model added in the app is a provider, a model name and how it
+answers:
 
 - **API**: the provider's API with your key (Anthropic, OpenAI, Mistral, Gemini, Groq,
   OpenRouter), or a server of yours by its address (Ollama, LM Studio, any OpenAI-compatible
@@ -43,8 +46,16 @@ dream, the meals' estimates) stay on the model of `.env`, whatever is picked: th
 models are set there (`WEB_SEARCH_MODEL`, `DRIVE_OCR_MODEL`...).
 
 The model picked is kept: after a restart it answers again. When it can't any more (the
-`subscription` extra removed, an unreadable file), the server's own answers and the log
-says why.
+`subscription` extra removed, an unreadable file), the server's own answers, even turned
+off, and the log says why.
+
+## Turning Models off
+
+Turned off (`MODELS_IN_APP=false`, or the Models switch in the app's Features list), the
+server's own model, the one of `.env`, answers from the next message on, at once, whatever
+was picked; the Features list names it on the Models row ("When off, the server's model
+answers: Anthropic (Claude) claude-sonnet-5-5."). The models added and the one picked stay
+in `models.json`: turned on again, the model picked answers again.
 
 ## Keys and addresses
 
@@ -57,6 +68,13 @@ says why.
   server's own (loopback), a link-local one (the cloud's metadata service) or a multicast
   one; it is checked again at every connection, redirects are not followed, and what such a
   server answers on an error is never repeated to the app.
+- The agent runs in a container, so `localhost` is the container itself and is refused. For
+  a model server in another container of the same Compose project, type its service name
+  (`http://ollama:11434`); for one on the server's host, `http://host.docker.internal:11434`
+  (docker-compose.yml maps that name on Linux too); for another machine, its LAN address
+  (`http://192.168.1.50:11434`).
+- The address of the server's own model (`LLM_BASE_URL`) reaches the apps without a login, a
+  query or a fragment.
 - Picking a model sends your conversations and the memory to that provider from then on:
   the same as choosing it in `.env`.
 

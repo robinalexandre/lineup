@@ -62,7 +62,7 @@ Two kinds of settings share `.env`:
 | `CLAUDE_CODE_OAUTH_TOKEN` | unset | The token `claude setup-token` prints; also the coder's login for [coding jobs](jobs.md). |
 | `SUBSCRIPTION_MODEL` | `LLM_MODEL` | The model the subscription answers with. On a ChatGPT plan with neither set, Codex picks the plan's own. |
 | `SUBSCRIPTION_DISPLAYS` | `chat` | Where the subscription answers, among `voice`, `notification`, `chat`; the API answers the rest. Without an API key it answers everywhere. |
-| `MODELS_IN_APP` | `true` | With the hub: more models are added, tested and removed from the Lineup app, and the one that answers is picked there, kept in `DATA_DIR/models.json`; the model above stays listed as the server's own ([models.md](models.md)). `false`: the model above alone. |
+| `MODELS_IN_APP` | `true` | With the hub: more models are added, tested and removed from the Lineup app, and the one that answers is picked there, kept in `DATA_DIR/models.json`; the model above stays listed as the server's own, turned off and on there but never removed ([models.md](models.md)). `false` (or Models turned off in the app's Features list): the model above answers, at once, whatever was picked; the Features list names it. |
 
 ### The assistant
 

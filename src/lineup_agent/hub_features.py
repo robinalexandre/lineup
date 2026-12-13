@@ -2171,6 +2171,15 @@ def _server_add(
     return seen.server_add(feature.name, language)
 
 
+def _description(app: FastAPI, feature: Feature, language: str) -> str:
+    """The row's about line, and what this server adds to it as it runs
+    (``app.state.feature_notes``: ``name -> (language) -> str``), such as the model that
+    answers once Models is off."""
+    about = feature.text(feature.about, language)
+    note = (getattr(app.state, "feature_notes", None) or {}).get(feature.name)
+    return f"{about} {note(language)}" if note else about
+
+
 def _as_json(
     app: FastAPI, feature: Feature, language: str, seen: server_bricks.Snapshot | None = None
 ) -> dict[str, Any]:
@@ -2192,7 +2201,7 @@ def _as_json(
         "missing": None if state.ready else feature.text(feature.needs, language),
         "restart_needed": state.restart_needed,
         "set_in": feature.set_in,
-        "description": feature.text(feature.about, language),
+        "description": _description(app, feature, language),
         "group": group.key if group else None,
         "group_label": (group.label.get(language) or group.label["en"]) if group else None,
         "doc": item.doc if item else None,
