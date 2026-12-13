@@ -130,6 +130,46 @@ final class SessionsSnapshots: XCTestCase {
         try snapshot(SessionsSettings(), model: model, named: "sessions-remote-settings")
     }
 
+    /// Messages typed offline (§6.7): kept in the outbox and listed as waiting, taken back to be
+    /// edited, dropped, then sent once the network is back with "Tout envoyer".
+    func testMessagesQueuedOffline() async throws {
+        let model = AppModel.preview()
+        let store = model.sessions
+        let remote = model.sessionsRemote
+        await store.refresh()
+        await store.loadDetail(importer)
+        await prime(.session(importer), in: store)
+        await remote.refreshOverview()
+        let mock = try XCTUnwrap(model.repository.client as? MockHubClient)
+        await mock.setOffline(true)
+
+        let first = await remote.send(
+            RemoteSend(sessionID: importer, text: "Run the tests again"), key: "queued-1", machine: "mac", label: "Message")
+        let second = await remote.send(
+            RemoteSend(sessionID: importer, text: "Then open the PR"), key: "queued-2", machine: "mac", label: "Message")
+        guard case .queued = first, case .queued = second else { return XCTFail("offline, both messages wait in the outbox") }
+        await remote.refresh(session: importer)
+        XCTAssertEqual(remote.queued(for: importer).map(\.send.text), ["Run the tests again", "Then open the PR"])
+
+        model.router.showDetail(TranscriptTarget.session(importer).route)
+        try snapshot(SessionsScreen(), model: model, named: "sessions-remote-queued", settle: 2)
+
+        let stillOffline = await remote.sendQueuedNow(session: importer)
+        XCTAssertFalse(stillOffline)
+        XCTAssertEqual(remote.queued(for: importer).count, 2)
+
+        let taken = await remote.takeBack(try XCTUnwrap(remote.queued(for: importer).first))
+        XCTAssertEqual(taken.text, "Run the tests again")
+        XCTAssertEqual(remote.queued(for: importer).map(\.send.text), ["Then open the PR"])
+        XCTAssertFalse(remote.commands(for: importer).contains { $0.text == "Run the tests again" })
+
+        await mock.setOffline(false)
+        let emptied = await remote.sendQueuedNow(session: importer)
+        XCTAssertTrue(emptied)
+        XCTAssertTrue(remote.queued(for: importer).isEmpty)
+        XCTAssertEqual(remote.commands(for: importer).filter { $0.text == "Then open the PR" }.count, 1)
+    }
+
     /// The Sommaire in the inspector column (⌥⌘0) and the find bar on a match (⌘F).
     func testTranscriptOutlineAndFind() async throws {
         let model = AppModel.preview()

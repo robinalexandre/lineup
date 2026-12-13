@@ -215,7 +215,8 @@ Device = {
   `sessions_live_state` (the live state of terminal sessions, §8.7) and `sessions_plan`
   (Claude's plan on a session, §8.3 and §8.4) and `sessions_pr_links_manual` (a PR linked to
   a session or unlinked by hand, §8.8) and `computers_status` (each computer's battery, CPU,
-  memory and disk, §8.9) with `HUB_SESSIONS`,
+  memory and disk, §8.9) and `sessions_last_reply` (the start of Claude's latest reply on
+  each session, §8.3) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) with both
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
   `dev_pr_files` (a GitHub PR's changed files, §7.1), `dev_pr_notes` (review notes pinned
@@ -2162,6 +2163,7 @@ SessionSummary = {
   "id": "3f2a…", "space": "pro" | "perso", "kind": "interactive" | "automation",
   "machine": "mac", "repo": "widgets", "worktree": "feature-wt" | null, "branch": "main" | null,
   "title": "Fix the importer", "last_prompt": "run the tests again",
+  "last_reply": "All green, the PR is open." | null,  // feature sessions_last_reply; absent on an older server
   "title_source": "custom" | "ai" | "agent" | "prompt" | null,  // absent on an older server
   "entrypoint": "cli", "version": "2.1.0",
   "started_at": instant, "last_at": instant,
@@ -2234,7 +2236,10 @@ sent (§8.2); it is `null` for a session no batch with `counts` reached (an olde
 long-context rates past a model's threshold), so a change there reprices every session at
 once. Show it as an estimate: a Claude plan is not billed by the token. The summaries of
 `GET /dev`'s sessions (§7.1) carry `usage: null`.
-`last_prompt` is the latest uploaded prompt, else the one the uploader sent. `state` is the
+`last_reply` (feature `sessions_last_reply`) is the start of the latest text reply of Claude in
+the main stream: the stored text is already redacted, folded to one line and cut at 140
+characters; `null` before any reply, absent on an older server (show no line). `last_prompt`
+is the latest uploaded prompt, else the one the uploader sent. `state` is the
 last state its computer reported on `PUT /sessions/open` within 10 minutes, else `null`.
 `messages` is the length of the main stream's folded view (below), `prompts` its typed
 prompts.
@@ -2440,6 +2445,13 @@ Prompt = {
 - **Text kept only while needed.** A command's `text` and its images go once it ended;
   commands and their prompts are deleted 30 days after they ended. A run whose computer
   stopped reporting for 6 hours is `failed` (its computer's later word still counts).
+- **A message typed offline is created once.** The app keeps it in its outbox, on the device
+  (it survives the app being closed), with the `Idempotency-Key` it was first sent under;
+  the outbox sends it again until the hub answers, and a key the hub already knows answers
+  with the command it made, whatever the number of sends (the hub keeps a key 24 hours; the
+  web app drops a write that waited longer). Until then the person can edit the message,
+  which is then a new one with a new key, or drop it; nothing is canceled on the hub for a
+  message it never received.
 - **Each message reaches Claude once.** Every command carries a `message_uuid` the hub
   chose; the runner writes the message to Claude Code under that uuid, and Claude Code's
   transcript keeps it. A run its runner's poll no longer lists 2 minutes after the claim

@@ -573,6 +573,40 @@ def test_the_sent_last_prompt_is_used_when_no_prompt_was_uploaded(client, upload
     assert get(client, app_token, f"/sessions/{SID}")["session"]["last_prompt"] == "ship it"
 
 
+def test_the_list_shows_the_start_of_the_latest_reply_redacted_on_one_line(
+    client, uploader, app_token
+):
+    leaked = "ghp_" + "a1B2" * 9
+    send(
+        client,
+        uploader,
+        [
+            prompt(1, "ship it"),
+            reply(2, "An older reply."),
+            tool(3, "t1"),
+            result(4, "t1"),
+            reply(5, f"Done.\n\nPushed with {leaked}. " + "More words. " * 30, 1),
+        ],
+    )
+    (summary,) = get(client, app_token, "/sessions")["sessions"]
+    line = summary["last_reply"]
+    assert line.startswith("Done. Pushed with [secret]. More words.")
+    assert leaked not in line
+    assert "\n" not in line
+    assert len(line) <= 140
+    assert get(client, app_token, f"/sessions/{SID}")["session"]["last_reply"] == line
+
+
+def test_a_session_without_a_reply_has_no_last_reply(client, uploader, app_token):
+    send(client, uploader, [prompt(1, "ship it"), tool(2, "t1")])
+    (summary,) = get(client, app_token, "/sessions")["sessions"]
+    assert summary["last_reply"] is None
+
+
+def test_the_list_feature_is_offered_with_sessions(client, app_token):
+    assert "sessions_last_reply" in get(client, app_token, "/about")["features"]
+
+
 def test_prs_are_merged_across_batches(client, uploader, app_token):
     first = [
         {"repo": "acme/widgets", "number": 12, "url": "https://github.com/acme/widgets/pull/12"}

@@ -158,6 +158,8 @@ export interface SessionSummary {
   branch: string | null;
   title: string | null;
   last_prompt: string | null;
+  /** The start of Claude's latest reply (§8.3, feature `sessions_last_reply`); absent on an older hub. */
+  last_reply?: string | null;
   entrypoint: string | null;
   version: string | null;
   started_at: Instant | null;

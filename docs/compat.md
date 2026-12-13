@@ -118,6 +118,13 @@ nothing and its computer simply never appears. Its push is the existing `session
 kind, in the `session_prompt` category (and under the computer's mute) an older app already
 knows.
 
+The start of Claude's latest reply on each row of the sessions list (`sessions_last_reply`,
+[hub-api.md §8.3](hub-api.md#83-list-read-search)) is one optional field, `last_reply`, which
+an older app skips; an app that finds the field absent (an older hub) draws no such line.
+Messages typed offline to a session need nothing new of the hub: the app keeps them in its
+own outbox, on the device, and each one is sent with its `Idempotency-Key`, which every hub
+with `sessions_remote` already honours ([hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app)).
+
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is
 listed, and an older app never calls them. A session an automation starts is an ordinary

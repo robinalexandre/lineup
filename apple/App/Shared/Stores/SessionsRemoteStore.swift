@@ -27,6 +27,9 @@ final class SessionsRemoteStore {
     private(set) var hasLive = false
     /// The hub answered `404` on the live activity: an older one, without it.
     private(set) var isLiveAbsent = false
+    /// The messages waiting in the outbox, every session's, read from the queue itself: still
+    /// there after the app was closed and opened again.
+    private(set) var queued: [QueuedSessionMessage] = []
     private var answerProblems: [String: String] = [:]
     /// Messages shown before the hub's answer: in flight, or waiting in the outbox under the
     /// entry named here. The poll keeps them until the hub's list holds the message.
@@ -60,6 +63,15 @@ final class SessionsRemoteStore {
     }
 
     func commands(for sessionID: String) -> [RemoteCommand] { commands[sessionID] ?? [] }
+
+    /// The session's messages waiting in the outbox, oldest first.
+    func queued(for sessionID: String) -> [QueuedSessionMessage] {
+        queued.filter { $0.send.sessionID == sessionID }
+    }
+
+    /// Whether the message shown under this id is one of those waiting in the outbox: the list
+    /// shows it as such, with its own actions.
+    func isQueued(shownID: String) -> Bool { queued.contains { $0.shownID == shownID } }
 
     func rights(for sessionID: String) -> Loadable<SessionRightsReport> { rights[sessionID] ?? .empty }
 
@@ -107,8 +119,17 @@ final class SessionsRemoteStore {
         }
     }
 
+    /// Keeps `queued` as the outbox is, from the first read to the end of the caller's task.
+    func followQueue() async {
+        for await _ in await repository.stores.outbox.updates() {
+            if Task.isCancelled { return }
+            queued = await repository.stores.outbox.sessionMessages()
+        }
+    }
+
     /// A session shown: its messages and its prompts.
     func refresh(session id: String) async {
+        queued = await repository.stores.outbox.sessionMessages()
         guard isOffered(), !isAbsent else { return }
         async let commandsRead = try? repository.client.send(Routes.SessionsRemote.commands(sessionID: id, limit: 20))
         async let promptsRead = try? repository.client.send(Routes.SessionsRemote.prompts(state: .pending, sessionID: id))
@@ -227,6 +248,46 @@ final class SessionsRemoteStore {
             rollback: { commands[sessionID] = commands(for: sessionID).filter { $0.id != shown.id } },
             settle: { commands[sessionID] = commands(for: sessionID).upserting($0.command, replacing: shown.id) },
             queued: { waiting[shown.id] = $0.id })
+    }
+
+    /// A queued message dropped before it went: it leaves the outbox and the list. Nothing was
+    /// sent, so nothing is canceled on the hub.
+    func dropQueued(_ message: QueuedSessionMessage) async {
+        try? await repository.stores.outbox.abandon(message.id)
+        forget(message)
+    }
+
+    /// A queued message taken back to be edited: it leaves the outbox and the list, and the
+    /// composer gets what was written. The edited message goes with a key of its own.
+    func takeBack(_ message: QueuedSessionMessage) async -> RemoteSend {
+        await dropQueued(message)
+        return message.send
+    }
+
+    /// "Tout envoyer": the whole queue goes now, in order, without waiting for the next network
+    /// change; the session's messages are read again after. A refusal stays on its message.
+    /// False when the queue could not be emptied for want of a network or a pairing.
+    @discardableResult
+    func sendQueuedNow(session id: String) async -> Bool {
+        let result = await repository.stores.outbox.drain(using: repository.client)
+        await refresh(session: id)
+        return result.stoppedBy == nil
+    }
+
+    /// What was typed to the session and not sent, kept on this device.
+    func draft(for sessionID: String) async -> String? {
+        await repository.stores.local.sessionDraft(for: sessionID)
+    }
+
+    func saveDraft(_ text: String, for sessionID: String) async {
+        try? await repository.stores.local.saveSessionDraft(text, for: sessionID)
+    }
+
+    private func forget(_ message: QueuedSessionMessage) {
+        queued.removeAll { $0.id == message.id }
+        waiting[message.shownID] = nil
+        let sessionID = message.send.sessionID
+        commands[sessionID] = commands(for: sessionID).filter { $0.id != message.shownID }
     }
 
     func start(_ session: RemoteStart, key: String) async throws(APIError) -> RemoteCommand {

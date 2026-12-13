@@ -52,6 +52,7 @@ struct SessionRow: View {
                 capsules
             }
             lastPromptView
+            lastReplyView
             usageView
         }
     }
@@ -61,6 +62,7 @@ struct SessionRow: View {
             titleView
             contextView
             lastPromptView
+            lastReplyView
             usageView
             HStack(spacing: Spacing.s) {
                 age(now: now)
@@ -101,6 +103,28 @@ struct SessionRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
+    }
+
+    /// The start of Claude's latest reply, one line under the prompt, while the hub sends it
+    /// (`sessions_last_reply`): an older hub sends none and the row has no such line.
+    @ViewBuilder
+    private var lastReplyView: some View {
+        if showsLastPrompt, let reply = lastReply {
+            Label {
+                Text(SessionsCopy.redacted(reply))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } icon: {
+                Image(systemName: "arrow.turn.down.right")
+            }
+            .font(.hub.rowContext)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var lastReply: String? {
+        guard let reply = session.lastReply?.trimmingCharacters(in: .whitespacesAndNewlines), !reply.isEmpty else { return nil }
+        return reply
     }
 
     /// "≈ 4 % du quota hebdo · ≈ 2,31 $ équivalent API · +120 −40": the plan share leads; on an
@@ -196,6 +220,7 @@ struct SessionRow: View {
             case .text(let text), .ref(let text), .status(let text, _): text
             }
         }
+        if showsLastPrompt, let lastReply { parts.append(SessionsCopy.string("sessions.row.last_reply \(SessionsCopy.redacted(lastReply))")) }
         if session.open { parts.append(SessionsCopy.string("sessions.row.open_now")) }
         if let last = session.lastAt ?? session.startedAt { parts.append(ages.spoken(last)) }
         parts += session.prs.map { SessionsCopy.string("sessions.row.pr \($0.number)") }

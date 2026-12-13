@@ -65,6 +65,12 @@ export function lastPromptLine(session: SessionSummary): string | null {
   return prompt;
 }
 
+/** The start of Claude's latest reply (feature `sessions_last_reply`); none from an older hub. */
+export function lastReplyLine(session: SessionSummary): string | null {
+  const reply = session.last_reply?.trim();
+  return reply || null;
+}
+
 export function prLabel(pr: { number: number }): string {
   return `#${pr.number}`;
 }

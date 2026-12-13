@@ -167,6 +167,8 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// Each computer's battery, CPU, memory, free disk and uptime, with when it was last seen
     /// (§8.9). Only with `sessions`; an older hub has no route for it.
     case computersStatus = "computers_status"
+    /// The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
+    case sessionsLastReply = "sessions_last_reply"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).

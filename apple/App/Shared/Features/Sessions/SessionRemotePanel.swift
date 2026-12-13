@@ -1,6 +1,7 @@
 import HubAPI
 import HubCore
 import HubDesign
+import HubStore
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -19,6 +20,7 @@ struct SessionRemotePanel: View {
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
     @State private var draft = ""
+    @State private var draftLoaded = false
     @State private var mode = "default"
     @State private var draftKey = UUID().uuidString.lowercased()
     @State private var problem: String?
@@ -28,6 +30,14 @@ struct SessionRemotePanel: View {
     @State private var showsFiles = false
     @FocusState private var composerFocused: Bool
 
+    /// What was typed is kept on the device this long after the last key.
+    static let draftSavedAfter: Duration = .milliseconds(800)
+
+    private struct DraftKey: Hashable {
+        var session: String
+        var text: String
+    }
+
     static let pollEvery: Duration = .seconds(4)
     /// A finished message stays under the transcript this long, so its outcome is seen.
     static let finishedShownFor: TimeInterval = 15 * 60
@@ -35,9 +45,12 @@ struct SessionRemotePanel: View {
     private var machine: RemoteMachine? { remote.machine(session.machine) }
     private var prompts: [RemotePrompt] { remote.pending(for: session.id) }
 
+    /// The messages waiting in the outbox: shown with their own actions, not as messages sent.
+    private var queuedMessages: [QueuedSessionMessage] { remote.queued(for: session.id) }
+
     private var shownCommands: [RemoteCommand] {
         let now = HubClock.now
-        let all = remote.commands(for: session.id)
+        let all = remote.commands(for: session.id).filter { !remote.isQueued(shownID: $0.id) }
         let active = all.filter(\.state.isActive)
         let lastFinished = all.first { !$0.state.isActive }
             .flatMap { command -> RemoteCommand? in
@@ -50,7 +63,9 @@ struct SessionRemotePanel: View {
     /// Shown when the computer can take a message, when something waits, or when the user turned
     /// this computer on and something is missing on its side.
     var isVisible: Bool {
-        remote.isAvailable && (remote.canDrive(session) || !prompts.isEmpty || !shownCommands.isEmpty || machine?.enabled == true)
+        remote.isAvailable
+            && (remote.canDrive(session) || !prompts.isEmpty || !shownCommands.isEmpty || !queuedMessages.isEmpty
+                || machine?.enabled == true)
     }
 
     var body: some View {
@@ -100,6 +115,18 @@ struct SessionRemotePanel: View {
         }
         .task(id: session.id) { await poll() }
         .task(id: session.id) { await remote.followActivity(session: session.id, onTurnEnd: refreshTranscript) }
+        .task { await remote.followQueue() }
+        .task(id: session.id) {
+            draftLoaded = false
+            if draft.isEmpty, let saved = await remote.draft(for: session.id) { draft = saved }
+            draftLoaded = true
+        }
+        .task(id: DraftKey(session: session.id, text: draft)) {
+            guard draftLoaded else { return }
+            try? await Task.sleep(for: Self.draftSavedAfter)
+            guard !Task.isCancelled else { return }
+            await remote.saveDraft(draft, for: session.id)
+        }
         .photosPicker(
             isPresented: $showsLibrary, selection: $libraryItems, maxSelectionCount: max(1, RemoteImage.maxCount - images.count),
             matching: .images, preferredItemEncoding: .compatible)
@@ -122,7 +149,7 @@ struct SessionRemotePanel: View {
         static let upperMaxHeight: CGFloat = 220
     #endif
 
-    private var hasUpper: Bool { !prompts.isEmpty || showsLive || !shownCommands.isEmpty }
+    private var hasUpper: Bool { !prompts.isEmpty || showsLive || !shownCommands.isEmpty || !queuedMessages.isEmpty }
 
     /// The prompt waiting, the live lines, the messages sent.
     private var upper: some View {
@@ -138,7 +165,76 @@ struct SessionRemotePanel: View {
                 }
             }
             if showsLive { liveView }
+            ForEach(queuedMessages) { queuedRow($0) }
+            if sendableCount > 1 {
+                Button {
+                    sendAll()
+                } label: {
+                    Label(SessionsRemoteCopy.string("sessions.remote.queued.send_all \(sendableCount)"), systemImage: "paperplane")
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("SessionQueuedSendAll")
+            }
             ForEach(shownCommands) { commandRow($0) }
+        }
+    }
+
+    /// The queued messages the hub did not refuse: what "Tout envoyer" sends.
+    private var sendableCount: Int { queuedMessages.filter { !$0.isFailed }.count }
+
+    private func queuedRow(_ message: QueuedSessionMessage) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+            StatusGlyph(message.isFailed ? .attention : .waiting)
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text(SessionsRemoteCopy.string(message.isFailed ? "sessions.remote.queued.refused" : "sessions.remote.queued.waiting"))
+                    .font(.hub.rowContext.weight(.medium))
+                Text(SessionsCopy.redacted(message.send.text))
+                    .font(.hub.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                if let count = message.send.attachments?.count, count > 0 {
+                    Label(
+                        SessionsRemoteCopy.string("sessions.remote.command.images \(count)"), systemImage: "photo.on.rectangle")
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: Spacing.s)
+            Button(SessionsRemoteCopy.string("sessions.remote.queued.edit")) { edit(message) }
+                .buttonStyle(.borderless)
+                .font(.hub.rowContext)
+            Button(SessionsRemoteCopy.string("sessions.remote.command.cancel"), role: .destructive) { drop(message) }
+                .buttonStyle(.borderless)
+                .font(.hub.rowContext)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("SessionQueuedMessage")
+    }
+
+    private func sendAll() {
+        Task {
+            let emptied = await remote.sendQueuedNow(session: session.id)
+            if !emptied { toasts.show(ToastItem(SessionsRemoteCopy.string("sessions.remote.queued.still_offline"), symbol: "wifi.slash", duration: 3)) }
+        }
+    }
+
+    private func drop(_ message: QueuedSessionMessage) {
+        Task { await remote.dropQueued(message) }
+    }
+
+    /// The message goes back to the composer, text, mode and images, to be changed and sent again;
+    /// what is already typed there stays under it.
+    private func edit(_ message: QueuedSessionMessage) {
+        Task {
+            let send = await remote.takeBack(message)
+            draft = draft.isEmpty ? send.text : send.text + "\n\n" + draft
+            mode = send.permissionMode ?? "default"
+            let restored = (send.attachments ?? []).enumerated().compactMap { index, image -> ChatStore.Attachment? in
+                guard let data = Data(base64Encoded: image.data) else { return nil }
+                return ChatStore.Attachment(name: "image-\(index + 1)", mimetype: image.mediaType, data: data)
+            }
+            images = Array((images + restored).prefix(RemoteImage.maxCount))
+            composerFocused = true
         }
     }
 

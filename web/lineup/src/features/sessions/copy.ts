@@ -54,6 +54,7 @@ const fr = {
   },
   row: {
     openNow: 'ouverte en ce moment',
+    lastReply: 'Dernière réponse',
     state: {
       running: 'en cours',
       waiting: 'attend ta réponse',
@@ -288,6 +289,7 @@ const en: typeof fr = {
   },
   row: {
     openNow: 'open right now',
+    lastReply: 'Latest reply',
     state: {
       running: 'running',
       waiting: 'waiting for your answer',
@@ -521,6 +523,7 @@ const es: typeof fr = {
   },
   row: {
     openNow: 'abierta ahora mismo',
+    lastReply: 'Última respuesta',
     state: {
       running: 'en curso',
       waiting: 'espera tu respuesta',
@@ -754,6 +757,7 @@ const zh: typeof fr = {
   },
   row: {
     openNow: '当前已打开',
+    lastReply: '最近回复',
     state: {
       running: '进行中',
       waiting: '等你回复',

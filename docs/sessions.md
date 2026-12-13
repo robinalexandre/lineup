@@ -603,6 +603,18 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   another message runs, running, done, failed, canceled, expired), with Cancel on a waiting
   or running one. The app reads them again every few seconds while the session is shown, and
   the transcript with them, so the reply appears by itself.
+- **Messages typed offline (iPhone, iPad and Mac):** a message the app cannot send goes to
+  its outbox, kept on the device, so it is still there after the app was closed and opened
+  again. It shows above the box as "Waiting to be sent" with its text, Edit (it goes back
+  into the box to be changed, and is sent as a new message) and Cancel (it is dropped; the
+  hub never had it). With several waiting, "Send all" sends the queue now, in order, instead
+  of at the next network change. Each message is sent with its idempotency key, so one the
+  hub already received is not created twice, whatever the number of sends. What was typed and
+  not sent is kept on the device too. The web app confirms a send before showing it (the
+  browser's passkey check), so it queues nothing for a session.
+- **Latest reply on the list:** while the hub lists `sessions_last_reply`, each row of the
+  sessions list adds one line, the start of Claude's latest reply (redacted and cut by the
+  hub, [hub-api.md §8.3](hub-api.md#83-list-read-search)); an older hub shows none.
 - **Prompt and question cards:** a permission prompt shows the tool, what it is about and
   the command or the edit, with Allow and Deny (an optional reason for Claude); a plan, with
   Approve and Deny; a question, its choices to tap (one, or several where it says so) or your
