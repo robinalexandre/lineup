@@ -203,6 +203,26 @@ one while another is open does not end it. A PR the dev activity does not follow
 known state, so a session linked to one is never counted as done
 ([hub-api.md §8.3](hub-api.md#83-list-read-search)).
 
+### Fixing the links by hand
+
+When the automatic linking got it wrong, link or unlink a PR yourself, from the session or
+from the PR (only while the hub lists `sessions_pr_links_manual` in `GET /about`):
+
+- **On a session**, "Lier une PR" picks one of the PRs the app already lists for that
+  computer's repositories, or takes a number to type (the repository is the session's, or you
+  choose it); each linked PR has "Délier", the ones the transcript or a branch found included.
+- **On a PR**, "Lier une session" picks a recent session, and "Délier" sits on each session
+  that works on it.
+- Both are shown at once and put back, with why, when the hub refuses or cannot be reached.
+
+What you said by hand wins over the automatic links and is kept: the next upload of the session
+does not bring an unlinked PR back, nor drop a linked one. The last word on a PR stands. Any
+paired app may do it: it changes no code and runs nothing, only which PRs a session shows.
+A PR the dev activity does not follow can be linked too (as a GitHub PR), with no state: the
+session is then never counted as done with it. Tested against the hub's test suite and the
+apps' mocks; never used on a real hub and real sessions yet
+([hub-api.md §8.8](hub-api.md#88-linking-a-session-and-a-pull-request-by-hand)).
+
 ## Live state of terminal sessions
 
 A session you run in a plain terminal shows what it does now, within seconds: working, needs

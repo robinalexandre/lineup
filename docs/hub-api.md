@@ -213,7 +213,8 @@ Device = {
   `sessions_remote` (talking to a session from the app, §8.4) and `sessions_usage` (the
   Claude plan's gauges and each session's estimated cost, §8.3 and §8.6) and
   `sessions_live_state` (the live state of terminal sessions, §8.7) and `sessions_plan`
-  (Claude's plan on a session, §8.3 and §8.4) with `HUB_SESSIONS`,
+  (Claude's plan on a session, §8.3 and §8.4) and `sessions_pr_links_manual` (a PR linked to
+  a session or unlinked by hand, §8.8) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) with both
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
   `dev_pr_files` (a GitHub PR's changed files, §7.1), `dev_pr_notes` (review notes pinned
@@ -2193,13 +2194,15 @@ SessionPR = {
   "repo": "acme/widgets", "number": 12, "url": "…" | null,
   "id": "widgets-12-ab12cd34" | null,        // the PR's id in GET /dev (§7.1), when it holds it
   "status": "open" | "merged" | "closed" | null, // null: the dev activity does not know it
-  "title": "fix(deps): bump foo" | null
+  "title": "fix(deps): bump foo" | null,
+  "manual": true                              // linked by hand (§8.8); absent otherwise
 }
 ```
 
 `prs` lists every PR the session works on, oldest first: those its transcript linked, and
 the PRs of the branches it was on (`branches`, §8.2) in a folder of their repository, as
-§7.1's `sessions` says, in the order it was on their branches. `id`, `status` and `title`
+§7.1's `sessions` says, in the order it was on their branches; then those linked by hand
+(§8.8), which come last, and without those unlinked by hand. `id`, `status` and `title`
 come from the dev activity (§7: the followed PRs and the ended ones of `done/`); without it
 they are `null` and only the transcript's links are listed. `pr` is the last of them: show it
 as the session's name ("widgets #12") beside its title. `pr_state` is `open` while one of
@@ -2857,6 +2860,38 @@ Answers `{"machine": "mac", "stored": 1, "changed": 1}`.
 - **Today**: `GET /overview?needs_you=1&live=1` adds each wait to `attention` as a row the app
   cannot answer (§5.1).
 
+### 8.8 Linking a session and a pull request by hand
+
+Feature `sessions_pr_links_manual`. The automatic linking (§8.3) sometimes gets it wrong: a
+session that only read a PR, a branch reused. The user can fix it from a session or from a PR.
+
+| Method + path | Response |
+|---|---|
+| `PUT /sessions/{id}/pr-links/{owner}/{name}/{number}` | `200 {"session_id", "prs": [SessionPR], "pr": SessionPR \| null, "pr_state"}`: the session's PRs as they now stand (§8.3), the PR added last with `manual: true` |
+| `DELETE /sessions/{id}/pr-links/{owner}/{name}/{number}` | The same, without the PR: one the transcript or a branch linked as well |
+| `PUT` / `DELETE /sessions/{id}/pr-links/{pr_id}` | The same, for a PR named by its id in `GET /dev` (§7.1); `404` when the dev activity does not hold it |
+
+A PR row of `GET /dev` names its repository by its name alone, so an app links one of the PRs
+it lists by `pr_id`; `owner/name` and `number` are what a session's `prs` carry (to unlink one
+of them) and what a number typed by the user needs.
+
+- Any paired app (kind `app`) may call them: they change no code and run nothing, only which
+  PRs a session shows. An uploader's token is `403`, an unknown session `404 not_found`
+  (also while `HUB_SESSIONS` is off), a repository that is not `owner/name`
+  (`[A-Za-z0-9._-]`) or a number outside 1 to 1 000 000 000 `422` with `field` `repo` or `number`.
+  Both are idempotent: the same call twice answers the same, so a replay is safe, and no
+  `Idempotency-Key` is needed.
+- The repository is matched whatever its case.
+- **What was said by hand wins**, whatever the transcript and the branches say, and is kept:
+  an upload never touches it. The last word on a PR stands: link, unlink, link again.
+- A PR linked by hand shows on its own row's `sessions` (§7.1) like any other. One the dev
+  activity does not follow is linked all the same, as a GitHub PR (`url` built from the
+  repository and number) with no `id`, `status` nor `title`, so no row names its session and
+  the session is never counted as done with it (§8.3); for a repository the dev activity
+  holds on another host, its `url` is `null`.
+- The answer lets an app settle what it showed at once; the other apps read the change on
+  their next read of the session or of `GET /dev`.
+
 ## 9. Guides, workouts, meals
 
 The guides' store (`GuideStore`, [guides.md](guides.md)), under device auth, with
@@ -3381,6 +3416,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /github/webhook` | none (GitHub's signature) | §10.2 |
 | `POST /sessions/ingest`, `PUT /sessions/open` | `uploader` | §8.2 |
 | `GET /sessions`, `GET /sessions/facets`, `GET /sessions/search`, `GET /sessions/{id}`, `GET /sessions/{id}/messages` | `app` | §8.3 |
+| `PUT`/`DELETE /sessions/{id}/pr-links/{owner}/{name}/{number}`, `PUT`/`DELETE /sessions/{id}/pr-links/{pr_id}` (feature `sessions_pr_links_manual`) | `app` | §8.8 |
 | `PUT /sessions/usage` (feature `sessions_usage`) | `uploader` | §8.6 |
 | `GET /sessions/usage` (feature `sessions_usage`) | `app` | §8.6 |
 | `POST /sessions/live` (feature `sessions_live_state`) | `uploader` | §8.7 |

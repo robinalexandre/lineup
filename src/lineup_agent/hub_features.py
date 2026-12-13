@@ -604,13 +604,15 @@ FEATURES: tuple[Feature, ...] = (
         # activity, a PR's or a run's failure offered to its session (hub_session_drafts.py);
         # each computer's plan limits and each session's estimated cost (hub_session_usage.py);
         # the live state of terminal sessions, from their hooks (hub_session_live.py);
-        # Claude's plan in a session (session_plan.py, the detail's ``plan``).
+        # Claude's plan in a session (session_plan.py, the detail's ``plan``);
+        # a pull request linked to a session or unlinked by hand (hub_session_prs.py, §8.8).
         also=(
             "sessions_remote",
             "dev_to_session",
             "sessions_usage",
             "sessions_live_state",
             "sessions_plan",
+            "sessions_pr_links_manual",
         ),
     ),
     Feature(

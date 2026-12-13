@@ -22,7 +22,7 @@ import { Link, useNavigate } from 'react-router';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import type { SessionSummary } from '../../api/overview';
-import { readPlan, type Message, type MessageAgent, type OutlineEntry, type SessionAgent, type SessionDetail } from '../../api/sessions';
+import { offersManualPrLinks, readPlan, type Message, type MessageAgent, type OutlineEntry, type SessionAgent, type SessionDetail } from '../../api/sessions';
 import { EmptyState, SkeletonRow, StatusGlyph } from '../../design/components';
 import { Icon } from '../../design/Icon';
 import { JumpToBottom } from '../../design/JumpToBottom';
@@ -34,6 +34,8 @@ import { useToast } from '../../shared/toast';
 import { sessionsCopy } from './copy';
 import { paths } from '../../app/links';
 import { DelegateDialog } from './DelegateDialog';
+import { PrLinksDialog } from './PrLinksDialog';
+import { prLinksCopy } from './prLinksCopy';
 import { remoteCopy } from './remote/copy';
 import { useRemoteStatus } from './remote/queries';
 import { RemoteDock } from './remote/RemoteDock';
@@ -188,6 +190,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
   const [retentionNote, setRetentionNote] = useState<number | null>(null);
   const [showsInfo, setShowsInfo] = useState(false);
   const [delegating, setDelegating] = useState(false);
+  const [linkingPr, setLinkingPr] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [nearEnd, setNearEnd] = useState(true);
   const [seenTail, setSeenTail] = useState(-1);
@@ -665,6 +668,12 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
                     <Glyph name="sparkle" size={14} />
                     {sessionsCopy.action.handoff}
                   </button>
+                  {session && offersManualPrLinks() ? (
+                    <button type="button" role="menuitem" className="menu__item" onClick={() => setLinkingPr(true)}>
+                      <Glyph name="pullRequest" size={14} />
+                      {prLinksCopy.menu}
+                    </button>
+                  ) : null}
                   {remote ? (
                     <Link role="menuitem" className="menu__item" to={paths.sessionRights(sessionId)}>
                       <Icon name="lock" size={14} />
@@ -773,6 +782,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
       </div>
 
       {delegating ? <DelegateDialog sessionId={sessionId} session={session} onClose={() => setDelegating(false)} /> : null}
+      {linkingPr && session ? <PrLinksDialog session={session} onClose={() => setLinkingPr(false)} /> : null}
     </div>
   );
 }

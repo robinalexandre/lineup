@@ -3,8 +3,9 @@
  * sub-agents, its messages by pages, and the full-text search.
  */
 
+import { aboutStore } from '../shared/assistant';
 import type { HubClient, HubResponse } from './client';
-import type { SessionSummary } from './overview';
+import type { SessionPR, SessionSummary } from './overview';
 import type { Instant, LocalDay, Sources } from './types';
 
 export type { SessionSummary } from './overview';
@@ -234,6 +235,38 @@ export interface PlanUsage {
 
 export function getPlanUsage(client: HubClient, signal?: AbortSignal): Promise<PlanUsage> {
   return client.request<PlanUsage>('/sessions/usage', { signal });
+}
+
+/** The hub lets a PR be linked to a session, or unlinked, by hand (§8.8); absent on an older one. */
+export function offersManualPrLinks(): boolean {
+  const features = aboutStore.get().features;
+  return features !== undefined && features.includes('sessions_pr_links_manual');
+}
+
+/** The session's PRs as they stand once a link was made or taken away (§8.8). */
+export interface SessionPrLinks {
+  session_id: string;
+  prs: SessionPR[];
+  pr: SessionPR | null;
+  pr_state: SessionSummary['pr_state'];
+}
+
+/** A PR as the hub takes it: `owner/name` and its number, or its id in `GET /dev` (a row's `repo` is a bare name). */
+export type PrRef = { repo: string; number: number } | { id: string };
+
+function prLinkPath(sessionId: string, pr: PrRef): string {
+  const base = `/sessions/${enc(sessionId)}/pr-links`;
+  return 'id' in pr ? `${base}/${enc(pr.id)}` : `${base}/${pr.repo.split('/').map(enc).join('/')}/${pr.number}`;
+}
+
+/** Links a PR to a session by hand; the same call again answers the same, so no key. */
+export function linkSessionPr(client: HubClient, sessionId: string, pr: PrRef): Promise<SessionPrLinks> {
+  return client.request<SessionPrLinks>(prLinkPath(sessionId, pr), { method: 'PUT', idempotencyKey: false });
+}
+
+/** Unlinks a PR from a session by hand, one found automatically included. */
+export function unlinkSessionPr(client: HubClient, sessionId: string, pr: PrRef): Promise<SessionPrLinks> {
+  return client.request<SessionPrLinks>(prLinkPath(sessionId, pr), { method: 'DELETE', idempotencyKey: false });
 }
 
 export function getFacets(client: HubClient): Promise<SessionFacets> {

@@ -77,6 +77,18 @@ final class HubCapabilities {
     /// "Expliquer" and "Demander…" on a hunk: the files, and the sessions to send to.
     var asksAboutHunks: Bool { sendsToSessions && readsPullRequestFiles }
 
+    /// "Lier une PR" and "Délier" (hub-api.md §8.8): the hub lists `sessions_pr_links_manual`.
+    /// An older hub, or one that lists no features, shows nothing of it.
+    var linksPullRequestsByHand: Bool {
+        servesEverything
+            || (about?.features?.contains(HubFeature.sessionsPrLinksManual.rawValue) ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// The demo lists no features and serves them all (`AppModel` sets it).
+    @ObservationIgnored var servesEverything = false
+
+    static var linkingPullRequestsByHand: Bool { current?.linksPullRequestsByHand ?? false }
+
     static var readingPullRequestFiles: Bool { current?.readsPullRequestFiles ?? false }
     static var askingAboutHunks: Bool { current?.asksAboutHunks ?? false }
 

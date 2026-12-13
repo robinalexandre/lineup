@@ -231,6 +231,8 @@ export interface SessionPR {
   id?: string | null;
   status?: 'open' | 'merged' | 'closed' | null;
   title?: string | null;
+  /** Linked by hand (§8.8). */
+  manual?: boolean;
 }
 
 export interface Overview {

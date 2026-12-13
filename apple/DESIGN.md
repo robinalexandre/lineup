@@ -629,6 +629,7 @@ own (the same steps, its own toast or inline line).
 | Sessions | Répondre à une demande d'autorisation ou à une question | Optimistic | Helper, `queues: false` (a prompt expires in 30 min): it leaves at once, comes back refused with why on its card | Confirmed (passkey, as above) |
 | Sessions | Annuler un message | Optimistic, queued | Helper, queued (a second cancel answers the same) | Helper, queued |
 | Sessions | Couper un ordinateur | Optimistic | Helper, `queues: false` (messages would reach it meanwhile) | Helper |
+| Sessions, Dev | Lier ou délier une PR à la main (`sessions_pr_links_manual`, #441), depuis une session ou depuis une PR | Optimistic | Helper (`PrLinksStore`), `queues: false`: the session's PR and the PR row's session change at once, the hub's answer replaces them, a refusal puts back this link only with its toast. Any paired app may (no trusted-app check) | Helper (`useSessionPrLinks`) |
 | Sessions | Allumer un ordinateur, démarrer une session | Confirmed (trusted app) | Waits: the hub checks this app's pairing, and a start opens the session the hub creates | Waits (passkey) |
 | Sessions | Autoriser un ordinateur (confiance des handoffs), confier un handoff | Confirmed (security) | Waits | Waits |
 
@@ -819,6 +820,11 @@ appears; unread rows then fade from semibold to regular.
    réparer." Then, when they apply: "Conflit avec main.", "Acquittée jusqu'au 2 déc. ·
    rappel créé" with "Réactiver", "De côté depuis le 20 nov. · en attente d'une
    décision" with "Reprendre".
+   **Sessions** (#441, only while the hub lists `sessions_pr_links_manual`; placed after CI):
+   a card with each session working on the PR (title, "mac · branche", opening its
+   transcript) and "Délier" on its trailing edge, or "Aucune session ne travaille sur cette
+   PR."; its last row "Lier une session…" opens a sheet of recent sessions (those of the
+   PR's repository first, searchable). Optimistic like the session side (§4.5).
 3. **Nouveautés** (only when there are unread changes): one row per change with a
    symbol (`text.bubble` comment, `hand.thumbsup` vote, `arrow.right` status,
    `checkmark.seal` check). A comment shows the author, a "(bot)" tag, the file path in
@@ -1237,6 +1243,19 @@ pt maximum on wide windows, text selectable everywhere.
   reads each step with its state ("Terminée", "En cours", "À faire"). The web app shows the
   same strip above its transcript. Nothing for a session that never made a plan: no empty
   state, since nothing the user does fills it.
+- **Fixing the PR links by hand** (#441, only while the hub lists `sessions_pr_links_manual`;
+  the session's own transcript, not a sub-agent's): the actions menu adds "Lier une PR…" and,
+  for each linked PR, "Délier <repo #n>" (also in the PR capsule's context menu and as its
+  VoiceOver action; a PR linked by hand says "liée à la main" in its spoken label). "Lier
+  une PR…" opens a sheet: the PRs the app already lists in Dev (followed, then recent) that
+  the session does not link, those of its repository first, searchable; below, a typed
+  number with its repository (prefilled from the session's latest PR, else from a listed PR
+  of its folder) and a "Lier" button, whose problems (a repository that is not
+  `propriétaire/nom`, a number that is not a positive integer, a PR already linked) show
+  inline under the field (§20 rule 2). Picking or "Lier" closes the sheet at once (§20 rule
+  5): the capsule appears, and a refusal puts it back with a toast (§4.5). "Délier" is not
+  a confirmation: it is shown at once and "Lier une PR…" brings the PR back. The PR screen
+  has the other side (§6.3). The web app has the same actions.
 
 **Driving a session from the app.** Only while the hub serves `sessions_remote`
 (hub-api.md §8.4): an older hub, or one that answers `404` on `/sessions/remote`, shows none

@@ -21,10 +21,12 @@ public struct SessionPR: Codable, Hashable, Sendable {
     public var id: String?
     public var status: String?
     public var title: String?
+    /// Linked by hand (§8.8); `false` from an older hub and for the automatic links.
+    public var manual: Bool
 
     public init(
         repo: String?, number: Int, url: String? = nil, id: String? = nil, status: String? = nil,
-        title: String? = nil
+        title: String? = nil, manual: Bool = false
     ) {
         self.repo = repo
         self.number = number
@@ -32,6 +34,27 @@ public struct SessionPR: Codable, Hashable, Sendable {
         self.id = id
         self.status = status
         self.title = title
+        self.manual = manual
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case repo, number, url, id, status, title, manual
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        repo = try? c.decodeIfPresent(String.self, forKey: .repo)
+        number = try c.decode(Int.self, forKey: .number)
+        url = try? c.decodeIfPresent(String.self, forKey: .url)
+        id = try? c.decodeIfPresent(String.self, forKey: .id)
+        status = try? c.decodeIfPresent(String.self, forKey: .status)
+        title = try? c.decodeIfPresent(String.self, forKey: .title)
+        manual = (try? c.decodeIfPresent(Bool.self, forKey: .manual)) ?? false
+    }
+
+    /// The same PR as another link of the session: by repository (whatever its case) and number.
+    public func names(repo other: String?, number otherNumber: Int) -> Bool {
+        number == otherNumber && (repo ?? "").caseInsensitiveCompare(other ?? "") == .orderedSame
     }
 
     /// `acme/widgets #412`, or `#12` alone without a repo.
@@ -564,6 +587,82 @@ public struct SessionDetail: Codable, Hashable, Sendable {
         outline = try c.decodeIfPresent([OutlineEntry].self, forKey: .outline) ?? []
         agents = try c.decodeIfPresent([SessionAgent].self, forKey: .agents) ?? []
         plan = (try? c.decodeIfPresent(ClaudePlan.self, forKey: .plan)) ?? nil
+    }
+}
+
+/// `PUT` / `DELETE /sessions/{id}/pr-links/…` (§8.8): the session's PRs as they now stand.
+public struct SessionPrLinks: Codable, Hashable, Sendable {
+    public var sessionID: String
+    public var prs: [SessionPR]
+    public var pr: SessionPR?
+    public var prState: String?
+
+    public init(sessionID: String, prs: [SessionPR] = [], pr: SessionPR? = nil, prState: String? = nil) {
+        self.sessionID = sessionID
+        self.prs = prs
+        self.pr = pr
+        self.prState = prState
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case prs, pr
+        case sessionID = "session_id"
+        case prState = "pr_state"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sessionID = try c.decode(String.self, forKey: .sessionID)
+        prs = try c.decodeIfPresent([SessionPR].self, forKey: .prs) ?? []
+        pr = (try? c.decodeIfPresent(SessionPR.self, forKey: .pr)) ?? nil
+        prState = try? c.decodeIfPresent(String.self, forKey: .prState)
+    }
+}
+
+extension SessionSummary {
+    /// `open` while one of the PRs is open, `done` once there are some and every one is merged or
+    /// closed, else `nil` (none, or one whose state is not known): the hub's rule (§8.3).
+    public static func prState(of prs: [SessionPR]) -> String? {
+        let statuses = prs.map(\.status)
+        if statuses.contains("open") { return "open" }
+        if !statuses.isEmpty, statuses.allSatisfy({ $0 == "merged" || $0 == "closed" }) { return "done" }
+        return nil
+    }
+
+    /// The PR as the hub will show it once linked by hand: after the others, and the one the
+    /// session is named after (§8.8).
+    public mutating func link(_ link: SessionPR) {
+        prs.removeAll { $0.names(repo: link.repo, number: link.number) }
+        var added = link
+        added.manual = true
+        prs.append(added)
+        refreshPrs()
+    }
+
+    /// Without the PR, whoever linked it (§8.8).
+    public mutating func unlink(repo: String?, number: Int) {
+        prs.removeAll { $0.names(repo: repo, number: number) }
+        refreshPrs()
+    }
+
+    /// Puts one PR's link back as it was (`previous` at `place`, or none) when the hub refused
+    /// the write that changed it; the other links stay as they are now.
+    public mutating func restore(_ previous: SessionPR?, at place: Int?, repo: String?, number: Int) {
+        prs.removeAll { $0.names(repo: repo, number: number) }
+        if let previous { prs.insert(previous, at: min(place ?? prs.count, prs.count)) }
+        refreshPrs()
+    }
+
+    /// What the hub said the session's PRs are now.
+    public mutating func apply(_ links: SessionPrLinks) {
+        prs = links.prs
+        pr = links.pr
+        prState = links.prState
+    }
+
+    private mutating func refreshPrs() {
+        pr = prs.last
+        prState = Self.prState(of: prs)
     }
 }
 
