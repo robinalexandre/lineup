@@ -653,6 +653,33 @@ redaction stay the only way anything reaches the hub's copy of a session. Checke
 real Claude Code (2.1.346): a session resumed after the runner wrote such lines, and Claude
 named the command and its output.
 
+### Quick commands, the resume line and each computer's version
+
+Three small tools from the computer's side, none of them a new way to run anything.
+
+- **Saved quick commands** (feature `sessions_quick_commands`, listed with `sessions_shell`):
+  a list per repo, such as `npm test` or `git status`, kept on the hub (12 a repo, 100 repos,
+  a label of 40 characters). They sit as chips above the `!` box of a session of that repo.
+  A chip only fills the box: tapping one shows the same confirmation as a typed command (the
+  exact command, the computer, the folder, the time limit), and it runs through
+  `POST /sessions/remote/shell` with every rule above: the computer's own shell switch, a
+  trusted app, the shared-folder second answer. The hub has no route that runs a saved
+  command, so a saved list can never bypass them. Any trusted app edits the list (the
+  iPhone, iPad or Mac app, or the web app after a passkey check); any paired app reads it.
+- **Copy resume command:** on a session, "Copy resume command" puts the line to continue it
+  in a terminal on its computer: `cd '/Users/x/dev/widgets' && claude --resume <id>` (a
+  Windows folder is double-quoted), or `claude --resume <id>` alone when the folder is
+  unknown. The Mac app also offers "Open in Terminal" when the session's computer is that
+  Mac and the folder is there; for any other computer, Lineup cannot reach a terminal, so it
+  only copies.
+- **Each computer's version:** the uploader sends its version with its status
+  ([hub-api.md §8.9](hub-api.md#89-computers-at-a-glance)) and the runner with each poll.
+  The hub knows the versions it expects (`EXPECTED_UPLOADER`, `EXPECTED_RUNNER` in
+  `hub_computers.py`, raised with the clients' own version) and the app shows "Needs update"
+  on a computer whose uploader or runner is older, with where to update it
+  ([clients/session_upload](../clients/session_upload/README.md)). A version that is not
+  known (an uploader older than 1.6 sends none) is shown as nothing, never as outdated.
+
 ### What the app shows
 
 The iPhone, iPad and Mac app and the web app show the same things, and only while the hub

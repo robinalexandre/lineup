@@ -149,6 +149,17 @@ why. A newer runner on an older hub reports a field the hub ignores and never ge
 newer uploader sends `shell_output` to an older hub, which skips an unknown kind without
 refusing the batch.
 
+Saved quick commands (`sessions_quick_commands`, same section) are two new routes and no new
+way to run anything: an app fills the `!` box and sends the existing shell route. An older app
+never calls them (it checks the name), and an older hub answers `404`, so no chips show. The
+resume line uses `SessionSummary.cwd`, an optional field an older hub does not send: the line
+is then `claude --resume <id>` alone. Each computer's versions are optional fields of
+`GET /sessions/computers` and `GET /sessions/remote` (`uploader_version`, `runner_version`,
+`needs_update`, `expected_versions`, `runner_needs_update`): an app that finds them absent
+shows no version and no "needs update". An uploader 1.6 sends `uploader_version` in its
+status, which an older hub skips as an unknown field; an older uploader sends none, and the
+hub then never claims it is outdated.
+
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is
 listed, and an older app never calls them. A session an automation starts is an ordinary

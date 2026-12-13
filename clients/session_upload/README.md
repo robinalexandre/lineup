@@ -29,7 +29,7 @@ names them, are read: the Hub refuses any other session id.
 | Per model response: its message id, model, token counts and the line's timestamp; per file edit that worked: the lines added and removed (API §8.2 `usage`, `edits`) | The file, the edit, the patch, the response |
 | The plan's 5-hour and weekly windows Claude Code showed: the share used, the reset, when seen (API §8.6) | The rest of the status line's input (cost, paths, model, session) |
 | What a session does now (working, needs you, done, failed), the reason of a wait (permission, question, plan, auth, input), the waiting tool's name, the folder's name and the time (API §8.7) | The hook's prompt, message, command, tool input and paths |
-| The computer's battery percentage and whether it charges or is plugged in, CPU busy share and cores, memory and disk as byte counts, uptime and the system's name (macOS, Linux, Windows), at most every 15 minutes (API §8.9) | Processes, files, volume, user and network names |
+| The computer's battery percentage and whether it charges or is plugged in, CPU busy share and cores, memory and disk as byte counts, uptime, the system's name (macOS, Linux, Windows) and the uploader's own version (1.6 and later, so the app can say "needs update"), at most every 15 minutes (API §8.9) | Processes, files, volume, user and network names |
 
 Every text is redacted here before it is sent, then cut at 20 000 characters; the server
 redacts again. Both run the same rules: they live in `src/lineup_agent/redaction.py`, and
@@ -308,6 +308,11 @@ hub client, the files and the redaction), so the two are installed together.
 | `setup NAME [--script CMD \| --no-script] [--timeout S] [--link PATH]… [--no-link \| --auto-link] [--include \| --no-include]` | How a new worktree of that folder is made ready, on this computer only: the ignored files `.worktreeinclude` names copied, then the setup script (none unless set here) or, without one, `node_modules` and `.venv` linked when safe (shared with the main checkout: an install in the worktree acts on both). No option: shows them ([docs/sessions.md](../../docs/sessions.md), "A new worktree is ready to work") |
 | `permission --command ID --run ID [--live KEY] [--shared] --home DIR` | The `PermissionRequest` hook the runner writes into each process's settings; not for you to call |
 | `shared-guard --home DIR` | The `PreToolUse` hook (matcher `Bash`) of a run in a worktree with shared `node_modules`/`.venv`: a command that would change them asks, whatever the project's allow rules say; not for you to call |
+
+**Versions.** Each poll carries the runner's `VERSION` and each status the uploader's, so the
+app can say "Needs update" on a computer whose program is older than the hub expects (API
+§8.9). To update, copy the new `session_upload.py` and `session_remote.py` over the old ones
+(they are installed together) and restart the runner; the hub never updates a computer.
 
 What it runs, and nothing else: `claude -p --input-format stream-json --output-format
 stream-json --verbose --replay-user-messages --include-partial-messages
