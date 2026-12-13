@@ -1,0 +1,97 @@
+/* A race's runs side by side (docs/hub-api.md §8.10); stacked on a narrow screen. */
+
+.race {
+  max-width: none;
+}
+
+.race__meta {
+  margin: 0 0 var(--space-3, 12px);
+}
+
+.race__runs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--space-4, 16px);
+  align-items: start;
+}
+
+.race-run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+  padding: var(--space-3, 12px);
+  border: 1px solid var(--separator, rgba(127, 127, 127, 0.3));
+  border-radius: 12px;
+}
+
+.race-run--discarded {
+  opacity: 0.7;
+}
+
+.race-run__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2, 8px);
+}
+
+.race-run__title {
+  margin: 0;
+}
+
+.race-run__state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.race-run__usage,
+.race-run__tests p {
+  margin: 0;
+}
+
+.race-run__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+}
+
+.race-run__diff {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.race-runs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.race-runs__row {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr auto;
+  align-items: center;
+  gap: var(--space-2, 8px);
+}
+
+.race-cost p {
+  margin: 0 0 4px;
+}
+
+.races-strip {
+  margin: 0 0 var(--space-3, 12px);
+}
+
+.races-strip__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}

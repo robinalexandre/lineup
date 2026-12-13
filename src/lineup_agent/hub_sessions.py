@@ -1117,6 +1117,36 @@ _SCHEMA = (
     ALTER TABLE remote_machines ADD COLUMN agents TEXT;
     ALTER TABLE remote_commands ADD COLUMN agent TEXT;
     """,
+    # Racing agents (hub_sessions_remote.py, API §8.10): one prompt to several runs, each a
+    # session of its own in a worktree of its own; the model a command asks for (NULL: the
+    # agent's default); each run's latest diff as its runner reported it, and which was kept.
+    """
+    ALTER TABLE remote_commands ADD COLUMN model TEXT;
+    CREATE TABLE remote_races (
+        id TEXT PRIMARY KEY,
+        machine TEXT NOT NULL,
+        repo TEXT,
+        title TEXT,
+        permission_mode TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        kept TEXT,
+        kept_at TEXT
+    );
+    CREATE TABLE remote_race_runs (
+        race_id TEXT NOT NULL,
+        idx INTEGER NOT NULL,
+        session_id TEXT NOT NULL,
+        agent TEXT NOT NULL,
+        model TEXT,
+        branch TEXT NOT NULL,
+        outcome TEXT,
+        diff TEXT,
+        diff_at TEXT,
+        PRIMARY KEY (race_id, idx)
+    );
+    CREATE INDEX remote_race_runs_session ON remote_race_runs (session_id);
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word

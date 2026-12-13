@@ -575,6 +575,28 @@ function FileDiff({
   );
 }
 
+const NO_NOTES = new Map<string, ShownNote[]>();
+const NO_NOTE_ACTIONS: NoteActions = { resolve: () => {}, edit: () => {}, remove: () => {}, retry: () => {}, reload: () => {} };
+
+/** One file's hunks, read only: no question, no note (a race's run, §8.10). */
+export function ReadOnlyFileDiff({ file }: { file: ChangedFile }) {
+  return (
+    <FileDiff
+      file={file}
+      asks={false}
+      notes={false}
+      selection={null}
+      pinned={NO_NOTES}
+      noteActions={NO_NOTE_ACTIONS}
+      onSelect={() => {}}
+      onClearSelection={() => {}}
+      onAddNote={() => {}}
+      onExplain={() => {}}
+      onAsk={() => {}}
+    />
+  );
+}
+
 function SelectionBar({
   selection,
   onAdd,

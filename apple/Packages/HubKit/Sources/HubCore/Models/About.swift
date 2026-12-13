@@ -94,6 +94,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.sessionsAgents.rawValue) == true
     }
 
+    /// One prompt raced by several agents or models, compared, one kept (hub-api.md §8.10): it
+    /// lists `sessions_race`. An older hub offers no race.
+    public var racesAgents: Bool {
+        features?.contains(HubFeature.sessionsRace.rawValue) == true
+    }
+
     /// The hub runs automations (hub-api.md §34): it lists `automations`. An older hub never
     /// has them; one that lists no features is left to its `GET /automations` answer.
     public var runsAutomations: Bool {
@@ -212,6 +218,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// Each session's coding agent, and new sessions with Codex where the computer has it
     /// (§8.4 "Other coding agents"). Checked with `HubAbout.drivesOtherAgents`.
     case sessionsAgents = "sessions_agents"
+
+    /// One prompt raced by several runs, compared side by side, one kept (§8.10). Checked with
+    /// `HubAbout.racesAgents`.
+    case sessionsRace = "sessions_race"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).

@@ -311,6 +311,7 @@ hub client, the files and the redaction), so the two are installed together.
 | `shared-guard --home DIR` | The `PreToolUse` hook (matcher `Bash`) of a run in a worktree with shared `node_modules`/`.venv`: a command that would change them asks, whatever the project's allow rules say; not for you to call |
 | `codex-hook [install \| uninstall]` | Writes (or takes out) the runner's `PermissionRequest` hook in Codex's `$CODEX_HOME/hooks.json` (`~/.codex` by default), so a Codex run's approvals reach the app; then trust it once in Codex (`/hooks`). Without it, Codex rejects every approval request of a run from the app. No argument: says whether it is there |
 | `codex-permission --home DIR` | That hook; answers only for a Codex thread a run of this runner holds, and lets anything else through to Codex unchanged; not for you to call |
+| `models AGENT [NAME…] [--default]` | The models the app may pick for `claude` or `codex` on this computer (a race picks among them; `remote.json` `models`, the hub never writes it): Claude Code offers `opus`, `sonnet` and `haiku` by default, Codex none (its own default). Names replace the list, `--default` goes back, nothing shows it. Runner 1.6 ([docs/sessions.md](../../docs/sessions.md#racing-agents-on-one-task)) |
 
 **Versions.** Each poll carries the runner's `VERSION` and each status the uploader's, so the
 app can say "Needs update" on a computer whose program is older than the hub expects (API
@@ -321,7 +322,8 @@ What it runs, and nothing else: `claude -p --input-format stream-json --output-f
 stream-json --verbose --replay-user-messages --include-partial-messages
 --permission-prompt-tool stdio --permission-mode <default|acceptEdits|plan>
 --settings <the run's file> --resume <id>` (a message) or `--session-id <id>` (a new
-session), plus `--append-system-prompt <a fixed note>` in a worktree where it linked
+session), plus `--model <one of this computer's models>` for a race's run, and
+`--append-system-prompt <a fixed note>` in a worktree where it linked
 `node_modules` or `.venv`: the folders are shared with the main checkout, so no install,
 upgrade or removal of dependencies there without asking. There, its `PreToolUse` hook
 also makes every Bash command that would change them (`npm i`, `pnpm add`, `pip install`,

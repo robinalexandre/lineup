@@ -11,11 +11,14 @@ import {
   getActivity,
   getQuickCommands,
   getRemote,
+  getRace,
   getRights,
   listCommands,
   listPrompts,
+  listRaces,
   type ActivityItem,
   type QuickCommands,
+  type Race,
   type RemoteStatus,
 } from '../../../api/sessionsRemote';
 import { passkeysSupported, unlockWithPasskey } from '../../../auth/passkey';
@@ -50,6 +53,43 @@ export function agentsOffered(): boolean {
 /** Whether this hub keeps quick commands for the `!` mode (`sessions_quick_commands`). */
 export function quickCommandsOffered(): boolean {
   return shellOffered() && offers('sessions_quick_commands');
+}
+
+/** Whether this hub races one prompt across several runs (`sessions_race`, §8.10). */
+export function raceOffered(): boolean {
+  return remoteOffered() && offers('sessions_race');
+}
+
+export const RACES_KEY = [...REMOTE_KEY, 'races'] as const;
+
+const raceActive = (race: Race | null | undefined): boolean =>
+  (race?.runs ?? []).some((run) => run.state === 'queued' || run.state === 'running');
+
+/** The recent races, or null on a hub without the route. */
+export function useRaces(enabled = true) {
+  return useQuery<Race[] | null>({
+    queryKey: RACES_KEY,
+    enabled: enabled && raceOffered(),
+    staleTime: 15_000,
+    refetchInterval: (query) => ((query.state.data ?? []).some(raceActive) ? ACTIVE_POLL_MS : IDLE_POLL_MS),
+    queryFn: async ({ signal }): Promise<Race[] | null> => {
+      try {
+        return await listRaces(hub, signal);
+      } catch (error) {
+        if (isHubError(error, 'not_found')) return null;
+        throw error;
+      }
+    },
+  });
+}
+
+/** One race read whole, polled every few seconds while a run waits or runs. */
+export function useRace(id: string) {
+  return useQuery<Race>({
+    queryKey: [...RACES_KEY, id],
+    queryFn: ({ signal }) => getRace(hub, id, signal),
+    refetchInterval: (query) => (raceActive(query.state.data) ? ACTIVE_POLL_MS : IDLE_POLL_MS),
+  });
 }
 
 export const QUICK_KEY = [...REMOTE_KEY, 'quick-commands'] as const;

@@ -52,6 +52,9 @@ export const FEATURES = [
   // Each session's coding agent and new sessions with another agent than Claude Code (§8.4):
   // absent before, and every session is then Claude Code's.
   'sessions_agents',
+  // One prompt raced by several agents or models, compared side by side, one kept (§8.10):
+  // absent before, and New session starts one session only.
+  'sessions_race',
   // Today's one "Needs you" inbox (§5.1): the sessions' prompts in À traiter, what was opened
   // read on every device, the mutes and sounds. Absent from a hub that predates it.
   'needs_you',

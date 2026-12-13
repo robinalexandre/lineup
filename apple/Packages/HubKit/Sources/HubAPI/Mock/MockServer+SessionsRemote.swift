@@ -54,6 +54,8 @@ struct MockSessionsRemote: Sendable {
     /// The commands saved per repo for the `!` mode.
     var quickCommands: [String: [QuickCommand]] = [:]
     var quickLimits = QuickCommandLimits()
+    /// The races started (§8.10), newest last; each run's state is read from its command.
+    var races: [Race] = []
 
     static func demo(machines names: [String]) -> MockSessionsRemote {
         var remote = MockSessionsRemote()
@@ -145,7 +147,22 @@ struct MockTranscriptLine: Sendable {
 extension MockServer {
     func sessionsRemoteRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
         let id = parts.count > 1 ? parts[1] : ""
-        switch (request.method, Self.shape(parts, words: ["machines", "send", "start", "shell", "commands", "cancel", "prompts", "answer", "activity", "quick-commands"])) {
+        switch (request.method, Self.shape(parts, words: ["machines", "send", "start", "shell", "commands", "cancel", "prompts", "answer", "activity", "quick-commands", "races", "keep"])) {
+        case ("POST", "races"):
+            try checkTrusted()
+            return try startRace(request)
+
+        case ("GET", "races"):
+            return .json(RacesPage(races: db.sessionsRemote.races.reversed().map { shownRace($0, files: false) }))
+
+        case ("GET", "races/*"):
+            guard let race = db.sessionsRemote.races.first(where: { $0.id == id }) else { throw .notFound }
+            return .json(RaceAnswer(race: shownRace(race, files: true)))
+
+        case ("POST", "races/*/keep"):
+            try checkTrusted()
+            return try keepRaceRun(id, request)
+
         case ("GET", ""):
             return .json(remoteOverview())
 
@@ -383,7 +400,123 @@ extension MockServer {
                 var preview = preview
                 preview.reportedAt = db.clock.now.addingTimeInterval(-120)
                 return preview
-            } : nil)
+            } : nil,
+            agents: [MachineAgent(id: MachineAgent.claude, supports: .everything, models: machine.runner ? Self.demoModels : [])])
+    }
+
+    /// Claude Code's aliases, the models a runner offers by default (§8.10).
+    static let demoModels = ["opus", "sonnet", "haiku"]
+
+    // MARK: Races (§8.10)
+
+    /// Every run a start of its own, on `<prefix>-<n>`; all queued or none.
+    private func startRace(_ request: MockRequest) throws(APIError) -> MockResponse {
+        let body = try request.decode(RaceStart.self)
+        let text = try remoteText(body.text)
+        try checkReady(body.machine)
+        guard Race.runs.contains(body.runs.count) else { throw .invalid(field: "runs", detail: "runs lists 2 to 4 runs.") }
+        for (index, run) in body.runs.enumerated() {
+            guard run.agent == MachineAgent.claude else {
+                throw .server(status: 409, code: "agent_unavailable", detail: "\(MachineAgent.name(of: run.agent)) is not installed.")
+            }
+            if let model = run.model, !Self.demoModels.contains(model) {
+                throw .invalid(field: "runs[\(index)].model", detail: "This computer offers no model \(model).")
+            }
+        }
+        let repos = db.sessionsRemote.machines.first { $0.name == body.machine }?.repos ?? []
+        guard !repos.isEmpty else { throw .server(status: 409, code: "no_repo", detail: "This computer allows no folder.") }
+        let repo = body.repo ?? (repos.first(where: \.isDefault) ?? repos[0]).id
+        let raceID = "race_" + db.nextHex(16)
+        let prefix = body.branch ?? "race/" + String(raceID.dropFirst(5).prefix(6))
+        let firstLine = text.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? text
+        var runs: [RaceRun] = []
+        for (offset, run) in body.runs.enumerated() {
+            let branch = "\(prefix)-\(offset + 1)"
+            let sessionID = newSessionID()
+            db.sessions.insert(
+                SessionSummary(
+                    id: sessionID, space: db.sessions.first?.space ?? .pro, kind: .interactive, machine: body.machine,
+                    repo: repo, branch: branch, title: String(firstLine.prefix(120)), lastPrompt: String(text.prefix(140)),
+                    entrypoint: "sdk-cli", startedAt: db.clock.now, lastAt: db.clock.now, messages: 0, prompts: 0, open: true),
+                at: 0)
+            var command = newCommand(
+                machine: body.machine, kind: "start", sessionID: sessionID, repo: repo, branch: branch, text: text,
+                mode: body.permissionMode, hours: nil)
+            command.model = run.model
+            if let index = db.sessionsRemote.commands.firstIndex(where: { $0.id == command.id }) {
+                db.sessionsRemote.commands[index].model = run.model
+            }
+            runs.append(RaceRun(index: offset + 1, agent: run.agent, model: run.model, branch: branch, sessionID: sessionID))
+        }
+        let race = Race(
+            id: raceID, machine: body.machine, repo: repo, title: String(firstLine.prefix(120)),
+            permissionMode: body.permissionMode ?? "default", createdAt: db.clock.now, runs: runs)
+        db.sessionsRemote.races.append(race)
+        return .json(RaceAnswer(race: shownRace(race, files: true)), status: 201)
+    }
+
+    private func keepRaceRun(_ id: String, _ request: MockRequest) throws(APIError) -> MockResponse {
+        guard let at = db.sessionsRemote.races.firstIndex(where: { $0.id == id }) else { throw .notFound }
+        let kept = try request.decode(RaceKeep.self).sessionID
+        var race = db.sessionsRemote.races[at]
+        guard race.runs.contains(where: { $0.sessionID == kept }) else {
+            throw .invalid(field: "session_id", detail: "session_id is one of the race's runs.")
+        }
+        if let already = race.kept, already != kept {
+            throw .server(status: 409, code: "kept", detail: "Another run of this race was kept already.")
+        }
+        if race.kept == nil {
+            race.kept = kept
+            race.keptAt = db.clock.now
+            for index in race.runs.indices {
+                let mine = race.runs[index].sessionID == kept
+                race.runs[index].outcome = mine ? .kept : .discarded
+                guard !mine else { continue }
+                for command in db.sessionsRemote.commands.indices where db.sessionsRemote.commands[command].sessionID == race.runs[index].sessionID {
+                    switch db.sessionsRemote.commands[command].state {
+                    case .queued: finish(command, as: .canceled)
+                    case .running: db.sessionsRemote.commands[command].stopRequested = true
+                    default: break
+                    }
+                }
+            }
+            db.sessionsRemote.races[at] = race
+        }
+        return .json(RaceAnswer(race: shownRace(race, files: true)))
+    }
+
+    /// A race as the hub shows it now: each run's session, latest command and state, and a demo
+    /// diff and test line once its run is done.
+    private func shownRace(_ race: Race, files: Bool) -> Race {
+        var shown = race
+        for index in shown.runs.indices {
+            let run = shown.runs[index]
+            let command = db.sessionsRemote.commands.last { $0.sessionID == run.sessionID && !$0.isShell }
+            shown.runs[index].session = db.sessions.first { $0.id == run.sessionID }
+            shown.runs[index].command = command.map(withPrompt)
+            shown.runs[index].state = command?.state
+            if command?.state == .done || command?.state == .failed {
+                var diff = Self.demoDiff(run.index, at: command?.finishedAt ?? db.clock.now)
+                if !files { diff.files = nil }
+                shown.runs[index].diff = diff
+                shown.runs[index].tests = RaceTestResult(label: "npm test", ok: run.index % 2 == 1, at: command?.finishedAt)
+            }
+        }
+        return shown
+    }
+
+    static func demoDiff(_ index: Int, at date: Date) -> RaceDiff {
+        let lines = ["+export function toCSV(rows: Row[]): string {", "+  return rows.map((r) => r.join(\",\")).join(\"\\n\")", "+}"]
+        let file = PullRequestFile(
+            path: "src/export.ts", status: .added, additions: lines.count + index - 1, deletions: 0,
+            hunks: [DiffHunk(index: 0, oldStart: 0, oldLines: 0, newStart: 1, newLines: lines.count, lines: lines)])
+        let test = PullRequestFile(
+            path: "src/export.test.ts", status: .modified, additions: 4 * index, deletions: 1,
+            hunks: [DiffHunk(index: 0, oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, lines: [" import { toCSV } from './export'", "-it.todo('csv')", "+it('csv', () => expect(toCSV([['a']])).toBe('a'))"])])
+        let changed = [file, test]
+        return RaceDiff(
+            base: "3f9c2b1", reportedAt: date, additions: changed.reduce(0) { $0 + $1.additions },
+            deletions: changed.reduce(0) { $0 + $1.deletions }, changedFiles: changed.count, files: changed)
     }
 
     /// `PUT /sessions/remote/quick-commands`: the repo's whole list replaced, ids kept for the

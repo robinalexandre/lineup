@@ -90,16 +90,21 @@ public struct MachineAgent: Codable, Hashable, Sendable, Identifiable {
 
     public var id: String
     public var supports: AgentSupports
+    /// The models its runner offers for it (feature `sessions_race`, runner 1.6); `[]` means the
+    /// agent's own default only, and is what an older hub or runner says.
+    public var models: [String]
 
-    public init(id: String, supports: AgentSupports = .nothing) {
+    public init(id: String, supports: AgentSupports = .nothing, models: [String] = []) {
         self.id = id
         self.supports = supports
+        self.models = models
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         supports = (try? c.decodeIfPresent(AgentSupports.self, forKey: .supports)) ?? .nothing
+        models = c.lossy(String.self, .models).filter { !$0.isEmpty }
     }
 
     /// The product name people know: Claude Code, Codex, else the hub's id.
@@ -195,6 +200,11 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     public func supports(_ agent: String) -> AgentSupports {
         if let found = agents.first(where: { $0.id == agent }) { return found.supports }
         return agent == MachineAgent.claude ? .everything : .nothing
+    }
+
+    /// The models this computer offers for `agent` (a race picks among them); `[]` is its default only.
+    public func models(for agent: String) -> [String] {
+        agents.first(where: { $0.id == agent })?.models ?? []
     }
 
     /// The agents a new session may start with here, Claude Code first; Claude Code alone on a
@@ -381,6 +391,8 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     public var attempts: Int?
     /// A shell command's time limit; `nil` for the other kinds.
     public var timeoutSeconds: Int?
+    /// The model asked for (feature `sessions_race`); `nil` is the agent's default, or an older hub.
+    public var model: String?
 
     public init(
         id: String, machine: String, kind: String = "send", sessionID: String, repo: String? = nil,
@@ -388,8 +400,9 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         state: RemoteCommandState = .queued, held: RemoteCommandHeld? = nil, stopRequested: Bool = false,
         createdAt: Date? = nil, expiresAt: Date? = nil, startedAt: Date? = nil, finishedAt: Date? = nil,
         detail: String? = nil, prompt: RemotePrompt? = nil, now: Bool = false, attachments: [RemoteAttachment] = [],
-        attempts: Int? = nil, timeoutSeconds: Int? = nil
+        attempts: Int? = nil, timeoutSeconds: Int? = nil, model: String? = nil
     ) {
+        self.model = model
         self.timeoutSeconds = timeoutSeconds
         self.now = now
         self.attachments = attachments
@@ -414,7 +427,7 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, machine, kind, repo, branch, text, state, held, detail, prompt, now, attachments, attempts
+        case id, machine, kind, repo, branch, text, state, held, detail, prompt, now, attachments, attempts, model
         case sessionID = "session_id"
         case permissionMode = "permission_mode"
         case stopRequested = "stop_requested"
@@ -448,6 +461,7 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         attachments = c.lossy(RemoteAttachment.self, .attachments)
         attempts = try? c.decodeIfPresent(Int.self, forKey: .attempts)
         timeoutSeconds = try? c.decodeIfPresent(Int.self, forKey: .timeoutSeconds)
+        model = try? c.decodeIfPresent(String.self, forKey: .model)
     }
 
     public var startsSession: Bool { kind == "start" }

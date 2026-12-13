@@ -23,6 +23,16 @@ struct NewSessionSheet: View {
     @State private var problem: String?
     /// One key for the sheet: a start whose answer was lost and is tapped again starts once.
     @State private var key = UUID().uuidString.lowercased()
+    /// "Course entre agents" (§8.10): the same message to 2 to 4 runs, each an agent and a model.
+    @State private var racing = false
+    @State private var raceRuns = [RaceChoice(), RaceChoice()]
+
+    /// One run of a race being set up: `model` empty is the agent's default.
+    struct RaceChoice: Identifiable, Hashable {
+        let id = UUID()
+        var agent = MachineAgent.claude
+        var model = ""
+    }
 
     private var ready: [RemoteMachine] { remote.overview?.ready ?? [] }
     private var chosen: RemoteMachine? { ready.first { $0.machine == machine } }
@@ -33,8 +43,11 @@ struct NewSessionSheet: View {
     private var agents: [MachineAgent] { chosen?.startAgents(offered: capabilities.drivesOtherAgents) ?? MachineAgent.claudeOnly }
 
     private var canStart: Bool {
-        !isStarting && chosen != nil && !(chosen?.repos.isEmpty ?? true) && branchIsValid && !trimmedText.isEmpty
-            && agents.contains(where: { $0.id == agent })
+        guard !isStarting, chosen != nil, !(chosen?.repos.isEmpty ?? true), branchIsValid, !trimmedText.isEmpty else { return false }
+        if racing {
+            return Race.runs.contains(raceRuns.count) && raceRuns.allSatisfy { run in agents.contains(where: { $0.id == run.agent }) }
+        }
+        return agents.contains(where: { $0.id == agent })
     }
 
     var body: some View {
@@ -63,7 +76,9 @@ struct NewSessionSheet: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(action: start) {
-                    Label(SessionsRemoteCopy.string("sessions.remote.new.start"), systemImage: "play.fill")
+                    Label(
+                        racing ? SessionsRemoteCopy.string("sessions.race.start") : SessionsRemoteCopy.string("sessions.remote.new.start"),
+                        systemImage: racing ? "flag.checkered" : "play.fill")
                 }
                 .disabled(!canStart)
                 .keyboardShortcut(.return, modifiers: .command)
@@ -73,6 +88,7 @@ struct NewSessionSheet: View {
         .task {
             await remote.refreshOverview()
             pickDefaults()
+            await sessions.refreshPlanUsage()
         }
         .onChange(of: machine) { _, _ in pickRepo() }
         .interactiveDismissDisabled(!trimmedText.isEmpty)
@@ -90,7 +106,7 @@ struct NewSessionSheet: View {
                         Label(machine.machine, systemImage: SessionsCopy.machineSymbol(machine.machine)).tag(machine.machine)
                     }
                 }
-                if agents.count > 1 || agent != MachineAgent.claude {
+                if !racing, agents.count > 1 || agent != MachineAgent.claude {
                     Picker(SessionsRemoteCopy.string("sessions.remote.agent.label"), selection: $agent) {
                         ForEach(agents) { item in
                             Text(verbatim: MachineAgent.name(of: item.id)).tag(item.id)
@@ -124,7 +140,13 @@ struct NewSessionSheet: View {
                     }
                 }
             } footer: {
-                Text(SessionsRemoteCopy.string("sessions.remote.new.branch.footer"))
+                Text(
+                    racing
+                        ? SessionsRemoteCopy.string("sessions.race.branch.footer")
+                        : SessionsRemoteCopy.string("sessions.remote.new.branch.footer"))
+            }
+            if capabilities.raceOffered {
+                raceSection
             }
             if chosen?.repos.isEmpty == true {
                 Section {
@@ -154,6 +176,63 @@ struct NewSessionSheet: View {
         .disabled(isStarting)
     }
 
+    /// The race: a switch, then 2 to 4 runs of an agent and a model the computer offers, what it
+    /// costs in quota, and the plan's gauge as it stands.
+    @ViewBuilder
+    private var raceSection: some View {
+        Section {
+            Toggle(SessionsRemoteCopy.string("sessions.race.toggle"), isOn: $racing.animation(.snappy))
+                .accessibilityIdentifier("NewSessionRace")
+            if racing {
+                ForEach($raceRuns) { $run in
+                    let number = (raceRuns.firstIndex(of: run) ?? 0) + 1
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
+                        HStack {
+                            Text(SessionsRemoteCopy.string("sessions.race.run \(number)"))
+                                .font(.hub.footnote.weight(.semibold))
+                            Spacer(minLength: 0)
+                            if raceRuns.count > Race.runs.lowerBound {
+                                Button(role: .destructive) {
+                                    withAnimation(.snappy) { raceRuns.removeAll { $0.id == run.id } }
+                                } label: {
+                                    Label(SessionsRemoteCopy.string("sessions.race.remove"), systemImage: "minus.circle")
+                                        .labelStyle(.iconOnly)
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                        }
+                        if agents.count > 1 {
+                            Picker(SessionsRemoteCopy.string("sessions.remote.agent.label"), selection: $run.agent) {
+                                ForEach(agents) { item in
+                                    Text(verbatim: MachineAgent.name(of: item.id)).tag(item.id)
+                                }
+                            }
+                        }
+                        Picker(SessionsRemoteCopy.string("sessions.race.model"), selection: $run.model) {
+                            Text(SessionsRemoteCopy.string("sessions.race.model.default")).tag("")
+                            ForEach(chosen?.models(for: run.agent) ?? [], id: \.self) { model in
+                                Text(verbatim: model).tag(model)
+                            }
+                        }
+                    }
+                }
+                if raceRuns.count < Race.runs.upperBound {
+                    Button {
+                        withAnimation(.snappy) { raceRuns.append(RaceChoice()) }
+                    } label: {
+                        Label(SessionsRemoteCopy.string("sessions.race.add"), systemImage: "plus.circle")
+                    }
+                }
+                PlanUsageRow()
+            }
+        } footer: {
+            Text(
+                racing
+                    ? SessionsRemoteCopy.string("sessions.race.quota \(raceRuns.count) \(raceRuns.count)")
+                    : SessionsRemoteCopy.string("sessions.race.toggle.help"))
+        }
+    }
+
     private var agentFooter: String {
         var lines = [SessionsRemoteCopy.string("sessions.remote.agent.help")]
         if agent == MachineAgent.codex {
@@ -174,12 +253,20 @@ struct NewSessionSheet: View {
         guard let chosen else { return }
         if !chosen.repos.contains(where: { $0.id == repo }) { repo = chosen.defaultRepo?.id ?? "" }
         if !agents.contains(where: { $0.id == agent }) { agent = agents.first?.id ?? MachineAgent.claude }
+        for index in raceRuns.indices {
+            if !agents.contains(where: { $0.id == raceRuns[index].agent }) { raceRuns[index].agent = agents.first?.id ?? MachineAgent.claude }
+            if !chosen.models(for: raceRuns[index].agent).contains(raceRuns[index].model) { raceRuns[index].model = "" }
+        }
     }
 
     private func start() {
         guard canStart else { return }
         isStarting = true
         problem = nil
+        if racing {
+            startRace()
+            return
+        }
         let request = RemoteStart(
             machine: machine, repo: repo.isEmpty ? nil : repo, branch: trimmedBranch.isEmpty ? nil : trimmedBranch,
             text: String(trimmedText.prefix(20_000)), permissionMode: mode == "default" ? nil : mode, agent: agent)
@@ -191,6 +278,27 @@ struct NewSessionSheet: View {
                 dismiss()
                 toasts.show(ToastItem(SessionsRemoteCopy.string("sessions.remote.new.waiting"), symbol: "play.circle", duration: 3))
                 router.open(.sessions(.transcript(id: command.sessionID, message: nil)))
+            } catch {
+                problem = SessionsRemoteCopy.message(for: error)
+                if error.sessionRemoteRefusal != nil { await remote.refreshOverview() }
+            }
+        }
+    }
+
+    /// Every run at once, or none: the hub checks each as a start of its own.
+    private func startRace() {
+        let request = RaceStart(
+            machine: machine, repo: repo.isEmpty ? nil : repo, branch: trimmedBranch.isEmpty ? nil : trimmedBranch,
+            text: String(trimmedText.prefix(20_000)), permissionMode: mode == "default" ? nil : mode,
+            runs: raceRuns.map { RaceStart.Run(agent: $0.agent, model: $0.model) })
+        Task {
+            defer { isStarting = false }
+            do throws(APIError) {
+                let race = try await remote.startRace(request, key: key)
+                await sessions.refresh()
+                dismiss()
+                toasts.show(ToastItem(SessionsRemoteCopy.string("sessions.race.started"), symbol: "flag.checkered", duration: 3))
+                router.open(.sessions(.race(id: race.id)))
             } catch {
                 problem = SessionsRemoteCopy.message(for: error)
                 if error.sessionRemoteRefusal != nil { await remote.refreshOverview() }

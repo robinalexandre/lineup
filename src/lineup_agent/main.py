@@ -3365,6 +3365,7 @@ def start_hub(
             "sessions_shell",
             "sessions_quick_commands",
             "sessions_agents",
+            "sessions_race",
             "sessions_usage",
             "sessions_live_state",
             "sessions_plan",

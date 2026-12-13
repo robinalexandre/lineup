@@ -345,6 +345,38 @@ final class SessionsRemoteStore {
         return command
     }
 
+    // MARK: Races (§8.10)
+
+    /// The latest races, newest first, without their files: the Sessions screen's entry.
+    private(set) var races: [Race] = []
+    /// Each race opened, with its runs' files, as the hub last said.
+    private(set) var raceDetails: [String: Race] = [:]
+
+    func startRace(_ race: RaceStart, key: String) async throws(APIError) -> Race {
+        let started = try await repository.client.send(Routes.SessionsRemote.startRace(race).idempotencyKey(key)).race
+        raceDetails[started.id] = started
+        races.removeAll { $0.id == started.id }
+        races.insert(started, at: 0)
+        return started
+    }
+
+    /// Quiet on failure: an older hub (`404`) or a hub out of reach leaves the list as it was.
+    func refreshRaces(offered: Bool) async {
+        guard offered, isAvailable else { return }
+        if let page = try? await repository.client.send(Routes.SessionsRemote.races()) { races = page.races }
+    }
+
+    func refreshRace(_ id: String) async throws(APIError) {
+        raceDetails[id] = try await repository.client.send(Routes.SessionsRemote.race(id)).race
+    }
+
+    /// The run kept, the others stopped by the hub; nothing is merged or pushed.
+    func keep(_ race: Race, run: RaceRun) async throws(APIError) {
+        let kept = try await repository.client.send(Routes.SessionsRemote.keepRaceRun(race.id, sessionID: run.sessionID)).race
+        raceDetails[kept.id] = kept
+        if let index = races.firstIndex(where: { $0.id == kept.id }) { races[index].kept = kept.kept }
+    }
+
     /// Canceling shows at once: a queued message canceled, a running one stopping. A cancel is
     /// the same on a repeat, so it may wait in the outbox. A message already finished is read
     /// again instead of being put back.

@@ -219,7 +219,8 @@ Device = {
   each session, §8.3) and `sessions_shell` (a `!` command run in a session's folder, each
   computer turning it on itself, §8.4) and `sessions_quick_commands` (saved quick commands per
   repo for that `!` mode, §8.4) and `sessions_agents` (each session's coding agent, and new
-  sessions with Codex where a computer has it, §8.4) with `HUB_SESSIONS`,
+  sessions with Codex where a computer has it, §8.4) and `sessions_race` (one prompt raced by
+  several agents or models, compared, one kept, §8.10) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
@@ -2386,7 +2387,9 @@ RemoteMachine = {
                                  // its runner last said (null: a runner older than 1.3)
   "cleanup": CleanupPreview,     // the worktree clean-up's preview ("Worktrees" below); absent on an older server
   "agents": [{"id": "claude" | "codex", // feature sessions_agents: the agents its runner found installed;
-              "supports": AgentSupports}] // [Claude Code, everything] for a runner older than 1.5; absent on an older server
+              "supports": AgentSupports,  // [Claude Code, everything] for a runner older than 1.5; absent on an older server
+              "models": ["opus", "sonnet"]}] // feature sessions_race: the models its runner offers for it
+                                            // (runner 1.6, set on the computer); [] = the agent's default only
 }
 
 AgentSupports = {                // what the agent can take from the app on that computer
@@ -2437,7 +2440,8 @@ Command = {
   "attachments": [{"type": "image", "media_type": "image/png", "bytes": 48213}], // [] without
   "attempts": 1,                 // claims so far: above 1 once its computer's runner restarted
   "timeout_seconds": 60 | null,  // kind shell: its time limit; null for the others
-  "agent": "claude" | "codex"    // feature sessions_agents: the agent it runs with; absent on an older server
+  "agent": "claude" | "codex",   // feature sessions_agents: the agent it runs with; absent on an older server
+  "model": "sonnet" | null       // feature sessions_race: the model asked for (null: the agent's default)
 }
 
 Prompt = {
@@ -2469,7 +2473,7 @@ Prompt = {
 | `GET /sessions/remote` | | `{"machines": [RemoteMachine], "queue_hours": {"default": 48, "max": 168}, "prompt_minutes": 30, "permission_modes": ["default", "acceptEdits", "plan"]}`: every computer that sent sessions, has a runner or a switch, by name |
 | `PUT /sessions/remote/machines/{machine}` | `{"enabled": bool}` | `{"machine": RemoteMachine}`. Allowed before a runner is paired |
 | `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan", "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
-| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" (feature `sessions_agents`)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
+| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" (feature `sessions_agents`), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
 | `GET /sessions/remote/commands?session_id=&machine=&active=true\|false&limit=` | `limit` 1-200 (default 50) | `{"commands": [Command]}`, newest first; `active=true` keeps `queued` and `running` |
 | `GET /sessions/remote/commands/{id}` | | `{"command": Command}` |
 | `POST /sessions/remote/commands/{id}/cancel` | | `{"command": Command}`: a queued one is `canceled`; a running one gets `stop_requested` and ends `canceled` once its computer stopped it; `409 finished` otherwise |
@@ -2679,7 +2683,7 @@ for a session no run from the app has reported yet.
   `ask`, then `deny` per file. A later run replaces what an earlier one reported.
 - The runner sends them with its `started` event
   (`POST /sessions/remote/runner/commands/{id}/events`, `{"event": "started", "rights":
-  {…the object above…}}`, body up to 256 KiB); `rights` with another event is `422`.
+  {…the object above…}}`, body up to 1 MiB); `rights` with another event is `422`.
 
 **Shell commands** (feature `sessions_shell` in `GET /about`, listed with `sessions_remote`;
 an older server lists neither and answers `404`: hide the composer's `!` mode). A `!` command
@@ -2765,7 +2769,7 @@ computer's `machine`; every body carries `machine`, which must be the token's, e
 |---|---|---|
 | `POST /sessions/remote/runner/poll` | `{"machine", "computer": "on" \| "off", "repos"?: [{"id", "default"?}] (≤100), "running"?: [command id], "held"?: {"<command id>": "open_in_terminal" \| "busy"}, "version"?, "coder"?: bool, "shell"?: "on" \| "off", "cleanup"?: "on" \| "off", "agents"?: [{"id", "installed": bool, "supports": AgentSupports}] (≤10, runner 1.5), "wait"?: 0-25}` | `{"enabled": bool, "commands": [RunnerCommand], "stop": [command id], "activity_kinds": ["tool", "text", "turn_end", "plan"]}` (`activity_kinds`: what the activity event takes; absent on an older hub). Records the report, then answers at once when a command waits or one is to stop, else after `wait` seconds. Never a command while the app's switch or `computer` is off; a `shell` command only to a runner that sends `shell` (one without it gets them `failed`: too old). A command for another agent than Claude Code carries `"agent"` and goes only to a runner that reports it installed; a queued one whose agent the runner no longer reports (or a runner that sends no `agents`) ends `failed` with why, never run as Claude Code |
 | `POST /sessions/remote/runner/commands/{id}/claim` | `{"machine", "run_id": 8-64 letters, digits, dashes}` | `{"command": RunnerCommand}`, now `running`. The same `run_id` again answers the same; any other `409 not_queued`. `409 remote_off`, `computer_off` |
-| `POST /sessions/remote/runner/commands/{id}/events` | `{"machine", "run_id", "event": "started" \| "progress" \| "activity" \| "done" \| "failed" \| "canceled", "detail"?: string, "rights"?: Rights (with `started` only), "items"?: [item] (with `activity` only)}` | `{"state", "stop": bool}`. `409 not_yours` for another run's command |
+| `POST /sessions/remote/runner/commands/{id}/events` | `{"machine", "run_id", "event": "started" \| "progress" \| "activity" \| "done" \| "failed" \| "canceled", "detail"?: string, "rights"?: Rights (with `started` only), "items"?: [item] (with `activity` only), "diff"?: RunnerDiff (with `done`, `failed` or `canceled` only, for a command that asked for it: §8.10)}` | `{"state", "stop": bool}`. `409 not_yours` for another run's command |
 | `POST /sessions/remote/runner/commands/{id}/prompts` | `{"machine", "run_id", "kind", "tool"?, "summary"?, "detail"?, "questions"?, "risk"?: {"level", "reasons"}, "session_rules"?: [string] (≤10, kind `permission` only), "session_digest"?: 64 hex (the rules are dropped without it)}` | `201 {"prompt": Prompt}` |
 | `GET /sessions/remote/runner/prompts/{id}?wait=0-25` | | `{"prompt": Prompt}`, at once when answered or ended, else after `wait` seconds |
 | `POST /sessions/remote/runner/worktrees` | `{"machine", "worktrees": [{"id": "wt_" + 16 hex, "repo": a repo id, "branch", "sessions": [session id] (≤50), "local": "clean" \| "uncommitted" \| "ignored_files" \| "unpushed" \| "open_session" \| "other_branch" \| "locked" \| "unknown", "archive"?: "pending" \| "failed" \| "timeout"}] (≤200)}` | `{"worktrees": [{"id", "remove": bool, "kept": reason \| null}]}`: which may go now ("Worktrees" above). Replaces the computer's list. `422` with the field (`worktrees[i].id`…) for anything else, a worktree reported twice included |
@@ -2778,7 +2782,10 @@ RunnerCommand = {"id": "rc_…", "kind": "send" | "start", "session_id": "3f2a�
                  "now": false,                 // interrupt the turn under way
                  "attachments": [{"type": "image", "media_type": "image/png",
                                   "bytes": 48213}],  // in the claim's answer, with "data" (base64)
-                 "timeout_seconds": 60}        // kind shell only: its time limit
+                 "timeout_seconds": 60,        // kind shell only: its time limit
+                 "model": "sonnet",            // only when one was asked for (§8.10)
+                 "diff": true}                 // only for a race's run: send the worktree's diff
+                                               // with the event that ends it (§8.10)
 ```
 
 A runner (1.3 and later) runs a `kind: "shell"` command itself, never as a message to Claude
@@ -3134,6 +3141,88 @@ occurrence `<warning>:<since>`) goes once per warning when it starts, or when a 
 becomes open on that computer while it holds (a session is open as in §8.3; one the app
 drives counts too), under the user's mutes of the computer (§5.1). The warning is
 forgotten once it ends, so the next one pushes again.
+
+### 8.10 Racing agents on one task
+
+Feature `sessions_race` in `GET /about` (listed with `sessions_remote`; an older server lists
+none and answers `404` on these routes: hide "Race" in New session). The same prompt goes to 2
+to 4 **runs** on one computer, each an agent and a model the computer offers
+(`RemoteMachine.agents[].models`, §8.4), each a new session on a branch and a worktree of its
+own. The app compares them side by side and keeps one; the others are stopped. Every run is a
+plain start (§8.4): the same switches, trusted-app bar, permission mode, prompts, shared-folder
+guard and agent refusals, and it counts against the plan like any session, so a race of N
+runs costs about N times one.
+
+```json
+Race = {
+  "id": "race_0123456789abcdef",
+  "machine": "mac", "repo": "widgets" | null,
+  "title": "Add a CSV export",           // the prompt folded to one line, redacted, ≤120
+  "permission_mode": "default" | "acceptEdits" | "plan",
+  "created_at": instant,
+  "kept": "3f2a…uuid" | null,           // the session kept
+  "kept_at": instant | null,
+  "runs": [RaceRun]                      // by index
+}
+
+RaceRun = {
+  "index": 1,                            // 1 to 4, as asked
+  "agent": "claude" | "codex",
+  "model": "sonnet" | null,              // null: the agent's default
+  "branch": "race/1a2b3c-1",             // its worktree's branch
+  "session_id": "3f2a…uuid",
+  "session": SessionSummary | null,      // §8.3, with its usage (quota share, API-price
+                                         // equivalent); null once a start that never ran is gone
+  "command": Command | null,             // its latest message from the app (§8.4)
+  "state": "queued" | "running" | "done" | "failed" | "canceled" | "expired" | null,
+  "outcome": "kept" | "discarded" | null,
+  "diff": RaceDiff | null,               // null until its runner reported one
+  "tests": {"label": "npm test", "ok": false | true | null, "at": instant | null} | null
+}
+
+RaceDiff = {
+  "base": "3f9c…" | null,                // the commit its worktree was made from
+  "reported_at": instant,
+  "additions": 12, "deletions": 3, "changed_files": 4,
+  "truncated": false,                    // more files or lines changed than are listed
+  "files": [PRFile] | null               // §7.1's files and hunks; null in the list
+}
+```
+
+| Method + path | Request | Response |
+|---|---|---|
+| `POST /sessions/remote/races` | `{"machine": string, "repo"?: string, "branch"?: string (the runs' prefix; default `race/<6 hex>`), "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "runs": [{"agent"?: "claude" (default) \| "codex", "model"?: string}] (2-4)}`, `Idempotency-Key` | `201 {"race": Race}`. Run *n* starts on `<prefix>-<n>`. All the runs are queued or none: `422` (`runs`, `runs[i].agent`, `runs[i].model` for a model the computer does not offer for that agent, `repo`, `branch`), `409 agent_unavailable`, `no_repo`, `remote_off`, `no_runner`, `computer_off`, and the trusted-app bar (`403 untrusted_pairing`, `no_passkey`, `passkey_required`) |
+| `GET /sessions/remote/races?limit=` | `limit` 1-50 (default 20) | `{"races": [Race]}`, newest first, each diff without its `files` |
+| `GET /sessions/remote/races/{id}` | | `{"race": Race}` with the files. `404` for an unknown race |
+| `POST /sessions/remote/races/{id}/keep` | `{"session_id": uuid}` | `{"race": Race}`. That run is `kept`, every other `discarded`: what waits for them is canceled (a start that never ran leaves no session), what runs is asked to stop. The same run again answers the same; `409 kept` once another was kept; `422` (`session_id`) for a session that is not one of its runs. Trusted app only, as for a start |
+
+- **Keeping merges nothing.** It never pushes, merges, opens a PR or deletes anything: the kept
+  run is a session like any other, and a discarded one stays in the Sessions list.
+- **Discarded worktrees go by the clean-up's rules** (§8.4, "Worktrees"): a discarded run's
+  worktree needs no PR to go, so `no_pr` no longer keeps it, but everything else still does
+  (uncommitted or unpushed work, ignored files, a session at work, a PR open), the archive
+  script runs first, and the preview lists it with why. The runner removes it, never the hub.
+- **The diff** comes from the computer: a runner (1.6) sends it with the event that ends each
+  command of a race's run (`RunnerCommand.diff: true`), as `RunnerDiff = {"base": "40 hex",
+  "truncated": bool, "files": [{"path", "previous_path"?, "status": "added" | "removed" |
+  "modified" | "renamed", "additions", "deletions", "patch"?: "the file's hunks, from its
+  first @@" | null}] (≤300)}`. It is everything since the commit the worktree was made from:
+  commits, uncommitted edits and new files git does not ignore (an ignored `.env` never).
+  Redacted on the computer, then here, and cut into §7.1's hunks (1500 lines a file, 15 000 in
+  all; a binary file, or one past the computer's 150 000 characters of patches, is listed
+  without lines). The latest replaces the one before. A runner older than 1.6 sends none:
+  the run shows no diff.
+- **Tests** are a guess, and the app says so: the latest command call of the run's transcript
+  whose label names tests or a test runner (`pytest`, `npm test`, "Run the test suite"…), and
+  whether it worked (`ok`, from its result; `null` while it has none). `null` when none was
+  seen.
+- **The model** goes to the agent's own `--model` (Claude Code) or `-m` (Codex), only when it
+  is one the computer offers (`session_remote.py models`, set on the computer: Claude Code's
+  `opus`, `sonnet` and `haiku` by default, none for Codex). A message sent later to a run
+  keeps its model; the runner refuses a model it does not offer, in words.
+- **Several runs on one computer** run as many at once as it takes (`max_runs`, 2 by default);
+  the others wait as `held: "busy"`.
+- A race is forgotten 30 days after it started, once none of its runs waits or runs.
 
 ## 9. Guides, workouts, meals
 
@@ -3667,6 +3756,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /sessions/computers` (feature `computers_status`) | `app` | §8.9 |
 | `GET /sessions/remote`, `PUT /sessions/remote/machines/{machine}`, `POST /sessions/remote/send`, `POST /sessions/remote/start`, `GET /sessions/remote/commands`, `GET /sessions/remote/commands/{id}`, `POST /sessions/remote/commands/{id}/cancel`, `GET /sessions/remote/prompts`, `POST /sessions/remote/prompts/{id}/answer`, `GET /sessions/remote/activity`, `GET /sessions/{id}/rights` (feature `sessions_remote`), `POST /sessions/remote/shell` (`sessions_shell`), `GET`, `PUT /sessions/remote/quick-commands` (`sessions_quick_commands`) | `app` | §8.4 |
 | `POST /sessions/remote/runner/poll`, `POST /sessions/remote/runner/commands/{id}/claim`, `/events`, `/prompts`, `GET /sessions/remote/runner/prompts/{id}` | `runner` | §8.4 |
+| `POST /sessions/remote/races`, `GET /sessions/remote/races`, `GET /sessions/remote/races/{id}`, `POST /sessions/remote/races/{id}/keep` (feature `sessions_race`) | `app` | §8.10 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |
 | `GET /guides`, `GET`/`PUT`/`DELETE /guides/{id}`, `POST /guides/{id}/restore`, `POST /guides/{id}/logs` | `app` | §9.1 |
 | `GET /logs`, `GET`/`PUT`/`DELETE /logs/{id}`, `GET /exercises/history` | `app` | §9.1 |

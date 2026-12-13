@@ -242,6 +242,7 @@ struct SessionsBrowser: View {
             }
             .task {
                 await remote.refreshOverview()
+                await remote.refreshRaces(offered: capabilities.raceOffered)
                 while !Task.isCancelled, remote.isAvailable {
                     await remote.refreshPending()
                     try? await Task.sleep(for: .seconds(15))
@@ -342,6 +343,7 @@ struct SessionsList: View {
             filterRow
             PlanUsageRow()
             ComputersRow()
+            RacesEntry()
             if let banner { banner.sessionsBannerRow() }
             content
         }

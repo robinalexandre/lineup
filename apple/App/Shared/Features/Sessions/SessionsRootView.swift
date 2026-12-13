@@ -24,6 +24,10 @@ struct SessionsRootView: View {
             AutomationsListScreen()
         case .automation(let id):
             AutomationDetailScreen(id: id)
+        case .race(let id):
+            RaceCompareScreen(raceID: id)
+        case .races:
+            RacesListScreen()
         }
     }
 }
