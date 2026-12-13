@@ -37,7 +37,7 @@ it, guess the next one and, once a week, rewrite its portrait of you
 | A person's night | Here |
 | --- | --- |
 | Deep sleep replays the day and hands its gist to long-term memory | The first call turns the journal into a gist and proposes facts for the memory |
-| Not everything is replayed: what was charged, unfinished or matters for tomorrow comes first | Turns are weighed (a failure, a thing asked twice, a question left open, the user's own requests before the tasks) and the weightiest fill the budget |
+| Not everything is replayed: what was charged, unfinished or matters for tomorrow comes first | Turns are weighed (the user's own requests, a thing asked twice and a question left open first, a failure less) and the weightiest fill the budget |
 | Dreaming damps the obvious links and lets the weak ones through | The knowledge base is searched on the day's subjects, its closest hits left out, a few of the others drawn |
 | Dreams lean towards what is coming | The next two days of the calendar and the reminders due are part of the material |
 | Most dreams are forgotten | A dull night answers `NOTHING_TO_TELL` |
@@ -53,9 +53,10 @@ notes of the [knowledge base](knowledge.md). A dream fixes and keeps nothing: it
 
 - the day's journal (`journal.py`): each request, the tools used and the reply, the replies
   of requests that read others' content left out as the journal keeps them. A busy day does
-  not fit: its turns are weighed from the journal's own fields (no proper answer or a tool
-  that failed: 3 each; asked again or left on a question: 2 each; your own request rather
-  than a task: 2; a reply to a quoted message: 1), the weightiest are kept in the day's
+  not fit: its turns are weighed from the journal's own fields (asked again or left on a
+  question: 2 each; your own request rather than a task: 2; no proper answer or a tool that
+  failed: 1 each, since fixing those is the review's job; a reply to a quoted message: 1),
+  the weightiest are kept in the day's
   order, with their marks, and the others counted;
 - the agent's [memory](memory.md) of you, its facts as they stand.
 
@@ -76,7 +77,10 @@ characters), the memory, and, for each source that is set up:
 - one night in `DREAMS_FAR_EVERY` (3), further back: two older days of the journal, chosen
   at random, so past and present can meet ("you ask about the ferry each autumn"), and,
   without a knowledge base to search, four older notes chosen at random;
-- the dreams already told, so a night never repeats one.
+- the last dreams already told (30 at most, 200 characters each), so a night never repeats
+  one, each with what you did with it in the app: kept, dropped or no answer yet. The dream
+  is asked to lean towards what you kept, away from what you dropped, and not to come back
+  to a dropped subject. With no dream yet, the section says so and nothing more.
 
 A day without requests dreams nothing. The material is capped (about 30k characters of
 journal, 10k of notes) and each call is one completion by `DREAMS_MODEL`, the agent's own
@@ -86,17 +90,21 @@ answers something else than what was asked, the dream works on the journal alone
 
 ## What comes out
 
-The prompt leaves the imagination free: not only ideas of features for the agent, but a
-simple thought, an observation, an unexpected link between two things, an intuition about
-your habits or projects, what keeps coming back, a question it asks itself, something
-funny or poetic. Short, in your language (`LANGUAGE`), like a dream told at breakfast. It
-is told only when it is really insightful or interesting; a dull night answers
-`NOTHING_TO_TELL` and leaves nothing.
+A dream is about your life, never about repairs. It is never about fixing, debugging or
+investigating something that failed, and never proposes a job for that: the
+[nightly review](review.md) reads the same journal and does it. A failure may appear only
+as part of your day, never as the subject. A useful dream ties threads of your life and
+plans: the people around you, what is coming in the calendar and the reminders, an
+intention not acted on yet, a pattern in your choices, an idea for your projects, a
+question worth asking yourself. Warm and short, in your language (`LANGUAGE`), like a
+dream told at breakfast. It is told only when it is really insightful or interesting; a
+dull night answers `NOTHING_TO_TELL` and leaves nothing.
 
-When something concrete could follow (a task to schedule, a note to keep, a fact to
-remember, a change to ask of a coding job), the dream ends with a line starting with `→`
-that says it. It is a proposal: the briefing presents it as a question, and nothing starts
-before you say so, in the chat, as any other request.
+When something concrete could follow for your life or projects (a task to schedule, a note
+to keep, a fact to remember, a thing to prepare), the dream may end with a line starting
+with `→` that says it; it is optional and never about the agent's own tools or errors. It
+is a proposal: the briefing presents it as a question, and nothing starts before you say
+so, in the chat, as any other request.
 
 The facts deep sleep would keep are a second kind of proposal: one sentence each, true
 beyond the day, drawn from what you asked or said and never from a request that read

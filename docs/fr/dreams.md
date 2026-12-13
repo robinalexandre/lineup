@@ -42,7 +42,7 @@ attendait, deviner la suivante et, une fois par semaine, réécrire son portrait
 | La nuit d'une personne | Ici |
 | --- | --- |
 | Le sommeil profond rejoue la journée et confie l'essentiel à la mémoire à long terme | Le premier appel fait du journal un résumé et propose des faits pour la mémoire |
-| Tout n'est pas rejoué : ce qui était chargé, inachevé ou important pour demain passe en premier | Les échanges sont pesés (un échec, une chose demandée deux fois, une question restée ouverte, vos propres demandes avant les tâches) et les plus lourds remplissent le budget |
+| Tout n'est pas rejoué : ce qui était chargé, inachevé ou important pour demain passe en premier | Les échanges sont pesés (vos propres demandes, une chose demandée deux fois et une question restée ouverte d'abord, un échec moins) et les plus lourds remplissent le budget |
 | Le rêve atténue les liens évidents et laisse passer les liens faibles | La base de connaissances est fouillée sur les sujets du jour, ses résultats les plus proches sont écartés, et quelques-uns des autres sont tirés au sort |
 | Les rêves penchent vers ce qui arrive | Les deux prochains jours de l'agenda et les rappels à échéance font partie de la matière |
 | La plupart des rêves sont oubliés | Une nuit sans intérêt répond `NOTHING_TO_TELL` |
@@ -61,9 +61,10 @@ réfléchit.
 - le journal du jour (`journal.py`) : chaque demande, les outils utilisés et la réponse,
   sans les réponses des demandes qui ont lu le contenu d'autres personnes, comme le
   journal les garde. Une journée chargée ne tient pas en entier : ses échanges sont pesés
-  d'après les champs du journal lui-même (pas de vraie réponse ou un outil en échec :
-  3 chacun ; demandé à nouveau ou resté sur une question : 2 chacun ; votre propre demande
-  plutôt qu'une tâche : 2 ; une réponse à un message cité : 1), les plus lourds sont
+  d'après les champs du journal lui-même (demandé à nouveau ou resté sur une question :
+  2 chacun ; votre propre demande plutôt qu'une tâche : 2 ; pas de vraie réponse ou un
+  outil en échec : 1 chacun, la revue s'occupe de les corriger ; une réponse à un message
+  cité : 1), les plus lourds sont
   gardés dans l'ordre de la journée, avec leurs marques, et les autres comptés ;
 - la [mémoire](memory.md) que l'assistant a de vous, ses faits tels qu'ils sont.
 
@@ -88,7 +89,11 @@ source installée :
   journal, choisis au hasard, pour que le passé et le présent se rencontrent (« tu poses
   la question du ferry chaque automne ») et, sans base de connaissances à fouiller, quatre
   notes plus anciennes choisies au hasard ;
-- les rêves déjà racontés, pour qu'une nuit n'en répète jamais un.
+- les derniers rêves déjà racontés (30 au plus, 200 caractères chacun), pour qu'une nuit
+  n'en répète jamais un, chacun avec ce que vous en avez fait dans l'app : gardé, écarté ou
+  pas encore de réponse. On demande au rêve de pencher vers ce que vous avez gardé, de
+  s'éloigner de ce que vous avez écarté et de ne pas revenir sur un sujet écarté. Sans
+  aucun rêve, la section le dit et rien de plus.
 
 Une journée sans demandes ne fait rêver de rien. La matière est plafonnée (environ 30 000
 caractères de journal, 10 000 de notes) et chaque appel est une seule réponse de
@@ -99,18 +104,23 @@ que ce qui était demandé, le rêve travaille sur le journal seul.
 
 ## Ce qui en sort
 
-La consigne laisse l'imagination libre : pas seulement des idées de fonctions pour
-l'assistant, mais une simple pensée, une observation, un lien inattendu entre deux choses,
-une intuition sur vos habitudes ou vos projets, ce qui revient sans cesse, une question
-qu'il se pose, quelque chose de drôle ou de poétique. Court, dans votre langue
-(`LANGUAGE`), comme un rêve raconté au petit-déjeuner. Il n'est dit que s'il est vraiment
-éclairant ou intéressant ; une nuit sans intérêt répond `NOTHING_TO_TELL` et ne laisse rien.
+Un rêve parle de votre vie, jamais de réparations. Il ne porte jamais sur la correction,
+le débogage ou l'enquête sur quelque chose qui a échoué, et ne propose jamais de tâche pour
+cela : la [revue de nuit](../review.md) lit le même journal et s'en charge. Un échec ne
+peut apparaître que comme une part de votre journée, jamais comme le sujet. Un rêve utile
+relie des fils de votre vie et de vos projets : les personnes autour de vous, ce qui arrive
+dans l'agenda et les rappels, une intention pas encore suivie d'effet, une habitude dans
+vos choix, une idée pour vos projets, une question qui vaut la peine de se la poser. Chaleureux et court, dans
+votre langue (`LANGUAGE`), comme un rêve raconté au petit-déjeuner. Il n'est dit que
+s'il est vraiment éclairant ou intéressant ; une nuit sans intérêt répond
+`NOTHING_TO_TELL` et ne laisse rien.
 
-Quand quelque chose de concret pourrait suivre (une tâche à programmer, une note à garder,
-un fait à retenir, un changement à demander à une tâche de code), le rêve se termine par
-une ligne qui commence par `→` et qui le dit. C'est une proposition : le point du matin la
-présente comme une question, et rien ne démarre avant que vous le disiez, dans la
-discussion, comme pour n'importe quelle autre demande.
+Quand quelque chose de concret pourrait suivre pour votre vie ou vos projets (une tâche à
+programmer, une note à garder, un fait à retenir, une chose à préparer), le rêve peut se
+terminer par une ligne qui commence par `→` et qui le dit ; elle est facultative et ne
+porte jamais sur les outils ou les erreurs de l'assistant. C'est une proposition : le
+point du matin la présente comme une question, et rien ne démarre avant que vous le
+disiez, dans la discussion, comme pour n'importe quelle autre demande.
 
 Les faits que le sommeil profond garderait sont une seconde sorte de proposition : une
 phrase chacun, vraie au-delà de la journée, tirée de ce que vous avez demandé ou dit et

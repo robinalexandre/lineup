@@ -8,6 +8,7 @@ from test_api import settings_with
 
 from lineup_agent import main
 from lineup_agent.dreams import (
+    MARK_WEIGHTS,
     NOTHING,
     PROPOSAL_MARK,
     DayTrace,
@@ -230,6 +231,36 @@ async def test_the_night_dreams_once_on_the_day_before_the_memory_and_the_recent
     assert night.pending(datetime(2026, 12, 5, 7, 30, tzinfo=PARIS))["text"] == text
 
 
+def test_the_dream_leaves_repairs_to_the_nightly_review(tmp_path):
+    system = dreamer(tmp_path, FakeModel()).system()
+    assert "never about repairs" in system
+    assert "never about fixing, debugging or investigating something that failed" in system
+    assert "the nightly review" in system
+    assert "never about your own plumbing, tools or errors" in system
+    assert "ties threads of their life and plans" in system
+    assert NOTHING in system and f'starting with "{PROPOSAL_MARK} "' in system
+
+
+async def test_the_dream_sees_what_the_user_did_with_its_last_nights(tmp_path):
+    night = dreamer(tmp_path, FakeModel())
+    empty = await night.material(date(2026, 12, 4), [], [], DayTrace(), "")
+    assert "lean towards what they kept" not in empty and "(none yet)" in empty
+
+    night.book.add("2026-12-01", "A cat that is now watched over. " + "x" * 400)
+    night.book.add("2026-12-02", "Why read_email fails.")
+    night.book.add("2026-12-03", "Tomorrow's train time.")
+    night.book.answer("2026-12-01", "kept", "2026-12-01 09:00")
+    night.book.answer("2026-12-02", "dropped", "2026-12-02 09:00")
+
+    material = await night.material(date(2026, 12, 4), [], [], DayTrace(), "")
+
+    assert "lean towards what they kept and away from what they dropped" in material
+    assert "(2026-12-03) Tomorrow's train time. (no answer yet)" in material
+    assert "(2026-12-02) Why read_email fails. (dropped by the user)" in material
+    assert "(2026-12-01) A cat that is now watched over." in material
+    assert material.count("x") <= 200 and "(kept by the user)" in material
+
+
 async def test_a_far_night_reaches_older_days_and_notes(tmp_path):
     journal = Journal(tmp_path / "journal", "Europe/Paris")
     journal.add(entry("2026-12-06T09:00:00+02:00", "Weather tomorrow?", "Sunny."))
@@ -315,7 +346,8 @@ async def test_a_busy_day_keeps_its_weightiest_turns_in_the_days_order():
     assert "  marks: asked again, left on a question" in lines
     assert "  marks: no proper answer" in lines
     assert "Task number" not in lines and lines.endswith("(… 10 quieter turns left out)")
-    assert salience(failed, turn_marks(failed, [])) == 5
+    assert salience(failed, turn_marks(failed, [])) == 3
+    assert MARK_WEIGHTS["a tool failed"] == MARK_WEIGHTS["no proper answer"] == 1
     assert salience(quiet[0], []) == 0
     assert turn_marks(entry("2026-12-04T09:00:00+01:00", "Yes"), ["Yes"]) == []
 
