@@ -12,6 +12,7 @@ struct PipelineListView: View {
     @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
     @State private var rerun: Build?
+    @AppStorage(GroupFolds.storageKey) private var collapsedGroups = ""
 
     private var actions: DevActions { DevActions(store: store, toasts: toasts, router: router, openURL: openURL) }
 
@@ -31,17 +32,23 @@ struct PipelineListView: View {
             let actions = self.actions
             WaitingDeploymentsSection(deployments: waiting)
             ForEach(RepoGroup.group(activity.builds, by: \.repo)) { group in
+                let folded = GroupFolds.binding($collapsedGroups, key: GroupFolds.key("pipelines", repo: group.repo))
                 Section {
-                    ForEach(group.items) { run in
-                        DevRowLink(route: .dev(.run(id: run.id))) {
-                            RunRow(run: run, isPending: store.pending.contains(run.id))
+                    if !folded.wrappedValue {
+                        ForEach(group.items) { run in
+                            DevRowLink(route: .dev(.run(id: run.id))) {
+                                RunRow(run: run, isPending: store.pending.contains(run.id))
+                            }
+                            .itemActions(
+                                leading: RunActions.leading(run, actions),
+                                trailing: RunActions.trailing(run, actions) { rerun = run })
                         }
-                        .itemActions(
-                            leading: RunActions.leading(run, actions),
-                            trailing: RunActions.trailing(run, actions) { rerun = run })
                     }
                 } header: {
-                    RepoSubheader(group.repo)
+                    RepoGroupHeader(
+                        repo: group.repo, count: group.items.count,
+                        attention: GroupFolds.attention(group.items.map(\.devStatus)), isCollapsed: folded)
+                        .devHeaderInsets()
                 }
             }
         }

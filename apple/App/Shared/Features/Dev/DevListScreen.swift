@@ -203,6 +203,8 @@ struct DevSectionHeader: View {
     var note: String?
     var noteStatus: ItemStatus = .ready
     var subtitle: String?
+    /// The first repo group's own fold, drawn under the title instead of `subtitle`.
+    var group: RepoGroupHeader<EmptyView>?
     var isCollapsed: Binding<Bool>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -244,7 +246,9 @@ struct DevSectionHeader: View {
             .disabled(isCollapsed == nil)
             .accessibilityAddTraits(.isHeader)
             .accessibilityValue(isCollapsed.map { $0.wrappedValue ? DevCopy.string("dev.section.collapsed") : DevCopy.string("dev.section.expanded") } ?? "")
-            if let subtitle {
+            if let group {
+                group
+            } else if let subtitle {
                 RepoSubheader(subtitle)
             }
         }

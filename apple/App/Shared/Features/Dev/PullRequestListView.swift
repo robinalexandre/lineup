@@ -13,6 +13,7 @@ struct PullRequestListView: View {
     @State private var filter = PRFilter()
     @State private var unfolded: Set<Route> = []
     @AppStorage("dev.prs.collapsed") private var collapsedSections = "parked,recent"
+    @AppStorage(GroupFolds.storageKey) private var collapsedGroups = ""
 
     private var actions: DevActions { DevActions(store: store, toasts: toasts, router: router, openURL: openURL) }
 
@@ -90,17 +91,24 @@ struct PullRequestListView: View {
             }
         } else {
             ForEach(Array(section.groups.enumerated()), id: \.element.id) { index, group in
+                let folded = GroupFolds.binding(
+                    $collapsedGroups, key: GroupFolds.key("prs", section: section.kind.rawValue, repo: group.repo))
+                let header = RepoGroupHeader(
+                    repo: group.repo, count: group.items.count,
+                    attention: GroupFolds.attention(group.items.map { $0.devStatus }), isCollapsed: folded)
                 Section {
-                    ForEach(group.items) { item in
-                        row(item, in: group, activity: activity)
+                    if !folded.wrappedValue {
+                        ForEach(group.items) { item in
+                            row(item, in: group, activity: activity)
+                        }
                     }
                 } header: {
                     if index == 0 {
                         DevSectionHeader(
                             title: section.kind.title, count: section.count, note: section.mergeable > 0 ? note : nil,
-                            subtitle: group.repo, isCollapsed: collapsed)
+                            group: header, isCollapsed: collapsed)
                     } else {
-                        RepoSubheader(group.repo)
+                        header.devHeaderInsets()
                     }
                 }
             }
@@ -173,6 +181,15 @@ enum PRListItem: Identifiable, Hashable {
     case pr(PullRequest)
     case review(ReviewRequest)
     case recent(RecentPR)
+
+    /// What the row shows as its state, for the folded group's attention dot.
+    var devStatus: ItemStatus {
+        switch self {
+        case .pr(let pr): pr.devStatus
+        case .review: .attention
+        case .recent: .quiet
+        }
+    }
 
     var id: String {
         switch self {
