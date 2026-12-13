@@ -156,6 +156,8 @@ export interface SessionSummary {
   repo: string | null;
   worktree: string | null;
   branch: string | null;
+  /** The session's folder on its computer (feature `sessions_quick_commands`); null or absent on an older hub. */
+  cwd?: string | null;
   title: string | null;
   last_prompt: string | null;
   /** The start of Claude's latest reply (§8.3, feature `sessions_last_reply`); absent on an older hub. */

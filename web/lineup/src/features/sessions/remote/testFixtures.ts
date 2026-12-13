@@ -141,6 +141,21 @@ export const shellStatus = {
   machines: [{ ...remoteStatus.machines[0], runner_version: '1.3', shell: 'on' }, remoteStatus.machines[1]],
 };
 
+/** What `GET /sessions/remote/quick-commands` answers: one repo with two commands, another with one. */
+export const quickCommands = {
+  repos: [
+    {
+      repo: 'widgets',
+      commands: [
+        { id: 'qc_1a2b3c4d', label: 'Tests', command: 'npm test' },
+        { id: 'qc_5e6f7a8b', label: null, command: 'npm run lint -- --fix\nnpm run format' },
+      ],
+    },
+    { repo: 'gadgets', commands: [{ id: 'qc_9c0d1e2f', label: 'Build', command: 'make build' }] },
+  ],
+  limits: { per_repo: 3, repos: 100, command: 200, label: 10 },
+};
+
 export const shellCommands = [
   { ...base, id: 'rc_0000000000000011', kind: 'shell', text: 'npm test\nnpm run lint', state: 'queued', timeout_seconds: 60, permission_mode: 'default' },
   {

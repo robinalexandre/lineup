@@ -669,9 +669,8 @@ Three small tools from the computer's side, none of them a new way to run anythi
 - **Copy resume command:** on a session, "Copy resume command" puts the line to continue it
   in a terminal on its computer: `cd '/Users/x/dev/widgets' && claude --resume <id>` (a
   Windows folder is double-quoted), or `claude --resume <id>` alone when the folder is
-  unknown. The Mac app also offers "Open in Terminal" when the session's computer is that
-  Mac and the folder is there; for any other computer, Lineup cannot reach a terminal, so it
-  only copies.
+  unknown. There is no "Open in Terminal": the Mac app is sandboxed and Lineup cannot reach
+  a terminal on any computer, so it only copies.
 - **Each computer's version:** the uploader sends its version with its status
   ([hub-api.md §8.9](hub-api.md#89-computers-at-a-glance)) and the runner with each poll.
   The hub knows the versions it expects (`EXPECTED_UPLOADER`, `EXPECTED_RUNNER` in

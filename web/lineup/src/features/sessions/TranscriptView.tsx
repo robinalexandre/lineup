@@ -383,7 +383,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
     [toast],
   );
   const onCopyCode = useCallback((text: string) => void copy(text, sessionsCopy.action.codeCopied), [copy]);
-  const command = isAgent ? null : resumeCommand(sessionId);
+  const command = isAgent ? null : resumeCommand(sessionId, session?.cwd);
   const remote = useRemoteStatus().data ?? null;
   const onRemoteActivity = useCallback(() => {
     void loader?.refreshTail();

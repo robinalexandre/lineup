@@ -123,6 +123,7 @@ function MachineSwitch({ machine, now, busy, onChange }: { machine: RemoteMachin
     machine.enabled && machine.ready ? copy.ready : null,
     machine.runner ? pollLine(machine, now) : copy.noRunner,
     computerLine(machine),
+    machine.runner_needs_update ? copy.runnerNeedsUpdate : null,
     machine.runner ? (machine.repos.length > 0 ? copy.repos(machine.repos.map((repo) => repo.id).join(', ')) : copy.noRepos) : null,
   ].filter((line): line is string => line !== null);
   return (

@@ -72,6 +72,7 @@ import {
 import {
   COMMANDS_KEY,
   PROMPTS_KEY,
+  quickCommandsOffered,
   shellOffered,
   STATUS_KEY,
   trusted,
@@ -80,6 +81,7 @@ import {
   useSessionCommands,
   useSessionPrompts,
 } from './queries';
+import { QuickCommandBar } from './QuickCommands';
 import { ShellConfirmDialog } from './ShellConfirmDialog';
 import './remote.css';
 
@@ -310,6 +312,7 @@ function Composer({
   const [limit, setLimit] = useState<number>(DEFAULT_SHELL_TIMEOUT);
   const [shellKey, setShellKey] = useState(newIdempotencyKey);
   const [confirming, setConfirming] = useState(false);
+  const [quick, setQuick] = useState<string | null>(null);
   const [shellHint, setShellHint] = useState(false);
   const blocker = sendBlocker(machine);
   // The "!" mode exists only on a hub with `sessions_shell`, for a computer that takes work now.
@@ -427,20 +430,40 @@ function Composer({
   };
 
   const command = text.trim();
-  const canRun = inShell && Boolean(command) && Boolean(session) && !sending;
+  const toConfirm = quick ?? command;
+  const canSubmit = inShell && Boolean(command) && Boolean(session) && !sending;
+  const canRun = inShell && Boolean(toConfirm) && Boolean(session) && !sending;
+  const quickOn = quickCommandsOffered() && inShell && Boolean(session?.repo);
+
+  /** A saved command goes through the same confirmation as a typed one; the typed text stays. */
+  const pickQuick = (picked: string) => {
+    setProblem(null);
+    setShellKey(newIdempotencyKey());
+    setQuick(picked);
+    setConfirming(true);
+  };
+
+  const closeConfirmation = () => {
+    setConfirming(false);
+    setQuick(null);
+  };
 
   /** Only after the confirmation that showed the command whole; never queued offline. */
   const runShell = async () => {
-    setConfirming(false);
+    const toRun = toConfirm;
+    const saved = quick !== null;
+    closeConfirmation();
     if (!canRun) return;
     setSending(true);
     setProblem(null);
     try {
       await trusted(() =>
-        sendShell(hub, { session_id: sessionId, command, timeout_seconds: limit, confirmed: true }, shellKey),
+        sendShell(hub, { session_id: sessionId, command: toRun, timeout_seconds: limit, confirmed: true }, shellKey),
       );
-      setText('');
-      setShell(false);
+      if (!saved) {
+        setText('');
+        setShell(false);
+      }
       setShellKey(newIdempotencyKey());
       toast.show({ text: shellCopy.sent(machine.machine) });
       void queryClient.invalidateQueries({ queryKey: [...COMMANDS_KEY, sessionId] });
@@ -454,7 +477,10 @@ function Composer({
 
   const submit = () => {
     if (inShell) {
-      if (canRun) setConfirming(true);
+      if (canSubmit) {
+        setQuick(null);
+        setConfirming(true);
+      }
     } else {
       void send();
     }
@@ -527,6 +553,9 @@ function Composer({
           onCancel={() => setMarking(null)}
           onDone={(flattened, marks) => finishMarking(marking, flattened, marks)}
         />
+      ) : null}
+      {quickOn && session?.repo ? (
+        <QuickCommandBar repo={session.repo} current={text} disabled={sending || Boolean(blocker)} onPick={pickQuick} />
       ) : null}
       <div className="remote-composer__row">
         {shellShown ? (
@@ -630,7 +659,7 @@ function Composer({
               type="button"
               className="button button--primary"
               onClick={submit}
-              disabled={!canRun}
+              disabled={!canSubmit}
               title={`${shellCopy.run} (Ctrl Enter)`}
             >
               <Icon name="terminal" size={14} />
@@ -674,14 +703,14 @@ function Composer({
       ) : null}
       {confirming && session ? (
         <ShellConfirmDialog
-          command={command}
+          command={toConfirm}
           machine={machineName(machine)}
           folder={placeOf(session)}
           branch={session.branch}
           limit={limitLabel(limit)}
           onRun={() => void runShell()}
           onCancel={() => {
-            setConfirming(false);
+            closeConfirmation();
             input.current?.focus();
           }}
         />

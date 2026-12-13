@@ -138,17 +138,18 @@ extension MockServer {
                     machine: machine, os: "macos", observedAt: now.addingTimeInterval(-240),
                     battery: .init(percent: 87, charging: false, plugged: false), cpu: .init(percent: 24, cores: 8),
                     memory: .init(total: 16 * gib, free: 6 * gib), disk: .init(total: 500 * gib, free: 212 * gib),
-                    uptimeSeconds: 3 * 86_400, running: true
+                    uptimeSeconds: 3 * 86_400, running: true, uploaderVersion: "1.6", runnerVersion: "1.3"
                 ))
             } else {
                 computers.append(ComputerStatus(
                     machine: machine, os: "linux", observedAt: now.addingTimeInterval(-3_000),
                     cpu: .init(percent: 6, cores: 4), memory: .init(total: 32 * gib, free: 30 * gib),
-                    disk: .init(total: 500 * gib, free: 10 * gib), uptimeSeconds: 12 * 86_400, warnings: ["disk_low"]
+                    disk: .init(total: 500 * gib, free: 10 * gib), uptimeSeconds: 12 * 86_400, warnings: ["disk_low"],
+                    uploaderVersion: "1.4", runnerVersion: "1.1", needsUpdate: ["uploader", "runner"]
                 ))
             }
         }
-        return ComputersStatus(computers: computers)
+        return ComputersStatus(computers: computers, expectedVersions: .init(uploader: "1.6", runner: "1.3"))
     }
 
     func sessionsFreshness() -> SessionUploads? {

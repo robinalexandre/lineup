@@ -27,6 +27,7 @@ const fr = {
     noRepos: 'Aucun dossier permis (session_remote.py allow <dossier>)',
     turnedOn: (machine: string) => `${machine} est piloté depuis Lineup.`,
     turnedOff: (machine: string) => `${machine} n’est plus piloté depuis Lineup.`,
+    runnerNeedsUpdate: 'Le runner a besoin d’une mise à jour',
   },
 
   error: {
@@ -238,6 +239,34 @@ const fr = {
     },
   },
 
+  quick: {
+    list: 'Commandes rapides',
+    edit: 'Modifier',
+    editTitle: 'Modifier les commandes rapides',
+    saveCurrent: 'Enregistrer comme commande rapide',
+    emptyHint: (repo: string) => `Aucune commande rapide pour ${repo}.`,
+    dialogTitle: (repo: string) => `Commandes rapides de ${repo}`,
+    intro: `Une commande rapide est une commande shell enregistrée pour ce dépôt. Un toucher l’ouvre dans la confirmation, qui montre la commande entière${NNB}: rien ne se lance sans ta confirmation.`,
+    empty: 'Aucune commande rapide pour l’instant. Ajoute-en une ci-dessous.',
+    name: (n: number) => `Nom de la commande ${n} (facultatif)`,
+    command: (n: number) => `Commande ${n}`,
+    moveUp: (n: number) => `Monter la commande ${n}`,
+    moveDown: (n: number) => `Descendre la commande ${n}`,
+    remove: (n: number) => `Supprimer la commande ${n}`,
+    add: 'Ajouter une commande',
+    count: (n: number, max: number) => `${n}${NNB}/${NNB}${max}`,
+    full: (max: number) => `${max} commandes au plus pour ce dépôt.`,
+    save: 'Enregistrer',
+    saving: 'Enregistrement…',
+    saved: (repo: string) => `Commandes rapides de ${repo} enregistrées.`,
+    labelTooLong: (max: number) => `Un nom de ${max} caractères au plus.`,
+    commandEmpty: 'Une commande ne peut pas être vide.',
+    commandTooLong: (max: number) => `Une commande de ${max.toLocaleString('fr-FR')} caractères au plus.`,
+    tooMany: 'Trop de commandes rapides pour ce dépôt ou pour ce hub.',
+    labelInvalid: 'Ce nom n’est pas accepté.',
+    commandInvalid: 'Une des commandes n’est pas acceptée.',
+  },
+
   badge: (n: number) => `${n} ${pluralFr(n, 'demande en attente', 'demandes en attente')}`,
 };
 
@@ -262,6 +291,7 @@ const en: typeof fr = {
     noRepos: 'No folder allowed (session_remote.py allow <folder>)',
     turnedOn: (machine: string) => `${machine} is piloted from Lineup.`,
     turnedOff: (machine: string) => `${machine} is no longer piloted from Lineup.`,
+    runnerNeedsUpdate: 'Runner needs an update',
   },
 
   error: {
@@ -474,6 +504,34 @@ const en: typeof fr = {
     },
   },
 
+  quick: {
+    list: 'Quick commands',
+    edit: 'Edit',
+    editTitle: 'Edit quick commands',
+    saveCurrent: 'Save as quick command',
+    emptyHint: (repo) => `No quick commands for ${repo}.`,
+    dialogTitle: (repo) => `Quick commands for ${repo}`,
+    intro: 'A quick command is a shell command saved for this repo. One tap opens it in the confirmation, which shows the whole command: nothing runs without your confirmation.',
+    empty: 'No quick commands yet. Add one below.',
+    name: (n) => `Name of command ${n} (optional)`,
+    command: (n) => `Command ${n}`,
+    moveUp: (n) => `Move command ${n} up`,
+    moveDown: (n) => `Move command ${n} down`,
+    remove: (n) => `Delete command ${n}`,
+    add: 'Add a command',
+    count: (n, max) => `${n} / ${max}`,
+    full: (max) => `At most ${max} commands for this repo.`,
+    save: 'Save',
+    saving: 'Saving…',
+    saved: (repo) => `Quick commands for ${repo} saved.`,
+    labelTooLong: (max) => `A name of ${max} characters at most.`,
+    commandEmpty: 'A command cannot be empty.',
+    commandTooLong: (max) => `A command of ${max.toLocaleString('en-US')} characters at most.`,
+    tooMany: 'Too many quick commands for this repo or for this hub.',
+    labelInvalid: 'This name is not accepted.',
+    commandInvalid: 'One of the commands is not accepted.',
+  },
+
   badge: (n: number) => `${n} ${pluralEn(n, 'request waiting', 'requests waiting')}`,
 };
 
@@ -498,6 +556,7 @@ const es: typeof fr = {
     noRepos: 'Ninguna carpeta permitida (session_remote.py allow <carpeta>)',
     turnedOn: (machine: string) => `${machine} se pilota desde Lineup.`,
     turnedOff: (machine: string) => `${machine} ya no se pilota desde Lineup.`,
+    runnerNeedsUpdate: 'El runner necesita una actualización',
   },
 
   error: {
@@ -710,6 +769,34 @@ const es: typeof fr = {
     },
   },
 
+  quick: {
+    list: 'Comandos rápidos',
+    edit: 'Editar',
+    editTitle: 'Editar los comandos rápidos',
+    saveCurrent: 'Guardar como comando rápido',
+    emptyHint: (repo) => `Ningún comando rápido para ${repo}.`,
+    dialogTitle: (repo) => `Comandos rápidos de ${repo}`,
+    intro: 'Un comando rápido es un comando de shell guardado para este repositorio. Un toque lo abre en la confirmación, que muestra el comando completo: nada se ejecuta sin tu confirmación.',
+    empty: 'Aún no hay comandos rápidos. Añade uno abajo.',
+    name: (n) => `Nombre del comando ${n} (opcional)`,
+    command: (n) => `Comando ${n}`,
+    moveUp: (n) => `Subir el comando ${n}`,
+    moveDown: (n) => `Bajar el comando ${n}`,
+    remove: (n) => `Eliminar el comando ${n}`,
+    add: 'Añadir un comando',
+    count: (n, max) => `${n} / ${max}`,
+    full: (max) => `Como máximo ${max} comandos para este repositorio.`,
+    save: 'Guardar',
+    saving: 'Guardando…',
+    saved: (repo) => `Comandos rápidos de ${repo} guardados.`,
+    labelTooLong: (max) => `Un nombre de ${max} caracteres como máximo.`,
+    commandEmpty: 'Un comando no puede estar vacío.',
+    commandTooLong: (max) => `Un comando de ${max.toLocaleString('es-ES')} caracteres como máximo.`,
+    tooMany: 'Demasiados comandos rápidos para este repositorio o para este hub.',
+    labelInvalid: 'Este nombre no se acepta.',
+    commandInvalid: 'Uno de los comandos no se acepta.',
+  },
+
   badge: (n: number) => `${n} ${pluralEs(n, 'petición en espera', 'peticiones en espera')}`,
 };
 
@@ -734,6 +821,7 @@ const zh: typeof fr = {
     noRepos: '没有允许的文件夹（session_remote.py allow <文件夹>）',
     turnedOn: (machine: string) => `${machine} 已可在 Lineup 中操控。`,
     turnedOff: (machine: string) => `${machine} 不再在 Lineup 中操控。`,
+    runnerNeedsUpdate: 'runner 需要更新',
   },
 
   error: {
@@ -941,6 +1029,34 @@ const zh: typeof fr = {
       output: (chars: string) => `输出最多保留 ${chars} 个字符，机密已遮盖。`,
       shared: '会修改与主检出共享的 node_modules 或 .venv 的命令，会再次请求确认。',
     },
+  },
+
+  quick: {
+    list: '快捷命令',
+    edit: '编辑',
+    editTitle: '编辑快捷命令',
+    saveCurrent: '保存为快捷命令',
+    emptyHint: (repo) => `${repo} 还没有快捷命令。`,
+    dialogTitle: (repo) => `${repo} 的快捷命令`,
+    intro: '快捷命令是为此仓库保存的 shell 命令。点一下即在确认框中打开，确认框会显示完整命令：未经你确认，什么都不会运行。',
+    empty: '还没有快捷命令。请在下方添加。',
+    name: (n) => `第 ${n} 条命令的名称（可选）`,
+    command: (n) => `第 ${n} 条命令`,
+    moveUp: (n) => `上移第 ${n} 条命令`,
+    moveDown: (n) => `下移第 ${n} 条命令`,
+    remove: (n) => `删除第 ${n} 条命令`,
+    add: '添加命令',
+    count: (n, max) => `${n} / ${max}`,
+    full: (max) => `此仓库最多 ${max} 条命令。`,
+    save: '保存',
+    saving: '正在保存…',
+    saved: (repo) => `已保存 ${repo} 的快捷命令。`,
+    labelTooLong: (max) => `名称最多 ${max} 个字符。`,
+    commandEmpty: '命令不能为空。',
+    commandTooLong: (max) => `命令最多 ${max.toLocaleString('en-US')} 个字符。`,
+    tooMany: '此仓库或此 hub 的快捷命令太多。',
+    labelInvalid: '此名称不被接受。',
+    commandInvalid: '其中一条命令不被接受。',
   },
 
   badge: (n: number) => `${n} 个请求等待中`,

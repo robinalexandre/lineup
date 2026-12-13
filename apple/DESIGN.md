@@ -1241,6 +1241,12 @@ no line, never 0; a computer that stopped reporting keeps its last figures with 
 Nothing on a hub without the feature or while no computer reported; an unreadable answer
 says so inline with Réessayer (§20 rule 2).
 
+Versions: under a computer's figures, "Uploader 1.6 · Runner 1.3" (only the versions it
+reported). When something is behind the hub's expected versions, an amber chip with an icon
+and "À mettre à jour" and the line "Mets à jour clients/session_upload sur cet ordinateur";
+Réglages › Sessions shows "Le runner doit être mis à jour" under a computer whose runner is
+behind. Nothing for a version the hub did not send.
+
 **Search.** Scope bar "Tout · Titres · Messages". Suggested tokens: `repo:widgets`,
 `branche:feat/x`, `sur:mac`, `avant:2026-11-01`. Accents and case do not matter. Result
 header: "12 résultats dans 5 sessions". Results are grouped by session: the session
@@ -1340,6 +1346,18 @@ itself (`session_remote.py on`).
   shortcut, so Return never confirms. A shell command never goes to the outbox: a failure
   stays inline under the field with the command kept. Computer not allowing it: the toggle
   dimmed, a tap shows how to turn it on (`session_remote.py shell on`).
+- **Quick commands** (only with `sessions_quick_commands`, and a session with a repo): above
+  the `!` field, a horizontally scrolling row of chips, one per command saved for the
+  session's repo, then "Modifier". A chip only fills the field and opens the same
+  confirmation sheet with that exact command: one tap plus the confirmation, never a run on
+  its own, and the same switch checks. A typed command not saved yet offers "Enregistrer
+  comme commande rapide"; an empty repo says how to fill it. "Modifier" opens a sheet (a
+  list: name optional, monospaced command, a menu per row to move or delete, drag and
+  Modifier on iPhone) saved as the repo's whole list, with the limits and errors inline and
+  Save disabled on an invalid row. The resume command ("Copier la commande de reprise") is
+  `cd '<folder>' && claude --resume <id>` once the hub sends the session's folder (double
+  quotes for a Windows path); it is copy-only: no "open in a terminal", because the Mac
+  app's sandbox cannot run a script it wrote.
 - **Messages waiting in the outbox** (iPhone and Mac; the web confirms a send, so it queues
   none): a message the app could not send stays in the outbox, kept on the device, and is
   listed above the sent ones from the outbox itself, so it is still there after the app was

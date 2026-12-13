@@ -30,6 +30,37 @@ export interface RemoteMachine {
   ready: boolean;
   /** Shell commands from the app, the computer's own switch; null from a runner older than 1.3. */
   shell: ComputerSwitch;
+  /** The hub expects a newer runner than this computer's; false on an older hub. */
+  runner_needs_update: boolean;
+}
+
+export interface QuickCommand {
+  id: string;
+  label: string | null;
+  command: string;
+}
+
+export interface QuickCommandRepo {
+  repo: string;
+  commands: QuickCommand[];
+}
+
+export interface QuickCommandLimits {
+  per_repo: number;
+  repos: number;
+  command: number;
+  label: number;
+}
+
+export interface QuickCommands {
+  repos: QuickCommandRepo[];
+  limits: QuickCommandLimits;
+}
+
+export interface QuickCommandInput {
+  id?: string;
+  label?: string;
+  command: string;
 }
 
 export interface RemoteStatus {
@@ -246,6 +277,43 @@ export function readMachine(raw: unknown): RemoteMachine | null {
     runner_version: str(m.runner_version),
     ready: bool(m.ready),
     shell: switchOf(m.shell),
+    runner_needs_update: bool(m.runner_needs_update),
+  };
+}
+
+function readQuickCommand(raw: unknown): QuickCommand | null {
+  const q = obj(raw);
+  const id = str(q.id);
+  const command = str(q.command);
+  if (!id || !command) return null;
+  return { id, label: str(q.label), command };
+}
+
+function readQuickRepo(raw: unknown): QuickCommandRepo | null {
+  const r = obj(raw);
+  const repo = str(r.repo);
+  if (!repo) return null;
+  return {
+    repo,
+    commands: list(r.commands)
+      .map(readQuickCommand)
+      .filter((command): command is QuickCommand => command !== null),
+  };
+}
+
+export function readQuickCommands(raw: unknown): QuickCommands {
+  const q = obj(raw);
+  const limits = obj(q.limits);
+  return {
+    repos: list(q.repos)
+      .map(readQuickRepo)
+      .filter((repo): repo is QuickCommandRepo => repo !== null),
+    limits: {
+      per_repo: positive(limits.per_repo) ?? 12,
+      repos: positive(limits.repos) ?? 100,
+      command: positive(limits.command) ?? 4000,
+      label: positive(limits.label) ?? 40,
+    },
   };
 }
 
@@ -496,6 +564,23 @@ export async function sendShell(
   idempotencyKey: string,
 ): Promise<RemoteCommand> {
   return commandOf(await client.request<unknown>('/sessions/remote/shell', { method: 'POST', body, idempotencyKey }));
+}
+
+export async function getQuickCommands(client: HubClient, signal?: AbortSignal): Promise<QuickCommands> {
+  return readQuickCommands(await client.request<unknown>('/sessions/remote/quick-commands', { signal }));
+}
+
+/** Replaces a repo's whole list; an empty list forgets the repo. Trusted app only. */
+export async function putQuickCommands(
+  client: HubClient,
+  repo: string,
+  commands: QuickCommandInput[],
+): Promise<QuickCommandRepo> {
+  const answer = await client.request<unknown>('/sessions/remote/quick-commands', {
+    method: 'PUT',
+    body: { repo, commands },
+  });
+  return readQuickRepo(answer) ?? { repo, commands: [] };
 }
 
 export async function startSession(

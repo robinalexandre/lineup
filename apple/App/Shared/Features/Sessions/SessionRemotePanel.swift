@@ -47,6 +47,7 @@ struct SessionRemotePanel: View {
     /// Why the `!` mode is not offered on this computer, shown once asked for.
     @State private var showsShellOff = false
     @FocusState private var shellFocused: Bool
+    @State private var editsQuick = false
 
     private struct ImageMarkup {
         var original: Data
@@ -159,6 +160,9 @@ struct SessionRemotePanel: View {
         .task(id: session.id) { await poll() }
         .task(id: session.id) { await remote.followActivity(session: session.id, onTurnEnd: refreshTranscript) }
         .task { await remote.followQueue() }
+        .task(id: shellMode) {
+            if shellMode, quickRepo != nil { await remote.refreshQuickCommands() }
+        }
         .task(id: session.id) {
             draftLoaded = false
             if draft.isEmpty, let saved = await remote.draft(for: session.id) { draft = saved }
@@ -215,6 +219,11 @@ struct SessionRemotePanel: View {
             ShellCommandSheet(
                 command: trimmedShell, machine: session.machine, folder: folderLine, timeoutSeconds: shellTimeout,
                 run: runShell)
+        }
+        .sheet(isPresented: $editsQuick) {
+            if let repo = quickRepo {
+                QuickCommandsSheet(repo: repo, commands: remote.quickCommands(for: repo), limits: remote.quickCommands.limits)
+            }
         }
     }
 
@@ -543,6 +552,7 @@ struct SessionRemotePanel: View {
                 .font(.hub.footnote)
                 .accessibilityIdentifier("SessionShellBack")
             }
+            if let repo = quickRepo { quickRow(repo) }
             HStack(alignment: .bottom, spacing: Spacing.s) {
                 Text(verbatim: "!")
                     .font(.hub.ref(.title3, weight: .bold))
@@ -589,6 +599,112 @@ struct SessionRemotePanel: View {
                 Text(SessionsRemoteCopy.string("sessions.remote.shell.too_long \(RemoteShell.maxLength)"))
                     .font(.hub.footnote)
                     .foregroundStyle(Color.hub.statusAttentionText)
+            }
+        }
+    }
+
+    // MARK: Quick commands (hub-api.md §8.4)
+
+    /// The repo whose saved commands the `!` mode offers: the hub keeps them and the session
+    /// has a repo.
+    private var quickRepo: String? {
+        guard capabilities.keepsQuickCommands, let repo = session.repo?.trimmingCharacters(in: .whitespaces), !repo.isEmpty else {
+            return nil
+        }
+        return repo
+    }
+
+    /// The repo's chips, then Edit; a command typed and not saved yet can be saved from here.
+    /// A chip only fills the box and opens the same confirmation as a typed command.
+    private func quickRow(_ repo: String) -> some View {
+        let saved = remote.quickCommands(for: repo)
+        return VStack(alignment: .leading, spacing: Spacing.xs) {
+            HStack(spacing: Spacing.s) {
+                if saved.isEmpty {
+                    Text(SessionsRemoteCopy.string("sessions.remote.shell.quick.empty \(repo)"))
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                } else {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: Spacing.s) {
+                            ForEach(saved) { quick in
+                                quickChip(quick)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                }
+                Button(CommonCopy.edit) { editsQuick = true }
+                    .buttonStyle(.borderless)
+                    .font(.hub.footnote)
+                    .frame(minHeight: HubSize.touchTarget)
+                    .disabled(sendingShell)
+                    .accessibilityIdentifier("SessionQuickEdit")
+            }
+            if canSaveQuick(saved) {
+                Button { saveCurrentAsQuick(repo, saved) } label: {
+                    Label(SessionsRemoteCopy.string("sessions.remote.shell.quick.save"), systemImage: "plus.circle")
+                }
+                .buttonStyle(.borderless)
+                .font(.hub.footnote)
+                .accessibilityIdentifier("SessionQuickSave")
+            }
+        }
+    }
+
+    private func quickChip(_ quick: QuickCommand) -> some View {
+        Button { runQuick(quick) } label: {
+            Text(verbatim: quick.title)
+                .font(.hub.ref(.footnote))
+                .lineLimit(1)
+                .padding(.horizontal, Spacing.xs)
+                .frame(minHeight: HubSize.touchTarget)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .disabled(sendingShell)
+        .accessibilityLabel(Text(verbatim: quick.title))
+        .accessibilityValue(Text(verbatim: quick.command))
+        .accessibilityHint(SessionsRemoteCopy.string("sessions.remote.shell.quick.hint"))
+        .help(quick.command)
+        .accessibilityIdentifier("SessionQuickChip")
+    }
+
+    /// One tap fills the box and opens the confirmation with that exact command: nothing runs
+    /// before the confirmation's own Run.
+    private func runQuick(_ quick: QuickCommand) {
+        guard shellAvailable, !sendingShell else { return }
+        shellCommand = quick.command
+        askToRunShell()
+    }
+
+    private func canSaveQuick(_ saved: [QuickCommand]) -> Bool {
+        let text = trimmedShell
+        return RemoteShell.isSendable(text) && !sendingShell
+            && !saved.contains { $0.command.trimmingCharacters(in: .whitespacesAndNewlines) == text }
+    }
+
+    private func saveCurrentAsQuick(_ repo: String, _ saved: [QuickCommand]) {
+        let limits = remote.quickCommands.limits
+        let text = trimmedShell
+        guard saved.count < limits.perRepo else {
+            problem = SessionsRemoteCopy.string("sessions.remote.shell.quick.full \(limits.perRepo)")
+            return
+        }
+        guard text.count <= limits.command else {
+            problem = SessionsRemoteCopy.string("sessions.remote.shell.too_long \(limits.command)")
+            return
+        }
+        problem = nil
+        Task {
+            do throws(APIError) {
+                try await remote.saveQuickCommands(repo: repo, saved + [QuickCommand(command: text)])
+                toasts.show(ToastItem(SessionsRemoteCopy.string("sessions.remote.shell.quick.saved \(repo)"), symbol: "terminal", duration: 2.5))
+            } catch {
+                guard error != .cancelled else { return }
+                problem = SessionsRemoteCopy.message(for: error)
             }
         }
     }

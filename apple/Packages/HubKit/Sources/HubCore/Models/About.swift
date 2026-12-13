@@ -79,6 +79,14 @@ public struct HubAbout: Codable, Hashable, Sendable {
         return features.contains(HubFeature.sessionsShell.rawValue) && features.contains(HubFeature.sessionsRemote.rawValue)
     }
 
+    /// The hub keeps commands saved per repo for the `!` mode: it lists `sessions_quick_commands`
+    /// with `sessions_remote` and `sessions_shell`. An older hub, or one that lists no features,
+    /// offers none.
+    public var keepsQuickCommands: Bool {
+        guard let features else { return false }
+        return features.contains(HubFeature.sessionsQuickCommands.rawValue) && runsShellCommands
+    }
+
     /// The hub runs automations (hub-api.md §34): it lists `automations`. An older hub never
     /// has them; one that lists no features is left to its `GET /automations` answer.
     public var runsAutomations: Bool {
@@ -189,6 +197,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// user confirmed it (§8.4 "Shell commands"). Listed with `sessions_remote`; an older hub
     /// lists neither. Checked with `HubAbout.runsShellCommands`.
     case sessionsShell = "sessions_shell"
+    /// Commands saved per repo that fill the `!` mode, the session's folder on its computer, and
+    /// the computers' client versions (§8.4 "Quick commands", §8.9). Checked with
+    /// `HubAbout.keepsQuickCommands`.
+    case sessionsQuickCommands = "sessions_quick_commands"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).

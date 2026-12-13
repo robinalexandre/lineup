@@ -157,6 +157,18 @@ describe('Transcript', () => {
     expect(await screen.findByText('Commande de reprise copiée')).toBeInTheDocument();
   });
 
+  it.each([
+    ['/Users/me/dev/widgets', `cd '/Users/me/dev/widgets' && claude --resume ${SESSION_ID}`],
+    ['C:\\Users\\me\\widgets', `cd "C:\\Users\\me\\widgets" && claude --resume ${SESSION_ID}`],
+  ])('copies the resume command with « cd » into the session’s folder (%s)', async (cwd, expected) => {
+    const user = userEvent.setup();
+    open(`/session/${SESSION_ID}`, {
+      [`GET /hub/v1/sessions/${SESSION_ID}`]: { body: { ...sessionFixtures.session, session: { ...sessionFixtures.session.session, cwd } } },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Copier la commande de reprise' }));
+    expect(await navigator.clipboard.readText()).toBe(expected);
+  });
+
   it('offers no resume command for an id that is not a UUID', async () => {
     open('/session/not-a-uuid', {
       'GET /hub/v1/sessions/not-a-uuid': { body: { ...sessionFixtures.session, session: { ...sessionFixtures.session.session, id: 'not-a-uuid' } } },

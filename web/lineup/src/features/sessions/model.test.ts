@@ -32,6 +32,17 @@ describe('Sessions model', () => {
     expect(resumeCommand('')).toBeNull();
   });
 
+  it('puts « cd <folder> && » before the resume command when the folder is known', () => {
+    const id = '3f2a9c1e-7b4d-4c2a-9e51-0a8b6c1d2e3f';
+    expect(resumeCommand(id, '/Users/me/dev/widgets')).toBe(`cd '/Users/me/dev/widgets' && claude --resume ${id}`);
+    expect(resumeCommand(id, "/home/me/it's here")).toBe(`cd '/home/me/it'\\''s here' && claude --resume ${id}`);
+    expect(resumeCommand(id, 'C:\\Users\\me\\dev\\widgets')).toBe(`cd "C:\\Users\\me\\dev\\widgets" && claude --resume ${id}`);
+    expect(resumeCommand(id, 'D:/work/my app')).toBe(`cd "D:/work/my app" && claude --resume ${id}`);
+    expect(resumeCommand(id, null)).toBe(`claude --resume ${id}`);
+    expect(resumeCommand(id, '  ')).toBe(`claude --resume ${id}`);
+    expect(resumeCommand('agent-a7c1', '/tmp')).toBeNull();
+  });
+
   it('titles a session by its title, its last prompt, then its place', () => {
     const [noTitle, titled] = sessionFixtures.sessions.sessions;
     expect(sessionTitle(titled!)).toBe('Fix the statement importer dates');

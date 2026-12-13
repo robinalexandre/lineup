@@ -49,9 +49,17 @@ struct MockSessionsRemote: Sendable {
     var step: TimeInterval = 1.5
     /// This app was paired with a trusted code: send and shell commands are allowed.
     var trusted = true
+    /// The commands saved per repo for the `!` mode.
+    var quickCommands: [String: [QuickCommand]] = [:]
+    var quickLimits = QuickCommandLimits()
 
     static func demo(machines names: [String]) -> MockSessionsRemote {
         var remote = MockSessionsRemote()
+        remote.quickCommands["widgets"] = [
+            QuickCommand(serverID: "qc_1a2b3c4d", label: "Tests", command: "npm test"),
+            QuickCommand(serverID: "qc_5e6f7a8b", label: "Lint", command: "npm run lint"),
+            QuickCommand(serverID: "qc_9c0d1e2f", command: "git status --short"),
+        ]
         let known = names.isEmpty ? ["mac"] : names
         remote.machines = known.map { name in
             name == "mac"
@@ -122,9 +130,19 @@ struct MockTranscriptLine: Sendable {
 extension MockServer {
     func sessionsRemoteRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
         let id = parts.count > 1 ? parts[1] : ""
-        switch (request.method, Self.shape(parts, words: ["machines", "send", "start", "shell", "commands", "cancel", "prompts", "answer", "activity"])) {
+        switch (request.method, Self.shape(parts, words: ["machines", "send", "start", "shell", "commands", "cancel", "prompts", "answer", "activity", "quick-commands"])) {
         case ("GET", ""):
             return .json(remoteOverview())
+
+        case ("GET", "quick-commands"):
+            let repos = db.sessionsRemote.quickCommands.keys.sorted().map {
+                RepoQuickCommands(repo: $0, commands: db.sessionsRemote.quickCommands[$0] ?? [])
+            }
+            return .json(QuickCommandsPage(repos: repos, limits: db.sessionsRemote.quickLimits))
+
+        case ("PUT", "quick-commands"):
+            try checkTrusted()
+            return try saveQuickCommands(request)
 
         case ("GET", "activity"):
             guard let session = request.value("session_id"), db.sessions.contains(where: { $0.id == session }) else {
@@ -344,7 +362,40 @@ extension MockServer {
             machine: name, enabled: machine.enabled, computer: machine.computer, runner: machine.runner,
             online: machine.runner && machine.computer == .on, lastPollAt: machine.runner ? db.clock.now : nil,
             repos: machine.repos, coder: machine.coder, runnerVersion: machine.runner ? (machine.shell == nil ? "1.1" : "1.3") : nil,
-            ready: machine.ready, shell: machine.runner ? machine.shell : nil)
+            ready: machine.ready, shell: machine.runner ? machine.shell : nil,
+            runnerNeedsUpdate: machine.runner && machine.shell == nil)
+    }
+
+    /// `PUT /sessions/remote/quick-commands`: the repo's whole list replaced, ids kept for the
+    /// commands that carry one; an empty list forgets the repo.
+    private func saveQuickCommands(_ request: MockRequest) throws(APIError) -> MockResponse {
+        struct Body: Decodable {
+            var repo: String?
+            var commands: [QuickCommand]?
+        }
+        let body = try request.decode(Body.self)
+        let limits = db.sessionsRemote.quickLimits
+        guard let repo = body.repo?.trimmingCharacters(in: .whitespacesAndNewlines), !repo.isEmpty else {
+            throw .invalid(field: "repo", detail: "repo is the repository's name.")
+        }
+        guard let commands = body.commands else { throw .invalid(field: "commands", detail: "commands is a list.") }
+        for (index, item) in commands.enumerated() where !item.isValid(limits: limits) {
+            let field = item.command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || item.command.count > limits.command
+                ? "command" : "label"
+            throw .invalid(field: "commands[\(index)].\(field)", detail: "\(field) is out of bounds.")
+        }
+        let isNew = db.sessionsRemote.quickCommands[repo] == nil
+        let tooManyRepos = isNew && !commands.isEmpty && db.sessionsRemote.quickCommands.count >= limits.repos
+        guard commands.count <= limits.perRepo, !tooManyRepos else {
+            throw .server(status: 409, code: "too_many", detail: "Too many quick commands.")
+        }
+        var kept: [QuickCommand] = []
+        for item in commands {
+            let id = item.serverID ?? "qc_" + db.nextHex(8)
+            kept.append(QuickCommand(serverID: id, label: item.trimmedLabel, command: item.command))
+        }
+        db.sessionsRemote.quickCommands[repo] = kept.isEmpty ? nil : kept
+        return .json(QuickCommandsAnswer(repo: repo, commands: kept))
     }
 
     /// Send and shell commands need a trusted app (§8.4): a native app paired with a trusted code.
