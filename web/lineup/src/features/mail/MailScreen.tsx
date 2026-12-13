@@ -76,7 +76,7 @@ export function MailScreen() {
         settle: (data, answer) => swap(data, answer.rule),
         rollback: (data) => swap(data, rule),
       },
-      { reason: (error) => assistantErrorText(error, copy.off) },
+      { reason: (error) => assistantErrorText(error, copy.off), action: enabled ? 'mail_rule_resume' : 'mail_rule_pause' },
     );
     if (result.ok) toast.show({ text: enabled ? copy.rules.resumed : copy.rules.pausedToast });
   };

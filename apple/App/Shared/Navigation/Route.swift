@@ -340,6 +340,8 @@ enum SettingsRoute: Hashable, Sendable {
         case meals
         /// What the iPhone and iPad read from Apple Health, type by type (hub-api.md §32).
         case health
+        /// What the app tells this hub of its own use, and the summary of it (hub-api.md §35).
+        case usage
         case sessions
         case assistant
         case security

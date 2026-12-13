@@ -14,6 +14,7 @@ extension SettingsRoute.Section {
         case .workout: "figure.strengthtraining.traditional"
         case .meals: "fork.knife"
         case .health: "heart.fill"
+        case .usage: "chart.bar.fill"
         case .sessions: "text.bubble.fill"
         case .assistant: "sparkles"
         case .security: "lock.fill"
@@ -34,6 +35,7 @@ extension SettingsRoute.Section {
         case .workout: .hub.domainSport
         case .meals: .hub.domainMeals
         case .health: .pink
+        case .usage: .orange
         case .sessions: .hub.domainHandoffs
         case .assistant: .indigo
         case .security: .hub.statusOk
@@ -51,7 +53,7 @@ extension SettingsRoute.Section {
     static var groups: [[Self]] {
         [
             [.spaces, .features, .notifications, .appearance], [.accounts], [.workout, .meals, .health, .sessions], [.assistant],
-            [.security, .devices, .data], [.updates, .about],
+            [.security, .devices, .data, .usage], [.updates, .about],
         ]
     }
 
@@ -66,6 +68,7 @@ extension SettingsRoute.Section {
                         return capabilities.offers(Place.assistant) || capabilities.offers(.mainChannels)
                     }
                     if section == .updates { return capabilities.offersUpdates }
+                    if section == .usage { return capabilities.servesUsageAnalytics }
                     return section.feature.map(capabilities.offers) ?? true
                 }
             }

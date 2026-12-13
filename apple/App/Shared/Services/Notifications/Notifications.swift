@@ -259,6 +259,7 @@ final class Notifications {
             }
         }
         if response.isDefaultTap {
+            if let payload { model.noteNotificationOpened(payload) }
             await open(payload?.openURL)
             return
         }

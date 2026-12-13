@@ -19,9 +19,11 @@ docs/app-store.md ("App Privacy"), docs/privacy.md and `PrivacyInfo.xcprivacy` s
 | The APNs device token, the notification categories and the device's name | The user's hub (`PUT /devices/me/push`) | The user |
 | A notification: the device token and its environment, a generic alert, a badge, a category (the kind of event) and an opaque `ref` | Only when the user's hub has no Apple push key of its own: the hub sends it to the publisher's push relay (`hub_relay.py`), which forwards it to Apple. The app's Notification Service Extension fetches the real text from the hub (`GET /notifications/{n}`) | Nobody: the relay keeps nothing about a push |
 | The SHA-256 of the APNs device token | The push relay's database, with the id of the hub that registered it and the date | The publisher, as an opaque hash |
+| Usage events (a screen opened, an action used, a slow load, a notification opened: names, counts and durations, never content; `POST /usage/events`) | The user's own hub only, when its feature `usage_analytics` is on; the user may switch it off | The user. The publisher has no access to any hub |
 | Demo mode | Nowhere: sample data bundled in the app | Nobody |
 
-The app has no analytics, no advertising, no crash SDK, no third-party SDK that collects
+The app has no analytics sent to the publisher or anyone else (the usage summary above stays
+on the user's own hub), no advertising, no crash SDK, no third-party SDK that collects
 anything (its one package, swift-markdown, is Apple's and runs on the device). Crash reports
 come from Apple's own opt-in sharing, which the developer does not declare.
 
@@ -52,8 +54,9 @@ The publisher's relay, as it runs today (keep docs/privacy.md in step when it ch
 | Identifiers > Device ID | Yes (the hash of the APNs token, on the push relay) | No | No | App Functionality |
 
 Every other type: **not collected**. In particular Location, Photos, Health and Fitness,
-User Content, Contacts, Browsing and Search History, Usage Data and Diagnostics are not
-collected: they go to the user's own server only, which the publisher cannot reach.
+User Content, Contacts, Browsing and Search History, Usage Data (the usage summary included)
+and Diagnostics are not collected: they go to the user's own server only, which the publisher
+cannot reach.
 Health and Fitness is read on the iPhone and iPad (Settings › Health, type by type, with
 the HealthKit entitlements) but goes to the user's own hub only, never to the publisher,
 never to iCloud: not collected in Apple's sense, like Location. The privacy policy has an

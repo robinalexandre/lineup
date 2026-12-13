@@ -125,6 +125,12 @@ nothing and its computer simply never appears. Its push is the existing `session
 kind, in the `session_prompt` category (and under the computer's mute) an older app already
 knows.
 
+Local usage analytics (`usage_analytics`, [hub-api.md §35](hub-api.md#35-usage-analytics)) is
+a feature the user can turn off with five new routes and nothing else: an older app never
+calls them, an older hub does not list the name so a newer app sends nothing and shows no
+summary, and a hub that has it switched off answers `404`, which the app reads as "off" and
+stops sending (never retried in a loop).
+
 The start of Claude's latest reply on each row of the sessions list (`sessions_last_reply`,
 [hub-api.md §8.3](hub-api.md#83-list-read-search)) is one optional field, `last_reply`, which
 an older app skips; an app that finds the field absent (an older hub) draws no such line.

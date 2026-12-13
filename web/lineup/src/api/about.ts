@@ -63,6 +63,9 @@ export const FEATURES = [
   'computers_status',
   // The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
   'sessions_last_reply',
+  // Local usage analytics, kept on the user's server (§35): absent from a hub that predates it,
+  // and from one where the user turned it off; the app then sends nothing and shows no summary.
+  'usage_analytics',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

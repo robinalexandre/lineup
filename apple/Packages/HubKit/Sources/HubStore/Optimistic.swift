@@ -65,6 +65,7 @@ extension Repository {
     @MainActor
     public func mutate<Response: Sendable>(
         _ label: String,
+        action: String? = nil,
         reports: Bool = true,
         apply: () -> Void,
         rollback: () -> Void,
@@ -73,6 +74,9 @@ extension Repository {
         reason: (APIError) -> String? = { _ in nil },
         send: () async throws(APIError) -> WriteResult<Response>
     ) async -> OptimisticOutcome<Response> {
+        // `action` names the user's action for the local usage summary (hub-api.md §35): a short
+        // slug such as `reminder.done`, never a title or an id. Left out, nothing is counted.
+        if let action { usage?.actionUsed(action) }
         apply()
         do {
             switch try await send() {
@@ -98,6 +102,7 @@ extension Repository {
         _ label: String,
         _ endpoint: Endpoint<Response>,
         queues: Bool = true,
+        action: String? = nil,
         reports: Bool = true,
         apply: () -> Void,
         rollback: () -> Void,
@@ -105,7 +110,7 @@ extension Repository {
         queued: (Outbox.Entry) -> Void = { _ in },
         reason: (APIError) -> String? = { _ in nil }
     ) async -> OptimisticOutcome<Response> {
-        await mutate(label, reports: reports, apply: apply, rollback: rollback, settle: settle, queued: queued, reason: reason) {
+        await mutate(label, action: action, reports: reports, apply: apply, rollback: rollback, settle: settle, queued: queued, reason: reason) {
             () async throws(APIError) in
             if queues { return try await self.send(endpoint, label: label) }
             return .sent(try await self.client.send(endpoint))

@@ -1157,6 +1157,15 @@ class Settings(BaseSettings):
     # user allows it, sent to this server only and merged with Withings in the health tools.
     # Needs HUB_ENABLED. Off: the routes answer 404 and the app offers nothing.
     apple_health_enabled: bool = False
+
+    # --- Usage analytics (docs/usage-analytics.md) ----------------------------------------
+    # Which screens and actions of the Lineup apps are used, which loads are slow and whether
+    # a notification led to its screen: names, counts and durations only, kept on this server
+    # and nowhere else. Needs HUB_ENABLED. Off: the apps send nothing, the routes answer 404
+    # and what was kept is dropped.
+    usage_analytics_enabled: bool = True
+    # How long an event is kept, in days; the app may change it (7, 30, 90, 180 or 365).
+    usage_retention_days: int = 90
     # --- Projects (docs/projects.md) ------------------------------------------------------
     # Long tasks planned in dated steps (holidays, a route, a move): the assistant drafts
     # them, the user validates, each step becomes a reminder. Goals show there as measured

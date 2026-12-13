@@ -15,6 +15,7 @@ import { PasskeysSection } from '../passkeys/PasskeysSection';
 import { FollowedReposSettingsLink } from '../repos/entry';
 import { remoteCopy } from '../sessions/remote/copy';
 import { remoteOffered } from '../sessions/remote/queries';
+import { usageCopy } from '../usage/copy';
 import { settingsCopy as copy } from './copy';
 import { ConfidentialSection } from './ConfidentialSection';
 import { MainChannelsSection } from './MainChannelsSection';
@@ -82,6 +83,13 @@ export function SettingsScreen() {
             <Icon name="chevronRight" size={14} />
           </Link>
           <FollowedReposSettingsLink />
+          {offers('usage_analytics') ? (
+            <Link to={paths.usage()} className="settings__link">
+              <span className="t-headline">{usageCopy.title}</span>
+              <span className="t-subheadline t-secondary">{usageCopy.linkFooter}</span>
+              <Icon name="chevronRight" size={14} />
+            </Link>
+          ) : null}
           {remoteOffered() ? (
             <Link to={paths.sessionsSettings()} className="settings__link">
               <span className="t-headline">{remoteCopy.settings.title}</span>

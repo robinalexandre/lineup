@@ -3556,6 +3556,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /accounts/oauth/google/app`, `POST /accounts/oauth/google/web`, `POST /accounts/oauth/microsoft`, `GET`/`DELETE /accounts/flows/{id}` | `app` | §28 |
 | `GET /v1/accounts/google/callback` (outside `/hub/v1`) | none (the flow's `state`) | §28 |
 | `GET /health`, `POST /health/samples`, `POST /health/deleted`, `DELETE /health` | `app` | §32 |
+| `GET`, `PUT /usage/settings`, `POST /usage/events`, `GET /usage/summary`, `DELETE /usage` | `app` | §35 |
 | `GET`/`POST /automations`, `GET`/`PATCH`/`DELETE /automations/{id}`, `GET /automations/{id}/runs`, `PUT /automations/{id}/enabled`, `POST /automations/{id}/run`, `/webhook-secret` (feature `automations`) | `app` (writes and turning on: a trusted device) | §34 |
 | `POST /automations/{id}/webhook` (feature `automations`) | none (the automation's HMAC signature) | §34 |
 
@@ -5284,3 +5285,63 @@ Run = {
 - The secret is shown once; the app shows it with a Copy button and never again. A webhook
   call is matched to its automation by the path; a paused one answers `409` and records
   nothing, so its sender may retry once it is on.
+
+## 35. Usage analytics
+
+Which screens and actions the user's apps use, which loads are slow and whether a
+notification led to the screen it pointed at, kept on the user's own server only
+(`hub_usage.py` over `usage_analytics.py`; [usage-analytics.md](usage-analytics.md)).
+
+- **Feature detection.** `usage_analytics` in `GET /about`'s `features`. An app that does not
+  find it sends nothing and shows no summary. The user switches it off from the app
+  (`PUT /features/usage_analytics`) or with `USAGE_ANALYTICS_ENABLED=false`: every route below
+  then answers `404`, the apps stop sending and the server drops everything it kept. An older
+  app never calls these routes.
+- **Names, counts and durations only.** An event is checked against an allow-list: a fixed set
+  of kinds, the fields each kind may carry, and a slug for every name (`[a-z][a-z0-9_.]{0,39}`:
+  no space, capital letter, digit first, `@` or `/`). A field the list does not know is refused
+  with `422` (never silently ignored), so no message, mail, pull request or transcript text
+  can be kept, whatever an app sends. Screens are named by kind (`sessions`, `pull_requests`),
+  never by the id of what is opened.
+- **Idempotent.** An event may carry an `id` (8 to 40 letters, digits or dashes); the same
+  `id` from the same device is kept once, so a retried batch changes nothing.
+- **Kept `retention_days` days** (default 90, `USAGE_RETENTION_DAYS`; the app may pick 7, 30,
+  90, 180 or 365); older events are dropped, hourly and when the choice changes.
+- **Never logged**: no event is written to the server's log or journal.
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /usage/settings` | | `{"retention_days", "retention_options": [7, 30, 90, 180, 365], "kinds": [...], "max_batch": 100, "slow_ms": 1500, "events": n, "since": instant or null}` |
+| `PUT /usage/settings` | `{"retention_days": 30}` | the same as `GET`; `422` for a value outside `retention_options` |
+| `POST /usage/events` | `{"events": [Event]}`, 1 to 100 | `{"stored": n}`; `422` with the `field` that is refused |
+| `GET /usage/summary` | `?days=7` (7, 30 or 90; default 30) | Summary |
+| `DELETE /usage` | | `204`; every event is gone for good |
+
+```json
+Event = {
+  "kind": "screen_opened" | "action_used" | "slow_load" | "notification_opened",
+  "name": "sessions",            // slug: a screen, an action, a notification kind
+  "at": "2026-12-13T09:30:00Z",  // ISO 8601 with its offset, not more than a day ahead
+  "id": "5f0c…"?,                // optional, 8 to 40 letters, digits or dashes
+  "ms": 2300,                    // slow_load only: 0 to 600000
+  "target": "sessions"           // notification_opened only: the screen it pointed at (a slug)
+}
+Summary = {
+  "days": 30, "events": 412, "first_event_at": instant or null,
+  "screens": {"most": [{"name", "count"}], "least": [{"name", "count"}]},   // up to 8 each
+  "actions": {"most": [...], "least": [...]},
+  "slow": [{"name", "count", "median_ms", "p90_ms", "max_ms"}],              // slowest p90 first
+  "notifications": [{"name", "opened", "followed"}]
+}
+```
+
+- **What the apps send.** A `screen_opened` when a screen shows (the kind, not the item), an
+  `action_used` when a write the user made goes out (`mark_done`, `merge`…), a `slow_load`
+  when a request took longer than `slow_ms` (named after the resource, `api.reminders`), and
+  a `notification_opened` with the notification's kind and the screen it led to. Batches are
+  debounced: a few seconds after the first event, or 20 events, or when the app goes to the
+  background; a failed post is dropped, never retried in a loop.
+- **Follow-through.** A `notification_opened` is `followed` when the same device opened its
+  `target` screen within 30 seconds after it.
+- "Least used" lists only what was seen at least once; the app says nothing of a screen it
+  never opened.

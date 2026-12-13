@@ -95,7 +95,9 @@ which sees no text (below). What goes out, and only when the feature is on:
 - **The services you connect** (mail, calendar, drives, Home Assistant, a chat app, a
   connector) get what the agent asks of them, and a web search sends its query.
 
-The agent sends no telemetry or analytics of its own. The full list, feature by feature:
+The agent sends no telemetry or analytics of its own. The Lineup apps' usage summary (which
+screens you use, names and counts only) stays on your server too, and you can switch it off
+([usage-analytics.md](usage-analytics.md)). The full list, feature by feature:
 [deployment.md](deployment.md#data-that-leaves-the-server).
 
 ## What hardware does it need?

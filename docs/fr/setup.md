@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: e2162ab798b201d23fd3fbdbf17ef91c0ebdc7361323866b173311fc9ba5aeb5
+source-sha256: 76c5a9e5cffbe5adff4abb0b59b6319c505f480c67f3eb16b2b13fa4bd6e8a7f
 ---
 
 # L'installation, pas à pas
@@ -508,6 +508,7 @@ comment vérifier que ça marche, et ce qui a été vérifié ou non avec le vra
 | Le relais de push | envoie les push des hubs qui n'ont pas de clé APNs à eux, avec la clé de l'app publiée. Seulement pour qui publie l'app ; un hub ne fait que le nommer (`HUB_PUSH_RELAY_URL`) | la clé APNs de l'app, un domaine et un Traefik sur un serveur | [relay.md](../relay.md) |
 | Guides | des programmes d'entraînement, des recettes et des guides pas à pas que l'assistant écrit, suivis dans Lineup avec des minuteurs ; les séances que vous notez, relues pour faire progresser les suivantes | `GUIDES_ENABLED=true`, le hub (`HUB_ENABLED`) | [guides.md](guides.md) |
 | Apple Santé | pas, séances, sommeil, fréquence cardiaque, poids et plus depuis votre iPhone ou iPad, type par type selon votre choix, gardés sur votre serveur et fusionnés avec Withings | `APPLE_HEALTH_ENABLED=true`, le hub (`HUB_ENABLED`), Lineup sur un iPhone ou un iPad | [apple-health.md](apple-health.md) |
+| Bilan d'usage | les écrans et actions que vous utilisez, les lents, si une notification a mené à son écran : des noms et des comptes seulement, gardés sur votre serveur, allumé par défaut et coupé dans l'app | `USAGE_ANALYTICS_ENABLED=false` pour le couper, le hub (`HUB_ENABLED`) | [usage-analytics.md](usage-analytics.md) |
 | Objectifs et activité | quelques objectifs à long terme avec des anneaux de progression, et l'activité de la semaine d'un coup d'œil, dans Lineup | `GOALS_ENABLED=true`, le hub (`HUB_ENABLED`) ; des séances, Withings ou le journal alimentaire pour mesurer | [goals.md](goals.md) |
 | Projets | de longues tâches (vacances, un itinéraire, un déménagement) planifiées en étapes datées dans Lineup : l'assistant propose, vous validez, chaque étape devient un rappel ; il ne réserve ni ne paie | `PROJECTS_ENABLED=true`, le hub (`HUB_ENABLED`), un dépôt de notes (`NOTES_REPO`) pour les rappels | [projects.md](projects.md) |
 | Journal alimentaire | des repas notés dans Lineup ou dits dans la discussion, estimés par le modèle, avec les totaux du jour face à vos objectifs et un mot sur son équilibre | `MEALS_ENABLED=true`, le hub (`HUB_ENABLED`), un modèle qui lit les images | [meals.md](meals.md) |

@@ -526,7 +526,7 @@ final class DevStore {
     func deleteNote(pr id: String, note: PullRequestNote) async {
         let index = notes(pr: id).value?.notes.firstIndex { $0.id == note.id }
         _ = await repository.mutate(
-            noteLabel(note.path), Routes.Dev.deleteNote(pr: id, note: note.id), queues: false,
+            noteLabel(note.path), Routes.Dev.deleteNote(pr: id, note: note.id), queues: false, action: "pr_note.delete",
             apply: { self.pullRequestNotes[id] = self.notes(pr: id).updating { $0 = $0.removing(note.id) } },
             rollback: {
                 self.pullRequestNotes[id] = self.notes(pr: id).updating { notes in

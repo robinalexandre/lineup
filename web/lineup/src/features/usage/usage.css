@@ -1,0 +1,17 @@
+.usage-intro {
+  margin-bottom: 12px;
+}
+
+.usage-heading {
+  margin: 20px 0 4px;
+}
+
+.usage-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.usage-row__count {
+  white-space: nowrap;
+}

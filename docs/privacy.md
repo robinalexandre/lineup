@@ -2,12 +2,14 @@
 
 *This policy covers the Lineup app for iPhone and Mac as published on the App Store, its
 Google and Microsoft sign-ins, and this site. Its publisher is the seller named on the app's
-App Store page. Last change: 12 December 2026 (Apple Health).*
+App Store page. Last change: 13 December 2026 (usage summary).*
 
 ## In short
 
-- Lineup has no account with us, no analytics, no advertising, no tracking and no
-  third-party code that collects anything.
+- Lineup has no account with us, no analytics sent to us or to anyone, no advertising, no
+  tracking and no third-party code that collects anything. The only usage record is a
+  summary of which screens you use, kept on your own hub and nowhere else
+  ([Usage summary](#usage-summary)).
 - Lineup talks to one server: your hub, the server you host yourself and pair the app
   with. We, the publisher, have no access to your hub or to anything on it.
 - Your hub may pass what you ask it on to the services you set up there, such as the AI
@@ -22,6 +24,9 @@ App Store page. Last change: 12 December 2026 (Apple Health).*
 - On an iPhone or iPad, you may let the app read types of data from Apple Health, one by
   one. They go to your hub only, never to iCloud and never to us, and your hub forgets
   them when you turn the type off ([Apple Health](#apple-health)).
+- The app may tell your hub which screens you open, so that a summary in Settings can show
+  what you use. Names, counts and durations only, never what you wrote or read; they go to
+  your hub alone, and you can switch it off ([Usage summary](#usage-summary)).
 - The demo ("Try the demo" on the first screen) runs on sample data built into the app and
   sends nothing anywhere.
 
@@ -179,6 +184,32 @@ Devices.
   itself is never changed or deleted: Lineup only reads, and never writes to Health.
   If your hub cannot be reached at that moment, you can delete the data on the hub yourself
   ([Your rights and contact](#your-rights-and-contact)).
+
+## Usage summary
+
+Settings › Usage summary shows which screens and actions you use most and least, which loads
+are slow and whether a notification led you to the screen it pointed at. It is on by default
+and you can switch it off there.
+
+- **What is recorded.** Names, counts and durations: that a screen opened (by kind, such as
+  "sessions", never which session), that an action was used (such as "mark done"), that a
+  load took more than a second and a half, that a notification of a given kind was opened and
+  which screen it led to, each with its time. Never the text of a message, a mail, a pull
+  request, a note or a transcript, never a title, a name or an id of what you opened, and
+  never your position or your health data. Your hub checks every event against a fixed list
+  and refuses any field it does not know.
+- **Where it goes.** To your hub, the server you host and paired the app with, and nowhere
+  else: not to us (the publisher), not to our push relay, not to any analytics service. We
+  cannot read it. Your hub keeps it in a file of its own that only the hub reads, and your
+  assistant does not use it.
+- **How long.** 90 days by default; you can choose 7, 30, 90, 180 or 365 days in the same
+  screen. Older events are deleted by your hub.
+- **Turning it off.** The switch in that screen (or Settings › Features) makes the app stop
+  sending and your hub delete everything it kept; "Clear the summary" deletes it without
+  turning the collection off. If your hub cannot be reached at that moment, you can delete the
+  data on the hub yourself ([Your rights and contact](#your-rights-and-contact)).
+- **No tracking.** Nothing here identifies you across apps or sites, and it is not used for
+  advertising or marketing.
 
 ## Notifications
 

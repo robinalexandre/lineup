@@ -174,6 +174,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     case computersStatus = "computers_status"
     /// The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
     case sessionsLastReply = "sessions_last_reply"
+    /// Local usage analytics: screens and actions used, kept on this hub only (§35). The app
+    /// sends nothing unless the hub lists it (`HubCapabilities.listsUsageAnalytics`).
+    case usageAnalytics = "usage_analytics"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).
@@ -206,6 +209,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
         case "/sessions/usage": self = .sessionsUsage
         case "/sessions/computers": self = .computersStatus
         case "/automations": self = .automations
+        case "/usage/summary": self = .usageAnalytics
         default: return nil
         }
     }

@@ -1131,6 +1131,31 @@ extension Routes {
         }
     }
 
+    /// Usage analytics (§35): which screens and actions are used, kept on the user's own server.
+    /// Names, counts and durations only; every route answers `404` while the feature is off.
+    public enum Usage {
+        /// The prefix of every route here, which the app's own timing never counts.
+        public static let prefix = "/usage"
+
+        public static func settings() -> Endpoint<UsageSettings> { .get("/usage/settings") }
+
+        public static func setRetention(days: Int) -> Endpoint<UsageSettings> {
+            .send(.put, "/usage/settings", body: UsageSettingsChange(retentionDays: days))
+        }
+
+        /// At most `UsageSettings.maxBatch` events; each carries an `id`, so a retry stores nothing twice.
+        public static func events(_ batch: UsageEventBatch) -> Endpoint<UsageStored> {
+            .send(.post, "/usage/events", body: batch)
+        }
+
+        public static func summary(days: Int) -> Endpoint<UsageSummary> {
+            .get("/usage/summary", query: [QueryItem("days", String(days))])
+        }
+
+        /// Every event is gone for good.
+        public static func forget() -> Endpoint<NoContent> { .send(.delete, "/usage") }
+    }
+
     /// Projects (§33): plans of dated steps, and the goals as measured projects.
     public enum Projects {
         public static func list() -> Endpoint<ProjectsPage> { .get("/projects") }

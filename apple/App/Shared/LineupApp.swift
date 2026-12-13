@@ -130,6 +130,8 @@ struct ShellRoot: View {
         }
         .task { await model.start() }
         .onChange(of: scenePhase) { _, phase in
+            // What the local usage summary holds goes out before the app is suspended.
+            if phase == .background { Task { await model.usage?.flush() } }
             guard phase == .active, !model.pairing.needsPairing else { return }
             Task { await model.refreshHub(nil, ifOlderThan: AppModel.freshFor) }
             // A feature may have been turned off or on from another device (hub-api.md §2.5).

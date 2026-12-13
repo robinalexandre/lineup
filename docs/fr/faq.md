@@ -1,6 +1,6 @@
 ---
 source: docs/faq.md
-source-sha256: 2632c8bd36e4ee0e381fb851e7959bb41521efc9b6c03a6379a852f6e942b03b
+source-sha256: f8af5a773d88237b066dd3cfa6a124b90286971aed4638f5dbb28c59fe2df858
 ---
 
 # Questions fréquentes
@@ -113,8 +113,10 @@ et seulement quand la fonction est allumée :
   une messagerie, un connecteur) reçoivent ce que l'assistant leur demande, et une
   recherche web envoie sa requête.
 
-L'agent n'envoie aucune télémétrie ni statistique de son propre chef. La liste complète,
-fonction par fonction : [deployment.md](../deployment.md#data-that-leaves-the-server).
+L'agent n'envoie aucune télémétrie ni statistique de son propre chef. Le bilan d'usage des
+apps Lineup (quels écrans vous utilisez, des noms et des comptes seulement) reste lui aussi
+sur votre serveur, et vous pouvez le couper ([usage-analytics.md](usage-analytics.md)). La
+liste complète, fonction par fonction : [deployment.md](../deployment.md#data-that-leaves-the-server).
 
 ## Quel matériel faut-il ?
 

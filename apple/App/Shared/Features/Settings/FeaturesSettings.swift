@@ -243,7 +243,7 @@ struct FeaturesSettings: View {
         var wanted = feature
         wanted.on = on
         let outcome = await model.repository.mutate(
-            feature.label, Routes.Features.turn(feature.name, on: on), queues: false,
+            feature.label, Routes.Features.turn(feature.name, on: on), queues: false, action: "feature.turn",
             apply: { replace(with: wanted) }, rollback: { replace(with: feature) }, settle: { replace(with: $0.feature) },
             reason: { FeatureSwitching.message(for: $0) })
         guard case .sent(let answer) = outcome else { return }

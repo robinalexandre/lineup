@@ -77,6 +77,9 @@ struct MockDatabase: Sendable {
     static let watchFixturesNow = Instant.parse("2026-12-09T09:00:00Z") ?? Date(timeIntervalSince1970: 0)
     /// The Activity screen (§30): the goals with the progress they were written with, and what
     /// the hub can measure.
+    /// Usage analytics (§35): the retention the user chose, and whether the log was cleared.
+    var usageRetentionDays = 90
+    var usageCleared = false
     var goals: [Goal] = []
     var goalCatalog = GoalCatalog()
     /// Projects (§33): the plans of dated steps.
