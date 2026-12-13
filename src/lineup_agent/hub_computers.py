@@ -53,6 +53,43 @@ BATTERY_LOW = 15
 BATTERY_OK = 25
 WARNINGS = ("disk_low", "battery_low")
 
+# The versions of clients/session_upload this hub expects (API §8.9): a computer whose uploader
+# or runner reports an older one shows "needs update". Raised with the client's own VERSION.
+EXPECTED_UPLOADER = "1.6"
+EXPECTED_RUNNER = "1.3"
+MAX_VERSION = 20
+
+
+def version_key(version: Any) -> tuple[int, ...] | None:
+    """``"1.10"`` as ``(1, 10)``; None for anything that is not dotted numbers."""
+    if not isinstance(version, str) or not version or len(version) > MAX_VERSION:
+        return None
+    parts = version.split(".")
+    if not all(part.isascii() and part.isdigit() and len(part) <= 6 for part in parts):
+        return None
+    return tuple(int(part) for part in parts)
+
+
+def is_older(version: Any, expected: str) -> bool:
+    """A reported version older than the expected one; one not reported or unreadable is
+    unknown, never "older"."""
+    found, wanted = version_key(version), version_key(expected)
+    if found is None or wanted is None:
+        return False
+    width = max(len(found), len(wanted))
+    pad = (0,) * width
+    return found + pad[len(found) :] < wanted + pad[len(wanted) :]
+
+
+def needs_update(runner: Any, uploader: Any) -> list[str]:
+    """Which of the two clients of a computer is older than this hub expects."""
+    found = []
+    if is_older(uploader, EXPECTED_UPLOADER):
+        found.append("uploader")
+    if is_older(runner, EXPECTED_RUNNER):
+        found.append("runner")
+    return found
+
 
 def _integer(value: Any, field: str, high: int, low: int = 0) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
@@ -97,8 +134,10 @@ def parse_status(body: dict[str, Any], now: datetime) -> dict[str, Any]:
     memory = _object(body.get("memory"), "memory")
     disk = _object(body.get("disk"), "disk")
     uptime = body.get("uptime_seconds")
+    version = body.get("uploader_version")
     parsed: dict[str, Any] = {
         "os": system if system in OSES else "other",
+        "uploader_version": version if version_key(version) is not None else None,
         "observed_at": _instant(body.get("observed_at"), now),
         "battery": None,
         "cpu": None,
@@ -175,6 +214,7 @@ def _stored(row: Any) -> dict[str, Any]:
         "memory": loaded(row["memory"]),
         "disk": loaded(row["disk"]),
         "uptime_seconds": row["uptime_seconds"],
+        "uploader_version": row["uploader_version"],
     }
 
 
@@ -204,12 +244,13 @@ def store_status(store: SessionStore, machine: str, status: dict[str, Any]) -> d
             warned[kind] = iso(now)
         store.db.execute(
             "INSERT INTO machine_status (machine, os, battery, cpu, memory, disk, "
-            "uptime_seconds, observed_at, received_at, warned) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "uptime_seconds, observed_at, received_at, warned, uploader_version) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (machine) DO UPDATE SET os = excluded.os, battery = excluded.battery, "
             "cpu = excluded.cpu, memory = excluded.memory, disk = excluded.disk, "
             "uptime_seconds = excluded.uptime_seconds, observed_at = excluded.observed_at, "
-            "received_at = excluded.received_at, warned = excluded.warned",
+            "received_at = excluded.received_at, warned = excluded.warned, "
+            "uploader_version = COALESCE(excluded.uploader_version, uploader_version)",
             (
                 machine,
                 status["os"],
@@ -221,6 +262,7 @@ def store_status(store: SessionStore, machine: str, status: dict[str, Any]) -> d
                 observed,
                 iso(now),
                 json.dumps(warned),
+                status["uploader_version"],
             ),
         )
     return {"stored": True, "begin": begin, "warned": warned}
@@ -248,14 +290,22 @@ def computers(store: SessionStore) -> dict[str, Any]:
     """``GET /sessions/computers``: every computer that ever reported, by name."""
     now = store.now()
     with store.lock:
-        rows = store.db.execute("SELECT * FROM machine_status ORDER BY machine").fetchall()
+        rows = store.db.execute(
+            "SELECT s.*, r.runner_version FROM machine_status s "
+            "LEFT JOIN remote_machines r ON r.machine = s.machine ORDER BY s.machine"
+        ).fetchall()
         found = []
         for row in rows:
             status = _stored(row)
             status["warnings"] = warnings_of(status)
             status["running"] = _running(store, row["machine"], now)
+            status["runner_version"] = row["runner_version"]
+            status["needs_update"] = needs_update(row["runner_version"], row["uploader_version"])
             found.append(status)
-    return {"computers": found}
+    return {
+        "computers": found,
+        "expected_versions": {"uploader": EXPECTED_UPLOADER, "runner": EXPECTED_RUNNER},
+    }
 
 
 # --- The warnings' push --------------------------------------------------------------------

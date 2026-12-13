@@ -299,7 +299,9 @@ def test_only_numbers_and_the_computer_name_leave(paired, hub, monkeypatch):
         "memory",
         "disk",
         "uptime_seconds",
+        "uploader_version",
     }
+    assert sent["uploader_version"] == su.VERSION
     assert str(paired.home) not in str(sent)
 
 
