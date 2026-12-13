@@ -160,6 +160,15 @@ shows no version and no "needs update". An uploader 1.6 sends `uploader_version`
 status, which an older hub skips as an unknown field; an older uploader sends none, and the
 hub then never claims it is outdated.
 
+The worktree clean-up's preview and archive script are optional fields only
+([hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app), "Worktrees"):
+`RemoteMachine.cleanup`, a runner's `cleanup` poll field and a worktree's `archive` report
+field, and the reason `archive_failed`. An older hub skips the new fields it receives and
+shows no preview, which an app then hides; a runner older than 1.4 sends none, so the hub
+shows `removal: null` and no archive state, and its removals go on as before. An app meeting
+a `kept` reason it does not know shows a generic "kept". Nothing the hub answers can start a
+script or flip the removal switch: both are set on the computer only.
+
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is
 listed, and an older app never calls them. A session an automation starts is an ordinary

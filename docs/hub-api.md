@@ -2379,6 +2379,20 @@ RemoteMachine = {
   "worktrees": [Worktree],       // the worktrees its runner made and keeps, and why
   "shell": "on" | "off" | null   // shell commands from the app, the computer's own switch as
                                  // its runner last said (null: a runner older than 1.3)
+  "cleanup": CleanupPreview      // the worktree clean-up's preview ("Worktrees" below); absent on an older server
+}
+
+CleanupPreview = {
+  "removal": "on" | "off" | null, // the computer's own switch for removing (null: a runner older than 1.4)
+  "reported_at": instant | null,  // the latest report
+  "worktrees": [{                 // every worktree its runner reported, with the hub's verdict
+    "id": "wt_…", "repo": "widgets", "branch": "feat/export/csv",
+    "remove": true,               // the next pass removes it (when removal is on)
+    "kept": null | "uncommitted" | "ignored_files" | "unpushed" | "open_session" | "other_branch"
+          | "locked" | "unknown" | "running" | "pr_open" | "pr_unknown" | "no_pr" | "archive_failed",
+    "archive": null | "pending" | "failed" | "timeout",
+    "sessions": [session id], "prs": [PR]
+  }]
 }
 
 Worktree = {
@@ -2601,6 +2615,21 @@ removals while one of its runs has not picked yet. A branch whose remote copy wa
 after its merge and pruned here reads as
 `unpushed`: its worktree stays until removed by hand.
 
+**The preview and the archive script.** The same report is the preview: the hub also keeps,
+per report, every worktree with its verdict (`remove`, or `kept`) as `machines[].cleanup`
+(`CleanupPreview`, above), which is the answer the runner's next pass acts on, so the
+preview matches what that pass removes unless something changed meanwhile. The runner (1.4
+and later) says on each poll where its own removal switch stands (`"cleanup": "on" | "off"`,
+`session_remote.py cleanup`, never set by the hub): off, it still reports and removes nothing,
+and the app says it is a preview. A report's worktree may carry `archive`: `"pending"` (the
+folder has an archive script, set on the computer only, that runs before the removal),
+`"failed"` or `"timeout"` (its last try within the hour). The hub keeps a `clean` worktree
+whose archive failed or timed out (`kept: "archive_failed"`, `remove: false`); the runner
+keeps it anyway and does not try the script again for an hour. A failing or timed-out script
+always keeps the worktree. The hub never sends a script or a switch: neither can be set
+from the app or the hub. `422` (`worktrees[i].archive`, `cleanup`) for another value; a runner
+older than 1.4 sends neither and the preview then has `removal: null` and no `archive`.
+
 **The rights a run has** (`GET /sessions/{id}/rights`, `app` token): a headless run applies
 the project settings of its folder as `claude` does when you run it there, with no trust
 prompt. So each run says, as it starts, what it may do and what runs by itself in it, for
@@ -2720,12 +2749,12 @@ computer's `machine`; every body carries `machine`, which must be the token's, e
 
 | Method + path | Request | Response |
 |---|---|---|
-| `POST /sessions/remote/runner/poll` | `{"machine", "computer": "on" \| "off", "repos"?: [{"id", "default"?}] (≤100), "running"?: [command id], "held"?: {"<command id>": "open_in_terminal" \| "busy"}, "version"?, "coder"?: bool, "shell"?: "on" \| "off", "wait"?: 0-25}` | `{"enabled": bool, "commands": [RunnerCommand], "stop": [command id], "activity_kinds": ["tool", "text", "turn_end", "plan"]}` (`activity_kinds`: what the activity event takes; absent on an older hub). Records the report, then answers at once when a command waits or one is to stop, else after `wait` seconds. Never a command while the app's switch or `computer` is off; a `shell` command only to a runner that sends `shell` (one without it gets them `failed`: too old) |
+| `POST /sessions/remote/runner/poll` | `{"machine", "computer": "on" \| "off", "repos"?: [{"id", "default"?}] (≤100), "running"?: [command id], "held"?: {"<command id>": "open_in_terminal" \| "busy"}, "version"?, "coder"?: bool, "shell"?: "on" \| "off", "cleanup"?: "on" \| "off", "wait"?: 0-25}` | `{"enabled": bool, "commands": [RunnerCommand], "stop": [command id], "activity_kinds": ["tool", "text", "turn_end", "plan"]}` (`activity_kinds`: what the activity event takes; absent on an older hub). Records the report, then answers at once when a command waits or one is to stop, else after `wait` seconds. Never a command while the app's switch or `computer` is off; a `shell` command only to a runner that sends `shell` (one without it gets them `failed`: too old) |
 | `POST /sessions/remote/runner/commands/{id}/claim` | `{"machine", "run_id": 8-64 letters, digits, dashes}` | `{"command": RunnerCommand}`, now `running`. The same `run_id` again answers the same; any other `409 not_queued`. `409 remote_off`, `computer_off` |
 | `POST /sessions/remote/runner/commands/{id}/events` | `{"machine", "run_id", "event": "started" \| "progress" \| "activity" \| "done" \| "failed" \| "canceled", "detail"?: string, "rights"?: Rights (with `started` only), "items"?: [item] (with `activity` only)}` | `{"state", "stop": bool}`. `409 not_yours` for another run's command |
 | `POST /sessions/remote/runner/commands/{id}/prompts` | `{"machine", "run_id", "kind", "tool"?, "summary"?, "detail"?, "questions"?, "risk"?: {"level", "reasons"}, "session_rules"?: [string] (≤10, kind `permission` only), "session_digest"?: 64 hex (the rules are dropped without it)}` | `201 {"prompt": Prompt}` |
 | `GET /sessions/remote/runner/prompts/{id}?wait=0-25` | | `{"prompt": Prompt}`, at once when answered or ended, else after `wait` seconds |
-| `POST /sessions/remote/runner/worktrees` | `{"machine", "worktrees": [{"id": "wt_" + 16 hex, "repo": a repo id, "branch", "sessions": [session id] (≤50), "local": "clean" \| "uncommitted" \| "ignored_files" \| "unpushed" \| "open_session" \| "other_branch" \| "locked" \| "unknown"}] (≤200)}` | `{"worktrees": [{"id", "remove": bool, "kept": reason \| null}]}`: which may go now ("Worktrees" above). Replaces the computer's list. `422` with the field (`worktrees[i].id`…) for anything else, a worktree reported twice included |
+| `POST /sessions/remote/runner/worktrees` | `{"machine", "worktrees": [{"id": "wt_" + 16 hex, "repo": a repo id, "branch", "sessions": [session id] (≤50), "local": "clean" \| "uncommitted" \| "ignored_files" \| "unpushed" \| "open_session" \| "other_branch" \| "locked" \| "unknown", "archive"?: "pending" \| "failed" \| "timeout"}] (≤200)}` | `{"worktrees": [{"id", "remove": bool, "kept": reason \| null}]}`: which may go now ("Worktrees" above). Replaces the computer's list. `422` with the field (`worktrees[i].id`…) for anything else, a worktree reported twice included |
 
 ```json
 RunnerCommand = {"id": "rc_…", "kind": "send" | "start", "session_id": "3f2a…", "repo": "widgets" | null,

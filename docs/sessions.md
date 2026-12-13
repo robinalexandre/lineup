@@ -383,6 +383,34 @@ or `DerivedData`, and the system's `.DS_Store` and `Thumbs.db`. Any other ignore
 local `.env`, notes) keeps the worktree (`ignored_files`). A branch whose remote copy was
 deleted after the merge and pruned here counts as unpushed and stays.
 
+**See it before it goes, and keep a copy.**
+
+- **The preview.** Each pass reports every worktree to the hub with its verdict: what the
+  next pass removes, and what it keeps with why (the reasons above, plus `archive_failed`).
+  The app shows that list per computer (Settings › Sessions, "Worktree clean-up"). It is the
+  same function as the pass itself (`tidy`), stopped before its last step: the preview is
+  what the next pass does, unless something changed meanwhile (a commit, a session opened,
+  a PR reopened). `session_remote.py tidy --dry-run` prints it on the computer and reports
+  it too; it removes nothing and runs no script.
+- **The removal switch is this computer's own.** `session_remote.py cleanup off` turns the
+  removal into preview only: the runner still looks and reports every ten minutes, and
+  removes nothing, until `cleanup on` (the default, as before). It lives in `remote.json`,
+  which the hub never writes, and the runner reports where it stands on each poll. So you can
+  read the preview first, and turn removal on once it lists what you expect.
+- **An archive script, per folder, set here only.** `session_remote.py setup NAME
+  --archive-script "cp -r notes ~/archive"` (any `sh -c` command; Git's `sh` on Windows;
+  `--archive-timeout S`, 300 by default, 3600 at most; `--no-archive-script` takes it away).
+  It runs in the worktree just before the runner removes it, after the hub said yes and the
+  runner looked once more, with `LINEUP_WORKTREE`, `LINEUP_MAIN_CHECKOUT`, `LINEUP_BRANCH`
+  and `LINEUP_ARCHIVE_DIR` (a folder of its own under `~/.claude/session-upload/remote-archive/`
+  to save logs or untracked notes into), and is stopped with its whole process group at the
+  timeout. Its output goes to `remote-archive/<worktree id>.log`. A script that fails or runs
+  past its timeout keeps the worktree (`archive_failed` in the preview, the line in
+  `remote.log`), and it is not tried again for an hour. A script that ends well is followed
+  by the removal, which looks once more: a worktree the script itself changed is kept. The
+  hub and the app can never set, change or run the script, nor the switch; the script is
+  your own code, run with your account's rights, like the setup script.
+
 **A new worktree is ready to work.** Before Claude Code starts in a worktree the runner just
 added, two things happen, set per folder on the computer only (`session_remote.py setup
 <name>`, kept in `remote.json` under `worktree_setup`; the hub cannot set or turn on any of
@@ -689,6 +717,11 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   sessions or has a runner, with where it stands: ready, offline (and when its runner last
   asked), off in the app, no runner paired, or the computer's own switch off ("run
   `session_remote.py on` on it"). The web app has it at `/settings/sessions`.
+- **Worktree clean-up, same page:** for a computer whose runner reports it (1.4 and later),
+  what the next pass removes ("Will be removed", with "An archive script runs first" where
+  one is set) and what it keeps with why, when it was last reported, and whether removal is on
+  or only a preview on that computer. Read only: the switch and the archive script are set on
+  the computer. An older hub or runner shows nothing.
 - **Under a session's transcript,** when its computer is ready (open or closed: a closed
   session is resumed): a box to write to the session, with its mode (ask before acting,
   accept edits, plan first). A computer asleep or offline still takes the message, which
