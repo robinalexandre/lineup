@@ -44,7 +44,9 @@ src/lineup_agent/
   llm_models.py     several models, added from the app (an API key, a plan's sign-in, a
                     local server's URL) beside .env's, tested, removed, and the one that
                     answers picked: Agent.use swaps it from the next turn; hub_models.py
-                    serves it (docs/hub-api.md §36, docs/models.md)
+                    serves it (docs/hub-api.md §36, docs/models.md); model_roles.py
+                    sends the server's own model calls to the background model, read at
+                    each call (RoleClient, RoleEngine), and to .env's when it can't
   prompts.py        system prompt, built from what is configured
   plugins.py        the owner's own code loaded at startup (setup(ctx): tools, loops,
                     routes, prompt words, settings) and PERSONA_FILE (docs/plugins.md)

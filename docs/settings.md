@@ -307,7 +307,7 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `standing-approvals.json` | The writes you let run without asking, those counted toward asking, those you said no to. |
 | `followups.json` | The emails followed up, and where each stands. |
 | `accounts.json` | With the hub: your accounts (mail, calendars, contacts), what to use from each, and the secrets of those added in the app (app passwords, Google and Microsoft refresh tokens), mode 600. The logins of `.env` are not copied there ([accounts.md](accounts.md)). |
-| `models.json` | With the hub: the models added in the Lineup app, their API keys and Claude plan tokens, and the one picked to answer, mode 600. The model of `.env` is not copied there ([models.md](models.md)). |
+| `models.json` | With the hub: the models added in the Lineup app, their API keys and Claude plan tokens, the one picked to answer and the one given the background work, mode 600. The model of `.env` is not copied there ([models.md](models.md)). |
 | `mail-watch.json`, `mail-told.json` | With `MAIL_REALTIME`: the last message seen in each inbox, and the emails already handled as they arrived or by a task (two weeks), so none is told twice. |
 | `mail-folder-index.json`, `mail-folder-suggestions.json` | With `MAIL_FOLDER_SUGGESTIONS`: who wrote the emails filed in each of your folders (addresses and hashed Message-IDs, read again daily), and the senders whose suggestions you dismissed (30 days). |
 | `mail-send.json` | With an account that may send: each mailbox's switch from the Lineup app, and every email sent, cancelled or failed in the last 30 days (who, subject, file names, how it ended; never the text). |

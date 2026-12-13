@@ -81,6 +81,19 @@ final class ModelsModel {
         }
     }
 
+    /// The background work given to a model of the list, or back to the chat's (`nil`), from the
+    /// next call; the hub answers the whole list.
+    func setBackground(_ id: String?) async -> APIError? {
+        working.insert("background")
+        defer { working.remove("background") }
+        do throws(APIError) {
+            page = try await client.send(Routes.Models.setBackground(id))
+            return nil
+        } catch {
+            return error
+        }
+    }
+
     func added(_ model: AssistantModel) {
         guard page?.models.contains(where: { $0.id == model.id }) == false else { return }
         withAnimation { page?.models.append(model) }
@@ -182,6 +195,34 @@ struct ModelsSettings: View {
                 SettingsFooter(ModelsCopy.string("models.footer"))
             }
         }
+        // Only a server that sends roles lets the background work have its own model.
+        if let page = models.page, let roles = page.roles {
+            Section {
+                Picker(ModelsCopy.string("models.background.label"), selection: backgroundSelection(models, roles: roles)) {
+                    Text(ModelsCopy.string("models.background.same")).tag(String?.none)
+                    ForEach(page.backgroundChoices) { choice in
+                        Text(choice.label).tag(String?.some(choice.id))
+                    }
+                }
+                .disabled(models.working.contains("background"))
+            } header: {
+                Text(ModelsCopy.string("models.background.title"))
+            } footer: {
+                SettingsFooter(ModelsCopy.string("models.background.footer"))
+            }
+        }
+    }
+
+    private func backgroundSelection(_ models: ModelsModel, roles: ModelRoles) -> Binding<String?> {
+        Binding(
+            get: { roles.background.flatMap { id in models.page?.backgroundChoices.contains { $0.id == id } == true ? id : nil } },
+            set: { id in
+                let label = id.flatMap { id in models.models.first { $0.id == id }?.label }
+                let done =
+                    label.map { ModelsCopy.string("models.background.changed \($0)") }
+                    ?? ModelsCopy.string("models.background.follows_chat")
+                Task { await act(models.setBackground(id), done: done) }
+            })
     }
 
     private func act(_ failure: APIError?, done: String?) async {

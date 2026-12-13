@@ -5597,6 +5597,14 @@ turned off while it answers. A model added in the app answers through the provid
 (`"chatgpt-subscription"`). Picking one applies from the next turn; the conversations, the
 memory and every feature stay as they are.
 
+- **Roles.** The model picked answers the chat (`roles.chat`, the same as `active`); the
+  server's own model calls (a web search's answer, a scan to read, the night's dream) are the
+  background role, which follows the chat's model while `roles.background` is `null` (the
+  default, and a `models.json` written before roles) or goes to the model it names. A
+  background call that its model can't answer goes to the model of `.env`, and the server
+  logs it. Removing that model, or turning `server` off while it holds the role, sets it
+  back to `null`. An app shows its picker only when `GET /models` has `roles` (an older
+  server has none); an app that ignores roles leaves the background on the chat's model.
 - **Feature detection.** Served while `GET /about` lists `models` (`MODELS_IN_APP`, on by
   default with the hub). An app that does not find it shows no Models screen and no switch by
   the chat's composer; an older app never calls these routes. Off, they answer `404`, and the
@@ -5619,12 +5627,13 @@ memory and every feature stay as they are.
 
 | Method + path | Request | Response |
 |---|---|---|
-| `GET /models` | | `{"active": id, "providers": [Provider], "models": [Model]}` |
+| `GET /models` | | `{"active": id, "roles": {"chat": id, "background": id \| null}, "providers": [Provider], "models": [Model]}` |
 | `POST /models` | `{"provider", "engine"?: "api", "model"?, "label"?, "api_key"?, "token"?, "base_url"?}`; `Idempotency-Key` | `201 {"model": Model}`. `422 invalid` with the `field` refused (a key an API needs, a plan's `token`, a model name, an address), `409 exists` for the same provider, engine, model and address listed already, `409 too_many` past 20. Not tested here: call the test first |
 | `POST /models/test` | the same body as `POST /models` | `{"test": Test}`: one short question to the model described, nothing kept |
 | `POST /models/{id}/test` | `{}` | `{"test": Test}` for a model of the list |
 | `PUT /models/active` | `{"id"}` | the same as `GET /models`, with `active` changed. `404` for no such model, `409 not_available` when it can't answer on this server (a Claude plan without the `subscription` extra), `409 off` for `server` turned off |
 | `PUT /models/server` | `{"on": bool}` | the same as `GET /models`: the model of `.env` turned off or on again (`models.json` keeps `server_off`). `409 answering` to turn it off while it answers: pick another model first |
+| `PUT /models/roles` | `{"background": id \| null}` | the same as `GET /models`, with `roles.background` changed from the next background call; `null` follows the chat's model. `404` for no such model, `409 off` for `server` turned off, `409 not_available` when it can't answer on this server, `422 invalid` without `background` |
 | `POST /models/{id}/sign-in` | `{}` | `{"sign_in": {"signed_in": true}}`, or `{"sign_in": {"signed_in": false, "url", "code"}}`: open `url` and type `code` (ChatGPT's device code; read `signed_in` on the model again after). `409 not_available` for a model not on a ChatGPT plan, `409 installing` while Codex is being installed, `502 upstream` when the sign-in can't start |
 | `DELETE /models/{id}` | | `204`, also when it is gone already; the server's own model answers again if it was the one picked, turned on again if it was off. For `server`, the same as `PUT /models/server` with `{"on": false}` (`409 answering`) |
 

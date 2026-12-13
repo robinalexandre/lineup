@@ -103,6 +103,27 @@ async def pick_model(request: Request, me: AppDevice) -> Response:
     return respond(request, models.list_json())
 
 
+@router.put("/models/roles")
+async def set_roles(request: Request, me: AppDevice) -> Response:
+    """Who does what: ``{"background": "<id>"}`` gives the server's own model calls a model
+    of the list, ``{"background": null}`` makes them follow the chat's again."""
+    models = _models(request)
+    body = await read_json(request)
+    if "background" not in body:
+        raise invalid("background", "background is a model's id, or null to follow the chat.")
+    model_id = body["background"]
+    if model_id is not None and (
+        not isinstance(model_id, str) or not _MODEL_ID.fullmatch(model_id)
+    ):
+        raise not_found("No such model.")
+    try:
+        await models.set_background(model_id)
+    except ModelError as exc:
+        raise _error(exc) from None
+    log.info("Background work given to %s by %s", model_id or "the chat's model", me.id)
+    return respond(request, models.list_json())
+
+
 @router.post("/models/{model_id}/test")
 async def test_model(model_id: str, request: Request, _me: AppDevice) -> Response:
     models = _models(request)

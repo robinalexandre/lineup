@@ -2,8 +2,10 @@
 docs/hub-api.md §36; hub_models.py serves it).
 
 The model of ``.env`` is always listed first, as the server's own (``"source": "server"``,
-id ``server``): it answers until another is picked, and the server's own model calls (a web
-search's answer, a scan to read, the night's dream) stay on it whatever is picked. Its
+id ``server``): it answers until another is picked, and takes every call the model picked
+can't. Two roles (model_roles.py): the chat, and the background (the server's own model
+calls: a web search's answer, a scan to read, the night's dream), which follows the chat's
+model unless the app gives it another (``roles.background`` in models.json). Its
 settings live in ``.env``, so the app can't remove it: it turns it off (``server_off``),
 which takes it out of the choices, never while it answers. It answers anyway when the model
 picked can't at startup, and whenever the Models feature is off. A model added in the app is
@@ -70,6 +72,7 @@ from lineup_agent.llm import (
     build_llm_client,
     needs_key,
 )
+from lineup_agent.model_roles import Background, Role
 
 log = logging.getLogger(__name__)
 
@@ -311,6 +314,8 @@ class ModelStore:
         self.models: list[ModelSpec] = []
         self.active = SERVER
         self.server_off = False
+        # The background role's model; None follows the chat's (a file without roles too).
+        self.background: str | None = None
         self._read()
 
     def _read(self) -> None:
@@ -332,6 +337,10 @@ class ModelStore:
         if isinstance(active, str) and any(m.id == active for m in self.models):
             self.active = active
         self.server_off = data.get("server_off") is True
+        roles = data.get("roles")
+        background = roles.get("background") if isinstance(roles, dict) else None
+        if background == SERVER or any(m.id == background for m in self.models):
+            self.background = background
 
     def save(self) -> None:
         with self._lock:
@@ -339,6 +348,7 @@ class ModelStore:
             data = {
                 "active": self.active,
                 "server_off": self.server_off,
+                "roles": {"background": self.background},
                 "models": [_to_json(m) for m in self.models],
             }
             handle, temporary = tempfile.mkstemp(dir=self.path.parent, prefix=".models-")
@@ -481,6 +491,60 @@ class ModelsRuntime:
         self._builder = builder
         self._clock = clock
         self._lock = asyncio.Lock()
+        # One brain per model added in the app, shared by the chat and the background.
+        self._brains: dict[str, Brain] = {}
+        self._paused = False
+        self._unusable: set[str] = set()
+
+    def _brain(self, spec: ModelSpec) -> Brain:
+        if spec.id == SERVER:
+            return self.server_brain
+        if spec.id not in self._brains:
+            self._brains[spec.id] = self._builder(spec, self.settings)
+        return self._brains[spec.id]
+
+    @property
+    def background(self) -> str | None:
+        """The background role's model as the app set it; None follows the chat's."""
+        return self.store.background
+
+    def background_role(self) -> Role | None:
+        """The model the server's own calls go to now (model_roles.Background reads it at
+        each call); None for .env's: the Models feature off, or .env's picked."""
+        if self._paused:
+            return None
+        model_id = self.store.background or self.store.active
+        spec = self.find(model_id)
+        if spec is None or spec.id == SERVER:
+            return None
+        try:
+            brain = self._brain(spec)
+        except (ModelError, ValueError) as exc:
+            if spec.id not in self._unusable:
+                self._unusable.add(spec.id)
+                log.warning("The background model %s can't answer (%s): .env's does", spec.id, exc)
+            return None
+        return Role(spec.id, spec.provider, brain)
+
+    async def set_background(self, model_id: str | None) -> None:
+        """The background role given a model of the list (on), or back to the chat's."""
+        if model_id is not None:
+            spec = self.find(model_id)
+            if spec is None:
+                raise ModelError(404, "not_found", "No such model.", "background")
+            if spec.id == SERVER and self.server_off:
+                raise ModelError(
+                    409, "off", "The server's model is turned off: turn it on first.", "background"
+                )
+            if spec.id != SERVER:
+                try:
+                    self._brain(spec)
+                except ValueError as exc:
+                    raise ModelError(409, "not_available", str(exc), "background") from None
+        async with self._lock:
+            self.store.background = model_id
+            self.store.save()
+        log.info("Background work: %s", model_id or "the chat's model")
 
     @property
     def server(self) -> ModelSpec:
@@ -506,12 +570,13 @@ class ModelsRuntime:
     def start(self) -> None:
         """At startup, and when the Models feature is turned on again: the model picked
         answers, or .env's when it can't, even turned off."""
+        self._paused = False
         spec = self.find(self.store.active)
         if spec is None or spec.id == SERVER:
             self._apply(self.server_brain)
             return
         try:
-            self._apply(self._builder(spec, self.settings))
+            self._apply(self._brain(spec))
             log.info("model: %s (%s) picked in the app", spec.model or "plan default", spec.engine)
         except (ModelError, ValueError) as exc:
             log.warning("The model picked in the app can't answer (%s): .env's answers", exc)
@@ -521,6 +586,7 @@ class ModelsRuntime:
     def pause(self) -> None:
         """The Models feature turned off: .env's model answers from the next turn; the model
         picked stays in models.json for when it is turned on again."""
+        self._paused = True
         self._apply(self.server_brain)
         log.info("Models turned off in the app: .env's model answers")
 
@@ -549,6 +615,8 @@ class ModelsRuntime:
     def list_json(self) -> dict[str, Any]:
         return {
             "active": self.store.active,
+            # Who does what: an app that reads no roles shows only the chat's model.
+            "roles": {"chat": self.store.active, "background": self.store.background},
             "providers": providers_json(),
             "models": [self.model_json(m) for m in self.models],
         }
@@ -636,6 +704,9 @@ class ModelsRuntime:
             if len(kept) == len(self.store.models):
                 return
             self.store.models = kept
+            self._brains.pop(model_id, None)
+            if self.store.background == model_id:
+                self.store.background = None
             if self.store.active == model_id:
                 self.store.active = SERVER
                 self.store.server_off = False
@@ -652,6 +723,8 @@ class ModelsRuntime:
                     409, "answering", "The server's model answers now: pick another model first."
                 )
             self.store.server_off = not on
+            if not on and self.store.background == SERVER:
+                self.store.background = None
             self.store.save()
         log.info(".env's model turned %s in the app", "on" if on else "off")
 
@@ -663,9 +736,7 @@ class ModelsRuntime:
             raise ModelError(409, "off", "The server's model is turned off: turn it on first.")
         async with self._lock:
             try:
-                brain = (
-                    self.server_brain if spec.id == SERVER else self._builder(spec, self.settings)
-                )
+                brain = self._brain(spec)
             except ValueError as exc:
                 raise ModelError(409, "not_available", str(exc)) from None
             self._apply(brain)
@@ -769,10 +840,15 @@ def off_note(settings: Settings, language: str) -> str:
 
 
 def open_models(
-    settings: Settings, server_brain: Brain, apply: Callable[[Brain], None]
+    settings: Settings,
+    server_brain: Brain,
+    apply: Callable[[Brain], None],
+    background: Background | None = None,
 ) -> ModelsRuntime:
     runtime = ModelsRuntime(
         settings, ModelStore(Path(settings.data_dir) / MODELS_FILE), server_brain, apply
     )
     runtime.start()
+    if background is not None:
+        background.follow(runtime.background_role)
     return runtime

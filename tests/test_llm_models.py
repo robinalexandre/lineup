@@ -20,9 +20,11 @@ from test_hub_autonomy import _pair, assert_error
 from lineup_agent import dev_providers, llm_models
 from lineup_agent.agent import Brain
 from lineup_agent.conversations import Conversation
+from lineup_agent.engine import NoApi, SubscriptionFirst
 from lineup_agent.hub import install
 from lineup_agent.hub_models import router
 from lineup_agent.hub_store import HubStore
+from lineup_agent.llm import LLMError
 from lineup_agent.llm_models import (
     MODELS_FILE,
     SERVER,
@@ -31,6 +33,7 @@ from lineup_agent.llm_models import (
     ModelStore,
     app_brain,
 )
+from lineup_agent.model_roles import Background, Role, RoleClient, plan_for
 from lineup_agent.tools import ToolRegistry
 
 BASE = "/hub/v1"
@@ -496,3 +499,193 @@ def test_an_unreadable_file_leaves_the_servers_model(tmp_path):
     path.write_text(json.dumps({"active": "x", "models": [{"id": "../etc", "provider": "openai"}]}))
     store = ModelStore(path)
     assert store.models == [] and store.active == SERVER
+
+
+# --- Who does what: the background role ---------------------------------------------------
+
+
+def ask(text: str = "Summarize this.") -> dict:
+    return {
+        "model": "claude-haiku-env",
+        "max_tokens": 50,
+        "system": "You summarize.",
+        "messages": [{"role": "user", "content": text}],
+    }
+
+
+def background_of(rig: Rig, env_llm: FakeLLM) -> RoleClient:
+    background = Background()
+    background.follow(rig.models.background_role)
+    return RoleClient(background, env_llm)
+
+
+def said(response) -> str:
+    return response.content[0]["text"]
+
+
+async def test_background_work_follows_the_model_picked_for_the_chat_by_default(rig):
+    env_llm = FakeLLM([text_response("From .env.")] * 3)
+    client = background_of(rig, env_llm)
+    data = (await rig.call("GET", "/models")).json()
+    assert data["roles"] == {"chat": SERVER, "background": None}
+    assert said(await client.create(**ask())) == "From .env."
+    assert env_llm.requests[0]["model"] == "claude-haiku-env"
+
+    model_id = (await add(rig)).json()["model"]["id"]
+    await rig.call("PUT", "/models/active", {"id": model_id})
+    assert said(await client.create(**ask())) == "From gpt-test."
+    # The background model's own name, not the one .env set for this job.
+    assert rig.built[model_id].requests[-1]["model"] == "gpt-test"
+    # The chat and the background share one brain for the model.
+    assert rig.agent.brain.llm is rig.built[model_id]
+
+
+async def test_background_work_given_its_own_model_from_the_next_call(rig, tmp_path):
+    env_llm = FakeLLM([])
+    client = background_of(rig, env_llm)
+    chat = (await add(rig)).json()["model"]["id"]
+    cheap = (await add(rig, model="gpt-mini")).json()["model"]["id"]
+    await rig.call("PUT", "/models/active", {"id": chat})
+
+    answer = await rig.call("PUT", "/models/roles", {"background": cheap})
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["roles"] == {"chat": chat, "background": cheap}
+    assert answer.json()["active"] == chat
+    assert said(await client.create(**ask())) == "From gpt-mini."
+    assert json.loads((tmp_path / MODELS_FILE).read_text())["roles"] == {"background": cheap}
+    assert ModelStore(tmp_path / MODELS_FILE).background == cheap
+    # The chat stays on its model.
+    assert (await rig.agent.ask(Conversation(id="c"), "Hi")).text == "From gpt-test."
+
+    answer = await rig.call("PUT", "/models/roles", {"background": None})
+    assert answer.json()["roles"]["background"] is None
+    assert said(await client.create(**ask())) == "From gpt-test."
+
+    # .env's model may take the background while another answers the chat.
+    await rig.call("PUT", "/models/roles", {"background": SERVER})
+    env_llm._responses.append(text_response("From .env."))
+    assert said(await client.create(**ask())) == "From .env."
+    assert env_llm.requests[0]["model"] == "claude-haiku-env"
+
+
+async def test_a_background_model_that_cant_answer_hands_the_call_to_envs(rig, caplog):
+    class Refusing:
+        async def create(self, **_kwargs):
+            raise LLMError("The model server answered 429.")
+
+    model_id = (await add(rig)).json()["model"]["id"]
+    rig.models._brains[model_id] = Brain(Refusing(), "gpt-test")
+    await rig.call("PUT", "/models/roles", {"background": model_id})
+    env_llm = FakeLLM([text_response("From .env.")])
+    with caplog.at_level("WARNING", logger="lineup_agent.model_roles"):
+        assert said(await background_of(rig, env_llm).create(**ask())) == "From .env."
+    assert env_llm.requests[0]["model"] == "claude-haiku-env"
+    assert model_id in caplog.text and "LLMError" in caplog.text
+
+
+async def test_what_only_envs_provider_can_take_stays_on_envs_model(rig):
+    model_id = (await add(rig)).json()["model"]["id"]
+    await rig.call("PUT", "/models/roles", {"background": model_id})
+    env_llm = FakeLLM([text_response("From .env.")] * 2)
+    client = background_of(rig, env_llm)
+    search = {**ask(), "tools": [{"type": "web_search_20250305", "name": "web_search"}]}
+    assert said(await client.create(**search)) == "From .env."
+    upload = {"type": "document", "source": {"type": "file", "file_id": "file_1"}}
+    scan = {**ask(), "messages": [{"role": "user", "content": [upload]}]}
+    assert said(await client.create(**scan)) == "From .env."
+    assert rig.built[model_id].requests == []
+
+
+async def test_removing_or_turning_off_the_background_model_follows_the_chat_again(rig):
+    chat = (await add(rig)).json()["model"]["id"]
+    other = (await add(rig, model="gpt-mini")).json()["model"]["id"]
+    await rig.call("PUT", "/models/active", {"id": chat})
+    await rig.call("PUT", "/models/roles", {"background": other})
+    assert (await rig.call("DELETE", f"/models/{other}")).status_code == 204
+    assert (await rig.call("GET", "/models")).json()["roles"]["background"] is None
+
+    await rig.call("PUT", "/models/roles", {"background": SERVER})
+    answer = await rig.call("PUT", "/models/server", {"on": False})
+    assert answer.json()["roles"] == {"chat": chat, "background": None}
+    assert_error(
+        await rig.call("PUT", "/models/roles", {"background": SERVER}), 409, "off", "background"
+    )
+
+
+async def test_the_roles_route_refuses_what_it_cant_do(rig):
+    assert_error(await rig.call("PUT", "/models/roles", {}), 422, "invalid", "background")
+    assert_error(
+        await rig.call("PUT", "/models/roles", {"background": "mdl_00000000"}),
+        404,
+        "not_found",
+        "background",
+    )
+    assert_error(await rig.call("PUT", "/models/roles", {"background": 3}), 404, "not_found")
+    rig.app.state.settings = rig.app.state.settings.model_copy(update={"models_in_app": False})
+    assert (await rig.call("PUT", "/models/roles", {"background": None})).status_code == 404
+
+
+async def test_models_off_sends_the_background_to_envs_model(rig):
+    model_id = (await add(rig)).json()["model"]["id"]
+    await rig.call("PUT", "/models/active", {"id": model_id})
+    assert rig.models.background_role() is not None
+    rig.models.pause()
+    assert rig.models.background_role() is None
+    rig.models.start()
+    assert rig.models.background_role().model_id == model_id
+
+
+def test_a_file_written_before_roles_reads_as_following_the_chat(tmp_path):
+    path = tmp_path / MODELS_FILE
+    model = {"id": "mdl_0000000a", "provider": "openai", "engine": "api", "model": "m"}
+    path.write_text(json.dumps({"active": "mdl_0000000a", "models": [model]}))
+    assert ModelStore(path).background is None
+    path.write_text(json.dumps({"models": [model], "roles": {"background": "mdl_0000000f"}}))
+    assert ModelStore(path).background is None
+    path.write_text(json.dumps({"models": [model], "roles": {"background": "mdl_0000000a"}}))
+    assert ModelStore(path).background == "mdl_0000000a"
+
+
+class FakePlan:
+    def __init__(self, answer: str) -> None:
+        self.answer, self.calls, self.available = answer, [], True
+
+    async def complete(self, system, text, *, builtin=(), files=None, max_turns=1) -> str:
+        self.calls.append((text, tuple(builtin)))
+        return self.answer
+
+
+async def test_plan_calls_go_to_the_background_models_plan_then_envs():
+    env_plan, role_plan = FakePlan("From .env's plan."), FakePlan("From the role's plan.")
+    role: list[Role | None] = [None]
+    background = Background()
+    background.follow(lambda: role[0])
+    env_llm = FakeLLM([text_response("From .env's API.")])
+    client = RoleClient(background, env_llm)
+
+    # Following .env's: its plan first, as before.
+    first = SubscriptionFirst(env_plan, client)
+    assert said(await first.create(**ask())) == "From .env's plan."
+    engine = plan_for(client, env_plan)
+    assert await engine.complete("s", "q", builtin=["WebSearch"]) == "From .env's plan."
+
+    # A background model on a plan: its plan takes plain prompts and searches alike.
+    role[0] = Role("mdl_0000000a", "anthropic", Brain(NoApi(), "m", role_plan))
+    assert said(await first.create(**ask())) == "From the role's plan."
+    assert await engine.complete("s", "q", builtin=["WebSearch"]) == "From the role's plan."
+
+    # On the API: a plain prompt goes to it, a search with a plan's own tool to .env's plan.
+    api = FakeLLM([text_response("From the role's API.")] * 2)
+    role[0] = Role("mdl_0000000b", "openai", Brain(api, "gpt-mini"))
+    assert said(await first.create(**ask())) == "From the role's API."
+    assert await engine.complete("s", "q") == "From the role's API."
+    assert await engine.complete("s", "q", builtin=["WebSearch"]) == "From .env's plan."
+    assert [r["model"] for r in api.requests] == ["gpt-mini", "gpt-mini"]
+
+
+def test_open_models_hands_the_background_to_the_registry(tmp_path):
+    background = Background()
+    agent = make_agent(FakeLLM([]), ToolRegistry([]))
+    settings = env(tmp_path, llm_api_key=ENV_KEY)
+    runtime = llm_models.open_models(settings, agent.brain, agent.use, background)
+    assert background.role() is None and runtime.background is None

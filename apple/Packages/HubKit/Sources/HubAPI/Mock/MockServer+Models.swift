@@ -30,6 +30,16 @@ extension MockServer {
         case ("PUT", 2) where parts[1] == "server":
             try turnServer(on: request.decode(ModelSwitch.self).on)
             return .json(db.models)
+        case ("PUT", 2) where parts[1] == "roles":
+            let id = try request.decode(ModelRoles.self).background
+            if let id {
+                guard let model = db.models.models.first(where: { $0.id == id }) else { throw .notFound }
+                guard !model.off else {
+                    throw .server(status: 409, code: "off", detail: "The server's model is turned off: turn it on first.")
+                }
+            }
+            db.models.roles = ModelRoles(background: id)
+            return .json(db.models)
         case ("PUT", 2) where parts[1] == "active":
             let id = try request.decode(ModelPick.self).id
             guard let model = db.models.models.first(where: { $0.id == id }) else { throw .notFound }
@@ -56,6 +66,7 @@ extension MockServer {
                 return .noContent
             }
             db.models.models.removeAll { $0.id == parts[1] }
+            if db.models.roles?.background == parts[1] { db.models.roles = ModelRoles() }
             if db.models.active == parts[1] {
                 db.models.active = "server"
                 for index in db.models.models.indices {
@@ -77,5 +88,6 @@ extension MockServer {
         for index in db.models.models.indices where db.models.models[index].id == "server" {
             db.models.models[index].off = !on
         }
+        if !on, db.models.roles?.background == "server" { db.models.roles = ModelRoles() }
     }
 }

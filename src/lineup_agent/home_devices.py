@@ -29,6 +29,7 @@ from lineup_agent.engine import NoApi
 from lineup_agent.engines import subscription_engine
 from lineup_agent.feature_settings import transport_for
 from lineup_agent.llm import LLMClient
+from lineup_agent.model_roles import env_client
 from lineup_agent.tools.base import Tool
 from lineup_agent.tools.car import CarAccount, build_car, build_car_tools
 from lineup_agent.tools.devialet import Devialet, build_devialet_tools
@@ -99,7 +100,7 @@ def tv_navigator(settings: Settings, tv: Any, llm: LLMClient | None) -> Any:
 
     model = settings.android_tv_navigator_model
     engine = subscription_engine(settings, model)
-    api = None if llm is None or isinstance(llm, NoApi) else llm
+    api = None if llm is None or isinstance(env_client(llm), NoApi) else llm
     off = "ANDROID_TV_NAVIGATOR is on but %s. navigate_tv stays off."
     if shutil.which("adb") is None:
         log.warning(off, "the adb program is not installed where the agent runs")

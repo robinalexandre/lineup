@@ -134,11 +134,16 @@ public struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
 /// `GET /models`: the server's model first, the one answering, the providers this hub runs.
 public struct ModelsPage: Codable, Hashable, Sendable {
     public var active: String
+    /// Who does what; `nil` from a server without roles (its background work follows the chat's model).
+    public var roles: ModelRoles?
     public var providers: [ModelProvider]
     public var models: [AssistantModel]
 
-    public init(active: String = "server", providers: [ModelProvider] = [], models: [AssistantModel] = []) {
+    public init(
+        active: String = "server", roles: ModelRoles? = nil, providers: [ModelProvider] = [], models: [AssistantModel] = []
+    ) {
         self.active = active
+        self.roles = roles
         self.providers = providers
         self.models = models
     }
@@ -147,6 +152,7 @@ public struct ModelsPage: Codable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         providers = (try? c.decodeIfPresent([Lenient<ModelProvider>].self, forKey: .providers))?.compactMap(\.value) ?? []
         let models = (try? c.decodeIfPresent([Lenient<AssistantModel>].self, forKey: .models))?.compactMap(\.value) ?? []
+        roles = (try? c.decodeIfPresent(ModelRoles.self, forKey: .roles)) ?? nil
         let listed = (try? c.decodeIfPresent(String.self, forKey: .active)) ?? nil
         let active = listed ?? models.first(where: \.active)?.id ?? "server"
         self.active = active
@@ -158,7 +164,7 @@ public struct ModelsPage: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case active, providers, models
+        case active, roles, providers, models
     }
 
     public var activeModel: AssistantModel? { models.first { $0.id == active } }
@@ -168,6 +174,9 @@ public struct ModelsPage: Codable, Hashable, Sendable {
 
     /// Two choices at least: with one, there is nothing to switch.
     public var hasChoice: Bool { choices.count >= 2 }
+
+    /// What the background work may be given: every model that is on.
+    public var backgroundChoices: [AssistantModel] { models.filter { !$0.off } }
 }
 
 public struct ModelResponse: Codable, Hashable, Sendable {
@@ -277,6 +286,35 @@ public struct ModelPick: Codable, Hashable, Sendable {
 
     public init(id: String) {
         self.id = id
+    }
+}
+
+/// Who does what (hub-api.md §36): the chat answers with the model picked; the background work
+/// (the server's own model calls) follows it while `background` is `nil`, or goes to the model named.
+public struct ModelRoles: Codable, Hashable, Sendable {
+    public var background: String?
+
+    public init(background: String? = nil) {
+        self.background = background
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        background = (try? c.decodeIfPresent(String.self, forKey: .background)) ?? nil
+    }
+
+    /// `null` is sent as such: it sets the background back to the chat's model.
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        if let background {
+            try c.encode(background, forKey: .background)
+        } else {
+            try c.encodeNil(forKey: .background)
+        }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case background
     }
 }
 

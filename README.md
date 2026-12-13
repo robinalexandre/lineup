@@ -417,9 +417,10 @@ was **not run against the real service** yet, collected from the feature pages:
   Outlook mail (IMAP, and SMTP for sending) over XOAUTH2 were written from their documentation and tested against recorded answers
   only ([accounts.md](docs/accounts.md)). Google's verification of the Google Calendar
   access is still in progress.
-- **Several models from the app**: adding, testing and switching models ran against
-  stand-ins of the providers only; a Claude or ChatGPT plan added from the app was never
-  signed in for real ([models.md](docs/models.md)).
+- **Several models from the app**: adding, testing and switching models, and the background
+  work following its model or falling back to `.env`'s, ran against stand-ins of the
+  providers only; a Claude or ChatGPT plan added from the app was never signed in for real
+  ([models.md](docs/models.md)).
 - **Apple Health**: the server's side (the upload routes, the merge with Withings) ran
   against a simulated app only; the app's HealthKit reads and background delivery were
   never run on a device from this repository ([apple-health.md](docs/apple-health.md)).

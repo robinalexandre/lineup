@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **What it does** | More models are added from the Lineup app (web, iPhone, iPad, Mac) beside the server's own: an API key, your Claude or ChatGPT plan, or a local server (Ollama, LM Studio, any OpenAI-compatible address). Each can be tested and removed (the server's own turned off), and the one that answers is picked in Settings or by the chat's composer, from the next message on. |
+| **What it does** | More models are added from the Lineup app (web, iPhone, iPad, Mac) beside the server's own: an API key, your Claude or ChatGPT plan, or a local server (Ollama, LM Studio, any OpenAI-compatible address). Each can be tested and removed (the server's own turned off), and the one that answers is picked in Settings or by the chat's composer, from the next message on. Every model call follows it, background work included, unless you give the background its own model. |
 | **What you need** | The hub (`HUB_ENABLED`) and a paired app. For a Claude plan, the `subscription` extra on the server; for a ChatGPT plan, nothing more (Codex is downloaded at the first use). |
 | **Settings** | `MODELS_IN_APP` (on). The server's own model stays in `.env` ([setup.md, step 2](setup.md#2-the-model)). |
-| **Check it works** | Settings → Models lists the server's model first; add one, tap **Test**, then pick it: the next reply in the chat comes from it. |
-| **Verified** | The routes, the switch from one turn to the next with the conversation carried on, the guard on typed addresses and the file kept on the server: the test suite only, with stand-ins for the providers. A real switch between two providers, a Claude plan and a ChatGPT plan added from the app: not run yet. |
+| **Check it works** | Settings → Models lists the server's model first; add one, tap **Test**, then pick it: the next reply in the chat comes from it. Under **Background work**, pick another model: the log names it when one of its calls falls back to the server's model. |
+| **Verified** | The routes, the switch from one turn to the next with the conversation carried on, the background calls following their model and falling back, the guard on typed addresses and the file kept on the server: the test suite only, with stand-ins for the providers. A real switch between two providers, a Claude plan and a ChatGPT plan added from the app: not run yet. |
 
 ## How it works
 
@@ -24,7 +24,9 @@ answers:
   `claude setup-token` prints on a computer with a browser ([subscription.md](subscription.md)).
 - **ChatGPT plan**: Codex on your ChatGPT plan ([chatgpt-subscription.md](chatgpt-subscription.md)).
   The app shows a sign-in address and a code once the model is added; the login is the
-  server's, one for every ChatGPT model.
+  server's, one for every ChatGPT model. Codex offers no long-lived token like
+  `claude setup-token` that we could find (its sign-in is the device code, or an API key,
+  which is the API and not the plan), so the device code is the only way for now.
 
 A plan's model may carry an API key as well: the API then takes what the plan can't (a file
 to read, a usage limit, an error), as with `.env`. Without one, the plan answers everything
@@ -41,13 +43,38 @@ under way ends on the model it started with. The conversations, the memory, the 
 connectors, the automations, the tasks and every feature are the server's and stay as they
 are: the next model reads the same conversation.
 
-The server's own model calls (a web search's answer, a scanned PDF to read, the night's
-dream, the meals' estimates) stay on the model of `.env`, whatever is picked: their smaller
-models are set there (`WEB_SEARCH_MODEL`, `DRIVE_OCR_MODEL`...).
-
 The model picked is kept: after a restart it answers again. When it can't any more (the
 `subscription` extra removed, an unreadable file), the server's own answers, even turned
 off, and the log says why.
+
+## Who does what
+
+Two roles share the models:
+
+- **Chat**: the conversation, and the tasks and briefings the assistant runs as turns of it.
+- **Background work**: every other model call the assistant makes by itself: a web
+  search's answer, a scanned PDF or a picture to read, the night's dream, the meals'
+  estimates, the notes' topics, a coder's report rewritten, a mail folder suggested.
+
+By default the background follows the model picked for the chat, so everything uses the
+model you pick. Under **Background work** in the Models screen you can give it another
+model of the list (a cheaper or a local one), or set it back to **Same as chat**. The
+change counts from the next call; a call under way ends on its model.
+
+The model of `.env` is the fallback. When the background model can't answer (signed out, a
+usage limit, unreachable, an error), the call goes to `.env`'s model and the log says so.
+The same goes for what only `.env`'s provider can take: a search with Anthropic's own
+search tool when the background model is another provider's API, a file already uploaded
+to `.env`'s account, code run in Anthropic's sandbox, a PDF for a provider that doesn't
+read PDFs. A search or a picture that needs a plan's own tools goes to the background
+model when it is on a plan, else to `.env`'s plan. The startup reviews and the TV
+navigator stay on `.env`'s model. While the background follows `.env`'s model, the smaller
+models set there for each job (`WEB_SEARCH_MODEL`, `DRIVE_OCR_MODEL`, `DREAMS_MODEL`...)
+are used as before; on another model, that model does every job.
+
+Removing the model that does the background work, or turning the server's model off while
+it does, sets the background back to **Same as chat**. With Models turned off, everything
+goes to `.env`'s model.
 
 ## Turning Models off
 
@@ -81,7 +108,9 @@ in `models.json`: turned on again, the model picked answers again.
 ## The apps
 
 The Models screen is in Settings, and a small switch sits by the chat's composer when more
-than one model is listed. An app that finds no `models` in the server's features (an older
+than one model is listed. The **Background work** picker shows only when the server sends
+the roles (an older server doesn't); an older app on a newer server leaves the background
+on **Same as chat**. An app that finds no `models` in the server's features (an older
 server, or `MODELS_IN_APP=false`) shows neither; an older app on a newer server simply
 doesn't show them, and the server's model keeps answering. The routes are in
 [hub-api.md §36](hub-api.md#36-models).

@@ -131,6 +131,7 @@ struct MockDatabase: Sendable {
     /// The server's Claude answering, a local Ollama added in the app.
     var models = ModelsPage(
         active: "server",
+        roles: ModelRoles(),
         providers: [
             ModelProvider(
                 id: "anthropic", name: "Anthropic (Claude)", engines: [.api, .claudePlan], modelRequired: false,

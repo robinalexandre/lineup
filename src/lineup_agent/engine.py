@@ -519,17 +519,23 @@ class SubscriptionFirst:
         return getattr(self._api, name)
 
     async def create(self, **kwargs: Any) -> LLMResponse:
+        # The server's own client (model_roles.RoleClient) tries the background model picked
+        # in the app first, and comes back here for .env's plan and API.
+        first = getattr(self._api, "background_first", None)
+        if first is not None:
+            return await first(kwargs, lambda: self._env_create(self._api.env, kwargs))
+        return await self._env_create(self._api, kwargs)
+
+    async def _env_create(self, api: LLMClient, kwargs: dict[str, Any]) -> LLMResponse:
         prompt = None if kwargs.get("tools") else _one_prompt(kwargs.get("messages") or [])
         if prompt is None:
-            return await self._api.create(**kwargs)
+            return await api.create(**kwargs)
 
         async def on_subscription(engine: ClaudeCodeEngine) -> LLMResponse:
             answer = await engine.complete(_system_text(kwargs.get("system")), prompt)
             return LLMResponse("end_turn", [{"type": "text", "text": answer}])
 
-        return await subscription_first(
-            self._engine, on_subscription, lambda: self._api.create(**kwargs)
-        )
+        return await subscription_first(self._engine, on_subscription, lambda: api.create(**kwargs))
 
 
 def _one_prompt(messages: list[dict[str, Any]]) -> str | None:

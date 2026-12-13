@@ -1487,6 +1487,12 @@ def test_searches_and_scans_go_to_the_subscription_first(monkeypatch):
     # An engine of its own, on the small model the searches use.
     assert seen["engine"] is main.subscription_engine(settings, settings.web_search_model)
     assert seen["engine"]._model == settings.web_search_model != settings.llm_model
+    # Behind the background model picked in the app, read at each search (model_roles.py).
+    from conftest import FakeLLM
+
+    main.build_registry(settings, ha=None, http=None, llm=FakeLLM([]))
+    assert seen["engine"].env is main.subscription_engine(settings, settings.web_search_model)
+    assert seen["engine"].background.role() is None
 
 
 def test_an_apple_id_moves_reminders_to_icloud_with_notes_and_find_my(monkeypatch):
