@@ -31,6 +31,9 @@ import { useOptimistic } from '../../../shared/optimistic';
 import { useToast } from '../../../shared/toast';
 import { commandWorkStatus } from '../../../shared/workStatus';
 import { remoteCopy } from './copy';
+import { MarkupEditor } from './MarkupEditor';
+import { MAX_MESSAGE_CHARS, notesText, withNotes, type Mark } from './markup';
+import type { Flattened } from './markupDraw';
 import {
   answersOf,
   base64Of,
@@ -72,6 +75,9 @@ interface PickedImage {
   name: string;
   media_type: string;
   data: string;
+  /** Kept once the image is marked up, so cancelling a later edit, or clearing, gets it back. */
+  original?: { media_type: string; data: string };
+  marks?: Mark[];
 }
 
 export function RemoteDock({
@@ -263,7 +269,20 @@ function Composer({
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [images, setImages] = useState<PickedImage[]>([]);
+  const [marking, setMarking] = useState<number | null>(null);
   const blocker = sendBlocker(machine);
+
+  const finishMarking = (index: number, flattened: Flattened | null, marks: Mark[]) => {
+    setImages((current) =>
+      current.map((image, i) => {
+        if (i !== index) return image;
+        const original = image.original ?? { media_type: image.media_type, data: image.data };
+        if (!flattened) return { name: image.name, ...original };
+        return { name: image.name, ...flattened, original, marks };
+      }),
+    );
+    setMarking(null);
+  };
 
   const addImages = async (files: readonly File[]) => {
     const picked: PickedImage[] = [];
@@ -296,8 +315,13 @@ function Composer({
   };
 
   const send = async (now = false) => {
-    const message = text.trim();
-    if (!message || sending || blocker) return;
+    const typed = text.trim();
+    if (!typed || sending || blocker) return;
+    const message = takesImages ? withNotes(typed, notesText(images.map((image) => image.marks ?? []))) : typed;
+    if (message.length > MAX_MESSAGE_CHARS) {
+      setProblem(copy.tooLong);
+      return;
+    }
     setSending(true);
     setProblem(null);
     const attachments: ImageUpload[] = takesImages
@@ -355,6 +379,16 @@ function Composer({
               <img src={`data:${image.media_type};base64,${image.data}`} alt={image.name} />
               <button
                 type="button"
+                className="remote-image__mark"
+                aria-label={copy.annotate(image.name)}
+                title={copy.annotate(image.name)}
+                aria-pressed={Boolean(image.marks?.length)}
+                onClick={() => setMarking(index)}
+              >
+                <Icon name="pencil" size={10} />
+              </button>
+              <button
+                type="button"
                 className="remote-image__remove"
                 aria-label={copy.removeImage(image.name)}
                 title={copy.removeImage(image.name)}
@@ -365,6 +399,14 @@ function Composer({
             </li>
           ))}
         </ul>
+      ) : null}
+      {marking !== null && images[marking] ? (
+        <MarkupEditor
+          image={{ name: images[marking].name, ...(images[marking].original ?? images[marking]) }}
+          initial={images[marking].marks ?? []}
+          onCancel={() => setMarking(null)}
+          onDone={(flattened, marks) => finishMarking(marking, flattened, marks)}
+        />
       ) : null}
       <div className="remote-composer__row">
         {takesImages ? (

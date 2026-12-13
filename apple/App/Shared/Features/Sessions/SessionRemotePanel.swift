@@ -28,7 +28,21 @@ struct SessionRemotePanel: View {
     @State private var showsLibrary = false
     @State private var libraryItems: [PhotosPickerItem] = []
     @State private var showsFiles = false
+    /// The images marked up, by attachment: the image as picked and its marks. The attachment
+    /// itself then holds the flattened image.
+    @State private var markups: [UUID: ImageMarkup] = [:]
+    @State private var markupTarget: MarkupTarget?
     @FocusState private var composerFocused: Bool
+
+    private struct ImageMarkup {
+        var original: Data
+        var originalType: String
+        var marks: [MarkupMark]
+    }
+
+    private struct MarkupTarget: Identifiable {
+        let id: UUID
+    }
 
     /// What was typed is kept on the device this long after the last key.
     static let draftSavedAfter: Duration = .milliseconds(800)
@@ -137,6 +151,14 @@ struct SessionRemotePanel: View {
         }
         .fileImporter(isPresented: $showsFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { Task { await addFiles(urls) } }
+        }
+        .sheet(item: $markupTarget) { target in
+            if let image = images.first(where: { $0.id == target.id }) {
+                ScreenshotMarkupSheet(
+                    original: markups[target.id]?.original ?? image.data, initial: markups[target.id]?.marks ?? [],
+                    onCancel: { markupTarget = nil },
+                    onDone: { data, marks in applyMarkup(to: target.id, flattened: data, marks: marks) })
+            }
         }
     }
 
@@ -305,9 +327,14 @@ struct SessionRemotePanel: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             if !images.isEmpty {
-                AttachmentStrip(attachments: images, removable: true) { id in
-                    images.removeAll { $0.id == id }
-                }
+                AttachmentStrip(
+                    attachments: images, removable: true,
+                    remove: { id in
+                        images.removeAll { $0.id == id }
+                        markups[id] = nil
+                    },
+                    annotate: { id in markupTarget = MarkupTarget(id: id) },
+                    annotated: Set(markups.keys))
             }
             composerRow
             if offersSendNow {
@@ -467,16 +494,23 @@ struct SessionRemotePanel: View {
     /// Offline, it waits in the outbox. Refused, the composer gets its text and images back with
     /// the same key, and says why under them.
     private func sendDraft(now: Bool = false) {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canSend, !text.isEmpty else { return }
+        let typedText = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canSend, !typedText.isEmpty else { return }
+        let notes = takesImages ? ScreenshotMarkup.notesText(images.map { markups[$0.id]?.marks ?? [] }) : ""
+        let text = ScreenshotMarkup.withNotes(typedText, notes)
+        guard text.count <= ScreenshotMarkup.maxMessageCharacters else {
+            problem = SessionsRemoteCopy.string("sessions.remote.markup.too_long")
+            return
+        }
         problem = nil
         let attachments = takesImages ? images.compactMap { RemoteImage(data: $0.data) } : []
         let message = RemoteSend(
             sessionID: session.id, text: String(text.prefix(20_000)), permissionMode: mode == "default" ? nil : mode,
             attachments: attachments, now: now && offersSendNow)
-        let typed = (draft: draft, images: images, key: draftKey)
+        let typed = (draft: draft, images: images, markups: markups, key: draftKey)
         draft = ""
         images = []
+        markups = [:]
         draftKey = UUID().uuidString.lowercased()
         Task {
             let outcome = await remote.send(
@@ -491,6 +525,7 @@ struct SessionRemotePanel: View {
                 if draft.isEmpty, images.isEmpty {
                     draft = typed.draft
                     images = typed.images
+                    markups = typed.markups
                     draftKey = typed.key
                 }
                 problem = SessionsRemoteCopy.message(for: error)
@@ -533,6 +568,27 @@ struct SessionRemotePanel: View {
         problem = nil
         let name = "image-\(images.count + 1).\(type.split(separator: "/").last ?? "img")"
         images.append(ChatStore.Attachment(name: name, mimetype: type, data: fitted))
+    }
+
+    /// The flattened image takes the attachment's place, the picked one kept for the next edit;
+    /// nothing marked puts the picked image back.
+    private func applyMarkup(to id: UUID, flattened: Data?, marks: [MarkupMark]) {
+        defer { markupTarget = nil }
+        guard let index = images.firstIndex(where: { $0.id == id }) else { return }
+        let saved = markups[id]
+        if let flattened, !marks.isEmpty, let type = RemoteImage.mediaType(of: flattened) {
+            let original = saved?.original ?? images[index].data
+            let originalType = saved?.originalType ?? images[index].mimetype
+            markups[id] = ImageMarkup(original: original, originalType: originalType, marks: marks)
+            let stem = (images[index].name as NSString).deletingPathExtension
+            images[index].name = "\(stem).\(type.split(separator: "/").last ?? "img")"
+            images[index].mimetype = type
+            images[index].data = flattened
+        } else if let saved {
+            images[index].data = saved.original
+            images[index].mimetype = saved.originalType
+            markups[id] = nil
+        }
     }
 
     nonisolated static func fitted(_ data: Data) -> Data? {

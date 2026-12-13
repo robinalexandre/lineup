@@ -509,12 +509,33 @@ struct AttachmentStrip: View {
     let attachments: [ChatStore.Attachment]
     let removable: Bool
     var remove: (UUID) -> Void = { _ in }
+    /// Opens the mark-up editor over an image (session messages); nil where images are not marked up.
+    var annotate: ((UUID) -> Void)?
+    /// The images that carry marks, shown with a filled pencil.
+    var annotated: Set<UUID> = []
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: Spacing.s) {
                 ForEach(attachments) { attachment in
                     AttachmentTile(attachment: attachment)
+                        .overlay(alignment: .bottomLeading) {
+                            if let annotate, attachment.isImage {
+                                Button {
+                                    annotate(attachment.id)
+                                } label: {
+                                    Image(systemName: annotated.contains(attachment.id) ? "pencil.circle.fill" : "pencil.circle")
+                                        .symbolRenderingMode(.palette)
+                                        .foregroundStyle(.white, .black.opacity(0.6))
+                                        .font(.title3)
+                                        .frame(width: 36, height: 36, alignment: .bottomLeading)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(SessionsCopy.string("sessions.remote.markup.action"))
+                                .accessibilityIdentifier("SessionComposerMarkup")
+                            }
+                        }
                         .overlay(alignment: .topTrailing) {
                             if removable {
                                 Button {
