@@ -38,6 +38,14 @@ extension Routes.Dev {
         keyed(Endpoint.send(.post, "/dev/prs/\(segment(id))/state", body: request, creating: true), idempotencyKey)
     }
 
+    /// GitHub's auto-merge on (`enabled` true) or off, at the head the app showed (feature
+    /// `dev_auto_merge`). Answers the PR.
+    public static func autoMerge(
+        pr id: String, _ request: PullRequestAutoMergeRequest, idempotencyKey: String? = nil
+    ) -> Endpoint<PRResponse> {
+        keyed(Endpoint.send(.post, "/dev/prs/\(segment(id))/auto-merge", body: request, creating: true), idempotencyKey)
+    }
+
     private static func keyed<Response>(_ endpoint: Endpoint<Response>, _ key: String?) -> Endpoint<Response> {
         key.map { endpoint.idempotencyKey($0) } ?? endpoint
     }
@@ -49,5 +57,12 @@ extension HubAbout {
     public var actsOnPullRequests: Bool {
         guard let features else { return false }
         return [HubFeature.devPrActions, .dev].allSatisfy { features.contains($0.rawValue) }
+    }
+
+    /// The hub turns GitHub's auto-merge on and off: it lists `dev_auto_merge` besides the PR
+    /// actions. An older hub shows no such toggle.
+    public var togglesAutoMerge: Bool {
+        guard let features else { return false }
+        return actsOnPullRequests && features.contains(HubFeature.devAutoMerge.rawValue)
     }
 }

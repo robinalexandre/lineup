@@ -135,6 +135,39 @@ struct PullRequestConversationTests {
         #expect(json(Routes.Dev.state(pr: "p", PullRequestStateRequest(head: "h", state: .open)).body) == ["head": "h", "state": "open"])
     }
 
+    @Test("Auto-merge is one POST naming the head shown; the conversation says whether it is on")
+    func autoMerge() throws {
+        let on = Routes.Dev.autoMerge(pr: "p", PullRequestAutoMergeRequest(head: "h", enabled: true))
+        #expect(on.routeDescription == "POST /dev/prs/p/auto-merge")
+        #expect(json(on.body) == ["head": "h", "enabled": true] && on.idempotencyKey?.isEmpty == false)
+        #expect(json(Routes.Dev.autoMerge(pr: "p", PullRequestAutoMergeRequest(head: "h", enabled: false)).body) == ["head": "h", "enabled": false])
+
+        let talk = try HubJSON.decode(PullRequestConversation.self, from: Data(#"{"head": "abc", "state": "open", "auto_merge": true}"#.utf8))
+        #expect(talk.autoMerge)
+        // An older hub says nothing of it.
+        let older = try HubJSON.decode(PullRequestConversation.self, from: Data(#"{"head": "abc", "state": "open"}"#.utf8))
+        #expect(!older.autoMerge)
+
+        #expect(HubAbout(features: ["dev", "dev_pr_actions", "dev_auto_merge"]).togglesAutoMerge)
+        #expect(!HubAbout(features: ["dev", "dev_pr_actions"]).togglesAutoMerge)
+        #expect(!HubAbout(features: ["dev", "dev_auto_merge"]).togglesAutoMerge)
+        #expect(HubFeature(rawValue: "dev_auto_merge") == .devAutoMerge)
+    }
+
+    @Test("Threads can be listed by their latest comment, the newest first; a tie keeps the order they started in")
+    func newestFirst() {
+        let comments = [
+            PullRequestComment(id: "review/1", kind: .review),
+            PullRequestComment(id: "review/2", kind: .review),
+            PullRequestComment(id: "review/3", kind: .review, replyTo: "review/1"),
+            PullRequestComment(id: "issue/4", kind: .issue),
+        ]
+        let threads = PullRequestThread.group(comments)
+        #expect(threads.map(\.id) == ["review/1", "review/2", "issue/4"])
+        #expect(PullRequestThread.newestFirst(threads, of: comments).map(\.id) == ["issue/4", "review/1", "review/2"])
+        #expect(PullRequestThread.newestFirst([], of: []).isEmpty)
+    }
+
     @Test("The comment answer is read leniently")
     func commentAnswer() throws {
         let posted = try HubJSON.decode(

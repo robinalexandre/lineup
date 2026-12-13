@@ -144,6 +144,11 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A GitHub pull request's conversation, and acting in it: reply, comment, react, ready or
     /// draft, close and reopen (§7.4). Checked with `HubAbout.actsOnPullRequests`.
     case devPrActions = "dev_pr_actions"
+    /// Several of a PR's failed checks, review comments and conflict sent to its session as one
+    /// message (§8.5, topic `batch`). Checked with `HubAbout.batchesSessionMessages`.
+    case devBatchSend = "dev_batch_send"
+    /// GitHub's auto-merge turned on or off on a PR (§7.4). Checked with `HubAbout.togglesAutoMerge`.
+    case devAutoMerge = "dev_auto_merge"
     /// GitHub deployments waiting for a review, approved or rejected from the app (§7.5).
     /// Checked with `HubAbout.reviewsDeployments`.
     case devDeployments = "dev_deployments"

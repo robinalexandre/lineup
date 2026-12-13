@@ -65,7 +65,8 @@ export function SessionSheet({ request, onClose }: { request: SessionDraftReques
   const [attempt, setAttempt] = useState(0);
   const key = useRef(newIdempotencyKey());
   const textId = useId();
-  const { about, topic, check, comment, hunk, question, subject } = request;
+  const { about, topic, check, comment, hunk, question, subject, items } = request;
+  const itemsKey = items ? JSON.stringify(items) : '';
   const hunkPath = hunk?.path;
   const hunkIndex = hunk?.index;
   const hunkHead = hunk?.head;
@@ -82,6 +83,7 @@ export function SessionSheet({ request, onClose }: { request: SessionDraftReques
         ? { hunk: { path: hunkPath, index: hunkIndex, head: hunkHead } }
         : {}),
       ...(question ? { question } : {}),
+      ...(itemsKey ? { items: JSON.parse(itemsKey) as NonNullable<typeof items> } : {}),
     }).then(
       (draft) => {
         if (!live) return;
@@ -95,7 +97,7 @@ export function SessionSheet({ request, onClose }: { request: SessionDraftReques
     return () => {
       live = false;
     };
-  }, [about.kind, about.id, topic, check, comment, hunkPath, hunkIndex, hunkHead, question, attempt]);
+  }, [about.kind, about.id, topic, check, comment, hunkPath, hunkIndex, hunkHead, question, itemsKey, attempt]);
 
   const draft = phase.kind === 'ready' ? phase.draft : null;
   const target = draft?.session ?? draft?.start ?? null;

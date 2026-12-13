@@ -44,7 +44,13 @@ from lineup_agent.tools.assistant_notes import REDACTED
 router = APIRouter(prefix=ROUTE, include_in_schema=False)
 
 KINDS = ("pr", "build")
-TOPICS = ("ci", "comment", "conflict", "hunk", "notes")
+TOPICS = ("ci", "comment", "conflict", "hunk", "notes", "batch")
+# Several items of one pull request in one message: how many, which topics, and the characters
+# of others' words (logs, comments) they share, so the message stays under what a send takes.
+BATCH_ITEMS = 12
+BATCH_TOPICS = ("ci", "comment", "conflict")
+BATCH_CHARS = 12_000
+BATCH_SHARE_MIN = 600
 # A question about a hunk: the user's own words, and the hunk's code a message quotes.
 QUESTION_CHARS = 2000
 HUNK_LINES = 200
@@ -95,10 +101,21 @@ class Message:
     permission_mode: str | None = None
 
     def text(self, data_head: str) -> str:
-        parts = [f"{self.head} {self.ask}", "\n".join(f"- {fact}" for fact in self.facts)]
+        return self.body(data_head, [f"{self.head} {self.ask}"])
+
+    def body(
+        self,
+        data_head: str,
+        lead: list[str] | None = None,
+        skip_facts: int = 0,
+        skip_fields: int = 0,
+    ) -> str:
+        """The message after its head, without the first ``skip_facts`` facts and
+        ``skip_fields`` fields (the pull request's own, said once for a batch)."""
+        parts = [*(lead or []), "\n".join(f"- {fact}" for fact in self.facts[skip_facts:])]
         if self.question:
             parts.append(self.question)
-        data = [f"> {line}" for line in self.fields if line]
+        data = [f"> {line}" for line in self.fields[skip_fields:] if line]
         if self.quoted:
             data += [f"> {line}" for line in self.quoted.split("\n")]
         if data or self.log:
@@ -138,7 +155,7 @@ def _on(branch: str | None, words: dict[str, str]) -> str:
     return words["on_branch"].format(branch=branch) if branch else ""
 
 
-def _log_block(details: dict[str, Any], words: dict[str, str]) -> str:
+def _log_block(details: dict[str, Any], words: dict[str, str], limit: int = LOG_CHARS) -> str:
     """The tail of the failed step's log, redacted on GitHub's read (``log_excerpt``), in a
     fence nothing inside can close."""
     log = details.get("log") if isinstance(details.get("log"), dict) else None
@@ -146,9 +163,9 @@ def _log_block(details: dict[str, Any], words: dict[str, str]) -> str:
     if not isinstance(text, str) or not text.strip():
         return ""
     lines = text.replace("`", "'").split("\n")[-LOG_LINES:]
-    while len("\n".join(lines)) > LOG_CHARS and len(lines) > 1:
+    while len("\n".join(lines)) > limit and len(lines) > 1:
         lines.pop(0)
-    kept = "\n".join(lines)[-LOG_CHARS:]
+    kept = "\n".join(lines)[-limit:]
     head = words["log_head"].format(lines=len(kept.split("\n")))
     return f"{head}\n\n```text\n{kept}\n```"
 
@@ -183,6 +200,7 @@ async def _ci(
     pr: dict[str, Any],
     name: Any,
     language: str,
+    limit: int = LOG_CHARS,
 ) -> Message:
     words, d_words = strings(language).session_words, strings(language).draft_words
     failed = [check for check in pr["checks"] if check["state"] in hub_prs.FAILED]
@@ -219,7 +237,7 @@ async def _ci(
     step = next((s for s in steps if s.get("number") == number), None)
     if step is not None:
         message.fields.append(f"{words['step']}{_quote(step.get('name'))}")
-    message.log = _log_block(details, words)
+    message.log = _log_block(details, words, limit)
     if not message.log:
         message.note = words["no_log"]
     return message
@@ -258,6 +276,7 @@ async def _comment(
     pr: dict[str, Any],
     line: Any,
     language: str,
+    limit: int = COMMENT_CHARS,
 ) -> Message:
     words, d_words = strings(language).session_words, strings(language).draft_words
     if not isinstance(line, str) or not line or len(line) > 1000:
@@ -299,7 +318,7 @@ async def _comment(
     if path:
         message.fields.append(f"{words['file']}{_quote(path, 300)}")
     said = found.get("text") or (comment.get("text") if key else source.get("excerpt")) or ""
-    message.quoted = _block(str(said), COMMENT_CHARS)
+    message.quoted = _block(str(said), limit)
     return message
 
 
@@ -452,6 +471,77 @@ async def _notes(request: Request, pr: dict[str, Any], language: str) -> tuple[M
         blocks.append(block + (f"\n\n{words['hunk_cut']}" if cut else ""))
     message.log = "\n\n".join(blocks)
     return message, [note["id"] for note in taken]
+
+
+def _batch_items(body: dict[str, Any]) -> list[dict[str, Any]]:
+    """The items the app selected: each a topic and what names it (a check, a comment's
+    text), none twice."""
+    items = body.get("items")
+    if not isinstance(items, list) or not 2 <= len(items) <= BATCH_ITEMS:
+        raise invalid("items", f"items are 2 to {BATCH_ITEMS} items of the pull request.")
+    seen: set[tuple[str, str]] = set()
+    for item in items:
+        if not isinstance(item, dict):
+            raise invalid("items", "An item is {topic, check} or {topic, comment} or {topic}.")
+        topic = choice_field(item, "topic", BATCH_TOPICS)
+        named = {"ci": "check", "comment": "comment"}.get(topic)
+        name = item.get(named) if named else ""
+        if not isinstance(name, str) or (named and not name):
+            raise invalid("items", f"An item of topic {topic} names its {named}.")
+        if (topic, name) in seen:
+            raise invalid("items", "An item is sent once.")
+        seen.add((topic, name))
+    return items
+
+
+async def _batch(
+    request: Request,
+    view: hub_dev.DevView,
+    ctx: hub_dev.Context,
+    pr: dict[str, Any],
+    body: dict[str, Any],
+    language: str,
+) -> Message:
+    """Several of the PR's failed checks, review comments and its conflict as one message,
+    each item numbered with its own facts and others' words quoted as data. Every item is
+    built as when sent alone, so one the PR no longer has refuses the whole message."""
+    words, d_words = strings(language).session_words, strings(language).draft_words
+    items = _batch_items(body)
+    share = max(BATCH_SHARE_MIN, BATCH_CHARS // len(items))
+    base = _pr_base(pr, d_words)
+    target = safe_ref(pr["target"])
+    shown = f"`{target}`" if target else d_words["target_branch"]
+    sections = []
+    for number, item in enumerate(items, 1):
+        if item["topic"] == "ci":
+            message = await _ci(
+                request, view, ctx, pr, item["check"], language, min(share, LOG_CHARS)
+            )
+            label = words["batch_ci"].format(check=_quote(item["check"], 80))
+        elif item["topic"] == "comment":
+            message = await _comment(
+                request, view, ctx, pr, item["comment"], language, min(share, COMMENT_CHARS)
+            )
+            label = words["batch_comment"]
+        else:
+            message = _conflict(pr, language)
+            label = words["batch_conflict"].format(target=shown)
+        item_head = words["batch_item"].format(number=number, label=label)
+        sections.append(
+            message.body(
+                d_words["data_head"],
+                [item_head],
+                skip_facts=len(base.facts),
+                skip_fields=len(base.fields),
+            )
+        )
+    base.head = words["batch_head"].format(
+        ref=_ref(pr["repo"], pr["number"], d_words), on=_on(base.branch, words)
+    )
+    base.ask = words["batch_ask"]
+    base.facts.append(words["batch_fact"].format(count=len(items)))
+    base.question = "\n\n".join(sections)
+    return base
 
 
 # --- A pipeline run ----------------------------------------------------------------------
@@ -609,6 +699,8 @@ async def session_draft(request: Request, device: AppDevice) -> Response:
             message = await _hunk(request, pr, body, language)
         elif topic == "notes":
             message, sent_notes = await _notes(request, pr, language)
+        elif topic == "batch":
+            message = await _batch(request, view, ctx, pr, body, language)
         else:
             message = _conflict(pr, language)
     machines = await run_in_threadpool(

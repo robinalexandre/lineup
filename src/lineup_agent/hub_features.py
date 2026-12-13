@@ -607,10 +607,12 @@ FEATURES: tuple[Feature, ...] = (
         # Claude's plan in a session (session_plan.py, the detail's ``plan``);
         # a pull request linked to a session or unlinked by hand (hub_session_prs.py, §8.8);
         # each computer's battery, CPU, memory and disk (hub_computers.py);
-        # the start of the latest reply on each row of the list (``last_reply``).
+        # the start of the latest reply on each row of the list (``last_reply``);
+        # several of a PR's items in one message (the draft's topic ``batch``, §8.5).
         also=(
             "sessions_remote",
             "dev_to_session",
+            "dev_batch_send",
             "sessions_usage",
             "sessions_live_state",
             "sessions_plan",
@@ -670,8 +672,15 @@ FEATURES: tuple[Feature, ...] = (
         # A GitHub PR's changed files read for the app's diff view (hub_pr_files.py), the
         # user's review notes pinned on them (hub_pr_notes.py), its conversation and the
         # actions taken in it (hub_pr_actions.py), and the deployments waiting for the
-        # user's review (hub_deployments.py).
-        also=("dev_pr_files", "dev_pr_notes", "dev_pr_actions", "dev_deployments"),
+        # user's review (hub_deployments.py), and GitHub's auto-merge turned on or off
+        # (hub_pr_actions.py).
+        also=(
+            "dev_pr_files",
+            "dev_pr_notes",
+            "dev_pr_actions",
+            "dev_auto_merge",
+            "dev_deployments",
+        ),
     ),
     Feature(
         "autonomy",

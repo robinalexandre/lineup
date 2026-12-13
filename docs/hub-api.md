@@ -217,11 +217,13 @@ Device = {
   a session or unlinked by hand, §8.8) and `computers_status` (each computer's battery, CPU,
   memory and disk, §8.9) and `sessions_last_reply` (the start of Claude's latest reply on
   each session, §8.3) with `HUB_SESSIONS`,
-  `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) with both
+  `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
+  (several of its items in one message, §8.5) with both
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
   `dev_pr_files` (a GitHub PR's changed files, §7.1), `dev_pr_notes` (review notes pinned
   on them, §7.6), `dev_pr_actions` (its conversation
-  and its actions, §7.4) and `dev_deployments` (deployments waiting for a review, §7.5) with
+  and its actions, §7.4), `dev_auto_merge` (GitHub's auto-merge turned on or off, §7.4) and
+  `dev_deployments` (deployments waiting for a review, §7.5) with
   `dev` and the server's GitHub token, `chat` (§20) with
   `HUB_CHAT` (on by default), `portrait` (§21) with a memory or foresight, `dreams`
   (§22) while the night dreams run, `autonomy` (§17), `followups` (§18) and
@@ -1813,6 +1815,7 @@ needs no `HUB_GITHUB_ACTIONS`:
 {
   "head": "3f9c…40 hex", "state": "open" | "closed" | "merged", "draft": false,
   "author": "ana", "me": "ana" | null, "can_act": true, "truncated": false, "fetched": instant,
+  "auto_merge": false,   // GitHub's auto-merge is on for this PR (feature `dev_auto_merge`)
   "comments": [{
     "id": "issue/1" | "review/7", "kind": "issue" | "review", "author": "jane", "bot": false,
     "text": "≤4000 chars, plain lines, redacted", "at": instant | null, "url": "https://…" | null,
@@ -1836,7 +1839,16 @@ needs no `HUB_GITHUB_ACTIONS`:
 | `POST /dev/prs/{id}/reactions` | `{"head", "on": "pr" \| "issue/<n>" \| "review/<n>", "content": "+1" \| "-1" \| "laugh" \| "confused" \| "heart" \| "hooray" \| "rocket" \| "eyes"}` | `201 {"reaction": {"on", "content"}}` |
 | `POST /dev/prs/{id}/ready` | `{"head", "draft": bool}` (`false`: ready for review, `true`: back to draft) | `{"pr": PR, "draft": bool}` |
 | `POST /dev/prs/{id}/state` | `{"head", "state": "closed" \| "open"}` | `{"pr": PR}` |
+| `POST /dev/prs/{id}/auto-merge` (feature `dev_auto_merge`) | `{"head", "enabled": bool}` | `{"pr": PR, "auto_merge": bool}` |
 
+- **Auto-merge** goes through GitHub's GraphQL API (`enablePullRequestAutoMerge`,
+  `disablePullRequestAutoMerge`): `true` merges the PR by itself once the checks and reviews
+  its branch rules ask for pass, `false` takes that back. The merge method is the one the
+  repository allows (squash, else a merge commit, else a rebase, as §7.3's merge). Only an
+  open PR; already as asked, nothing is asked of GitHub. GitHub's own refusal (auto-merge not
+  allowed on the repository, the PR already clean, a draft) is said in its words as `409
+  host_refused`. The `head` check below applies: auto-merge is never set on a commit the user
+  did not see. An older server lists no `dev_auto_merge` and answers `404`: the app hides it.
 - **The head shown.** Every action names `head`, the commit the app showed (from the
   conversation, or §7.1's files for a line comment). The server reads the PR again first: a
   push in between answers `409 head_moved` and nothing is done. A line comment also passes it
@@ -2660,7 +2672,9 @@ the hosts: a failed check's log and a review comment's lines are read once, on t
 
 ```json
 {"about": {"kind": "pr" | "build", "id": "widgets-412-ab12cd34"},
- "topic": "ci" | "comment" | "conflict" | "hunk" | "notes",
+ "topic": "ci" | "comment" | "conflict" | "hunk" | "notes" | "batch",
+ "items"?: [{"topic": "ci", "check": "build"}, {"topic": "comment", "comment": "new comment by …"},
+            {"topic": "conflict"}],  // batch: 2 to 12 distinct items of the PR, as sent alone
  "check"?: "build",            // ci on a PR: a check's `name` as GET /dev gives it; default the first failed one
  "comment"?: "new comment by Jane on src/a.py: …",  // comment: the Change's `text` as GET /dev gave it,
                                // only to pick the comment: its words are the record's, never the app's
@@ -2686,6 +2700,18 @@ unresolved. The answer adds `"notes": [note id]`, the notes the message holds, i
 once `/send` or `/start` took the message, the app passes them to `POST
 /dev/prs/{id}/notes/sent`. At most 30 notes and 8 000 characters of their words go in one
 message; the others wait for the next one, and the message says how many.
+
+Topic `batch` (feature `dev_batch_send`; an older server answers `422` on `topic`) sends
+several items of one PR as **one** message: failed checks (each by its `check` name), review
+comments (each by its `comment` line) and the conflict, 2 to 12, none twice (`422` `items`
+otherwise; a run, `kind: "build"`, takes `ci` only and already carries all its failed steps).
+Each item is built exactly as when sent alone, numbered ("Item 1: failed check build"), with
+its own facts and, under the line saying it is data, what others wrote, quoted; the PR's link
+and title are said once. An item the PR no longer has (`404`, or `409 nothing_to_send`)
+refuses the whole message, so nothing is sent that the user did not see. The logs and
+comments share 12 000 characters (at least 600 each), so the message stays under the 20 000 a
+send takes. It is the same draft: nothing is queued, only the user's tap sends it (§8.4's
+bars apply), in the default mode.
 
 ```json
 {
@@ -2742,7 +2768,7 @@ message; the others wait for the next one, and the message says how many.
   no longer in the files; `409 nothing_to_send` when the PR has no conflict, the check or the
   run did not fail, or no check failed; `409 head_moved` for a hunk read at another head, and
   §7.1's errors of the files for a hunk (`not_github`, `disabled`, `host_refused`,
-  `upstream`); `422` (`about`, `kind`, `topic`, `check`, `comment`, `hunk`, `question`) for a
+  `upstream`); `422` (`about`, `kind`, `topic`, `check`, `comment`, `hunk`, `question`, `items`) for a
   malformed request, and `topic` other than `ci` on a run.
 
 ### 8.6 The Claude plan's limits
@@ -3478,7 +3504,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /dev/prs/{id}/files` (feature `dev_pr_files`) | `app` | §7.1 |
 | `POST /dev/prs/{id}/read`, `PUT`/`DELETE /dev/prs/{id}/ack`, `POST /dev/prs/ack-all`, `PUT`/`DELETE /dev/prs/{id}/park`, `DELETE /dev/prs/{id}`, `POST /dev/reviews/{id}/track`, `PUT`/`DELETE /dev/builds/{id}/ack`, `POST /dev/issues/{id}/read`, `DELETE /dev/issues/{id}`, `DELETE /dev/issues`, `POST /dev/news/read` | `app` | §7.2 |
 | `POST /dev/prs/{id}/approve`, `/merge`, `/checks/rerun`, `POST /dev/builds/{id}/rerun` | `app` | §7.3 |
-| `GET /dev/prs/{id}/conversation`, `POST /dev/prs/{id}/comments`, `/reactions`, `/ready`, `/state` (feature `dev_pr_actions`) | `app` | §7.4 |
+| `GET /dev/prs/{id}/conversation`, `POST /dev/prs/{id}/comments`, `/reactions`, `/ready`, `/state` (feature `dev_pr_actions`), `/auto-merge` (feature `dev_auto_merge`) | `app` | §7.4 |
 | `GET /dev/deployments`, `POST /dev/deployments/{id}/review` (feature `dev_deployments`) | `app` | §7.5 |
 | `GET`/`POST /dev/prs/{id}/notes`, `PUT`/`DELETE /dev/prs/{id}/notes/{note_id}`, `POST /dev/prs/{id}/notes/sent` (feature `dev_pr_notes`) | `app` | §7.6 |
 | `GET`/`POST /dev/accounts`, `PUT`/`DELETE /dev/accounts/{id}`, `POST /dev/accounts/{id}/device`, `POST /dev/accounts/{id}/device/poll`, `GET /dev/accounts/{id}/repos`, `GET`/`PUT /dev/repos`, `PUT`/`DELETE /dev/repos/{id}` | `app` | §29 |

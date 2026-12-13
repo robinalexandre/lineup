@@ -47,6 +47,40 @@ struct SessionMessagesTests {
         #expect(String(decoding: conflict, as: UTF8.self) == #"{"about":{"id":"p","kind":"pr"},"topic":"conflict"}"#)
     }
 
+    @Test("Several items go as one batch: each item names its check, its comment line or the conflict")
+    func batchRequest() throws {
+        let comment = Change(kind: .comment, text: "new comment by Jo: why?")
+        let items: [SessionMessageDraftRequest.Item] = [.failedCheck("build"), .comment(comment), .conflict]
+        let endpoint = Routes.SessionMessages.draft(.batch(items, pr: "p"))
+        #expect(endpoint.routeDescription == "POST /sessions/remote/draft" && endpoint.idempotencyKey == nil)
+        #expect(
+            json(endpoint.body) as NSDictionary == [
+                "about": ["kind": "pr", "id": "p"], "topic": "batch",
+                "items": [
+                    ["topic": "ci", "check": "build"],
+                    ["topic": "comment", "comment": "new comment by Jo: why?"],
+                    ["topic": "conflict"],
+                ],
+            ])
+        // The other topics carry no items.
+        let single = try HubJSON.encode(SessionMessageDraftRequest.conflict(pr: "p"))
+        #expect(!String(decoding: single, as: UTF8.self).contains("items"))
+        #expect(SessionMessageDraftRequest.maxBatch == 12)
+
+        let draft = try HubJSON.decode(SessionMessageDraft.self, from: Data(#"{"topic": "batch", "text": "Several things."}"#.utf8))
+        #expect(draft.topic == .batch && draft.permissionMode == nil)
+    }
+
+    @Test("Only a hub that lists dev_batch_send, besides dev_to_session, batches; an older one shows one send per item")
+    func batchGating() {
+        let older = HubAbout(features: ["dev", "sessions", "dev_to_session"])
+        let newer = HubAbout(features: ["dev", "sessions", "dev_to_session", "dev_batch_send"])
+        #expect(!older.batchesSessionMessages && newer.batchesSessionMessages)
+        #expect(!HubAbout(features: ["dev", "sessions", "dev_batch_send"]).batchesSessionMessages)
+        #expect(!HubAbout().batchesSessionMessages)
+        #expect(HubFeature(rawValue: "dev_batch_send") == .devBatchSend)
+    }
+
     @Test("A hunk's draft asks for plan mode, and send and start carry it; the others carry none")
     func permissionMode() throws {
         let body = #"{"topic": "hunk", "text": "Explain this hunk.", "start": {"machine": "mac"}, "permission_mode": "plan"}"#

@@ -126,7 +126,7 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-267 features in 18 categories, each in a line here:
+268 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
 - **It remembers, and you see it all** (14): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
@@ -141,13 +141,13 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Food & health** (17): A food journal from a photo, workout programmes and their runner, recipes with timers, Withings weight, sleep, heart and sport, all kept on your server.<br><img src="docs/images/features/health.webp" width="420" alt="Food &amp; health">
 - **Reminders & tasks** (7): Scheduled tasks that stay quiet when there is nothing new, reminders on your phone, in a repository or in Apple Reminders.<br><img src="docs/images/features/tasks.webp" width="420" alt="Reminders &amp; tasks">
 - **Web & browser** (19): Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.<br><img src="docs/images/features/web.webp" width="420" alt="Web &amp; browser">
-- **Work & code** (32): For people who code: your Claude Code sessions followed and driven from your phone, pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
+- **Work & code** (33): For people who code: your Claude Code sessions followed and driven from your phone, pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
 - **Money** (7): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
 - **Apps & services** (3): Apple Notes and the iCloud login, any service with an MCP server.
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
 - **Self-hosting** (20): A wizard, any model or your Claude subscription, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 267 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 268 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -258,7 +258,7 @@ Each feature adds its own rules on top, described on its page:
 | [Memory on the knowledge map](docs/memory-notes.md#what-it-writes-and-where) | On by default with the knowledge base. A copy of the memory, written only on your server or in a folder a notes repository encrypts, and never pushed to a remote when the notes move there; a line that looks like a key, a token or a password gets no note. Each fact's text goes to the model once, as data, for its subject topics. |
 | [Night dreams](docs/dreams.md#rules) | Off by default. Two model calls without tools; what the journal, notes, events and reminders say is data. A thought or a fact to remember is a proposal told in the briefing, and nothing is written to the memory without your yes. |
 | [Foresight](docs/foresight.md#rules) | Off by default. No tools; guesses are told only once they prove right and never acted on. The portrait is read by requests only after your own clean yes, its text the night's; the score keeps numbers only, so others' words never reach what lasts. |
-| [Coding sessions](docs/sessions.md#what-leaves-a-computer-and-what-the-hub-keeps) | Off by default. Each computer's uploader has its own token, which can send but read nothing, and only for its own machine; it sends prompts, replies and tool names, never tool output, thinking or images, with secrets masked by the same rules on both sides. The sessions are data: no tool of the assistant reads them. Talking to a session from the app is off until a computer is turned on both in the app and on the computer; a separate runner token reads only its computer's queue, which only the app's token fills (never the assistant, a mail or a page); it runs only in the folders allowed there, and every permission prompt waits for your answer in the app. A failed check, a review comment, a conflict or your review notes on its diff go to a pull request's session only on your tap, after you read the message: others' words (comments, log lines, the code) are quoted in it as data, secrets masked. |
+| [Coding sessions](docs/sessions.md#what-leaves-a-computer-and-what-the-hub-keeps) | Off by default. Each computer's uploader has its own token, which can send but read nothing, and only for its own machine; it sends prompts, replies and tool names, never tool output, thinking or images, with secrets masked by the same rules on both sides. The sessions are data: no tool of the assistant reads them. Talking to a session from the app is off until a computer is turned on both in the app and on the computer; a separate runner token reads only its computer's queue, which only the app's token fills (never the assistant, a mail or a page); it runs only in the folders allowed there, and every permission prompt waits for your answer in the app. A failed check, a review comment, a conflict or your review notes on its diff go to a pull request's session only on your tap, after you read the message, alone or several in one message: others' words (comments, log lines, the code) are quoted in it as data, secrets masked. |
 | [Dev activity](docs/dev-activity.md#what-it-may-not-do) | Off by default. GitHub's webhook is checked against its signature over the raw body, and an address sending bad ones is held back without delaying signed deliveries. Approving, merging and re-running need their own setting; a merge is refused unless the PR waits for it. Azure DevOps is never called. Third-party text is plain data, and what looks like a key or token is masked in the records and logs it keeps. |
 | [Automations](docs/automations.md#what-may-set-one-up-and-what-may-not) | Off by default, and each automation is created off. Only the app's routes write them; creating, changing and turning one on need a trusted device (the Apple app paired with a trusted code, or a browser after its passkey check), never the assistant, a mail, a page, an issue or a webhook. An event passes only checked facts (a repository, a number, a check's or a label's name) as data, never an issue's or a PR's text or a webhook's body; a run it starts asks before acting. Each webhook has its own HMAC secret, calls are rate-limited, and each automation runs once per event and at most six times an hour. |
 | [Coding jobs](docs/jobs.md#guardrails), [nightly review](docs/review.md) | The coder has none of the agent's secrets and can touch only what its GitHub token can. What its sessions say is data, and only your own message is passed to one. The review hands a day of your conversations to the coder, and only to a private repository. |
@@ -483,9 +483,10 @@ was **not run against the real service** yet, collected from the feature pages:
   and Azure DevOps; from this repository only against simulated GitHub answers and
   webhooks, and not yet with the Lineup apps. A pull request's files and the question
   about a change, the review notes pinned on its diff and sent to its session, its
-  conversation and its actions, and the deployments waiting for a review were tried against
-  recorded GitHub answers and the apps' mock hubs only; the calls that mark a PR ready
-  or back to draft never reached GitHub ([dev-activity.md](docs/dev-activity.md)).
+  conversation and its actions, the several items sent to a session in one message, and the
+  deployments waiting for a review were tried against recorded GitHub answers and the apps'
+  mock hubs only; the calls that mark a PR ready or back to draft, or turn its auto-merge on
+  or off, never reached GitHub ([dev-activity.md](docs/dev-activity.md)).
 - **Memory on the knowledge map**: ported from a private deployment where it runs against
   GitHub and the kb container; from this repository only against a simulated GitHub and
   model.

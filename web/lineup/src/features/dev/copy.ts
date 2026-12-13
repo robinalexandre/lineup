@@ -574,6 +574,29 @@ const fr = {
     headMoved: 'La PR a reçu un push entre-temps : rien n’a été fait. Regarde-la de nouveau.',
   },
 
+  batch: {
+    title: 'Plusieurs points à envoyer',
+    hint: 'Coche ce qui doit partir ensemble : un seul message, chaque point cité comme donnée.',
+    ci: (name: string) => `Échec de CI : ${name}`,
+    comment: (who: string) => `Commentaire de ${who}`,
+    conflict: (target: string) => `Conflit avec ${target}`,
+    pick: (label: string) => `Choisir : ${label}`,
+    send: (n: number) => `Envoyer ${n} à la session…`,
+    subject: (n: number) => `${n} points d’une même PR`,
+    tooMany: (max: number) => `${max} points au plus par message.`,
+    autoMergeOn: 'Activer l’auto-merge',
+    autoMergeOff: 'Couper l’auto-merge',
+    autoMergeIs: 'L’auto-merge est actif : GitHub fusionnera la PR dès que les contrôles et les revues demandés passent.',
+    confirmAutoMergeOn: (ref: string, head: string) =>
+      `Activer l’auto-merge de ${ref}, au commit ${head} ? GitHub la fusionnera dès que les contrôles et les revues demandés passent.`,
+    confirmAutoMergeOff: (ref: string, head: string) => `Couper l’auto-merge de ${ref}, au commit ${head} ?`,
+    autoMergeEnabled: (ref: string) => `Auto-merge activé sur ${ref}`,
+    autoMergeDisabled: (ref: string) => `Auto-merge coupé sur ${ref}`,
+    newestFirst: 'Plus récents d’abord',
+    oldestFirst: 'Plus anciens d’abord',
+    order: 'Ordre des fils',
+  },
+
   reaction: {
     '+1': 'Pouce levé',
     '-1': 'Pouce baissé',
@@ -1182,6 +1205,29 @@ const en: typeof fr = {
     closed: (ref: string) => `${ref} closed`,
     reopened: (ref: string) => `${ref} reopened`,
     headMoved: 'The PR got a push in between: nothing was done. Look at it again.',
+  },
+
+  batch: {
+    title: 'Several items to send',
+    hint: 'Tick what should go together: one message, each item quoted as data.',
+    ci: (name: string) => `Failed check: ${name}`,
+    comment: (who: string) => `Comment by ${who}`,
+    conflict: (target: string) => `Conflict with ${target}`,
+    pick: (label: string) => `Pick: ${label}`,
+    send: (n: number) => `Send ${n} to the session…`,
+    subject: (n: number) => `${n} items of one PR`,
+    tooMany: (max: number) => `At most ${max} items in one message.`,
+    autoMergeOn: 'Turn on auto-merge',
+    autoMergeOff: 'Turn off auto-merge',
+    autoMergeIs: 'Auto-merge is on: GitHub will merge the PR once the required checks and reviews pass.',
+    confirmAutoMergeOn: (ref: string, head: string) =>
+      `Turn on auto-merge for ${ref}, at commit ${head}? GitHub will merge it once the required checks and reviews pass.`,
+    confirmAutoMergeOff: (ref: string, head: string) => `Turn off auto-merge for ${ref}, at commit ${head}?`,
+    autoMergeEnabled: (ref: string) => `Auto-merge on for ${ref}`,
+    autoMergeDisabled: (ref: string) => `Auto-merge off for ${ref}`,
+    newestFirst: 'Newest first',
+    oldestFirst: 'Oldest first',
+    order: 'Thread order',
   },
 
   reaction: {
@@ -1797,6 +1843,29 @@ const es: typeof fr = {
     headMoved: 'La PR recibió un push entretanto: no se hizo nada. Vuelve a mirarla.',
   },
 
+  batch: {
+    title: 'Varios puntos que enviar',
+    hint: 'Marca lo que debe ir junto: un solo mensaje, cada punto citado como dato.',
+    ci: (name: string) => `Check fallido: ${name}`,
+    comment: (who: string) => `Comentario de ${who}`,
+    conflict: (target: string) => `Conflicto con ${target}`,
+    pick: (label: string) => `Elegir: ${label}`,
+    send: (n: number) => `Enviar ${n} a la sesión…`,
+    subject: (n: number) => `${n} puntos de una misma PR`,
+    tooMany: (max: number) => `Como máximo ${max} puntos por mensaje.`,
+    autoMergeOn: 'Activar el auto-merge',
+    autoMergeOff: 'Desactivar el auto-merge',
+    autoMergeIs: 'El auto-merge está activo: GitHub fusionará la PR cuando pasen los checks y las revisiones exigidos.',
+    confirmAutoMergeOn: (ref: string, head: string) =>
+      `¿Activar el auto-merge de ${ref}, en el commit ${head}? GitHub la fusionará cuando pasen los checks y las revisiones exigidos.`,
+    confirmAutoMergeOff: (ref: string, head: string) => `¿Desactivar el auto-merge de ${ref}, en el commit ${head}?`,
+    autoMergeEnabled: (ref: string) => `Auto-merge activado en ${ref}`,
+    autoMergeDisabled: (ref: string) => `Auto-merge desactivado en ${ref}`,
+    newestFirst: 'Más recientes primero',
+    oldestFirst: 'Más antiguos primero',
+    order: 'Orden de los hilos',
+  },
+
   reaction: {
     '+1': 'Pulgar arriba',
     '-1': 'Pulgar abajo',
@@ -2403,6 +2472,29 @@ const zh: typeof fr = {
     closed: (ref: string) => `${ref} 已关闭`,
     reopened: (ref: string) => `${ref} 已重新打开`,
     headMoved: '期间这个拉取请求有了新的推送：什么也没做。请重新查看。',
+  },
+
+  batch: {
+    title: '要一起发送的多项内容',
+    hint: '勾选要一起发送的内容：合成一条消息，每项都作为数据引用。',
+    ci: (name: string) => `失败的检查：${name}`,
+    comment: (who: string) => `${who} 的评论`,
+    conflict: (target: string) => `与 ${target} 的冲突`,
+    pick: (label: string) => `选择：${label}`,
+    send: (n: number) => `把 ${n} 项发给会话…`,
+    subject: (n: number) => `同一个拉取请求的 ${n} 项`,
+    tooMany: (max: number) => `一条消息最多 ${max} 项。`,
+    autoMergeOn: '开启自动合并',
+    autoMergeOff: '关闭自动合并',
+    autoMergeIs: '自动合并已开启：必需的检查和审查通过后，GitHub 会合并这个拉取请求。',
+    confirmAutoMergeOn: (ref: string, head: string) =>
+      `为 ${ref} 开启自动合并（提交 ${head}）？必需的检查和审查通过后，GitHub 会合并它。`,
+    confirmAutoMergeOff: (ref: string, head: string) => `为 ${ref} 关闭自动合并（提交 ${head}）？`,
+    autoMergeEnabled: (ref: string) => `已为 ${ref} 开启自动合并`,
+    autoMergeDisabled: (ref: string) => `已为 ${ref} 关闭自动合并`,
+    newestFirst: '最新的在前',
+    oldestFirst: '最早的在前',
+    order: '讨论串顺序',
   },
 
   reaction: {

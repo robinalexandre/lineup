@@ -85,6 +85,13 @@ else is affected). The review notes pinned on a PR's files (`dev_pr_notes`, list
 `dev_pr_files`, [hub-api.md §7.6](hub-api.md#76-review-notes-pinned-on-a-prs-files-github-only))
 are new routes, the draft's topic `notes` and its optional `notes` answer field: an older
 server lists no such name, so the app offers no notes; an older app never calls them.
+Several items of a PR sent in one message (`dev_batch_send`, listed with `sessions`,
+[hub-api.md §8.5](hub-api.md#85-a-pull-requests-or-a-runs-news-sent-to-its-session)) is the
+draft's new topic `batch` with its optional `items`: an older server lists no such name, so the
+app offers one send per item as before; an older app never asks. GitHub's auto-merge
+(`dev_auto_merge`, listed with `dev`, [hub-api.md §7.4](hub-api.md#74-a-pull-requests-conversation-and-its-actions-github-only))
+adds one route and an optional `auto_merge` field on the conversation: an older app skips
+the field, an older server lists no name and the app shows no auto-merge toggle.
 
 Today's one "Needs you" inbox (`needs_you`, [hub-api.md §5.1](hub-api.md#51-needs-you)) is
 the same: the rows it adds (a session's prompt, a deployment waiting) come only with

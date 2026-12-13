@@ -399,6 +399,20 @@ final class DevStore {
         await reloadAfterAction(pr: id)
     }
 
+    /// GitHub's auto-merge on or off, at the head shown (feature `dev_auto_merge`).
+    func setAutoMerge(pr id: String, head: String, enabled: Bool) async throws(APIError) {
+        let answer: PRResponse
+        do throws(APIError) {
+            answer = try await repository.client.send(
+                Routes.Dev.autoMerge(pr: id, PullRequestAutoMergeRequest(head: head, enabled: enabled)))
+        } catch {
+            await reloadAfterRefusal(pr: id, error)
+            throw error
+        }
+        edit { $0.replace(answer.pr) }
+        await reloadAfterAction(pr: id)
+    }
+
     private func reloadAfterAction(pr id: String) async {
         await loadConversation(pr: id)
         await refresh()

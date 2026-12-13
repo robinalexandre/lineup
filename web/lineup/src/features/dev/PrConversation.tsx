@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { conversationQuery, REACTIONS, type Conversation, type PrComment, type PullRequest, type Reaction } from '../../api/dev';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
-import { offersPrActions } from '../../api/sessionFeedback';
+import { offersAutoMerge, offersPrActions } from '../../api/sessionFeedback';
 import { EmptyState, SkeletonRow } from '../../design/components';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { agoAge, parseInstant } from '../../shared/format';
@@ -48,15 +48,36 @@ export function threadsOf(comments: PrComment[]): PrComment[][] {
   return [...threads.values()];
 }
 
-/** The PR's state entries for the action menu: ready or back to draft, close. */
+/** The threads by their latest comment: the newest first, or the way they started. */
+export function orderThreads(threads: PrComment[][], comments: PrComment[], newestFirst: boolean): PrComment[][] {
+  if (!newestFirst) return threads;
+  const place = new Map(comments.map((comment, index) => [comment.id, index]));
+  const latest = (thread: PrComment[]) => Math.max(...thread.map((comment) => place.get(comment.id) ?? -1));
+  return [...threads].sort((a, b) => latest(b) - latest(a));
+}
+
+/** The PR's state entries for the action menu: auto-merge, ready or back to draft, close. */
 export function stateEntries(
   pr: PullRequest,
   talk: Conversation | undefined,
   offline: boolean,
-  c: { setDraft: (head: string, draft: boolean) => void; setState: (head: string, state: 'open' | 'closed') => void },
+  c: {
+    setDraft: (head: string, draft: boolean) => void;
+    setState: (head: string, state: 'open' | 'closed') => void;
+    setAutoMerge?: (head: string, enabled: boolean) => void;
+  },
 ): MenuEntry[] {
   if (!talk || !talk.can_act || talk.state !== 'open' || isFinal(pr.status)) return [];
+  const autoMerge: MenuEntry[] =
+    offersAutoMerge() && c.setAutoMerge && (talk.auto_merge || !talk.draft)
+      ? [
+          talk.auto_merge
+            ? { label: devCopy.batch.autoMergeOff, onSelect: () => c.setAutoMerge!(talk.head, false), disabled: offline }
+            : { label: devCopy.batch.autoMergeOn, onSelect: () => c.setAutoMerge!(talk.head, true), disabled: offline },
+        ]
+      : [];
   return [
+    ...autoMerge,
     talk.draft
       ? { label: devCopy.conversation.ready, onSelect: () => c.setDraft(talk.head, false), disabled: offline }
       : { label: devCopy.conversation.toDraft, onSelect: () => c.setDraft(talk.head, true), disabled: offline },
@@ -68,19 +89,38 @@ export function ConversationSection({ pr, offline }: { pr: PullRequest; offline:
   const commands = useDevCommands();
   const query = useConversation(pr);
   const now = useNow(60_000);
+  const [newestFirst, setNewestFirst] = useState(true);
   const c = commands.pr(pr);
   const talk = query.data;
   const acts = talk?.can_act === true && !offline;
 
   if (!offersPrActions() || pr.host !== 'github') return null;
+  const threads = talk ? orderThreads(threadsOf(talk.comments), talk.comments, newestFirst) : [];
   return (
-    <DetailSection title={devCopy.conversation.title} count={talk?.comments.length}>
+    <DetailSection
+      title={devCopy.conversation.title}
+      count={talk?.comments.length}
+      accessory={
+        threads.length > 1 ? (
+          <button
+            type="button"
+            className="button button--plain"
+            aria-pressed={newestFirst}
+            aria-label={devCopy.batch.order}
+            onClick={() => setNewestFirst((value) => !value)}
+          >
+            {newestFirst ? devCopy.batch.newestFirst : devCopy.batch.oldestFirst}
+          </button>
+        ) : undefined
+      }
+    >
       {talk ? (
         <>
           {talk.draft ? <p className="field__help">{devCopy.conversation.isDraft}</p> : null}
+          {talk.auto_merge ? <p className="field__help">{devCopy.batch.autoMergeIs}</p> : null}
           {talk.comments.length === 0 ? <p className="dev-card__empty">{devCopy.conversation.none}</p> : null}
           <ul className="dev-rows dev-thread-list">
-            {threadsOf(talk.comments).map((thread) => (
+            {threads.map((thread) => (
               <li key={thread[0]!.id} className="dev-thread">
                 {thread[0]!.file ? (
                   <p className="dev-thread__place t-mono t-caption">

@@ -131,6 +131,24 @@ public struct PullRequestThread: Hashable, Sendable, Identifiable {
     /// A reply goes to a review thread only.
     public var isReview: Bool { root.kind == .review }
 
+    /// The place of its last comment in the conversation: what "newest first" sorts by.
+    func lastActivity(in order: [String: Int]) -> Int {
+        comments.compactMap { order[$0.id] }.max() ?? -1
+    }
+
+    /// The threads by their latest comment, the newest first. `comments` is the conversation as
+    /// the hub lists it, oldest first, so a thread's place is its last comment's.
+    public static func newestFirst(_ threads: [PullRequestThread], of comments: [PullRequestComment]) -> [PullRequestThread] {
+        let order = Dictionary(
+            comments.enumerated().map { place, comment in (comment.id, place) }, uniquingKeysWith: { _, last in last })
+        return threads.enumerated()
+            .sorted { lhs, rhs in
+                let (a, b) = (lhs.element.lastActivity(in: order), rhs.element.lastActivity(in: order))
+                return a == b ? lhs.offset < rhs.offset : a > b
+            }
+            .map(\.element)
+    }
+
     /// Threads in the order they started, each comment in its thread's order. A reply whose
     /// thread is not in the list stands alone.
     public static func group(_ comments: [PullRequestComment]) -> [PullRequestThread] {
@@ -162,6 +180,8 @@ public struct PullRequestConversation: Codable, Hashable, Sendable {
     public var head: String
     public var state: State
     public var draft: Bool
+    /// GitHub's auto-merge is on (feature `dev_auto_merge`); false on an older hub.
+    public var autoMerge: Bool
     public var author: String?
     /// The GitHub account the server acts as.
     public var me: String?
@@ -173,12 +193,14 @@ public struct PullRequestConversation: Codable, Hashable, Sendable {
     public var comments: [PullRequestComment]
 
     public init(
-        head: String, state: State = .open, draft: Bool = false, author: String? = nil, me: String? = nil,
-        canAct: Bool = false, truncated: Bool = false, fetched: Date? = nil, comments: [PullRequestComment] = []
+        head: String, state: State = .open, draft: Bool = false, autoMerge: Bool = false, author: String? = nil,
+        me: String? = nil, canAct: Bool = false, truncated: Bool = false, fetched: Date? = nil,
+        comments: [PullRequestComment] = []
     ) {
         self.head = head
         self.state = state
         self.draft = draft
+        self.autoMerge = autoMerge
         self.author = author
         self.me = me
         self.canAct = canAct
@@ -190,6 +212,7 @@ public struct PullRequestConversation: Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case head, state, draft, author, me, truncated, fetched, comments
         case canAct = "can_act"
+        case autoMerge = "auto_merge"
     }
 
     public init(from decoder: Decoder) throws {
@@ -197,6 +220,7 @@ public struct PullRequestConversation: Codable, Hashable, Sendable {
         head = (try? values.decodeIfPresent(String.self, forKey: .head)) ?? ""
         state = (try? values.decodeIfPresent(State.self, forKey: .state)) ?? .unknown
         draft = (try? values.decodeIfPresent(Bool.self, forKey: .draft)) ?? false
+        autoMerge = (try? values.decodeIfPresent(Bool.self, forKey: .autoMerge)) ?? false
         author = try? values.decodeIfPresent(String.self, forKey: .author)
         me = try? values.decodeIfPresent(String.self, forKey: .me)
         // Without a head, nothing can be sent back: read-only.
@@ -323,6 +347,18 @@ public struct PullRequestReadyRequest: Codable, Hashable, Sendable {
     public init(head: String, draft: Bool) {
         self.head = head
         self.draft = draft
+    }
+}
+
+/// `POST /dev/prs/{id}/auto-merge` (feature `dev_auto_merge`): GitHub merges the PR by itself once
+/// the checks and reviews its branch rules ask for pass (`enabled` true), or stops doing so.
+public struct PullRequestAutoMergeRequest: Codable, Hashable, Sendable {
+    public var head: String
+    public var enabled: Bool
+
+    public init(head: String, enabled: Bool) {
+        self.head = head
+        self.enabled = enabled
     }
 }
 

@@ -12,6 +12,7 @@ import {
   postReaction,
   rerunBuild,
   rerunCheck,
+  setAutoMerge,
   setDraft,
   setPrState,
   type CommentBody,
@@ -23,7 +24,7 @@ import {
   type ReviewRequest,
 } from '../../api/dev';
 import { draftHandoff } from '../../api/delegate';
-import type { HunkRef } from '../../api/sessionFeedback';
+import type { BatchItem, HunkRef } from '../../api/sessionFeedback';
 import { hub } from '../../api/hub';
 import { paths } from '../../app/links';
 import { devCopy } from './copy';
@@ -72,6 +73,23 @@ export function useDevCommands() {
           ui.open({ kind: 'toSession', request: { about: { kind: 'pr', id: item.id }, topic: 'comment', comment: text } }),
         sendConflict: () =>
           ui.open({ kind: 'toSession', request: { about: { kind: 'pr', id: item.id }, topic: 'conflict' } }),
+        sendBatch: (items: BatchItem[]) =>
+          ui.open({
+            kind: 'toSession',
+            request: { about: { kind: 'pr', id: item.id }, topic: 'batch', items, subject: devCopy.batch.subject(items.length) },
+          }),
+        setAutoMerge: (head: string, enabled: boolean) =>
+          ui.open({
+            kind: 'confirm',
+            title: enabled ? devCopy.batch.confirmAutoMergeOn(ref, head.slice(0, 7)) : devCopy.batch.confirmAutoMergeOff(ref, head.slice(0, 7)),
+            button: enabled ? devCopy.batch.autoMergeOn : devCopy.batch.autoMergeOff,
+            onConfirm: () =>
+              actions.host(
+                enabled ? devCopy.batch.autoMergeEnabled(ref) : devCopy.batch.autoMergeDisabled(ref),
+                () => setAutoMerge(hub, item.id, head, enabled),
+                (data, answer) => putPr(data, answer.pr),
+              ),
+          }),
         explainHunk: (hunk: HunkRef) =>
           ui.open({ kind: 'toSession', request: { about: { kind: 'pr', id: item.id }, topic: 'hunk', hunk } }),
         askHunk: (hunk: HunkRef) => ui.open({ kind: 'askHunk', prId: item.id, hunk }),

@@ -194,6 +194,27 @@ reaches GitHub; the notes are yours, not review comments
 ([hub-api.md §7.6](hub-api.md#76-review-notes-pinned-on-a-prs-files-github-only)).
 Verified against recorded GitHub answers only, never against a real session end to end.
 
+## Several items at once, and auto-merge
+
+On a PR, "Select" lets you tick several of its failed checks, review comments and its
+conflict, then "Send N to the session": one message, each item numbered with its own facts
+and what others wrote quoted as data, the PR said once. The same message screen, the same
+session choice and the same rules as a single item: you read it, may change it, and send it
+on your tap, from a trusted device only. If a ticked item is gone when the message is
+prepared (a comment deleted, a conflict fixed), the whole message is refused and nothing is
+sent. At most 12 items; logs and comments share the room of one send
+([hub-api.md §8.5](hub-api.md#85-a-pull-requests-or-a-runs-news-sent-to-its-session)). A
+failed run on the Pipelines screen already carries all its failed steps in one message.
+
+With actions allowed, a GitHub PR's menu turns GitHub's auto-merge on or off: the PR then
+merges by itself once the checks and reviews its branch rules ask for pass. It names the head
+commit you saw, so a push in between is refused; the merge method is the one the repository
+allows, and GitHub's own refusal (auto-merge not enabled on the repository, for instance) is
+shown as is. The conversation lists review threads newest first by default, with a switch to
+read them oldest first. Verified against recorded GitHub answers only; the GraphQL calls were
+never run against GitHub from here
+([hub-api.md §7.4](hub-api.md#74-a-pull-requests-conversation-and-its-actions-github-only)).
+
 ## Azure DevOps
 
 The pr-watch skill follows Azure DevOps PRs and pipelines too. By default the server never
