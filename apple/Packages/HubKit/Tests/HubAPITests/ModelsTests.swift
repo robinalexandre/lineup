@@ -72,6 +72,31 @@ struct ModelsTests {
         #expect(page.hasChoice)
     }
 
+    @Test("Who does what: roles read when the server sends them, null sent as such to follow the chat")
+    func roles() async throws {
+        let set = Routes.Models.setBackground("mdl_1a2b3c4d")
+        #expect(set.method == .put && set.path == "/models/roles")
+        #expect(bodyObject(set.body) as? [String: String] == ["background": "mdl_1a2b3c4d"])
+        let back = bodyObject(Routes.Models.setBackground(nil).body) as? [String: Any]
+        #expect(back?.keys.sorted() == ["background"] && back?["background"] is NSNull)
+
+        let older = try HubJSON.decoder().decode(ModelsPage.self, from: Data(#"{"active": "server", "models": []}"#.utf8))
+        #expect(older.roles == nil)
+        let newer = try HubJSON.decoder().decode(
+            ModelsPage.self,
+            from: Data(#"{"active": "server", "roles": {"chat": "server", "background": "mdl_1a2b3c4d"}, "models": []}"#.utf8))
+        #expect(newer.roles?.background == "mdl_1a2b3c4d")
+
+        let mock = fixedMock()
+        let start = try await mock.send(Routes.Models.list())
+        #expect(start.roles == ModelRoles() && start.backgroundChoices.count == start.models.count)
+        let local = try #require(start.models.first { !$0.isServers })
+        #expect(try await mock.send(Routes.Models.setBackground(local.id)).roles?.background == local.id)
+        await #expect(throws: APIError.self) { try await mock.send(Routes.Models.setBackground("mdl_00000000")) }
+        _ = try await mock.send(Routes.Models.remove(local.id))
+        #expect(try await mock.send(Routes.Models.list()).roles?.background == nil)
+    }
+
     @Test("A sign-in page is taken over https only")
     func signIn() throws {
         let good = Data(#"{"sign_in": {"signed_in": false, "url": "https://auth.openai.com/codex/device", "code": "AB-12"}}"#.utf8)

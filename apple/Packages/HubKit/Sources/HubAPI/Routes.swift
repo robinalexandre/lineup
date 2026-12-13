@@ -1360,6 +1360,12 @@ extension Routes {
         public static func turnServer(on: Bool) -> Endpoint<ModelsPage> {
             .send(.put, "/models/server", body: ModelSwitch(on: on))
         }
+
+        /// The background work given to a model of the list, or back to the chat's (`nil`), from the
+        /// next call; answers the whole list. Only on a server whose list has `roles`.
+        public static func setBackground(_ id: String?) -> Endpoint<ModelsPage> {
+            .send(.put, "/models/roles", body: ModelRoles(background: id))
+        }
     }
 }
 

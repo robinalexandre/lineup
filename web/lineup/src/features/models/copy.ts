@@ -48,6 +48,14 @@ const fr = {
   copied: 'Code copié',
   close: 'Fermer',
   actions: (name: string) => `Actions pour ${name}`,
+  background: {
+    title: 'Travail de fond',
+    label: 'Modèle du travail de fond',
+    same: 'Comme le chat',
+    footer: `Les appels au modèle que l’assistant fait de lui-même${NNBSP}: la réponse d’une recherche, un scan à lire, le rêve de la nuit. Si ce modèle ne peut pas répondre, celui du serveur prend le relais.`,
+    changed: (name: string) => `${name} fait le travail de fond dès le prochain appel`,
+    followsChat: 'Le travail de fond suit le modèle du chat',
+  },
   switcher: {
     label: 'Modèle qui répond',
     failed: 'Le modèle n’a pas pu être changé.',
@@ -142,6 +150,15 @@ const en: typeof fr = {
   copied: 'Code copied',
   close: 'Close',
   actions: (name: string) => `Actions for ${name}`,
+  background: {
+    title: 'Background work',
+    label: 'Model for background work',
+    same: 'Same as chat',
+    footer:
+      'The model calls the assistant makes by itself: a search’s answer, a scan to read, the night’s dream. If this model can’t answer, the server’s model takes over.',
+    changed: (name: string) => `${name} does the background work from the next call`,
+    followsChat: 'Background work follows the chat’s model',
+  },
   switcher: {
     label: 'Model answering',
     failed: 'The model couldn’t be changed.',
@@ -236,6 +253,15 @@ const es: typeof fr = {
   copied: 'Código copiado',
   close: 'Cerrar',
   actions: (name: string) => `Acciones para ${name}`,
+  background: {
+    title: 'Trabajo en segundo plano',
+    label: 'Modelo del trabajo en segundo plano',
+    same: 'Igual que el chat',
+    footer:
+      'Las llamadas al modelo que el asistente hace por su cuenta: la respuesta de una búsqueda, un escaneo que leer, el sueño de la noche. Si este modelo no puede responder, toma el relevo el del servidor.',
+    changed: (name: string) => `${name} hace el trabajo en segundo plano desde la próxima llamada`,
+    followsChat: 'El trabajo en segundo plano sigue al modelo del chat',
+  },
   switcher: {
     label: 'Modelo que responde',
     failed: 'No se ha podido cambiar el modelo.',
@@ -330,6 +356,14 @@ const zh: typeof fr = {
   copied: '已复制代码',
   close: '关闭',
   actions: (name: string) => `${name} 的操作`,
+  background: {
+    title: '后台工作',
+    label: '后台工作使用的模型',
+    same: '与聊天相同',
+    footer: '助手自行发起的模型调用：搜索的回答、要读取的扫描件、夜里的梦。若该模型无法回答，由服务器的模型接手。',
+    changed: (name: string) => `${name} 从下一次调用起负责后台工作`,
+    followsChat: '后台工作跟随聊天的模型',
+  },
   switcher: {
     label: '回答的模型',
     failed: '无法切换模型。',

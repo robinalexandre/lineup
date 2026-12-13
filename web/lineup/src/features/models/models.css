@@ -39,6 +39,10 @@
 .models__add {
   justify-self: start;
 }
+.models__roles {
+  display: grid;
+  gap: var(--space-s);
+}
 .models__sign-in {
   gap: var(--space-m);
 }

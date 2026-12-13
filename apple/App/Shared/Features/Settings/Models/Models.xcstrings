@@ -16,6 +16,36 @@
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Responde" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Répond" } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正在回答" } } } },
+    "models.background.changed %@" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "%@ does the background work from the next call" } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ hace el trabajo en segundo plano desde la próxima llamada" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ fait le travail de fond dès le prochain appel" } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%@ 从下一次调用起负责后台工作" } } } },
+    "models.background.follows_chat" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "Background work follows the chat’s model" } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "El trabajo en segundo plano sigue al modelo del chat" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le travail de fond suit le modèle du chat" } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "后台工作跟随聊天的模型" } } } },
+    "models.background.footer" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "The model calls the assistant makes by itself: a search’s answer, a scan to read, the night’s dream. If this model can’t answer, the server’s model takes over." } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Las llamadas al modelo que el asistente hace por su cuenta: la respuesta de una búsqueda, un escaneo que leer, el sueño de la noche. Si este modelo no puede responder, toma el relevo el del servidor." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les appels au modèle que l’assistant fait de lui-même : la réponse d’une recherche, un scan à lire, le rêve de la nuit. Si ce modèle ne peut pas répondre, celui du serveur prend le relais." } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "助手自行发起的模型调用：搜索的回答、要读取的扫描件、夜里的梦。若该模型无法回答，由服务器的模型接手。" } } } },
+    "models.background.label" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "Model" } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Modelo" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Modèle" } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "模型" } } } },
+    "models.background.same" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "Same as chat" } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Igual que el chat" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Comme le chat" } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "与聊天相同" } } } },
+    "models.background.title" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "Background work" } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Trabajo en segundo plano" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Travail de fond" } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "后台工作" } } } },
     "models.engine.api" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "API" } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "API" } },

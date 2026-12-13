@@ -159,6 +159,32 @@ describe('Models', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
   });
 
+  it('gives the background work its own model, then sets it back to the chat’s', async () => {
+    const withRoles = (background: string | null) => ({ ...list(), roles: { chat: 'server', background } });
+    const { calls } = open({
+      'GET /hub/v1/models': { body: withRoles(null) },
+      'PUT /hub/v1/models/roles': { body: withRoles(LOCAL.id) },
+    });
+    const section = await screen.findByTestId('models-background');
+    const picker = within(section).getByRole('combobox', { name: 'Modèle du travail de fond' });
+    expect(picker).toHaveValue('');
+    expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Comme le chat',
+      SERVER.label,
+      'Maison',
+    ]);
+    await userEvent.selectOptions(picker, LOCAL.id);
+    await waitFor(() => expect(toastText()).toContain('Maison fait le travail de fond dès le prochain appel'));
+    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ background: LOCAL.id });
+    expect(picker).toHaveValue(LOCAL.id);
+  });
+
+  it('shows no background picker on a server without roles', async () => {
+    open();
+    await screen.findByTestId('model-server');
+    expect(screen.queryByTestId('models-background')).toBeNull();
+  });
+
   it('is hidden from Réglages on a hub that does not offer it', async () => {
     aboutStore.set({ assistant_name: 'Sam', languages: ['fr'], features: ['chat', 'accounts'] });
     open({}, '/settings');

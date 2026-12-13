@@ -42,8 +42,15 @@ export interface Model {
   off: boolean;
 }
 
+export interface ModelRoles {
+  /** The model of the background work (the server's own model calls); null follows the chat's. */
+  background: string | null;
+}
+
 export interface Models {
   active: string;
+  /** Who does what; null from a server that has no roles (the background follows the chat there). */
+  roles: ModelRoles | null;
   providers: ModelProvider[];
   models: Model[];
 }
@@ -114,7 +121,11 @@ export function readModels(raw: unknown): Models {
     .map(readProvider)
     .filter((p): p is ModelProvider => p !== null);
   const active = text(data.active) || models.find((m) => m.active)?.id || 'server';
-  return { active, providers, models: models.map((m) => ({ ...m, active: m.id === active })) };
+  const roles =
+    data.roles && typeof data.roles === 'object'
+      ? { background: textOrNull((data.roles as Record<string, unknown>).background) }
+      : null;
+  return { active, roles, providers, models: models.map((m) => ({ ...m, active: m.id === active })) };
 }
 
 export function modelsQuery(client: HubClient) {
@@ -159,6 +170,11 @@ export function removeModel(client: HubClient, id: string) {
 /** The server's own model turned off or on again: its settings live on the server, so it is never removed. */
 export async function turnServerModel(client: HubClient, on: boolean): Promise<Models> {
   return readModels(await client.request<unknown>('/models/server', { method: 'PUT', body: { on } }));
+}
+
+/** The background work given to a model of the list, or back to the chat's (null), from the next call. */
+export async function setBackgroundModel(client: HubClient, id: string | null): Promise<Models> {
+  return readModels(await client.request<unknown>('/models/roles', { method: 'PUT', body: { background: id } }));
 }
 
 /** The models the chat's switch offers: the server's own drops out once turned off. */

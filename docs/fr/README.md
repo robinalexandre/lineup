@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 5acfb141e7ae58840f8a586063dfeb234adeb47defaf9f5e4cb8178bdc4c42d4
+source-sha256: cd9f39fc704df893d8e41bc4f7ae2ecfab69fd63025507eca9e3a836b76bde63
 ---
 
 # Lineup
@@ -456,8 +456,9 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   mail Outlook (IMAP, et SMTP pour l'envoi) par XOAUTH2 ont été écrits d'après leur documentation et testés seulement face à des
   réponses enregistrées ([accounts.md](accounts.md)). La vérification par Google de l'accès
   à Google Agenda est encore en cours.
-- **Plusieurs modèles depuis l'app** : l'ajout, le test et le changement de modèle n'ont
-  tourné que face à des doublures des fournisseurs ; un abonnement Claude ou ChatGPT ajouté
+- **Plusieurs modèles depuis l'app** : l'ajout, le test et le changement de modèle, et le
+  travail de fond qui suit son modèle ou se rabat sur celui du `.env`, n'ont tourné que face
+  à des doublures des fournisseurs ; un abonnement Claude ou ChatGPT ajouté
   depuis l'app n'a jamais été connecté pour de vrai ([models.md](../models.md)).
 - **Apple Santé** : le côté serveur (les routes d'envoi, la fusion avec Withings) a tourné
   face à une app simulée seulement ; les lectures HealthKit de l'app et la livraison en

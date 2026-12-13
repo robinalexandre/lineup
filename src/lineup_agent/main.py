@@ -238,6 +238,7 @@ from lineup_agent.mail_watch import Arrival, MailTold, MailWatch, new_mail_reque
 from lineup_agent.main_channels import MainChats, MainReports, open_main_chats
 from lineup_agent.main_channels import router as main_channels_router
 from lineup_agent.meals import MealStore, llm_meal_adviser, llm_meal_estimator
+from lineup_agent.model_roles import Background, RoleClient, plan_for
 from lineup_agent.notes_folder import FolderNotes, FolderReader
 from lineup_agent.notify import NotifyError, Ntfy
 from lineup_agent.password_fill import Filler
@@ -690,6 +691,11 @@ def build_registry(
     home = home_today()
 
     registry = ToolRegistry()
+    # The server's own model calls go to the background model picked in the app first,
+    # read at each call, and to .env's when it follows .env's or can't (model_roles.py).
+    registry.background = Background()
+    if llm is not None:
+        llm = RoleClient(registry.background, llm)
     # What the night's dream reads beside the journal (dreams.py), when set up.
     registry.calendar = None
     registry.reminders = None
@@ -1005,7 +1011,7 @@ def build_registry(
                 country=settings.home_country,
                 timezone=settings.timezone,
                 language=settings.language,
-                engine=subscription_engine(settings, settings.web_search_model),
+                engine=plan_for(llm, subscription_engine(settings, settings.web_search_model)),
                 # On a ChatGPT plan, OpenAI's API has no search tool: DuckDuckGo's results.
                 fallback=None
                 if settings.llm_provider in WEB_SEARCH_PROVIDERS
@@ -1314,7 +1320,7 @@ def build_watches(
         search = SearchUrls(
             llm=llm,
             model=settings.web_search_model,
-            plan=subscription_engine(settings, settings.web_search_model),
+            plan=plan_for(llm, subscription_engine(settings, settings.web_search_model)),
         )
     bridge = next((c for c in connectors or [] if c.name == settings.watches_computer), None)
     if settings.watches_computer and bridge is None:
@@ -1378,7 +1384,7 @@ def build_meals(
             model,
             settings.language,
             settings.meals_goal,
-            engine,
+            plan_for(llm, engine),
             settings.dreams_leave_out,
         )
         store.adviser = llm_meal_adviser(client, model)
@@ -1517,7 +1523,7 @@ def add_drives(
         )
     ocr = None
     if settings.drive_ocr_enabled:
-        plan = subscription_engine(settings, settings.drive_ocr_model)
+        plan = plan_for(llm, subscription_engine(settings, settings.drive_ocr_model))
         ocr = model_ocr(llm, settings.drive_ocr_model, plan)
     contents = build_drive_contents(drives, data, ocr)
     registry.extend(build_drive_content_tools(contents, ocr=ocr is not None))
@@ -1679,7 +1685,7 @@ def build_sentinel(
         nuki=devices.get("nuki"),
         presence=presence,
         describe=picture_describer(
-            llm, model, settings.language, subscription_engine(settings, model)
+            llm, model, settings.language, plan_for(llm, subscription_engine(settings, model))
         ),
         language=settings.language,
     )
@@ -3700,7 +3706,9 @@ def live_switches(
         if not isinstance(agent, Agent):
             return False
         if on and runtime is None:
-            app.state.models = open_models(settings, agent.brain, agent.use)
+            app.state.models = open_models(
+                settings, agent.brain, agent.use, getattr(agent.tools, "background", None)
+            )
         elif on:
             runtime.start()
         elif runtime is not None:
@@ -4616,7 +4624,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.models = None
     agent = app.state.agent
     if app.state.hub is not None and settings.models_in_app and isinstance(agent, Agent):
-        app.state.models = open_models(settings, agent.brain, agent.use)
+        app.state.models = open_models(
+            settings, agent.brain, agent.use, getattr(agent.tools, "background", None)
+        )
     # The Features list says which model answers once Models is off (hub_features.py).
     app.state.feature_notes = {"models": lambda language: models_off_note(settings, language)}
     # The engine's program (Claude Code), fetched at the first start, checked at each.

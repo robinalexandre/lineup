@@ -2,13 +2,22 @@
  * Réglages › Modèles (docs/hub-api.md §36): the models that may answer, the server's own
  * first and shown like the others; the one that answers picked here, tested, signed in
  * (ChatGPT's code), removed (the server's own turned off and on, its settings being the
- * server's); and a sheet to add one. Names, providers and addresses come from the hub as text: React renders
+ * server's); the model of the background work when the server has roles; and a sheet to add one. Names, providers and addresses come from the hub as text: React renders
  * them, never as markup.
  */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { modelsQuery, pickModel, removeModel, testModel, turnServerModel, type Model, type Models } from '../../api/models';
+import { useId, useState } from 'react';
+import {
+  modelsQuery,
+  pickModel,
+  removeModel,
+  setBackgroundModel,
+  testModel,
+  turnServerModel,
+  type Model,
+  type Models,
+} from '../../api/models';
 import { hub } from '../../api/hub';
 import { ConfirmDialog } from '../../design/Dialog';
 import { commonCopy } from '../../shared/copy';
@@ -70,6 +79,20 @@ export function ModelsScreen() {
     }
   };
 
+  const background = async (id: string | null) => {
+    setBusy('background');
+    try {
+      const next = await setBackgroundModel(hub, id);
+      store(next);
+      const model = next.models.find((m) => m.id === id);
+      toast.show({ text: model ? copy.background.changed(model.label) : copy.background.followsChat });
+    } catch (error) {
+      failed(error);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const remove = async (model: Model) => {
     try {
       await removeModel(hub, model.id);
@@ -100,6 +123,13 @@ export function ModelsScreen() {
           onTurn={(on) => void turn(model, on)}
         />
       ))}
+      {list.data?.roles ? (
+        <BackgroundPicker
+          data={list.data}
+          busy={busy === 'background'}
+          onChange={(id) => void background(id)}
+        />
+      ) : null}
       {list.data ? (
         <button type="button" className="button button--primary models__add" onClick={() => setAdding(true)}>
           {copy.add}
@@ -141,6 +171,38 @@ export function ModelsScreen() {
         />
       ) : null}
     </AssistantPage>
+  );
+}
+
+/** Who does the background work: "Same as chat" (the default), or any model of the list that is on. */
+function BackgroundPicker({ data, busy, onChange }: { data: Models; busy: boolean; onChange: (id: string | null) => void }) {
+  const id = useId();
+  const choices = data.models.filter((model) => !model.off);
+  const value = data.roles?.background ?? '';
+  return (
+    <section className="models__roles" aria-labelledby={`${id}-title`} data-testid="models-background">
+      <h2 id={`${id}-title`} className="t-headline">
+        {copy.background.title}
+      </h2>
+      <div className="form-row">
+        <label htmlFor={id}>{copy.background.label}</label>
+        <select
+          id={id}
+          className="assistant__select"
+          value={choices.some((model) => model.id === value) ? value : ''}
+          disabled={busy}
+          onChange={(event) => onChange(event.target.value || null)}
+        >
+          <option value="">{copy.background.same}</option>
+          {choices.map((model) => (
+            <option key={model.id} value={model.id}>
+              {model.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="t-footnote t-secondary">{copy.background.footer}</p>
+    </section>
   );
 }
 
