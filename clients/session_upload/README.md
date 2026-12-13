@@ -302,7 +302,8 @@ hub client, the files and the redaction), so the two are installed together.
 | `allow FOLDER [--name ID] [--default]` / `disallow ID` | The folders the app may start a session in, by name (`[A-Za-z0-9._-]`); a message goes only to a session that started inside one. The first is the default |
 | `status` | The switch, the hub, the folders, the shell commands' switch |
 | `shell [on \| off]` | This computer's own switch for `!` shell commands from the app (`remote.json` `shell`, off by default; the hub never writes it); says it to the hub. No state: shows it ([docs/sessions.md](../../docs/sessions.md#shell-commands-from-the-app)) |
-| `run [--once]` | Long-polls the hub and runs what comes. Keep it running (launchd, systemd user unit, a scheduled task at logon); not paired or off, it looks again every minute. Every ten minutes it also tidies its worktrees (below) |
+| `run [--once]` | Long-polls the hub and runs what comes. Keep it running with `service install` (below); not paired or off, it looks again every minute. Every ten minutes it also tidies its worktrees (below) |
+| `service [install \| uninstall]` | Keeps `run` running at login and restarts it if it stops: a LaunchAgent (`~/Library/LaunchAgents/tech.lineup.session-remote.plist`) on macOS, a systemd user unit (`~/.config/systemd/user/lineup-session-remote.service`) on Linux, a scheduled task "Lineup session runner" at logon on Windows. It uses the Python that runs it, this script's path and a `PATH` that finds `claude`, `codex` and `git`; run it again after moving either or changing Python. No argument: says whether it is installed and running (`status` shows it too). Runner 1.7 |
 | `worktrees` | The worktrees this runner made, each with why it stays (`uncommitted`, `unpushed`…) or `clean` |
 | `tidy [--dry-run]` | One pass now: reports its worktrees to the hub and removes those the hub says ended (after their archive script). `--dry-run`, or `cleanup off`, reports and prints what the pass would remove and keep, with why, and removes nothing |
 | `cleanup [on \| off]` | This computer's own switch for removing worktrees (`remote.json` `cleanup`, on by default; the hub never writes it); says it to the hub. Off: only the preview the app shows. No state: shows it |
@@ -312,6 +313,12 @@ hub client, the files and the redaction), so the two are installed together.
 | `codex-hook [install \| uninstall]` | Writes (or takes out) the runner's `PermissionRequest` hook in Codex's `$CODEX_HOME/hooks.json` (`~/.codex` by default), so a Codex run's approvals reach the app; then trust it once in Codex (`/hooks`). Without it, Codex rejects every approval request of a run from the app. No argument: says whether it is there |
 | `codex-permission --home DIR` | That hook; answers only for a Codex thread a run of this runner holds, and lets anything else through to Codex unchanged; not for you to call |
 | `models AGENT [NAME…] [--default]` | The models the app may pick for `claude` or `codex` on this computer (a race picks among them; `remote.json` `models`, the hub never writes it): Claude Code offers `opus`, `sonnet` and `haiku` by default, Codex none (its own default). Names replace the list, `--default` goes back, nothing shows it. Runner 1.6 ([docs/sessions.md](../../docs/sessions.md#racing-agents-on-one-task)) |
+
+**The service.** `service install` writes the file above (the launchd agent logs to
+`remote-service.log` beside `remote.log`) and starts it; `service uninstall` stops and removes
+it. On Linux the unit starts at your login; on a server nobody logs in to, run
+`loginctl enable-linger` once so it starts at boot. On Windows the task runs `pythonw.exe`
+when it sits beside `python.exe`, with no console window.
 
 **Versions.** Each poll carries the runner's `VERSION` and each status the uploader's, so the
 app can say "Needs update" on a computer whose program is older than the hub expects (API
