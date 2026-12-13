@@ -148,7 +148,7 @@ Private AI on a server you run
 
 <!-- metadata: fr-FR/promotional_text.txt -->
 ```text
-Nouveau : tous tes comptes mail et agenda réunis, chaque fonction réglée depuis l’app, des veilles de prix. Ton assistant IA, sur ton serveur, agit sur ton accord.
+Change de modèle d’IA quand tu veux, tu gardes tout : mémoire, comptes, fonctions. Ton assistant, sur ton serveur, agit sur ton accord. Mails et agendas réunis.
 ```
 
 <!-- metadata: fr-FR/description.txt -->
@@ -232,7 +232,7 @@ Support URL `https://lineup-agent.tech/fr/docs/support/`, privacy policy URL
 
 <!-- metadata: en-US/promotional_text.txt -->
 ```text
-New: all your mail and calendar accounts in one place, every feature set up from the app, and price watches. Your own AI assistant, on your server, acting on your yes.
+Use any AI model and change it any time: your memory, accounts and features stay. Your own assistant, on your server, acting on your yes. Mail and calendars in one place.
 ```
 
 <!-- metadata: en-US/description.txt -->

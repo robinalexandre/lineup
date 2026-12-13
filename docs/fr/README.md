@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 29e81418c61865b06056cd4b0db0bbcb84d1f876f062eeab9b0ee360c2546e6e
+source-sha256: 0dd5310483df127332c01f0ce455c706b199c738cfacf956e191a26aa7869a53
 ---
 
 # Lineup
@@ -64,6 +64,11 @@ fichiers restent là où ils sont déjà (Google, iCloud, Microsoft…) et y son
 fournisseur de modèle que vous choisissez voit vos questions et ce que Lineup lit pour y
 répondre, comme avec n'importe quel assistant d'IA ; avec un modèle local, rien ne sort du
 tout. La liste complète : [ce qui sort de mon serveur](faq.md#quest-ce-qui-sort-de-mon-serveur-).
+
+**Changez de modèle quand vous voulez, gardez tout.** Votre mémoire, vos conversations, vos
+comptes, vos connecteurs, vos automatisations et chaque fonction vivent sur votre serveur,
+pas chez le fournisseur du modèle. Passez de Claude à OpenAI, Mistral, Gemini ou un modèle
+local sans rien perdre : les mêmes fonctions marchent, quel que soit le modèle qui répond.
 
 Pas besoin de terminal sur un nouveau serveur : collez un bloc dans le formulaire de
 l'hébergeur en le créant, puis répondez à quelques questions sur sa propre page
@@ -144,7 +149,7 @@ Tout est éteint tant que vous ne l'avez pas configuré, et l'assistant ne conna
 qui est allumé.
 
 <!-- features:start -->
-274 fonctions en 18 catégories, chacune en une ligne ici :
+275 fonctions en 18 catégories, chacune en une ligne ici :
 
 - **Il apprend à vous connaître** (13) : Avec le temps, il apprend comment vous vivez et travaillez, en fait plus avant que vous demandiez et vous demande moins : une pensée chaque matin, des habitudes qu'il vérifie face à ce que vous avez vraiment fait, des idées, de petites tâches qu'il propose de faire seul quand vous dites toujours oui, un portrait de vous que vous lisez puis adoptez ou écartez. Tout reste sur votre ordinateur.<br><img src="../images/features/learns.webp" width="420" alt="Il apprend à vous connaître">
 - **Il se souvient, et vous voyez tout** (14) : Il retient ce que vous lui dites, garde la trace de vos conversations passées et cherche dans vos propres notes avant de dire qu'il ne sait pas. Tout ce qu'il sait tient dans des fichiers que vous pouvez lire et ranger, et dans l'app sous forme de carte.<br><img src="../images/features/memory.webp" width="420" alt="Il se souvient, et vous voyez tout">
@@ -163,9 +168,9 @@ qui est allumé.
 - **Argent** (7) : Vos placements, en lecture seule, Qonto et sa paperasse, vos locations, et toute banque ou outil de comptabilité doté d'un serveur MCP.
 - **Apps et services** (3) : Notes d'Apple et la connexion iCloud, tout service doté d'un serveur MCP.
 - **Sécurité** (13) : Tenu par le code, quoi qu'on dise au modèle : ce qu'il lit ne peut pas le faire agir, chaque écriture est montrée d'abord, mot pour mot, et serrures, suppressions et monde extérieur attendent votre oui.<br><img src="../images/features/security.webp" width="420" alt="Sécurité">
-- **Auto-hébergement** (20) : Un assistant d'installation, n'importe quel modèle ou votre abonnement Claude, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
+- **Auto-hébergement** (21) : Un assistant d'installation, n'importe quel modèle ou votre abonnement Claude, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
 
-**[Les 274 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
+**[Les 275 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
 <!-- features:end -->
 
 L'app native pour iPhone, iPad et Mac est
