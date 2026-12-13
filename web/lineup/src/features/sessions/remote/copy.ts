@@ -200,7 +200,7 @@ const fr = {
 
   shell: {
     toggle: 'Commande shell',
-    toggleHelp: 'Lancer une commande shell dans le dossier de la session (tape ! dans une boîte vide)',
+    toggleHelp: 'Lancer une commande shell dans le dossier de la session (tape “!” dans une boîte vide)',
     modeLine: (machine: string) => `Commande shell, lancée dans le dossier de la session sur ${machine}.`,
     back: 'Revenir au message',
     label: 'Commande shell à lancer',
@@ -436,7 +436,7 @@ const en: typeof fr = {
 
   shell: {
     toggle: 'Shell command',
-    toggleHelp: 'Run a shell command in the session’s folder (type ! in an empty box)',
+    toggleHelp: 'Run a shell command in the session’s folder (type “!” in an empty box)',
     modeLine: (machine: string) => `Shell command, run in the session’s folder on ${machine}.`,
     back: 'Back to message',
     label: 'Shell command to run',
@@ -672,7 +672,7 @@ const es: typeof fr = {
 
   shell: {
     toggle: 'Comando shell',
-    toggleHelp: 'Ejecutar un comando shell en la carpeta de la sesión (escribe ! en una caja vacía)',
+    toggleHelp: 'Ejecutar un comando shell en la carpeta de la sesión (escribe “!” en una caja vacía)',
     modeLine: (machine: string) => `Comando shell, ejecutado en la carpeta de la sesión en ${machine}.`,
     back: 'Volver al mensaje',
     label: 'Comando shell que ejecutar',
@@ -906,7 +906,7 @@ const zh: typeof fr = {
 
   shell: {
     toggle: 'Shell 命令',
-    toggleHelp: '在会话的文件夹中运行 shell 命令（在空白输入框中输入 !）',
+    toggleHelp: '在会话的文件夹中运行 shell 命令（在空白输入框中输入“!”）',
     modeLine: (machine: string) => `Shell 命令，在 ${machine} 上会话的文件夹中运行。`,
     back: '返回消息',
     label: '要运行的 shell 命令',
