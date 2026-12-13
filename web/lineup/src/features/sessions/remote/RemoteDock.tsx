@@ -15,6 +15,7 @@ import {
   answerPrompt,
   cancelCommand,
   cancelCommandRequest,
+  sendShell,
   sendToSession,
   type ActivityItem,
   type Answer,
@@ -30,6 +31,7 @@ import { useNow } from '../../../shared/hooks';
 import { useOptimistic } from '../../../shared/optimistic';
 import { useToast } from '../../../shared/toast';
 import { commandWorkStatus } from '../../../shared/workStatus';
+import { placeOf } from '../model';
 import { remoteCopy } from './copy';
 import { MarkupEditor } from './MarkupEditor';
 import { MAX_MESSAGE_CHARS, notesText, withNotes, type Mark } from './markup';
@@ -38,12 +40,18 @@ import {
   answersOf,
   base64Of,
   commandStateText,
+  DEFAULT_SHELL_TIMEOUT,
   defaultDecision,
+  entersShell,
   IMAGE_TYPES,
   imageProblem,
   isActive,
+  isShellPrompt,
+  limitLabel,
   liveView,
   MAX_IMAGES,
+  MAX_SHELL_COMMAND,
+  machineName,
   minutesLeft,
   modeLabel,
   offersSessionScope,
@@ -53,6 +61,8 @@ import {
   RUNNER_WITH_IMAGES,
   sendBlocker,
   serverCode,
+  SHELL_TIMEOUTS,
+  shellBlocker,
   shownCommands,
   sniffImage,
   toggled,
@@ -62,12 +72,15 @@ import {
 import {
   COMMANDS_KEY,
   PROMPTS_KEY,
+  shellOffered,
+  STATUS_KEY,
   trusted,
   useLiveActivity,
   useRemoteStatus,
   useSessionCommands,
   useSessionPrompts,
 } from './queries';
+import { ShellConfirmDialog } from './ShellConfirmDialog';
 import './remote.css';
 
 /** An image picked in the composer, ready to send. */
@@ -136,6 +149,7 @@ export function RemoteDock({
       {composer ? (
         <Composer
           sessionId={sessionId}
+          session={session}
           machine={composer}
           modes={status.data.permission_modes}
           queueHours={status.data.queue_hours.default}
@@ -182,7 +196,9 @@ function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId:
   const optimistic = useOptimistic();
   const now = useNow(60_000);
   const at = parseInstant(command.finished_at ?? command.started_at ?? command.created_at);
-  const text = command.text?.split('\n')[0]?.trim();
+  const shell = command.kind === 'shell';
+  const lines = command.text?.split('\n') ?? [];
+  const text = lines[0]?.trim();
 
   /**
    * Any paired app may cancel, without a passkey (hub-api §8.4): shown at once (a queued message
@@ -193,7 +209,7 @@ function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId:
     const put = (list: RemoteCommand[], next: RemoteCommand) => list.map((c) => (c.id === next.id ? next : c));
     const idempotencyKey = newIdempotencyKey();
     const result = await optimistic(
-      text || remoteCopy.command.cancel,
+      (shell && text ? `! ${text}` : text) || remoteCopy.command.cancel,
       {
         key,
         apply: (list: RemoteCommand[]) =>
@@ -205,12 +221,12 @@ function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId:
       },
       { reason: remoteErrorText },
     );
-    if (result.ok && !result.queued) toast.show({ text: remoteCopy.command.canceledToast });
+    if (result.ok && !result.queued) toast.show({ text: shell ? remoteCopy.shell.canceledToast : remoteCopy.command.canceledToast });
     if (!result.ok || !result.queued) void queryClient.invalidateQueries({ queryKey: key });
   };
 
   return (
-    <li className="remote-command">
+    <li className={`remote-command${shell ? ' remote-command--shell' : ''}`}>
       <StatusGlyph work={commandWorkStatus(command.state)} decorative />
       <span className="remote-command__text">
         <span className="remote-command__state t-subheadline">
@@ -220,13 +236,28 @@ function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId:
           {command.attachments.length > 0 ? (
             <span className="t-secondary"> · {remoteCopy.composer.images(command.attachments.length)}</span>
           ) : null}
+          {shell && command.timeout_seconds ? (
+            <span className="t-secondary"> · {remoteCopy.shell.limitShort(limitLabel(command.timeout_seconds))}</span>
+          ) : null}
         </span>
-        {text ? (
+        {shell ? (
+          <span className="remote-command__message remote-command__shell t-footnote t-mono" title={command.text ?? undefined}>
+            <span aria-hidden="true">!</span>{' '}
+            {text ? (
+              <span data-hub-content>
+                {text}
+                {lines.length > 1 ? ' …' : ''}
+              </span>
+            ) : (
+              <span className="t-secondary">{remoteCopy.shell.shellCommand}</span>
+            )}
+          </span>
+        ) : text ? (
           <span className="remote-command__message t-footnote t-secondary" data-hub-content>
             {text}
           </span>
         ) : null}
-        {command.detail && (command.state === 'failed' || command.state === 'running') ? (
+        {command.detail && (shell || command.state === 'failed' || command.state === 'running') ? (
           <span className="remote-command__detail t-footnote t-secondary" data-hub-content>
             {command.detail}
           </span>
@@ -243,6 +274,7 @@ function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId:
 
 function Composer({
   sessionId,
+  session,
   machine,
   modes,
   queueHours,
@@ -250,6 +282,7 @@ function Composer({
   sendNow,
 }: {
   sessionId: string;
+  session: SessionSummary | undefined;
   machine: RemoteMachine;
   modes: string[];
   queueHours: number;
@@ -259,10 +292,13 @@ function Composer({
   sendNow: boolean;
 }) {
   const copy = remoteCopy.composer;
+  const shellCopy = remoteCopy.shell;
   const toast = useToast();
   const queryClient = useQueryClient();
   const modeId = useId();
+  const timeoutId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
   const [mode, setMode] = useState(modes.includes('default') ? 'default' : (modes[0] ?? 'default'));
   const [key, setKey] = useState(newIdempotencyKey);
@@ -270,7 +306,43 @@ function Composer({
   const [problem, setProblem] = useState<string | null>(null);
   const [images, setImages] = useState<PickedImage[]>([]);
   const [marking, setMarking] = useState<number | null>(null);
+  const [shell, setShell] = useState(false);
+  const [limit, setLimit] = useState<number>(DEFAULT_SHELL_TIMEOUT);
+  const [shellKey, setShellKey] = useState(newIdempotencyKey);
+  const [confirming, setConfirming] = useState(false);
+  const [shellHint, setShellHint] = useState(false);
   const blocker = sendBlocker(machine);
+  // The "!" mode exists only on a hub with `sessions_shell`, for a computer that takes work now.
+  const shellShown = shellOffered() && !blocker;
+  const shellOff = shellShown ? shellBlocker(machine) : null;
+  const inShell = shell && shellShown && !shellOff;
+  const hint = shellOff && (shellHint || text.startsWith('!')) ? shellOff : null;
+
+  const enterShell = (on: boolean) => {
+    setShell(on);
+    setProblem(null);
+    setShellKey(newIdempotencyKey());
+    input.current?.focus();
+  };
+
+  const onToggleShell = () => {
+    if (shellOff) {
+      setShellHint(true);
+      return;
+    }
+    enterShell(!inShell);
+  };
+
+  const onChange = (value: string) => {
+    if (!inShell && shellShown && !shellOff && entersShell(text, value)) {
+      setText(value.slice(1));
+      enterShell(true);
+      return;
+    }
+    // A command edited after a failed send is a new command: a new key, so the hub never answers with the old one.
+    if (inShell) setShellKey(newIdempotencyKey());
+    setText(value);
+  };
 
   const finishMarking = (index: number, flattened: Flattened | null, marks: Mark[]) => {
     setImages((current) =>
@@ -354,15 +426,52 @@ function Composer({
     }
   };
 
-  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-      event.preventDefault();
+  const command = text.trim();
+  const canRun = inShell && Boolean(command) && Boolean(session) && !sending;
+
+  /** Only after the confirmation that showed the command whole; never queued offline. */
+  const runShell = async () => {
+    setConfirming(false);
+    if (!canRun) return;
+    setSending(true);
+    setProblem(null);
+    try {
+      await trusted(() =>
+        sendShell(hub, { session_id: sessionId, command, timeout_seconds: limit, confirmed: true }, shellKey),
+      );
+      setText('');
+      setShell(false);
+      setShellKey(newIdempotencyKey());
+      toast.show({ text: shellCopy.sent(machine.machine) });
+      void queryClient.invalidateQueries({ queryKey: [...COMMANDS_KEY, sessionId] });
+    } catch (error) {
+      setProblem(remoteErrorText(error));
+      if (serverCode(error) === 'shell_off') void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const submit = () => {
+    if (inShell) {
+      if (canRun) setConfirming(true);
+    } else {
       void send();
     }
   };
 
+  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      submit();
+    } else if (inShell && event.key === 'Backspace' && text === '') {
+      event.preventDefault();
+      enterShell(false);
+    }
+  };
+
   return (
-    <div className="remote-composer">
+    <div className={`remote-composer${inShell ? ' remote-composer--shell' : ''}`}>
       {blocker ? (
         <p className="remote-composer__note t-footnote" role="status">
           <Icon name="warning" size={12} />
@@ -370,9 +479,20 @@ function Composer({
           <Link to={paths.sessionsSettings()}>{copy.settings}</Link>
         </p>
       ) : !machine.online ? (
-        <p className="remote-composer__note t-footnote t-secondary">{copy.away(machine.machine, queueHours)}</p>
+        <p className="remote-composer__note t-footnote t-secondary">
+          {inShell ? shellCopy.away(machine.machine) : copy.away(machine.machine, queueHours)}
+        </p>
       ) : null}
-      {images.length > 0 ? (
+      {inShell ? (
+        <p className="remote-composer__note remote-composer__shell-line t-footnote">
+          <Icon name="terminal" size={12} />
+          <span>{shellCopy.modeLine(machineName(machine))}</span>
+          <button type="button" className="button button--plain" onClick={() => enterShell(false)}>
+            {shellCopy.back}
+          </button>
+        </p>
+      ) : null}
+      {!inShell && images.length > 0 ? (
         <ul className="remote-images" aria-label={copy.attach}>
           {images.map((image, index) => (
             <li key={`${image.name}-${index}`} className="remote-image">
@@ -409,7 +529,20 @@ function Composer({
         />
       ) : null}
       <div className="remote-composer__row">
-        {takesImages ? (
+        {shellShown ? (
+          <button
+            type="button"
+            className={`button button--plain remote-composer__bang t-mono${inShell ? ' is-on' : ''}`}
+            aria-label={shellCopy.toggle}
+            aria-pressed={inShell}
+            aria-disabled={shellOff ? true : undefined}
+            title={shellOff ?? shellCopy.toggleHelp}
+            onClick={onToggleShell}
+          >
+            !
+          </button>
+        ) : null}
+        {takesImages && !inShell ? (
           <>
             <input
               ref={fileInput}
@@ -433,46 +566,89 @@ function Composer({
           </>
         ) : null}
         <textarea
-          className="field__input remote-composer__input"
+          ref={input}
+          className={`field__input remote-composer__input${inShell ? ' t-mono' : ''}`}
           rows={2}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKey}
-          onPaste={onPaste}
-          placeholder={copy.placeholder(machine.machine)}
-          aria-label={copy.label}
+          onPaste={inShell ? undefined : onPaste}
+          placeholder={inShell ? shellCopy.placeholder(machine.machine) : copy.placeholder(machine.machine)}
+          aria-label={inShell ? shellCopy.label : copy.label}
           disabled={Boolean(blocker)}
-          maxLength={20000}
+          maxLength={inShell ? MAX_SHELL_COMMAND : 20000}
+          spellCheck={inShell ? false : undefined}
+          autoCapitalize={inShell ? 'off' : undefined}
+          autoCorrect={inShell ? 'off' : undefined}
         />
         <div className="remote-composer__actions">
-          <label className="visually-hidden" htmlFor={modeId}>
-            {remoteCopy.mode.label}
-          </label>
-          <select
-            id={modeId}
-            className="assistant__select remote-composer__mode"
-            value={mode}
-            onChange={(event) => setMode(event.target.value)}
-            disabled={Boolean(blocker)}
-            title={remoteCopy.mode.label}
-          >
-            {modes.map((value) => (
-              <option key={value} value={value}>
-                {modeLabel(value)}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className="button button--primary"
-            onClick={() => void send()}
-            disabled={Boolean(blocker) || sending || !text.trim()}
-            title={`${copy.send} (Ctrl Enter)`}
-          >
-            <Icon name="paperplane" size={14} />
-            {sending ? copy.sending : copy.send}
-          </button>
-          {sendNow ? (
+          {inShell ? (
+            <>
+              <label className="visually-hidden" htmlFor={timeoutId}>
+                {shellCopy.timeout}
+              </label>
+              <select
+                id={timeoutId}
+                className="assistant__select remote-composer__mode"
+                value={limit}
+                onChange={(event) => {
+                  setLimit(Number(event.target.value));
+                  setShellKey(newIdempotencyKey());
+                }}
+                title={shellCopy.timeout}
+              >
+                {SHELL_TIMEOUTS.map((seconds) => (
+                  <option key={seconds} value={seconds}>
+                    {limitLabel(seconds)}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <>
+              <label className="visually-hidden" htmlFor={modeId}>
+                {remoteCopy.mode.label}
+              </label>
+              <select
+                id={modeId}
+                className="assistant__select remote-composer__mode"
+                value={mode}
+                onChange={(event) => setMode(event.target.value)}
+                disabled={Boolean(blocker)}
+                title={remoteCopy.mode.label}
+              >
+                {modes.map((value) => (
+                  <option key={value} value={value}>
+                    {modeLabel(value)}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+          {inShell ? (
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={submit}
+              disabled={!canRun}
+              title={`${shellCopy.run} (Ctrl Enter)`}
+            >
+              <Icon name="terminal" size={14} />
+              {sending ? shellCopy.sending : shellCopy.run}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={() => void send()}
+              disabled={Boolean(blocker) || sending || !text.trim()}
+              title={`${copy.send} (Ctrl Enter)`}
+            >
+              <Icon name="paperplane" size={14} />
+              {sending ? copy.sending : copy.send}
+            </button>
+          )}
+          {sendNow && !inShell ? (
             <button
               type="button"
               className="button"
@@ -485,10 +661,30 @@ function Composer({
           ) : null}
         </div>
       </div>
+      {hint ? (
+        <p className="remote-composer__note t-footnote t-secondary" role="status">
+          <Icon name="terminal" size={12} />
+          {hint}
+        </p>
+      ) : null}
       {problem ? (
         <p className="field__error" role="alert">
           {problem}
         </p>
+      ) : null}
+      {confirming && session ? (
+        <ShellConfirmDialog
+          command={command}
+          machine={machineName(machine)}
+          folder={placeOf(session)}
+          branch={session.branch}
+          limit={limitLabel(limit)}
+          onRun={() => void runShell()}
+          onCancel={() => {
+            setConfirming(false);
+            input.current?.focus();
+          }}
+        />
       ) : null}
       <Link to={paths.sessionRights(sessionId)} className="remote-composer__rights t-footnote">
         <Icon name="lock" size={12} />
@@ -576,7 +772,7 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
           onPick={(pick) => setPicks((current) => ({ ...current, [question.question]: pick }))}
         />
       ))}
-      {questions.length === 0 ? (
+      {questions.length === 0 && !isShellPrompt(prompt) ? (
         <input
           className="field__input remote-prompt__reason"
           value={reason}

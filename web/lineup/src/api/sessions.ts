@@ -116,6 +116,7 @@ export type MessageKind =
   | 'prompt'
   | 'command'
   | 'shell'
+  | 'shell_output'
   | 'text'
   | 'tools'
   | 'question'
@@ -136,6 +137,8 @@ export interface Message {
   tools: ToolCall[] | null;
   agent: MessageAgent | null;
   duration_ms: number | null;
+  /** A `shell_output`'s exit status 0; null on the other kinds, absent on an older hub. */
+  ok?: boolean | null;
 }
 
 export interface MessagesPage {

@@ -186,27 +186,27 @@ extension MockServer {
         }
         // A session started from the app has only what its runs said.
         let started = db.sessionsRemote.commands.contains { $0.sessionID == session.id && $0.startsSession }
-        let lines: [(String, String, String)] =
+        let lines: [MockTranscriptLine] =
             started
             ? []
             : [
-                ("user", "prompt", session.lastPrompt ?? session.title ?? ""),
-                ("assistant", "text", "I'll start by reading the code involved."),
-                ("assistant", "text", "Done. The change is small and the tests pass."),
+                MockTranscriptLine(role: "user", kind: "prompt", text: session.lastPrompt ?? session.title ?? ""),
+                MockTranscriptLine(role: "assistant", kind: "text", text: "I'll start by reading the code involved."),
+                MockTranscriptLine(role: "assistant", kind: "text", text: "Done. The change is small and the tests pass."),
             ]
-        return (lines + replies.map { ($0.role, $0.kind, $0.text) }).enumerated().compactMap { index, line in
+        return (lines + replies).enumerated().compactMap { index, line in
             MockDatabase.make(
                 Message.self,
                 [
                     "index": index, "ts": Instant.format((session.startedAt ?? db.clock.now).addingTimeInterval(Double(index) * 90)),
-                    "role": line.0, "kind": line.1, "text": line.2, "origin": line.0 == "user" ? "human" : nil,
-                    "images": 0,
+                    "role": line.role, "kind": line.kind, "text": line.text, "origin": line.role == "user" ? "human" : nil,
+                    "images": 0, "ok": line.ok,
                 ])
         }
     }
 
     /// What the app's runs added after the fixture's own transcript.
-    private func remoteMessages(_ replies: [(role: String, kind: String, text: String)], after last: Message?) -> [Message] {
+    private func remoteMessages(_ replies: [MockTranscriptLine], after last: Message?) -> [Message] {
         let start = (last?.index ?? -1) + 1
         let at = last?.ts ?? db.clock.now
         return replies.enumerated().compactMap { offset, line in
@@ -215,7 +215,7 @@ extension MockServer {
                 [
                     "index": start + offset, "ts": Instant.format(at.addingTimeInterval(Double(offset + 1) * 30)),
                     "role": line.role, "kind": line.kind, "text": line.text, "origin": line.role == "user" ? "human" : nil,
-                    "images": 0,
+                    "images": 0, "ok": line.ok,
                 ])
         }
     }

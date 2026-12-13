@@ -1332,6 +1332,14 @@ itself (`session_remote.py on`).
   "L'ordinateur est hors ligne : le message attendra jusqu'à 48 h qu'il le demande." A
   computer turned on in the app but not ready shows its status line and "Réglages des
   sessions" instead of the field. A send reuses its idempotency key until it went through.
+- **`!` mode** (only with `sessions_shell`): a `!` toggle, or `!` typed first in an empty
+  field, turns the composer into a shell command: monospaced field, a time limit menu (60 s
+  by default), "Back to message" (and Escape); mode, images and "Send now" hidden. Send opens
+  a confirmation sheet with the exact command (wrapped, scrollable, never cut), the
+  computer, the folder and the limit; Cancel is the plain role and Run has no keyboard
+  shortcut, so Return never confirms. A shell command never goes to the outbox: a failure
+  stays inline under the field with the command kept. Computer not allowing it: the toggle
+  dimmed, a tap shows how to turn it on (`session_remote.py shell on`).
 - **Messages waiting in the outbox** (iPhone and Mac; the web confirms a send, so it queues
   none): a message the app could not send stays in the outbox, kept on the device, and is
   listed above the sent ones from the outbox itself, so it is still there after the app was

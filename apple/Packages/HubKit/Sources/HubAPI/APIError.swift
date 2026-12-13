@@ -302,6 +302,8 @@ public enum SessionRemoteRefusal: String, Sendable, Hashable, CaseIterable {
     case canceled
     /// `409`: the message already ended.
     case finished
+    /// `409`: the computer's runner did not say `shell: "on"` (`session_remote.py shell on`).
+    case shellOff = "shell_off"
 
     /// The device itself may not drive sessions: no retry helps.
     public var isTrust: Bool { self == .untrustedPairing || self == .noPasskey || self == .passkeyRequired }

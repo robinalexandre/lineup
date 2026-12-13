@@ -23,8 +23,32 @@ enum SessionsRemoteCopy {
             if field == "branch" { return string("sessions.remote.new.branch.invalid") }
             if field == "scope" || field == "session_digest" { return string("sessions.remote.prompt.always.changed") }
             if field.hasPrefix("attachments") { return string("sessions.remote.composer.image.refused") }
+            if ["command", "confirmed", "timeout_seconds", "expires_in_hours"].contains(field) {
+                return string("sessions.remote.shell.invalid")
+            }
         }
         return ErrorCopy.message(for: SessionsCopy.errorCase(error))
+    }
+
+    /// "Commande shell « npm test »": the first words of a shell command, for a cancel taken back.
+    static func shellLabel(_ text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        let words = line.count > 40 ? String(line.prefix(40)) + "…" : line
+        return string("sessions.remote.label.shell \(words)")
+    }
+
+    /// A shell command's time limit: "30 s", "2 min".
+    static func timeout(_ seconds: Int) -> String {
+        seconds >= 60 && seconds % 60 == 0
+            ? string("sessions.remote.shell.timeout.minutes \(seconds / 60)")
+            : string("sessions.remote.shell.timeout.seconds \(seconds)")
+    }
+
+    /// Why the `!` mode cannot be used on this computer, and how to turn it on there.
+    static func shellOff(_ machine: RemoteMachine) -> String {
+        machine.shell == nil
+            ? string("sessions.remote.shell.off.old \(machine.machine)")
+            : string("sessions.remote.shell.off \(machine.machine)")
     }
 
     /// "Message « Lance les tests »": the first words of a message, for the outbox and the line

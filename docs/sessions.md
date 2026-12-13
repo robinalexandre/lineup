@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **What it does** | Your Claude Code sessions, from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked; Claude's plan on each session, its steps ticking as it works ([Claude's plan](#claudes-plan)); a terminal session's live state (working, needs you, done, failed) within seconds, its waits in Today's "Needs you" ([Live state of terminal sessions](#live-state-of-terminal-sessions)). Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). Each computer's battery, CPU, memory, free disk and uptime, with a warning when the disk is almost full or the battery low while a session runs ([Computers at a glance](#computers-at-a-glance)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)). |
+| **What it does** | Your Claude Code sessions, from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked; Claude's plan on each session, its steps ticking as it works ([Claude's plan](#claudes-plan)); a terminal session's live state (working, needs you, done, failed) within seconds, its waits in Today's "Needs you" ([Live state of terminal sessions](#live-state-of-terminal-sessions)). Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). Each computer's battery, CPU, memory, free disk and uptime, with a warning when the disk is almost full or the battery low while a session runs ([Computers at a glance](#computers-at-a-glance)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)), and, where you allow it on the computer, a `!` shell command run in the session's folder, its output joining the transcript ([Shell commands from the app](#shell-commands-from-the-app)). |
 | **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. On each computer, Python 3.9 or later and the uploader (`clients/session_upload/session_upload.py`) paired with the hub. To talk to sessions from the app: the runner beside it (`session_remote.py`), paired and turned on, and Claude Code on that computer. |
 | **Settings** | `HUB_SESSIONS=true`; whether sessions are Pro is the rule set's kind `session` (`HUB_PRO_KINDS`, or the app's settings). All of them: [settings.md](settings.md#coding-sessions). Talking from the app has no setting: each computer is turned on in the app and on the computer. |
 | **Check it works** | Pair an uploader (below), work a minute in Claude Code, then `python3 -I ~/.claude/hooks/session_upload.py status --check`: it names the hub and the last send. The session shows in Lineup's Sessions. For the runner: `python3 -I ~/.claude/hooks/session_remote.py status`, then `run --once` with a message waiting. |
-| **Verified** | The test suite only, against a fake hub for the uploader and simulated uploads for the hub. Ported from a private deployment where the uploader runs on several computers and the coder every day. The runner was tested against a fake hub and a stand-in for Claude Code that calls its permission hook. Against a real Claude Code (2.1.346, macOS), with the tests' fake hub: a new session started, a second message sent with "send now" interrupted the first turn in the same process and ran, the transcript kept each message's uuid (an interrupted one listed as dropped), and both ended `done`; a PNG sent with a message reached Claude, which named its colour; a Bash permission prompt went through the `PermissionRequest` hook in `-p` mode to the hub and the allow came back (the command ran); the live activity came through (tool lines, the reply's text as it streamed, the turn's end); an `AskUserQuestion` with three choices reached the hook (only once the run had `--permission-prompt-tool stdio`: without it the tool is not offered headless) and Claude got the choice back; "always for this session" on a `mkdir` prompt was taken (Claude Code's suggestions applied with destination `session`, the second `mkdir` asked nothing). Not seen working yet: the app answering a question or a prompt (the fake hub answered), a push reaching a phone, a runner killed mid-turn on a real computer, and the whole path with a real hub and the app. The runner's worktree removal was run in the tests against real git repositories (a bare remote, worktrees clean, changed, unpushed, made by hand) with a fake hub, never by a runner on a real computer yet. A new worktree's setup (copies, links, script, and the cleanup that takes the links away first) was run in the tests against real git repositories on macOS, a Node project's test passing with node in a new worktree through its linked `node_modules`; the Windows junction path only against a stand-in, never on Windows. The app's screens for it (web, iPhone, iPad, Mac) were tested against the Apple app's mock hub and the web app's test doubles only, never against a real hub and computer. The plan's gauges and the costs: the token and edit counts were checked against the shape of real transcripts (Claude Code 2.1.346) and the status line's `rate_limits` against Claude Code's documentation, in the tests only; the wrapper never ran as a real status line yet, and a headless run's `rate_limit_event` is read as the Agent SDKs document it, never seen from a real run. The live state of terminal sessions: the hooks' events as Claude Code's hooks reference documents them, run in the tests only (the uploader against a fake hub, the hub against simulated reports, the apps against their mocks); never run as real hooks of a real Claude Code yet, and the push never seen on a phone. Shared folders asking first: against a real Claude Code (2.1.346, macOS, `-p` with stream-json and `--permission-prompt-tool stdio`), the runner's `shared-guard` hook (run by the system's Python 3.9) sent `cd . && npm install left-pad --dry-run` to the `PermissionRequest` hook although an allow rule `Bash(npm install:*)` covered it, `echo ok` ran without a prompt, the command did not run on the hook's deny, and the `--append-system-prompt` note reached Claude; the same with the uploader's live-state hooks added as installed (async, `LINEUP_RUNNER=1`): the guard still asked and nothing else changed; with a stand-in `PermissionRequest` hook, not the runner with a hub and the app. Claude's plan: the parser on transcripts shaped as Claude Code 2.1.346 writes them (a to-do list, tasks numbered by their results), the runner on stand-in stream-json events, the apps against their mocks; never from a real run yet. Computers at a glance: each parser ran on recorded output of macOS, Linux and Windows as fixtures, and the whole probe on a Mac, where `pmset`, `vm_stat`, `sysctl` and `shutil.disk_usage` answered; the Linux files and the Windows ctypes calls never ran on a real Linux or Windows computer, the hub against simulated reports and a fake push, and the apps against their mocks; no push seen on a phone. |
+| **Verified** | The test suite only, against a fake hub for the uploader and simulated uploads for the hub. Ported from a private deployment where the uploader runs on several computers and the coder every day. The runner was tested against a fake hub and a stand-in for Claude Code that calls its permission hook. Against a real Claude Code (2.1.346, macOS), with the tests' fake hub: a new session started, a second message sent with "send now" interrupted the first turn in the same process and ran, the transcript kept each message's uuid (an interrupted one listed as dropped), and both ended `done`; a PNG sent with a message reached Claude, which named its colour; a Bash permission prompt went through the `PermissionRequest` hook in `-p` mode to the hub and the allow came back (the command ran); the live activity came through (tool lines, the reply's text as it streamed, the turn's end); an `AskUserQuestion` with three choices reached the hook (only once the run had `--permission-prompt-tool stdio`: without it the tool is not offered headless) and Claude got the choice back; "always for this session" on a `mkdir` prompt was taken (Claude Code's suggestions applied with destination `session`, the second `mkdir` asked nothing). Not seen working yet: the app answering a question or a prompt (the fake hub answered), a push reaching a phone, a runner killed mid-turn on a real computer, and the whole path with a real hub and the app. The runner's worktree removal was run in the tests against real git repositories (a bare remote, worktrees clean, changed, unpushed, made by hand) with a fake hub, never by a runner on a real computer yet. A new worktree's setup (copies, links, script, and the cleanup that takes the links away first) was run in the tests against real git repositories on macOS, a Node project's test passing with node in a new worktree through its linked `node_modules`; the Windows junction path only against a stand-in, never on Windows. The app's screens for it (web, iPhone, iPad, Mac) were tested against the Apple app's mock hub and the web app's test doubles only, never against a real hub and computer. The plan's gauges and the costs: the token and edit counts were checked against the shape of real transcripts (Claude Code 2.1.346) and the status line's `rate_limits` against Claude Code's documentation, in the tests only; the wrapper never ran as a real status line yet, and a headless run's `rate_limit_event` is read as the Agent SDKs document it, never seen from a real run. The live state of terminal sessions: the hooks' events as Claude Code's hooks reference documents them, run in the tests only (the uploader against a fake hub, the hub against simulated reports, the apps against their mocks); never run as real hooks of a real Claude Code yet, and the push never seen on a phone. Shared folders asking first: against a real Claude Code (2.1.346, macOS, `-p` with stream-json and `--permission-prompt-tool stdio`), the runner's `shared-guard` hook (run by the system's Python 3.9) sent `cd . && npm install left-pad --dry-run` to the `PermissionRequest` hook although an allow rule `Bash(npm install:*)` covered it, `echo ok` ran without a prompt, the command did not run on the hook's deny, and the `--append-system-prompt` note reached Claude; the same with the uploader's live-state hooks added as installed (async, `LINEUP_RUNNER=1`): the guard still asked and nothing else changed; with a stand-in `PermissionRequest` hook, not the runner with a hub and the app. Claude's plan: the parser on transcripts shaped as Claude Code 2.1.346 writes them (a to-do list, tasks numbered by their results), the runner on stand-in stream-json events, the apps against their mocks; never from a real run yet. Computers at a glance: each parser ran on recorded output of macOS, Linux and Windows as fixtures, and the whole probe on a Mac, where `pmset`, `vm_stat`, `sysctl` and `shutil.disk_usage` answered; the Linux files and the Windows ctypes calls never ran on a real Linux or Windows computer, the hub against simulated reports and a fake push, and the apps against their mocks; no push seen on a phone. Shell commands from the app: the runner ran them in the tests on a Mac (`/bin/sh`, its process group stopped at the time limit and on a stop, the second confirmation in a shared worktree) against the tests' fake hub; a real Claude Code (2.1.346, macOS) resumed a session after the runner had appended a command and its output to its transcript, and named both; the Windows path (Git's `sh`, `taskkill`) never ran on Windows, and the apps' `!` mode only against their mocks. |
 
 The hub keeps the sessions in `HUB_DIR/sessions.sqlite` (SQLite with full-text search);
 the app reads them through the hub API ([hub-api.md](hub-api.md#8-sessions)). Nothing
@@ -52,9 +52,11 @@ and where each of its sessions stands (running, waiting for you, silent, cut by 
   title](#the-sessions-title)), the steps of Claude's plan ([Claude's
   plan](#claudes-plan)), branch (and the other branches it was on), folder and pull
   request links; with the uploader 1.1, each response's token counts, model and time, each
-  edit's line counts, and the plan's windows the status line showed (numbers only, below).
-- **Never sent:** tool output of any kind (only whether it worked), thinking, images (only
-  their count), Claude Code's own framing.
+  edit's line counts, and the plan's windows the status line showed (numbers only, below);
+  with the uploader 1.5, the output of a shell command you sent from the app, and only that
+  output ([Shell commands from the app](#shell-commands-from-the-app)).
+- **Never sent:** tool output of any kind (only whether it worked), the output of a `!` you
+  type in a terminal, thinking, images (only their count), Claude Code's own framing.
 - **Secrets** are masked twice with one rule set, `src/lineup_agent/redaction.py`:
   by the uploader before anything leaves (it carries a byte-for-byte copy;
   `scripts/vendor_redaction.py` keeps the two in step and a test fails when they differ),
@@ -587,6 +589,70 @@ on inside the container (`scripts/dc exec coder python -I
 repositories and `on`). Not run for real yet; the coder's own permission hook (which asks
 in the chat) also runs there.
 
+### Shell commands from the app
+
+Now and then you want to run one command yourself in a session's folder (`git status`, the
+tests, a lint) without asking Claude: Claude Code's own `!` mode, from the app. Off by
+default, and on only where you turn it on, on the computer itself:
+
+```bash
+python3 -I ~/.claude/hooks/session_remote.py shell on     # off: shell off; show: shell
+```
+
+It comes on top of the two switches above (the app's and `session_remote.py on`), in
+`remote.json`, which the hub never writes; the runner tells the hub where it stands on each
+poll, and the app shows the `!` mode only for a computer that said `on`. A computer that has
+not turned it on refuses: the hub queues nothing for it (`409 shell_off`), and its runner
+refuses again on its side, in words ("Shell commands are off on this computer…").
+
+- **Only typed, only confirmed, only from a trusted app.** In the session's composer, `!`
+  switches to a shell command. Sending shows the exact command again, the computer, the
+  folder and the time limit, and nothing leaves until you confirm. Only the trusted apps
+  that may drive a session can send one (the iPhone or Mac app paired with a trusted code,
+  the web app after a passkey check). Nothing the app reads (a page, a mail, an issue, a
+  transcript line, a push, a link) ever fills in or sends a command, and no tool of the
+  assistant reaches the queue.
+- **Where it runs.** In the folder the session works in, by the same check as a message: the
+  session's transcript on this computer, inside a folder allowed here. That folder is the
+  command's working directory. It is a shell (`sh -c`, Git's `sh` on Windows): a `cd` inside
+  the command moves that command, nothing after it, and the command can read or write
+  anything your account can, as a terminal would. Allow only folders you trust, as for the
+  sessions themselves.
+- **How long.** 60 seconds by default, 600 at most (chosen in the app). At the limit, or on
+  Cancel in the app, the whole process group is stopped (Windows: the whole process tree,
+  `taskkill /T`), as for a setup script. A command waits for its computer an hour at most.
+- **One at a time.** A command waits while a message of the same session runs, and while the
+  session is open in a terminal; a Claude Code process kept a few minutes for a follow-up is
+  ended first, so the next message starts from the transcript holding the command. A
+  command the runner lost (it restarted mid-run) is never run again: it ends `failed`.
+- **Shared folders ask a second time.** In a worktree whose `node_modules` or `.venv` is a
+  link to the main checkout's ([A new worktree is ready to work](#from-the-app)), a command
+  the shared-folder guard would catch (an install, an upgrade, a removal, an `rm` of those
+  folders: the list above) waits for a second answer in the app, a prompt flagged risky with
+  the reason "changes node_modules/.venv shared with your main checkout", Deny chosen, and no
+  "always for this session". A no, or no answer in 30 minutes, and it never runs.
+- **Into the session, as Claude Code's `!` records it.** The runner appends the two lines
+  Claude Code's own `!` mode writes to the session's transcript: the command (`<bash-input>`),
+  then its output (`<bash-stdout>`, `<bash-stderr>`), chained after the last message. So the
+  transcript in the app shows the command and its output, and Claude reads both at its next
+  turn, as after a `!` in the terminal: that output is then part of what Claude reads, so a
+  command printing text written by others (a web page, an issue) hands those words to Claude.
+  Of the output, the first 4 KB and the last 20 KB of stdout and the first 2 KB and last 4
+  KB of stderr are kept (30 000 characters at most, a line saying what was cut). The runner
+  marks these two lines, and the uploader sends this output, and no other `!` output,
+  redacted by the same rules as everything else, then redacted again by the hub.
+- **How it ended** shows on the command in the app: "exit 0 in 2 s", "exit 1 in 3 s",
+  "stopped after 60 s", "Stopped from the app.", or why it could not run.
+- **On the session's rights page:** whether shell commands are on for its computer, where
+  they run, the default and longest time limit, how much output is kept, and the second
+  confirmation in a shared worktree.
+
+Why the transcript and not a message of the hub's own: it is where `!` puts its output, so
+Claude sees it exactly as after a terminal `!`, and the uploader's ordering, offsets and
+redaction stay the only way anything reaches the hub's copy of a session. Checked against a
+real Claude Code (2.1.346): a session resumed after the runner wrote such lines, and Claude
+named the command and its output.
+
 ### What the app shows
 
 The iPhone, iPad and Mac app and the web app show the same things, and only while the hub
@@ -658,7 +724,14 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   `/session/<id>/rights`): the run's mode and the project's default mode, the permission
   rules as allowed without asking, asked every time and denied, the hooks (event, matcher,
   command), and the settings files read, each with its source (project, local, or the runner
-  itself). "No run from the app has reported its rights yet" until one ran.
+  itself). "No run from the app has reported its rights yet" until one ran. With
+  `sessions_shell`, a "Shell commands from Lineup" part says whether its computer allows
+  them and what one may do ([Shell commands from the app](#shell-commands-from-the-app)).
+- **`!` mode** (only while the hub lists `sessions_shell`): in the composer, a `!` button,
+  or `!` typed first in an empty box, turns it into a shell command with its time limit;
+  greyed out with how to turn it on when the computer did not. Sending asks for a
+  confirmation that shows the exact command; a shell command never waits in the outbox. The
+  command shows above the box with how it ended, its output under it in the transcript.
 - **Refusals in words:** a device paired with a browser's code (`403 untrusted_pairing`), a
   browser without a passkey (`no_passkey`) or that needs its passkey check first
   (`passkey_required`: the web app runs the check and tries once more), a computer off in
@@ -684,6 +757,7 @@ text and images are dropped once it ran) and the prompts, forgotten 30 days afte
 and the worktrees each runner keeps (an id, the folder's name, the branch, the sessions and
 why), replaced at each of its reports. Each
 computer keeps its own state in `~/.claude/session-upload/` (never synced): the runner's
-`runner-token` and `remote.json` (its switch and allowed folders) sit there too. Unpairing a
+`runner-token` and `remote.json` (its switch, its shell commands' switch and allowed folders)
+sit there too. Unpairing a
 computer (the app's list of devices) stops its uploads; what it sent stays until you
 delete the file.

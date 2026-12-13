@@ -18,6 +18,7 @@ names them, are read: the Hub refuses any other session id.
 | Sent | Never sent |
 |---|---|
 | Typed prompts, slash commands (`/name args`), `!` shell commands | Tool output, of any kind (a tool result is only `ok: true/false`) |
+| The output of a shell command sent from the Lineup app, which the runner wrote into the transcript with its mark (`lineup.shell`), read back by its lengths: stdout then stderr, redacted, and whether it exited 0 (API §8.4) | The output of a `!` typed in a terminal |
 | Claude's text replies | Thinking blocks |
 | Tool calls as name plus a short label, 120 characters at most: the description, else the file, notebook or folder path, the search pattern, the URL (scheme, host and path: no user part, query or fragment), the skill name, else the first command line | Tool inputs beyond that label (file contents, edits, full commands, URL queries) |
 | Questions (`AskUserQuestion`) and plans (`ExitPlanMode`) | Images (only their count) |
@@ -299,7 +300,8 @@ hub client, the files and the redaction), so the two are installed together.
 | `pair --url URL --code CODE [--machine] [--name]` | Pairs with a `runner` code (never an uploader's), stores `runner-token` (mode 600). Still off here afterwards |
 | `on` / `off` | This computer's own switch (`remote.json`); says it to the hub once. Off, `run` asks the hub for nothing |
 | `allow FOLDER [--name ID] [--default]` / `disallow ID` | The folders the app may start a session in, by name (`[A-Za-z0-9._-]`); a message goes only to a session that started inside one. The first is the default |
-| `status` | The switch, the hub, the folders |
+| `status` | The switch, the hub, the folders, the shell commands' switch |
+| `shell [on \| off]` | This computer's own switch for `!` shell commands from the app (`remote.json` `shell`, off by default; the hub never writes it); says it to the hub. No state: shows it ([docs/sessions.md](../../docs/sessions.md#shell-commands-from-the-app)) |
 | `run [--once]` | Long-polls the hub and runs what comes. Keep it running (launchd, systemd user unit, a scheduled task at logon); not paired or off, it looks again every minute. Every ten minutes it also tidies its worktrees (below) |
 | `worktrees` | The worktrees this runner made, each with why it stays (`uncommitted`, `unpushed`…) or `clean` |
 | `tidy` | One pass now: reports its worktrees to the hub and removes those the hub says ended |
@@ -349,10 +351,25 @@ the coder's own permission hook leaves its prompts to the runner; Claude Code st
 process group of its own (`claude.exe` before `claude.cmd` on Windows) and a stop ends its
 whole tree.
 
+A shell command (`kind: "shell"`, only with `shell on` here) never reaches Claude Code: it
+runs `sh -c <command>` (Git's `sh` on Windows) with the session's own folder as working
+directory (the folder of its transcript, inside an allowed folder), stdin closed,
+`LINEUP_RUNNER=1` and `LINEUP_SHELL=1` set, in a process group of its own, stopped with
+its whole group (Windows: `taskkill /T`) at its time limit (60 s by default, 600 at most) or
+a stop from the app. It runs alone in its session: it waits while a message runs there or
+the session is open in a terminal, and ends a kept Claude Code process first. In a worktree
+with shared `node_modules`/`.venv`, a command the shared-folder guard would catch first
+waits for a second answer in the app. It keeps the first 4 KB and last 20 KB of stdout and
+the first 2 KB and last 4 KB of stderr, then appends to the session's transcript the two
+lines Claude Code's `!` mode writes (`<bash-input>`, then `<bash-stdout>`/`<bash-stderr>`),
+chained after the last message and marked `lineup` (the command's id, the output's lengths
+and the exit code), and lets the uploader send them. A shell command the hub sends again
+after a restart is never run twice: the hub fails it.
+
 | Path (in `~/.claude/session-upload/`) | What |
 |---|---|
 | `runner-token` | The runner token and the hub origin it was paired with |
-| `remote.json` | `url`, `machine`, `enabled`, `repos` (name to folder), `default`; optional `claude`, `max_runs` (2, processes at once), `max_minutes` (120, per turn), `keep_alive_seconds` (180), `worktree_setup` (per folder name: `include`, `link`, `script`, `timeout`; written by `setup` only) |
+| `remote.json` | `url`, `machine`, `enabled`, `repos` (name to folder), `default`; optional `shell` (`{"enabled": true}`, written by `shell` only), `claude`, `max_runs` (2, processes at once), `max_minutes` (120, per turn), `keep_alive_seconds` (180), `worktree_setup` (per folder name: `include`, `link`, `script`, `timeout`; written by `setup` only) |
 | `remote-setup/` | Each new worktree's setup script output (`<worktree id>.log`, mode 600) |
 | `remote-runs/` | A process's settings file, its error output and the command its turn is on (for the hook), while it runs only |
 | `remote-session-rules/` | Per session, the allow rules the user chose "always for this session" in the app; read for that session's next processes only |
@@ -361,7 +378,10 @@ whole tree.
 
 `tests/test_session_remote.py` runs it against a fake hub, with a stand-in for Claude Code
 that calls its permission hook as Claude Code would; `tests/test_session_remote_shared_deps.py`
-covers the shared folders' note, the command matching and the hook pair in a linked worktree.
+covers the shared folders' note, the command matching and the hook pair in a linked worktree;
+`tests/test_session_shell.py` the shell commands (the switch, the folder, the time limit and
+the stop of the whole group, the second confirmation, the transcript lines and what the
+uploader sends of them).
 
 ## Tests
 

@@ -42,8 +42,13 @@ export function remoteErrorText(error: unknown): string {
       return copy.expired;
     case 'canceled':
       return copy.canceled;
+    case 'shell_off':
+      return copy.shellOff;
   }
   if (error.code === 'invalid') {
+    if (error.field === 'command') return copy.shellCommand;
+    if (error.field === 'timeout_seconds') return copy.shellTimeout;
+    if (error.field === 'confirmed') return copy.shellConfirmed;
     if (error.field === 'repo') return copy.repo;
     if (error.field === 'branch') return copy.branch;
     if (error.field === 'answers') return copy.answers;
@@ -195,6 +200,30 @@ export function sendBlocker(machine: RemoteMachine): string | null {
   return null;
 }
 
+// --- Shell commands ----------------------------------------------------------------------
+
+/** The time limits the composer offers, in seconds; the hub takes 1-600. */
+export const SHELL_TIMEOUTS = [30, 60, 120, 300, 600] as const;
+export const DEFAULT_SHELL_TIMEOUT = 60;
+export const MAX_SHELL_COMMAND = 4000;
+
+/** "60 s", "2 min": whole minutes past the first as minutes, as the runner's "stopped after 60 s". */
+export function limitLabel(seconds: number): string {
+  const copy = remoteCopy.shell;
+  return seconds > 60 && seconds % 60 === 0 ? copy.minutes(seconds / 60) : copy.seconds(seconds);
+}
+
+/** Why this computer takes no shell command now, or null when its runner said `on`. */
+export function shellBlocker(machine: RemoteMachine): string | null {
+  if (machine.shell === 'on') return null;
+  return machine.shell === 'off' ? remoteCopy.shell.off(machine.machine) : remoteCopy.shell.unknown(machine.machine);
+}
+
+/** Typing "!" first in an empty box enters shell mode, as in Claude Code; the "!" is not kept. */
+export function entersShell(before: string, after: string): boolean {
+  return before === '' && after.startsWith('!');
+}
+
 /** One line on where a computer's runner stands. */
 export function pollLine(machine: RemoteMachine, now: Date): string {
   const copy = remoteCopy.settings;
@@ -230,10 +259,16 @@ export function plainBranch(text: string): boolean {
   return branch.split('/').every((part) => part !== '' && !part.startsWith('.') && !part.endsWith('.lock'));
 }
 
+/** The second confirmation of the user's own `!` command (shared node_modules/.venv), not Claude's ask. */
+export function isShellPrompt(prompt: RemotePrompt): boolean {
+  return prompt.kind === 'permission' && prompt.tool === 'Shell';
+}
+
 export function promptTitle(prompt: RemotePrompt): string {
   const copy = remoteCopy.prompt;
   if (prompt.kind === 'question') return copy.question;
   if (prompt.kind === 'plan') return copy.plan;
+  if (isShellPrompt(prompt)) return remoteCopy.shell.promptTitle;
   return prompt.tool ? copy.permission(prompt.tool) : copy.permissionAny;
 }
 

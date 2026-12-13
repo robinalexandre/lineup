@@ -135,6 +135,63 @@ export const newerStatus = {
   machines: [{ ...remoteStatus.machines[0], runner_version: '1.1' }, remoteStatus.machines[1]],
 };
 
+/** A runner of #421 and later with shell commands turned on, on a hub with `sessions_shell`. */
+export const shellStatus = {
+  ...remoteStatus,
+  machines: [{ ...remoteStatus.machines[0], runner_version: '1.3', shell: 'on' }, remoteStatus.machines[1]],
+};
+
+export const shellCommands = [
+  { ...base, id: 'rc_0000000000000011', kind: 'shell', text: 'npm test\nnpm run lint', state: 'queued', timeout_seconds: 60, permission_mode: 'default' },
+  {
+    ...base,
+    id: 'rc_0000000000000012',
+    kind: 'shell',
+    text: null,
+    state: 'done',
+    timeout_seconds: 120,
+    detail: 'exit 0 in 2 s',
+    started_at: '2026-11-26T14:20:00Z',
+    finished_at: '2026-11-26T14:20:02Z',
+  },
+  { ...base, id: 'rc_0000000000000013', kind: 'shell', text: null, state: 'failed', timeout_seconds: 60, detail: 'stopped after 60 s', finished_at: '2026-11-26T14:10:00Z' },
+];
+
+/** The second confirmation of a `!` command that changes shared node_modules. */
+export const shellPrompt = {
+  ...permissionPrompt,
+  id: 'rp_0000000000000011',
+  command_id: 'rc_0000000000000011',
+  tool: 'Shell',
+  summary: null,
+  detail: 'npm install left-pad',
+  risk: { level: 'high', reasons: ['changes node_modules/.venv shared with your main checkout'] },
+  default_decision: 'deny',
+  session_rules: [],
+  session_digest: null,
+  scope: null,
+  pushed: false,
+};
+
+const message = { ts: '2026-11-26T14:20:00Z', origin: 'human', images: 0, tools: null, agent: null, duration_ms: null, ok: null };
+const LONG_OUTPUT = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n');
+
+/** A transcript with two `!` commands and their outputs, and a kind a later hub adds. */
+export const shellMessages = {
+  messages: [
+    { ...message, index: 0, role: 'user', kind: 'prompt', text: 'Fix the importer' },
+    { ...message, index: 1, role: 'user', kind: 'shell', text: 'npm test' },
+    { ...message, index: 2, role: 'user', kind: 'shell_output', text: 'FAIL src/importer.test.ts\n  expected 2 to be 3', ok: false },
+    { ...message, index: 3, role: 'user', kind: 'shell', text: 'ls -1' },
+    { ...message, index: 4, role: 'user', kind: 'shell_output', text: LONG_OUTPUT, ok: true },
+    { ...message, index: 5, role: 'user', kind: 'hologram', text: null },
+    { ...message, index: 6, role: 'assistant', kind: 'text', origin: null, text: 'The test still fails on the date.' },
+  ],
+  first_index: 0,
+  last_index: 6,
+  total: 7,
+};
+
 export const activityPage = {
   items: [
     { seq: 1, command_id: 'rc_0000000000000002', kind: 'tool', tool: 'Bash', key: null, text: 'Running Bash: npm test', at: '2026-11-26T14:32:00Z' },
@@ -171,4 +228,10 @@ export const rights = {
     ],
     truncated: true,
   },
+};
+
+/** The rights of a hub with `sessions_shell`: how `!` commands run on the session's computer. */
+export const shellRights = {
+  ...rights,
+  shell: { computer: 'off', timeout_seconds: { default: 60, max: 600 }, output_chars: 30000, shared_confirm: true },
 };

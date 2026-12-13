@@ -56,12 +56,16 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     public var runnerVersion: String?
     /// Enabled, computer on and a runner: sending and starting work.
     public var ready: Bool
+    /// Shell commands from the app, the computer's own switch (`session_remote.py shell on`) as
+    /// its runner last said; `nil` from a runner older than 1.3 or an older hub.
+    public var shell: ComputerSwitch?
 
     public init(
         machine: String, enabled: Bool = false, computer: ComputerSwitch? = nil, runner: Bool = false,
         online: Bool = false, lastPollAt: Date? = nil, repos: [RemoteRepo] = [], coder: Bool = false,
-        runnerVersion: String? = nil, ready: Bool = false
+        runnerVersion: String? = nil, ready: Bool = false, shell: ComputerSwitch? = nil
     ) {
+        self.shell = shell
         self.machine = machine
         self.enabled = enabled
         self.computer = computer
@@ -75,7 +79,7 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case machine, enabled, computer, runner, online, repos, coder, ready
+        case machine, enabled, computer, runner, online, repos, coder, ready, shell
         case lastPollAt = "last_poll_at"
         case runnerVersion = "runner_version"
     }
@@ -92,9 +96,14 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
         coder = (try? c.decodeIfPresent(Bool.self, forKey: .coder)) ?? false
         runnerVersion = try? c.decodeIfPresent(String.self, forKey: .runnerVersion)
         ready = (try? c.decodeIfPresent(Bool.self, forKey: .ready)) ?? false
+        shell = try? c.decodeIfPresent(ComputerSwitch.self, forKey: .shell)
     }
 
     public var id: String { machine }
+
+    /// The computer runs shell commands from the app: its runner said `on`. Off, unknown or not
+    /// said (a runner older than 1.3) all read as off.
+    public var runsShell: Bool { shell == .on }
 
     /// The repository a new session starts in when none is chosen.
     public var defaultRepo: RemoteRepo? { repos.first(where: \.isDefault) ?? repos.first }
@@ -238,11 +247,11 @@ public enum RemoteCommandHeld: String, LenientEnum, CaseIterable {
     public static let unknownValue = RemoteCommandHeld.unknown
 }
 
-/// A message to a session, or a new session, queued for a computer.
+/// A message to a session, a new session or a shell command, queued for a computer.
 public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     public var id: String
     public var machine: String
-    /// `send` or `start`.
+    /// `send`, `start` or `shell`; a kind a later hub adds is kept as it is named.
     public var kind: String
     public var sessionID: String
     public var repo: String?
@@ -267,6 +276,8 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     public var attachments: [RemoteAttachment]
     /// Claims so far: above 1 once its computer's runner restarted. `nil` on an older hub.
     public var attempts: Int?
+    /// A shell command's time limit; `nil` for the other kinds.
+    public var timeoutSeconds: Int?
 
     public init(
         id: String, machine: String, kind: String = "send", sessionID: String, repo: String? = nil,
@@ -274,8 +285,9 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         state: RemoteCommandState = .queued, held: RemoteCommandHeld? = nil, stopRequested: Bool = false,
         createdAt: Date? = nil, expiresAt: Date? = nil, startedAt: Date? = nil, finishedAt: Date? = nil,
         detail: String? = nil, prompt: RemotePrompt? = nil, now: Bool = false, attachments: [RemoteAttachment] = [],
-        attempts: Int? = nil
+        attempts: Int? = nil, timeoutSeconds: Int? = nil
     ) {
+        self.timeoutSeconds = timeoutSeconds
         self.now = now
         self.attachments = attachments
         self.attempts = attempts
@@ -307,6 +319,7 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         case expiresAt = "expires_at"
         case startedAt = "started_at"
         case finishedAt = "finished_at"
+        case timeoutSeconds = "timeout_seconds"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -331,9 +344,13 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         now = (try? c.decodeIfPresent(Bool.self, forKey: .now)) ?? false
         attachments = c.lossy(RemoteAttachment.self, .attachments)
         attempts = try? c.decodeIfPresent(Int.self, forKey: .attempts)
+        timeoutSeconds = try? c.decodeIfPresent(Int.self, forKey: .timeoutSeconds)
     }
 
     public var startsSession: Bool { kind == "start" }
+
+    /// A `!` command run in the session's folder, never a message to Claude.
+    public var isShell: Bool { kind == "shell" }
 
     /// The id a message shown before the hub answered carries: its idempotency key.
     public static func localID(key: String) -> String { "local-\(key)" }
@@ -825,6 +842,50 @@ public struct RemoteStart: Codable, Hashable, Sendable {
     }
 }
 
+/// `POST /sessions/remote/shell` (feature `sessions_shell`): a `!` command the user typed, sent
+/// only once the app showed it with its computer and folder and the user confirmed it. It always
+/// says `confirmed: true`, and never waits in the outbox.
+public struct RemoteShell: Encodable, Hashable, Sendable {
+    public static let maxLength = 4000
+    /// The choices the composer offers, in seconds; the hub takes 1 to 600.
+    public static let timeouts = [30, 60, 120, 300, 600]
+    public static let defaultTimeout = 60
+
+    public var sessionID: String
+    /// Exactly as typed, line breaks kept: 1 to 4000 characters.
+    public var command: String
+    public var timeoutSeconds: Int
+    public var expiresInHours: Int?
+
+    public init(sessionID: String, command: String, timeoutSeconds: Int = RemoteShell.defaultTimeout, expiresInHours: Int? = nil) {
+        self.sessionID = sessionID
+        self.command = command
+        self.timeoutSeconds = min(max(timeoutSeconds, 1), 600)
+        self.expiresInHours = expiresInHours
+    }
+
+    /// What the hub takes: something besides blanks, and at most 4000 characters.
+    public static func isSendable(_ command: String) -> Bool {
+        !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && command.count <= maxLength
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case command, confirmed
+        case sessionID = "session_id"
+        case timeoutSeconds = "timeout_seconds"
+        case expiresInHours = "expires_in_hours"
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(sessionID, forKey: .sessionID)
+        try c.encode(command, forKey: .command)
+        try c.encode(true, forKey: .confirmed)
+        try c.encode(timeoutSeconds, forKey: .timeoutSeconds)
+        try c.encodeIfPresent(expiresInHours, forKey: .expiresInHours)
+    }
+}
+
 /// `POST /sessions/remote/prompts/{id}/answer`
 public struct RemoteAnswer: Codable, Hashable, Sendable {
     /// `allow` or `deny`; kept as text so a later decision can be sent by a later build.
@@ -1110,6 +1171,61 @@ public struct SessionRights: Codable, Hashable, Sendable {
     }
 }
 
+/// What a shell command from the app may do on the session's computer (`shell` of the rights).
+public struct ShellRights: Codable, Hashable, Sendable {
+    public struct Timeouts: Codable, Hashable, Sendable {
+        public var `default`: Int
+        public var max: Int
+
+        public init(default: Int = 60, max: Int = 600) {
+            self.default = `default`
+            self.max = max
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case `default`, max
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.default = (try? c.decodeIfPresent(Int.self, forKey: .default)) ?? 60
+            max = (try? c.decodeIfPresent(Int.self, forKey: .max)) ?? 600
+        }
+    }
+
+    /// The computer's own switch; `nil` while its runner never said (older than 1.3).
+    public var computer: ComputerSwitch?
+    public var timeoutSeconds: Timeouts
+    /// How much of the output is kept, redacted.
+    public var outputChars: Int?
+    /// A command changing `node_modules` or `.venv` shared with the main checkout asks again.
+    public var sharedConfirm: Bool
+
+    public init(computer: ComputerSwitch? = nil, timeoutSeconds: Timeouts = Timeouts(), outputChars: Int? = nil, sharedConfirm: Bool = false) {
+        self.computer = computer
+        self.timeoutSeconds = timeoutSeconds
+        self.outputChars = outputChars
+        self.sharedConfirm = sharedConfirm
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case computer
+        case timeoutSeconds = "timeout_seconds"
+        case outputChars = "output_chars"
+        case sharedConfirm = "shared_confirm"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        computer = try? c.decodeIfPresent(ComputerSwitch.self, forKey: .computer)
+        timeoutSeconds = (try? c.decodeIfPresent(Timeouts.self, forKey: .timeoutSeconds)) ?? Timeouts()
+        outputChars = try? c.decodeIfPresent(Int.self, forKey: .outputChars)
+        sharedConfirm = (try? c.decodeIfPresent(Bool.self, forKey: .sharedConfirm)) ?? false
+    }
+
+    public var isOn: Bool { computer == .on }
+}
+
 /// `GET /sessions/{id}/rights`
 public struct SessionRightsReport: Codable, Hashable, Sendable {
     public var sessionID: String
@@ -1119,20 +1235,23 @@ public struct SessionRightsReport: Codable, Hashable, Sendable {
     public var reportedAt: Date?
     /// `nil` while no run from the app has reported.
     public var rights: SessionRights?
+    /// What a shell command from the app may do there; `nil` from a hub without `sessions_shell`.
+    public var shell: ShellRights?
 
     public init(
         sessionID: String, machine: String? = nil, commandID: String? = nil, reportedAt: Date? = nil,
-        rights: SessionRights? = nil
+        rights: SessionRights? = nil, shell: ShellRights? = nil
     ) {
         self.sessionID = sessionID
         self.machine = machine
         self.commandID = commandID
         self.reportedAt = reportedAt
         self.rights = rights
+        self.shell = shell
     }
 
     enum CodingKeys: String, CodingKey {
-        case machine, rights
+        case machine, rights, shell
         case sessionID = "session_id"
         case commandID = "command_id"
         case reportedAt = "reported_at"
@@ -1145,6 +1264,7 @@ public struct SessionRightsReport: Codable, Hashable, Sendable {
         commandID = try? c.decodeIfPresent(String.self, forKey: .commandID)
         reportedAt = try? c.decodeIfPresent(Date.self, forKey: .reportedAt)
         rights = try? c.decodeIfPresent(SessionRights.self, forKey: .rights)
+        shell = try? c.decodeIfPresent(ShellRights.self, forKey: .shell)
     }
 }
 

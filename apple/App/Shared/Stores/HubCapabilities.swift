@@ -84,6 +84,13 @@ final class HubCapabilities {
             || (about?.features?.contains(HubFeature.sessionsPrLinksManual.rawValue) ?? false) && offers(HubFeature.sessions)
     }
 
+    /// The composer's `!` mode (hub-api.md §8.4 "Shell commands"): the hub lists `sessions_shell`
+    /// with `sessions_remote`. An older hub, or one that lists no features, shows nothing of it.
+    var runsShellCommands: Bool {
+        servesEverything
+            || (about?.runsShellCommands ?? false) && offers(HubFeature.sessions) && offers(HubFeature.sessionsRemote)
+    }
+
     /// The demo lists no features and serves them all (`AppModel` sets it).
     @ObservationIgnored var servesEverything = false
 

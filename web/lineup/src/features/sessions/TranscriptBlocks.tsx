@@ -218,6 +218,48 @@ export function AgentLink({ agent, messages, onOpen }: { agent: MessageAgent; me
   );
 }
 
+/** A shell output folds sooner than prose: about the height of the folded box. */
+const OUTPUT_FOLD_LINES = 15;
+const OUTPUT_FOLD_CHARS = 1500;
+
+export function isLongOutput(text: string | null): boolean {
+  if (!text) return false;
+  return text.length > OUTPUT_FOLD_CHARS || text.split('\n').length > OUTPUT_FOLD_LINES;
+}
+
+/** What a `!` command printed (`shell_output`), right under its capsule; a failed exit is tinted. */
+export function ShellOutputBlock({
+  message,
+  needle,
+  unfolded,
+  onToggleFold,
+}: {
+  message: Message;
+  needle?: string;
+  unfolded: boolean;
+  onToggleFold: () => void;
+}) {
+  const failed = message.ok === false;
+  const text = message.text ?? '';
+  return (
+    <div className={`shell-output${failed ? ' shell-output--failed' : ''}`}>
+      <p className="shell-output__label">
+        <Glyph name={failed ? 'failed' : 'terminal'} size={12} />
+        {failed ? sessionsCopy.transcript.shellFailed : sessionsCopy.transcript.shellOutput}
+      </p>
+      {text ? (
+        <Foldable long={isLongOutput(text)} unfolded={unfolded} onToggle={onToggleFold}>
+          <pre className="shell-output__text t-mono" data-hub-content>
+            <MarkedText text={text} needle={needle} />
+          </pre>
+        </Foldable>
+      ) : (
+        <p className="shell-output__empty t-footnote t-secondary">{sessionsCopy.transcript.shellEmpty}</p>
+      )}
+    </div>
+  );
+}
+
 /** "Question" and "Plan" answers: a labelled inset block. */
 export function LabelledAnswer({
   message,

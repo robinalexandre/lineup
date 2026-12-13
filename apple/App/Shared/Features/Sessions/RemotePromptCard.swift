@@ -106,7 +106,8 @@ struct RemotePromptCard: View {
     }
 
     /// A command or an edit scrolls sideways, a plan wraps; both stop at a few lines so the
-    /// buttons stay in view.
+    /// buttons stay in view. A shell command from the app (`tool: "Shell"`, the shared-folder
+    /// guard's second confirmation) shows in full: it is allowed as a whole.
     @ViewBuilder
     private func detailView(_ detail: String) -> some View {
         let text = Text(SessionsCopy.redacted(detail))
@@ -119,7 +120,7 @@ struct RemotePromptCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 ScrollView(.horizontal) {
-                    text.lineLimit(10).fixedSize(horizontal: true, vertical: false)
+                    text.lineLimit(prompt.tool == "Shell" ? nil : 10).fixedSize(horizontal: true, vertical: false)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }

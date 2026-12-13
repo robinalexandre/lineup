@@ -8,7 +8,8 @@ import UniformTypeIdentifiers
 
 /// The foot of a session's transcript when its computer can be talked to (DESIGN §6.7): the
 /// prompts it waits on, what the run does live, the messages sent from the app and where each
-/// stands, and the composer (images and "send now" where the hub and the runner take them).
+/// stands, and the composer (images and "send now" where the hub and the runner take them; a `!`
+/// mode for a shell command where the hub runs them, sent only after a confirmation).
 /// Read again every few seconds while shown, the live activity by a long poll; a prompt nobody
 /// looks at also comes as a push.
 struct SessionRemotePanel: View {
@@ -17,6 +18,7 @@ struct SessionRemotePanel: View {
     let refreshTranscript: @MainActor () async -> Void
 
     @Environment(SessionsRemoteStore.self) private var remote
+    @Environment(HubCapabilities.self) private var capabilities
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
     @State private var draft = ""
@@ -33,6 +35,18 @@ struct SessionRemotePanel: View {
     @State private var markups: [UUID: ImageMarkup] = [:]
     @State private var markupTarget: MarkupTarget?
     @FocusState private var composerFocused: Bool
+    /// The `!` mode: what is typed is a shell command, kept apart from the message's draft and
+    /// never saved on the device.
+    @State private var shellMode = false
+    @State private var shellCommand = ""
+    @State private var shellTimeout = RemoteShell.defaultTimeout
+    /// One key per command as typed: a send whose answer was lost and is run again runs once.
+    @State private var shellKey = UUID().uuidString.lowercased()
+    @State private var confirmsShell = false
+    @State private var sendingShell = false
+    /// Why the `!` mode is not offered on this computer, shown once asked for.
+    @State private var showsShellOff = false
+    @FocusState private var shellFocused: Bool
 
     private struct ImageMarkup {
         var original: Data
@@ -103,11 +117,26 @@ struct SessionRemotePanel: View {
                     }
                     if remote.canDrive(session) {
                         if let machine, !machine.online {
-                            Text(SessionsRemoteCopy.string("sessions.remote.composer.offline \(remote.overview?.queueHours.default ?? 48)"))
+                            Text(
+                                shellMode
+                                    ? SessionsRemoteCopy.string("sessions.remote.shell.offline \(machine.machine)")
+                                    : SessionsRemoteCopy.string("sessions.remote.composer.offline \(remote.overview?.queueHours.default ?? 48)")
+                            )
+                            .font(.hub.footnote)
+                            .foregroundStyle(.secondary)
+                        }
+                        if shellMode {
+                            shellComposer
+                        } else {
+                            composer
+                        }
+                        if showsShellOff, !shellMode, let machine, !machine.runsShell {
+                            Text(SessionsRemoteCopy.markdown(SessionsRemoteCopy.shellOff(machine)))
                                 .font(.hub.footnote)
                                 .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("SessionShellOff")
                         }
-                        composer
                     } else if let machine {
                         blockedLine(machine)
                     }
@@ -159,6 +188,33 @@ struct SessionRemotePanel: View {
                     onCancel: { markupTarget = nil },
                     onDone: { data, marks in applyMarkup(to: target.id, flattened: data, marks: marks) })
             }
+        }
+        // "!" typed as the first character of an empty composer enters the `!` mode; the "!" is
+        // not part of the command. Only a single typed character does: a pasted or restored
+        // text stays a message.
+        .onChange(of: draft) { old, new in
+            guard old.isEmpty, new == "!", offersShell else { return }
+            if machine?.runsShell == true {
+                draft = ""
+                enterShell()
+            } else {
+                showsShellOff = true
+            }
+        }
+        .onChange(of: shellAvailable) { _, available in
+            if !available, shellMode { leaveShell() }
+        }
+        .onChange(of: shellCommand) { _, _ in shellKey = UUID().uuidString.lowercased() }
+        .onChange(of: shellTimeout) { _, _ in shellKey = UUID().uuidString.lowercased() }
+        .onChange(of: session.id) { _, _ in
+            shellMode = false
+            shellCommand = ""
+            showsShellOff = false
+        }
+        .sheet(isPresented: $confirmsShell) {
+            ShellCommandSheet(
+                command: trimmedShell, machine: session.machine, folder: folderLine, timeoutSeconds: shellTimeout,
+                run: runShell)
         }
     }
 
@@ -400,6 +456,7 @@ struct SessionRemotePanel: View {
             .help(SessionsRemoteCopy.mode(mode))
 
             if takesImages { attachMenu }
+            if offersShell { shellToggle }
 
             TextField(SessionsRemoteCopy.string("sessions.remote.composer.placeholder"), text: $draft, axis: .vertical)
                 .lineLimit(1...6)
@@ -427,13 +484,191 @@ struct SessionRemotePanel: View {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    // MARK: Shell commands (hub-api.md §8.4)
+
+    /// The hub runs shell commands and the session's computer can take one now.
+    private var offersShell: Bool { capabilities.runsShellCommands && remote.canDrive(session) }
+
+    /// The `!` mode can be used: offered, and the computer turned shell commands on.
+    private var shellAvailable: Bool { offersShell && machine?.runsShell == true }
+
+    private var trimmedShell: String { shellCommand.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var canRunShell: Bool { !sendingShell && RemoteShell.isSendable(trimmedShell) }
+
+    /// `repo@worktree · branch`, as the session's header names its folder.
+    private var folderLine: String? {
+        let parts = [session.place, session.branch].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// "!": enters the `!` mode, or says why it is off on this computer and how to turn it on.
+    private var shellToggle: some View {
+        let on = machine?.runsShell == true
+        return Button {
+            if on {
+                enterShell()
+            } else {
+                showsShellOff.toggle()
+            }
+        } label: {
+            Text(verbatim: "!")
+                .font(.hub.ref(.title3, weight: .bold))
+                .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(on ? HierarchicalShapeStyle.secondary : HierarchicalShapeStyle.tertiary)
+        .fixedSize()
+        .accessibilityLabel(SessionsRemoteCopy.string("sessions.remote.shell.toggle"))
+        .accessibilityValue(on ? "" : (machine.map(SessionsRemoteCopy.shellOff) ?? ""))
+        .accessibilityHint(on ? SessionsRemoteCopy.string("sessions.remote.shell.toggle.hint") : "")
+        .help(on ? SessionsRemoteCopy.string("sessions.remote.shell.toggle.hint") : (machine.map(SessionsRemoteCopy.shellOff) ?? ""))
+        .accessibilityIdentifier("SessionShellToggle")
+    }
+
+    /// The `!` mode: the command in a monospaced field, its time limit, and the way back to a
+    /// message. No permission mode, images or "send now": a shell command is none of those.
+    private var shellComposer: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+                Label(SessionsRemoteCopy.string("sessions.remote.shell.mode \(session.machine)"), systemImage: "terminal")
+                    .font(.hub.kicker)
+                    .foregroundStyle(Color.hub.tint)
+                Spacer(minLength: Spacing.s)
+                Button(action: leaveShell) {
+                    Label(SessionsRemoteCopy.string("sessions.remote.shell.back"), systemImage: "arrow.uturn.backward")
+                }
+                .buttonStyle(.borderless)
+                .font(.hub.footnote)
+                .accessibilityIdentifier("SessionShellBack")
+            }
+            HStack(alignment: .bottom, spacing: Spacing.s) {
+                Text(verbatim: "!")
+                    .font(.hub.ref(.title3, weight: .bold))
+                    .foregroundStyle(Color.hub.tint)
+                    .frame(minHeight: HubSize.touchTarget)
+                    .accessibilityHidden(true)
+                TextField(SessionsRemoteCopy.string("sessions.remote.shell.placeholder"), text: $shellCommand, axis: .vertical)
+                    .font(.hub.ref(.body))
+                    .lineLimit(1...6)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.asciiCapable)
+                    #endif
+                    .focused($shellFocused)
+                    .onSubmit(askToRunShell)
+                    .onKeyPress(.escape) {
+                        leaveShell()
+                        return .handled
+                    }
+                    .disabled(sendingShell)
+                    .accessibilityLabel(SessionsRemoteCopy.string("sessions.remote.shell.toggle"))
+                    .accessibilityIdentifier("SessionShellComposer")
+                timeoutMenu
+                Button(action: askToRunShell) {
+                    ZStack {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.title2)
+                            .opacity(sendingShell ? 0 : 1)
+                        if sendingShell { ProgressView().controlSize(.small) }
+                    }
+                    .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(canRunShell ? Color.hub.tint : .secondary)
+                .disabled(!canRunShell)
+                .keyboardShortcut(.return, modifiers: .command)
+                .accessibilityLabel(SessionsRemoteCopy.string("sessions.remote.shell.run"))
+                .help(SessionsRemoteCopy.string("sessions.remote.shell.run"))
+                .accessibilityIdentifier("SessionShellRun")
+            }
+            if trimmedShell.count > RemoteShell.maxLength {
+                Text(SessionsRemoteCopy.string("sessions.remote.shell.too_long \(RemoteShell.maxLength)"))
+                    .font(.hub.footnote)
+                    .foregroundStyle(Color.hub.statusAttentionText)
+            }
+        }
+    }
+
+    private var timeoutMenu: some View {
+        Menu {
+            Picker(SessionsRemoteCopy.string("sessions.remote.shell.timeout"), selection: $shellTimeout) {
+                ForEach(RemoteShell.timeouts, id: \.self) { seconds in
+                    Text(SessionsRemoteCopy.timeout(seconds)).tag(seconds)
+                }
+            }
+        } label: {
+            Label(SessionsRemoteCopy.timeout(shellTimeout), systemImage: "timer")
+                .labelStyle(.titleAndIcon)
+                .font(.hub.footnote.monospacedDigit())
+                .frame(minHeight: HubSize.touchTarget)
+        }
+        .menuIndicator(.hidden)
+        .buttonStyle(.borderless)
+        .fixedSize()
+        .disabled(sendingShell)
+        .accessibilityLabel(SessionsRemoteCopy.string("sessions.remote.shell.timeout"))
+        .accessibilityValue(SessionsRemoteCopy.timeout(shellTimeout))
+        .help(SessionsRemoteCopy.string("sessions.remote.shell.timeout"))
+        .accessibilityIdentifier("SessionShellTimeout")
+    }
+
+    private func enterShell() {
+        problem = nil
+        showsShellOff = false
+        shellMode = true
+        Task { shellFocused = true }
+    }
+
+    private func leaveShell() {
+        problem = nil
+        shellMode = false
+        Task { composerFocused = true }
+    }
+
+    /// Send never sends: it shows the exact command with its computer and folder first.
+    private func askToRunShell() {
+        guard canRunShell, shellAvailable else { return }
+        problem = nil
+        confirmsShell = true
+    }
+
+    /// Run in the confirmation: sent once, at once, and never put in the outbox. Refused or
+    /// offline, the command stays in the composer with why under it.
+    private func runShell() {
+        let text = trimmedShell
+        guard RemoteShell.isSendable(text), !sendingShell else { return }
+        let request = RemoteShell(sessionID: session.id, command: text, timeoutSeconds: shellTimeout)
+        let key = shellKey
+        sendingShell = true
+        problem = nil
+        Task {
+            defer { sendingShell = false }
+            do throws(APIError) {
+                _ = try await remote.runShell(request, key: key)
+                shellCommand = ""
+                shellKey = UUID().uuidString.lowercased()
+                await remote.refresh(session: session.id)
+            } catch {
+                guard error != .cancelled else { return }
+                problem = SessionsRemoteCopy.message(for: error)
+                if error.sessionRemoteRefusal != nil { await remote.refreshOverview() }
+            }
+        }
+    }
+
     private func commandRow(_ command: RemoteCommand) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
             StatusGlyph(SessionsRemoteCopy.tone(of: command))
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(SessionsRemoteCopy.state(of: command))
                     .font(.hub.rowContext.weight(.medium))
-                if let text = command.text, !text.isEmpty {
+                if command.isShell {
+                    shellLines(command)
+                } else if let text = command.text, !text.isEmpty {
                     Text(SessionsCopy.redacted(text))
                         .font(.hub.footnote)
                         .foregroundStyle(.secondary)
@@ -453,7 +688,7 @@ struct SessionRemotePanel: View {
                     .font(.hub.footnote)
                     .foregroundStyle(.secondary)
                 }
-                if let detail = command.detail, !detail.isEmpty, command.state == .failed || command.state == .running {
+                if !command.isShell, let detail = command.detail, !detail.isEmpty, command.state == .failed || command.state == .running {
                     Text(SessionsCopy.redacted(detail))
                         .font(.hub.footnote)
                         .foregroundStyle(.secondary)
@@ -470,6 +705,34 @@ struct SessionRemotePanel: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// "! npm test", its time limit, and how it ended ("exit 0 in 2 s", "stopped after 60 s").
+    @ViewBuilder
+    private func shellLines(_ command: RemoteCommand) -> some View {
+        if let text = remote.shellText(of: command), !text.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+                Text(verbatim: "!")
+                    .fontWeight(.bold)
+                    .foregroundStyle(Color.hub.tint)
+                    .accessibilityHidden(true)
+                Text(SessionsCopy.redacted(text))
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+            }
+            .font(.hub.ref(.footnote))
+            .accessibilityLabel(Text(SessionsRemoteCopy.string("sessions.remote.shell.toggle")) + Text(verbatim: ", ") + Text(SessionsCopy.redacted(text)))
+        }
+        let limit = command.timeoutSeconds.map { SessionsRemoteCopy.string("sessions.remote.shell.limit \(SessionsRemoteCopy.timeout($0))") }
+        let detail = command.detail.flatMap { $0.isEmpty ? nil : $0 }
+        if limit != nil || detail != nil {
+            HStack(spacing: Spacing.s) {
+                if let limit { Label(limit, systemImage: "timer") }
+                if let detail { Text(SessionsCopy.redacted(detail)).lineLimit(2) }
+            }
+            .font(.hub.footnote)
+            .foregroundStyle(.secondary)
+        }
     }
 
     private func blockedLine(_ machine: RemoteMachine) -> some View {
@@ -600,7 +863,11 @@ struct SessionRemotePanel: View {
     }
 
     private func cancel(_ command: RemoteCommand) {
-        Task { await remote.cancel(command, label: SessionsRemoteCopy.messageLabel(command.text ?? "")) }
+        let label =
+            command.isShell
+            ? SessionsRemoteCopy.shellLabel(remote.shellText(of: command) ?? "")
+            : SessionsRemoteCopy.messageLabel(command.text ?? "")
+        Task { await remote.cancel(command, label: label) }
     }
 
     /// The overview once, then the session's messages and prompts every few seconds; the

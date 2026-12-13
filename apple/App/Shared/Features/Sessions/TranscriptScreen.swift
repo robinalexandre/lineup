@@ -334,6 +334,8 @@ private struct TranscriptContent: View {
         switch (message.role, message.kind) {
         case (.user, .prompt), (.user, .command), (.user, .shell):
             PromptBlock(message: message, inAgent: target.isAgent)
+        case (.user, .shellOutput):
+            ShellOutputBlock(message: message)
         case (_, .tools):
             let launched = message.agent ?? message.tools?.compactMap(\.agent).first
             VStack(alignment: .leading, spacing: Spacing.s) {
@@ -368,6 +370,7 @@ private struct TranscriptContent: View {
         guard let previous else { return 0 }
         switch message.kind {
         case .prompt, .command, .shell: return previous.kind == .turn ? Spacing.l : Spacing.xxl
+        case .shellOutput: return previous.kind == .shell ? Spacing.s : Spacing.l
         case .turn: return Spacing.s
         case .compact: return Spacing.xl
         case .tools: return previous.kind == .tools ? Spacing.s : Spacing.m

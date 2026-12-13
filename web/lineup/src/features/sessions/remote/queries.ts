@@ -23,7 +23,7 @@ import { sessionWorkStatus, type WorkStatus } from '../../../shared/workStatus';
 import { isActive, mergeActivity } from './model';
 
 export const REMOTE_KEY = ['sessions', 'remote'] as const;
-const STATUS_KEY = [...REMOTE_KEY, 'status'] as const;
+export const STATUS_KEY = [...REMOTE_KEY, 'status'] as const;
 export const PROMPTS_KEY = [...REMOTE_KEY, 'prompts'] as const;
 export const COMMANDS_KEY = [...REMOTE_KEY, 'commands'] as const;
 
@@ -33,6 +33,11 @@ const IDLE_POLL_MS = 30_000;
 /** Whether this hub says it has the feature; a 404 on its routes hides it too. */
 export function remoteOffered(): boolean {
   return offers('sessions') && offers('sessions_remote');
+}
+
+/** Whether this hub takes `!` commands from the composer (`sessions_shell`). */
+export function shellOffered(): boolean {
+  return remoteOffered() && offers('sessions_shell');
 }
 
 /** Every computer's switches, or null on a hub without the feature. */
