@@ -51,6 +51,7 @@ import {
   waitingPhrase,
 } from './model';
 import { ConversationSection, stateEntries, useConversation } from './PrConversation';
+import { offersSessionLinks, PrSessionsSection } from './PrSessions';
 import { useDev } from './useDev';
 
 const DESCRIPTION_LINES = 40;
@@ -228,6 +229,8 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
           )}
         </DetailSection>
       </div>
+
+      {offersSessionLinks() ? <PrSessionsSection pr={pr} /> : null}
 
       <ConversationSection pr={pr} offline={offline} />
 

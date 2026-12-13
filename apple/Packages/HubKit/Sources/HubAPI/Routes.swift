@@ -630,6 +630,32 @@ public enum Routes {
         /// What the latest run from the app may do in its folder (§8.4); `rights: null` before one reported.
         public static func rights(_ id: String) -> Endpoint<SessionRightsReport> { .get("/sessions/\(segment(id))/rights") }
 
+        /// Feature `sessions_pr_links_manual` (§8.8): links a PR to the session by hand, or takes
+        /// the link away (`DELETE`), one the automatic linking found included. `repo` is
+        /// `owner/name`. Idempotent, so it carries no key and may be sent again; the answer is the
+        /// session's PRs as they now stand.
+        public static func linkPR(_ id: String, repo: String, number: Int) -> Endpoint<SessionPrLinks> {
+            .send(.put, prLinkPath(id, repo: repo, number: number))
+        }
+
+        public static func unlinkPR(_ id: String, repo: String, number: Int) -> Endpoint<SessionPrLinks> {
+            .send(.delete, prLinkPath(id, repo: repo, number: number))
+        }
+
+        /// The same for a PR of `GET /dev`, named by its id (its `repo` there is the name alone).
+        public static func linkPR(_ id: String, pr: String) -> Endpoint<SessionPrLinks> {
+            .send(.put, "/sessions/\(segment(id))/pr-links/\(segment(pr))")
+        }
+
+        public static func unlinkPR(_ id: String, pr: String) -> Endpoint<SessionPrLinks> {
+            .send(.delete, "/sessions/\(segment(id))/pr-links/\(segment(pr))")
+        }
+
+        private static func prLinkPath(_ id: String, repo: String, number: Int) -> String {
+            let place = repo.split(separator: "/", omittingEmptySubsequences: false).map { segment(String($0)) }
+            return "/sessions/\(segment(id))/pr-links/\(place.joined(separator: "/"))/\(number)"
+        }
+
         /// Feature `sessions_usage`: each computer's Claude plan windows (§8.6); `404` on an older hub.
         public static func usage() -> Endpoint<PlanUsage> { .get("/sessions/usage") }
     }

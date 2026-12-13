@@ -189,6 +189,9 @@ class Sessions:
     def pr_folders(self):
         return {}
 
+    def pr_links_of(self, session_ids):
+        return {}
+
 
 @pytest.fixture
 def github():

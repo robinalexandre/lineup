@@ -3358,6 +3358,7 @@ def start_hub(
             "sessions_usage",
             "sessions_live_state",
             "sessions_plan",
+            "sessions_pr_links_manual",
         }
     if app.state.hub_pr_snapshot is not None:
         features |= {"dev"}

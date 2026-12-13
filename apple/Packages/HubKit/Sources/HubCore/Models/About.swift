@@ -161,6 +161,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// Claude's plan on a session: its to-do list or its tasks, the steps ticking as it works
     /// (§8.3 `plan`). Only with `sessions`; an older hub sends no plan.
     case sessionsPlan = "sessions_plan"
+    /// A PR linked to a session, or unlinked, by hand (§8.8). Only with `sessions`; an older hub
+    /// serves neither route and `prs` carries no `manual` mark.
+    case sessionsPrLinksManual = "sessions_pr_links_manual"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).

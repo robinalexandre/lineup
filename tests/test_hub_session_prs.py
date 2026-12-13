@@ -173,6 +173,161 @@ async def test_without_the_dev_activity_a_session_keeps_its_own_links(routes):
     assert found["pr"] == found["prs"][0] and found["pr_state"] is None
 
 
+# --- Linked and unlinked by hand (API §8.8) ------------------------------------------------------
+
+
+async def put(routes, session_id=SID, repo="acme/widgets", number=413, method="PUT", token=None):
+    path = f"/sessions/{session_id}/pr-links/{repo}/{number}"
+    return await call(routes.app, method, path, token or routes.token)
+
+
+async def test_a_pr_linked_by_hand_shows_on_the_session_and_on_the_pr(routes):
+    await a_session(routes, prs=[LINK])
+    assert await pr_rows(routes) == {PR_ID: [SID], PR2: []}
+    answer = await put(routes)
+    assert answer.status_code == 200, answer.text
+    body = answer.json()
+    assert body["session_id"] == SID
+    assert [(pr["id"], pr.get("manual")) for pr in body["prs"]] == [(PR_ID, None), (PR2, True)]
+    assert body["pr"]["id"] == PR2 and body["pr_state"] == "open"
+    assert (await session(routes))["prs"] == body["prs"]
+    assert await pr_rows(routes) == {PR_ID: [SID], PR2: [SID]}
+
+
+async def test_a_pr_of_the_dev_activity_is_named_by_its_id(routes):
+    await a_session(routes, prs=[LINK])
+    answer = await call(routes.app, "PUT", f"/sessions/{SID}/pr-links/{PR2}", routes.token)
+    assert answer.status_code == 200, answer.text
+    assert [pr["id"] for pr in answer.json()["prs"]] == [PR_ID, PR2]
+    answer = await call(routes.app, "DELETE", f"/sessions/{SID}/pr-links/{PR_ID}", routes.token)
+    assert [pr["id"] for pr in answer.json()["prs"]] == [PR2]
+    assert await pr_rows(routes) == {PR_ID: [], PR2: [SID]}
+
+
+async def test_an_id_the_dev_activity_does_not_hold_is_not_found(routes):
+    await a_session(routes)
+    for method in ("PUT", "DELETE"):
+        answer = await call(
+            routes.app, method, f"/sessions/{SID}/pr-links/nope-1-abcd", routes.token
+        )
+        assert answer.status_code == 404
+    routes.app.state.hub_pr_index = None
+    assert (
+        await call(routes.app, "PUT", f"/sessions/{SID}/pr-links/{PR2}", routes.token)
+    ).status_code == 404
+
+
+async def test_a_pr_unlinked_by_hand_leaves_the_session_and_the_pr(routes):
+    await a_session(routes, branch=BRANCH, branches=[BRANCH2, BRANCH], prs=[LINK2])
+    assert await pr_rows(routes) == {PR_ID: [SID], PR2: [SID]}
+    answer = await put(routes, number=413, method="DELETE")
+    assert [pr["id"] for pr in answer.json()["prs"]] == [PR_ID]
+    assert await pr_rows(routes) == {PR_ID: [SID], PR2: []}
+    # The branch's PR is an automatic link too, and goes the same way.
+    await put(routes, number=412, method="DELETE")
+    assert (await session(routes))["prs"] == []
+    assert (await session(routes))["pr"] is None and (await session(routes))["pr_state"] is None
+    assert await pr_rows(routes) == {PR_ID: [], PR2: []}
+
+
+async def test_what_was_said_by_hand_wins_and_the_last_word_stands(routes):
+    await a_session(routes, prs=[LINK])
+    await put(routes, number=412, method="DELETE")
+    await put(routes, number=412)
+    again = await put(routes, number=412)
+    assert [pr["id"] for pr in again.json()["prs"]] == [PR_ID]
+    assert await pr_rows(routes) == {PR_ID: [SID], PR2: []}
+    await put(routes, number=412, method="DELETE")
+    assert (await session(routes))["prs"] == []
+
+
+async def test_the_manual_links_survive_the_next_uploads(routes):
+    await a_session(routes, prs=[LINK])
+    await put(routes, number=412, method="DELETE")
+    await put(routes, number=413)
+    await a_session(routes, prs=[LINK], branch=BRANCH, branches=[BRANCH])
+    assert [pr["id"] for pr in (await session(routes))["prs"]] == [PR2]
+    store = routes.app.state.hub_sessions
+    assert store.pr_links_of([SID]) == {
+        SID: [("acme/widgets", 412, False), ("acme/widgets", 413, True)]
+    }
+
+
+async def test_a_repository_is_matched_whatever_its_case(routes):
+    await a_session(routes, prs=[LINK])
+    assert (await put(routes, repo="Acme/Widgets", number=412, method="DELETE")).status_code == 200
+    assert (await session(routes))["prs"] == []
+    await put(routes, repo="ACME/widgets", number=413)
+    assert [pr["id"] for pr in (await session(routes))["prs"]] == [PR2]
+
+
+async def test_a_pr_the_dev_activity_does_not_follow_is_linked_with_no_state(routes):
+    await a_session(routes)
+    assert (await put(routes, repo="acme/gadgets", number=9)).status_code == 200
+    found = await session(routes)
+    assert found["prs"] == [
+        {
+            "repo": "acme/gadgets",
+            "number": 9,
+            "url": "https://github.com/acme/gadgets/pull/9",
+            "id": None,
+            "status": None,
+            "title": None,
+            "manual": True,
+        }
+    ]
+    assert found["pr_state"] is None
+    assert (await put(routes, repo="acme/gadgets", number=9, method="DELETE")).status_code == 200
+    assert (await session(routes))["prs"] == []
+
+
+async def test_without_the_dev_activity_the_hand_links_still_apply(routes):
+    routes.app.state.hub_pr_index = None
+    await a_session(routes, prs=[LINK])
+    await put(routes, number=412, method="DELETE")
+    await put(routes, number=413)
+    assert [pr["number"] for pr in (await session(routes))["prs"]] == [413]
+
+
+async def test_a_unlinked_pr_stays_out_of_the_lists_and_the_overview(routes):
+    await a_session(routes, prs=[LINK])
+    await put(routes, number=412, method="DELETE")
+    listed = (await read(routes, "/sessions"))["sessions"][0]
+    assert listed["prs"] == [] and listed["pr"] is None
+    found = await read(routes, "/sessions/search?q=Go")
+    assert found["results"][0]["session"]["prs"] == []
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "status", "field"),
+    [
+        ({"session_id": "9b0c0000-0000-4000-8000-00000000ffff"}, 404, None),
+        ({"number": 0}, 422, "number"),
+        ({"number": "12x"}, 422, "number"),
+        ({"number": 10**9 + 1}, 422, "number"),
+        ({"repo": "acme/wid gets"}, 422, "repo"),
+    ],
+)
+async def test_a_link_by_hand_is_validated(routes, kwargs, status, field):
+    await a_session(routes)
+    for method in ("PUT", "DELETE"):
+        answer = await put(routes, method=method, **kwargs)
+        assert answer.status_code == status, answer.text
+        if field:
+            assert answer.json()["field"] == field
+
+
+async def test_any_paired_app_may_but_an_uploader_may_not(routes):
+    await a_session(routes)
+    assert (await put(routes, token=routes.uploader)).status_code == 403
+    assert (await put(routes, token="nope")).status_code == 401
+
+
+async def test_the_sessions_being_off_the_routes_are_not_found(routes):
+    routes.app.state.hub_sessions = None
+    assert (await put(routes)).status_code == 404
+
+
 @pytest.mark.parametrize(
     ("statuses", "state"),
     [

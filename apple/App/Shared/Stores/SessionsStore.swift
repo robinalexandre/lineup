@@ -192,6 +192,18 @@ final class SessionsStore {
         selections[screen] = target
     }
 
+    /// Changes a session wherever the store shows it: its detail and its row in the list. For a
+    /// write shown before the hub answers (`PrLinksStore`).
+    func change(_ id: String, _ change: (inout SessionSummary) -> Void) {
+        if let detail = details[id] {
+            details[id] = detail.updating { change(&$0.session) }
+        }
+        state = state.updating { page in
+            guard let index = page.sessions.firstIndex(where: { $0.id == id }) else { return }
+            change(&page.sessions[index])
+        }
+    }
+
     /// The summary of a session from whatever is already known: its detail, the list, or nothing.
     func summary(_ id: String) -> SessionSummary? {
         details[id]?.value?.session ?? state.value?.sessions.first { $0.id == id }

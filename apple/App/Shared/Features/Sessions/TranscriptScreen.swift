@@ -23,8 +23,10 @@ private struct TranscriptContent: View {
     @Environment(SessionsStore.self) private var store
     @Environment(SessionsRemoteStore.self) private var remote
     @Environment(HubCapabilities.self) private var capabilities
+    @Environment(PrLinksStore.self) private var prLinks
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
+    @State private var linkingPR = false
     @Environment(\.openTranscript) private var openTranscript
     @Environment(\.agentBack) private var agentBack
     @Environment(\.closeTranscript) private var closeTranscript
@@ -123,6 +125,11 @@ private struct TranscriptContent: View {
                     })
             }
             .navigationDestination(item: $pushedAgent) { TranscriptScreen(target: $0) }
+            .sheet(isPresented: $linkingPR) {
+                if let session {
+                    NavigationStack { LinkPullRequestSheet(session: session) }
+                }
+            }
             .onAppear { pin.pin(scrolledID, at: .now) }
             .task { await load() }
             .onChange(of: scrolledID) { old, id in
@@ -279,7 +286,17 @@ private struct TranscriptContent: View {
         TranscriptHeader(
             session: session, target: target, agent: agent,
             agentTitle: target.agentTitle, agentSpan: target.isAgent ? model.loadedSpan : nil, showsInfo: $showsInfo, back: back,
-            openPR: { pr in if let url = pr.url.flatMap(URL.init(string:)) { openURL(url) } })
+            openPR: { pr in if let url = pr.url.flatMap(URL.init(string:)) { openURL(url) } },
+            unlinkPR: linksByHand ? { pr in unlink(pr) } : nil)
+    }
+
+    // MARK: PRs linked by hand (hub-api.md §8.8)
+
+    private var linksByHand: Bool { capabilities.linksPullRequestsByHand && !target.isAgent && session != nil }
+
+    private func unlink(_ pr: SessionPR) {
+        guard let session else { return }
+        Task { await prLinks.unlink(PullRequestRef(pr), from: session) }
     }
 
     /// From a sub-agent back to its session: the detail column's own back on the Mac, a pop
@@ -543,6 +560,21 @@ private struct TranscriptContent: View {
                 }
             }
         }
+        if linksByHand, let session {
+            if session.prs.isEmpty { Divider() }
+            Button {
+                linkingPR = true
+            } label: {
+                Label(SessionsCopy.string("sessions.prlinks.link"), systemImage: "link.badge.plus")
+            }
+            ForEach(session.prs, id: \.self) { pr in
+                Button {
+                    unlink(pr)
+                } label: {
+                    Label(SessionsCopy.string("sessions.prlinks.unlink_pr \(pr.label)"), systemImage: "link.badge.minus")
+                }
+            }
+        }
         if !target.isAgent {
             Divider()
             if remote.isAvailable {
@@ -746,6 +778,8 @@ struct TranscriptHeader: View {
     @Binding var showsInfo: Bool
     var back: (() -> Void)?
     let openPR: (SessionPR) -> Void
+    /// "Délier", where the hub lets a PR be unlinked by hand (§8.8).
+    var unlinkPR: ((SessionPR) -> Void)?
 
     private let ages = RelativeAge()
     @Environment(SessionsStore.self) private var store
@@ -882,7 +916,21 @@ struct TranscriptHeader: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(pr.url == nil)
-                .accessibilityLabel(SessionsCopy.string("sessions.row.open_pr \(pr.label)"))
+                .accessibilityLabel(
+                    pr.manual
+                        ? "\(SessionsCopy.string("sessions.row.open_pr \(pr.label)")), \(SessionsCopy.string("sessions.prlinks.manual"))"
+                        : SessionsCopy.string("sessions.row.open_pr \(pr.label)")
+                )
+                .contextMenu {
+                    if let unlinkPR {
+                        Button(SessionsCopy.string("sessions.prlinks.unlink_pr \(pr.label)"), systemImage: "link.badge.minus") { unlinkPR(pr) }
+                    }
+                }
+                .accessibilityActions {
+                    if let unlinkPR {
+                        Button(SessionsCopy.string("sessions.prlinks.unlink_pr \(pr.label)")) { unlinkPR(pr) }
+                    }
+                }
             }
             Button {
                 showsInfo = true

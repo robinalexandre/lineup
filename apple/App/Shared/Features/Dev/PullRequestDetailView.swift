@@ -63,6 +63,7 @@ struct PullRequestDetailView: View {
                 ci(pr)
             }
             if showsFiles(pr) { filesRow(pr) }
+            if HubCapabilities.linkingPullRequestsByHand { PullRequestSessionsSection(pr: pr) }
             if showsConversation(pr) { PullRequestConversationSection(pr: pr) }
             if !pr.votes.isEmpty { votes(pr) }
             description(pr)

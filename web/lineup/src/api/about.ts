@@ -57,6 +57,8 @@ export const FEATURES = [
   'automations',
   // Claude's plan on a session (§8.3 `plan`): absent from a hub that predates it.
   'sessions_plan',
+  // A PR linked to a session or unlinked by hand (§8.8): absent from a hub that predates it.
+  'sessions_pr_links_manual',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

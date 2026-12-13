@@ -67,6 +67,8 @@ final class AppModel {
     let sessions: SessionsStore
     /// Talking to a session and starting one from the app, and the prompts waiting (§8.4).
     let sessionsRemote: SessionsRemoteStore
+    /// A PR linked to a session, or unlinked, by hand (§8.8).
+    let prLinks: PrLinksStore
     let guides: GuidesStore
     let logs: LogsStore
     let meals: MealsStore
@@ -128,6 +130,8 @@ final class AppModel {
         sessions = SessionsStore(repository: repository)
         sessions.offersPlanUsage = { capabilities.offers(HubFeature.sessions) && capabilities.offers(HubFeature.sessionsUsage) }
         sessions.onPlanUsageAbsent = { capabilities.record(.sessionsUsage, served: false) }
+        capabilities.servesEverything = mode.isMock
+        prLinks = PrLinksStore(repository: repository, sessions: sessions, dev: dev)
         sessionsRemote = SessionsRemoteStore(repository: repository)
         sessionsRemote.isOffered = { capabilities.offers(HubFeature.sessions) && capabilities.offers(HubFeature.sessionsRemote) }
         sessionsRemote.onAbsent = { capabilities.record(.sessionsRemote, served: false) }
@@ -636,6 +640,7 @@ extension View {
             .environment(model.tasks)
             .environment(model.sessions)
             .environment(model.sessionsRemote)
+            .environment(model.prLinks)
             .environment(model.guides)
             .environment(model.logs)
             .environment(model.meals)

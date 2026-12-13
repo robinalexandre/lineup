@@ -217,6 +217,23 @@ final class DevStore {
     func issue(_ id: String) -> TrackedIssue? { activity?.issues.first { $0.id == id } }
     func recent(_ id: String) -> RecentPR? { activity?.recent.first { $0.id == id } }
 
+    /// Changes the sessions a PR row (followed or recent) names, in the last answer, for a link
+    /// made by hand and shown before the hub answers (`PrLinksStore`, §8.8).
+    func changeSessions(ofPR id: String, _ change: (inout [PRSession]) -> Void) {
+        edit { activity in
+            if let index = activity.prs.firstIndex(where: { $0.id == id }) {
+                var sessions = activity.prs[index].sessions ?? []
+                change(&sessions)
+                activity.prs[index].sessions = sessions
+            }
+            if let index = activity.recent.firstIndex(where: { $0.id == id }) {
+                var sessions = activity.recent[index].sessions ?? []
+                change(&sessions)
+                activity.recent[index].sessions = sessions
+            }
+        }
+    }
+
     // MARK: Writes to the sync repo (§7.2)
 
     func markRead(pr id: String) -> DevWrite {

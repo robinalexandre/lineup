@@ -30,6 +30,8 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 OPEN, MERGED, CLOSED = "open", "merged", "closed"
+# A PR linked or unlinked by hand: ``(repo, number, linked)``.
+PrEdit = tuple[str, int, bool]
 _MERGED = frozenset({"merged", "completed"})
 _CLOSED = frozenset({"closed", "abandoned"})
 # The sessions a PR row names, newest first.
@@ -154,9 +156,11 @@ def prs_of(
     branches: list[str],
     index: PrIndex | None,
     folders: dict[str, set[str]],
+    edits: list[PrEdit] | None = None,
 ) -> list[dict[str, Any]]:
     """The PRs the session works on, oldest first: its own links, and the PRs of the
-    branches it was on in a folder of their repository, in the order it was on them."""
+    branches it was on in a folder of their repository, in the order it was on them; then
+    what was linked or unlinked by hand (``edits``), which wins."""
     order = {name: place for place, name in enumerate(branches)}
     found: list[tuple[int, int, dict[str, Any]]] = []
     seen: set[str] = set()
@@ -176,7 +180,63 @@ def prs_of(
                 if pr.id not in seen and _same_repo(session.get("repo"), pr, folders):
                     seen.add(pr.id)
                     found.append((order[name], len(found), _entry(None, pr)))
-    return [entry for _, _, entry in sorted(found, key=lambda item: item[:2])]
+    automatic = [entry for _, _, entry in sorted(found, key=lambda item: item[:2])]
+    return by_hand(automatic, edits or [], index)
+
+
+def _ref(repo: Any, number: Any) -> tuple[str, int] | None:
+    if isinstance(repo, str) and repo and isinstance(number, int) and not isinstance(number, bool):
+        return repo.casefold(), number
+    return None
+
+
+def pr_url(repo: str, number: int, index: PrIndex | None) -> str | None:
+    """The link of a PR the dev activity does not hold: a GitHub one, unless that repository
+    is known to be elsewhere."""
+    known = index is not None and any(
+        pr.owner_repo.casefold() == repo.casefold() for pr in index.by_id.values()
+    )
+    url = f"https://github.com/{repo}/pull/{number}"
+    return url if not known and hub_prs.pr_match(url) else None
+
+
+def by_hand(
+    entries: list[dict[str, Any]], edits: list[PrEdit], index: PrIndex | None
+) -> list[dict[str, Any]]:
+    """The automatic links with what was linked and unlinked by hand: the last word on a PR
+    is the one said by hand, whatever the transcript and the branches say. A PR linked by
+    hand comes after the others, in the order it was linked, and says so (``manual``)."""
+    if not edits:
+        return entries
+    last: dict[tuple[str, int], tuple[int, str, bool]] = {}
+    for place, (repo, number, linked) in enumerate(edits):
+        last[(repo.casefold(), number)] = (place, repo, linked)
+    kept = [
+        entry
+        for entry in entries
+        if (ref := _ref(entry.get("repo"), entry.get("number"))) is None
+        or last.get(ref, (0, "", True))[2]
+    ]
+    present = {ref for entry in kept if (ref := _ref(entry.get("repo"), entry.get("number")))}
+    added = []
+    for ref, (_, repo, linked) in sorted(last.items(), key=lambda item: item[1][0]):
+        if not linked or ref in present:
+            continue
+        pr = index.by_ref.get(ref) if index is not None else None
+        if pr is not None:
+            entry = _entry(None, pr)
+        else:
+            url = pr_url(repo, ref[1], index)
+            entry = {
+                "repo": repo,
+                "number": ref[1],
+                "url": url,
+                "id": None,
+                "status": None,
+                "title": None,
+            }
+        added.append({**entry, "manual": True})
+    return kept + added
 
 
 def pr_state(prs: list[dict[str, Any]]) -> str | None:
@@ -200,10 +260,15 @@ def with_prs(session: dict[str, Any], prs: list[dict[str, Any]]) -> dict[str, An
 def enrich(store: SessionStore, sessions: Iterable[dict[str, Any]], index: PrIndex | None) -> None:
     """Each summary's ``prs`` (with their ids and states), ``pr`` and ``pr_state``."""
     sessions = list(sessions)
-    branches = store.branches_of([s["id"] for s in sessions]) if index is not None else {}
+    ids = [s["id"] for s in sessions]
+    branches = store.branches_of(ids) if index is not None else {}
     folders = store.pr_folders() if index is not None else {}
+    edits = store.pr_links_of(ids)
     for session in sessions:
-        with_prs(session, prs_of(session, branches.get(session["id"], []), index, folders))
+        found = prs_of(
+            session, branches.get(session["id"], []), index, folders, edits.get(session["id"])
+        )
+        with_prs(session, found)
 
 
 def worktree_prs(
@@ -223,6 +288,7 @@ def worktree_prs(
     }
     branches = store.branches_of(list(summaries)) if index is not None else {}
     folders = store.pr_folders() if index is not None else {}
+    edits = store.pr_links_of(list(summaries))
     found: dict[str, list[dict[str, Any]]] = {}
     for worktree in worktrees:
         prs: dict[str, dict[str, Any]] = {}
@@ -230,7 +296,10 @@ def worktree_prs(
             summary = summaries.get(session_id)
             if summary is None:
                 continue
-            for pr in prs_of(summary, branches.get(session_id, []), index, folders):
+            linked = prs_of(
+                summary, branches.get(session_id, []), index, folders, edits.get(session_id)
+            )
+            for pr in linked:
                 prs.setdefault(pr["id"] or f"{pr['repo']}#{pr['number']}", pr)
         if index is not None:
             for pr in index.by_branch.get(worktree["branch"], []):
@@ -260,9 +329,10 @@ def sessions_by_pr(store: SessionStore, index: PrIndex) -> dict[str, list[dict[s
         return {}
     candidates = store.linking(index.numbers, index.by_branch)
     folders = store.pr_folders() if candidates else {}
+    edits = store.pr_links_of([session["id"] for session, _ in candidates])
     found: dict[str, list[dict[str, Any]]] = {}
     for session, branches in candidates:
-        for pr in prs_of(session, branches, index, folders):
+        for pr in prs_of(session, branches, index, folders, edits.get(session["id"])):
             listed = found.setdefault(pr["id"], []) if pr["id"] else None
             if listed is not None and len(listed) < SESSIONS_PER_PR:
                 listed.append(session_link(session))

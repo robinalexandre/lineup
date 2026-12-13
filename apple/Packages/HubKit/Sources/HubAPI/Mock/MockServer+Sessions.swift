@@ -6,6 +6,9 @@ import HubCore
 extension MockServer {
     func sessionsRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
         if parts.first == "remote" { return try sessionsRemoteRoute(request, parts: Array(parts.dropFirst())) }
+        if ["PUT", "DELETE"].contains(request.method), parts.count >= 3, parts[1] == "pr-links" {
+            return try prLinkRoute(request, parts: parts)
+        }
         guard request.method == "GET" else { throw .forbidden }
         let id = parts.first ?? ""
         if parts.count == 2, parts[1] == "rights" { return try sessionRightsRoute(id) }
@@ -59,6 +62,46 @@ extension MockServer {
         default:
             throw .notFound
         }
+    }
+
+    /// `PUT` / `DELETE /sessions/{id}/pr-links/…` (§8.8), by PR id or by `owner/name/number`:
+    /// the session's PRs change, and the PR rows of `GET /dev` name or drop the session.
+    private func prLinkRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
+        guard let index = db.sessions.firstIndex(where: { $0.id == parts[0] }) else { throw .notFound }
+        let linking = request.method == "PUT"
+        let repo: String
+        let number: Int
+        var known: (id: String, status: String, title: String, url: String)?
+        if parts.count == 3 {
+            guard let pr = db.dev.prs.first(where: { $0.id == parts[2] }) else { throw .notFound }
+            let owner = pr.url.split(separator: "/").dropFirst(2).first.map(String.init) ?? "acme"
+            repo = "\(owner)/\(pr.repo)"
+            number = pr.number
+            known = (pr.id, pr.status.rawValue, pr.title, pr.url)
+        } else if parts.count == 5, let value = Int(parts[4]), value > 0 {
+            repo = "\(parts[2])/\(parts[3])"
+            number = value
+        } else {
+            throw .badRequest(detail: "the PR is owner/name and a number")
+        }
+        if linking {
+            var link = SessionPR(repo: repo, number: number, url: known?.url, id: known?.id, status: known?.status, title: known?.title)
+            if known == nil { link.url = "https://github.com/\(repo)/pull/\(number)" }
+            db.sessions[index].link(link)
+        } else {
+            db.sessions[index].unlink(repo: repo, number: number)
+        }
+        let session = db.sessions[index]
+        if let id = known?.id, let place = db.dev.prs.firstIndex(where: { $0.id == id }) {
+            var sessions = db.dev.prs[place].sessions ?? []
+            sessions.removeAll { $0.id == session.id }
+            if linking {
+                sessions.insert(
+                    PRSession(id: session.id, machine: session.machine, title: session.title, branch: session.branch, open: session.open), at: 0)
+            }
+            db.dev.prs[place].sessions = sessions
+        }
+        return .json(SessionPrLinks(sessionID: session.id, prs: session.prs, pr: session.pr, prState: session.prState))
     }
 
     /// `GET /sessions/usage` (§8.6): the first computer near its weekly limit, the next one

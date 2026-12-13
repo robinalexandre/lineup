@@ -1027,6 +1027,21 @@ _SCHEMA = (
     """
     ALTER TABLE sessions ADD COLUMN plan TEXT;
     """,
+    # The links and unlinks made by hand (hub_session_prs.py, API §8.8): they win over the
+    # automatic links and live apart from the session's own rows, so an upload never
+    # touches them. ``repo`` is folded (``name`` keeps its case); ``linked`` 0 is an unlink.
+    """
+    CREATE TABLE session_pr_links (
+        session_id TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        name TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        linked INTEGER NOT NULL,
+        at TEXT NOT NULL,
+        PRIMARY KEY (session_id, repo, number)
+    );
+    CREATE INDEX session_pr_links_number ON session_pr_links (number);
+    """,
 )
 
 # How long a live state says something (API §8.7): working needs a fresh hook within
@@ -1924,18 +1939,56 @@ class SessionStore:
                     folders.setdefault(name.casefold(), set()).add(row["repo"].casefold())
         return folders
 
+    def set_pr_link(self, session_id: str, repo: str, number: int, linked: bool) -> bool:
+        """Links the pull request to the session by hand, or unlinks it (``linked`` false);
+        what was said last stands. False for a session the hub does not hold."""
+        with self._lock, self._db:
+            if self._db.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone():
+                self._db.execute(
+                    "INSERT INTO session_pr_links (session_id, repo, name, number, linked, at) "
+                    "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (session_id, repo, number) "
+                    "DO UPDATE SET linked = excluded.linked, at = excluded.at, "
+                    "name = excluded.name",
+                    (session_id, repo.casefold(), repo, number, int(linked), iso(self.now())),
+                )
+                return True
+        return False
+
+    def pr_links_of(self, session_ids: list[str]) -> dict[str, list[tuple[str, int, bool]]]:
+        """What was linked or unlinked by hand for each session: ``(repo, number, linked)``,
+        the earliest first."""
+        if not session_ids:
+            return {}
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT session_id, name, number, linked FROM session_pr_links "  # noqa: S608
+                f"WHERE session_id IN ({_placeholders(session_ids)}) ORDER BY at, rowid",
+                session_ids,
+            ).fetchall()
+        found: dict[str, list[tuple[str, int, bool]]] = {}
+        for row in rows:
+            found.setdefault(row["session_id"], []).append(
+                (row["name"], row["number"], bool(row["linked"]))
+            )
+        return found
+
     def linking(
         self, numbers: Iterable[int], branches: Iterable[str]
     ) -> list[tuple[dict[str, Any], list[str]]]:
         """The sessions that may work on one of these pull requests: those that linked a PR
-        of one of these numbers, and those that were on one of these branches; each with
-        its summary and its branches."""
+        of one of these numbers (or were given one by hand), and those that were on one of
+        these branches; each with its summary and its branches."""
         numbers, branches = sorted(set(numbers)), sorted(set(branches))
         clauses, params = [], []
         if numbers:
             clauses.append(
                 "EXISTS (SELECT 1 FROM json_each(s.prs) j "  # noqa: S608
                 f"WHERE json_extract(j.value, '$.number') IN ({_placeholders(numbers)}))"
+            )
+            params += numbers
+            clauses.append(
+                "s.id IN (SELECT session_id FROM session_pr_links "  # noqa: S608
+                f"WHERE linked = 1 AND number IN ({_placeholders(numbers)}))"
             )
             params += numbers
         if branches:
@@ -2400,6 +2453,85 @@ async def get_session(session_id: str, request: Request, _: AppDevice) -> Respon
         raise not_found("No such session.")
     await with_prs(request, store, [detail["session"]])
     return respond(request, detail)
+
+
+_PR_REPO = re.compile(r"[A-Za-z0-9._-]{1,100}")
+
+
+async def _set_pr_link(
+    request: Request, session_id: str, repo: str, number: int, linked: bool
+) -> Response:
+    store = session_store(request)
+    done = _SESSION_ID.fullmatch(session_id) and await run_in_threadpool(
+        store.set_pr_link, session_id, repo, number, linked
+    )
+    if not done:
+        raise not_found("No such session.")
+    summary = (await run_in_threadpool(store.summaries_of, [session_id]))[session_id]
+    await with_prs(request, store, [summary])
+    return respond(
+        request,
+        {
+            "session_id": session_id,
+            "prs": summary["prs"],
+            "pr": summary["pr"],
+            "pr_state": summary["pr_state"],
+        },
+    )
+
+
+def _named_pr(owner: str, name: str, number: str) -> tuple[str, int]:
+    if not (_PR_REPO.fullmatch(owner) and _PR_REPO.fullmatch(name)):
+        raise invalid("repo", "The repository is owner/name.")
+    if not number.isascii() or not number.isdigit() or not 1 <= int(number) <= MAX_PR_NUMBER:
+        raise invalid("number", f"The pull request's number is 1 to {MAX_PR_NUMBER}.")
+    return f"{owner}/{name}", int(number)
+
+
+def _followed_pr(request: Request, pr_id: str) -> tuple[str, int]:
+    index = hub_session_prs.pr_index(request)
+    pr = index.by_id.get(pr_id) if index is not None else None
+    if pr is None:
+        raise not_found("The dev activity does not hold this pull request.")
+    return pr.owner_repo, pr.number
+
+
+# A PR named by owner and repository, or by its id in GET /dev (§7.1), which is how an app
+# links one of the PRs it lists: their ``repo`` is the name alone.
+@router.put("/sessions/{session_id}/pr-links/{owner}/{name}/{number}")
+async def link_session_pr(
+    session_id: str, owner: str, name: str, number: str, request: Request, _: AppDevice
+) -> Response:
+    """Links a pull request to the session by hand (§8.8): any paired app may, as it changes
+    no code and runs nothing."""
+    repo, n = _named_pr(owner, name, number)
+    return await _set_pr_link(request, session_id, repo, n, True)
+
+
+@router.delete("/sessions/{session_id}/pr-links/{owner}/{name}/{number}")
+async def unlink_session_pr(
+    session_id: str, owner: str, name: str, number: str, request: Request, _: AppDevice
+) -> Response:
+    """Unlinks a pull request from the session by hand, one the automatic linking found
+    included (§8.8)."""
+    repo, n = _named_pr(owner, name, number)
+    return await _set_pr_link(request, session_id, repo, n, False)
+
+
+@router.put("/sessions/{session_id}/pr-links/{pr_id}")
+async def link_session_known_pr(
+    session_id: str, pr_id: str, request: Request, _: AppDevice
+) -> Response:
+    repo, n = _followed_pr(request, pr_id)
+    return await _set_pr_link(request, session_id, repo, n, True)
+
+
+@router.delete("/sessions/{session_id}/pr-links/{pr_id}")
+async def unlink_session_known_pr(
+    session_id: str, pr_id: str, request: Request, _: AppDevice
+) -> Response:
+    repo, n = _followed_pr(request, pr_id)
+    return await _set_pr_link(request, session_id, repo, n, False)
 
 
 @router.get("/sessions/{session_id}/messages")
