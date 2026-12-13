@@ -32,6 +32,28 @@ export interface RemoteMachine {
   shell: ComputerSwitch;
   /** The hub expects a newer runner than this computer's; false on an older hub. */
   runner_needs_update: boolean;
+  /** The worktree clean-up preview; null from a hub or a runner without it. */
+  cleanup: MachineCleanup | null;
+}
+
+export type CleanupArchive = 'pending' | 'failed' | 'timeout' | null;
+
+export interface CleanupWorktree {
+  id: string;
+  repo: string;
+  branch: string | null;
+  /** The next clean-up pass removes it. */
+  remove: boolean;
+  /** Why it stays when it is not removed; any string a newer hub sends. */
+  kept: string | null;
+  archive: CleanupArchive;
+}
+
+export interface MachineCleanup {
+  /** The computer's own switch; off means the list is only a preview. */
+  removal: ComputerSwitch;
+  reported_at: Instant | null;
+  worktrees: CleanupWorktree[];
 }
 
 export interface QuickCommand {
@@ -255,6 +277,33 @@ const switchOf = (value: unknown): ComputerSwitch => (value === 'on' || value ==
 const positive = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
 
+function readWorktree(raw: unknown): CleanupWorktree | null {
+  const w = obj(raw);
+  const id = str(w.id);
+  if (!id) return null;
+  const remove = bool(w.remove);
+  return {
+    id,
+    repo: str(w.repo) ?? '',
+    branch: str(w.branch),
+    remove,
+    kept: remove ? null : (str(w.kept) ?? ''),
+    archive: w.archive === 'pending' || w.archive === 'failed' || w.archive === 'timeout' ? w.archive : null,
+  };
+}
+
+function readCleanup(raw: unknown): MachineCleanup | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const c = obj(raw);
+  return {
+    removal: switchOf(c.removal),
+    reported_at: str(c.reported_at),
+    worktrees: list(c.worktrees)
+      .map(readWorktree)
+      .filter((worktree): worktree is CleanupWorktree => worktree !== null),
+  };
+}
+
 export function readMachine(raw: unknown): RemoteMachine | null {
   const m = obj(raw);
   const machine = str(m.machine);
@@ -278,6 +327,7 @@ export function readMachine(raw: unknown): RemoteMachine | null {
     ready: bool(m.ready),
     shell: switchOf(m.shell),
     runner_needs_update: bool(m.runner_needs_update),
+    cleanup: readCleanup(m.cleanup),
   };
 }
 

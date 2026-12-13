@@ -61,12 +61,16 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     public var shell: ComputerSwitch?
     /// Its runner is behind the hub's expected version; `false` from an older hub.
     public var runnerNeedsUpdate: Bool
+    /// The worktree clean-up preview its runner reported; `nil` from an older hub or runner.
+    public var cleanup: CleanupPreview?
 
     public init(
         machine: String, enabled: Bool = false, computer: ComputerSwitch? = nil, runner: Bool = false,
         online: Bool = false, lastPollAt: Date? = nil, repos: [RemoteRepo] = [], coder: Bool = false,
-        runnerVersion: String? = nil, ready: Bool = false, shell: ComputerSwitch? = nil, runnerNeedsUpdate: Bool = false
+        runnerVersion: String? = nil, ready: Bool = false, shell: ComputerSwitch? = nil, runnerNeedsUpdate: Bool = false,
+        cleanup: CleanupPreview? = nil
     ) {
+        self.cleanup = cleanup
         self.runnerNeedsUpdate = runnerNeedsUpdate
         self.shell = shell
         self.machine = machine
@@ -82,7 +86,7 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case machine, enabled, computer, runner, online, repos, coder, ready, shell
+        case machine, enabled, computer, runner, online, repos, coder, ready, shell, cleanup
         case lastPollAt = "last_poll_at"
         case runnerVersion = "runner_version"
         case runnerNeedsUpdate = "runner_needs_update"
@@ -102,6 +106,7 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
         runnerVersion = try? c.decodeIfPresent(String.self, forKey: .runnerVersion)
         ready = (try? c.decodeIfPresent(Bool.self, forKey: .ready)) ?? false
         shell = try? c.decodeIfPresent(ComputerSwitch.self, forKey: .shell)
+        cleanup = try? c.decodeIfPresent(CleanupPreview.self, forKey: .cleanup)
     }
 
     public var id: String { machine }

@@ -5,6 +5,8 @@ import { localized, pluralEn, pluralEs, pluralFr } from '../../../shared/i18n';
 const NNB = '\u202F';
 const CMD = 'session_remote.py on';
 const SHELL_CMD = 'session_remote.py shell on';
+const CLEANUP_CMD = 'session_remote.py cleanup on';
+const ARCHIVE_CMD = 'session_remote.py setup NAME --archive-script CMD';
 
 const fr = {
   settings: {
@@ -28,6 +30,33 @@ const fr = {
     turnedOn: (machine: string) => `${machine} est piloté depuis Lineup.`,
     turnedOff: (machine: string) => `${machine} n’est plus piloté depuis Lineup.`,
     runnerNeedsUpdate: 'Le runner a besoin d’une mise à jour',
+    cleanup: {
+      title: 'Nettoyage des worktrees',
+      on: 'Le nettoyage est actif : le prochain passage supprime les worktrees listés sous « À supprimer ».',
+      off: `Le nettoyage est éteint sur cet ordinateur : ceci est un aperçu, rien n’est supprimé. Allume-le là-bas avec ${CLEANUP_CMD}.`,
+      preview: 'Aperçu du dernier rapport',
+      reported: (age: string) => `Dernier rapport ${age}`,
+      willRemove: 'À supprimer',
+      kept: 'Conservés',
+      empty: 'Aucun worktree créé par ce runner n’attend.',
+      archiveRuns: 'Un script d’archivage s’exécute d’abord',
+      archiveFailed: 'Le script d’archivage a échoué ou a expiré : il sera retenté plus tard',
+      hint: `Le script d’archivage se règle sur l’ordinateur : ${ARCHIVE_CMD}.`,
+      keptFallback: 'Conservé',
+      reasons: {
+        uncommitted: 'Modifications non commitées',
+        ignored_files: 'Fichiers ignorés qui seraient perdus',
+        unpushed: 'Commits pas encore poussés',
+        open_session: 'Une session y est encore ouverte',
+        other_branch: 'Une autre branche y est active',
+        locked: 'Verrouillé',
+        unknown: 'L’ordinateur ne sait pas dans quel état il est',
+        running: 'Une session y tourne',
+        pr_open: 'Sa pull request est encore ouverte',
+        pr_unknown: 'L’état de sa pull request est inconnu',
+        no_pr: 'Aucune pull request fusionnée pour l’instant',
+      } as Record<string, string>,
+    },
   },
 
   error: {
@@ -292,6 +321,33 @@ const en: typeof fr = {
     turnedOn: (machine: string) => `${machine} is piloted from Lineup.`,
     turnedOff: (machine: string) => `${machine} is no longer piloted from Lineup.`,
     runnerNeedsUpdate: 'Runner needs an update',
+    cleanup: {
+      title: 'Worktree clean-up',
+      on: 'Clean-up is on: the next pass removes the worktrees listed under “Will be removed”.',
+      off: `Clean-up is off on this computer: this is a preview, nothing is removed. Turn it on there with ${CLEANUP_CMD}.`,
+      preview: 'Preview from the last report',
+      reported: (age: string) => `Last report ${age}`,
+      willRemove: 'Will be removed',
+      kept: 'Kept',
+      empty: 'No worktree made by this runner is waiting.',
+      archiveRuns: 'An archive script runs first',
+      archiveFailed: 'The archive script failed or timed out: it will be tried again later',
+      hint: `The archive script is set on the computer: ${ARCHIVE_CMD}.`,
+      keptFallback: 'Kept',
+      reasons: {
+        uncommitted: 'Has uncommitted changes',
+        ignored_files: 'Has ignored files that would be lost',
+        unpushed: 'Has commits not pushed yet',
+        open_session: 'A session is still open in it',
+        other_branch: 'Another branch is checked out',
+        locked: 'Locked',
+        unknown: 'The computer can’t tell what state it is in',
+        running: 'A session is running in it',
+        pr_open: 'Its pull request is still open',
+        pr_unknown: 'The state of its pull request is unknown',
+        no_pr: 'No merged pull request yet',
+      } as Record<string, string>,
+    },
   },
 
   error: {
@@ -557,6 +613,33 @@ const es: typeof fr = {
     turnedOn: (machine: string) => `${machine} se pilota desde Lineup.`,
     turnedOff: (machine: string) => `${machine} ya no se pilota desde Lineup.`,
     runnerNeedsUpdate: 'El runner necesita una actualización',
+    cleanup: {
+      title: 'Limpieza de worktrees',
+      on: 'La limpieza está activada: la próxima pasada elimina los worktrees de «Se eliminarán».',
+      off: `La limpieza está desactivada en este ordenador: es una vista previa, no se elimina nada. Actívala allí con ${CLEANUP_CMD}.`,
+      preview: 'Vista previa del último informe',
+      reported: (age: string) => `Último informe ${age}`,
+      willRemove: 'Se eliminarán',
+      kept: 'Se conservan',
+      empty: 'Ningún worktree creado por este runner está en espera.',
+      archiveRuns: 'Antes se ejecuta un script de archivado',
+      archiveFailed: 'El script de archivado falló o agotó el tiempo: se reintentará más tarde',
+      hint: `El script de archivado se configura en el ordenador: ${ARCHIVE_CMD}.`,
+      keptFallback: 'Conservado',
+      reasons: {
+        uncommitted: 'Tiene cambios sin confirmar',
+        ignored_files: 'Tiene archivos ignorados que se perderían',
+        unpushed: 'Tiene commits sin enviar',
+        open_session: 'Una sesión sigue abierta en él',
+        other_branch: 'Hay otra rama activa',
+        locked: 'Bloqueado',
+        unknown: 'El ordenador no sabe en qué estado está',
+        running: 'Una sesión se está ejecutando en él',
+        pr_open: 'Su pull request sigue abierta',
+        pr_unknown: 'Se desconoce el estado de su pull request',
+        no_pr: 'Aún no hay ninguna pull request fusionada',
+      } as Record<string, string>,
+    },
   },
 
   error: {
@@ -822,6 +905,33 @@ const zh: typeof fr = {
     turnedOn: (machine: string) => `${machine} 已可在 Lineup 中操控。`,
     turnedOff: (machine: string) => `${machine} 不再在 Lineup 中操控。`,
     runnerNeedsUpdate: 'runner 需要更新',
+    cleanup: {
+      title: 'worktree 清理',
+      on: '清理已开启：下一轮会删除“将删除”下列出的 worktree。',
+      off: `此电脑上的清理已关闭：这只是预览，不会删除任何内容。请在那台电脑上用 ${CLEANUP_CMD} 开启。`,
+      preview: '上次报告的预览',
+      reported: (age: string) => `上次报告 ${age}`,
+      willRemove: '将删除',
+      kept: '保留',
+      empty: '此 runner 创建的 worktree 都没有待处理。',
+      archiveRuns: '会先运行归档脚本',
+      archiveFailed: '归档脚本失败或超时：稍后会重试',
+      hint: `归档脚本在电脑上设置：${ARCHIVE_CMD}。`,
+      keptFallback: '保留',
+      reasons: {
+        uncommitted: '有未提交的更改',
+        ignored_files: '有会丢失的被忽略文件',
+        unpushed: '有尚未推送的提交',
+        open_session: '仍有会话在其中打开',
+        other_branch: '当前检出的是另一个分支',
+        locked: '已锁定',
+        unknown: '电脑无法确定它的状态',
+        running: '有会话正在其中运行',
+        pr_open: '它的 pull request 仍未关闭',
+        pr_unknown: '它的 pull request 状态未知',
+        no_pr: '还没有已合并的 pull request',
+      } as Record<string, string>,
+    },
   },
 
   error: {

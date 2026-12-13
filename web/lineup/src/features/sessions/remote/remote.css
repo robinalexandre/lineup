@@ -432,6 +432,36 @@
   list-style: none;
 }
 
+.remote-cleanup {
+  display: grid;
+  gap: var(--space-xs);
+  padding-bottom: var(--space-s);
+}
+.remote-cleanup__title,
+.remote-cleanup__label {
+  margin: 0;
+  font-weight: 600;
+}
+.remote-cleanup p {
+  margin: 0;
+}
+.remote-cleanup__group {
+  display: grid;
+  gap: var(--space-xxs);
+}
+.remote-cleanup__list {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.remote-cleanup__list li {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
 .rights {
   display: grid;
   gap: var(--space-m);

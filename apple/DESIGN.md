@@ -1358,6 +1358,17 @@ itself (`session_remote.py on`).
   `cd '<folder>' && claude --resume <id>` once the hub sends the session's folder (double
   quotes for a Windows path); it is copy-only: no "open in a terminal", because the Mac
   app's sandbox cannot run a script it wrote.
+- **Worktree clean-up preview** (Settings > Sessions, one section per computer with a runner
+  that reports `cleanup`; nothing from an older hub or runner): a status line (on: the next
+  pass removes what is under "Will be removed"; off: a preview only, with
+  `session_remote.py cleanup on` to turn it on there), "Last report <ago>", then two groups,
+  "Will be removed" (repo, branch, "An archive script runs first" when pending) and "Kept"
+  (repo, branch, the reason in words; an unknown reason reads "Kept"; a failed or timed-out
+  archive script reads in the attention colour with a warning symbol, and says it will be
+  tried again). Read only: the switch and the archive script are set on the computer with the
+  runner's command line, so the footer names the commands and no control changes anything.
+  Rows are one accessibility element, 44 pt high, and carry a symbol (trash, lock, warning)
+  next to the words, never colour alone.
 - **Messages waiting in the outbox** (iPhone and Mac; the web confirms a send, so it queues
   none): a message the app could not send stays in the outbox, kept on the device, and is
   listed above the sent ones from the outbox itself, so it is still there after the app was
