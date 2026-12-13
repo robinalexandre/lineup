@@ -179,6 +179,10 @@ class SessionMeta:
     titles: tuple[str | None, str | None, str | None] | None = None
     # Claude's plan so far (API §8.2 ``plan``, uploader 1.4), checked by session_plan.
     plan: dict[str, Any] | None = None
+    # The coding agent that wrote it (uploader 1.7; None from an older one: Claude Code), and
+    # its own id for the session when that is not the hub's.
+    coding_agent: str | None = None
+    native_id: str | None = None
 
 
 def session_kind(entrypoint: str | None, scripted: bool) -> str:
@@ -392,6 +396,12 @@ def _session_meta(value: Any) -> SessionMeta:
     title_source = _string(session, "title_source", "session.title_source")
     if title_source not in (None, "custom", "ai"):
         raise invalid("session.title_source", "session.title_source is custom, ai or null.")
+    coding_agent = _string(session, "coding_agent", "session.coding_agent")
+    if coding_agent not in (None, *CODING_AGENTS):
+        raise invalid("session.coding_agent", f"session.coding_agent is one of {CODING_AGENTS}.")
+    native_id = _string(session, "native_id", "session.native_id")
+    if native_id is not None and not _INGEST_SESSION_ID.fullmatch(native_id):
+        raise invalid("session.native_id", "session.native_id is the agent's own id, a UUID.")
     return SessionMeta(
         id=session_id,
         stream=stream,
@@ -413,6 +423,8 @@ def _session_meta(value: Any) -> SessionMeta:
         branches=_branches(session.get("branches")),
         titles=_titles(session.get("titles")),
         plan=read_plan(session.get("plan"), clean_line, MAX_LINE),
+        coding_agent=coding_agent,
+        native_id=native_id,
     )
 
 
@@ -1096,7 +1108,20 @@ _SCHEMA = (
         PRIMARY KEY (machine, id)
     );
     """,
+    # The coding agent of each session (API §8.2 ``coding_agent``; NULL is Claude Code) and
+    # the agent's own id for it when the hub named it first (``native_id``); the agents each
+    # runner reports, and the agent each command of the queue is for.
+    """
+    ALTER TABLE sessions ADD COLUMN agent TEXT;
+    ALTER TABLE sessions ADD COLUMN native_id TEXT;
+    ALTER TABLE remote_machines ADD COLUMN agents TEXT;
+    ALTER TABLE remote_commands ADD COLUMN agent TEXT;
+    """,
 )
+
+# The coding agents a session may come from; the first is the one a session without a word
+# of it is (every session before this field).
+CODING_AGENTS = ("claude", "codex")
 
 # How long a live state says something (API §8.7): working needs a fresh hook within
 # minutes, a wait or an ended turn holds for half a day at most.
@@ -1110,7 +1135,8 @@ LIVE_LIFETIMES = {
 _SUMMARY_COLUMNS = (
     "s.id, s.kind, s.machine, s.repo, s.worktree, s.branch, s.custom_title, s.ai_title, "
     "s.agent_title, s.first_prompt, s.last_prompt, s.sent_last_prompt, s.entrypoint, s.version, "
-    "s.started_at, s.last_at, s.messages, s.prompts, s.prs, s.agents, s.cwd"
+    "s.started_at, s.last_at, s.messages, s.prompts, s.prs, s.agents, s.cwd, s.agent, "
+    "s.native_id"
 )
 
 
@@ -1186,6 +1212,11 @@ def _summary(
         "agents": row["agents"],
         "usage": (usage or {}).get(row["id"]),
         "live": _shown_live((live or {}).get(row["id"])),
+        # The coding agent (feature ``sessions_agents``; ``agents`` counts sub-agents), and
+        # what resumes it in a terminal when the agent's own id is not the session's
+        # (``codex resume <native_id>``).
+        "agent": row["agent"] or CODING_AGENTS[0],
+        "native_id": row["native_id"],
     }
 
 
@@ -1409,9 +1440,11 @@ class SessionStore:
         db.execute(
             "INSERT INTO sessions (id, machine, parent_id, cwd, repo, worktree, branch, "
             "entrypoint, version, custom_title, ai_title, agent_title, sent_last_prompt, prs, "
-            "scripted, kind, started_at, last_at, created_at, ingested_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "scripted, kind, started_at, last_at, created_at, ingested_at, agent, native_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (id) DO UPDATE SET "
+            "agent = COALESCE(excluded.agent, agent), "
+            "native_id = COALESCE(excluded.native_id, native_id), "
             "parent_id = COALESCE(excluded.parent_id, parent_id), "
             "cwd = COALESCE(excluded.cwd, cwd), repo = COALESCE(excluded.repo, repo), "
             "worktree = excluded.worktree, branch = COALESCE(excluded.branch, branch), "
@@ -1443,6 +1476,8 @@ class SessionStore:
                 stamp,
                 stamp,
                 stamp,
+                meta.coding_agent if main else None,
+                meta.native_id if main else None,
             ),
         )
         if main or known is None:

@@ -21,6 +21,11 @@ Three rules hold it:
 A shell command (``kind: "shell"``, a `!` command the user typed and confirmed in a trusted
 app) needs a third switch, the computer's own (``session_remote.py shell on``), which its
 runner reports on each poll: the hub queues one only for a runner that said ``on``.
+
+Each command is for one coding agent (``agent``, Claude Code by default): a session keeps
+the agent it was started with, and the hub queues one for another agent only on a computer
+whose runner reports that agent installed, and only what that agent can take guarded there
+(``AGENT_LIMITS``), so an older runner, which knows Claude Code alone, never gets one.
 """
 
 from __future__ import annotations
@@ -57,6 +62,7 @@ from lineup_agent.hub_computers import EXPECTED_RUNNER, is_older, note_runner_st
 from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_push import Event
 from lineup_agent.hub_sessions import (
+    CODING_AGENTS,
     OPEN_LIFETIME,
     STATE_LIFETIME,
     TITLE_LIMIT,
@@ -179,6 +185,24 @@ WORKTREE_LOCAL = (
 WORKTREE_ARCHIVE = ("pending", "failed", "timeout")
 MAX_WORKTREES = 200
 MAX_WORKTREE_SESSIONS = 50
+# What a runner says each coding agent can do from the app (its poll's ``agents``).
+AGENT_SUPPORTS = (
+    "prompts",
+    "questions",
+    "plan_approval",
+    "session_rules",
+    "images",
+    "send_now",
+    "follow_up",
+    "shell",
+    "shared_folders",
+    "live",
+    "plan",
+)
+AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex"}
+MAX_AGENTS = 10
+# A runner that names no agent (older than 1.5) runs Claude Code, which can do everything.
+CLAUDE_ONLY = ({"id": "claude", "supports": dict.fromkeys(AGENT_SUPPORTS, True)},)
 
 
 def valid_branch(name: str) -> bool:
@@ -223,6 +247,36 @@ def _mode(body: dict[str, Any]) -> str:
     if value not in PERMISSION_MODES:
         raise invalid("permission_mode", f"permission_mode is one of {PERMISSION_MODES}.")
     return value
+
+
+def _agent(body: dict[str, Any]) -> str:
+    value = body.get("agent", CODING_AGENTS[0])
+    if value not in CODING_AGENTS:
+        raise invalid("agent", f"agent is one of {CODING_AGENTS}.")
+    return value
+
+
+def agents_of(row: Any) -> list[dict[str, Any]]:
+    """The agents a computer's runner reports installed, each with what it can do there;
+    Claude Code alone, able to do everything, for a runner that reports none."""
+    raw = row["agents"] if row is not None else None
+    if raw is None:
+        return [dict(agent) for agent in CLAUDE_ONLY]
+    found = _loads(raw)
+    return [a for a in found if isinstance(a, dict) and a.get("installed")] if found else []
+
+
+def _agent_ready(row: Any, machine: str, agent: str, images: bool = False) -> dict[str, bool]:
+    """The agent is installed on that computer and can take what the request carries; what
+    it can do there otherwise. A runner that reports no agent takes Claude Code only."""
+    found = next((a for a in agents_of(row) if a.get("id") == agent), None)
+    name = AGENT_NAMES.get(agent, agent)
+    if found is None:
+        raise Refused(409, "agent_unavailable", f"{name} is not installed on {machine}.")
+    supports = found.get("supports") or {}
+    if images and not supports.get("images"):
+        raise Refused(422, "agent_unsupported", f"{name} takes text only here.", "attachments")
+    return supports
 
 
 def _hours(body: dict[str, Any]) -> int:
@@ -475,6 +529,8 @@ class RemoteQueue:
             "worktrees": self._kept_worktrees(machine),
             "shell": row["shell"] if row and row["shell"] in COMPUTER else None,
             "cleanup": self._cleanup_preview(machine, row),
+            # The coding agents a new session may start with there (feature sessions_agents).
+            "agents": [{"id": a["id"], "supports": a["supports"]} for a in agents_of(row)],
         }
 
     # --- The worktrees a runner made (API §8.4, "Worktrees") ---------------------------
@@ -691,14 +747,28 @@ class RemoteQueue:
     ) -> dict[str, Any]:
         def work() -> dict[str, Any]:
             row = self.store.db.execute(
-                "SELECT machine FROM sessions WHERE id = ?", (session_id,)
+                "SELECT machine, agent FROM sessions WHERE id = ?", (session_id,)
             ).fetchone()
             if row is None:
                 raise Refused(404, "not_found", "No such session.")
-            machine = row["machine"]
-            self._ready(machine, runners)
+            machine, agent = row["machine"], row["agent"] or CODING_AGENTS[0]
+            machine_row = self._ready(machine, runners)
+            supports = _agent_ready(machine_row, machine, agent, bool(images))
+            # "Send now" interrupts a turn only where the agent can; elsewhere it waits.
+            interrupt = now and bool(supports.get("send_now"))
             return self._add(
-                machine, "send", session_id, None, None, text, mode, hours, by, images, now
+                machine,
+                "send",
+                session_id,
+                None,
+                None,
+                text,
+                mode,
+                hours,
+                by,
+                images,
+                interrupt,
+                agent=agent,
             )
 
         return self._locked(work)
@@ -717,11 +787,17 @@ class RemoteQueue:
 
         def work() -> dict[str, Any]:
             row = self.store.db.execute(
-                "SELECT machine FROM sessions WHERE id = ?", (session_id,)
+                "SELECT machine, agent FROM sessions WHERE id = ?", (session_id,)
             ).fetchone()
             if row is None:
                 raise Refused(404, "not_found", "No such session.")
             machine = row["machine"]
+            if (row["agent"] or CODING_AGENTS[0]) != "claude":
+                raise Refused(
+                    409,
+                    "agent_unsupported",
+                    "Shell commands from Lineup run in Claude Code sessions only.",
+                )
             if self._ready(machine, runners)["shell"] != "on":
                 raise Refused(
                     409,
@@ -796,24 +872,42 @@ class RemoteQueue:
         by: str,
         runners: set[str],
         images: list[tuple[str, bytes]] | None = None,
+        agent: str = CODING_AGENTS[0],
     ) -> dict[str, Any]:
         def work() -> dict[str, Any]:
             row = self._ready(machine, runners)
+            _agent_ready(row, machine, agent, bool(images))
             offered = {r.get("id") for r in _repos(row["repos"]) if isinstance(r, dict)}
             if repo is not None and repo not in offered:
                 raise Refused(422, "invalid", f"{machine} does not offer {repo}.", "repo")
             if repo is None and not offered:
                 raise Refused(409, "no_repo", f"{machine} offers no folder to start in yet.")
             session_id = _session_uuid()
-            self._placeholder(session_id, machine, repo, branch, text)
+            self._placeholder(session_id, machine, repo, branch, text, agent)
             return self._add(
-                machine, "start", session_id, repo, branch, text, mode, hours, by, images
+                machine,
+                "start",
+                session_id,
+                repo,
+                branch,
+                text,
+                mode,
+                hours,
+                by,
+                images,
+                agent=agent,
             )
 
         return self._locked(work)
 
     def _placeholder(
-        self, session_id: str, machine: str, repo: str | None, branch: str | None, text: str
+        self,
+        session_id: str,
+        machine: str,
+        repo: str | None,
+        branch: str | None,
+        text: str,
+        agent: str = CODING_AGENTS[0],
     ) -> None:
         """The new session listed at once, open, before its computer even runs it; the
         uploader's first batch fills it in (it comes from the same computer)."""
@@ -821,9 +915,9 @@ class RemoteQueue:
         first = clean_line(text, TITLE_LIMIT) or None
         self.store.db.execute(
             "INSERT INTO sessions (id, machine, repo, branch, kind, first_prompt, last_prompt, "
-            "started_at, last_at, created_at, ingested_at) "
-            "VALUES (?, ?, ?, ?, 'interactive', ?, ?, ?, ?, ?, ?)",
-            (session_id, machine, repo, branch, first, first, stamp, stamp, stamp, stamp),
+            "started_at, last_at, created_at, ingested_at, agent) "
+            "VALUES (?, ?, ?, ?, 'interactive', ?, ?, ?, ?, ?, ?, ?)",
+            (session_id, machine, repo, branch, first, first, stamp, stamp, stamp, stamp, agent),
         )
         if first:
             self.store.db.execute(
@@ -844,6 +938,7 @@ class RemoteQueue:
         images: list[tuple[str, bytes]] | None = None,
         send_now: bool = False,
         timeout: int | None = None,
+        agent: str = CODING_AGENTS[0],
     ) -> dict[str, Any]:
         command_id, now = _new_id("rc"), self.now
         images = images or []
@@ -851,8 +946,8 @@ class RemoteQueue:
         self.store.db.execute(
             "INSERT INTO remote_commands (id, machine, kind, session_id, repo, branch, text, "
             "permission_mode, state, created_at, created_by, expires_at, message_uuid, "
-            "send_now, attachments, timeout_seconds) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)",
+            "send_now, attachments, timeout_seconds, agent) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 command_id,
                 machine,
@@ -869,6 +964,7 @@ class RemoteQueue:
                 int(send_now),
                 json.dumps(listed),
                 timeout,
+                agent,
             ),
         )
         for index, (media_type, data) in enumerate(images):
@@ -915,6 +1011,7 @@ class RemoteQueue:
             "attachments": _listed(row),
             "attempts": row["attempts"],
             "timeout_seconds": row["timeout_seconds"],
+            "agent": row["agent"] or CODING_AGENTS[0],
         }
 
     def commands(
@@ -1109,11 +1206,11 @@ class RemoteQueue:
             db, stamp = self.store.db, iso(self.now)
             db.execute(
                 "INSERT INTO remote_machines (machine, computer, repos, runner_version, coder, "
-                "last_poll_at, shell, cleanup) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT "
-                "(machine) DO UPDATE SET computer = excluded.computer, repos = excluded.repos, "
-                "runner_version = excluded.runner_version, coder = excluded.coder, "
-                "last_poll_at = excluded.last_poll_at, shell = excluded.shell, "
-                "cleanup = excluded.cleanup",
+                "last_poll_at, shell, cleanup, agents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT (machine) DO UPDATE SET computer = excluded.computer, "
+                "repos = excluded.repos, runner_version = excluded.runner_version, "
+                "coder = excluded.coder, last_poll_at = excluded.last_poll_at, "
+                "shell = excluded.shell, cleanup = excluded.cleanup, agents = excluded.agents",
                 (
                     machine,
                     report["computer"],
@@ -1123,8 +1220,21 @@ class RemoteQueue:
                     stamp,
                     report["shell"],
                     report["cleanup"],
+                    json.dumps(report["agents"]) if report["agents"] is not None else None,
                 ),
             )
+            installed = {a["id"] for a in agents_of(self._machine_row(machine))}
+            for gone in db.execute(
+                "SELECT id, agent FROM remote_commands WHERE machine = ? AND state = 'queued' "
+                "AND agent IS NOT NULL AND agent != 'claude'",
+                (machine,),
+            ).fetchall():
+                if gone["agent"] not in installed:
+                    # No longer there (or a runner that knows Claude Code alone): never run
+                    # as Claude Code, ended in words.
+                    name = AGENT_NAMES.get(gone["agent"], gone["agent"])
+                    why = f"{name} is no longer available on this computer's runner."
+                    self._finish(gone["id"], "failed", why, stamp)
             if report["shell"] is None:
                 # A runner older than shell commands would skip them: they end here, in words.
                 for old in db.execute(
@@ -1525,6 +1635,10 @@ def _runner_command(row: Any, images: list[dict[str, Any]] | None = None) -> dic
         "now": bool(row["send_now"]),
         "attachments": images if images is not None else _listed(row),
     }
+    if row["agent"] and row["agent"] != CODING_AGENTS[0]:
+        # The agent to run it with (Claude Code when absent, as for every runner before
+        # 1.5); a runner that does not report that agent never gets it (agents_of).
+        found["agent"] = row["agent"]
     if row["kind"] == "shell":
         found["timeout_seconds"] = row["timeout_seconds"] or SHELL_TIMEOUT
     return found
@@ -1603,6 +1717,30 @@ def _worktrees(body: dict[str, Any]) -> list[dict[str, Any]]:
     return found
 
 
+def _reported_agents(value: Any) -> list[dict[str, Any]] | None:
+    """``agents`` of a runner's report: each coding agent it has an adapter for, whether it
+    found it installed, and what it can do from the app there. An agent the hub does not
+    know is left out; None from a runner that names none (it runs Claude Code alone)."""
+    if value is None:
+        return None
+    if not isinstance(value, list) or len(value) > MAX_AGENTS:
+        raise invalid("agents", f"agents is a list of at most {MAX_AGENTS}.")
+    found: dict[str, dict[str, Any]] = {}
+    for index, item in enumerate(value):
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+            raise invalid(f"agents[{index}]", 'Each is {"id", "installed", "supports"}.')
+        if item["id"] not in CODING_AGENTS:
+            continue
+        supports = item.get("supports")
+        supports = supports if isinstance(supports, dict) else {}
+        found[item["id"]] = {
+            "id": item["id"],
+            "installed": item.get("installed") is True,
+            "supports": {name: supports.get(name) is True for name in AGENT_SUPPORTS},
+        }
+    return list(found.values())
+
+
 def _report(body: dict[str, Any]) -> dict[str, Any]:
     computer = body.get("computer")
     if computer not in COMPUTER:
@@ -1639,6 +1777,7 @@ def _report(body: dict[str, Any]) -> dict[str, Any]:
     if cleanup is not None and cleanup not in COMPUTER:
         raise invalid("cleanup", "cleanup is on or off: this computer's own switch for removals.")
     return {
+        "agents": _reported_agents(body.get("agents")),
         "shell": shell,
         "cleanup": cleanup,
         "computer": computer,
@@ -1816,6 +1955,7 @@ async def remote_overview(request: Request, _: AppDevice) -> Response:
             "queue_hours": {"default": QUEUE_HOURS, "max": MAX_QUEUE_HOURS},
             "prompt_minutes": int(PROMPT_LIFETIME.total_seconds() // 60),
             "permission_modes": list(PERMISSION_MODES),
+            "coding_agents": list(CODING_AGENTS),
         },
     )
 
@@ -1869,7 +2009,7 @@ async def start_session(request: Request, device: AppDevice) -> Response:
     branch = _optional(body, "branch")
     if branch is not None and not valid_branch(branch):
         raise invalid("branch", "branch is a plain branch name (letters, digits, . _ / -).")
-    text, mode, hours = _text(body), _mode(body), _hours(body)
+    text, mode, hours, agent = _text(body), _mode(body), _hours(body), _agent(body)
     images = await run_in_threadpool(_attachments, body)
     queue = remote_queue(request)
 
@@ -1885,6 +2025,7 @@ async def start_session(request: Request, device: AppDevice) -> Response:
             device.id,
             _runners(request),
             images,
+            agent,
         )
         return 201, {"command": command}
 
