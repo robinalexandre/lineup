@@ -7,17 +7,17 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { paths } from '../../../app/links';
-import type { Rights, RightsHook, RightsRule, RuleKind } from '../../../api/sessionsRemote';
+import type { Rights, RightsHook, RightsRule, RuleKind, ShellRights } from '../../../api/sessionsRemote';
 import { EmptyState, SkeletonRow } from '../../../design/components';
 import { Icon } from '../../../design/Icon';
 import { commonCopy } from '../../../shared/copy';
-import { agoAge, parseInstant } from '../../../shared/format';
+import { agoAge, number, parseInstant } from '../../../shared/format';
 import { useNow } from '../../../shared/hooks';
 import { sessionsCopy } from '../copy';
 import { sessionTitle } from '../model';
 import { useSessionDetail } from '../queries';
 import { remoteCopy } from './copy';
-import { modeLabel, remoteErrorText } from './model';
+import { limitLabel, modeLabel, remoteErrorText } from './model';
 import { useRights } from './queries';
 import './remote.css';
 
@@ -68,6 +68,7 @@ export function RightsView({ sessionId }: { sessionId: string }) {
             <p className="t-footnote t-secondary">{copy.reported(rights.data.machine, agoAge(reported, now))}</p>
           ) : null}
           {body}
+          {rights.data?.shell ? <ShellSection shell={rights.data.shell} /> : null}
         </div>
       </div>
     </div>
@@ -164,6 +165,29 @@ function RightsBody({ rights }: { rights: Rights }) {
         </p>
       ) : null}
     </>
+  );
+}
+
+/** How `!` commands from the app run on the session's computer; hidden on a hub without them. */
+function ShellSection({ shell }: { shell: ShellRights }) {
+  const copy = remoteCopy.shell.rights;
+  const state = shell.computer === 'on' ? copy.on : shell.computer === 'off' ? copy.off : copy.unknown;
+  return (
+    <section className="rights__section rights__shell" aria-labelledby="rights-shell">
+      <h2 className="t-section-header" id="rights-shell">
+        {copy.title}
+      </h2>
+      <p className={shell.computer === 'on' ? 'rights__shell-state is-on' : 'rights__shell-state'}>
+        <Icon name="terminal" size={13} />
+        {state}
+      </p>
+      <ul className="rights__list rights__notes">
+        <li>{copy.folder}</li>
+        <li>{copy.limits(limitLabel(shell.timeout_seconds.default), limitLabel(shell.timeout_seconds.max))}</li>
+        <li>{copy.output(number(shell.output_chars))}</li>
+        {shell.shared_confirm ? <li>{copy.shared}</li> : null}
+      </ul>
+    </section>
   );
 }
 

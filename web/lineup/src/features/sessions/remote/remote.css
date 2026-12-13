@@ -344,6 +344,59 @@
   gap: var(--space-xs);
   margin: 0;
 }
+.remote-composer__bang {
+  align-self: flex-end;
+  min-width: 32px;
+  font-weight: 700;
+}
+.remote-composer__bang.is-on {
+  background: var(--fill-selected);
+  color: var(--tint);
+}
+.remote-composer__bang[aria-disabled='true'] {
+  color: var(--label-tertiary);
+}
+.remote-composer__shell-line .button {
+  margin-inline-start: auto;
+}
+.remote-composer--shell .remote-composer__input {
+  font-family: var(--font-mono);
+}
+.remote-command__shell {
+  color: var(--label);
+}
+.shell-confirm {
+  display: grid;
+  gap: var(--space-s);
+}
+.shell-confirm__command {
+  max-height: 240px;
+  margin: 0;
+  overflow: auto;
+  padding: var(--space-s) var(--space-m);
+  border-radius: var(--radius-sm);
+  background: var(--fill-tertiary);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.shell-confirm__facts {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+}
+.shell-confirm__facts > div {
+  display: flex;
+  gap: var(--space-s);
+}
+.shell-confirm__facts dt {
+  min-width: 8em;
+  color: var(--label-secondary);
+}
+.shell-confirm__facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .remote-composer__rights {
   display: inline-flex;
   align-items: center;
@@ -441,6 +494,21 @@
 .rights__source--runner {
   background: var(--assistant-fill);
   color: var(--assistant-text);
+}
+.rights__shell-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+  color: var(--label-secondary);
+}
+.rights__shell-state.is-on {
+  color: var(--status-ok-text);
+}
+.rights__notes > li {
+  display: list-item;
+  margin-inline-start: 1.2em;
+  list-style: disc;
 }
 .rights__group--deny h3 {
   color: var(--status-attention-text);

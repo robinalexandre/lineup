@@ -382,6 +382,12 @@ final class TranscriptModel {
                     lines.append(text)
                     lines.append("")
                 }
+            case .shellOutput:
+                var header = SessionsCopy.string("sessions.transcript.shell.output")
+                if message.ok == false { header += " · " + SessionsCopy.string("sessions.transcript.shell.failed") }
+                lines.append("[\(header)]")
+                if let text = message.text, !text.isEmpty { lines.append(text) }
+                lines.append("")
             case .tools:
                 let names = message.toolCounts.map { "\($0.name.isEmpty ? "?" : $0.name) \($0.count)" }.joined(separator: " · ")
                 lines.append("[\(names)]")

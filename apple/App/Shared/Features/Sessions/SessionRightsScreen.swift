@@ -28,8 +28,8 @@ struct SessionRightsScreen: View {
     @ViewBuilder
     private var content: some View {
         if let report = state.value {
-            if let rights = report.rights {
-                list(rights, report: report)
+            if report.rights != nil || report.shell != nil {
+                list(report)
             } else {
                 EmptyState(SessionsRemoteCopy.string("sessions.remote.rights.empty"), symbol: "checkmark.shield", placement: .center)
             }
@@ -44,85 +44,143 @@ struct SessionRightsScreen: View {
         }
     }
 
-    private func list(_ rights: SessionRights, report: SessionRightsReport) -> some View {
+    private func list(_ report: SessionRightsReport) -> some View {
         List {
-            Section {
-                if let mode = rights.permissionMode {
-                    row(SessionsRemoteCopy.string("sessions.remote.rights.mode.run"), value: SessionsRemoteCopy.mode(mode))
-                }
-                if let mode = rights.defaultMode {
-                    row(
-                        SessionsRemoteCopy.string("sessions.remote.rights.mode.default"), value: SessionsRemoteCopy.mode(mode.value),
-                        source: mode.source)
-                }
-            } header: {
-                Text(SessionsRemoteCopy.string("sessions.remote.rights.mode"))
-            } footer: {
-                if let at = report.reportedAt {
-                    Text(SessionsRemoteCopy.string("sessions.remote.rights.reported \(ages.ago(at, now: HubClock.now))"))
-                }
-            }
-
-            ForEach([RightsRuleKind.allow, .ask, .deny, .unknown], id: \.self) { kind in
-                let rules = rights.rules(kind)
-                if kind != .unknown || !rules.isEmpty {
-                    Section {
-                        if rules.isEmpty {
-                            Text(SessionsRemoteCopy.string("sessions.remote.rights.none")).foregroundStyle(.secondary)
-                        }
-                        ForEach(Self.keyed(rules, "rule-\(kind.rawValue)"), id: \.key) { _, rule in
-                            ruleRow(rule)
-                        }
-                    } header: {
-                        Label(SessionsRemoteCopy.named("sessions.remote.rights.\(kind == .unknown ? "other" : kind.rawValue)"), systemImage: symbol(kind))
-                    }
-                }
-            }
-
-            Section {
-                if rights.hooks.isEmpty {
-                    Text(SessionsRemoteCopy.string("sessions.remote.rights.hooks.none")).foregroundStyle(.secondary)
-                }
-                ForEach(Self.keyed(rights.hooks, "hook"), id: \.key) { _, hook in
-                    hookRow(hook)
-                }
-            } header: {
-                Text(SessionsRemoteCopy.string("sessions.remote.rights.hooks"))
-            }
-
-            if !rights.files.isEmpty {
+            if let rights = report.rights {
+                runSections(rights, report: report)
+            } else {
                 Section {
-                    ForEach(Self.keyed(rights.files, "file"), id: \.key) { _, file in
-                        HStack(spacing: Spacing.s) {
-                            Image(systemName: file.found ? "doc.text" : "doc")
-                                .foregroundStyle(file.found ? Color.primary : Color.secondary)
-                                .accessibilityHidden(true)
-                            Text(file.path)
-                                .font(.hub.footnote.monospaced())
-                                .foregroundStyle(file.found ? .primary : .secondary)
-                                .textSelection(.enabled)
-                            Spacer(minLength: Spacing.s)
-                            if let source = SessionsRemoteCopy.source(file.source) { sourceCapsule(source) }
-                            if !file.found {
-                                Text(SessionsRemoteCopy.string("sessions.remote.rights.file.missing"))
-                                    .font(.hub.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                } header: {
-                    Text(SessionsRemoteCopy.string("sessions.remote.rights.files"))
-                } footer: {
-                    VStack(alignment: .leading, spacing: Spacing.xs) {
-                        if rights.truncated { Text(SessionsRemoteCopy.string("sessions.remote.rights.truncated")) }
-                        Text(SessionsRemoteCopy.string("sessions.remote.rights.footer"))
-                    }
+                    Text(SessionsRemoteCopy.string("sessions.remote.rights.empty")).foregroundStyle(.secondary)
                 }
+            }
+            if let shell = report.shell {
+                shellSection(shell)
             }
         }
         #if os(iOS)
         .listStyle(.insetGrouped)
         #endif
+    }
+
+    /// "Commandes shell depuis Lineup": whether the session's computer runs them, where, for how
+    /// long, what is kept of their output, and the second confirmation on shared folders.
+    private func shellSection(_ shell: ShellRights) -> some View {
+        Section {
+            HStack(spacing: Spacing.s) {
+                Text(SessionsRemoteCopy.string("sessions.remote.rights.shell.computer"))
+                Spacer(minLength: Spacing.s)
+                Label(
+                    SessionsRemoteCopy.string(shell.isOn ? "sessions.remote.rights.shell.state.on" : "sessions.remote.rights.shell.state.off"),
+                    systemImage: shell.isOn ? "checkmark.circle" : "xmark.circle"
+                )
+                .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            if !shell.isOn {
+                Text(SessionsRemoteCopy.markdown(SessionsRemoteCopy.string("sessions.remote.rights.shell.off.how")))
+                    .font(.hub.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            shellLine(SessionsRemoteCopy.string("sessions.remote.rights.shell.folder"), symbol: "folder")
+            shellLine(
+                SessionsRemoteCopy.string(
+                    "sessions.remote.rights.shell.timeout \(SessionsRemoteCopy.timeout(shell.timeoutSeconds.default)) \(SessionsRemoteCopy.timeout(shell.timeoutSeconds.max))"),
+                symbol: "timer")
+            if let chars = shell.outputChars {
+                shellLine(SessionsRemoteCopy.string("sessions.remote.rights.shell.output \(chars)"), symbol: "text.alignleft")
+            }
+            if shell.sharedConfirm {
+                shellLine(SessionsRemoteCopy.string("sessions.remote.rights.shell.shared"), symbol: "hand.raised")
+            }
+        } header: {
+            Label(SessionsRemoteCopy.string("sessions.remote.rights.shell"), systemImage: "terminal")
+        }
+    }
+
+    private func shellLine(_ text: String, symbol: String) -> some View {
+        Label {
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func runSections(_ rights: SessionRights, report: SessionRightsReport) -> some View {
+        Section {
+            if let mode = rights.permissionMode {
+                row(SessionsRemoteCopy.string("sessions.remote.rights.mode.run"), value: SessionsRemoteCopy.mode(mode))
+            }
+            if let mode = rights.defaultMode {
+                row(
+                    SessionsRemoteCopy.string("sessions.remote.rights.mode.default"), value: SessionsRemoteCopy.mode(mode.value),
+                    source: mode.source)
+            }
+        } header: {
+            Text(SessionsRemoteCopy.string("sessions.remote.rights.mode"))
+        } footer: {
+            if let at = report.reportedAt {
+                Text(SessionsRemoteCopy.string("sessions.remote.rights.reported \(ages.ago(at, now: HubClock.now))"))
+            }
+        }
+
+        ForEach([RightsRuleKind.allow, .ask, .deny, .unknown], id: \.self) { kind in
+            let rules = rights.rules(kind)
+            if kind != .unknown || !rules.isEmpty {
+                Section {
+                    if rules.isEmpty {
+                        Text(SessionsRemoteCopy.string("sessions.remote.rights.none")).foregroundStyle(.secondary)
+                    }
+                    ForEach(Self.keyed(rules, "rule-\(kind.rawValue)"), id: \.key) { _, rule in
+                        ruleRow(rule)
+                    }
+                } header: {
+                    Label(SessionsRemoteCopy.named("sessions.remote.rights.\(kind == .unknown ? "other" : kind.rawValue)"), systemImage: symbol(kind))
+                }
+            }
+        }
+
+        Section {
+            if rights.hooks.isEmpty {
+                Text(SessionsRemoteCopy.string("sessions.remote.rights.hooks.none")).foregroundStyle(.secondary)
+            }
+            ForEach(Self.keyed(rights.hooks, "hook"), id: \.key) { _, hook in
+                hookRow(hook)
+            }
+        } header: {
+            Text(SessionsRemoteCopy.string("sessions.remote.rights.hooks"))
+        }
+
+        if !rights.files.isEmpty {
+            Section {
+                ForEach(Self.keyed(rights.files, "file"), id: \.key) { _, file in
+                    HStack(spacing: Spacing.s) {
+                        Image(systemName: file.found ? "doc.text" : "doc")
+                            .foregroundStyle(file.found ? Color.primary : Color.secondary)
+                            .accessibilityHidden(true)
+                        Text(file.path)
+                            .font(.hub.footnote.monospaced())
+                            .foregroundStyle(file.found ? .primary : .secondary)
+                            .textSelection(.enabled)
+                        Spacer(minLength: Spacing.s)
+                        if let source = SessionsRemoteCopy.source(file.source) { sourceCapsule(source) }
+                        if !file.found {
+                            Text(SessionsRemoteCopy.string("sessions.remote.rights.file.missing"))
+                                .font(.hub.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } header: {
+                Text(SessionsRemoteCopy.string("sessions.remote.rights.files"))
+            } footer: {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    if rights.truncated { Text(SessionsRemoteCopy.string("sessions.remote.rights.truncated")) }
+                    Text(SessionsRemoteCopy.string("sessions.remote.rights.footer"))
+                }
+            }
+        }
     }
 
     /// Rows keyed by their section and place: one `List` holds them all, so an offset alone

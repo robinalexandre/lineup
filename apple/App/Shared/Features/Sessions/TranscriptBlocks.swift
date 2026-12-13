@@ -77,6 +77,81 @@ struct PromptBlock: View {
     }
 }
 
+/// The output of a shell command sent from the app, right under the command: monospaced, its
+/// line breaks kept, folded past a few lines; a command that did not exit 0 says "Échec" with
+/// the failed tint. Copy only: nothing here runs it again.
+struct ShellOutputBlock: View {
+    let message: Message
+
+    @State private var isUnfolded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Past this many lines the output folds to them.
+    static let foldedLines = 12
+
+    private var text: String { message.text ?? "" }
+    private var lines: [Substring] { text.split(separator: "\n", omittingEmptySubsequences: false) }
+    private var isLong: Bool { lines.count > Self.foldedLines }
+    private var failed: Bool { message.ok == false }
+
+    private var shown: String {
+        guard isLong, !isUnfolded else { return text }
+        return lines.prefix(Self.foldedLines).joined(separator: "\n")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            HStack(spacing: Spacing.s) {
+                Label(SessionsCopy.string("sessions.transcript.shell.output"), systemImage: "terminal")
+                    .foregroundStyle(.secondary)
+                if failed {
+                    Label(SessionsCopy.string("sessions.transcript.shell.failed"), systemImage: "xmark.circle.fill")
+                        .foregroundStyle(Color.hub.statusAttentionText)
+                }
+                Spacer(minLength: 0)
+            }
+            .font(.hub.meta.weight(.semibold))
+            if text.isEmpty {
+                Text(SessionsCopy.string("sessions.transcript.shell.empty"))
+                    .font(.hub.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(SessionsCopy.redacted(shown))
+                    .font(.hub.ref(.footnote))
+                    .foregroundStyle(.primary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if isLong {
+                Button {
+                    withAnimation(HubMotion.adapted(HubMotion.spring, reduceMotion: reduceMotion)) { isUnfolded.toggle() }
+                } label: {
+                    Label(
+                        isUnfolded
+                            ? SessionsCopy.string("sessions.transcript.shell.less")
+                            : SessionsCopy.string("sessions.transcript.shell.more \(lines.count)"),
+                        systemImage: isUnfolded ? "chevron.up" : "chevron.down")
+                        .font(.hub.footnote)
+                        .frame(minHeight: HubSize.touchTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .padding(Spacing.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(failed ? Color.hub.statusAttention.opacity(0.08) : Color.secondary.opacity(0.08), in: .rect(cornerRadius: Radius.control, style: .continuous))
+        .overlay {
+            if failed {
+                RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                    .strokeBorder(Color.hub.statusAttention.opacity(0.4), lineWidth: 1)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
 /// Claude's text: no bubble, markdown rendered natively, links off (third-party text).
 struct ReplyBlock: View {
     let text: String

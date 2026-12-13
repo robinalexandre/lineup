@@ -684,6 +684,12 @@ public enum Routes {
             .send(.post, "/sessions/remote/start", body: session, creating: true)
         }
 
+        /// Feature `sessions_shell`. `201` (`kind: "shell"`); `409 shell_off`, `remote_off`,
+        /// `no_runner`, `computer_off`; `422` without `confirmed`. Never queued in the outbox.
+        public static func shell(_ command: RemoteShell) -> Endpoint<RemoteCommandAnswer> {
+            .send(.post, "/sessions/remote/shell", body: command, creating: true)
+        }
+
         public static func commands(
             sessionID: String? = nil, machine: String? = nil, active: Bool = false, limit: Int = 50
         ) -> Endpoint<RemoteCommandsPage> {

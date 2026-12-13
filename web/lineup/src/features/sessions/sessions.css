@@ -866,6 +866,39 @@ a.meta-chip--tint:hover {
   color: var(--label-secondary);
 }
 
+.shell-output {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+  margin-inline-start: var(--space-l);
+  padding: var(--space-s) var(--space-m);
+  border-left: 3px solid var(--label-tertiary);
+  border-radius: var(--radius-sm);
+  background: var(--fill-quaternary);
+}
+.shell-output--failed {
+  border-left-color: var(--status-attention);
+  background: color-mix(in srgb, var(--status-attention) 8%, var(--fill-quaternary));
+}
+.shell-output__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  color: var(--label-secondary);
+}
+.shell-output--failed .shell-output__label {
+  color: var(--status-attention-text);
+}
+.shell-output__text {
+  margin: 0;
+  overflow-x: auto;
+  font-size: var(--text-footnote);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .marker--compact {
   display: flex;
   align-items: center;

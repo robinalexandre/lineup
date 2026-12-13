@@ -88,7 +88,7 @@ MAIN = "main"
 # What the uploader may send (API §8.1); a pair outside it is skipped, never refused, so an
 # uploader newer than the server keeps its offsets moving.
 MESSAGE_KINDS = {
-    "user": ("prompt", "command", "shell"),
+    "user": ("prompt", "command", "shell", "shell_output"),
     "tool": ("result",),
     "assistant": ("text", "tool", "question", "plan"),
     "marker": ("compact", "turn", "away"),
@@ -1058,6 +1058,12 @@ _SCHEMA = (
         received_at TEXT NOT NULL,
         warned TEXT NOT NULL DEFAULT '{}'
     );
+    """,
+    # Shell commands from the app (hub_sessions_remote.py, API §8.4): each computer's own
+    # switch as its runner says it, and a shell command's time limit.
+    """
+    ALTER TABLE remote_machines ADD COLUMN shell TEXT;
+    ALTER TABLE remote_commands ADD COLUMN timeout_seconds INTEGER;
     """,
 )
 
@@ -2325,6 +2331,10 @@ def _folded(rows: list[sqlite3.Row], launched: dict[str, dict[str, Any]]) -> lis
                 "tools": None,
                 "agent": None,
                 "duration_ms": row["duration_ms"],
+                # A shell command's output (API §8.4): whether it exited 0.
+                "ok": bool(row["ok"])
+                if row["kind"] == "shell_output" and row["ok"] is not None
+                else None,
             }
         )
     return messages

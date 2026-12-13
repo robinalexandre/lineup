@@ -61,7 +61,18 @@ import {
 import { shownPlan } from './plan';
 import { PlanStrip } from './PlanStrip';
 import { copyText, useSessionDetail } from './queries';
-import { AgentLink, isLong, LabelledAnswer, Marker, PromptBlock, ReplyBlock, ToolsLine, type BlockContext } from './TranscriptBlocks';
+import {
+  AgentLink,
+  isLong,
+  isLongOutput,
+  LabelledAnswer,
+  Marker,
+  PromptBlock,
+  ReplyBlock,
+  ShellOutputBlock,
+  ToolsLine,
+  type BlockContext,
+} from './TranscriptBlocks';
 import { TranscriptLoader, type TranscriptState } from './transcriptLoader';
 import { usageCopy } from './usage/copy';
 import { compactCount, costText, quotaPartial, shareText, usageLine } from './usage/model';
@@ -122,6 +133,8 @@ function topSpacing(message: Message, previous: Message | undefined): number {
     case 'command':
     case 'shell':
       return previous.kind === 'turn' ? 16 : 24;
+    case 'shell_output':
+      return previous.kind === 'shell' ? 4 : 12;
     case 'turn':
       return 8;
     case 'compact':
@@ -425,6 +438,8 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
     let body: ReactNode = null;
     if (isPrompt(item)) {
       body = <PromptBlock message={item} context={context} unfolded={unfolded} onToggleFold={onToggleFold} />;
+    } else if (item.kind === 'shell_output') {
+      body = <ShellOutputBlock message={item} needle={context.needle} unfolded={unfolded} onToggleFold={onToggleFold} />;
     } else if (item.kind === 'tools') {
       const agents = launchedAgents(item);
       const toolsOpen = unfoldedTools.has(item.index);
@@ -470,7 +485,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
       `msg--${item.kind}`,
       current === item.index ? 'is-match' : '',
       highlighted === item.index ? 'is-highlighted' : '',
-      isLong(item.text) ? 'is-long' : '',
+      (item.kind === 'shell_output' ? isLongOutput(item.text) : isLong(item.text)) ? 'is-long' : '',
     ]
       .filter(Boolean)
       .join(' ');

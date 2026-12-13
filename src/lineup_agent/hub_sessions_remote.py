@@ -17,6 +17,10 @@ Three rules hold it:
   in the app gets nothing; one turned off locally never asks.
 - **A runner token reads its own queue and nothing else.** Kind ``runner``, bound to its
   machine; an ``uploader`` token never gets a command.
+
+A shell command (``kind: "shell"``, a `!` command the user typed and confirmed in a trusted
+app) needs a third switch, the computer's own (``session_remote.py shell on``), which its
+runner reports on each poll: the hub queues one only for a runner that said ``on``.
 """
 
 from __future__ import annotations
@@ -69,7 +73,7 @@ from lineup_agent.session_plan import read_plan
 
 router = APIRouter(prefix=ROUTE, include_in_schema=False)
 
-COMMAND_KINDS = ("send", "start")
+COMMAND_KINDS = ("send", "start", "shell")
 STATES = ("queued", "running", "done", "failed", "canceled", "expired")
 ACTIVE = ("queued", "running")
 FINAL = ("done", "failed", "canceled", "expired")
@@ -115,6 +119,15 @@ LOST_AFTER = timedelta(hours=6)
 CLAIM_GRACE = timedelta(minutes=2)
 # Claims of one command at most; past them it failed.
 MAX_ATTEMPTS = 3
+# A shell command (API §8.4, "Shell commands"): its time limit, how long it may wait for its
+# computer (a command run much later than typed would surprise), its length, and how much of
+# its output the runner keeps.
+SHELL_TIMEOUT = 60
+MAX_SHELL_TIMEOUT = 600
+SHELL_QUEUE_HOURS = 1
+MAX_SHELL_QUEUE_HOURS = 24
+MAX_SHELL_COMMAND = 4_000
+SHELL_OUTPUT_CHARS = 30_000
 # A command back in the queue waits at least this long for its computer.
 REQUEUE_WAIT = timedelta(hours=1)
 # Images sent with a message: a few, each within what Claude takes (5 MB in base64).
@@ -383,6 +396,11 @@ class RemoteQueue:
         if row["stop_requested"]:
             self._finish(row["id"], "canceled", "Stopped from the app.", stamp)
             return
+        if row["kind"] == "shell":
+            # A shell command may have run already: never twice.
+            why = "Its computer's runner restarted while it ran: not run again."
+            self._finish(row["id"], "failed", why, stamp)
+            return
         if row["attempts"] >= MAX_ATTEMPTS:
             self._finish(row["id"], "failed", "The computer no longer runs it.", stamp)
             return
@@ -446,6 +464,7 @@ class RemoteQueue:
             "runner_version": row["runner_version"] if row else None,
             "ready": enabled and computer == "on" and machine in runners,
             "worktrees": self._kept_worktrees(machine),
+            "shell": row["shell"] if row and row["shell"] in COMPUTER else None,
         }
 
     # --- The worktrees a runner made (API §8.4, "Worktrees") ---------------------------
@@ -627,6 +646,46 @@ class RemoteQueue:
 
         return self._locked(work)
 
+    def shell(
+        self,
+        session_id: str,
+        command: str,
+        timeout: int,
+        hours: int,
+        by: str,
+        runners: set[str],
+    ) -> dict[str, Any]:
+        """A `!` command for the session's computer, only once its runner said its own shell
+        switch is on; the runner refuses again when it is off by then."""
+
+        def work() -> dict[str, Any]:
+            row = self.store.db.execute(
+                "SELECT machine FROM sessions WHERE id = ?", (session_id,)
+            ).fetchone()
+            if row is None:
+                raise Refused(404, "not_found", "No such session.")
+            machine = row["machine"]
+            if self._ready(machine, runners)["shell"] != "on":
+                raise Refused(
+                    409,
+                    "shell_off",
+                    f"Shell commands are off on {machine}: run session_remote.py shell on there.",
+                )
+            return self._add(
+                machine,
+                "shell",
+                session_id,
+                None,
+                None,
+                command,
+                "default",
+                hours,
+                by,
+                timeout=timeout,
+            )
+
+        return self._locked(work)
+
     def start(
         self,
         machine: str,
@@ -685,6 +744,7 @@ class RemoteQueue:
         by: str,
         images: list[tuple[str, bytes]] | None = None,
         send_now: bool = False,
+        timeout: int | None = None,
     ) -> dict[str, Any]:
         command_id, now = _new_id("rc"), self.now
         images = images or []
@@ -692,8 +752,8 @@ class RemoteQueue:
         self.store.db.execute(
             "INSERT INTO remote_commands (id, machine, kind, session_id, repo, branch, text, "
             "permission_mode, state, created_at, created_by, expires_at, message_uuid, "
-            "send_now, attachments) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)",
+            "send_now, attachments, timeout_seconds) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)",
             (
                 command_id,
                 machine,
@@ -709,6 +769,7 @@ class RemoteQueue:
                 _session_uuid(),
                 int(send_now),
                 json.dumps(listed),
+                timeout,
             ),
         )
         for index, (media_type, data) in enumerate(images):
@@ -754,6 +815,7 @@ class RemoteQueue:
             "now": bool(row["send_now"]),
             "attachments": _listed(row),
             "attempts": row["attempts"],
+            "timeout_seconds": row["timeout_seconds"],
         }
 
     def commands(
@@ -948,10 +1010,10 @@ class RemoteQueue:
             db, stamp = self.store.db, iso(self.now)
             db.execute(
                 "INSERT INTO remote_machines (machine, computer, repos, runner_version, coder, "
-                "last_poll_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (machine) DO UPDATE SET "
-                "computer = excluded.computer, repos = excluded.repos, "
+                "last_poll_at, shell) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (machine) DO "
+                "UPDATE SET computer = excluded.computer, repos = excluded.repos, "
                 "runner_version = excluded.runner_version, coder = excluded.coder, "
-                "last_poll_at = excluded.last_poll_at",
+                "last_poll_at = excluded.last_poll_at, shell = excluded.shell",
                 (
                     machine,
                     report["computer"],
@@ -959,8 +1021,18 @@ class RemoteQueue:
                     report["version"],
                     int(report["coder"]),
                     stamp,
+                    report["shell"],
                 ),
             )
+            if report["shell"] is None:
+                # A runner older than shell commands would skip them: they end here, in words.
+                for old in db.execute(
+                    "SELECT id FROM remote_commands WHERE machine = ? AND kind = 'shell' "
+                    "AND state = 'queued'",
+                    (machine,),
+                ).fetchall():
+                    why = "This computer's runner is too old for shell commands: update it."
+                    self._finish(old["id"], "failed", why, stamp)
             running = report["running"]
             if running:
                 db.execute(
@@ -1040,6 +1112,8 @@ class RemoteQueue:
                 raise Refused(409, "remote_off", "Turned off in the app.")
             if machine_row["computer"] != "on":
                 raise Refused(409, "computer_off", "Turned off on this computer.")
+            if row["kind"] == "shell" and machine_row["shell"] not in COMPUTER:
+                raise Refused(409, "shell_off", "This runner does not run shell commands.")
             stamp = iso(self.now)
             self.store.db.execute(
                 "UPDATE remote_commands SET state = 'running', run_id = ?, started_at = ?, "
@@ -1250,12 +1324,25 @@ class RemoteQueue:
             row = db.execute(
                 "SELECT * FROM session_rights WHERE session_id = ?", (session_id,)
             ).fetchone()
+            machine = db.execute(
+                "SELECT m.shell FROM sessions s JOIN remote_machines m ON m.machine = s.machine "
+                "WHERE s.id = ?",
+                (session_id,),
+            ).fetchone()
+            shell = machine["shell"] if machine else None
             return {
                 "session_id": session_id,
                 "machine": row["machine"] if row else None,
                 "command_id": row["command_id"] if row else None,
                 "reported_at": row["reported_at"] if row else None,
                 "rights": json.loads(row["rights"]) if row else None,
+                # What a `!` command from the app may do there (API §8.4, "Shell commands").
+                "shell": {
+                    "computer": shell if shell in COMPUTER else None,
+                    "timeout_seconds": {"default": SHELL_TIMEOUT, "max": MAX_SHELL_TIMEOUT},
+                    "output_chars": SHELL_OUTPUT_CHARS,
+                    "shared_confirm": True,
+                },
             }
 
         return self._locked(work)
@@ -1323,7 +1410,7 @@ def _runner_command(row: Any, images: list[dict[str, Any]] | None = None) -> dic
     """What a runner gets of a command: in a poll, the images listed; in its claim, their
     data too. ``attempt`` is the claim this is (above 1 once its runner restarted)."""
     queued = row["state"] == "queued"
-    return {
+    found = {
         "id": row["id"],
         "kind": row["kind"],
         "session_id": row["session_id"],
@@ -1337,6 +1424,9 @@ def _runner_command(row: Any, images: list[dict[str, Any]] | None = None) -> dic
         "now": bool(row["send_now"]),
         "attachments": images if images is not None else _listed(row),
     }
+    if row["kind"] == "shell":
+        found["timeout_seconds"] = row["timeout_seconds"] or SHELL_TIMEOUT
+    return found
 
 
 def _check_answers(answers: Any, questions: list[dict[str, Any]]) -> None:
@@ -1431,7 +1521,11 @@ def _report(body: dict[str, Any]) -> dict[str, Any]:
         raise invalid("held", f"held maps command ids to one of {HELD}.")
     version = body.get("version")
     version = clean_line(version, 40) if isinstance(version, str) else None
+    shell = body.get("shell")
+    if shell is not None and shell not in COMPUTER:
+        raise invalid("shell", "shell is on or off: this computer's own switch for `!` commands.")
     return {
+        "shell": shell,
         "computer": computer,
         "repos": repos,
         "running": running,
@@ -1678,6 +1772,41 @@ async def start_session(request: Request, device: AppDevice) -> Response:
             images,
         )
         return 201, {"command": command}
+
+    return await idempotent(request, "sessions.remote", create, body)
+
+
+def _bounded(body: dict[str, Any], key: str, default: int, limit: int) -> int:
+    value = body.get(key, default)
+    ok = isinstance(value, int) and not isinstance(value, bool)
+    if not ok or not 1 <= value <= limit:
+        raise invalid(key, f"{key} is 1 to {limit}.")
+    return value
+
+
+@router.post("/sessions/remote/shell")
+async def run_shell(request: Request, device: AppDevice) -> Response:
+    """A `!` command the user typed and confirmed, for the session's computer (API §8.4,
+    "Shell commands"): a trusted app only, never from anything the app read."""
+    check_trusted(request, device)
+    body = await read_json(request)
+    session_id = body.get("session_id")
+    if not isinstance(session_id, str) or not _SESSION.fullmatch(session_id):
+        raise invalid("session_id", "session_id is the session's id, a UUID.")
+    if body.get("confirmed") is not True:
+        raise invalid(
+            "confirmed", "confirmed is true once the user saw the exact command and confirmed it."
+        )
+    command = _text(body, "command", MAX_SHELL_COMMAND)
+    timeout = _bounded(body, "timeout_seconds", SHELL_TIMEOUT, MAX_SHELL_TIMEOUT)
+    hours = _bounded(body, "expires_in_hours", SHELL_QUEUE_HOURS, MAX_SHELL_QUEUE_HOURS)
+    queue = remote_queue(request)
+
+    async def create() -> tuple[int, Any]:
+        found = await _call(
+            queue.shell, session_id, command, timeout, hours, device.id, _runners(request)
+        )
+        return 201, {"command": found}
 
     return await idempotent(request, "sessions.remote", create, body)
 

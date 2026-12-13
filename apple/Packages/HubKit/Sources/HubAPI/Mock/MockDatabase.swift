@@ -272,6 +272,10 @@ struct MockDatabase: Sendable {
             // One prompt waits in the open session, so "Needs you" has a row of a session (§5.1).
             sessionsRemote.prompts.append(demoPrompt(in: open))
         }
+        // A shell command sent from the app earlier, its output in that session's transcript.
+        if let tests = sessions.first(where: { $0.id == "e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a8b" }) {
+            sessionsRemote.seedShell(in: tests, at: clock.now)
+        }
         sessions = Self.withLive(sessions, clock: clock)
         guides = ["guide-workout", "guide-recipe", "guide-steps"].compactMap { load($0, as: GuideResponse.self)?.guide }
         graph = load("kb-graph", as: KBGraphResponse.self)

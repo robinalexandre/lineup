@@ -41,7 +41,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.2"
+VERSION = "1.3"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -2293,6 +2293,342 @@ def find_claude(name: str, path: str | None = None, windows: bool | None = None)
     return shutil.which(name, path=path) or name
 
 
+# --- Shell commands from the app (API §8.4, "Shell commands") ----------------------------
+
+SHELL_TIMEOUT = 60
+MAX_SHELL_TIMEOUT = 600
+MAX_SHELL_COMMAND = 4_000
+# How much of each stream is kept, in bytes: the start and the end, the middle cut. Together
+# at most the 30 000 characters the hub announces.
+STDOUT_KEPT = (4_000, 20_000)
+STDERR_KEPT = (2_000, 4_000)
+SHELL_OFF = "Shell commands are off on this computer: run session_remote.py shell on there."
+SHARED_SUMMARY = "Run a shell command where node_modules/.venv are shared with the main checkout"
+
+
+def shell_on(config: dict[str, Any]) -> bool:
+    """This computer's own switch for shell commands from the app: off unless set here."""
+    shell = config.get("shell")
+    return isinstance(shell, dict) and shell.get("enabled") is True
+
+
+class Capture:
+    """What one stream printed, bounded: its first and last bytes, the middle counted."""
+
+    def __init__(self, head: int, tail: int) -> None:
+        self.head_limit, self.tail_limit = head, tail
+        self.head, self.tail = bytearray(), bytearray()
+        self.dropped = 0
+
+    def add(self, chunk: bytes) -> None:
+        room = self.head_limit - len(self.head)
+        if room > 0:
+            self.head += chunk[:room]
+            chunk = chunk[room:]
+        if chunk:
+            self.tail += chunk
+            over = len(self.tail) - self.tail_limit
+            if over > 0:
+                self.dropped += over
+                del self.tail[:over]
+
+    def read(self, stream: Any) -> None:
+        with contextlib.suppress(OSError, ValueError):
+            for chunk in iter(lambda: stream.read1(65536), b""):
+                self.add(chunk)
+
+    def text(self) -> str:
+        if not self.dropped:
+            return su.safe_text(bytes(self.head + self.tail).decode("utf-8", "replace"))
+        head = bytes(self.head).decode("utf-8", "replace")
+        tail = bytes(self.tail).decode("utf-8", "replace")
+        return su.safe_text(f"{head}\n[… {self.dropped} bytes cut …]\n{tail}")
+
+
+def _last_entry(transcript: Path) -> dict[str, Any]:
+    """The transcript's last message line (user, assistant or system, main chain): the parent
+    of what is appended after it."""
+    try:
+        with transcript.open("rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - (1 << 20)))
+            lines = fh.read().splitlines()
+    except OSError:
+        return {}
+    for raw in reversed(lines):
+        with contextlib.suppress(ValueError):
+            entry = json.loads(raw)
+            if (
+                isinstance(entry, dict)
+                and isinstance(entry.get("uuid"), str)
+                and entry.get("type") in ("user", "assistant", "system")
+                and not entry.get("isSidechain")
+            ):
+                return entry
+    return {}
+
+
+def _stamp() -> str:
+    now = time.time()
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + f".{int(now % 1 * 1000):03d}Z"
+
+
+def shell_lines(
+    transcript: Path,
+    session_id: str,
+    cwd: str,
+    command_id: str,
+    command: str,
+    stdout: str,
+    stderr: str,
+    code: int | None,
+) -> bytes:
+    """The two lines Claude Code's own `!` mode writes (the command in ``<bash-input>``, then
+    its output in ``<bash-stdout>`` and ``<bash-stderr>``), chained after the transcript's
+    last message, so Claude reads them at its next turn. Each carries the runner's mark, by
+    which the uploader sends this output, and the second the lengths that let it read the
+    output back exactly whatever the output prints."""
+    last = _last_entry(transcript)
+    base: dict[str, Any] = {
+        "parentUuid": last.get("uuid"),
+        "isSidechain": False,
+        "userType": "external",
+        "cwd": cwd,
+        "sessionId": session_id,
+    }
+    for key in ("version", "gitBranch"):
+        if isinstance(last.get(key), str):
+            base[key] = last[key]
+    first_uuid, second_uuid = str(uuid.uuid4()), str(uuid.uuid4())
+    first = {
+        **base,
+        "type": "user",
+        "message": {"role": "user", "content": f"<bash-input>{command}</bash-input>"},
+        "uuid": first_uuid,
+        "timestamp": _stamp(),
+        su.SHELL_MARK: {"shell": command_id},
+    }
+    output = f"<bash-stdout>{stdout}</bash-stdout><bash-stderr>{stderr}</bash-stderr>"
+    mark: dict[str, Any] = {"shell": command_id, "stdout": len(stdout), "stderr": len(stderr)}
+    if code is not None:
+        mark["exit"] = code
+    second = {
+        **base,
+        "parentUuid": first_uuid,
+        "type": "user",
+        "message": {"role": "user", "content": output},
+        "uuid": second_uuid,
+        "timestamp": _stamp(),
+        su.SHELL_MARK: mark,
+    }
+    return b"".join(
+        json.dumps(line, ensure_ascii=False).encode("utf-8") + b"\n" for line in (first, second)
+    )
+
+
+def shell_prompt(command: str) -> dict[str, Any]:
+    """The second confirmation of a command that would change node_modules or .venv shared
+    with the main checkout: a permission prompt, risky, with no "always for this session"."""
+    reasons = [SHARED_REASON, *risk_of("Bash", {"command": command})["reasons"]]
+    return {
+        "kind": "permission",
+        "tool": "Shell",
+        "summary": SHARED_SUMMARY,
+        "detail": su.clean(command, MAX_DETAIL),
+        "risk": {"level": "high", "reasons": list(dict.fromkeys(reasons))[:5]},
+        "session_rules": [],
+    }
+
+
+class ShellRun:
+    """One shell command from the app, run once in its session's folder: ``sh -c`` with that
+    folder as its working directory, in a process group of its own, stopped at its time limit
+    or a stop from the app, its output bounded, then written into the session's transcript as
+    Claude Code's `!` mode writes it, for the uploader to send redacted. It holds the session
+    as a Claude Code run would, so nothing else runs in that session meanwhile."""
+
+    def __init__(self, runner: Runner, delivery: Delivery) -> None:
+        self.runner, self.delivery = runner, delivery
+        self.session_id: str = delivery.command["session_id"]
+        self.text = str(delivery.command["text"])
+        timeout = delivery.command.get("timeout_seconds")
+        ok = type(timeout) is int and 0 < timeout <= MAX_SHELL_TIMEOUT
+        self.timeout = timeout if ok else SHELL_TIMEOUT
+        self.process: subprocess.Popen | None = None
+        self.cwd: str | None = None
+        self.stops: set[str] = set()
+        self.thread = threading.Thread(target=self._main, daemon=True)
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def active_ids(self) -> list[str]:
+        return [] if self.delivery.reported else [self.delivery.id]
+
+    def accepts(self, command: dict[str, Any]) -> bool:
+        return False
+
+    def idle(self) -> bool:
+        return False
+
+    def close(self) -> None:
+        return None
+
+    def stop(self, command_id: str) -> None:
+        if command_id == self.delivery.id:
+            self.stops.add(command_id)
+
+    def _end(self, state: str, detail: str | None) -> None:
+        """How it ended, to the hub, once the uploader sent what the transcript gained."""
+        self.delivery.outcome = (state, detail)
+        self.runner.upload()
+        tell(self.runner, self.delivery, state, detail)
+        self.delivery.reported = True
+
+    def _main(self) -> None:
+        files = self.runner.files
+        try:
+            if not shell_on(self.runner.config):
+                self._end("failed", SHELL_OFF)
+                return
+            with selection_lock:
+                cwd = self.cwd = folder_for(
+                    self.runner, {"kind": "send", "session_id": self.session_id}
+                )
+            if tell(self.runner, self.delivery, "started"):
+                self.stops.add(self.delivery.id)
+            if not self.stops and shared_links(files, cwd) and dependency_commands(self.text):
+                if not self._confirmed():
+                    if self.stops:
+                        self._end("canceled", "Stopped from the app.")
+                    else:
+                        self._end("canceled", "Not run: not allowed in Lineup.")
+                    return
+            if self.stops:
+                self._end("canceled", "Stopped from the app.")
+                return
+            state, detail, stdout, stderr, code = self._run(cwd)
+            if open_in_a_terminal(self.runner.paths, self.session_id, self.runner.own_pids()):
+                detail = f"{detail}; not added to the transcript: the session is open in a terminal"
+            elif not self._record(cwd, stdout, stderr, code):
+                detail = f"{detail}; not added to the transcript: it is not on this computer"
+            self._end(state, detail)
+        except Exception as error:  # noqa: BLE001 (any failure ends the command, told to the app)
+            log(files, f"{self.delivery.id}: shell: {type(error).__name__}: {error}")
+            if not self.delivery.reported:
+                self._end("failed", str(error))
+
+    def _confirmed(self) -> bool:
+        """Asks the app a second time, and waits: True only on the user's allow."""
+        hub, command_id = self.runner.hub, self.delivery.id
+        try:
+            asked = hub.call(
+                "POST",
+                f"/sessions/remote/runner/commands/{command_id}/prompts",
+                {"run_id": self.delivery.run_id, **shell_prompt(self.text)},
+            )["prompt"]
+            prompt_id = str(asked.get("id"))
+            if not PROMPT_ID.fullmatch(prompt_id):
+                return False
+            prompt, deadline = asked, time.monotonic() + PROMPT_WAIT
+            while prompt.get("state") == "pending" and time.monotonic() < deadline:
+                if self.stops:
+                    return False
+                try:
+                    prompt = hub.call(
+                        "GET",
+                        f"/sessions/remote/runner/prompts/{prompt_id}?wait={POLL_WAIT}",
+                        seconds=POLL_WAIT + 15,
+                    )["prompt"]
+                except su.Unreachable:
+                    time.sleep(5)
+        except (su.HubError, su.Unreachable, KeyError, TypeError) as error:
+            log(self.runner.files, f"{command_id}: shell prompt: {error}")
+            return False
+        return prompt.get("state") == "answered" and prompt.get("decision") == "allow"
+
+    def _run(self, cwd: str) -> tuple[str, str, str, str, int | None]:
+        """Runs the command: (state, detail, stdout, stderr, exit code or None if stopped)."""
+        shell = setup_shell()
+        if shell is None:
+            raise RuntimeError("no sh found on this computer")
+        env = run_env(os.environ)
+        env["LINEUP_SHELL"] = "1"
+        out, err = Capture(*STDOUT_KEPT), Capture(*STDERR_KEPT)
+        started = last = time.monotonic()
+        self.process = process = subprocess.Popen(  # noqa: S603 (the user's own command, confirmed)
+            [shell, "-c", self.text],
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            **spawn_options(),
+        )
+        readers = [
+            threading.Thread(target=capture.read, args=(stream,), daemon=True)
+            for capture, stream in ((out, process.stdout), (err, process.stderr))
+        ]
+        for reader in readers:
+            reader.start()
+        ending = None
+        while process.poll() is None:
+            time.sleep(0.2)
+            now = time.monotonic()
+            if self.stops:
+                ending = "stopped"
+            elif now - started > self.timeout:
+                ending = "timeout"
+            if ending:
+                _end(process)
+                break
+            if now - last >= PROGRESS_EVERY:
+                last = now
+                if tell(self.runner, self.delivery, "progress"):
+                    self.stops.add(self.delivery.id)
+        for reader in readers:
+            # A process that left the group may hold a pipe open: never wait on it for long.
+            reader.join(5)
+        for stream in (process.stdout, process.stderr):
+            with contextlib.suppress(OSError):
+                stream.close()
+        seconds = int(time.monotonic() - started)
+        stdout, stderr = out.text(), err.text()
+        if ending == "stopped":
+            note = "[Stopped from Lineup]"
+            return "canceled", "Stopped from the app.", stdout, _noted(stderr, note), None
+        if ending == "timeout":
+            note = f"[Stopped by Lineup after {self.timeout} s]"
+            detail = f"stopped after {self.timeout} s"
+            return "failed", detail, stdout, _noted(stderr, note), None
+        code = process.returncode
+        state = "done" if code == 0 else "failed"
+        return state, f"exit {code} in {seconds} s", stdout, stderr, code
+
+    def _record(self, cwd: str, stdout: str, stderr: str, code: int | None) -> bool:
+        """The command and its output appended to the session's transcript, as `!` does."""
+        for transcript in self.runner.paths.projects.glob(f"*/{self.session_id}.jsonl"):
+            lines = shell_lines(
+                transcript,
+                self.session_id,
+                cwd,
+                self.delivery.id,
+                self.text,
+                stdout,
+                stderr,
+                code,
+            )
+            with transcript.open("ab") as fh:
+                fh.write(lines)
+            return True
+        return False
+
+
+def _noted(text: str, note: str) -> str:
+    return f"{text.rstrip(chr(10))}\n{note}" if text.strip() else note
+
+
 # --- The loop ----------------------------------------------------------------------------
 
 
@@ -2314,8 +2650,8 @@ class Runner:
         self.keep_alive = (
             float(keep) if isinstance(keep, (int, float)) and keep >= 0 else KEEP_ALIVE
         )
-        # One Claude Code process per session, by session id.
-        self.lives: dict[str, Live] = {}
+        # One Claude Code process, or one shell command, per session, by session id.
+        self.lives: dict[str, Live | ShellRun] = {}
         self.held: dict[str, str] = {}
         self._uploader = uploader
         # The live activity kinds the hub takes beyond the first three (its poll answer's
@@ -2348,6 +2684,8 @@ class Runner:
             "coder": bool(self.config.get("coder")) or self.config.get("machine") == "coder",
             "running": sorted(self.running()),
             "held": dict(self.held),
+            # This computer's own switch for shell commands: the hub queues none while off.
+            "shell": "on" if shell_on(self.config) else "off",
             "wait": wait,
         }
         now = time.time()
@@ -2389,6 +2727,9 @@ class Runner:
             if not _sane(command):
                 log(self.files, f"skipped a command of an unknown shape: {command.get('id')}")
                 continue
+            if command["kind"] == "shell":
+                self._shell(command)
+                continue
             live = self.lives.get(command["session_id"])
             if live is not None and live.thread.is_alive():
                 if not live.accepts(command):
@@ -2426,6 +2767,30 @@ class Runner:
             live.start()
         return answer
 
+    def _shell(self, command: dict[str, Any]) -> None:
+        """A shell command runs alone in its session: it waits while a message runs there,
+        and a Claude Code process kept for a follow-up is ended first, so the next message
+        starts from the transcript that holds the command."""
+        session_id = command["session_id"]
+        live = self.lives.get(session_id)
+        if live is not None and live.thread.is_alive():
+            if live.idle():
+                live.close()
+            self.held[command["id"]] = "busy"
+            return
+        if len(self.lives) >= self.max_runs:
+            self.held[command["id"]] = "busy"
+            return
+        if open_in_a_terminal(self.paths, session_id, self.own_pids()):
+            self.held[command["id"]] = "open_in_terminal"
+            return
+        delivery = self._claim(command)
+        if delivery is None:
+            return
+        run = ShellRun(self, delivery)
+        self.lives[session_id] = run
+        run.start()
+
     def _claim(self, command: dict[str, Any]) -> Delivery | None:
         run_id = str(uuid.uuid4())
         try:
@@ -2449,6 +2814,23 @@ def _sane(command: Any) -> bool:
     repo, branch = command.get("repo"), command.get("branch")
     message_uuid, attempt = command.get("message_uuid"), command.get("attempt")
     attachments = command.get("attachments")
+    if command.get("kind") == "shell":
+        # A shell command: its command and its time limit, nothing that would reach Claude.
+        timeout = command.get("timeout_seconds")
+        text = command.get("text")
+        return (
+            isinstance(command.get("id"), str)
+            and bool(COMMAND_ID.fullmatch(command["id"]))
+            and isinstance(command.get("session_id"), str)
+            and bool(SESSION_ID.fullmatch(command["session_id"]))
+            and isinstance(text, str)
+            and bool(text.strip())
+            and len(text) <= MAX_SHELL_COMMAND
+            and (timeout is None or (type(timeout) is int and 0 < timeout <= MAX_SHELL_TIMEOUT))
+            and repo is None
+            and branch is None
+            and not attachments
+        )
     return (
         isinstance(command.get("id"), str)
         and bool(COMMAND_ID.fullmatch(command["id"]))
@@ -3299,6 +3681,17 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("status", help="the switch, the folders, the hub")
     ru = commands.add_parser("run", help="ask the hub for work (a service, or --once)")
     ru.add_argument("--once", action="store_true")
+    sh = commands.add_parser(
+        "shell",
+        help="let the app run ! commands in its sessions' folders here (on, off; none: show)",
+        description=(
+            "Shell commands from Lineup: a ! command typed and confirmed in a trusted app runs "
+            "with sh -c in the session's folder on this computer, for 60 s by default and 600 s "
+            "at most, and its output, redacted, joins the session's transcript. Off by "
+            "default; kept in remote.json, which the hub never writes. Needs 'on' too."
+        ),
+    )
+    sh.add_argument("state", nargs="?", choices=("on", "off"))
     commands.add_parser("worktrees", help="the worktrees this runner made, and why each stays")
     commands.add_parser("tidy", help="remove now the worktrees whose pull requests ended")
     se = commands.add_parser(
@@ -3419,11 +3812,29 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
     if args.command == "status":
         print(render_status(files, config))
         return 0
+    if args.command == "shell":
+        return shell_command(files, config, args.state)
     if args.command in ("worktrees", "tidy"):
         return worktrees_command(files, config, args.command == "tidy")
     if args.command == "setup":
         return setup_command(files, config, args)
     return run_loop(files, once=args.once)
+
+
+def shell_command(files: Files, config: dict[str, Any], state: str | None) -> int:
+    """``shell on|off``: this computer's own switch for shell commands from the app, changed
+    here only and said to the hub; with no state, where it stands."""
+    if state is None:
+        now = "on" if shell_on(config) else "off"
+        print(f"Shell commands from Lineup: {now} on this computer.")
+        return 0
+    config["shell"] = {"enabled": state == "on"}
+    save_config(files, config)
+    told = tell_hub(files)
+    print(f"Shell commands from Lineup: {state} on this computer ({told}).")
+    if state == "on" and not config["enabled"]:
+        print("Sessions from Lineup are still off here: run 'on' too.")
+    return 0
 
 
 def _drop_setup(config: dict[str, Any], name: str) -> None:
@@ -3545,6 +3956,7 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         f"Sessions from Lineup · {config.get('machine') or 'not paired'}",
         "",
         f"  On this computer  {'on' if config['enabled'] else 'off · run on'}",
+        f"  Shell commands    {'on' if shell_on(config) else 'off · run shell on to allow'}",
         f"  Hub               {where}",
         "  Folders           " + (", ".join(sorted(config["repos"])) or "none · run allow"),
         f"  Default           {config.get('default') or '-'}",

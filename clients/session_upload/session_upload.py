@@ -53,7 +53,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.4"
+VERSION = "1.5"
 BUDGET_SECONDS = 5.0
 MAX_TEXT = 20_000
 # How much of one user line is read for framing and command tags; the rest is dropped.
@@ -4399,6 +4399,42 @@ def _command(text: str, lead: str, who: str, cut: bool) -> dict[str, Any] | None
     return {"role": "user", "kind": "shell", "text": clean(shell), "origin": who}
 
 
+# The runner's mark on the transcript lines of a shell command the Lineup app sent.
+SHELL_MARK = "lineup"
+_OUT_OPEN, _OUT_SPLIT, _OUT_CLOSE = "<bash-stdout>", "</bash-stdout><bash-stderr>", "</bash-stderr>"
+
+
+def shell_output(entry: dict[str, Any], content: str) -> dict[str, Any] | None:
+    """The output of a shell command the Lineup app sent, as the runner wrote it into the
+    transcript (API §8.4): stdout then stderr, redacted, and whether it exited 0. Only a
+    line the runner marked, whose lengths match its text exactly; {} for a marked line that
+    does not (nothing sent); None for any other line, whose `!` output is never sent."""
+    mark = entry.get(SHELL_MARK)
+    if not isinstance(mark, dict) or not isinstance(mark.get("shell"), str):
+        return None
+    if not content.startswith(_OUT_OPEN):
+        return None
+    out, err = mark.get("stdout"), mark.get("stderr")
+    if type(out) is not int or type(err) is not int or out < 0 or err < 0:
+        return {}
+    split = len(_OUT_OPEN) + out
+    stderr_at = split + len(_OUT_SPLIT)
+    if (
+        len(content) != stderr_at + err + len(_OUT_CLOSE)
+        or content[split:stderr_at] != _OUT_SPLIT
+        or not content.endswith(_OUT_CLOSE)
+    ):
+        return {}
+    stdout = content[len(_OUT_OPEN) : split].rstrip("\n")
+    stderr = content[stderr_at : stderr_at + err].rstrip("\n")
+    text = "\n".join(part for part in (stdout, stderr) if part)
+    message: dict[str, Any] = {"role": "user", "kind": "shell_output", "text": clean(text)}
+    code = mark.get("exit")
+    if type(code) is int:
+        message["ok"] = code == 0
+    return message
+
+
 def _typed(texts: list[str]) -> tuple[str, bool]:
     """The user line's text blocks without framing, joined, at most SCAN_LIMIT long; and
     whether anything was cut."""
@@ -4440,6 +4476,9 @@ def _user(
         images = sum(1 for b in blocks if b.get("type") == "image")
         texts = [str(b.get("text") or "") for b in blocks if b.get("type") == "text"]
     elif isinstance(content, str):
+        output = shell_output(entry, content)
+        if output is not None:
+            return output or None
         texts = [content]
     else:
         return None

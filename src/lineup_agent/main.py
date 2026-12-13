@@ -3362,6 +3362,7 @@ def start_hub(
         features |= {
             "sessions",
             "sessions_remote",
+            "sessions_shell",
             "sessions_usage",
             "sessions_live_state",
             "sessions_plan",

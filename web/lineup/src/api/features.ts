@@ -14,6 +14,7 @@ export function hubFeatureName(feature: Feature): string {
   // Served with the sessions (hub_features.py's `also`): switched with them.
   if (
     feature === 'sessions_remote' ||
+    feature === 'sessions_shell' ||
     feature === 'sessions_usage' ||
     feature === 'sessions_live_state' ||
     feature === 'computers_status'

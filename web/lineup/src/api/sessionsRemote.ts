@@ -28,6 +28,8 @@ export interface RemoteMachine {
   coder: boolean;
   runner_version: string | null;
   ready: boolean;
+  /** Shell commands from the app, the computer's own switch; null from a runner older than 1.3. */
+  shell: ComputerSwitch;
 }
 
 export interface RemoteStatus {
@@ -122,7 +124,7 @@ export interface ActivityPage {
 export interface RemoteCommand {
   id: string;
   machine: string;
-  kind: 'send' | 'start' | (string & {});
+  kind: 'send' | 'start' | 'shell' | (string & {});
   session_id: string;
   repo: string | null;
   branch: string | null;
@@ -142,6 +144,8 @@ export interface RemoteCommand {
   /** The images sent with it, listed without their data; [] on an older hub. */
   attachments: CommandAttachment[];
   attempts: number;
+  /** A shell command's time limit; null for the others and on an older hub. */
+  timeout_seconds: number | null;
 }
 
 export type RuleKind = 'allow' | 'ask' | 'deny';
@@ -181,6 +185,15 @@ export interface SessionRights {
   command_id: string | null;
   reported_at: Instant | null;
   rights: Rights | null;
+  /** How shell commands from the app run on the session's computer; null on a hub without them. */
+  shell: ShellRights | null;
+}
+
+export interface ShellRights {
+  computer: ComputerSwitch;
+  timeout_seconds: { default: number; max: number };
+  output_chars: number;
+  shared_confirm: boolean;
 }
 
 export interface Answer {
@@ -207,6 +220,10 @@ function oneOf<T extends string>(value: unknown, known: readonly T[], fallback: 
   return typeof value === 'string' && (known as readonly string[]).includes(value) ? (value as T) : fallback;
 }
 
+const switchOf = (value: unknown): ComputerSwitch => (value === 'on' || value === 'off' ? value : null);
+const positive = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+
 export function readMachine(raw: unknown): RemoteMachine | null {
   const m = obj(raw);
   const machine = str(m.machine);
@@ -214,7 +231,7 @@ export function readMachine(raw: unknown): RemoteMachine | null {
   return {
     machine,
     enabled: bool(m.enabled),
-    computer: m.computer === 'on' || m.computer === 'off' ? m.computer : null,
+    computer: switchOf(m.computer),
     runner: bool(m.runner),
     online: bool(m.online),
     last_poll_at: str(m.last_poll_at),
@@ -228,6 +245,7 @@ export function readMachine(raw: unknown): RemoteMachine | null {
     coder: bool(m.coder),
     runner_version: str(m.runner_version),
     ready: bool(m.ready),
+    shell: switchOf(m.shell),
   };
 }
 
@@ -368,6 +386,7 @@ export function readCommand(raw: unknown): RemoteCommand | null {
       .map(readAttachment)
       .filter((attachment): attachment is CommandAttachment => attachment !== null),
     attempts: num(c.attempts, 1),
+    timeout_seconds: positive(c.timeout_seconds),
   };
 }
 
@@ -421,6 +440,19 @@ export function readSessionRights(raw: unknown, sessionId: string): SessionRight
     command_id: str(s.command_id),
     reported_at: str(s.reported_at),
     rights: readRights(s.rights),
+    shell: readShellRights(s.shell),
+  };
+}
+
+function readShellRights(raw: unknown): ShellRights | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const s = obj(raw);
+  const limits = obj(s.timeout_seconds);
+  return {
+    computer: switchOf(s.computer),
+    timeout_seconds: { default: positive(limits.default) ?? 60, max: positive(limits.max) ?? 600 },
+    output_chars: positive(s.output_chars) ?? 30_000,
+    shared_confirm: s.shared_confirm !== false,
   };
 }
 
@@ -452,6 +484,18 @@ export async function sendToSession(
   idempotencyKey: string,
 ): Promise<RemoteCommand> {
   return commandOf(await client.request<unknown>('/sessions/remote/send', { method: 'POST', body, idempotencyKey }));
+}
+
+/**
+ * A `!` command typed by the user, sent only after the confirmation that shows it whole
+ * (`confirmed: true`). Never queued in the outbox: a failure stays in the composer.
+ */
+export async function sendShell(
+  client: HubClient,
+  body: { session_id: string; command: string; timeout_seconds: number; confirmed: true },
+  idempotencyKey: string,
+): Promise<RemoteCommand> {
+  return commandOf(await client.request<unknown>('/sessions/remote/shell', { method: 'POST', body, idempotencyKey }));
 }
 
 export async function startSession(

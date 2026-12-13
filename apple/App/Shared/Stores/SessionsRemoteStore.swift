@@ -31,6 +31,8 @@ final class SessionsRemoteStore {
     /// there after the app was closed and opened again.
     private(set) var queued: [QueuedSessionMessage] = []
     private var answerProblems: [String: String] = [:]
+    /// The shell commands sent from this device, by command id, as typed.
+    private var shellTexts: [String: String] = [:]
     /// Messages shown before the hub's answer: in flight, or waiting in the outbox under the
     /// entry named here. The poll keeps them until the hub's list holds the message.
     @ObservationIgnored private var sending: Set<String> = []
@@ -288,6 +290,23 @@ final class SessionsRemoteStore {
         waiting[message.shownID] = nil
         let sessionID = message.send.sessionID
         commands[sessionID] = commands(for: sessionID).filter { $0.id != message.shownID }
+    }
+
+    /// A shell command the user typed and confirmed: sent at once and only then shown, never put
+    /// in the outbox (a command must not run later, by surprise). Refused or offline, it throws
+    /// and the composer keeps the command with why. The same key sends it once, whatever the
+    /// number of tries.
+    func runShell(_ shell: RemoteShell, key: String) async throws(APIError) -> RemoteCommand {
+        let command = try await repository.client.send(Routes.SessionsRemote.shell(shell).idempotencyKey(key)).command
+        shellTexts[command.id] = shell.command
+        remember(command)
+        return command
+    }
+
+    /// What a shell command sent from this device ran: the hub drops a command's text once it
+    /// ended, the sent list still names it. Kept in memory only.
+    func shellText(of command: RemoteCommand) -> String? {
+        command.text ?? shellTexts[command.id]
     }
 
     func start(_ session: RemoteStart, key: String) async throws(APIError) -> RemoteCommand {

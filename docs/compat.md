@@ -138,6 +138,17 @@ Messages typed offline to a session need nothing new of the hub: the app keeps t
 own outbox, on the device, and each one is sent with its `Idempotency-Key`, which every hub
 with `sessions_remote` already honours ([hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app)).
 
+Shell commands in a session (`sessions_shell`, listed with `sessions`,
+[hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app)) are one new route, a new
+command kind, optional fields (`RemoteMachine.shell`, `Command.timeout_seconds`, the rights'
+`shell`, a message's `ok`) and one new message kind, `shell_output`, which an older app skips.
+An older app never calls the route (it checks the name). The hub sends a `shell` command
+only to a runner that reports its `shell` switch (1.3 and later): an older runner never sees
+one (and would skip a kind it does not know), and what was queued for it ends `failed` with
+why. A newer runner on an older hub reports a field the hub ignores and never gets one. A
+newer uploader sends `shell_output` to an older hub, which skips an unknown kind without
+refusing the batch.
+
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is
 listed, and an older app never calls them. A session an automation starts is an ordinary

@@ -932,6 +932,9 @@ public enum MessageKind: String, LenientEnum, CaseIterable {
     case prompt
     case command
     case shell
+    /// The output of a shell command sent from the app, right after the command (`ok` says
+    /// whether it exited 0). The output of a `!` typed in a terminal is never sent.
+    case shellOutput = "shell_output"
     case text
     /// Consecutive tool calls of one turn, folded by the server.
     case tools
@@ -998,12 +1001,15 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     public var agent: MessageAgent?
     /// A `turn` marker's length.
     public var durationMS: Int?
+    /// A `shell_output`'s exit status was 0; `nil` on the other kinds and from an older hub.
+    public var ok: Bool?
 
     public init(
         index: Int, ts: Date? = nil, role: MessageRole, kind: MessageKind, text: String? = nil,
         origin: MessageOrigin? = nil, images: Int = 0, tools: [ToolCall]? = nil, agent: MessageAgent? = nil,
-        durationMS: Int? = nil
+        durationMS: Int? = nil, ok: Bool? = nil
     ) {
+        self.ok = ok
         self.index = index
         self.ts = ts
         self.role = role
@@ -1017,7 +1023,7 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case index, ts, role, kind, text, origin, images, tools, agent
+        case index, ts, role, kind, text, origin, images, tools, agent, ok
         case durationMS = "duration_ms"
     }
 
@@ -1052,6 +1058,7 @@ extension Message {
         tools = try c.decodeIfPresent([ToolCall].self, forKey: .tools)
         agent = try c.decodeIfPresent(MessageAgent.self, forKey: .agent)
         durationMS = try c.decodeIfPresent(Int.self, forKey: .durationMS)
+        ok = (try? c.decodeIfPresent(Bool.self, forKey: .ok)) ?? nil
     }
 }
 

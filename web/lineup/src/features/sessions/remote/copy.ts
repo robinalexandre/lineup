@@ -4,6 +4,7 @@ import { localized, pluralEn, pluralEs, pluralFr } from '../../../shared/i18n';
 
 const NNB = '\u202F';
 const CMD = 'session_remote.py on';
+const SHELL_CMD = 'session_remote.py shell on';
 
 const fr = {
   settings: {
@@ -47,6 +48,10 @@ const fr = {
     answers: 'Réponds à chaque question.',
     image: `Image refusée${NNB}: PNG, JPEG, GIF ou WebP jusqu’à 3,75${NNB}Mo.`,
     sessionChanged: `La demande a changé entre-temps${NNB}: relis-la avant d’autoriser.`,
+    shellOff: `Les commandes shell sont éteintes sur cet ordinateur${NNB}: lance ${SHELL_CMD} là-bas.`,
+    shellCommand: 'Une commande de 1 à 4 000 caractères.',
+    shellTimeout: 'Une limite de temps entre 1 seconde et 10 minutes.',
+    shellConfirmed: 'Le hub attend ta confirmation de la commande. Relance-la.',
   },
 
   live: {
@@ -193,6 +198,46 @@ const fr = {
     } as Record<string, string>,
   },
 
+  shell: {
+    toggle: 'Commande shell',
+    toggleHelp: 'Lancer une commande shell dans le dossier de la session (tape ! dans une boîte vide)',
+    modeLine: (machine: string) => `Commande shell, lancée dans le dossier de la session sur ${machine}.`,
+    back: 'Revenir au message',
+    label: 'Commande shell à lancer',
+    placeholder: (machine: string) => `Commande à lancer sur ${machine}…`,
+    timeout: 'Limite de temps',
+    run: 'Lancer…',
+    off: (machine: string) => `Les commandes shell sont éteintes sur ${machine}${NNB}: lance ${SHELL_CMD} sur cet ordinateur.`,
+    unknown: (machine: string) =>
+      `${machine} n’a pas dit s’il accepte les commandes shell${NNB}: mets à jour son runner (1.3 ou plus), puis lance ${SHELL_CMD} là-bas.`,
+    away: (machine: string) => `${machine} est hors ligne${NNB}: la commande l’attend 1${NNB}h.`,
+    confirmTitle: (machine: string) => `Lancer cette commande sur ${machine}${NNB}?`,
+    command: 'Commande',
+    computer: 'Ordinateur',
+    folder: 'Dossier',
+    limit: 'Limite de temps',
+    where: 'Elle tourne comme un shell dans le dossier de la session. Sa sortie rejoint la transcription, et Claude la lit à son prochain tour.',
+    confirm: 'Lancer',
+    sending: 'Envoi…',
+    sent: (machine: string) => `Commande envoyée. ${machine} la lance dès qu’il peut.`,
+    seconds: (n: number) => `${n}${NNB}s`,
+    minutes: (n: number) => `${n}${NNB}min`,
+    limitShort: (limit: string) => `limite ${limit}`,
+    shellCommand: 'Commande shell',
+    canceledToast: 'Commande annulée.',
+    promptTitle: 'Ta commande shell demande une seconde confirmation',
+    rights: {
+      title: 'Commandes shell depuis Lineup',
+      on: 'Allumées sur cet ordinateur.',
+      off: `Éteintes sur cet ordinateur${NNB}: lance ${SHELL_CMD} là-bas pour les permettre.`,
+      unknown: `L’ordinateur ne l’a pas dit${NNB}: son runner date d’avant la 1.3. Mets-le à jour, puis lance ${SHELL_CMD} là-bas.`,
+      folder: 'Chaque commande tourne une fois, dans le dossier de la session et nulle part ailleurs.',
+      limits: (byDefault: string, max: string) => `Limite de temps${NNB}: ${byDefault} par défaut, ${max} au plus.`,
+      output: (chars: string) => `Sortie gardée jusqu’à ${chars} caractères, secrets masqués.`,
+      shared: 'Une commande qui modifie node_modules ou .venv partagés avec ton checkout principal demande une seconde fois.',
+    },
+  },
+
   badge: (n: number) => `${n} ${pluralFr(n, 'demande en attente', 'demandes en attente')}`,
 };
 
@@ -239,6 +284,10 @@ const en: typeof fr = {
     answers: 'Answer every question.',
     image: 'This image was refused: PNG, JPEG, GIF or WebP up to 3.75 MB.',
     sessionChanged: 'The request changed meanwhile: look again before allowing.',
+    shellOff: `Shell commands are off on this computer: run ${SHELL_CMD} there.`,
+    shellCommand: 'A command of 1 to 4,000 characters.',
+    shellTimeout: 'A time limit between 1 second and 10 minutes.',
+    shellConfirmed: 'The hub wants your confirmation of the command. Run it again.',
   },
 
   live: {
@@ -385,6 +434,46 @@ const en: typeof fr = {
     } as Record<string, string>,
   },
 
+  shell: {
+    toggle: 'Shell command',
+    toggleHelp: 'Run a shell command in the session’s folder (type ! in an empty box)',
+    modeLine: (machine: string) => `Shell command, run in the session’s folder on ${machine}.`,
+    back: 'Back to message',
+    label: 'Shell command to run',
+    placeholder: (machine: string) => `Command to run on ${machine}…`,
+    timeout: 'Time limit',
+    run: 'Run…',
+    off: (machine: string) => `Shell commands are off on ${machine}: run ${SHELL_CMD} on that computer.`,
+    unknown: (machine: string) =>
+      `${machine} hasn’t said whether it takes shell commands: update its runner (1.3 or later), then run ${SHELL_CMD} there.`,
+    away: (machine: string) => `${machine} is offline: the command waits for it 1 h.`,
+    confirmTitle: (machine: string) => `Run this command on ${machine}?`,
+    command: 'Command',
+    computer: 'Computer',
+    folder: 'Folder',
+    limit: 'Time limit',
+    where: 'It runs as a shell in the session’s folder. Its output joins the transcript, and Claude reads it in its next turn.',
+    confirm: 'Run',
+    sending: 'Sending…',
+    sent: (machine: string) => `Command sent. ${machine} runs it as soon as it can.`,
+    seconds: (n: number) => `${n} s`,
+    minutes: (n: number) => `${n} min`,
+    limitShort: (limit: string) => `limit ${limit}`,
+    shellCommand: 'Shell command',
+    canceledToast: 'Command canceled.',
+    promptTitle: 'Your shell command asks for a second confirmation',
+    rights: {
+      title: 'Shell commands from Lineup',
+      on: 'On on this computer.',
+      off: `Off on this computer: run ${SHELL_CMD} there to allow them.`,
+      unknown: `The computer hasn’t said: its runner predates 1.3. Update it, then run ${SHELL_CMD} there.`,
+      folder: 'Each command runs once, in the session’s folder and nowhere else.',
+      limits: (byDefault: string, max: string) => `Time limit: ${byDefault} by default, ${max} at most.`,
+      output: (chars: string) => `Output kept up to ${chars} characters, secrets masked.`,
+      shared: 'A command that changes node_modules or .venv shared with your main checkout asks a second time.',
+    },
+  },
+
   badge: (n: number) => `${n} ${pluralEn(n, 'request waiting', 'requests waiting')}`,
 };
 
@@ -431,6 +520,10 @@ const es: typeof fr = {
     answers: 'Responde a cada pregunta.',
     image: 'Imagen rechazada: PNG, JPEG, GIF o WebP de hasta 3,75 MB.',
     sessionChanged: 'La petición ha cambiado entretanto: vuelve a mirarla antes de permitir.',
+    shellOff: `Los comandos shell están apagados en este ordenador: ejecuta ${SHELL_CMD} allí.`,
+    shellCommand: 'Un comando de 1 a 4000 caracteres.',
+    shellTimeout: 'Un límite de tiempo entre 1 segundo y 10 minutos.',
+    shellConfirmed: 'El hub espera tu confirmación del comando. Vuelve a lanzarlo.',
   },
 
   live: {
@@ -577,6 +670,46 @@ const es: typeof fr = {
     } as Record<string, string>,
   },
 
+  shell: {
+    toggle: 'Comando shell',
+    toggleHelp: 'Ejecutar un comando shell en la carpeta de la sesión (escribe ! en una caja vacía)',
+    modeLine: (machine: string) => `Comando shell, ejecutado en la carpeta de la sesión en ${machine}.`,
+    back: 'Volver al mensaje',
+    label: 'Comando shell que ejecutar',
+    placeholder: (machine: string) => `Comando que ejecutar en ${machine}…`,
+    timeout: 'Límite de tiempo',
+    run: 'Ejecutar…',
+    off: (machine: string) => `Los comandos shell están apagados en ${machine}: ejecuta ${SHELL_CMD} en ese ordenador.`,
+    unknown: (machine: string) =>
+      `${machine} no ha dicho si acepta comandos shell: actualiza su runner (1.3 o posterior) y ejecuta ${SHELL_CMD} allí.`,
+    away: (machine: string) => `${machine} está sin conexión: el comando lo espera 1 h.`,
+    confirmTitle: (machine: string) => `¿Ejecutar este comando en ${machine}?`,
+    command: 'Comando',
+    computer: 'Ordenador',
+    folder: 'Carpeta',
+    limit: 'Límite de tiempo',
+    where: 'Se ejecuta como un shell en la carpeta de la sesión. Su salida se añade a la transcripción, y Claude la lee en su próximo turno.',
+    confirm: 'Ejecutar',
+    sending: 'Enviando…',
+    sent: (machine: string) => `Comando enviado. ${machine} lo ejecuta en cuanto puede.`,
+    seconds: (n: number) => `${n} s`,
+    minutes: (n: number) => `${n} min`,
+    limitShort: (limit: string) => `límite ${limit}`,
+    shellCommand: 'Comando shell',
+    canceledToast: 'Comando cancelado.',
+    promptTitle: 'Tu comando shell pide una segunda confirmación',
+    rights: {
+      title: 'Comandos shell desde Lineup',
+      on: 'Encendidos en este ordenador.',
+      off: `Apagados en este ordenador: ejecuta ${SHELL_CMD} allí para permitirlos.`,
+      unknown: `El ordenador no lo ha dicho: su runner es anterior a la 1.3. Actualízalo y ejecuta ${SHELL_CMD} allí.`,
+      folder: 'Cada comando se ejecuta una vez, en la carpeta de la sesión y en ningún otro sitio.',
+      limits: (byDefault: string, max: string) => `Límite de tiempo: ${byDefault} por defecto, ${max} como máximo.`,
+      output: (chars: string) => `Salida guardada hasta ${chars} caracteres, con los secretos ocultos.`,
+      shared: 'Un comando que modifica node_modules o .venv compartidos con tu checkout principal pide confirmación una segunda vez.',
+    },
+  },
+
   badge: (n: number) => `${n} ${pluralEs(n, 'petición en espera', 'peticiones en espera')}`,
 };
 
@@ -622,6 +755,10 @@ const zh: typeof fr = {
     answers: '请回答每个问题。',
     image: '图片被拒绝：仅限 PNG、JPEG、GIF 或 WebP，最大 3.75 MB。',
     sessionChanged: '请求在此期间已变化：请重新查看后再允许。',
+    shellOff: `此电脑上的 shell 命令已关闭：请在那里运行 ${SHELL_CMD}。`,
+    shellCommand: '命令长度需为 1 到 4000 个字符。',
+    shellTimeout: '时间限制需在 1 秒到 10 分钟之间。',
+    shellConfirmed: 'hub 需要你确认这条命令。请重新运行。',
   },
 
   live: {
@@ -765,6 +902,45 @@ const zh: typeof fr = {
       local: '本地',
       runner: '由 runner 添加',
     } as Record<string, string>,
+  },
+
+  shell: {
+    toggle: 'Shell 命令',
+    toggleHelp: '在会话的文件夹中运行 shell 命令（在空白输入框中输入 !）',
+    modeLine: (machine: string) => `Shell 命令，在 ${machine} 上会话的文件夹中运行。`,
+    back: '返回消息',
+    label: '要运行的 shell 命令',
+    placeholder: (machine: string) => `要在 ${machine} 上运行的命令…`,
+    timeout: '时间限制',
+    run: '运行…',
+    off: (machine: string) => `${machine} 上的 shell 命令已关闭：请在那台电脑上运行 ${SHELL_CMD}。`,
+    unknown: (machine: string) => `${machine} 尚未说明是否接受 shell 命令：请更新它的 runner（1.3 或更高），然后在那里运行 ${SHELL_CMD}。`,
+    away: (machine: string) => `${machine} 离线：命令会等它 1 小时。`,
+    confirmTitle: (machine: string) => `在 ${machine} 上运行这条命令？`,
+    command: '命令',
+    computer: '电脑',
+    folder: '文件夹',
+    limit: '时间限制',
+    where: '它会作为 shell 在会话的文件夹中运行。输出会加入对话记录，Claude 会在下一轮读取。',
+    confirm: '运行',
+    sending: '正在发送…',
+    sent: (machine: string) => `命令已发送。${machine} 会尽快运行它。`,
+    seconds: (n: number) => `${n} 秒`,
+    minutes: (n: number) => `${n} 分钟`,
+    limitShort: (limit: string) => `限时 ${limit}`,
+    shellCommand: 'Shell 命令',
+    canceledToast: '命令已取消。',
+    promptTitle: '你的 shell 命令需要再次确认',
+    rights: {
+      title: '来自 Lineup 的 shell 命令',
+      on: '此电脑上已开启。',
+      off: `此电脑上已关闭：请在那里运行 ${SHELL_CMD} 以允许。`,
+      unknown: `电脑尚未报告：它的 runner 早于 1.3。请更新，然后在那里运行 ${SHELL_CMD}。`,
+      folder: '每条命令只运行一次，只在会话的文件夹中运行。',
+      limits: (byDefault: string, max: string) => `时间限制：默认 ${byDefault}，最长 ${max}。`,
+      output: (chars: string) => `输出最多保留 ${chars} 个字符，机密已遮盖。`,
+      shared: '会修改与主检出共享的 node_modules 或 .venv 的命令，会再次请求确认。',
+    },
   },
 
   badge: (n: number) => `${n} 个请求等待中`,

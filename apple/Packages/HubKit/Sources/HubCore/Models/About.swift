@@ -71,6 +71,14 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.sessionsLiveState.rawValue) == true
     }
 
+    /// The hub runs `!` shell commands from the composer (hub-api.md §8.4): it lists
+    /// `sessions_shell` with `sessions_remote`. An older hub, or one that lists no features, has
+    /// no `!` mode.
+    public var runsShellCommands: Bool {
+        guard let features else { return false }
+        return features.contains(HubFeature.sessionsShell.rawValue) && features.contains(HubFeature.sessionsRemote.rawValue)
+    }
+
     /// The hub runs automations (hub-api.md §34): it lists `automations`. An older hub never
     /// has them; one that lists no features is left to its `GET /automations` answer.
     public var runsAutomations: Bool {
@@ -177,6 +185,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// Local usage analytics: screens and actions used, kept on this hub only (§35). The app
     /// sends nothing unless the hub lists it (`HubCapabilities.listsUsageAnalytics`).
     case usageAnalytics = "usage_analytics"
+    /// A `!` shell command typed in the composer, run once in the session's folder after the
+    /// user confirmed it (§8.4 "Shell commands"). Listed with `sessions_remote`; an older hub
+    /// lists neither. Checked with `HubAbout.runsShellCommands`.
+    case sessionsShell = "sessions_shell"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).

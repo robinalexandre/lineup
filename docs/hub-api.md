@@ -216,7 +216,8 @@ Device = {
   (Claude's plan on a session, §8.3 and §8.4) and `sessions_pr_links_manual` (a PR linked to
   a session or unlinked by hand, §8.8) and `computers_status` (each computer's battery, CPU,
   memory and disk, §8.9) and `sessions_last_reply` (the start of Claude's latest reply on
-  each session, §8.3) with `HUB_SESSIONS`,
+  each session, §8.3) and `sessions_shell` (a `!` command run in a session's folder, each
+  computer turning it on itself, §8.4) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
@@ -2001,6 +2002,7 @@ stored offset and turns each JSONL line into at most one message:
 | `user`, typed prompt (string, or `text` blocks) | `role: "user"`, `kind: "prompt"`, `text`; `images: n` when image blocks were dropped |
 | `user`, slash command tags | `role: "user"`, `kind: "command"`, `text: "/name args"` |
 | `user`, `!` shell input | `role: "user"`, `kind: "shell"`, `text` = the command |
+| `user`, `!` output the runner wrote for a shell command from the app (marked `lineup.shell`, §8.4) | `role: "user"`, `kind: "shell_output"`, `text` = stdout then stderr, `ok` = exit status 0 (uploader 1.5). Any other `!` output: skipped |
 | `user`, tool result | `role: "tool"`, `kind: "result"`, `tool_use_id`, `ok: bool`. No content |
 | `user`, framing (`isMeta`, caveat, task notification) | Skipped |
 | `assistant`, `text` block | `role: "assistant"`, `kind: "text"`, `text`, `message_id`, `block` |
@@ -2371,7 +2373,9 @@ RemoteMachine = {
   "coder": false,                // the coder container
   "runner_version": "1.0" | null,
   "ready": false,                // enabled, computer on and a runner: send and start work
-  "worktrees": [Worktree]        // the worktrees its runner made and keeps, and why
+  "worktrees": [Worktree],       // the worktrees its runner made and keeps, and why
+  "shell": "on" | "off" | null   // shell commands from the app, the computer's own switch as
+                                 // its runner last said (null: a runner older than 1.3)
 }
 
 Worktree = {
@@ -2387,7 +2391,7 @@ Worktree = {
 Command = {
   "id": "rc_0123456789abcdef",
   "machine": "mac",
-  "kind": "send" | "start",
+  "kind": "send" | "start" | "shell", // shell: a `!` command (feature sessions_shell, below)
   "session_id": "3f2a…uuid",     // for a start, the new session's id, chosen by the hub
   "repo": "widgets" | null, "branch": "feat/export/csv" | null,
   "permission_mode": "default" | "acceptEdits" | "plan",
@@ -2401,7 +2405,8 @@ Command = {
   "prompt": Prompt | null,       // the prompt waiting for the user, if any
   "now": false,                  // sent with "send now" (interrupts the turn under way)
   "attachments": [{"type": "image", "media_type": "image/png", "bytes": 48213}], // [] without
-  "attempts": 1                  // claims so far: above 1 once its computer's runner restarted
+  "attempts": 1,                 // claims so far: above 1 once its computer's runner restarted
+  "timeout_seconds": 60 | null   // kind shell: its time limit; null for the others
 }
 
 Prompt = {
@@ -2630,12 +2635,68 @@ for a session no run from the app has reported yet.
   (`POST /sessions/remote/runner/commands/{id}/events`, `{"event": "started", "rights":
   {…the object above…}}`, body up to 256 KiB); `rights` with another event is `422`.
 
+**Shell commands** (feature `sessions_shell` in `GET /about`, listed with `sessions_remote`;
+an older server lists neither and answers `404`: hide the composer's `!` mode). A `!` command
+the user types runs once in the session's own folder on its computer, like Claude Code's own
+`!` mode, and its output joins the transcript. Off by default: on top of both switches above,
+each computer turns it on itself (`session_remote.py shell on`, a local file the hub never
+writes) and says so on each poll (`RemoteMachine.shell`). The hub only queues for a computer
+whose runner said `on`; the runner refuses again on its side when its switch is off.
+
+| Method + path | Request | Response |
+|---|---|---|
+| `POST /sessions/remote/shell` | `{"session_id": uuid, "command": string (1-4000, line breaks kept), "confirmed": true, "timeout_seconds"?: 1-600 (default 60), "expires_in_hours"?: 1-24 (default 1)}`, `Idempotency-Key` | `201 {"command": Command}` (`kind: "shell"`, `text` the command). `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`, and `shell_off` while the computer's runner did not say `shell: "on"`; `422` (`command`, `confirmed`, `timeout_seconds`, `expires_in_hours`) |
+
+- **Only a trusted app, after a confirmation.** The bar of send (`403 untrusted_pairing`,
+  `no_passkey`, `passkey_required`). `confirmed: true` says the app showed the exact command,
+  the computer and the folder, and the user confirmed it (`422`, `field: "confirmed"`,
+  without it): never a one-tap send, never a command written from anything read (a page, a
+  mail, an issue, a transcript line, a push, a link). Typed by the user only.
+- **Where and how long.** In the folder the session works in (the same check as a message: its
+  transcript on the computer, inside an allowed folder), with that folder as the working
+  directory; it is a shell (`sh -c`, Git's `sh` on Windows), so a `cd` inside the command moves
+  only that command. Stopped with its whole process group at `timeout_seconds` or a cancel
+  (`POST …/commands/{id}/cancel`). Output kept up to 30 000 characters (the start and the end,
+  a line saying what was cut), redacted on the computer before it leaves and again here.
+- **One at a time per session.** It waits (`held: "busy"`) while a message of the session runs;
+  a Claude Code process kept for a follow-up is ended first, so the next message starts from
+  the transcript that holds the command. `held: "open_in_terminal"` while the session is open
+  in a terminal. It never runs twice: a shell command its runner lost (a restart) is `failed`,
+  never queued again.
+- **Shared folders ask a second time.** In a worktree whose `node_modules` or `.venv` is
+  linked to the main checkout, a command that would change them (the list of the
+  shared-folder guard, docs/sessions.md) waits for a prompt first: `kind: "permission"`,
+  `tool: "Shell"`, the command as `detail`, `risk.level: "high"` with the reason first
+  ("changes node_modules/.venv shared with your main checkout"), `session_rules: []`. Allowed,
+  it runs; denied or unanswered in 30 minutes, the command ends `canceled` without running.
+- **How it ends.** `done` with `detail` like `"exit 0 in 2 s"`; `failed` with `"exit 1 in 3 s"`,
+  `"stopped after 60 s"`, or why it could not run (`"Shell commands are off on this computer:
+  run session_remote.py shell on there."`, the folder not allowed); `canceled` when stopped from
+  the app or denied at the second confirmation.
+- **In the transcript** (§8.1): the runner writes the command and its output into the session's
+  transcript as Claude Code's `!` mode does (a `<bash-input>` line, then a `<bash-stdout>` /
+  `<bash-stderr>` line), so Claude reads them in its next turn; the uploader sends the command
+  as `kind: "shell"` and, for those lines only, the output as `role: "user"`, `kind:
+  "shell_output"`, `text` (stdout, then stderr), `ok` (exit status 0). The output of a `!`
+  typed in a terminal is still never sent. `GET /sessions/{id}/messages` gives `ok` on a
+  `shell_output` message (`null` on the others); an app that does not know the kind skips it.
+- **On the rights page**, `GET /sessions/{id}/rights` adds `shell` (below).
+
+```json
+"shell": {
+  "computer": "on" | "off" | null,   // the session's computer's own switch (RemoteMachine.shell)
+  "timeout_seconds": {"default": 60, "max": 600},
+  "output_chars": 30000,             // kept of the output, redacted
+  "shared_confirm": true             // a command changing shared node_modules/.venv asks again
+}
+```
+
 **The runner's side** (token kind `runner`, paired with a `runner` pairing code and the
 computer's `machine`; every body carries `machine`, which must be the token's, else `422`):
 
 | Method + path | Request | Response |
 |---|---|---|
-| `POST /sessions/remote/runner/poll` | `{"machine", "computer": "on" \| "off", "repos"?: [{"id", "default"?}] (≤100), "running"?: [command id], "held"?: {"<command id>": "open_in_terminal" \| "busy"}, "version"?, "coder"?: bool, "wait"?: 0-25}` | `{"enabled": bool, "commands": [RunnerCommand], "stop": [command id], "activity_kinds": ["tool", "text", "turn_end", "plan"]}` (`activity_kinds`: what the activity event takes; absent on an older hub). Records the report, then answers at once when a command waits or one is to stop, else after `wait` seconds. Never a command while the app's switch or `computer` is off |
+| `POST /sessions/remote/runner/poll` | `{"machine", "computer": "on" \| "off", "repos"?: [{"id", "default"?}] (≤100), "running"?: [command id], "held"?: {"<command id>": "open_in_terminal" \| "busy"}, "version"?, "coder"?: bool, "shell"?: "on" \| "off", "wait"?: 0-25}` | `{"enabled": bool, "commands": [RunnerCommand], "stop": [command id], "activity_kinds": ["tool", "text", "turn_end", "plan"]}` (`activity_kinds`: what the activity event takes; absent on an older hub). Records the report, then answers at once when a command waits or one is to stop, else after `wait` seconds. Never a command while the app's switch or `computer` is off; a `shell` command only to a runner that sends `shell` (one without it gets them `failed`: too old) |
 | `POST /sessions/remote/runner/commands/{id}/claim` | `{"machine", "run_id": 8-64 letters, digits, dashes}` | `{"command": RunnerCommand}`, now `running`. The same `run_id` again answers the same; any other `409 not_queued`. `409 remote_off`, `computer_off` |
 | `POST /sessions/remote/runner/commands/{id}/events` | `{"machine", "run_id", "event": "started" \| "progress" \| "activity" \| "done" \| "failed" \| "canceled", "detail"?: string, "rights"?: Rights (with `started` only), "items"?: [item] (with `activity` only)}` | `{"state", "stop": bool}`. `409 not_yours` for another run's command |
 | `POST /sessions/remote/runner/commands/{id}/prompts` | `{"machine", "run_id", "kind", "tool"?, "summary"?, "detail"?, "questions"?, "risk"?: {"level", "reasons"}, "session_rules"?: [string] (≤10, kind `permission` only), "session_digest"?: 64 hex (the rules are dropped without it)}` | `201 {"prompt": Prompt}` |
@@ -2649,8 +2710,12 @@ RunnerCommand = {"id": "rc_…", "kind": "send" | "start", "session_id": "3f2a�
                  "attempt": 1,                 // the claim this is; above 1 after a restart
                  "now": false,                 // interrupt the turn under way
                  "attachments": [{"type": "image", "media_type": "image/png",
-                                  "bytes": 48213}]}  // in the claim's answer, with "data" (base64)
+                                  "bytes": 48213}],  // in the claim's answer, with "data" (base64)
+                 "timeout_seconds": 60}        // kind shell only: its time limit
 ```
+
+A runner (1.3 and later) runs a `kind: "shell"` command itself, never as a message to Claude
+Code; an older one skips a kind it does not know, and the hub never sends it one.
 
 `message_uuid` may be `null` in a poll for a command queued before the hub knew it; the
 claim always gives one. A runner older than these fields ignores them and runs the text

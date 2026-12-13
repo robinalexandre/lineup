@@ -5,7 +5,9 @@ import HubCore
 // queue, the prompts, the live activity and the rights. The demo's computer "mac" is ready; a
 // message runs a moment later, says what it does, asks one prompt (a permission, risky when the
 // message speaks of a push, a question for a new session, a plan in plan mode), and once
-// answered its reply lands in the transcript.
+// answered its reply lands in the transcript. "mac" runs shell commands (`shell: on`), "windows"
+// does not: a `!` command runs a moment later, ends with its exit, and its output joins the
+// transcript; one that installs packages asks the shared-folder prompt first.
 
 struct MockSessionsRemote: Sendable {
     struct Machine: Sendable {
@@ -15,6 +17,8 @@ struct MockSessionsRemote: Sendable {
         var runner: Bool
         var repos: [RemoteRepo]
         var coder = false
+        /// The runner's own shell switch; `nil` for a runner older than 1.3.
+        var shell: ComputerSwitch?
 
         var ready: Bool { enabled && runner && computer == .on }
     }
@@ -38,10 +42,13 @@ struct MockSessionsRemote: Sendable {
     var activitySeq = 0
     /// The rules "always for this session" allowed, per session.
     var sessionRules: [String: [String]] = [:]
-    /// Messages each run added to its session's transcript: role, kind, text.
-    var replies: [String: [(role: String, kind: String, text: String)]] = [:]
+    /// Messages each run added to its session's transcript: role, kind, text, and a shell
+    /// output's exit status.
+    var replies: [String: [MockTranscriptLine]] = [:]
     /// Seconds between the steps of a run.
     var step: TimeInterval = 1.5
+    /// This app was paired with a trusted code: send and shell commands are allowed.
+    var trusted = true
 
     static func demo(machines names: [String]) -> MockSessionsRemote {
         var remote = MockSessionsRemote()
@@ -50,10 +57,34 @@ struct MockSessionsRemote: Sendable {
             name == "mac"
                 ? Machine(
                     name: name, enabled: true, computer: .on, runner: true,
-                    repos: [RemoteRepo(id: "widgets", isDefault: true), RemoteRepo(id: "lineup")])
-                : Machine(name: name, enabled: false, computer: nil, runner: false, repos: [])
+                    repos: [RemoteRepo(id: "widgets", isDefault: true), RemoteRepo(id: "lineup")], shell: .on)
+                : Machine(name: name, enabled: false, computer: nil, runner: false, repos: [], shell: .off)
         }
         return remote
+    }
+
+    static let shellTimeouts = ShellRights.Timeouts(default: RemoteShell.defaultTimeout, max: 600)
+
+    /// A shell command run earlier from the app in `session`, ended with its exit, and its lines
+    /// in the transcript: what the sent list and the transcript show of one.
+    mutating func seedShell(in session: SessionSummary, at now: Date) {
+        commands.append(
+            RemoteCommand(
+                id: "rc_5e11c0ffee000001", machine: session.machine, kind: "shell", sessionID: session.id, repo: session.repo,
+                branch: session.branch, permissionMode: "default", text: nil, state: .failed,
+                createdAt: now.addingTimeInterval(-70), expiresAt: now.addingTimeInterval(3530),
+                startedAt: now.addingTimeInterval(-68), finishedAt: now.addingTimeInterval(-65), detail: "exit 1 in 3 s",
+                attempts: 1, timeoutSeconds: 60))
+        replies[session.id, default: []] += [
+            MockTranscriptLine(role: "user", kind: "shell", text: "git status --short"),
+            MockTranscriptLine(role: "user", kind: "shell_output", text: " M src/cart.ts\n?? e2e/cart.spec.ts", ok: true),
+            MockTranscriptLine(role: "user", kind: "shell", text: "npm test -- cart"),
+            MockTranscriptLine(
+                role: "user", kind: "shell_output",
+                text: "> widgets@1.0.0 test\n> vitest run cart\n\n FAIL  e2e/cart.spec.ts > cart > keeps the total\n"
+                    + "AssertionError: expected 41.9 to be 42\n\n Test Files  1 failed (1)\n      Tests  1 failed | 11 passed (12)",
+                ok: false),
+        ]
     }
 
     static func demoRights(permissionMode: String = "default") -> SessionRights {
@@ -79,10 +110,19 @@ struct MockSessionsRemote: Sendable {
     }
 }
 
+/// A line a run from the app added to its session's transcript.
+struct MockTranscriptLine: Sendable {
+    var role: String
+    var kind: String
+    var text: String
+    /// A `shell_output`'s exit status was 0.
+    var ok: Bool? = nil
+}
+
 extension MockServer {
     func sessionsRemoteRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
         let id = parts.count > 1 ? parts[1] : ""
-        switch (request.method, Self.shape(parts, words: ["machines", "send", "start", "commands", "cancel", "prompts", "answer", "activity"])) {
+        switch (request.method, Self.shape(parts, words: ["machines", "send", "start", "shell", "commands", "cancel", "prompts", "answer", "activity"])) {
         case ("GET", ""):
             return .json(remoteOverview())
 
@@ -112,6 +152,7 @@ extension MockServer {
             return .json(RemoteMachineAnswer(machine: remoteMachine(id)))
 
         case ("POST", "send"):
+            try checkTrusted()
             let body = try request.decode(RemoteSend.self)
             let text = try remoteText(body.text)
             guard let session = db.sessions.first(where: { $0.id == body.sessionID }) else { throw .notFound }
@@ -129,6 +170,44 @@ extension MockServer {
             let command = newCommand(
                 machine: session.machine, kind: "send", sessionID: session.id, repo: session.repo, branch: session.branch,
                 text: text, mode: body.permissionMode, hours: body.expiresInHours, now: now, attachments: attachments)
+            return .json(RemoteCommandAnswer(command: command), status: 201)
+
+        case ("POST", "shell"):
+            try checkTrusted()
+            struct Body: Decodable {
+                var sessionID: String?
+                var command: String?
+                var confirmed: Bool?
+                var timeoutSeconds: Int?
+                var expiresInHours: Int?
+
+                enum CodingKeys: String, CodingKey {
+                    case command, confirmed
+                    case sessionID = "session_id"
+                    case timeoutSeconds = "timeout_seconds"
+                    case expiresInHours = "expires_in_hours"
+                }
+            }
+            let body = try request.decode(Body.self)
+            guard body.confirmed == true else {
+                throw .invalid(field: "confirmed", detail: "confirmed is true once the user saw the exact command and confirmed it.")
+            }
+            guard let text = body.command, RemoteShell.isSendable(text) else {
+                throw .invalid(field: "command", detail: "command is 1 to \(RemoteShell.maxLength) characters.")
+            }
+            let timeout = body.timeoutSeconds ?? RemoteShell.defaultTimeout
+            guard (1...600).contains(timeout) else { throw .invalid(field: "timeout_seconds", detail: "timeout_seconds is 1 to 600.") }
+            let hours = body.expiresInHours ?? 1
+            guard (1...24).contains(hours) else { throw .invalid(field: "expires_in_hours", detail: "expires_in_hours is 1 to 24.") }
+            guard let session = db.sessions.first(where: { $0.id == body.sessionID }) else { throw .notFound }
+            try checkReady(session.machine)
+            guard db.sessionsRemote.machines.first(where: { $0.name == session.machine })?.shell == .on else {
+                throw .server(
+                    status: 409, code: "shell_off", detail: "Shell commands are off on \(session.machine): run session_remote.py shell on there.")
+            }
+            let command = newCommand(
+                machine: session.machine, kind: "shell", sessionID: session.id, repo: session.repo, branch: session.branch,
+                text: text, mode: nil, hours: hours, timeoutSeconds: timeout)
             return .json(RemoteCommandAnswer(command: command), status: 201)
 
         case ("POST", "start"):
@@ -242,8 +321,12 @@ extension MockServer {
     }
 
     func sessionRightsRoute(_ id: String) throws(APIError) -> MockResponse {
-        guard db.sessions.contains(where: { $0.id == id }) else { throw .notFound }
-        return .json(db.sessionsRemote.rights[id] ?? SessionRightsReport(sessionID: id))
+        guard let session = db.sessions.first(where: { $0.id == id }) else { throw .notFound }
+        var report = db.sessionsRemote.rights[id] ?? SessionRightsReport(sessionID: id)
+        report.shell = ShellRights(
+            computer: db.sessionsRemote.machines.first { $0.name == session.machine }?.shell,
+            timeoutSeconds: MockSessionsRemote.shellTimeouts, outputChars: 30_000, sharedConfirm: true)
+        return .json(report)
     }
 
     // MARK: Helpers
@@ -260,7 +343,15 @@ extension MockServer {
         return RemoteMachine(
             machine: name, enabled: machine.enabled, computer: machine.computer, runner: machine.runner,
             online: machine.runner && machine.computer == .on, lastPollAt: machine.runner ? db.clock.now : nil,
-            repos: machine.repos, coder: machine.coder, runnerVersion: machine.runner ? "1.1" : nil, ready: machine.ready)
+            repos: machine.repos, coder: machine.coder, runnerVersion: machine.runner ? (machine.shell == nil ? "1.1" : "1.3") : nil,
+            ready: machine.ready, shell: machine.runner ? machine.shell : nil)
+    }
+
+    /// Send and shell commands need a trusted app (§8.4): a native app paired with a trusted code.
+    private func checkTrusted() throws(APIError) {
+        guard db.sessionsRemote.trusted else {
+            throw .server(status: 403, code: "untrusted_pairing", detail: "This device was paired with a browser's code.")
+        }
     }
 
     /// The hub's checks of §8.4: at most four, each a PNG, JPEG, GIF or WebP by its own bytes,
@@ -306,14 +397,14 @@ extension MockServer {
 
     private func newCommand(
         machine: String, kind: String, sessionID: String, repo: String?, branch: String?, text: String, mode: String?,
-        hours: Int?, now sendNow: Bool = false, attachments: [RemoteAttachment] = []
+        hours: Int?, now sendNow: Bool = false, attachments: [RemoteAttachment] = [], timeoutSeconds: Int? = nil
     ) -> RemoteCommand {
         let now = db.clock.now
         let command = RemoteCommand(
             id: "rc_" + db.nextHex(16), machine: machine, kind: kind, sessionID: sessionID, repo: repo, branch: branch,
             permissionMode: mode ?? "default", text: text, state: .queued, createdAt: now,
             expiresAt: now.addingTimeInterval(Double(min(max(hours ?? 48, 1), 168)) * 3600), now: sendNow,
-            attachments: attachments, attempts: 0)
+            attachments: attachments, attempts: 0, timeoutSeconds: timeoutSeconds)
         db.sessionsRemote.commands.append(command)
         db.sessionsRemote.runs[command.id] = MockSessionsRemote.Run(queuedAt: Date())
         return command
@@ -361,6 +452,8 @@ extension MockDatabase {
                 sessionsRemote.commands[index].state = .running
                 sessionsRemote.commands[index].startedAt = clock.now
                 sessionsRemote.commands[index].attempts = 1
+                // A shell command runs in the folder: no Claude Code run, no rights reported.
+                guard !command.isShell else { break }
                 sessionsRemote.rights[command.sessionID] = SessionRightsReport(
                     sessionID: command.sessionID, machine: command.machine, commandID: command.id, reportedAt: clock.now,
                     rights: MockSessionsRemote.demoRights(permissionMode: command.permissionMode ?? "default"))
@@ -370,11 +463,14 @@ extension MockDatabase {
                 guard let started = run.startedAt else { break }
                 if run.promptID == nil, wall >= started.addingTimeInterval(step) {
                     // No prompt when "always for this session" already allowed it: the run goes on.
-                    run.promptID = askPrompt(for: command) ?? ""
+                    // A shell command asks only when it would change the shared folders.
+                    run.promptID = (command.isShell ? askShellPrompt(for: command) : askPrompt(for: command)) ?? ""
                     if run.promptID == "" { run.answeredAt = wall }
                 } else if let promptID = run.promptID, wall >= (run.answeredAt ?? started).addingTimeInterval(step) {
                     let prompt = sessionsRemote.prompts.first { $0.id == promptID }
-                    if prompt?.state != .pending {
+                    if prompt?.state != .pending, command.isShell {
+                        finishShell(index, after: prompt)
+                    } else if prompt?.state != .pending {
                         reply(to: command, after: prompt)
                         finishRemote(index, as: .done)
                     }
@@ -472,10 +568,64 @@ extension MockDatabase {
         return id
     }
 
+    /// The shared-folder guard's second confirmation, for a command that installs or removes
+    /// packages; `nil` for any other command, which runs at once.
+    private mutating func askShellPrompt(for command: RemoteCommand) -> String? {
+        let text = command.text ?? ""
+        let installs = ["npm install", "npm i ", "npm ci", "pnpm add", "yarn add", "pip install", "uv add"].contains {
+            text.localizedCaseInsensitiveContains($0)
+        }
+        guard installs else { return nil }
+        let id = "rp_" + nextHex(16)
+        let now = clock.now
+        sessionsRemote.prompts.append(
+            RemotePrompt(
+                id: id, commandID: command.id, sessionID: command.sessionID, machine: command.machine, kind: .permission,
+                tool: "Shell", summary: words("Commande shell depuis l’app"), detail: text, createdAt: now,
+                expiresAt: now.addingTimeInterval(30 * 60),
+                risk: RemoteRisk(level: .high, reasons: ["changes node_modules/.venv shared with your main checkout"]),
+                defaultDecision: .deny, sessionRules: []))
+        return id
+    }
+
+    /// A shell command ends with its exit, its command and output joining the transcript; one
+    /// denied or unanswered at its second confirmation ends canceled without running.
+    private mutating func finishShell(_ index: Int, after prompt: RemotePrompt?) {
+        let command = sessionsRemote.commands[index]
+        let text = command.text ?? ""
+        switch (prompt?.state, prompt?.decision) {
+        case (nil, _), (.answered, .allow):
+            break
+        default:
+            finishRemote(index, as: .canceled)
+            return
+        }
+        let timeout = command.timeoutSeconds ?? RemoteShell.defaultTimeout
+        let (state, detail, output, ok): (RemoteCommandState, String, String, Bool) =
+            if text.contains("sleep") {
+                (.failed, "stopped after \(timeout) s", "", false)
+            } else if text.contains("false") || text.contains("exit 1") {
+                (.failed, "exit 1 in 1 s", "", false)
+            } else if text.contains("git status") {
+                (.done, "exit 0 in 1 s", " M src/cart.ts", true)
+            } else {
+                (.done, "exit 0 in 1 s", "ok", true)
+            }
+        sessionsRemote.replies[command.sessionID, default: []] += [
+            MockTranscriptLine(role: "user", kind: "shell", text: text),
+            MockTranscriptLine(role: "user", kind: "shell_output", text: output, ok: ok),
+        ]
+        sessionsRemote.commands[index].detail = detail
+        finishRemote(index, as: state)
+        if let session = sessions.firstIndex(where: { $0.id == command.sessionID }) {
+            sessions[session].lastAt = clock.now
+        }
+    }
+
     private mutating func reply(to command: RemoteCommand, after prompt: RemotePrompt?) {
         var lines = sessionsRemote.replies[command.sessionID] ?? []
         if let text = sessionsRemote.commands.first(where: { $0.id == command.id })?.text {
-            lines.append(("user", "prompt", text))
+            lines.append(MockTranscriptLine(role: "user", kind: "prompt", text: text))
         }
         let answer: String =
             switch (prompt?.state, prompt?.decision) {
@@ -483,7 +633,7 @@ extension MockDatabase {
             case (.answered, .deny): words("D’accord, je n’ai rien lancé.")
             default: words("Pas de réponse : je n’ai rien lancé.")
             }
-        lines.append(("assistant", "text", answer))
+        lines.append(MockTranscriptLine(role: "assistant", kind: "text", text: answer))
         addActivity(.text, for: command.id, key: "msg_\(command.id):0", text: answer)
         addActivity(.turnEnd, for: command.id)
         sessionsRemote.replies[command.sessionID] = lines
