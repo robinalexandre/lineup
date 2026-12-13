@@ -188,6 +188,7 @@ from lineup_agent.hub_signing import load_key, note_signer
 from lineup_agent.hub_space import open_space_settings
 from lineup_agent.hub_space import router as hub_space_router
 from lineup_agent.hub_store import HubStore
+from lineup_agent.hub_usage import router as hub_usage_router
 from lineup_agent.hub_watches import router as hub_watches_router
 from lineup_agent.hub_webhook import HubWebhook
 from lineup_agent.hub_webhook import router as hub_webhook_router
@@ -431,6 +432,8 @@ from lineup_agent.tools.workouts import (
 )
 from lineup_agent.transcription import Transcriber, shared_transcriber
 from lineup_agent.transcription import available as voice_available
+from lineup_agent.usage_analytics import DB_FILE as USAGE_DB
+from lineup_agent.usage_analytics import UsageStore
 from lineup_agent.vaults import build_vaults
 from lineup_agent.watch_sites import Ebay, Page, Reader, SearchUrls, ebay_marketplace
 from lineup_agent.watches import Sources, WatchRunner, WatchStore, build_watch_tools
@@ -3306,6 +3309,7 @@ def start_hub(
     serve_projects(app, settings, getattr(registry, "projects", None))
     serve_watches(app, getattr(registry, "watches", None))
     app.state.health = getattr(registry, "health", None)
+    app.state.usage = open_usage(settings)
     serve_browser_exits(app, settings, http, getattr(registry, "browser", None))
     # Today's "Needs you" adds the sessions' prompts and the deployments waiting to the
     # overview for an app that asks, and keeps what the user opened (hub_needs_you.py).
@@ -3331,6 +3335,8 @@ def start_hub(
     }
     if app.state.health is not None:
         features.add("apple_health")
+    if app.state.usage is not None:
+        features.add("usage_analytics")
     if app.state.folder_suggestions is not None:
         features.add("mail_folders")
     if app.state.mail_automations is not None:
@@ -3392,6 +3398,17 @@ def start_hub(
         features |= {"kb", "knowledge"}
     app.state.hub_features = features
     return tasks
+
+
+def open_usage(settings: Settings) -> UsageStore | None:
+    """The usage events the apps send, kept on this server (docs/usage-analytics.md)."""
+    path = Path(settings.hub_path) / USAGE_DB
+    if not (settings.usage_analytics_enabled and settings.hub_enabled):
+        # Off at start: whatever an earlier run kept goes too.
+        for leftover in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
+            leftover.unlink(missing_ok=True)
+        return None
+    return UsageStore(path, default_retention=settings.usage_retention_days)
 
 
 def serve_portrait_and_dreams(app: FastAPI, registry: object) -> set[str]:
@@ -3568,6 +3585,18 @@ def live_switches(
             app.state.hub_features.add("apple_health")
         return (getattr(registry, "health", None) is not None) == on
 
+    def usage_analytics(on: bool) -> bool:
+        store = app.state.usage
+        if on and store is None:
+            app.state.usage = open_usage(
+                settings.model_copy(update={"usage_analytics_enabled": True})
+            )
+            app.state.hub_features.add("usage_analytics")
+        elif not on and store is not None:
+            # Off: what was kept is dropped at once, and the apps stop sending.
+            store.clear()
+        return True
+
     def projects(on: bool) -> bool:
         if on and app.state.projects is None:
             serve_projects(app, settings, PlanStore(Path(settings.projects_path)))
@@ -3635,6 +3664,7 @@ def live_switches(
         "meals": meals,
         "goals": goals,
         "apple_health": apple_health,
+        "usage_analytics": usage_analytics,
         "projects": projects,
         "watches": watches,
         "autonomy": autonomy,
@@ -4815,6 +4845,7 @@ app.include_router(hub_guides_router)
 app.include_router(hub_meals_router)
 app.include_router(hub_goals_router)
 app.include_router(hub_health_router)
+app.include_router(hub_usage_router)
 app.include_router(hub_projects_router)
 app.include_router(hub_browser_exits_router)
 app.include_router(hub_watches_router)

@@ -519,6 +519,30 @@ FEATURES: tuple[Feature, ...] = (
         requires=lambda s: s.hub_enabled,
     ),
     Feature(
+        "usage_analytics",
+        "USAGE_ANALYTICS_ENABLED",
+        {
+            "en": "Usage summary",
+            "fr": "Bilan d'usage",
+            "es": "Resumen de uso",
+            "zh": "使用情况汇总",
+        },
+        _wizard(
+            "Needs USAGE_ANALYTICS_ENABLED",
+            "Il faut USAGE_ANALYTICS_ENABLED",
+            "Necesita USAGE_ANALYTICS_ENABLED",
+            "需要 USAGE_ANALYTICS_ENABLED",
+        ),
+        _about(
+            "Which screens you use, kept on this server only; off, nothing is sent.",
+            "Les écrans que vous utilisez, gardés sur ce serveur seulement ; coupé, rien ne part.",
+            "Qué pantallas usas, guardado solo en este servidor; apagado, no se envía nada.",
+            "你用了哪些界面，只保存在这台服务器；关闭后不再发送任何数据。",
+        ),
+        paths=("/usage",),
+        requires=lambda s: s.hub_enabled,
+    ),
+    Feature(
         "projects",
         "PROJECTS_ENABLED",
         {"en": "Projects", "fr": "Projets", "es": "Proyectos", "zh": "项目"},

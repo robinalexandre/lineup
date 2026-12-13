@@ -1,18 +1,20 @@
 ---
 source: docs/privacy.md
-source-sha256: b3f7aa6dab9f1c3fea93b200c9300e2e73a47df17911c882c7dda71a49af6730
+source-sha256: 619d0e5cbd7bb7d265ebc6f236db0d307f590ce55a50ec8e89f0484ef79e34f8
 ---
 
 # Politique de confidentialité de l'app Lineup
 
 *Cette politique couvre l'app Lineup pour iPhone et Mac telle que publiée sur l'App Store,
 ses connexions Google et Microsoft, et ce site. Son éditeur est le vendeur indiqué sur la
-page App Store de l'app. Dernière modification : 12 décembre 2026 (Apple Santé).*
+page App Store de l'app. Dernière modification : 13 décembre 2026 (bilan d'usage).*
 
 ## En bref
 
-- Lineup n'a pas de compte chez nous, pas de mesure d'audience, pas de publicité, aucun
-  suivi et aucun code tiers qui collecte quoi que ce soit.
+- Lineup n'a pas de compte chez nous, aucune mesure d'audience envoyée à nous ni à personne,
+  pas de publicité, aucun suivi et aucun code tiers qui collecte quoi que ce soit. Le seul
+  relevé d'usage est un bilan des écrans que vous utilisez, gardé sur votre propre hub et
+  nulle part ailleurs ([Bilan d'usage](#bilan-dusage)).
 - Lineup parle à un seul serveur : votre hub, le serveur que vous hébergez vous-même et
   avec lequel vous appairez l'app. Nous, l'éditeur, n'avons aucun accès à votre hub ni à ce
   qu'il contient.
@@ -31,6 +33,10 @@ page App Store de l'app. Dernière modification : 12 décembre 2026 (Apple Sant�
 - Sur un iPhone ou un iPad, vous pouvez laisser l'app lire des types de données d'Apple
   Santé, un par un. Elles ne vont qu'à votre hub, jamais à iCloud ni à nous, et votre hub
   les oublie quand vous désactivez le type ([Apple Santé](#apple-santé)).
+- L'app peut dire à votre hub quels écrans vous ouvrez, pour qu'un bilan dans les Réglages
+  montre ce que vous utilisez. Des noms, des comptes et des durées seulement, jamais ce que
+  vous avez écrit ou lu ; cela ne va qu'à votre hub, et vous pouvez le couper
+  ([Bilan d'usage](#bilan-dusage)).
 - La démo (« Essayer la démo » sur le premier écran) tourne sur des données d'exemple
   intégrées à l'app et n'envoie rien nulle part.
 
@@ -211,6 +217,33 @@ retirer à tout moment dans Réglages › Santé › Accès aux données et appa
   n'est jamais modifié ni supprimé : Lineup lit seulement, et n'écrit jamais dans Santé. Si
   votre hub est injoignable à ce moment, vous pouvez effacer les données sur le hub vous-même
   ([Vos droits et contact](#vos-droits-et-contact)).
+
+## Bilan d'usage
+
+Réglages › Bilan d'usage montre les écrans et actions que vous utilisez le plus et le moins,
+les chargements lents et si une notification vous a mené à l'écran qu'elle visait. C'est
+allumé par défaut et vous pouvez le couper à cet endroit.
+
+- **Ce qui est relevé.** Des noms, des comptes et des durées : qu'un écran s'est ouvert (par
+  genre, comme « sessions », jamais quelle session), qu'une action a été utilisée (comme
+  « marquer fait »), qu'un chargement a pris plus d'une seconde et demie, qu'une notification
+  d'un genre donné a été ouverte et l'écran où elle a mené, chacun avec son heure. Jamais le
+  texte d'un message, d'un mail, d'une pull request, d'une note ou d'une transcription, jamais
+  un titre, un nom ou un identifiant de ce que vous avez ouvert, et jamais votre position ni
+  vos données de santé. Votre hub vérifie chaque événement contre une liste fixe et refuse
+  tout champ qu'il ne connaît pas.
+- **Où cela va.** À votre hub, le serveur que vous hébergez et avec lequel vous avez appairé
+  l'app, et nulle part ailleurs : ni à nous (l'éditeur), ni à notre relais de notifications,
+  ni à un service de mesure d'audience. Nous ne pouvons pas le lire. Votre hub le garde dans un
+  fichier à part que lui seul lit, et votre assistant ne s'en sert pas.
+- **Combien de temps.** 90 jours par défaut ; vous pouvez choisir 7, 30, 90, 180 ou 365 jours
+  dans le même écran. Votre hub efface les événements plus anciens.
+- **Le couper.** L'interrupteur de cet écran (ou Réglages › Fonctionnalités) fait que l'app
+  n'envoie plus et que votre hub efface tout ce qu'il avait gardé ; « Effacer le bilan »
+  l'efface sans couper la collecte. Si votre hub est injoignable à ce moment, vous pouvez
+  effacer les données sur le hub vous-même ([Vos droits et contact](#vos-droits-et-contact)).
+- **Aucun suivi.** Rien ici ne vous identifie d'une app ou d'un site à l'autre, et cela ne sert
+  ni à la publicité ni au marketing.
 
 ## Notifications
 

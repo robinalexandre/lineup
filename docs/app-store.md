@@ -290,7 +290,7 @@ MADE FOR IPHONE, IPAD AND MAC
 
 PRIVATE BY DESIGN
 • Your assistant runs on your server, with the AI model you choose, even one running at home.
-• No account with us, no analytics, no ads, no tracking: we never see your data.
+• No account with us, no analytics, no ads, no tracking: we never see your data. The optional usage summary is kept on your own server only.
 • Its safety rules live in its code: what it reads in an email or a web page can never make it act on its own.
 
 HOW IT WORKS
@@ -426,9 +426,11 @@ App Store Connect › App Privacy. Privacy policy URL:
   same "Home hub" for everyone. Nothing else is collected: what passes through the relay
   with each push (a generic text, the kind of event, a badge, an opaque reference) is not
   kept beyond handing it to Apple, and everything else Lineup sends goes to the user's own
-  server, which the publisher cannot reach. The app has no analytics, no advertising, no
-  crash SDK and no third-party SDK (its one package, Apple's swift-markdown, runs on the
-  device). Crash reports come from Apple's own opt-in sharing, which is not declared.
+  server, which the publisher cannot reach, usage summary included (which screens and
+  actions are used: names, counts and durations, never content; the user's hub keeps it and
+  the user can switch it off). The app has no analytics sent to the publisher or anyone else, no
+  advertising, no crash SDK and no third-party SDK (its one package, Apple's swift-markdown,
+  runs on the device). Crash reports come from Apple's own opt-in sharing, which is not declared.
 - **Tracking**: no. `NSPrivacyTracking` is false and there is no tracking domain.
 
 ## Screenshots

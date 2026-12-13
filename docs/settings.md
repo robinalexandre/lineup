@@ -451,6 +451,16 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | Setting | Default | What it does |
 |---|---|---|
 | `APPLE_HEALTH_ENABLED` | `false` | What the Lineup app on an iPhone or iPad reads from Apple Health (steps, workouts, sleep, heart rate, resting heart rate, HRV, weight, active energy), type by type as the user allows it, kept on this server (`HUB_DIR/apple-health.sqlite`) and merged with Withings in the health tools. Needs `HUB_ENABLED`. |
+
+### Usage analytics
+
+[usage-analytics.md](usage-analytics.md).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `USAGE_ANALYTICS_ENABLED` | `true` | Which screens and actions of the Lineup apps are used, which loads are slow and whether a notification led to its screen: names, counts and durations only, kept on this server (`HUB_DIR/usage.sqlite`) and nowhere else. Off: the apps send nothing and what was kept is dropped. Needs `HUB_ENABLED`. |
+| `USAGE_RETENTION_DAYS` | `90` | Days an event is kept: 7, 30, 90, 180 or 365. The app may change it. |
+
 ### Projects
 
 [projects.md](projects.md).

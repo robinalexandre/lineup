@@ -189,6 +189,19 @@ GROUPS: tuple[Group, ...] = (
                 doc="hub.md",
             ),
             Item(
+                "usage_analytics",
+                _l(
+                    "Usage summary, kept on your server",
+                    "Bilan d'usage, gardé sur votre serveur",
+                    "Resumen de uso, guardado en tu servidor",
+                    "使用情况汇总，仅保存在你的服务器",
+                ),
+                hub=("usage_analytics",),
+                off={"USAGE_ANALYTICS_ENABLED": "false"},
+                default=True,
+                doc="usage-analytics.md",
+            ),
+            Item(
                 "whatsapp",
                 _l("WhatsApp", "WhatsApp", "WhatsApp", "WhatsApp"),
                 hub=("whatsapp",),

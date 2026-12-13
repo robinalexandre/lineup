@@ -1,6 +1,6 @@
 ---
 source: docs/app-store.md
-source-sha256: 6960685e98dead02c20403d394fbf2dc082761a0564ebf1a9811f07324523a57
+source-sha256: 7e01fda5390f258f0c858473cdd8743cb5d6dade815e415521918a914cf09520
 ---
 
 # Publier Lineup sur l'App Store
@@ -303,7 +303,7 @@ MADE FOR IPHONE, IPAD AND MAC
 
 PRIVATE BY DESIGN
 • Your assistant runs on your server, with the AI model you choose, even one running at home.
-• No account with us, no analytics, no ads, no tracking: we never see your data.
+• No account with us, no analytics, no ads, no tracking: we never see your data. The optional usage summary is kept on your own server only.
 • Its safety rules live in its code: what it reads in an email or a web page can never make it act on its own.
 
 HOW IT WORKS
@@ -443,8 +443,10 @@ App Store Connect › App Privacy. URL de la politique de confidentialité :
   « Home hub » pour tous. Rien d'autre n'est collecté : ce qui passe par le relais avec
   chaque notification (un texte générique, le genre d'événement, une pastille, une
   référence opaque) n'est pas gardé au-delà de sa remise à Apple, et tout le reste de ce
-  que Lineup envoie va au serveur de l'utilisateur, que l'éditeur ne peut pas joindre.
-  L'app n'a ni mesure d'audience, ni publicité, ni SDK de plantage, ni SDK tiers (son seul
+  que Lineup envoie va au serveur de l'utilisateur, que l'éditeur ne peut pas joindre, bilan
+  d'usage compris (quels écrans et actions sont utilisés : des noms, des comptes et des
+  durées, jamais de contenu ; le hub de l'utilisateur le garde et l'utilisateur peut le
+  couper). L'app n'a ni mesure d'audience envoyée à l'éditeur ou à quiconque, ni publicité, ni SDK de plantage, ni SDK tiers (son seul
   paquet, swift-markdown d'Apple, tourne sur l'appareil). Les rapports de plantage viennent
   du partage facultatif d'Apple, qui ne se déclare pas.
 - **Suivi** : non. `NSPrivacyTracking` vaut false et il n'y a aucun domaine de suivi.
