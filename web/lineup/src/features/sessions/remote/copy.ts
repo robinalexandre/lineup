@@ -509,7 +509,7 @@ const en: typeof fr = {
     help: 'Only the agents installed on this computer are offered.',
     badge: (name: string) => `Agent: ${name}`,
     codexLimits:
-      'Codex runs in its own sandbox (read-only, or writing in the folder with “Accept edits”): text only, no ! commands, no “Send now”.',
+      'Codex runs in its own sandbox (read-only, or writing in the folder with “Accept edits”): text only, no shell commands, no “Send now”.',
     codexNoPrompts: `Codex cannot ask for your approval from this computer: whatever needs it is refused. On the computer: ${CODEX_HOOK_CMD}, then trust the hook in codex (/hooks).`,
   },
 
@@ -812,7 +812,7 @@ const es: typeof fr = {
     help: 'Solo se ofrecen los agentes instalados en este ordenador.',
     badge: (name: string) => `Agente: ${name}`,
     codexLimits:
-      'Codex se ejecuta en su propio sandbox (solo lectura, o escritura en la carpeta con «Aceptar los cambios»): solo texto, sin comandos !, sin «Enviar ahora».',
+      'Codex se ejecuta en su propio sandbox (solo lectura, o escritura en la carpeta con «Aceptar los cambios»): solo texto, sin comandos de shell, sin «Enviar ahora».',
     codexNoPrompts: `Codex no puede pedirte permiso desde este ordenador: lo que lo necesite se rechaza. En el ordenador: ${CODEX_HOOK_CMD}, y luego confía en el hook en codex (/hooks).`,
   },
 
@@ -1113,7 +1113,7 @@ const zh: typeof fr = {
     label: '智能体',
     help: '只列出此电脑上已安装的智能体。',
     badge: (name: string) => `智能体：${name}`,
-    codexLimits: 'Codex 在它自己的沙箱中运行（只读，或在“接受修改”模式下可写入该文件夹）：仅限文本，不支持 ! 命令和“立即发送”。',
+    codexLimits: 'Codex 在它自己的沙箱中运行（只读，或在“接受修改”模式下可写入该文件夹）：仅限文本，不支持 shell 命令和“立即发送”。',
     codexNoPrompts: `Codex 无法从这台电脑请求你的批准：需要批准的操作都会被拒绝。请在电脑上运行 ${CODEX_HOOK_CMD}，然后在 codex 中信任该 hook（/hooks）。`,
   },
 
