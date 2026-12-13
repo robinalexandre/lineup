@@ -467,7 +467,7 @@ struct SessionRemotePanel: View {
     private var composerRow: some View {
         composerContainer {
             TextField(SessionsRemoteCopy.string("sessions.remote.composer.placeholder"), text: $draft, axis: .vertical)
-                .font(.hub.ref(.body))
+                .font(.hub.body)
                 .lineLimit(1...8)
                 .textFieldStyle(.plain)
                 .focused($composerFocused)
