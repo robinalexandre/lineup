@@ -107,9 +107,9 @@ describe('Plusieurs points à la session', () => {
     const send = within(section).getByRole('button', { name: /^Envoyer 0 à la session/ });
     expect(send).toBeDisabled();
 
-    await user.click(within(section).getByRole('checkbox', { name: 'Choisir : Échec de CI : build' }));
+    await user.click(within(section).getByRole('checkbox', { name: 'Choisir : Échec de CI : build' }));
     expect(within(section).getByRole('button', { name: /^Envoyer 1 à la session/ })).toBeDisabled();
-    await user.click(within(section).getByRole('checkbox', { name: 'Choisir : Commentaire de jane' }));
+    await user.click(within(section).getByRole('checkbox', { name: 'Choisir : Commentaire de jane' }));
     await user.click(within(section).getByRole('button', { name: 'Envoyer 2 à la session…' }));
 
     const sheet = await screen.findByRole('dialog', { name: 'Envoyer à la session' });
