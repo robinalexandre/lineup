@@ -52,8 +52,10 @@ describe('Models', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Modèles' })).toBeInTheDocument();
     const server = await screen.findByTestId('model-server');
     expect(server.textContent).toContain('Répond');
-    expect(server.textContent).toContain('Réglé sur le serveur');
+    expect(server.textContent).toContain('Réglages gardés dans ceux du serveur');
+    expect(server.textContent).not.toContain('Serveur');
     expect(within(server).queryByRole('button', { name: 'Retirer' })).toBeNull();
+    expect(within(server).getByRole('button', { name: 'Désactiver' })).toBeInTheDocument();
     const local = screen.getByTestId(`model-${LOCAL.id}`);
     expect(local.textContent).toContain('Ollama · API · llama3.1:8b');
 
@@ -74,8 +76,8 @@ describe('Models', () => {
     const dialog = screen.getByRole('dialog', { name: 'Ajouter un modèle' });
     await userEvent.selectOptions(within(dialog).getByLabelText('Fournisseur'), 'openai');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Ajouter' }));
-    expect(dialog.textContent).toContain('Indique le nom du modèle.');
-    expect(dialog.textContent).toContain('Indique la clé d’API.');
+    expect(dialog.textContent).toContain('Indiquez le nom du modèle.');
+    expect(dialog.textContent).toContain('Indiquez la clé d’API.');
 
     await userEvent.type(within(dialog).getByLabelText('Nom du modèle'), 'gpt-test');
     await userEvent.type(within(dialog).getByLabelText('Clé d’API'), KEY);
@@ -94,7 +96,7 @@ describe('Models', () => {
     open({
       'POST /hub/v1/models/test': {
         status: 422,
-        body: { code: 'invalid', field: 'base_url', detail: 'own.example.com is a loopback address' },
+        body: { code: 'invalid', field: 'base_url', detail: 'own.example.com est le serveur lui-même : indiquez le nom du conteneur' },
       },
     });
     await screen.findByTestId('model-server');
@@ -104,10 +106,33 @@ describe('Models', () => {
     expect(within(dialog).getByLabelText('Clé d’API (facultative)')).toHaveAttribute('type', 'password');
     await userEvent.type(within(dialog).getByLabelText('Nom du modèle'), 'llama3.1:8b');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Tester' }));
-    expect(dialog.textContent).toContain('Indique l’adresse du serveur.');
+    expect(dialog.textContent).toContain('Indiquez l’adresse du serveur.');
     await userEvent.type(within(dialog).getByLabelText('Adresse du serveur'), 'http://own.example.com/v1');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Tester' }));
-    expect(await within(dialog).findByText('Un champ n’est pas accepté.')).toBeInTheDocument();
+    expect(await within(dialog).findByText(/own\.example\.com est le serveur lui-même/)).toBeInTheDocument();
+  });
+
+  it('turns the server’s model off and on again, never removes it', async () => {
+    const off = { ...SERVER, off: true };
+    const { calls } = open({
+      'GET /hub/v1/models': { body: list(LOCAL.id) },
+      'PUT /hub/v1/models/server': { body: list(LOCAL.id, [off, LOCAL]) },
+    });
+    const server = await screen.findByTestId('model-server');
+    await userEvent.click(within(server).getByRole('button', { name: 'Désactiver' }));
+    await waitFor(() => expect(toastText()).toContain('est désactivé'));
+    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ on: false });
+    const turnedOff = screen.getByTestId('model-server');
+    expect(turnedOff.textContent).toContain('Désactivé');
+    expect(within(turnedOff).queryByRole('button', { name: 'Utiliser' })).toBeNull();
+    expect(within(turnedOff).getByRole('button', { name: 'Activer' })).toBeInTheDocument();
+  });
+
+  it('says to pick another model first when the server’s model is the one answering', async () => {
+    open({ 'PUT /hub/v1/models/server': { status: 409, body: { code: 'answering', detail: 'x' } } });
+    const server = await screen.findByTestId('model-server');
+    await userEvent.click(within(server).getByRole('button', { name: 'Désactiver' }));
+    await waitFor(() => expect(toastText()).toContain('choisissez d’abord un autre modèle'));
   });
 
   it('signs in a ChatGPT plan with the code the hub gives', async () => {
@@ -165,6 +190,14 @@ describe('The switch by the chat’s composer', () => {
     await waitFor(() => expect(toastText()).toContain('Maison répond dès le prochain message'));
     expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ id: LOCAL.id });
     expect(select).toHaveValue(LOCAL.id);
+  });
+
+  it('leaves out the server’s model once turned off', async () => {
+    const third = { ...LOCAL, id: 'mdl_0000000d', label: 'Bureau' };
+    chat({ 'GET /hub/v1/models': { body: list(LOCAL.id, [{ ...SERVER, off: true }, LOCAL, third]) } });
+    const select = await screen.findByLabelText('Modèle qui répond');
+    expect(within(select).queryByRole('option', { name: SERVER.label })).toBeNull();
+    expect(within(select).getAllByRole('option')).toHaveLength(2);
   });
 
   it('shows nothing with a single model or on a hub without the route', async () => {

@@ -38,6 +38,8 @@ export interface Model {
   has_api_key: boolean;
   signed_in: boolean | null;
   removable: boolean;
+  /** The server's model turned off: listed, not offered, not pickable. */
+  off: boolean;
 }
 
 export interface Models {
@@ -101,6 +103,7 @@ export function readModel(raw: unknown): Model | null {
     has_api_key: m.has_api_key === true,
     signed_in: typeof m.signed_in === 'boolean' ? m.signed_in : null,
     removable: m.removable === true,
+    off: m.off === true,
   };
 }
 
@@ -151,6 +154,16 @@ export async function pickModel(client: HubClient, id: string): Promise<Models> 
 
 export function removeModel(client: HubClient, id: string) {
   return client.request<void>(`/models/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** The server's own model turned off or on again: its settings live on the server, so it is never removed. */
+export async function turnServerModel(client: HubClient, on: boolean): Promise<Models> {
+  return readModels(await client.request<unknown>('/models/server', { method: 'PUT', body: { on } }));
+}
+
+/** The models the chat's switch offers: the server's own drops out once turned off. */
+export function offered(models: Models): Model[] {
+  return models.models.filter((model) => !model.off || model.active);
 }
 
 /** ChatGPT's device code: the page to open and the code to type there. */

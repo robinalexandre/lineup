@@ -68,14 +68,28 @@ final class ModelsModel {
         return nil
     }
 
+    /// The server's own model turned off or on again: its settings live on the server, so it is never
+    /// removed. The hub answers the whole list; `409 answering` while it is the one answering.
+    func turnServer(_ model: AssistantModel, on: Bool) async -> APIError? {
+        working.insert(model.id)
+        defer { working.remove(model.id) }
+        do throws(APIError) {
+            page = try await client.send(Routes.Models.turnServer(on: on))
+            return nil
+        } catch {
+            return error
+        }
+    }
+
     func added(_ model: AssistantModel) {
         guard page?.models.contains(where: { $0.id == model.id }) == false else { return }
         withAnimation { page?.models.append(model) }
     }
 }
 
-/// Réglages › Modèles: the models that may answer, the server's own first, the one answering
-/// marked; each can be used, tested, signed in (ChatGPT) or removed, and Ajouter un modèle.
+/// Réglages › Modèles: the models that may answer, the server's own first and shown like the
+/// others, the one answering marked; each can be used, tested, signed in (ChatGPT) or removed (the
+/// server's own turned off and on, its settings being the server's), and Ajouter un modèle.
 struct ModelsSettings: View {
     @Environment(AppModel.self) private var model
     @State private var models: ModelsModel?
@@ -145,7 +159,16 @@ struct ModelsSettings: View {
                         use: { Task { await act(models.pick(entry), done: ModelsCopy.string("models.picked \(entry.label)")) } },
                         runTest: { Task { await act(models.test(entry), done: nil) } },
                         signIn: { signingIn = entry },
-                        remove: { removing = entry })
+                        remove: { removing = entry },
+                        turn: { on in
+                            Task {
+                                let done =
+                                    on
+                                    ? ModelsCopy.string("models.turned_on \(entry.label)")
+                                    : ModelsCopy.string("models.turned_off \(entry.label)")
+                                await act(models.turnServer(entry, on: on), done: done)
+                            }
+                        })
                 }
                 Button {
                     adding = true
@@ -182,6 +205,7 @@ struct ModelRow: View {
     let runTest: () -> Void
     let signIn: () -> Void
     let remove: () -> Void
+    let turn: (Bool) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: Spacing.m) {
@@ -202,11 +226,16 @@ struct ModelRow: View {
                         .truncationMode(.middle)
                 }
                 if model.isServers {
-                    Text(ModelsCopy.string("models.server.footer"))
+                    Text(ModelsCopy.string("models.server_settings"))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else if model.hasAPIKey {
                     Text(ModelsCopy.string("models.key_kept"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if model.off {
+                    Text(ModelsCopy.string("models.off"))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -230,21 +259,28 @@ struct ModelRow: View {
         }
         .padding(.vertical, Spacing.xxs)
         .accessibilityElement(children: .combine)
-        .accessibilityValue(model.active ? ModelsCopy.string("models.answering") : "")
+        .accessibilityValue(
+            model.active ? ModelsCopy.string("models.answering") : model.off ? ModelsCopy.string("models.off") : "")
         .accessibilityAction(named: ModelsCopy.string("models.test"), runTest)
         .accessibilityIdentifier("model.\(model.id)")
     }
 
     private var actions: some View {
         Menu {
-            if !model.active {
+            if model.off {
+                Button(ModelsCopy.string("models.turn_on"), systemImage: "power") { turn(true) }
+            } else if !model.active {
                 Button(ModelsCopy.string("models.use"), systemImage: "checkmark.circle", action: use)
             }
             if model.needsSignIn {
                 Button(ModelsCopy.string("models.sign_in"), systemImage: "person.badge.key", action: signIn)
             }
             Button(ModelsCopy.string("models.test"), systemImage: "stethoscope", action: runTest)
-            if model.removable {
+            if model.isServers {
+                if !model.off {
+                    Button(ModelsCopy.string("models.turn_off"), systemImage: "power") { turn(false) }
+                }
+            } else if model.removable {
                 Button(ModelsCopy.string("models.remove"), systemImage: "trash", role: .destructive, action: remove)
             }
         } label: {

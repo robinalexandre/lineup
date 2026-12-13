@@ -4,7 +4,8 @@ import HubDesign
 import SwiftUI
 
 /// The model that answers, picked by the chat's composer (hub-api.md §36): shown while the hub
-/// offers `models` and lists two at least; an older hub answers `404` and nothing shows. The
+/// offers `models` and two at least can be picked (the server's own drops out once turned off);
+/// an older hub answers `404` and nothing shows. The
 /// change applies from the next message on.
 struct ModelQuickSwitch: View {
     @Environment(AppModel.self) private var app
@@ -15,7 +16,7 @@ struct ModelQuickSwitch: View {
             if let models, let page = models.page, page.hasChoice {
                 Menu {
                     Picker(ModelsCopy.string("models.switcher.label"), selection: selection(models, page)) {
-                        ForEach(page.models) { entry in
+                        ForEach(page.choices) { entry in
                             Text(entry.label).tag(entry.id)
                         }
                     }
@@ -56,7 +57,7 @@ struct ModelQuickSwitch: View {
         Binding(
             get: { page.active },
             set: { id in
-                guard id != page.active, let target = page.models.first(where: { $0.id == id }) else { return }
+                guard id != page.active, let target = page.choices.first(where: { $0.id == id }) else { return }
                 Task {
                     if let failure = await models.pick(target) {
                         app.toasts.show(

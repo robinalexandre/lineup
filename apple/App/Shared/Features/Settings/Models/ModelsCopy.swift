@@ -45,9 +45,12 @@ enum ModelsCopy {
         case .server(409, "exists"?, _): string("models.error.exists")
         case .server(409, "too_many"?, _): string("models.error.too_many")
         case .server(409, "not_available"?, _): string("models.error.not_available")
-        case .server(409, "not_removable"?, _): string("models.error.not_removable")
+        case .server(409, "answering"?, _): string("models.error.answering")
+        case .server(409, "off"?, _): string("models.error.is_off")
         case .server(409, "installing"?, _): string("models.error.installing")
         case .upstream: string("models.error.upstream")
+        // The hub says in the app's language why an address is refused, and what to type instead.
+        case .invalid(field: "base_url"?, let detail) where !detail.isEmpty: detail
         case .invalid: string("models.error.invalid")
         default: nil
         }

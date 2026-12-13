@@ -1,13 +1,14 @@
 /**
  * The model that answers, picked by the chat's composer (docs/hub-api.md §36): shown only
- * when the hub offers `models` and lists two at least; a hub without the route (an older one)
+ * when the hub offers `models` and two at least can be picked (the server's own drops out once
+ * turned off); a hub without the route (an older one)
  * answers `404` and nothing shows. The change applies from the next message on.
  */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { hub } from '../../api/hub';
-import { modelsQuery, pickModel } from '../../api/models';
+import { modelsQuery, offered as choices, pickModel } from '../../api/models';
 import { offers } from '../../shared/assistant';
 import { useToast } from '../../shared/toast';
 import { modelsCopy as copy } from './copy';
@@ -22,8 +23,8 @@ export function ModelSwitch() {
   const list = useQuery({ ...modelsQuery(hub), enabled: offered, retry: false });
   const [busy, setBusy] = useState(false);
 
-  if (!offered || !list.data || list.data.models.length < 2) return null;
-  const models = list.data.models;
+  const models = list.data ? choices(list.data) : [];
+  if (!offered || !list.data || models.length < 2) return null;
 
   const pick = async (modelId: string) => {
     const model = models.find((entry) => entry.id === modelId);

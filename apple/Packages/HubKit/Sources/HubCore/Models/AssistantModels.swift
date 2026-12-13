@@ -70,19 +70,22 @@ public struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
     /// `nil`: the plan's own default model.
     public var model: String?
     public var baseURL: String?
-    /// `server` (set in `.env`, never removed here) or `app`.
+    /// `server` (set in `.env`: turned off and on here, never removed) or `app`.
     public var source: String
     public var active: Bool
     public var hasAPIKey: Bool
     /// A plan's sign-in; `nil` for an API model.
     public var signedIn: Bool?
     public var removable: Bool
+    /// The server's model turned off: listed, not offered, not pickable.
+    public var off: Bool
 
     public init(
         id: String, label: String, provider: String, providerName: String, engine: ModelEngine = .api, model: String? = nil,
         baseURL: String? = nil, source: String = "app", active: Bool = false, hasAPIKey: Bool = false, signedIn: Bool? = nil,
-        removable: Bool = true
+        removable: Bool = true, off: Bool = false
     ) {
+        self.off = off
         self.id = id
         self.label = label
         self.provider = provider
@@ -111,10 +114,11 @@ public struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
         hasAPIKey = (try? c.decodeIfPresent(Bool.self, forKey: .hasAPIKey)) ?? nil ?? false
         signedIn = (try? c.decodeIfPresent(Bool.self, forKey: .signedIn)) ?? nil
         removable = (try? c.decodeIfPresent(Bool.self, forKey: .removable)) ?? nil ?? false
+        off = (try? c.decodeIfPresent(Bool.self, forKey: .off)) ?? nil ?? false
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, label, provider, engine, model, source, active, removable
+        case id, label, provider, engine, model, source, active, removable, off
         case providerName = "provider_name"
         case baseURL = "base_url"
         case hasAPIKey = "has_api_key"
@@ -159,8 +163,11 @@ public struct ModelsPage: Codable, Hashable, Sendable {
 
     public var activeModel: AssistantModel? { models.first { $0.id == active } }
 
-    /// Two models at least: with one, there is nothing to switch.
-    public var hasChoice: Bool { models.count >= 2 }
+    /// What the chat's switch offers: the server's own drops out once turned off.
+    public var choices: [AssistantModel] { models.filter { !$0.off || $0.active } }
+
+    /// Two choices at least: with one, there is nothing to switch.
+    public var hasChoice: Bool { choices.count >= 2 }
 }
 
 public struct ModelResponse: Codable, Hashable, Sendable {
@@ -270,5 +277,14 @@ public struct ModelPick: Codable, Hashable, Sendable {
 
     public init(id: String) {
         self.id = id
+    }
+}
+
+/// `PUT /models/server`: the server's own model turned off or on again.
+public struct ModelSwitch: Codable, Hashable, Sendable {
+    public var on: Bool
+
+    public init(on: Bool) {
+        self.on = on
     }
 }

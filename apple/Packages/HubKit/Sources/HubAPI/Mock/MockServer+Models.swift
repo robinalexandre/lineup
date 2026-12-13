@@ -27,9 +27,15 @@ extension MockServer {
         case ("POST", 2) where parts[1] == "test":
             _ = try request.decode(NewModel.self)
             return .json(ModelTestResponse(test: ModelTest(ok: true)))
+        case ("PUT", 2) where parts[1] == "server":
+            try turnServer(on: request.decode(ModelSwitch.self).on)
+            return .json(db.models)
         case ("PUT", 2) where parts[1] == "active":
             let id = try request.decode(ModelPick.self).id
-            guard db.models.models.contains(where: { $0.id == id }) else { throw .notFound }
+            guard let model = db.models.models.first(where: { $0.id == id }) else { throw .notFound }
+            guard !model.off else {
+                throw .server(status: 409, code: "off", detail: "The server's model is turned off: turn it on first.")
+            }
             db.models.active = id
             for index in db.models.models.indices { db.models.models[index].active = db.models.models[index].id == id }
             return .json(db.models)
@@ -46,16 +52,30 @@ extension MockServer {
                     signIn: ModelSignIn(signedIn: false, url: URL(string: "https://auth.openai.com/codex/device"), code: "K7QX-4MPA")))
         case ("DELETE", 2):
             guard parts[1] != "server" else {
-                throw .server(status: 409, code: "not_removable", detail: "The server's own model stays listed.")
+                try turnServer(on: false)
+                return .noContent
             }
             db.models.models.removeAll { $0.id == parts[1] }
             if db.models.active == parts[1] {
                 db.models.active = "server"
-                for index in db.models.models.indices { db.models.models[index].active = db.models.models[index].id == "server" }
+                for index in db.models.models.indices {
+                    db.models.models[index].active = db.models.models[index].id == "server"
+                    if db.models.models[index].id == "server" { db.models.models[index].off = false }
+                }
             }
             return .noContent
         default:
             throw .notFound
+        }
+    }
+
+    /// The server's own model turned off or on again; never while it answers.
+    private func turnServer(on: Bool) throws(APIError) {
+        guard on || db.models.active != "server" else {
+            throw .server(status: 409, code: "answering", detail: "The server's model answers now: pick another model first.")
+        }
+        for index in db.models.models.indices where db.models.models[index].id == "server" {
+            db.models.models[index].off = !on
         }
     }
 }

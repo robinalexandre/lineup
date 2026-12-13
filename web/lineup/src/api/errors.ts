@@ -43,7 +43,8 @@ export type HubErrorCode =
   | 'reauthorize'
   // Models (§36).
   | 'too_many'
-  | 'not_removable'
+  | 'answering'
+  | 'off'
   | 'installing'
   // Client side: the request never got an answer, or not one the client can read.
   | 'offline'
@@ -88,7 +89,8 @@ const SERVER_CODES: ReadonlySet<string> = new Set<HubErrorCode>([
   'not_available',
   'reauthorize',
   'too_many',
-  'not_removable',
+  'answering',
+  'off',
   'installing',
 ]);
 

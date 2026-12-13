@@ -1,13 +1,14 @@
 /**
  * Réglages › Modèles (docs/hub-api.md §36): the models that may answer, the server's own
- * first; the one that answers picked here, tested, signed in (ChatGPT's code), removed; and a
- * sheet to add one. Names, providers and addresses come from the hub as text: React renders
+ * first and shown like the others; the one that answers picked here, tested, signed in
+ * (ChatGPT's code), removed (the server's own turned off and on, its settings being the
+ * server's); and a sheet to add one. Names, providers and addresses come from the hub as text: React renders
  * them, never as markup.
  */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { modelsQuery, pickModel, removeModel, testModel, type Model, type Models } from '../../api/models';
+import { modelsQuery, pickModel, removeModel, testModel, turnServerModel, type Model, type Models } from '../../api/models';
 import { hub } from '../../api/hub';
 import { ConfirmDialog } from '../../design/Dialog';
 import { commonCopy } from '../../shared/copy';
@@ -57,6 +58,18 @@ export function ModelsScreen() {
     }
   };
 
+  const turn = async (model: Model, on: boolean) => {
+    setBusy(model.id);
+    try {
+      store(await turnServerModel(hub, on));
+      toast.show({ text: on ? copy.turnedOn(model.label) : copy.turnedOff(model.label) });
+    } catch (error) {
+      failed(error);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const remove = async (model: Model) => {
     try {
       await removeModel(hub, model.id);
@@ -84,6 +97,7 @@ export function ModelsScreen() {
           onTest={() => void test(model)}
           onSignIn={() => setSigningIn(model)}
           onRemove={() => setRemoving(model)}
+          onTurn={(on) => void turn(model, on)}
         />
       ))}
       {list.data ? (
@@ -138,6 +152,7 @@ function ModelCard({
   onTest,
   onSignIn,
   onRemove,
+  onTurn,
 }: {
   model: Model;
   busy: boolean;
@@ -146,8 +161,10 @@ function ModelCard({
   onTest: () => void;
   onSignIn: () => void;
   onRemove: () => void;
+  onTurn: (on: boolean) => void;
 }) {
   const needsSignIn = model.engine === 'chatgpt-subscription' && model.signed_in === false;
+  const server = model.source === 'server';
   return (
     <section className="models__model" aria-label={model.label} data-testid={`model-${model.id}`}>
       <div className="models__head">
@@ -158,21 +175,26 @@ function ModelCard({
         </div>
         <span className="models__chips">
           {model.active ? <span className="chip models__chip models__chip--active">{copy.answering}</span> : null}
-          {model.source === 'server' ? <span className="chip models__chip">{copy.server}</span> : null}
+          {model.off ? <span className="chip models__chip">{copy.offChip}</span> : null}
           {needsSignIn ? <span className="chip models__chip models__chip--attention">{copy.notSignedIn}</span> : null}
         </span>
       </div>
-      {model.source === 'server' ? <p className="t-footnote t-secondary">{copy.fromServer}</p> : null}
-      {model.has_api_key && model.source === 'app' ? <p className="t-footnote t-secondary">{copy.keyKept}</p> : null}
+      {server ? <p className="t-footnote t-secondary">{copy.serverSettings}</p> : null}
+      {model.has_api_key && !server ? <p className="t-footnote t-secondary">{copy.keyKept}</p> : null}
       {test ? (
         <p className={`t-footnote models__test${test.ok ? '' : ' models__test--failed'}`} role="status">
           {test.text}
         </p>
       ) : null}
       <div className="assistant-row__actions models__actions" role="group" aria-label={copy.actions(model.label)}>
-        {!model.active ? (
+        {!model.active && !model.off ? (
           <button type="button" className="button button--primary" onClick={onPick} disabled={busy}>
             {copy.use}
+          </button>
+        ) : null}
+        {model.off ? (
+          <button type="button" className="button button--primary" onClick={() => onTurn(true)} disabled={busy}>
+            {copy.turnOn}
           </button>
         ) : null}
         {needsSignIn ? (
@@ -183,7 +205,12 @@ function ModelCard({
         <button type="button" className="button" onClick={onTest} disabled={busy}>
           {busy ? copy.testing : copy.test}
         </button>
-        {model.removable ? (
+        {server && !model.off ? (
+          <button type="button" className="button button--plain" onClick={() => onTurn(false)} disabled={busy}>
+            {copy.turnOff}
+          </button>
+        ) : null}
+        {model.removable && !server ? (
           <button type="button" className="button button--plain assistant-row__destructive" onClick={onRemove}>
             {copy.remove}
           </button>

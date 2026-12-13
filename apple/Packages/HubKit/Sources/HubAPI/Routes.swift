@@ -1354,6 +1354,12 @@ extension Routes {
 
         /// `204`, also when it is gone already; the server's own model answers again if it was picked.
         public static func remove(_ id: String) -> Endpoint<NoContent> { .send(.delete, "/models/\(segment(id))") }
+
+        /// The server's own model turned off or on again (its settings live on the server, so it is
+        /// never removed); answers the whole list. `409 answering` to turn it off while it answers.
+        public static func turnServer(on: Bool) -> Endpoint<ModelsPage> {
+            .send(.put, "/models/server", body: ModelSwitch(on: on))
+        }
     }
 }
 

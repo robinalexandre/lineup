@@ -22,6 +22,27 @@ struct ModelsTests {
         #expect(bodyObject(pick.body) as? [String: String] == ["id": "server"])
         #expect(Routes.Models.signIn("mdl_1a2b3c4d").path == "/models/mdl_1a2b3c4d/sign-in")
         #expect(Routes.Models.remove("mdl_1a2b3c4d").method == .delete)
+        let turn = Routes.Models.turnServer(on: false)
+        #expect(turn.method == .put && turn.path == "/models/server")
+        #expect(bodyObject(turn.body) as? [String: Bool] == ["on": false])
+    }
+
+    @Test("The server's model turned off stays listed and drops out of the chat's switch")
+    func serverOff() throws {
+        let json = Data(
+            #"""
+            {"active": "mdl_1a2b3c4d",
+             "models": [{"id": "server", "label": "Anthropic (Claude) claude-sonnet-5-5", "provider": "anthropic",
+                         "source": "server", "off": true},
+                        {"id": "mdl_1a2b3c4d", "label": "Work", "provider": "openai", "source": "app"},
+                        {"id": "mdl_2b3c4d5e", "label": "Home", "provider": "ollama", "source": "app"}]}
+            """#.utf8)
+        let page = try HubJSON.decoder().decode(ModelsPage.self, from: json)
+        #expect(page.models.count == 3 && page.models[0].off && !page.models[1].off)
+        #expect(page.choices.map(\.id) == ["mdl_1a2b3c4d", "mdl_2b3c4d5e"] && page.hasChoice)
+        var single = page
+        single.models.removeLast()
+        #expect(!single.hasChoice)
     }
 
     @Test("The list decodes leniently: an odd model is skipped, an unknown engine kept as unknown")
@@ -59,18 +80,22 @@ struct ModelsTests {
         #expect(try HubJSON.decoder().decode(ModelSignInResponse.self, from: plain).signIn.url == nil)
     }
 
-    @Test("The mock hub adds, picks and removes, and keeps the server's model")
+    @Test("The mock hub adds, picks and removes, and turns the server's model off, never while it answers")
     func mock() async throws {
         let mock = fixedMock()
         let start = try await mock.send(Routes.Models.list())
         #expect(start.active == "server" && start.hasChoice)
+        await #expect(throws: APIError.self) { try await mock.send(Routes.Models.turnServer(on: false)) }
         let added = try await mock.send(Routes.Models.add(NewModel(provider: "mistral", model: "mistral-large-latest", apiKey: "sk-test-0123456789"))).model
         #expect(added.hasAPIKey)
         let picked = try await mock.send(Routes.Models.pick(added.id))
         #expect(picked.activeModel?.id == added.id)
+        let off = try await mock.send(Routes.Models.turnServer(on: false))
+        #expect(off.models.first?.off == true && !off.choices.contains { $0.id == "server" })
+        await #expect(throws: APIError.self) { try await mock.send(Routes.Models.pick("server")) }
         _ = try await mock.send(Routes.Models.remove(added.id))
-        #expect(try await mock.send(Routes.Models.list()).active == "server")
-        await #expect(throws: APIError.self) { try await mock.send(Routes.Models.remove("server")) }
+        let after = try await mock.send(Routes.Models.list())
+        #expect(after.active == "server" && after.models.first?.off == false)
     }
 
     @Test("The route names its feature, so an older hub's 404 hides the screen")

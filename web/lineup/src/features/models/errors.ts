@@ -14,14 +14,17 @@ export function modelsErrorText(error: unknown, off: string = copy.off): string 
       return copy.error.tooMany;
     case 'not_available':
       return copy.error.notAvailable;
-    case 'not_removable':
-      return copy.error.notRemovable;
+    case 'answering':
+      return copy.error.answering;
+    case 'off':
+      return copy.error.isOff;
     case 'installing':
       return copy.error.installing;
     case 'upstream':
       return copy.error.upstream;
     case 'invalid':
-      return copy.error.invalid;
+      // The hub says in the app's language why an address is refused, and what to type instead.
+      return error.field === 'base_url' && error.detail ? error.detail : copy.error.invalid;
     case 'not_found':
     case 'disabled':
       return off;
