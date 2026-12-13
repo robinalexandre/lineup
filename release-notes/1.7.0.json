@@ -1,0 +1,37 @@
+{
+  "version": "1.7.0",
+  "notes": {
+    "en": [
+      "Sessions: talk to Claude Code or Codex on your computers from Lineup, start a session, answer its questions and follow what it does live.",
+      "Sessions: ready-made worktrees, shell and quick commands, annotated screenshots, and several agents racing on one task so you keep the best.",
+      "Code review: read a change's files, reply, approve deployments, and send failing checks or review notes to its session in one go.",
+      "Today: one Needs you inbox everywhere, with mutes and sounds; the app icon badge counts the same items.",
+      "Computers: battery, processor, memory and disk at a glance, with your Claude plan usage and each session's estimated cost.",
+      "Automations: run a prompt on a schedule or when something happens; long lists in the Pro space now fold by repository."
+    ],
+    "fr": [
+      "Sessions : parle à Claude Code ou Codex sur tes ordinateurs depuis Lineup, lance une session, réponds à ses questions et suis-la en direct.",
+      "Sessions : dossiers de travail prêts, commandes shell et rapides, captures annotées, et plusieurs agents en course sur une tâche pour garder le meilleur.",
+      "Revue de code : lis les fichiers d’une modification, réponds, approuve les déploiements et envoie d’un coup les échecs ou remarques à sa session.",
+      "Aujourd’hui : une seule boîte « À toi » partout, avec sourdines et sons ; la pastille de l’icône compte les mêmes éléments.",
+      "Ordinateurs : batterie, processeur, mémoire et disque d’un coup d’œil, avec l’usage de ton forfait Claude et le coût estimé de chaque session.",
+      "Automatisations : lance un prompt à heure fixe ou sur un événement ; les longues listes de l’espace Pro se replient par dépôt."
+    ],
+    "es": [
+      "Sesiones: habla con Claude Code o Codex en tus ordenadores desde Lineup, inicia una sesión, responde a sus preguntas y síguela en directo.",
+      "Sesiones: carpetas de trabajo listas, comandos de shell y rápidos, capturas anotadas y varios agentes compitiendo en una tarea para quedarte con el mejor.",
+      "Revisión de código: lee los archivos de un cambio, responde, aprueba despliegues y envía de una vez los fallos o comentarios a su sesión.",
+      "Hoy: una sola bandeja «Te toca» en todas partes, con silencios y sonidos; el globo del icono cuenta los mismos elementos.",
+      "Ordenadores: batería, procesador, memoria y disco de un vistazo, con el uso de tu plan de Claude y el coste estimado de cada sesión.",
+      "Automatizaciones: lanza un prompt a una hora fija o ante un evento; las listas largas del espacio Pro se pliegan por repositorio."
+    ],
+    "zh-Hans": [
+      "会话：在 Lineup 中与你电脑上的 Claude Code 或 Codex 对话，开始会话，回答它的问题并实时查看进展。",
+      "会话：现成的工作目录、Shell 和快捷命令、带标注的截图，以及让多个智能体同时完成一个任务并保留最好的结果。",
+      "代码审查：查看一次修改的文件、回复、批准部署，并一次性把失败的检查或审查意见发给对应会话。",
+      "今天：所有地方统一的“待你处理”收件箱，支持静音和提示音；应用图标角标统计相同的条目。",
+      "电脑：一眼看到电量、处理器、内存和磁盘，以及你的 Claude 套餐用量和每个会话的估算费用。",
+      "自动化：按计划或在事件发生时运行提示；Pro 空间中的长列表现在可以按仓库折叠。"
+    ]
+  }
+}
