@@ -49,6 +49,7 @@ from lineup_agent.hub import (
     respond,
     visible,
 )
+from lineup_agent.hub_computers import note_runner_status
 from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_push import Event
 from lineup_agent.hub_sessions import (
@@ -1779,6 +1780,8 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
     wait = body.get("wait", 0)
     if not isinstance(wait, int) or isinstance(wait, bool) or not 0 <= wait <= MAX_WAIT:
         raise invalid("wait", f"wait is 0 to {MAX_WAIT} seconds.")
+    # The computer's battery, memory and disk, a few times an hour (API §8.9).
+    await note_runner_status(request, machine, body.get("status"))
     queue = remote_queue(request)
     loop = asyncio.get_running_loop()
     deadline = loop.time() + wait

@@ -1042,6 +1042,22 @@ _SCHEMA = (
     );
     CREATE INDEX session_pr_links_number ON session_pr_links (number);
     """,
+    # Each computer's latest status (hub_computers.py, API §8.9): battery, CPU, memory, disk
+    # and uptime as its uploader or runner measured them, and the warnings already pushed.
+    """
+    CREATE TABLE machine_status (
+        machine TEXT PRIMARY KEY,
+        os TEXT NOT NULL,
+        battery TEXT,
+        cpu TEXT,
+        memory TEXT,
+        disk TEXT,
+        uptime_seconds INTEGER,
+        observed_at TEXT NOT NULL,
+        received_at TEXT NOT NULL,
+        warned TEXT NOT NULL DEFAULT '{}'
+    );
+    """,
 )
 
 # How long a live state says something (API §8.7): working needs a fresh hook within

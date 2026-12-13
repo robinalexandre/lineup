@@ -462,6 +462,143 @@ public struct PlanUsage: Codable, Hashable, Sendable {
     }
 }
 
+/// One computer's status (§8.9): each figure is `nil` when its computer could not read it, never 0.
+public struct ComputerStatus: Codable, Hashable, Sendable, Identifiable {
+    public struct Battery: Codable, Hashable, Sendable {
+        public var percent: Int
+        public var charging: Bool
+        public var plugged: Bool
+
+        public init(percent: Int, charging: Bool = false, plugged: Bool = false) {
+            self.percent = percent
+            self.charging = charging
+            self.plugged = plugged
+        }
+    }
+
+    public struct Cpu: Codable, Hashable, Sendable {
+        public var percent: Double
+        public var cores: Int
+
+        public init(percent: Double, cores: Int = 1) {
+            self.percent = percent
+            self.cores = cores
+        }
+    }
+
+    /// Bytes: memory (`available`, what a program could take) and the volume holding the home folder (`free`).
+    public struct Space: Codable, Hashable, Sendable {
+        public var total: Int64
+        public var free: Int64
+
+        public init(total: Int64, free: Int64) {
+            self.total = total
+            self.free = free
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            total = try c.decode(Int64.self, forKey: .total)
+            free = try c.decodeIfPresent(Int64.self, forKey: .free) ?? c.decode(Int64.self, forKey: .available)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(total, forKey: .total)
+            try c.encode(free, forKey: .free)
+        }
+
+        enum CodingKeys: String, CodingKey { case total, free, available }
+    }
+
+    public var machine: String
+    /// `macos`, `linux`, `windows` or `other`.
+    public var os: String
+    public var observedAt: Date?
+    public var battery: Battery?
+    public var cpu: Cpu?
+    public var memory: Space?
+    public var disk: Space?
+    public var uptimeSeconds: Int?
+    /// The warnings that hold now (`disk_low`, `battery_low`); one a newer hub adds has no words here.
+    public var warnings: [String]
+    /// A session is open on that computer.
+    public var running: Bool
+
+    public init(
+        machine: String, os: String = "other", observedAt: Date? = nil, battery: Battery? = nil, cpu: Cpu? = nil,
+        memory: Space? = nil, disk: Space? = nil, uptimeSeconds: Int? = nil, warnings: [String] = [], running: Bool = false
+    ) {
+        self.machine = machine
+        self.os = os
+        self.observedAt = observedAt
+        self.battery = battery
+        self.cpu = cpu
+        self.memory = memory
+        self.disk = disk
+        self.uptimeSeconds = uptimeSeconds
+        self.warnings = warnings
+        self.running = running
+    }
+
+    public var id: String { machine }
+
+    enum CodingKeys: String, CodingKey {
+        case machine, os, battery, cpu, memory, disk, warnings, running
+        case observedAt = "observed_at"
+        case uptimeSeconds = "uptime_seconds"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        machine = try c.decode(String.self, forKey: .machine)
+        os = (try? c.decodeIfPresent(String.self, forKey: .os)) ?? "other"
+        observedAt = (try? c.decodeIfPresent(Date.self, forKey: .observedAt)) ?? nil
+        battery = (try? c.decodeIfPresent(Battery.self, forKey: .battery)) ?? nil
+        cpu = (try? c.decodeIfPresent(Cpu.self, forKey: .cpu)) ?? nil
+        memory = (try? c.decodeIfPresent(Space.self, forKey: .memory)) ?? nil
+        disk = (try? c.decodeIfPresent(Space.self, forKey: .disk)) ?? nil
+        uptimeSeconds = (try? c.decodeIfPresent(Int.self, forKey: .uptimeSeconds)) ?? nil
+        warnings = (try? c.decodeIfPresent([String].self, forKey: .warnings)) ?? []
+        running = (try? c.decodeIfPresent(Bool.self, forKey: .running)) ?? false
+    }
+
+    /// The warnings the app has words for, in the order the hub gave them.
+    public var knownWarnings: [Warning] { warnings.compactMap(Warning.init(rawValue:)) }
+
+    public enum Warning: String, Hashable, Sendable {
+        case diskLow = "disk_low"
+        case batteryLow = "battery_low"
+    }
+
+    /// Memory in use as a share of the total, 0 to 100; `nil` when memory is unknown.
+    public var memoryUsedPercent: Double? {
+        guard let memory, memory.total > 0 else { return nil }
+        return min(max(Double(memory.total - memory.free) / Double(memory.total) * 100, 0), 100)
+    }
+
+    /// The share of the disk in use, 0 to 100; `nil` when the disk is unknown.
+    public var diskUsedPercent: Double? {
+        guard let disk, disk.total > 0 else { return nil }
+        return min(max(Double(disk.total - disk.free) / Double(disk.total) * 100, 0), 100)
+    }
+}
+
+/// `GET /sessions/computers`: every computer that ever reported, by name.
+public struct ComputersStatus: Codable, Hashable, Sendable {
+    public var computers: [ComputerStatus]
+
+    public init(computers: [ComputerStatus] = []) { self.computers = computers }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let read = (try? c.decodeIfPresent([Lenient<ComputerStatus>].self, forKey: .computers)) ?? []
+        computers = read.compactMap(\.value)
+    }
+
+    enum CodingKeys: String, CodingKey { case computers }
+}
+
 /// `GET /sessions`
 public struct SessionsPage: Codable, Hashable, Sendable {
     public var sessions: [SessionSummary]

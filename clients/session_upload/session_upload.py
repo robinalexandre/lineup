@@ -5279,6 +5279,8 @@ def upload(
         }
         if error is None and not run.expired():
             send_limits(paths, client, found.machine, state)
+            if not run.expired():
+                send_status(paths, client, found.machine, state)
         state["last_run"] = summary
         remember_origin(paths, found, client)
         _note_unreachable(state, unreachable, client.answers > 0)
@@ -5397,6 +5399,360 @@ def send_limits(
         log(paths, f"usage: {error}")
         return False
     state["limits"] = {"at": now, "observed_at": seen["observed_at"], "digest": digest}
+    return True
+
+
+# --- The computer's status (API §8.9) ----------------------------------------------------
+#
+# Battery, CPU, memory, free disk and uptime, read with the standard library and the
+# system's own tools: pmset, vm_stat and sysctl on macOS, /proc and /sys on Linux, the
+# kernel's functions through ctypes on Windows. Every parser is a pure function of the text
+# or the numbers the system gave, so each OS is tested from fixtures on any computer. A
+# figure that cannot be read is None: nothing else leaves the computer (no process, path,
+# volume or network name).
+
+STATUS_MIN_GAP = 15 * 60.0
+STATUS_UNSUPPORTED_PAUSE = 24 * 3600.0
+STATUS_COMMAND_TIMEOUT = 3.0
+# Windows has no load average: the busy share is measured over this long.
+STATUS_CPU_SAMPLE = 0.25
+
+
+def probe_platform(platform: str | None = None) -> str:
+    """macos, linux, windows (a native Python) or other."""
+    platform = sys.platform if platform is None else platform
+    if platform == "darwin":
+        return "macos"
+    if platform.startswith("linux"):
+        return "linux"
+    if platform == "win32":
+        return "windows"
+    return "other"
+
+
+def _percent(value: float) -> float:
+    return round(min(max(value, 0.0), 100.0), 1)
+
+
+def parse_pmset_battery(text: str) -> dict[str, Any] | None:
+    """`pmset -g batt`: the internal battery, or None on a Mac without one."""
+    source = re.search(r"Now drawing from '([^']*)'", text)
+    found = re.search(r"(\d{1,3})%;\s*([^;\n]*)", text)
+    if not found:
+        return None
+    percent = int(found.group(1))
+    if percent > 100:
+        return None
+    word = found.group(2).strip().lower()
+    on_ac = bool(source) and source.group(1).lower().startswith("ac")
+    charging = word in ("charging", "finishing charge")
+    plugged = on_ac or charging or word in ("charged", "ac attached", "not charging")
+    return {"percent": percent, "charging": charging, "plugged": plugged}
+
+
+def parse_vm_stat(text: str) -> int | None:
+    """`vm_stat`: the bytes a program could take without waiting (free, inactive,
+    speculative and purgeable pages), or None when the output is not vm_stat's."""
+    size = re.search(r"page size of (\d+) bytes", text)
+    if not size:
+        return None
+    pages = {}
+    for key, count in re.findall(r"^Pages ([a-z ]+?):\s+(\d+)\.?\s*$", text, re.MULTILINE):
+        pages[key] = int(count)
+    if "free" not in pages:
+        return None
+    usable = sum(pages.get(key, 0) for key in ("free", "inactive", "speculative", "purgeable"))
+    return usable * int(size.group(1))
+
+
+def parse_integer(text: str) -> int | None:
+    """`sysctl -n hw.memsize` and the like: one whole number."""
+    found = re.fullmatch(r"\s*(\d+)\s*", text or "")
+    return int(found.group(1)) if found else None
+
+
+def parse_boottime(text: str, now: float) -> int | None:
+    """`sysctl -n kern.boottime` ("{ sec = 1700000000, usec = 0 } Tue ..."): seconds up."""
+    found = re.search(r"\bsec\s*=\s*(\d+)", text or "")
+    if not found or int(found.group(1)) > now:
+        return None
+    return int(now - int(found.group(1)))
+
+
+def parse_meminfo(text: str) -> tuple[int, int] | None:
+    """/proc/meminfo: total and available bytes; where the kernel has no MemAvailable
+    (before 3.14), free plus buffers and cache."""
+    values = {}
+    for key, kilobytes in re.findall(r"^(\w+):\s+(\d+)\s*kB", text, re.MULTILINE):
+        values[key] = int(kilobytes) * 1024
+    total = values.get("MemTotal")
+    if not total:
+        return None
+    available = values.get("MemAvailable")
+    if available is None:
+        available = sum(values.get(key, 0) for key in ("MemFree", "Buffers", "Cached"))
+    return total, min(available, total)
+
+
+def parse_proc_uptime(text: str) -> int | None:
+    found = re.match(r"\s*(\d+(?:\.\d+)?)", text or "")
+    return int(float(found.group(1))) if found else None
+
+
+def parse_power_supplies(supplies: dict[str, dict[str, str]]) -> dict[str, Any] | None:
+    """/sys/class/power_supply: the files of each supply by its name. The first system
+    battery (a mouse's or a headset's, scope Device, is not the computer's)."""
+    for name in sorted(supplies):
+        files = supplies[name]
+        if files.get("type", "").strip().lower() != "battery":
+            continue
+        if files.get("scope", "").strip().lower() == "device":
+            continue
+        capacity = parse_integer(files.get("capacity", ""))
+        if capacity is None or capacity > 100:
+            continue
+        word = files.get("status", "").strip().lower()
+        charging = word == "charging"
+        mains = any(
+            other.get("type", "").strip().lower() in ("mains", "usb", "ups")
+            and other.get("online", "").strip() == "1"
+            for other in supplies.values()
+        )
+        plugged = mains or charging or word in ("full", "not charging")
+        return {"percent": capacity, "charging": charging, "plugged": plugged}
+    return None
+
+
+def read_power_supplies(root: Path = Path("/sys/class/power_supply")) -> dict[str, dict[str, str]]:
+    supplies: dict[str, dict[str, str]] = {}
+    try:
+        folders = sorted(root.iterdir())
+    except OSError:
+        return supplies
+    for folder in folders:
+        files = {}
+        for key in ("type", "scope", "capacity", "status", "online"):
+            try:
+                files[key] = (folder / key).read_text(encoding="utf-8", errors="replace")[:64]
+            except OSError:
+                continue
+        supplies[folder.name] = files
+    return supplies
+
+
+def parse_windows_power(ac_line: int, battery_flag: int, percent: int) -> dict[str, Any] | None:
+    """GetSystemPowerStatus: ACLineStatus (1 on mains), BatteryFlag (8 charging, 128 no
+    battery, 255 unknown) and BatteryLifePercent (255 unknown)."""
+    if battery_flag in (128, 255) or not 0 <= percent <= 100:
+        return None
+    charging = bool(battery_flag & 8)
+    return {"percent": percent, "charging": charging, "plugged": ac_line == 1 or charging}
+
+
+def windows_cpu_percent(first: tuple[int, int, int], second: tuple[int, int, int]) -> float | None:
+    """Two GetSystemTimes readings (idle, kernel, user; kernel includes idle): the busy
+    share between them."""
+    idle = second[0] - first[0]
+    total = (second[1] - first[1]) + (second[2] - first[2])
+    if total <= 0 or idle < 0:
+        return None
+    return _percent(100.0 * (total - idle) / total)
+
+
+def load_percent(load: float, cores: int) -> float:
+    """The 1-minute load average over the cores, as a share (a busy queue counts past 100)."""
+    return _percent(100.0 * load / max(cores, 1))
+
+
+def _probe_command(argv: list[str]) -> str | None:
+    try:
+        done = subprocess.run(  # noqa: S603 (a fixed list of the system's own tools, no shell)
+            argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=STATUS_COMMAND_TIMEOUT,
+            env={**os.environ, "LC_ALL": "C"},
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else None
+
+
+def _read_text(path: str) -> str | None:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return handle.read(1 << 16)
+    except OSError:
+        return None
+
+
+def _disk() -> dict[str, int] | None:
+    try:
+        usage = shutil.disk_usage(Path.home())
+    except OSError:
+        return None
+    return {"total": int(usage.total), "free": int(usage.free)} if usage.total > 0 else None
+
+
+def _load_cpu() -> dict[str, Any] | None:
+    try:
+        load = os.getloadavg()[0]
+    except (AttributeError, OSError):
+        return None
+    cores = os.cpu_count() or 1
+    return {"percent": load_percent(load, cores), "cores": cores}
+
+
+def _macos_probes(now: float) -> dict[str, Any]:
+    total = parse_integer(_probe_command(["sysctl", "-n", "hw.memsize"]) or "")
+    available = parse_vm_stat(_probe_command(["vm_stat"]) or "")
+    memory = None
+    if total and available is not None:
+        memory = {"total": total, "available": min(available, total)}
+    boot = _probe_command(["sysctl", "-n", "kern.boottime"]) or ""
+    return {
+        "battery": parse_pmset_battery(_probe_command(["pmset", "-g", "batt"]) or ""),
+        "cpu": _load_cpu(),
+        "memory": memory,
+        "disk": _disk(),
+        "uptime_seconds": parse_boottime(boot, now),
+    }
+
+
+def _linux_probes(now: float) -> dict[str, Any]:
+    memory = parse_meminfo(_read_text("/proc/meminfo") or "")
+    return {
+        "battery": parse_power_supplies(read_power_supplies()),
+        "cpu": _load_cpu(),
+        "memory": {"total": memory[0], "available": memory[1]} if memory else None,
+        "disk": _disk(),
+        "uptime_seconds": parse_proc_uptime(_read_text("/proc/uptime") or ""),
+    }
+
+
+def _windows_probes(now: float) -> dict[str, Any]:  # pragma: no cover (Windows only)
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+
+    class PowerStatus(ctypes.Structure):
+        _fields_ = [
+            ("ACLineStatus", ctypes.c_ubyte),
+            ("BatteryFlag", ctypes.c_ubyte),
+            ("BatteryLifePercent", ctypes.c_ubyte),
+            ("SystemStatusFlag", ctypes.c_ubyte),
+            ("BatteryLifeTime", wintypes.DWORD),
+            ("BatteryFullLifeTime", wintypes.DWORD),
+        ]
+
+    class MemoryStatus(ctypes.Structure):
+        _fields_ = [
+            ("dwLength", wintypes.DWORD),
+            ("dwMemoryLoad", wintypes.DWORD),
+            ("ullTotalPhys", ctypes.c_ulonglong),
+            ("ullAvailPhys", ctypes.c_ulonglong),
+            ("ullTotalPageFile", ctypes.c_ulonglong),
+            ("ullAvailPageFile", ctypes.c_ulonglong),
+            ("ullTotalVirtual", ctypes.c_ulonglong),
+            ("ullAvailVirtual", ctypes.c_ulonglong),
+            ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+        ]
+
+    def system_times() -> tuple[int, int, int] | None:
+        parts = [wintypes.FILETIME() for _ in range(3)]
+        if not kernel32.GetSystemTimes(*(ctypes.byref(part) for part in parts)):
+            return None
+        return tuple((p.dwHighDateTime << 32) | p.dwLowDateTime for p in parts)  # type: ignore[return-value]
+
+    battery = None
+    power = PowerStatus()
+    if kernel32.GetSystemPowerStatus(ctypes.byref(power)):
+        battery = parse_windows_power(
+            power.ACLineStatus, power.BatteryFlag, power.BatteryLifePercent
+        )
+    memory = None
+    ram = MemoryStatus()
+    ram.dwLength = ctypes.sizeof(MemoryStatus)
+    if kernel32.GlobalMemoryStatusEx(ctypes.byref(ram)) and ram.ullTotalPhys:
+        memory = {"total": int(ram.ullTotalPhys), "available": int(ram.ullAvailPhys)}
+    cpu = None
+    first = system_times()
+    time.sleep(STATUS_CPU_SAMPLE)
+    second = system_times()
+    if first and second:
+        busy = windows_cpu_percent(first, second)
+        if busy is not None:
+            cpu = {"percent": busy, "cores": os.cpu_count() or 1}
+    kernel32.GetTickCount64.restype = ctypes.c_ulonglong
+    return {
+        "battery": battery,
+        "cpu": cpu,
+        "memory": memory,
+        "disk": _disk(),
+        "uptime_seconds": int(kernel32.GetTickCount64() // 1000),
+    }
+
+
+STATUS_PROBES: dict[str, Callable[[float], dict[str, Any]]] = {
+    "macos": _macos_probes,
+    "linux": _linux_probes,
+    "windows": _windows_probes,
+}
+
+
+def computer_status(now: float | None = None, platform: str | None = None) -> dict[str, Any]:
+    """What this computer is doing now, for `PUT /sessions/status`. Never raises: a probe
+    that fails leaves its figures None."""
+    now = time.time() if now is None else now
+    name = probe_platform(platform)
+    status: dict[str, Any] = {
+        "os": name,
+        "observed_at": iso(now),
+        "battery": None,
+        "cpu": None,
+        "memory": None,
+        "disk": None,
+        "uptime_seconds": None,
+    }
+    probe = STATUS_PROBES.get(name)
+    try:
+        status.update(probe(now) if probe else {"disk": _disk()})
+    except Exception:  # noqa: BLE001 (a probe that fails must never break the upload)
+        status["disk"] = status["disk"] or _disk()
+    return status
+
+
+def status_due(state: dict[str, Any], now: float) -> bool:
+    last = state.get("status") if isinstance(state.get("status"), dict) else {}
+    paused = last.get("unsupported_until")
+    if _finite(paused) and now < paused:
+        return False
+    return not (_finite(last.get("at")) and 0 <= now - last["at"] < STATUS_MIN_GAP)
+
+
+def send_status(
+    paths: Paths, client: Client, machine: str, state: dict[str, Any], now: float | None = None
+) -> bool:
+    """`PUT /sessions/status`, at most every 15 minutes. Never raises."""
+    now = time.time() if now is None else now
+    if not status_due(state, now):
+        return False
+    body = {"machine": machine, **computer_status(now)}
+    try:
+        client.call("PUT", "/sessions/status", body)
+    except HubError as error:
+        if error.status == 404:
+            state["status"] = {"at": now, "unsupported_until": now + STATUS_UNSUPPORTED_PAUSE}
+        else:
+            log(paths, f"status: {error}")
+        return False
+    except Unreachable as error:
+        log(paths, f"status: {error}")
+        return False
+    state["status"] = {"at": now}
     return True
 
 

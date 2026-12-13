@@ -13,6 +13,7 @@ extension MockServer {
         let id = parts.first ?? ""
         if parts.count == 2, parts[1] == "rights" { return try sessionRightsRoute(id) }
         if parts == ["usage"] { return .json(planUsage()) }
+        if parts == ["computers"] { return .json(computersStatus()) }
         switch Self.shape(parts, words: ["facets", "search", "messages"]) {
         case "":
             let filtered = try filterSessions(request)
@@ -122,6 +123,32 @@ extension MockServer {
         }
         let overall = windows.map { PlanWindow(kind: $0.kind, usedPercentage: $0.usedPercentage, resetsAt: $0.resetsAt, machine: first) }
         return PlanUsage(machines: computers, overall: PlanUsage.Overall(windows: overall))
+    }
+
+    /// `GET /sessions/computers` (§8.9): the first computer a laptop on its battery, the next one
+    /// a desktop with a disk nearly full and no battery, seen by the mock's clock.
+    func computersStatus() -> ComputersStatus {
+        let now = db.clock.now
+        let gib: Int64 = 1 << 30
+        let machines = Set(db.sessions.map(\.machine)).sorted()
+        var computers: [ComputerStatus] = []
+        for (index, machine) in machines.enumerated() {
+            if index == 0 {
+                computers.append(ComputerStatus(
+                    machine: machine, os: "macos", observedAt: now.addingTimeInterval(-240),
+                    battery: .init(percent: 87, charging: false, plugged: false), cpu: .init(percent: 24, cores: 8),
+                    memory: .init(total: 16 * gib, free: 6 * gib), disk: .init(total: 500 * gib, free: 212 * gib),
+                    uptimeSeconds: 3 * 86_400, running: true
+                ))
+            } else {
+                computers.append(ComputerStatus(
+                    machine: machine, os: "linux", observedAt: now.addingTimeInterval(-3_000),
+                    cpu: .init(percent: 6, cores: 4), memory: .init(total: 32 * gib, free: 30 * gib),
+                    disk: .init(total: 500 * gib, free: 10 * gib), uptimeSeconds: 12 * 86_400, warnings: ["disk_low"]
+                ))
+            }
+        }
+        return ComputersStatus(computers: computers)
     }
 
     func sessionsFreshness() -> SessionUploads? {

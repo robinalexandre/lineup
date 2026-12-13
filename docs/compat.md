@@ -109,6 +109,15 @@ before); a newer uploader on an older hub gets `404` and asks again a day later,
 `hooks install` only adds hooks Claude Code knows (`StopFailure` and `Interrupt` from 2.1.335
 on).
 
+Computers at a glance (`computers_status`, listed with `sessions`,
+[hub-api.md §8.9](hub-api.md#89-computers-at-a-glance)) is two new routes and one optional
+`status` object in the runner's poll body, which an older hub ignores. An older app never
+calls the routes (it checks the name) and a newer app on an older hub hides the section; a
+newer uploader on an older hub gets `404` and asks again a day later, an older uploader sends
+nothing and its computer simply never appears. Its push is the existing `session.prompt`
+kind, in the `session_prompt` category (and under the computer's mute) an older app already
+knows.
+
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is
 listed, and an older app never calls them. A session an automation starts is an ordinary

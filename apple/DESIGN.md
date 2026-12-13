@@ -1204,6 +1204,17 @@ grouped by day ("Aujourd'hui", "Hier", "lundi 23 novembre"). Search field always
 - Nothing uploaded: "Aucune session envoyée." with "Le hook d'envoi n'a encore rien
   transmis."
 
+**Computers** (API §8.9, feature `computers_status`). Under the plan's gauges, one line:
+"Ordinateurs · 2 ordinateurs" with an amber chip per computer that warns ("Disque presque
+plein sur tower", "Batterie faible sur mac"); tapped, each computer with its name, "session en
+cours" when one is open there, "vu il y a 4 min", then one line per figure the hub knew:
+Batterie (with "en charge" or "sur secteur"), Processeur, Mémoire, Disque ("212 Go libres sur
+500 Go"), Allumé depuis. A bar shows the shares; it turns amber at a low battery, a full
+disk, or 90 % of CPU or memory. An unknown figure (a desktop's battery, a failed probe) has
+no line, never 0; a computer that stopped reporting keeps its last figures with that age.
+Nothing on a hub without the feature or while no computer reported; an unreadable answer
+says so inline with Réessayer (§20 rule 2).
+
 **Search.** Scope bar "Tout · Titres · Messages". Suggested tokens: `repo:widgets`,
 `branche:feat/x`, `sur:mac`, `avant:2026-11-01`. Accents and case do not matter. Result
 header: "12 résultats dans 5 sessions". Results are grouped by session: the session

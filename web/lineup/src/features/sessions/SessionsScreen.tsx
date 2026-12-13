@@ -29,6 +29,7 @@ import { ScopePickerRow, SearchHome, SearchResultsPane, SessionsListPane } from 
 import { SessionsRemoteBar } from './remote/entry';
 import { RightsView } from './remote/RightsView';
 import { TranscriptView } from './TranscriptView';
+import { ComputersStrip } from './computers/ComputersStrip';
 import { PlanUsageStrip } from './usage/PlanUsageStrip';
 import './sessions.css';
 
@@ -126,6 +127,7 @@ export function SessionsScreen({ rights = false }: { rights?: boolean } = {}) {
       <SessionsRemoteBar />
       <AutomationsLink />
       <PlanUsageStrip />
+      <ComputersStrip />
       <div className="sessions-field">
         <Icon name="search" size={14} />
         <input

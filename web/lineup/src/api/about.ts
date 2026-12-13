@@ -59,6 +59,8 @@ export const FEATURES = [
   'sessions_plan',
   // A PR linked to a session or unlinked by hand (§8.8): absent from a hub that predates it.
   'sessions_pr_links_manual',
+  // Each computer's battery, CPU, memory and disk (§8.9): absent from a hub that predates it.
+  'computers_status',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

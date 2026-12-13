@@ -2321,6 +2321,8 @@ class Runner:
         # The live activity kinds the hub takes beyond the first three (its poll answer's
         # ``activity_kinds``): "plan" from a hub that shows Claude's plan.
         self.activity_kinds: frozenset[str] = frozenset()
+        # When the computer's status last went with a poll (API §8.9).
+        self.status_state: dict[str, Any] = {}
 
     def upload(self) -> None:
         """The reply on its way: the uploader sends what the transcript gained."""
@@ -2339,7 +2341,7 @@ class Runner:
             )
 
     def report(self, wait: int, computer: str = "on") -> dict[str, Any]:
-        return {
+        report = {
             "computer": computer,
             "repos": offered(self.config),
             "version": VERSION,
@@ -2348,6 +2350,12 @@ class Runner:
             "held": dict(self.held),
             "wait": wait,
         }
+        now = time.time()
+        if su.status_due(self.status_state, now):
+            # The computer's battery, memory and disk ride the poll, a few times an hour.
+            self.status_state["status"] = {"at": now}
+            report["status"] = su.computer_status(now)
+        return report
 
     def running(self) -> list[str]:
         """The commands this runner holds: claimed and not yet reported ended."""

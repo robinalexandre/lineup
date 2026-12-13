@@ -214,7 +214,8 @@ Device = {
   Claude plan's gauges and each session's estimated cost, §8.3 and §8.6) and
   `sessions_live_state` (the live state of terminal sessions, §8.7) and `sessions_plan`
   (Claude's plan on a session, §8.3 and §8.4) and `sessions_pr_links_manual` (a PR linked to
-  a session or unlinked by hand, §8.8) with `HUB_SESSIONS`,
+  a session or unlinked by hand, §8.8) and `computers_status` (each computer's battery, CPU,
+  memory and disk, §8.9) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) with both
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
   `dev_pr_files` (a GitHub PR's changed files, §7.1), `dev_pr_notes` (review notes pinned
@@ -2892,6 +2893,62 @@ of them) and what a number typed by the user needs.
 - The answer lets an app settle what it showed at once; the other apps read the change on
   their next read of the session or of `GET /dev`.
 
+### 8.9 Computers at a glance
+
+Feature `computers_status` in `GET /about` (with `sessions`; an older server lists neither the
+name nor the routes, which answer `404`). Each computer's battery, CPU, memory, free disk and
+uptime, measured by its own uploader or runner with the standard library
+([sessions.md](sessions.md#computers-at-a-glance) says how, per system); the hub never asks a
+computer for them. Numbers only: no process, path, volume or network name.
+
+`PUT /sessions/status` (kind `uploader`), sent by the uploader at the end of a run, at most
+every 15 minutes; a runner puts the same object as `status` in its poll
+(`POST /sessions/remote/runner/poll`, §8.4) as often, and a malformed one there is left out
+without failing the poll:
+
+```json
+{"machine": "mac", "os": "macos" | "linux" | "windows" | "other",
+ "observed_at": "2026-12-13T10:00:00Z",
+ "battery": {"percent": 87, "charging": false, "plugged": false} | null,
+ "cpu": {"percent": 23.5, "cores": 8} | null,
+ "memory": {"total": 17179869184, "available": 6442450944} | null,
+ "disk": {"total": 494384795648, "free": 210000000000} | null,
+ "uptime_seconds": 86400 | null}
+```
+
+Answers `{"machine": "mac", "stored": true}`; a report older than the one kept is not stored
+(`stored: false`). `null` or a missing figure is unknown: a computer without a battery sends
+`battery: null`, and a probe that failed leaves its figure out. `cpu.percent` is the busy
+share, 0 to 100: the 1-minute load average over the cores on macOS and Linux (a long queue
+counts as 100), a quarter-second sample on Windows. `memory.available` is what a program could
+take without waiting (macOS: free, inactive, speculative and purgeable pages; Linux:
+`MemAvailable`). `disk` is the volume holding the user's home folder. An unknown `os` is
+`other`; unknown fields are ignored; `observed_at` missing, unreadable or in the future is the
+hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malformed figure,
+`machine` for another computer's.
+
+`GET /sessions/computers` (kind `app`): every computer that ever reported, by name:
+
+```json
+{"computers": [{"machine": "mac", "os": "macos", "observed_at": instant,
+                "battery": … | null, "cpu": … | null, "memory": … | null, "disk": … | null,
+                "uptime_seconds": 86400 | null,
+                "warnings": ["disk_low", "battery_low"],   // those that hold now
+                "running": true}]}                          // a session is open there
+```
+
+The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
+last figures with that age, never 0.
+
+**Warnings.** `disk_low` starts when the free share is under 5 % or under 2 GiB, and ends
+at 8 % and 3 GiB; `battery_low` when the battery is at 15 % or less and not plugged in, and
+ends at 25 % or when plugged in. `GET` lists those that hold. A push (`session.prompt`, §11.3,
+the user's `session_prompt` category, `item_id` `computer:<machine>`, `url` `hub://sessions`,
+occurrence `<warning>:<since>`) goes once per warning when it starts, or when a session
+becomes open on that computer while it holds (a session is open as in §8.3; one the app
+drives counts too), under the user's mutes of the computer (§5.1). The warning is
+forgotten once it ends, so the next one pushes again.
+
 ## 9. Guides, workouts, meals
 
 The guides' store (`GuideStore`, [guides.md](guides.md)), under device auth, with
@@ -3420,6 +3477,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `PUT /sessions/usage` (feature `sessions_usage`) | `uploader` | §8.6 |
 | `GET /sessions/usage` (feature `sessions_usage`) | `app` | §8.6 |
 | `POST /sessions/live` (feature `sessions_live_state`) | `uploader` | §8.7 |
+| `PUT /sessions/status` (feature `computers_status`) | `uploader` | §8.9 |
+| `GET /sessions/computers` (feature `computers_status`) | `app` | §8.9 |
 | `GET /sessions/remote`, `PUT /sessions/remote/machines/{machine}`, `POST /sessions/remote/send`, `POST /sessions/remote/start`, `GET /sessions/remote/commands`, `GET /sessions/remote/commands/{id}`, `POST /sessions/remote/commands/{id}/cancel`, `GET /sessions/remote/prompts`, `POST /sessions/remote/prompts/{id}/answer`, `GET /sessions/remote/activity`, `GET /sessions/{id}/rights` (feature `sessions_remote`) | `app` | §8.4 |
 | `POST /sessions/remote/runner/poll`, `POST /sessions/remote/runner/commands/{id}/claim`, `/events`, `/prompts`, `GET /sessions/remote/runner/prompts/{id}` | `runner` | §8.4 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |

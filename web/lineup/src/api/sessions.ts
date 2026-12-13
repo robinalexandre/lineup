@@ -269,6 +269,26 @@ export function unlinkSessionPr(client: HubClient, sessionId: string, pr: PrRef)
   return client.request<SessionPrLinks>(prLinkPath(sessionId, pr), { method: 'DELETE', idempotencyKey: false });
 }
 
+/** One computer's latest status (`GET /sessions/computers`, §8.9); each figure is null when unknown. */
+export interface ComputerStatus {
+  machine: string;
+  os: string;
+  observed_at: Instant;
+  battery: { percent: number; charging: boolean; plugged: boolean } | null;
+  cpu: { percent: number; cores: number } | null;
+  memory: { total: number; available: number } | null;
+  disk: { total: number; free: number } | null;
+  uptime_seconds: number | null;
+  /** The warnings that hold now: 'disk_low', 'battery_low', and any a newer hub adds. */
+  warnings: string[];
+  /** A session is open on that computer. */
+  running: boolean;
+}
+
+export function getComputers(client: HubClient, signal?: AbortSignal): Promise<{ computers: ComputerStatus[] }> {
+  return client.request<{ computers: ComputerStatus[] }>('/sessions/computers', { signal });
+}
+
 export function getFacets(client: HubClient): Promise<SessionFacets> {
   return client.request<SessionFacets>('/sessions/facets');
 }
