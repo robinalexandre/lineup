@@ -52,6 +52,17 @@ public struct SessionPR: Codable, Hashable, Sendable {
         manual = (try? c.decodeIfPresent(Bool.self, forKey: .manual)) ?? false
     }
 
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(repo, forKey: .repo)
+        try c.encode(number, forKey: .number)
+        try c.encodeIfPresent(url, forKey: .url)
+        try c.encodeIfPresent(id, forKey: .id)
+        try c.encodeIfPresent(status, forKey: .status)
+        try c.encodeIfPresent(title, forKey: .title)
+        if manual { try c.encode(true, forKey: .manual) }
+    }
+
     /// The same PR as another link of the session: by repository (whatever its case) and number.
     public func names(repo other: String?, number otherNumber: Int) -> Bool {
         number == otherNumber && (repo ?? "").caseInsensitiveCompare(other ?? "") == .orderedSame

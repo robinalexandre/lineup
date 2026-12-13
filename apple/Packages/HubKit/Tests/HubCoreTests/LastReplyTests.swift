@@ -5,7 +5,7 @@ import Testing
 @Suite("The latest reply on a session's row")
 struct LastReplyTests {
     func session(_ extra: String) throws -> SessionSummary {
-        let json = #"{"id": "s1", "space": "pro", "kind": "interactive", "machine": "mac", \#(extra) "messages": 2, "prompts": 1, "prs": []}"#
+        let json = #"{"id": "s1", "space": "pro", "kind": "interactive", "machine": "mac", \#(extra) "messages": 2, "prompts": 1, "prs": [], "open": false, "agents": 0}"#
         return try JSONDecoder().decode(SessionSummary.self, from: Data(json.utf8))
     }
 
