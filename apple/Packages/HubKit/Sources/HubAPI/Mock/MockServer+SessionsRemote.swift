@@ -19,6 +19,8 @@ struct MockSessionsRemote: Sendable {
         var coder = false
         /// The runner's own shell switch; `nil` for a runner older than 1.3.
         var shell: ComputerSwitch?
+        /// The clean-up preview its runner reports; its `reportedAt` is the mock's clock minus two minutes.
+        var cleanup: CleanupPreview?
 
         var ready: Bool { enabled && runner && computer == .on }
     }
@@ -65,11 +67,24 @@ struct MockSessionsRemote: Sendable {
             name == "mac"
                 ? Machine(
                     name: name, enabled: true, computer: .on, runner: true,
-                    repos: [RemoteRepo(id: "widgets", isDefault: true), RemoteRepo(id: "lineup")], shell: .on)
+                    repos: [RemoteRepo(id: "widgets", isDefault: true), RemoteRepo(id: "lineup")], shell: .on,
+                    cleanup: demoCleanup)
                 : Machine(name: name, enabled: false, computer: nil, runner: false, repos: [], shell: .off)
         }
         return remote
     }
+
+    /// The demo's preview: two worktrees go (one after its archive script), four stay for different reasons.
+    static let demoCleanup = CleanupPreview(
+        removal: .on, reportedAt: nil,
+        worktrees: [
+            CleanupWorktree(id: "wt_1", repo: "widgets", branch: "fix/cart-total", willRemove: true, archive: .pending),
+            CleanupWorktree(id: "wt_2", repo: "widgets", branch: "feat/old-banner", willRemove: true),
+            CleanupWorktree(id: "wt_3", repo: "lineup", branch: "feat/sessions/wip", keptReason: .uncommitted),
+            CleanupWorktree(id: "wt_4", repo: "lineup", branch: "feat/auth", keptReason: .prOpen),
+            CleanupWorktree(id: "wt_5", repo: "widgets", branch: "chore/deps", keptReason: .archiveFailed, archive: .failed),
+            CleanupWorktree(id: "wt_6", repo: "lineup", branch: "spike/graph", keptReason: .noPR),
+        ])
 
     static let shellTimeouts = ShellRights.Timeouts(default: RemoteShell.defaultTimeout, max: 600)
 
@@ -363,7 +378,12 @@ extension MockServer {
             online: machine.runner && machine.computer == .on, lastPollAt: machine.runner ? db.clock.now : nil,
             repos: machine.repos, coder: machine.coder, runnerVersion: machine.runner ? (machine.shell == nil ? "1.1" : "1.3") : nil,
             ready: machine.ready, shell: machine.runner ? machine.shell : nil,
-            runnerNeedsUpdate: machine.runner && machine.shell == nil)
+            runnerNeedsUpdate: machine.runner && machine.shell == nil,
+            cleanup: machine.runner ? machine.cleanup.map { preview in
+                var preview = preview
+                preview.reportedAt = db.clock.now.addingTimeInterval(-120)
+                return preview
+            } : nil)
     }
 
     /// `PUT /sessions/remote/quick-commands`: the repo's whole list replaced, ids kept for the

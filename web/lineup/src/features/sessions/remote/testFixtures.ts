@@ -250,3 +250,24 @@ export const shellRights = {
   ...rights,
   shell: { computer: 'off', timeout_seconds: { default: 60, max: 600 }, output_chars: 30000, shared_confirm: true },
 };
+
+const worktree = { repo: 'widgets', branch: 'feat/a', remove: false, kept: null, archive: null, sessions: [], prs: [] };
+
+/** A runner's clean-up report: two worktrees to remove (one after an archive script), four kept. */
+export const cleanupReport = {
+  removal: 'on',
+  reported_at: '2026-11-26T14:30:00Z',
+  worktrees: [
+    { ...worktree, id: 'w1', branch: 'feat/merged', remove: true },
+    { ...worktree, id: 'w2', branch: 'feat/archived', remove: true, archive: 'pending' },
+    { ...worktree, id: 'w3', repo: 'gadgets', branch: 'feat/dirty', kept: 'uncommitted' },
+    { ...worktree, id: 'w4', repo: 'gadgets', branch: 'feat/open', kept: 'pr_open' },
+    { ...worktree, id: 'w5', branch: 'feat/archive-broken', kept: 'archive_failed', archive: 'timeout' },
+    { ...worktree, id: 'w6', branch: 'feat/later', kept: 'something_new' },
+  ],
+};
+
+export const cleanupStatus = (cleanup: unknown) => ({
+  ...remoteStatus,
+  machines: [{ ...remoteStatus.machines[0], cleanup }, remoteStatus.machines[1]],
+});

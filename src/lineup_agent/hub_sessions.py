@@ -1078,6 +1078,24 @@ _SCHEMA = (
     );
     ALTER TABLE machine_status ADD COLUMN uploader_version TEXT;
     """,
+    # The preview of the worktree clean-up (hub_sessions_remote.py, API §8.4, "Worktrees"):
+    # every worktree a runner reported with the hub's verdict on it (kept: why, else it goes at
+    # the next pass), replaced at each report, and each computer's own removal switch.
+    """
+    ALTER TABLE remote_machines ADD COLUMN cleanup TEXT;
+    CREATE TABLE remote_cleanup (
+        machine TEXT NOT NULL,
+        id TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        sessions TEXT NOT NULL,
+        prs TEXT NOT NULL,
+        kept TEXT,
+        archive TEXT,
+        reported_at TEXT NOT NULL,
+        PRIMARY KEY (machine, id)
+    );
+    """,
 )
 
 # How long a live state says something (API §8.7): working needs a fresh hook within

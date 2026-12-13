@@ -15,6 +15,7 @@ import { useNow } from '../../../shared/hooks';
 import { useOptimistic } from '../../../shared/optimistic';
 import { useToast } from '../../../shared/toast';
 import { AssistantPage, FormSection } from '../../settings/AssistantParts';
+import { CleanupPreview } from './CleanupPreview';
 import { remoteCopy } from './copy';
 import { computerLine, machineName, pollLine, remoteErrorText } from './model';
 import { REMOTE_KEY, trusted, useRemoteStatus } from './queries';
@@ -149,6 +150,7 @@ function MachineSwitch({ machine, now, busy, onChange }: { machine: RemoteMachin
           <li key={line}>{line}</li>
         ))}
       </ul>
+      {machine.runner && machine.cleanup ? <CleanupPreview cleanup={machine.cleanup} now={now} /> : null}
     </div>
   );
 }

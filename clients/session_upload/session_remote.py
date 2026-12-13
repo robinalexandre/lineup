@@ -41,7 +41,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.3"
+VERSION = "1.4"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -122,6 +122,11 @@ class Files:
     def setup_logs(self) -> Path:
         """The output of each new worktree's setup script, one file per worktree."""
         return self.home / "remote-setup"
+
+    @property
+    def archive_logs(self) -> Path:
+        """The output of each archive script, one file per worktree."""
+        return self.home / "remote-archive"
 
     @classmethod
     def default(cls, env: dict[str, str] | None = None) -> Files:
@@ -562,10 +567,87 @@ def remove_worktree(runner: Runner, entry: dict[str, Any], target: str) -> bool:
     return True
 
 
-def tidy(runner: Runner) -> dict[str, Any]:
+def cleanup_on(config: dict[str, Any]) -> bool:
+    """This computer's own switch for removing worktrees: on unless turned off here. Off, a
+    pass still looks and reports (the app's preview) and removes nothing."""
+    cleanup = config.get("cleanup")
+    return not (isinstance(cleanup, dict) and cleanup.get("enabled") is False)
+
+
+def archive_state(
+    entry: dict[str, Any], config: dict[str, Any], now: float | None = None
+) -> str | None:
+    """Where the folder's archive script stands for this worktree: None without a script,
+    ``failed`` or ``timeout`` while its last try is under ARCHIVE_RETRY old (the worktree is
+    kept meanwhile), else ``pending``: it runs before the next removal."""
+    if worktree_settings(config, entry["repo"])["archive"] is None:
+        return None
+    failed = entry.get("archive_failed")
+    now = time.time() if now is None else now
+    at = failed.get("at") if isinstance(failed, dict) else None
+    if isinstance(at, (int, float)) and 0 <= now - at < ARCHIVE_RETRY:
+        return "timeout" if failed.get("timed_out") is True else "failed"
+    return "pending"
+
+
+def run_archive(runner: Runner, key: str, entry: dict[str, Any], target: str) -> bool:
+    """The folder's archive script in the worktree, before its removal: whether it may go
+    (no script, or the script ended 0 in time). A script that fails or times out keeps the
+    worktree, and is not tried again for ARCHIVE_RETRY. The script gets the worktree, the main
+    checkout and the branch, and a folder of its own to save into (``LINEUP_ARCHIVE_DIR``)."""
+    settings = worktree_settings(runner.config, entry["repo"])
+    script = settings["archive"]
+    if script is None:
+        return True
+    files = runner.files
+    saved = files.archive_logs / key
+    su.private_dir(saved)
+    env = run_env(os.environ)
+    env.update(
+        {
+            "LINEUP_WORKTREE": target,
+            "LINEUP_MAIN_CHECKOUT": entry["folder"],
+            "LINEUP_BRANCH": entry["branch"],
+            "LINEUP_ARCHIVE_DIR": str(saved),
+        }
+    )
+    ending = run_script(
+        files,
+        f"worktree {entry['repo']} {entry['branch']}: archive script",
+        script,
+        target,
+        env,
+        files.archive_logs / f"{key}.log",
+        settings["archive_timeout"],
+    )
+    failed = (
+        None
+        if ending == "done"
+        else {"at": time.time(), "timed_out": ending.startswith("stopped after")}
+    )
+    with _worktrees_lock:
+        made = made_worktrees(files)
+        if key in made:
+            made[key].pop("archive_failed", None)
+            if failed is not None:
+                made[key]["archive_failed"] = failed
+            _save_worktrees(files, made)
+    if failed is not None:
+        log(files, f"worktree {entry['repo']} {entry['branch']} kept: archive script {ending}")
+    return failed is None
+
+
+def tidy(runner: Runner, dry_run: bool = False) -> dict[str, Any]:
     """One pass over the worktrees this runner made: each is reported to the hub with what
     this computer sees, and removed when the hub answers that every pull request of its
-    sessions ended and none of them runs, after one more look that nothing can be lost."""
+    sessions ended and none of them runs, after one more look that nothing can be lost, and
+    after the folder's archive script, if it set one, ended well.
+
+    ``dry_run`` (or this computer's removal switched off) is that same pass up to its last
+    step: it reports, removes nothing and runs no script, and says what the next pass would
+    remove (``would_remove``) and keep, with why (``kept``). The app's preview is what the hub
+    answered here, so it is what the next pass does unless something changed meanwhile."""
+    dry_run = dry_run or not cleanup_on(runner.config)
     reports: list[dict[str, Any]] = []
     found: dict[str, tuple[dict[str, Any], str, list[str]]] = {}
     gone: set[str] = set()
@@ -585,15 +667,37 @@ def tidy(runner: Runner) -> dict[str, Any]:
             continue
         found[key] = (entry, target, sessions)
         report = {"id": key, "repo": entry["repo"], "branch": entry["branch"]}
-        reports.append({**report, "sessions": sessions, "local": state})
+        report = {**report, "sessions": sessions, "local": state}
+        archive = archive_state(entry, runner.config)
+        if archive is not None:
+            report["archive"] = archive
+        reports.append(report)
     _forget_worktrees(runner.files, gone)
     answer = runner.hub.call("POST", "/sessions/remote/runner/worktrees", {"worktrees": reports})
+    verdicts = {
+        item.get("id"): item for item in answer.get("worktrees") or [] if isinstance(item, dict)
+    }
+    held_back = {
+        report["id"]: report["local"] if report["local"] != "clean" else report.get("archive")
+        for report in reports
+        if report["local"] != "clean" or report.get("archive") in ("failed", "timeout")
+    }
+    removable = [
+        key for key in found if verdicts.get(key, {}).get("remove") is True and key not in held_back
+    ]
+    if dry_run:
+        kept = {
+            key: held_back.get(key) or verdicts.get(key, {}).get("kept") or "unknown"
+            for key in found
+            if key not in removable
+        }
+        return {"reported": len(reports), "removed": [], "would_remove": removable, "kept": kept}
     removed = []
-    for item in answer.get("worktrees") or []:
-        if not isinstance(item, dict) or item.get("remove") is not True:
+    for key in removable:
+        entry, target, _ = found[key]
+        if not run_archive(runner, key, entry, target):
             continue
-        key = item.get("id")
-        if key in found and _remove_if_still_clean(runner, key, found[key]):
+        if _remove_if_still_clean(runner, key, found[key]):
             removed.append(key)
     _forget_worktrees(runner.files, set(removed))
     return {"reported": len(reports), "removed": removed}
@@ -673,6 +777,11 @@ INSTALLED_FROM = {
 }
 SETUP_TIMEOUT = 600
 MAX_SETUP_TIMEOUT = 3600
+# The archive script a folder may set, run before one of its worktrees is removed.
+ARCHIVE_TIMEOUT = 300
+MAX_ARCHIVE_TIMEOUT = 3600
+# A worktree whose archive script failed is left alone this long before the next try.
+ARCHIVE_RETRY = 3600.0
 MAX_SCRIPT = 2000
 LINK_PART = re.compile(r"[A-Za-z0-9._@+-]{1,100}")
 EXCLUDE_MARK = "# Lineup runner: shared folders linked into its worktrees"
@@ -701,11 +810,19 @@ def worktree_settings(config: dict[str, Any], repo: str) -> dict[str, Any]:
         # A script installs into the worktree, and an install through a link acts on the
         # main checkout's folder (npm ci empties it): with a script, nothing is shared.
         links = []
+    archive = raw.get("archive")
+    if not isinstance(archive, str) or not archive.strip() or len(archive) > MAX_SCRIPT:
+        archive = None
+    archive_timeout = raw.get("archive_timeout")
+    if type(archive_timeout) is not int or not 0 < archive_timeout <= MAX_ARCHIVE_TIMEOUT:
+        archive_timeout = ARCHIVE_TIMEOUT
     return {
         "include": raw.get("include") is not False,
         "link": links,
         "script": script,
         "timeout": timeout,
+        "archive": archive,
+        "archive_timeout": archive_timeout,
     }
 
 
@@ -1243,14 +1360,39 @@ def run_setup_script(
     script = settings["script"]
     if script is None:
         return None
-    shell = setup_shell()
-    if shell is None:
-        log(files, f"worktree {repo}: setup script skipped, no sh found")
-        return "no sh found"
     su.private_dir(files.setup_logs)
-    output = files.setup_logs / f"{worktree_id(path)}.log"
     env = run_env(os.environ)
     env.update({"LINEUP_WORKTREE": path, "LINEUP_MAIN_CHECKOUT": folder})
+    return run_script(
+        files,
+        f"worktree {repo}: setup script",
+        script,
+        path,
+        env,
+        files.setup_logs / f"{worktree_id(path)}.log",
+        settings["timeout"],
+        stopped,
+    )
+
+
+def run_script(
+    files: Files,
+    label: str,
+    script: str,
+    cwd: str,
+    env: dict[str, str],
+    output: Path,
+    timeout: int,
+    stopped: Callable[[], bool] = lambda: False,
+) -> str:
+    """The user's own script with ``sh -c`` in ``cwd``, its output in ``output``, its whole
+    process group stopped after ``timeout`` seconds or a stop. Answers how it ended: ``done``,
+    ``failed (exit N)``, ``stopped after N s``, ``stopped from the app``, ``did not start`` or
+    ``no sh found``; ``label`` starts each line it logs."""
+    shell = setup_shell()
+    if shell is None:
+        log(files, f"{label} skipped, no sh found")
+        return "no sh found"
     started = time.monotonic()
     fd = os.open(str(output), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "wb") as out:
@@ -1259,7 +1401,7 @@ def run_setup_script(
         try:
             process = subprocess.Popen(  # noqa: S603 (the user's own script, set on this computer)
                 [shell, "-c", script],
-                cwd=path,
+                cwd=cwd,
                 env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=out,
@@ -1267,14 +1409,14 @@ def run_setup_script(
                 **spawn_options(),
             )
         except OSError as error:
-            log(files, f"worktree {repo}: setup script did not start: {error}")
+            log(files, f"{label} did not start: {error}")
             return "did not start"
         ending = None
         while process.poll() is None:
             if stopped():
                 ending = "stopped from the app"
-            elif time.monotonic() - started > settings["timeout"]:
-                ending = f"stopped after {settings['timeout']} s"
+            elif time.monotonic() - started > timeout:
+                ending = f"stopped after {timeout} s"
             if ending:
                 _end(process)
                 break
@@ -1284,11 +1426,7 @@ def run_setup_script(
         "done" if process.returncode == 0 else f"failed (exit {process.returncode})"
     )
     tail = _stderr_tail(output) if ending != "done" else ""
-    log(
-        files,
-        f"worktree {repo}: setup script {ending} in {seconds} s ({output})"
-        + (f": {tail}" if tail else ""),
-    )
+    log(files, f"{label} {ending} in {seconds} s ({output})" + (f": {tail}" if tail else ""))
     return ending
 
 
@@ -2686,6 +2824,9 @@ class Runner:
             "held": dict(self.held),
             # This computer's own switch for shell commands: the hub queues none while off.
             "shell": "on" if shell_on(self.config) else "off",
+            # Whether this computer removes worktrees at all (its own switch, `cleanup`): off,
+            # the app's preview shows what a pass would remove and nothing goes.
+            "cleanup": "on" if cleanup_on(self.config) else "off",
             "wait": wait,
         }
         now = time.time()
@@ -3692,8 +3833,22 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     sh.add_argument("state", nargs="?", choices=("on", "off"))
+    cl = commands.add_parser(
+        "cleanup",
+        help="remove the worktrees whose pull requests ended, or only preview it (on, off)",
+        description=(
+            "Worktree clean-up: on (the default), this runner removes the worktrees it made "
+            "once nothing can be lost; off, it still reports what it would remove, for the "
+            "app's preview, and removes nothing. Kept in remote.json, which the hub never "
+            "writes. With no state, shows where it stands."
+        ),
+    )
+    cl.add_argument("state", nargs="?", choices=("on", "off"))
     commands.add_parser("worktrees", help="the worktrees this runner made, and why each stays")
-    commands.add_parser("tidy", help="remove now the worktrees whose pull requests ended")
+    ti = commands.add_parser("tidy", help="remove now the worktrees whose pull requests ended")
+    ti.add_argument(
+        "--dry-run", action="store_true", help="only say what a pass would remove and keep"
+    )
     se = commands.add_parser(
         "setup",
         help="how a new worktree of a folder is made ready (this computer only)",
@@ -3721,6 +3876,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     se.add_argument("--no-link", action="store_true", help="share no folder")
     se.add_argument("--auto-link", action="store_true", help="back to the default folders")
+    se.add_argument(
+        "--archive-script",
+        help="a command run with sh -c in a worktree before it is removed (a failure or a "
+        "timeout keeps the worktree)",
+    )
+    se.add_argument("--no-archive-script", action="store_true", help="run no archive script")
+    se.add_argument(
+        "--archive-timeout",
+        type=int,
+        help=f"seconds the archive script may take ({ARCHIVE_TIMEOUT} by default)",
+    )
     se.add_argument("--no-include", action="store_true", help="ignore .worktreeinclude")
     se.add_argument("--include", action="store_true", help="copy what .worktreeinclude names")
     pe = commands.add_parser("permission", help="Claude Code's PermissionRequest hook")
@@ -3814,8 +3980,12 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return 0
     if args.command == "shell":
         return shell_command(files, config, args.state)
+    if args.command == "cleanup":
+        return cleanup_command(files, config, args.state)
     if args.command in ("worktrees", "tidy"):
-        return worktrees_command(files, config, args.command == "tidy")
+        return worktrees_command(
+            files, config, args.command == "tidy", args.command == "tidy" and args.dry_run
+        )
     if args.command == "setup":
         return setup_command(files, config, args)
     return run_loop(files, once=args.once)
@@ -3868,6 +4038,20 @@ def setup_command(files: Files, config: dict[str, Any], args: argparse.Namespace
             print(f"The timeout is 1 to {MAX_SETUP_TIMEOUT} seconds.", file=sys.stderr)
             return 2
         entry["timeout"], changed = args.timeout, True
+    if args.archive_script is not None:
+        archive = args.archive_script.strip()
+        if not archive or len(archive) > MAX_SCRIPT:
+            print(f"The archive script is 1 to {MAX_SCRIPT} characters.", file=sys.stderr)
+            return 2
+        entry["archive"], changed = archive, True
+    if args.no_archive_script:
+        entry.pop("archive", None)
+        changed = True
+    if args.archive_timeout is not None:
+        if not 0 < args.archive_timeout <= MAX_ARCHIVE_TIMEOUT:
+            print(f"The archive timeout is 1 to {MAX_ARCHIVE_TIMEOUT} seconds.", file=sys.stderr)
+            return 2
+        entry["archive_timeout"], changed = args.archive_timeout, True
     if args.link:
         links = [link_path(p) for p in args.link]
         if not all(links):
@@ -3907,14 +4091,33 @@ def setup_command(files: Files, config: dict[str, Any], args: argparse.Namespace
                 f"  Setup script       {settings['script'] or 'none'}",
                 f"  Script timeout     {settings['timeout']} s",
                 f"  Script output      {files.setup_logs}",
+                f"  Archive script     {settings['archive'] or 'none'}",
+                f"  Archive timeout    {settings['archive_timeout']} s",
+                f"  Archive output     {files.archive_logs}",
             ]
         )
     )
     return 0
 
 
-def worktrees_command(files: Files, config: dict[str, Any], remove: bool) -> int:
-    """``worktrees`` lists what this runner made and why each stays; ``tidy`` runs a pass."""
+def cleanup_command(files: Files, config: dict[str, Any], state: str | None) -> int:
+    """``cleanup on|off``: this computer's own switch for removing worktrees, changed here
+    only and said to the hub; with no state, where it stands."""
+    if state is None:
+        now = "on" if cleanup_on(config) else "off: it only reports what it would remove"
+        print(f"Worktree clean-up: {now}.")
+        return 0
+    config["cleanup"] = {"enabled": state == "on"}
+    save_config(files, config)
+    print(f"Worktree clean-up: {state} on this computer ({tell_hub(files)}).")
+    return 0
+
+
+def worktrees_command(
+    files: Files, config: dict[str, Any], remove: bool, dry_run: bool = False
+) -> int:
+    """``worktrees`` lists what this runner made and why each stays; ``tidy`` runs a pass,
+    ``tidy --dry-run`` only says what that pass would remove and keep."""
     try:
         hub = hub_of(files)
     except ValueError as error:
@@ -3926,10 +4129,19 @@ def worktrees_command(files: Files, config: dict[str, Any], remove: bool) -> int
             print("Not paired, or off here: nothing removed.", file=sys.stderr)
             return 1
         try:
-            done = tidy(runner)
+            done = tidy(runner, dry_run)
         except (su.HubError, su.Unreachable) as error:
             print(f"The hub did not answer: {error}.", file=sys.stderr)
             return 1
+        if "would_remove" in done:
+            made = made_worktrees(files)
+            why = "dry run" if dry_run else "clean-up is off here: run cleanup on"
+            print(f"Worktrees reported: {done['reported']}. Nothing removed ({why}).")
+            for key in done["would_remove"]:
+                print(f"  would remove  {made[key]['repo']}  {made[key]['branch']}")
+            for key, why in done["kept"].items():
+                print(f"  kept ({why})  {made[key]['repo']}  {made[key]['branch']}")
+            return 0
         print(f"Worktrees reported: {done['reported']}, removed: {len(done['removed'])}.")
         return 0
     made = made_worktrees(files)
@@ -3957,6 +4169,7 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         "",
         f"  On this computer  {'on' if config['enabled'] else 'off · run on'}",
         f"  Shell commands    {'on' if shell_on(config) else 'off · run shell on to allow'}",
+        f"  Worktree clean-up {'on' if cleanup_on(config) else 'off · preview only'}",
         f"  Hub               {where}",
         "  Folders           " + (", ".join(sorted(config["repos"])) or "none · run allow"),
         f"  Default           {config.get('default') or '-'}",

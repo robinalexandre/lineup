@@ -43,6 +43,13 @@ struct SessionsRemoteSettingsSection: View {
                     .foregroundStyle(.secondary)
             }
             .task { await remote.refreshOverview() }
+            if let overview = remote.overview {
+                ForEach(overview.machines) { machine in
+                    if machine.runner, let cleanup = machine.cleanup {
+                        CleanupPreviewSection(machine: machine, preview: cleanup)
+                    }
+                }
+            }
         }
     }
 
