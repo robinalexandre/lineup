@@ -24,7 +24,7 @@ export function Dialog({
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
-  size?: 'form' | 'alert';
+  size?: 'form' | 'wide' | 'alert';
   role?: 'dialog' | 'alertdialog';
   describedBy?: string;
 }) {

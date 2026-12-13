@@ -1315,6 +1315,16 @@ itself (`session_remote.py on`).
   fits, else "Image refusée…". While a turn runs, "Envoyer maintenant" (`bolt.fill`, bordered)
   under the field with "Arrête le tour en cours et envoie ceci tout de suite." A message row
   says "Images : 2" and "Interrompt le tour".
+- **Annoter l'image** (same gate): a `pencil.circle` at the foot of each thumbnail (filled once
+  marked up) opens a sheet, a full sheet with a minimum size on the Mac. A segmented control
+  "Repère | Cadre | Flèche", undo (`arrow.uturn.backward`) and clear (`trash`) above the image,
+  fitted and never enlarged; one drag gesture serves finger, Apple Pencil and mouse (a tap
+  drops a pin, a drag draws a box or an arrow, shorter than 2 % of the image is nothing). Below
+  it, one row per mark: its red number, a field "Ajouter une note…" (focused on a new mark,
+  200 characters), a remove button; twelve marks at most. "Annuler" leaves the image as it was;
+  "Terminé" flattens off the main actor (PNG, then JPEG, down to 1200 px, until it fits 3.75 Mo)
+  and the thumbnail shows the result. On send the notes go under the text as a numbered list
+  (`ScreenshotMarkup.notesText`, in English, quoted as the person's own words).
 - **Composer**, when the session's computer is ready (open or closed: a closed session is
   resumed): a mode button (`slider.horizontal.3`; "Demander avant d'agir", "Accepter les
   modifications", "Plan d'abord", or a mode a later hub adds by its name), a growing field

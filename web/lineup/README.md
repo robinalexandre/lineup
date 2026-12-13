@@ -102,6 +102,13 @@ behind Face ID or Touch ID, and Lieux says so.
 used most and least, the slow loads and the retention, kept on the user's hub; shown while `/about`
 lists `usage_analytics`.
 
+`sessions/remote/MarkupEditor.tsx` (a pencil on each image attached to a session message): a
+canvas editor for numbered pins, boxes and arrows with a note each, drawn through pointer
+events (mouse, touch, pen). `markup.ts` holds the pure parts (the notes as the numbered list
+that goes under the message, the sizes and the PNG-then-JPEG attempts that keep the flattened
+image under the hub's 3.75 MB; `markup.test.ts`), `markupDraw.ts` the canvas drawing and the
+re-encoding. Cancel keeps the picked image.
+
 Shared and free for every feature: `design/Dialog.tsx` (sheet, confirmation, field error,
 the grouped form classes of `dialog.css`), `design/Menu.tsx` (the « Plus » menu),
 `design/HubImage.tsx` (a guide image or meal photo, loaded with the token through

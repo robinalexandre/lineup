@@ -632,6 +632,18 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   "Send now" interrupts the turn under way, shown only while one runs. Both show only when
   the hub answers the live activity and the computer's runner is 1.1 or later; an older one
   would run the text alone.
+- **Marking up an image:** a pencil on each attached image opens an editor to draw numbered
+  pins, boxes and arrows, each with a short note (12 marks and 200 characters a note at most;
+  a tap drops a pin, a drag draws a box or an arrow; undo, clear, and Cancel keeps the image
+  as it was). Touch, Apple Pencil and the mouse draw alike on iPhone, iPad, Mac and the web
+  app. On Done the flattened image replaces the attachment, a PNG of at most 2048 px on its
+  long side, or a JPEG, then a smaller one, until it fits the 3.75 MB the hub takes; the
+  picked image stays behind it for the next edit. On send, the notes go under the message's
+  text as a numbered list matching the pins, quoted as your own words (`Notes on the
+  marked-up image (in my own words):`, then `1. "…"`; with several marked images, each list
+  says which image it is about). Nothing changes on the hub, the runner or the message path:
+  it is text and an image like any other. The message and its notes together stay under the
+  20,000 characters the hub takes.
 - **A badge on Sessions** counts the prompts waiting on every computer, read about once a
   minute, and a prompt nobody looks at comes as a push (`session_prompt`, a switch in the
   Apple app's notification settings), its title led by "Needs you" like the session's row.
