@@ -234,7 +234,8 @@ Device = {
   `sentinel` (§16) when the server runs them, `mail_folders` (§23) and `mail_automations`
   (§25, the Mails screen: standing approvals on and a mailbox with write access; off
   whenever `autonomy` is), `mail_send` (§27) with `MAIL_SEND` and a mailbox that can send,
-  `accounts` (§28, with `ACCOUNTS_IN_APP`, on by default), and `main_channels` (§20.8)
+  `accounts` (§28, with `ACCOUNTS_IN_APP`, on by default), `models` (§36, with
+  `MODELS_IN_APP`, on by default), and `main_channels` (§20.8)
   whenever the
   hub runs (no switch: the setting is only shown with at least two chats set up).
 - The app reads it again when it comes to the foreground, after it switches a feature,
@@ -5583,3 +5584,67 @@ Summary = {
   `target` screen within 30 seconds after it.
 - "Least used" lists only what was seen at least once; the app says nothing of a screen it
   never opened.
+
+## 36. Models
+
+The models the assistant may answer with, and the one that does (`hub_models.py`, over
+`llm_models.py`; [models.md](models.md)). The model of `.env` is always listed first with
+`"id": "server"` and `"source": "server"`; it answers until another is picked and can't be
+removed. A model added in the app answers through the provider's API (`"engine": "api"`), a
+Claude plan (`"subscription"`) or a ChatGPT plan (`"chatgpt-subscription"`). Picking one
+applies from the next turn; the conversations, the memory and every feature stay as they are.
+
+- **Feature detection.** Served while `GET /about` lists `models` (`MODELS_IN_APP`, on by
+  default with the hub). An app that does not find it shows no Models screen and no switch by
+  the chat's composer; an older app never calls these routes. Off, they answer `404`.
+- **Secrets go one way.** `api_key` and `token` are sent once, in a request body, and kept on
+  the server (`DATA_DIR/models.json`, mode 600). No answer holds one; `has_api_key` and
+  `signed_in` say whether there is one. They are left out of what the idempotency record keeps.
+- **Typed addresses.** `base_url` is taken for `ollama`, `lmstudio` (required there) and
+  `openai-compatible` (required) only: http or https, no login, query or fragment, on a public
+  or a home network address, never loopback, link-local or multicast (`422 invalid` with
+  `field: "base_url"`), checked again at every connection. Such a server's error bodies are
+  never repeated in a test's `detail`.
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /models` | | `{"active": id, "providers": [Provider], "models": [Model]}` |
+| `POST /models` | `{"provider", "engine"?: "api", "model"?, "label"?, "api_key"?, "token"?, "base_url"?}`; `Idempotency-Key` | `201 {"model": Model}`. `422 invalid` with the `field` refused (a key an API needs, a plan's `token`, a model name, an address), `409 exists` for the same provider, engine, model and address listed already, `409 too_many` past 20. Not tested here: call the test first |
+| `POST /models/test` | the same body as `POST /models` | `{"test": Test}`: one short question to the model described, nothing kept |
+| `POST /models/{id}/test` | `{}` | `{"test": Test}` for a model of the list |
+| `PUT /models/active` | `{"id"}` | the same as `GET /models`, with `active` changed. `404` for no such model, `409 not_available` when it can't answer on this server (a Claude plan without the `subscription` extra) |
+| `POST /models/{id}/sign-in` | `{}` | `{"sign_in": {"signed_in": true}}`, or `{"sign_in": {"signed_in": false, "url", "code"}}`: open `url` and type `code` (ChatGPT's device code; read `signed_in` on the model again after). `409 not_available` for a model not on a ChatGPT plan, `409 installing` while Codex is being installed, `502 upstream` when the sign-in can't start |
+| `DELETE /models/{id}` | | `204`, also when it is gone already; the server's own model answers again if it was the one picked. `409 not_removable` for `server` |
+
+```json
+Provider = {
+  "id": "anthropic" | "openai" | "mistral" | "groq" | "openrouter" | "gemini" | "ollama"
+        | "lmstudio" | "openai-compatible",
+  "name": "OpenAI",
+  "engines": ["api", "chatgpt-subscription"], // what this server can run for it
+  "needs_key": true,                          // with "api"
+  "local": false,                             // takes a base_url
+  "default_url": "http://localhost:11434/v1" | null, // a hint, for a local one
+  "model_required": true,                     // false for anthropic (its default below)
+  "default_model": "claude-sonnet-5-5" | null
+}
+Model = {
+  "id": "server" | "mdl_1a2b3c4d",
+  "label": "Work" | "OpenAI gpt-5",           // the user's, or the provider and model
+  "provider": "openai", "provider_name": "OpenAI",
+  "engine": "api" | "subscription" | "chatgpt-subscription",
+  "model": "gpt-5" | null,                    // null: the plan's own default
+  "base_url": "http://192.168.1.50:11434/v1" | null,
+  "source": "server" | "app",
+  "active": true,
+  "has_api_key": true,
+  "signed_in": true | false | null,           // a plan's sign-in; null with "api"
+  "removable": false
+}
+Test = {"ok": true} | {"ok": false, "error": "refused" | "timeout" | "sign_in" | "installing"
+                                    | "unavailable" | "not_available" | "invalid",
+                       "detail": "The model server answered 401."}
+```
+
+An app may skip unknown fields and values: a provider or an engine it does not know is shown
+by its `name` and left out of its form.

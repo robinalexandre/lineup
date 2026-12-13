@@ -11,6 +11,7 @@ import { Icon } from '../../design/Icon';
 import { offers } from '../../shared/assistant';
 import { LANGUAGES, LANGUAGE_NAMES, browserLanguage, hubLanguage, languageChoice, supported, useLanguage } from '../../shared/i18n';
 import { accountsCopy } from '../accounts/copy';
+import { modelsCopy } from '../models/copy';
 import { PasskeysSection } from '../passkeys/PasskeysSection';
 import { FollowedReposSettingsLink } from '../repos/entry';
 import { remoteCopy } from '../sessions/remote/copy';
@@ -69,6 +70,18 @@ export function SettingsScreen() {
             <Link to={paths.accounts()} className="settings__link">
               <span className="t-headline">{accountsCopy.title}</span>
               <span className="t-subheadline t-secondary">{accountsCopy.linkFooter}</span>
+              <Icon name="chevronRight" size={14} />
+            </Link>
+          </nav>
+        </div>
+      ) : null}
+      {offers('models') ? (
+        <div className="settings__group">
+          <h2 className="t-section-header">{modelsCopy.title}</h2>
+          <nav className="settings__links" aria-label={modelsCopy.title}>
+            <Link to={paths.models()} className="settings__link">
+              <span className="t-headline">{modelsCopy.title}</span>
+              <span className="t-subheadline t-secondary">{modelsCopy.linkFooter}</span>
               <Icon name="chevronRight" size={14} />
             </Link>
           </nav>

@@ -42,7 +42,7 @@ from lineup_agent.activity_alerts import (
     Conditions,
     build_activity_alert_tools,
 )
-from lineup_agent.agent import REPEATING_TAG, TASK_TAG, Agent
+from lineup_agent.agent import REPEATING_TAG, TASK_TAG, Agent, Brain
 from lineup_agent.apple_health import DB_FILE as HEALTH_DB
 from lineup_agent.apple_health import AppleHealthWorkouts, HealthStore
 from lineup_agent.automations import FILE as AUTOMATIONS_FILE
@@ -157,6 +157,7 @@ from lineup_agent.hub_mail import router as hub_mail_router
 from lineup_agent.hub_mail_automations import router as hub_mail_automations_router
 from lineup_agent.hub_mail_send import router as hub_mail_send_router
 from lineup_agent.hub_meals import router as hub_meals_router
+from lineup_agent.hub_models import router as hub_models_router
 from lineup_agent.hub_needs_you import needs_you_items
 from lineup_agent.hub_needs_you import router as hub_needs_you_router
 from lineup_agent.hub_notes import router as hub_notes_router
@@ -227,6 +228,7 @@ from lineup_agent.llm import (
     LLMError,
     build_llm_client,
 )
+from lineup_agent.llm_models import open_models
 from lineup_agent.loop_watchdog import LoopWatchdog
 from lineup_agent.mail_automations import MailAutomations
 from lineup_agent.mail_folders import FolderSuggestions
@@ -3950,6 +3952,32 @@ def build_agent(
     accounts: AccountsRuntime | None = None,
     plugins: Plugins | None = None,
 ) -> Agent:
+    brain = env_brain(settings)
+    kept = build_kept(settings, http)
+    registry = build_registry(
+        settings, ha, http, brain.llm, home, kept, hub, location, accounts, plugins
+    )
+    return Agent(
+        brain.llm,
+        registry,
+        prompt_config(settings, plugins),
+        model=brain.model,
+        max_tokens=settings.max_tokens,
+        max_tool_iterations=settings.max_tool_iterations,
+        max_chat_tool_iterations=settings.max_chat_tool_iterations,
+        max_chat_tokens=settings.max_chat_tokens,
+        max_history_messages=settings.max_history_messages,
+        memory=kept.prompt_text,
+        journal=kept.journal,
+        engine=brain.engine,
+        engine_displays=brain.engine_displays,
+        api_fallback=brain.api_fallback,
+    )
+
+
+def env_brain(settings: Settings) -> Brain:
+    """The model of .env: the server's own, which answers until another is picked in the
+    app (llm_models.py) and always takes the server's own model calls."""
     key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else None
     check_subscription(settings)
     # A Claude or ChatGPT plan (docs/subscription.md, docs/chatgpt-subscription.md): it
@@ -3970,22 +3998,11 @@ def build_agent(
             if keyless
             else f"the API ({settings.llm_model}) for the rest",
         )
-    kept = build_kept(settings, http)
-    registry = build_registry(settings, ha, http, llm, home, kept, hub, location, accounts, plugins)
-    return Agent(
+    return Brain(
         llm,
-        registry,
-        prompt_config(settings, plugins),
-        model=settings.llm_model,
-        max_tokens=settings.max_tokens,
-        max_tool_iterations=settings.max_tool_iterations,
-        max_chat_tool_iterations=settings.max_chat_tool_iterations,
-        max_chat_tokens=settings.max_chat_tokens,
-        max_history_messages=settings.max_history_messages,
-        memory=kept.prompt_text,
-        journal=kept.journal,
-        engine=engine,
-        engine_displays=frozenset(settings.subscription_displays),
+        settings.llm_model,
+        engine,
+        frozenset(settings.subscription_displays),
         api_fallback=not keyless,
     )
 
@@ -4574,6 +4591,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings, ha, http, home, app.state.hub, location, accounts, plugins=plugins
     )
     plugins.serve(app)
+    # More models added in the app, and the one picked to answer (llm_models.py).
+    app.state.models = None
+    agent = app.state.agent
+    if app.state.hub is not None and settings.models_in_app and isinstance(agent, Agent):
+        app.state.models = open_models(settings, agent.brain, agent.use)
     # The engine's program (Claude Code), fetched at the first start, checked at each.
     app.state.engine_program = engine_program(settings)
     if app.state.engine_program is not None:
@@ -4585,6 +4607,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     hub_tasks = start_hub(app, settings, http, registry)
     if app.state.hub is not None and app.state.supervisor is not None:
         app.state.hub_features.add("server_bricks")
+    if app.state.models is not None:
+        app.state.hub_features.add("models")
     autonomy = getattr(registry, "autonomy", None)
     app.state.store.on_declined = on_declined(registry)
     try:
@@ -4866,6 +4890,7 @@ app.include_router(hub_mail_router)
 app.include_router(hub_mail_automations_router)
 app.include_router(hub_mail_send_router)
 app.include_router(hub_accounts_router)
+app.include_router(hub_models_router)
 app.include_router(hub_portrait_router)
 app.include_router(hub_dreams_router)
 app.include_router(hub_sentinel_router)

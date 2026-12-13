@@ -391,6 +391,7 @@ Apple 备忘录和 iCloud 登录，任何提供 MCP 服务器的服务。
 - **旁边放一个本地模型**: 在助手旁的容器里运行 Ollama，任何东西都不离开这台机器。 _可选: Docker 和足够的内存._ [了解更多](setup.md#2-the-model)
 - **你的 Claude 订阅**: Claude 通过 Claude Code 使用你自己的订阅回答，而不是走 API。 _可选: 一个 Claude 订阅._ [了解更多](subscription.md)
 - **你的 ChatGPT 订阅**: ChatGPT 通过 Codex 使用你自己的订阅回答，而不是走 API，在聊天里登录。 _可选: 一个 ChatGPT 订阅._ [了解更多](chatgpt-subscription.md)
+- **多个模型，在 App 中切换**: 在 Lineup 中用 API 密钥、你的 Claude 或 ChatGPT 订阅或本地服务器地址添加模型，测试或移除它们，并在“设置”或聊天输入框旁选择由哪个模型回答；下一条消息就会使用它，对话、记忆和所有功能照常延续。密钥只保存在你的服务器上。仅用模拟环境测试过。 _可选: hub._ [了解更多](models.md) <!-- hub: models -->
 - **在哪儿都能运行**: Docker Compose 或纯 Python，在家用服务器、树莓派、NAS 或 VPS 上都行。 _内置._ [了解更多](deployment.md)
 - **安全地访问它**: 家庭网络、Tailscale 或 Tailscale Funnel、Cloudflare Tunnel，或者放在 Caddy 或 Traefik 后面的你自己的域名。 _可选: 其中之一._ [了解更多](setup.md#4-reaching-the-agent)
 - **机密放进管理工具**: 设置保存在 Doppler 或其他机密管理工具里，而不是一个明文文件。 _可选: 一个机密管理工具._ [了解更多](secrets.md)

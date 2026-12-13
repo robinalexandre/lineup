@@ -147,6 +147,9 @@ calendar or switches a light.
 | LM Studio (local) | `LLM_PROVIDER=lmstudio`, `LLM_MODEL=` | Start LM Studio's server first. |
 | Any other server | `LLM_PROVIDER=openai-compatible`, `LLM_BASE_URL=http://.../v1`, `LLM_MODEL=` | llama.cpp, vLLM, LocalAI, a company gateway. A key only if it wants one. |
 
+This is the server's own model. With the hub, more can be added later from the Lineup app
+and picked there, without touching `.env` ([models.md](models.md)).
+
 Model names change often, so only Anthropic has a default: copy the name from your
 provider's model list. Small local models call tools less reliably than large hosted ones;
 if the agent answers without looking anything up, try a larger model.
@@ -479,6 +482,7 @@ wasn't verified against the real service.
 | Guides | workout programmes, recipes and step-by-step guides the assistant writes, followed in Lineup with timers; the sessions you log, read back to make the next ones progress | `GUIDES_ENABLED=true`, the hub (`HUB_ENABLED`) | [guides.md](guides.md) |
 | Goals and activity | a few long-term goals with progress rings, and this week's activity at a glance, in Lineup | `GOALS_ENABLED=true`, the hub (`HUB_ENABLED`); sessions, Withings or the food journal to measure | [goals.md](goals.md) |
 | Apple Health | steps, workouts, sleep, heart rate, weight and more from your iPhone or iPad, type by type as you allow it, kept on your server and merged with Withings | `APPLE_HEALTH_ENABLED=true`, the hub (`HUB_ENABLED`), Lineup on an iPhone or iPad | [apple-health.md](apple-health.md) |
+| Several models | more models added from Lineup (an API key, your Claude or ChatGPT plan, a local server), tested, removed, and the one that answers picked in Settings or by the chat's composer; the conversations and the memory carry on | the hub (`HUB_ENABLED`); on by default, `MODELS_IN_APP=false` to turn it off | [models.md](models.md) |
 | Usage summary | which screens and actions you use, which are slow, whether a notification led to its screen: names and counts only, kept on your server, on by default and off in the app | `USAGE_ANALYTICS_ENABLED=false` to turn it off, the hub (`HUB_ENABLED`) | [usage-analytics.md](usage-analytics.md) |
 | Projects | long tasks (holidays, a route, a move) planned in dated steps in Lineup: the assistant drafts, you validate, each step becomes a reminder; it never books or pays | `PROJECTS_ENABLED=true`, the hub (`HUB_ENABLED`), a notes repository (`NOTES_REPO`) for the reminders | [projects.md](projects.md) |
 | Food journal | meals noted in Lineup or told in the chat, estimated by the model, with the day's totals against your targets and a word on its balance | `MEALS_ENABLED=true`, the hub (`HUB_ENABLED`), a model that reads pictures | [meals.md](meals.md) |

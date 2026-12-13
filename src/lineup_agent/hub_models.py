@@ -1,0 +1,131 @@
+"""The Models screen of the Lineup app (docs/hub-api.md §36, over llm_models.py): the models
+the assistant may answer with, added with an API key, a plan's sign-in or a local server's
+address, tested, removed, and the one that answers picked, applied from the next turn.
+
+An API key or a token comes in once and stays on the server; no answer holds one. An app
+that finds no ``models`` in ``GET /about`` shows no Models screen and no switch by the
+chat's composer; an older app never calls these routes.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+
+from fastapi import APIRouter, Request, Response
+
+from lineup_agent.hub import (
+    ROUTE,
+    AppDevice,
+    HubError,
+    idempotent,
+    no_content,
+    not_found,
+    read_json,
+    respond,
+)
+from lineup_agent.llm_models import SERVER, ModelError, ModelsRuntime
+
+log = logging.getLogger(__name__)
+
+router = APIRouter(prefix=ROUTE, include_in_schema=False)
+
+_MODEL_ID = re.compile(r"\A(server|mdl_[0-9a-f]{8})\Z")
+SECRET_FIELDS = ("api_key", "token")
+
+
+def _models(request: Request) -> ModelsRuntime:
+    found: ModelsRuntime | None = getattr(request.app.state, "models", None)
+    settings = getattr(request.app.state, "settings", None)
+    if found is None or (settings is not None and not settings.models_in_app):
+        raise not_found("The Models screen is off on this server (MODELS_IN_APP).")
+    return found
+
+
+def _error(exc: ModelError) -> HubError:
+    return HubError(exc.status, exc.code, exc.detail, field=exc.field)
+
+
+def _model_id(model_id: str) -> str:
+    if not _MODEL_ID.fullmatch(model_id):
+        raise not_found("No such model.")
+    return model_id
+
+
+@router.get("/models")
+async def list_models(request: Request, _me: AppDevice) -> Response:
+    return respond(request, _models(request).list_json())
+
+
+@router.post("/models")
+async def add_model(request: Request, me: AppDevice) -> Response:
+    models = _models(request)
+    body = await read_json(request)
+
+    async def create() -> tuple[int, object]:
+        try:
+            spec = await models.add(body)
+        except ModelError as exc:
+            raise _error(exc) from None
+        log.info("Model %s added by %s", spec.id, me.id)
+        return 201, {"model": models.model_json(spec)}
+
+    # The key and the token are no part of what the idempotency record keeps a hash of.
+    kept = {k: v for k, v in body.items() if k not in SECRET_FIELDS}
+    return await idempotent(request, me.id, create, kept)
+
+
+@router.post("/models/test")
+async def test_new_model(request: Request, _me: AppDevice) -> Response:
+    models = _models(request)
+    body = await read_json(request)
+    try:
+        spec = await models.parse(body)
+    except ModelError as exc:
+        raise _error(exc) from None
+    return respond(request, {"test": await models.test(spec)})
+
+
+@router.put("/models/active")
+async def pick_model(request: Request, me: AppDevice) -> Response:
+    models = _models(request)
+    body = await read_json(request)
+    model_id = body.get("id")
+    if not isinstance(model_id, str) or not _MODEL_ID.fullmatch(model_id):
+        raise not_found("No such model.")
+    try:
+        await models.pick(model_id)
+    except ModelError as exc:
+        raise _error(exc) from None
+    log.info("Model %s picked by %s", model_id, me.id)
+    return respond(request, models.list_json())
+
+
+@router.post("/models/{model_id}/test")
+async def test_model(model_id: str, request: Request, _me: AppDevice) -> Response:
+    models = _models(request)
+    spec = models.find(_model_id(model_id))
+    if spec is None:
+        raise not_found("No such model.")
+    return respond(request, {"test": await models.test(spec)})
+
+
+@router.post("/models/{model_id}/sign-in")
+async def sign_in(model_id: str, request: Request, _me: AppDevice) -> Response:
+    models = _models(request)
+    try:
+        found = await models.sign_in(_model_id(model_id))
+    except ModelError as exc:
+        raise _error(exc) from None
+    return respond(request, {"sign_in": found})
+
+
+@router.delete("/models/{model_id}")
+async def remove_model(model_id: str, request: Request, me: AppDevice) -> Response:
+    models = _models(request)
+    if model_id == SERVER:
+        raise HubError(409, "not_removable", "The server's own model stays listed.")
+    if _MODEL_ID.fullmatch(model_id):
+        await models.remove(model_id)
+        log.info("Model %s removed by %s", model_id, me.id)
+    return no_content()

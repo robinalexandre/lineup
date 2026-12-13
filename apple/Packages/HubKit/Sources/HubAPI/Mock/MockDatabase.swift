@@ -128,6 +128,26 @@ struct MockDatabase: Sendable {
     var loginCode = false
     /// How many logins the demo filled; never what was typed.
     var browserFills = 0
+    /// The server's Claude answering, a local Ollama added in the app.
+    var models = ModelsPage(
+        active: "server",
+        providers: [
+            ModelProvider(
+                id: "anthropic", name: "Anthropic (Claude)", engines: [.api, .claudePlan], modelRequired: false,
+                defaultModel: "claude-sonnet-5-5"),
+            ModelProvider(id: "openai", name: "OpenAI", engines: [.api, .chatGPTPlan]),
+            ModelProvider(id: "mistral", name: "Mistral"),
+            ModelProvider(id: "ollama", name: "Ollama", needsKey: false, local: true, defaultURL: "http://localhost:11434/v1"),
+        ],
+        models: [
+            AssistantModel(
+                id: "server", label: "Anthropic (Claude) claude-sonnet-5-5", provider: "anthropic",
+                providerName: "Anthropic (Claude)", model: "claude-sonnet-5-5", source: "server", active: true, hasAPIKey: true,
+                removable: false),
+            AssistantModel(
+                id: "mdl_0a1b2c3d", label: "Maison", provider: "ollama", providerName: "Ollama", model: "llama3.1:8b",
+                baseURL: "http://192.168.1.50:11434/v1"),
+        ])
     /// The app and WhatsApp set up and main, Telegram not set up.
     var mainChannels = MainChannels(
         channels: [

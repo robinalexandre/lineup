@@ -856,6 +856,24 @@ FEATURES: tuple[Feature, ...] = (
         paths=("/accounts",),
     ),
     Feature(
+        "models",
+        "MODELS_IN_APP",
+        {"en": "Models", "fr": "Modèles", "es": "Modelos", "zh": "模型"},
+        _wizard(
+            "Needs MODELS_IN_APP",
+            "Il faut MODELS_IN_APP",
+            "Necesita MODELS_IN_APP",
+            "需要 MODELS_IN_APP",
+        ),
+        _about(
+            "The models that can answer, added here, and the one that answers picked.",
+            "Les modèles qui peuvent répondre, ajoutés d'ici, et celui qui répond choisi.",
+            "Los modelos que pueden responder, añadidos desde aquí, y el que responde elegido.",
+            "可以回答的模型在这里添加，并选择由哪个模型回答。",
+        ),
+        paths=("/models",),
+    ),
+    Feature(
         "sentinel",
         "SENTINEL",
         {

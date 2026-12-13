@@ -1319,6 +1319,42 @@ extension Routes {
         /// Its services stop at once. `204`, also when it is gone already.
         public static func remove(_ id: String) -> Endpoint<NoContent> { .send(.delete, "/accounts/\(segment(id))") }
     }
+
+    /// The models the assistant may answer with, and the one that does (hub-api.md §36). A key
+    /// or a token goes to the hub once, in a body; no answer carries one.
+    public enum Models {
+        /// A test asks the model one short question; a plan may take a while to start.
+        private static let asking = Duration.seconds(130)
+
+        public static func list() -> Endpoint<ModelsPage> { .get("/models") }
+
+        /// `422 invalid` with the field refused, `409 exists` when it is listed already.
+        public static func add(_ model: NewModel, idempotencyKey: String? = nil) -> Endpoint<ModelResponse> {
+            Endpoint.send(.post, "/models", body: model, creating: true).reusing(idempotencyKey)
+        }
+
+        /// One short question to a model described here; nothing is kept.
+        public static func test(_ model: NewModel) -> Endpoint<ModelTestResponse> {
+            .send(.post, "/models/test", body: model, timeout: asking)
+        }
+
+        public static func test(id: String) -> Endpoint<ModelTestResponse> {
+            .send(.post, "/models/\(segment(id))/test", body: [String: String](), timeout: asking)
+        }
+
+        /// Applied from the next message on; answers the whole list.
+        public static func pick(_ id: String) -> Endpoint<ModelsPage> {
+            .send(.put, "/models/active", body: ModelPick(id: id))
+        }
+
+        /// ChatGPT's device code for a model on a ChatGPT plan.
+        public static func signIn(_ id: String) -> Endpoint<ModelSignInResponse> {
+            .send(.post, "/models/\(segment(id))/sign-in", body: [String: String](), timeout: .seconds(70))
+        }
+
+        /// `204`, also when it is gone already; the server's own model answers again if it was picked.
+        public static func remove(_ id: String) -> Endpoint<NoContent> { .send(.delete, "/models/\(segment(id))") }
+    }
 }
 
 // What the assistant learned about the user (§21) and what it thought about at night (§22).

@@ -41,6 +41,10 @@ src/lineup_agent/
                     engine_codex.py is the same on a ChatGPT plan (ENGINE=
                     chatgpt-subscription): Codex's app-server, every tool of its own off,
                     the agent's tools as its dynamic tools (docs/chatgpt-subscription.md)
+  llm_models.py     several models, added from the app (an API key, a plan's sign-in, a
+                    local server's URL) beside .env's, tested, removed, and the one that
+                    answers picked: Agent.use swaps it from the next turn; hub_models.py
+                    serves it (docs/hub-api.md §36, docs/models.md)
   prompts.py        system prompt, built from what is configured
   plugins.py        the owner's own code loaded at startup (setup(ctx): tools, loops,
                     routes, prompt words, settings) and PERSONA_FILE (docs/plugins.md)
@@ -462,7 +466,8 @@ handled, with `HUB_AUTOMATIONS`).
 `self-update.json` (the updates' mode, the last release found, those proposed, declined or
 failed, the last result told: self_update.py).
 `standing-approvals.json`, `memory-copy/`, `followups.json`, `accounts.json` (the accounts and
-their secrets, mode 600), `mail-watch.json` and
+their secrets, mode 600), `models.json` (the models added in the app, their keys, the one
+picked: llm_models.py), `mail-watch.json` and
 `mail-told.json` (the mail watch: last message seen, emails already handled),
 `mail-folder-index.json` and `mail-folder-suggestions.json` (folder suggestions: who is
 filed where, the senders dismissed), `mail-send.json` (each mailbox's sending switch and

@@ -131,7 +131,7 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-275 features in 18 categories, each in a line here:
+276 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
 - **It remembers, and you see it all** (14): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
@@ -150,9 +150,9 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Money** (7): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
 - **Apps & services** (3): Apple Notes and the iCloud login, any service with an MCP server.
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
-- **Self-hosting** (21): A wizard, any model or your Claude subscription, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
+- **Self-hosting** (22): A wizard, any model or your Claude subscription, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 275 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 276 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -269,6 +269,7 @@ Each feature adds its own rules on top, described on its page:
 | [Coding jobs](docs/jobs.md#guardrails), [nightly review](docs/review.md) | The coder has none of the agent's secrets and can touch only what its GitHub token can; the agent pairs its session uploader and runner by handing it two single-use pairing codes with the coder's own token (`CODER_AUTO_PAIR=false` to pair by hand). What its sessions say is data, and only your own message is passed to one. The review hands a day of your conversations to the coder, and only to a private repository. |
 | [Claude subscription](docs/subscription.md#what-claude-code-may-do-here) | Claude Code is used as the model only: its own tools are off, the agent's tools and rules apply. |
 | [ChatGPT subscription](docs/chatgpt-subscription.md#what-codex-may-do-here) | Codex is used as the model only: every tool of its own is off, a request to run a command turns it off, the agent's tools and rules apply; the sign-in stays on the server. |
+| [Several models](docs/models.md#keys-and-addresses) | Only a paired app adds, removes or picks a model, which then receives your conversations and memory as the model of `.env` does. A key or a plan's token is sent once and kept on the server (mode 600), never sent back nor logged. A local server's address is called over http(s) on a public or home network address only, never the server's own, link-local or cloud metadata, checked at every connection, its error pages never repeated. The tools and every rule above are the same whatever model answers. |
 
 What leaves your server, and to whom: [docs/deployment.md](docs/deployment.md#data-that-leaves-the-server).
 
@@ -342,6 +343,8 @@ interface (`LLMClient` in `llm.py`). Two clients are shipped: **Anthropic**, and
 Mistral, Gemini, Groq, OpenRouter, Ollama, LM Studio, llama.cpp, vLLM, a gateway). With
 `ENGINE=subscription`, Claude Code answers on your Claude plan through the same tools and
 rules; with `ENGINE=chatgpt-subscription`, Codex on your ChatGPT plan. A provider with another API is one class ([AGENTS.md](AGENTS.md)).
+With the hub, more models are added from the Lineup app and the one that answers is picked
+there, from the next message on ([models.md](docs/models.md)).
 
 A few features need something only some providers have, and say so: web search uses
 Anthropic's own tool with Claude and a search engine of your choice with the others; the
@@ -414,6 +417,9 @@ was **not run against the real service** yet, collected from the feature pages:
   Outlook mail (IMAP, and SMTP for sending) over XOAUTH2 were written from their documentation and tested against recorded answers
   only ([accounts.md](docs/accounts.md)). Google's verification of the Google Calendar
   access is still in progress.
+- **Several models from the app**: adding, testing and switching models ran against
+  stand-ins of the providers only; a Claude or ChatGPT plan added from the app was never
+  signed in for real ([models.md](docs/models.md)).
 - **Apple Health**: the server's side (the upload routes, the merge with Withings) ran
   against a simulated app only; the app's HealthKit reads and background delivery were
   never run on a device from this repository ([apple-health.md](docs/apple-health.md)).

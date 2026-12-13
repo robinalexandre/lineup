@@ -1099,13 +1099,14 @@ def test_about_answers_without_a_token_and_with_one(client):
         "assistant_name": "Nova",
         "languages": ["en", "fr", "es", "zh"],
         # The app's chat comes with the hub, and the requests answered in it; the
-        # portrait with the memory, local by default; the main chats and the accounts
-        # with the hub; the usage summary on by default, kept on this server.
+        # portrait with the memory, local by default; the main chats, the accounts and the
+        # models with the hub; the usage summary on by default, kept on this server.
         "features": [
             "accounts",
             "chat",
             "devices",
             "main_channels",
+            "models",
             "needs_you",
             "overview",
             "portrait",
@@ -1145,6 +1146,7 @@ def test_about_names_the_server_language_first_and_push_when_it_is_on(env, monke
         "chat",
         "devices",
         "main_channels",
+        "models",
         "needs_you",
         "overview",
         "portrait",

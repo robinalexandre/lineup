@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: 76c5a9e5cffbe5adff4abb0b59b6319c505f480c67f3eb16b2b13fa4bd6e8a7f
+source-sha256: 484a9416bde9ae4b183450471e5c541c1bd732b9b0f5058565f8523b0095106b
 ---
 
 # L'installation, pas à pas
@@ -161,6 +161,9 @@ ainsi que l'agent lit un agenda ou allume une lumière.
 | Ollama (local) | `LLM_PROVIDER=ollama`, `LLM_MODEL=` | Pas de clé, rien ne quitte la machine. Voir plus bas. |
 | LM Studio (local) | `LLM_PROVIDER=lmstudio`, `LLM_MODEL=` | Lancez d'abord le serveur de LM Studio. |
 | Tout autre serveur | `LLM_PROVIDER=openai-compatible`, `LLM_BASE_URL=http://.../v1`, `LLM_MODEL=` | llama.cpp, vLLM, LocalAI, la passerelle d'une entreprise. Une clé seulement s'il en demande une. |
+
+C'est le modèle propre au serveur. Avec le hub, d'autres peuvent être ajoutés plus tard
+depuis l'app Lineup et choisis là, sans toucher à `.env` ([models.md](../models.md)).
 
 Les noms des modèles changent souvent, donc seul Anthropic a une valeur par défaut :
 copiez le nom depuis la liste des modèles de votre fournisseur. Les petits modèles locaux
@@ -508,6 +511,7 @@ comment vérifier que ça marche, et ce qui a été vérifié ou non avec le vra
 | Le relais de push | envoie les push des hubs qui n'ont pas de clé APNs à eux, avec la clé de l'app publiée. Seulement pour qui publie l'app ; un hub ne fait que le nommer (`HUB_PUSH_RELAY_URL`) | la clé APNs de l'app, un domaine et un Traefik sur un serveur | [relay.md](../relay.md) |
 | Guides | des programmes d'entraînement, des recettes et des guides pas à pas que l'assistant écrit, suivis dans Lineup avec des minuteurs ; les séances que vous notez, relues pour faire progresser les suivantes | `GUIDES_ENABLED=true`, le hub (`HUB_ENABLED`) | [guides.md](guides.md) |
 | Apple Santé | pas, séances, sommeil, fréquence cardiaque, poids et plus depuis votre iPhone ou iPad, type par type selon votre choix, gardés sur votre serveur et fusionnés avec Withings | `APPLE_HEALTH_ENABLED=true`, le hub (`HUB_ENABLED`), Lineup sur un iPhone ou un iPad | [apple-health.md](apple-health.md) |
+| Plusieurs modèles | d'autres modèles ajoutés depuis Lineup (une clé d'API, votre abonnement Claude ou ChatGPT, un serveur local), testés, retirés, et celui qui répond choisi dans les Réglages ou près de la zone de saisie du chat ; les conversations et la mémoire continuent | le hub (`HUB_ENABLED`) ; allumé par défaut, `MODELS_IN_APP=false` pour le couper | [models.md](../models.md) |
 | Bilan d'usage | les écrans et actions que vous utilisez, les lents, si une notification a mené à son écran : des noms et des comptes seulement, gardés sur votre serveur, allumé par défaut et coupé dans l'app | `USAGE_ANALYTICS_ENABLED=false` pour le couper, le hub (`HUB_ENABLED`) | [usage-analytics.md](usage-analytics.md) |
 | Objectifs et activité | quelques objectifs à long terme avec des anneaux de progression, et l'activité de la semaine d'un coup d'œil, dans Lineup | `GOALS_ENABLED=true`, le hub (`HUB_ENABLED`) ; des séances, Withings ou le journal alimentaire pour mesurer | [goals.md](goals.md) |
 | Projets | de longues tâches (vacances, un itinéraire, un déménagement) planifiées en étapes datées dans Lineup : l'assistant propose, vous validez, chaque étape devient un rappel ; il ne réserve ni ne paie | `PROJECTS_ENABLED=true`, le hub (`HUB_ENABLED`), un dépôt de notes (`NOTES_REPO`) pour les rappels | [projects.md](projects.md) |

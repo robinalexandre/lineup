@@ -353,6 +353,7 @@ extension SettingsRoute.Section {
         case .usage: .usageAnalytics
         case .sessions: .sessions
         case .accounts: .accounts
+        case .models: .models
         default: nil
         }
     }

@@ -26,6 +26,7 @@ import { reposRoutes } from '../features/repos/routes';
 import { searchRoutes } from '../features/search/routes';
 import { sessionsRoutes } from '../features/sessions/routes';
 import { accountsRoutes } from '../features/accounts/routes';
+import { modelsRoutes } from '../features/models/routes';
 import { settingsRoutes } from '../features/settings/routes';
 import { sportRoutes } from '../features/sport/routes';
 import { tasksRoutes } from '../features/tasks/routes';
@@ -86,6 +87,7 @@ export const shellRoutes: RouteObject[] = [
   ...timersRoutes,
   ...searchRoutes,
   ...gated('accounts', accountsRoutes),
+  ...gated('models', modelsRoutes),
   ...settingsRoutes,
   ...reposRoutes,
 ];

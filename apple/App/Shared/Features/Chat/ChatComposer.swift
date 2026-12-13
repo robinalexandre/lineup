@@ -45,6 +45,7 @@ struct ChatComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
+            ModelQuickSwitch()
             if let notice {
                 Label(notice, systemImage: "info.circle")
                     .font(.hub.footnote)
