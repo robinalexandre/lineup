@@ -37,6 +37,81 @@ public enum ComputerSwitch: String, LenientEnum, CaseIterable {
     public static let unknownValue = ComputerSwitch.unknown
 }
 
+/// What a coding agent can do from the app on one computer, as its runner reports it
+/// (feature `sessions_agents`). A field left out reads as `false`.
+public struct AgentSupports: Codable, Hashable, Sendable {
+    public var prompts: Bool
+    public var questions: Bool
+    public var sessionRules: Bool
+    public var images: Bool
+    public var sendNow: Bool
+    public var shell: Bool
+
+    public static let everything = AgentSupports(
+        prompts: true, questions: true, sessionRules: true, images: true, sendNow: true, shell: true)
+    public static let nothing = AgentSupports()
+
+    public init(
+        prompts: Bool = false, questions: Bool = false, sessionRules: Bool = false, images: Bool = false,
+        sendNow: Bool = false, shell: Bool = false
+    ) {
+        self.prompts = prompts
+        self.questions = questions
+        self.sessionRules = sessionRules
+        self.images = images
+        self.sendNow = sendNow
+        self.shell = shell
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case prompts, questions, images, shell
+        case sessionRules = "session_rules"
+        case sendNow = "send_now"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        prompts = (try? c.decodeIfPresent(Bool.self, forKey: .prompts)) ?? false
+        questions = (try? c.decodeIfPresent(Bool.self, forKey: .questions)) ?? false
+        sessionRules = (try? c.decodeIfPresent(Bool.self, forKey: .sessionRules)) ?? false
+        images = (try? c.decodeIfPresent(Bool.self, forKey: .images)) ?? false
+        sendNow = (try? c.decodeIfPresent(Bool.self, forKey: .sendNow)) ?? false
+        shell = (try? c.decodeIfPresent(Bool.self, forKey: .shell)) ?? false
+    }
+}
+
+/// A coding agent a computer's runner found: `claude` (Claude Code) or `codex`; an id this app
+/// does not know is kept and shown as the hub names it.
+public struct MachineAgent: Codable, Hashable, Sendable, Identifiable {
+    public static let claude = "claude"
+    public static let codex = "codex"
+    /// Claude Code alone, with everything: what an older hub or runner means.
+    public static let claudeOnly = [MachineAgent(id: claude, supports: .everything)]
+
+    public var id: String
+    public var supports: AgentSupports
+
+    public init(id: String, supports: AgentSupports = .nothing) {
+        self.id = id
+        self.supports = supports
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        supports = (try? c.decodeIfPresent(AgentSupports.self, forKey: .supports)) ?? .nothing
+    }
+
+    /// The product name people know: Claude Code, Codex, else the hub's id.
+    public static func name(of agent: String?) -> String {
+        switch agent {
+        case nil, claude: "Claude Code"
+        case codex: "Codex"
+        case let other?: other
+        }
+    }
+}
+
 /// One computer, as the app's switch and its runner see it.
 public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     public var machine: String
@@ -63,13 +138,16 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     public var runnerNeedsUpdate: Bool
     /// The worktree clean-up preview its runner reported; `nil` from an older hub or runner.
     public var cleanup: CleanupPreview?
+    /// The coding agents its runner found; Claude Code alone from an older hub or runner.
+    public var agents: [MachineAgent]
 
     public init(
         machine: String, enabled: Bool = false, computer: ComputerSwitch? = nil, runner: Bool = false,
         online: Bool = false, lastPollAt: Date? = nil, repos: [RemoteRepo] = [], coder: Bool = false,
         runnerVersion: String? = nil, ready: Bool = false, shell: ComputerSwitch? = nil, runnerNeedsUpdate: Bool = false,
-        cleanup: CleanupPreview? = nil
+        cleanup: CleanupPreview? = nil, agents: [MachineAgent] = MachineAgent.claudeOnly
     ) {
+        self.agents = agents
         self.cleanup = cleanup
         self.runnerNeedsUpdate = runnerNeedsUpdate
         self.shell = shell
@@ -86,7 +164,7 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case machine, enabled, computer, runner, online, repos, coder, ready, shell, cleanup
+        case machine, enabled, computer, runner, online, repos, coder, ready, shell, cleanup, agents
         case lastPollAt = "last_poll_at"
         case runnerVersion = "runner_version"
         case runnerNeedsUpdate = "runner_needs_update"
@@ -107,9 +185,24 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
         ready = (try? c.decodeIfPresent(Bool.self, forKey: .ready)) ?? false
         shell = try? c.decodeIfPresent(ComputerSwitch.self, forKey: .shell)
         cleanup = try? c.decodeIfPresent(CleanupPreview.self, forKey: .cleanup)
+        agents = c.contains(.agents) ? c.lossy(MachineAgent.self, .agents) : MachineAgent.claudeOnly
     }
 
     public var id: String { machine }
+
+    /// What `agent` can do from the app here: as the runner reports it, everything for Claude
+    /// Code when it names no agent, and nothing for an agent it does not report.
+    public func supports(_ agent: String) -> AgentSupports {
+        if let found = agents.first(where: { $0.id == agent }) { return found.supports }
+        return agent == MachineAgent.claude ? .everything : .nothing
+    }
+
+    /// The agents a new session may start with here, Claude Code first; Claude Code alone on a
+    /// hub without `sessions_agents`.
+    public func startAgents(offered: Bool) -> [MachineAgent] {
+        guard offered else { return MachineAgent.claudeOnly }
+        return agents.filter { $0.id == MachineAgent.claude } + agents.filter { $0.id != MachineAgent.claude }
+    }
 
     /// The computer runs shell commands from the app: its runner said `on`. Off, unknown or not
     /// said (a runner older than 1.3) all read as off.
@@ -816,10 +909,12 @@ public struct RemoteStart: Codable, Hashable, Sendable {
     public var text: String
     public var permissionMode: String?
     public var expiresInHours: Int?
+    /// Sent only for another agent than Claude Code, so an older hub never sees it.
+    public var agent: String?
 
     public init(
         machine: String, repo: String? = nil, branch: String? = nil, text: String, permissionMode: String? = nil,
-        expiresInHours: Int? = nil
+        expiresInHours: Int? = nil, agent: String? = nil
     ) {
         self.machine = machine
         self.repo = repo
@@ -827,10 +922,11 @@ public struct RemoteStart: Codable, Hashable, Sendable {
         self.text = text
         self.permissionMode = permissionMode
         self.expiresInHours = expiresInHours
+        self.agent = agent == MachineAgent.claude ? nil : agent
     }
 
     enum CodingKeys: String, CodingKey {
-        case machine, repo, branch, text
+        case machine, repo, branch, text, agent
         case permissionMode = "permission_mode"
         case expiresInHours = "expires_in_hours"
     }

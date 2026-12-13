@@ -98,6 +98,12 @@ final class HubCapabilities {
             || (about?.keepsQuickCommands ?? false) && offers(HubFeature.sessions) && offers(HubFeature.sessionsRemote)
     }
 
+    /// Each session's coding agent and new sessions with another agent (hub-api.md §8.4 "Other
+    /// coding agents"): the hub lists `sessions_agents`. An older hub shows Claude Code alone.
+    var drivesOtherAgents: Bool {
+        servesEverything || (about?.drivesOtherAgents ?? false) && offers(HubFeature.sessions)
+    }
+
     /// The demo lists no features and serves them all (`AppModel` sets it).
     @ObservationIgnored var servesEverything = false
 

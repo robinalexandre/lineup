@@ -158,10 +158,11 @@ public struct QuickCommandsAnswer: Codable, Hashable, Sendable {
     }
 }
 
-/// `cd <folder> && claude --resume <id>`, the line that resumes a session where it ran.
+/// `cd <folder> && claude --resume <id>`, the line that resumes a session where it ran
+/// (`codex resume <thread>` for a Codex session).
 public enum SessionResumeCommand {
-    public static func line(sessionID: String, cwd: String?) -> String {
-        let resume = "claude --resume \(sessionID)"
+    public static func line(sessionID: String, cwd: String?, agent: String? = nil) -> String {
+        let resume = agent == MachineAgent.codex ? "codex resume \(sessionID)" : "claude --resume \(sessionID)"
         guard let folder = quoted(cwd) else { return resume }
         return "cd \(folder) && \(resume)"
     }

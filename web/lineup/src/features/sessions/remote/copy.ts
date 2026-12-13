@@ -7,6 +7,7 @@ const CMD = 'session_remote.py on';
 const SHELL_CMD = 'session_remote.py shell on';
 const CLEANUP_CMD = 'session_remote.py cleanup on';
 const ARCHIVE_CMD = 'session_remote.py setup NAME --archive-script CMD';
+const CODEX_HOOK_CMD = 'session_remote.py codex-hook install';
 
 const fr = {
   settings: {
@@ -79,6 +80,8 @@ const fr = {
     image: `Image refusée${NNB}: PNG, JPEG, GIF ou WebP jusqu’à 3,75${NNB}Mo.`,
     sessionChanged: `La demande a changé entre-temps${NNB}: relis-la avant d’autoriser.`,
     shellOff: `Les commandes shell sont éteintes sur cet ordinateur${NNB}: lance ${SHELL_CMD} là-bas.`,
+    agentUnavailable: 'Cet agent n’est pas installé sur cet ordinateur, ou son runner est trop ancien.',
+    agentUnsupported: 'Cet agent ne prend pas cela depuis Lineup (images, commandes shell).',
     shellCommand: 'Une commande de 1 à 4 000 caractères.',
     shellTimeout: 'Une limite de temps entre 1 seconde et 10 minutes.',
     shellConfirmed: 'Le hub attend ta confirmation de la commande. Relance-la.',
@@ -197,6 +200,14 @@ const fr = {
     started: (machine: string) => `Session créée. ${machine} la lance dès qu’il peut.`,
     none: `Aucun ordinateur prêt${NNB}: allume-en un dans Réglages › Sessions.`,
     noRepos: 'Cet ordinateur ne permet aucun dossier.',
+  },
+
+  agent: {
+    label: 'Agent',
+    help: 'Seuls les agents installés sur cet ordinateur sont proposés.',
+    badge: (name: string) => `Agent${NNB}: ${name}`,
+    codexLimits: `Codex tourne dans son propre bac à sable (lecture seule, ou écriture dans le dossier avec «${NNB}Accepter les modifications${NNB}»)${NNB}: texte seul, sans commande shell ni «${NNB}Envoyer maintenant${NNB}».`,
+    codexNoPrompts: `Codex ne peut pas te demander ton accord depuis cet ordinateur${NNB}: ce qui en a besoin est refusé. Sur l’ordinateur${NNB}: ${CODEX_HOOK_CMD}, puis approuve le hook dans codex (/hooks).`,
   },
 
   rights: {
@@ -371,6 +382,8 @@ const en: typeof fr = {
     image: 'This image was refused: PNG, JPEG, GIF or WebP up to 3.75 MB.',
     sessionChanged: 'The request changed meanwhile: look again before allowing.',
     shellOff: `Shell commands are off on this computer: run ${SHELL_CMD} there.`,
+    agentUnavailable: 'This agent is not installed on this computer, or its runner is too old.',
+    agentUnsupported: 'This agent does not take that from Lineup (images, shell commands).',
     shellCommand: 'A command of 1 to 4,000 characters.',
     shellTimeout: 'A time limit between 1 second and 10 minutes.',
     shellConfirmed: 'The hub wants your confirmation of the command. Run it again.',
@@ -489,6 +502,15 @@ const en: typeof fr = {
     started: (machine: string) => `Session created. ${machine} starts it as soon as it can.`,
     none: 'No computer is ready: turn one on in Settings › Sessions.',
     noRepos: 'This computer allows no folder.',
+  },
+
+  agent: {
+    label: 'Agent',
+    help: 'Only the agents installed on this computer are offered.',
+    badge: (name: string) => `Agent: ${name}`,
+    codexLimits:
+      'Codex runs in its own sandbox (read-only, or writing in the folder with “Accept edits”): text only, no ! commands, no “Send now”.',
+    codexNoPrompts: `Codex cannot ask for your approval from this computer: whatever needs it is refused. On the computer: ${CODEX_HOOK_CMD}, then trust the hook in codex (/hooks).`,
   },
 
   rights: {
@@ -663,6 +685,8 @@ const es: typeof fr = {
     image: 'Imagen rechazada: PNG, JPEG, GIF o WebP de hasta 3,75 MB.',
     sessionChanged: 'La petición ha cambiado entretanto: vuelve a mirarla antes de permitir.',
     shellOff: `Los comandos shell están apagados en este ordenador: ejecuta ${SHELL_CMD} allí.`,
+    agentUnavailable: 'Este agente no está instalado en este ordenador, o su runner es demasiado antiguo.',
+    agentUnsupported: 'Este agente no acepta eso desde Lineup (imágenes, comandos shell).',
     shellCommand: 'Un comando de 1 a 4000 caracteres.',
     shellTimeout: 'Un límite de tiempo entre 1 segundo y 10 minutos.',
     shellConfirmed: 'El hub espera tu confirmación del comando. Vuelve a lanzarlo.',
@@ -781,6 +805,15 @@ const es: typeof fr = {
     started: (machine: string) => `Sesión creada. ${machine} la inicia en cuanto puede.`,
     none: 'Ningún ordenador está listo: enciende uno en Ajustes › Sesiones.',
     noRepos: 'Este ordenador no permite ninguna carpeta.',
+  },
+
+  agent: {
+    label: 'Agente',
+    help: 'Solo se ofrecen los agentes instalados en este ordenador.',
+    badge: (name: string) => `Agente: ${name}`,
+    codexLimits:
+      'Codex se ejecuta en su propio sandbox (solo lectura, o escritura en la carpeta con «Aceptar los cambios»): solo texto, sin comandos !, sin «Enviar ahora».',
+    codexNoPrompts: `Codex no puede pedirte permiso desde este ordenador: lo que lo necesite se rechaza. En el ordenador: ${CODEX_HOOK_CMD}, y luego confía en el hook en codex (/hooks).`,
   },
 
   rights: {
@@ -954,6 +987,8 @@ const zh: typeof fr = {
     image: '图片被拒绝：仅限 PNG、JPEG、GIF 或 WebP，最大 3.75 MB。',
     sessionChanged: '请求在此期间已变化：请重新查看后再允许。',
     shellOff: `此电脑上的 shell 命令已关闭：请在那里运行 ${SHELL_CMD}。`,
+    agentUnavailable: '此电脑上没有安装这个智能体，或者它的 runner 版本太旧。',
+    agentUnsupported: '这个智能体不接受来自 Lineup 的此类内容（图片、shell 命令）。',
     shellCommand: '命令长度需为 1 到 4000 个字符。',
     shellTimeout: '时间限制需在 1 秒到 10 分钟之间。',
     shellConfirmed: 'hub 需要你确认这条命令。请重新运行。',
@@ -1072,6 +1107,14 @@ const zh: typeof fr = {
     started: (machine: string) => `会话已创建。${machine} 会尽快启动它。`,
     none: '没有就绪的电脑：请在 设置 › 会话 中开启一台。',
     noRepos: '此电脑没有允许任何文件夹。',
+  },
+
+  agent: {
+    label: '智能体',
+    help: '只列出此电脑上已安装的智能体。',
+    badge: (name: string) => `智能体：${name}`,
+    codexLimits: 'Codex 在它自己的沙箱中运行（只读，或在“接受修改”模式下可写入该文件夹）：仅限文本，不支持 ! 命令和“立即发送”。',
+    codexNoPrompts: `Codex 无法从这台电脑请求你的批准：需要批准的操作都会被拒绝。请在电脑上运行 ${CODEX_HOOK_CMD}，然后在 codex 中信任该 hook（/hooks）。`,
   },
 
   rights: {

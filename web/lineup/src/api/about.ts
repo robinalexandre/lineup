@@ -49,6 +49,9 @@ export const FEATURES = [
   'sessions_shell',
   // Saved quick commands that fill the `!` mode, per repo (§8.4): absent before.
   'sessions_quick_commands',
+  // Each session's coding agent and new sessions with another agent than Claude Code (§8.4):
+  // absent before, and every session is then Claude Code's.
+  'sessions_agents',
   // Today's one "Needs you" inbox (§5.1): the sessions' prompts in À traiter, what was opened
   // read on every device, the mutes and sounds. Absent from a hub that predates it.
   'needs_you',

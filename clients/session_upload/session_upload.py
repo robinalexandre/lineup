@@ -21,6 +21,10 @@ By hand:
 Only messages and tool names leave the computer: no tool output, no thinking, no image.
 Every text is redacted here first ([secret]); the server redacts again.
 
+Each coding agent is read by its own adapter: Claude Code's transcripts
+(``~/.claude/projects``), the reference, and Codex CLI's rollouts
+(``$CODEX_HOME/sessions``, ``~/.codex`` by default), both sent in the same message shape.
+
 Standard library only, Python 3.9 or later, on macOS, Linux and Windows (Git Bash).
 """
 
@@ -53,7 +57,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.6"
+VERSION = "1.7"
 BUDGET_SECONDS = 5.0
 MAX_TEXT = 20_000
 # How much of one user line is read for framing and command tags; the rest is dropped.
@@ -3694,6 +3698,8 @@ class Paths:
     claude: Path
     home: Path
     sync: Path
+    # Codex CLI's own folder (CODEX_HOME); None reads no Codex session.
+    codex: Path | None = None
 
     @classmethod
     def default(cls, env: dict[str, str] | None = None, hook: bool = False) -> Paths:
@@ -3704,7 +3710,19 @@ class Paths:
         moved = None if hook else env.get("SESSION_UPLOAD_HOME")
         home = Path(moved or claude / "session-upload")
         sync = Path(env.get("CLAUDE_SYNC_DIR") or Path.home() / ".claude-sync")
-        return cls(claude=claude, home=home, sync=sync)
+        codex = Path(env.get("CODEX_HOME") or Path.home() / ".codex")
+        return cls(claude=claude, home=home, sync=sync, codex=codex)
+
+    @property
+    def codex_sessions(self) -> Path | None:
+        """Where Codex CLI writes its rollouts (``sessions/YYYY/MM/DD/rollout-*.jsonl``)."""
+        return self.codex / "sessions" if self.codex is not None else None
+
+    @property
+    def codex_ids(self) -> Path:
+        """The Codex thread behind each session the runner started from the app, by the id
+        the hub gave it (the hub picks a session's id before Codex picks its own)."""
+        return self.home / "codex-sessions.json"
 
     @property
     def projects(self) -> Path:
@@ -3967,6 +3985,10 @@ class Source:
     session_id: str
     stream: str
     agent: dict[str, Any] | None = None
+    # The coding agent that wrote it (AGENTS): which adapter reads its lines.
+    kind: str = "claude"
+    # The agent's own id for the session, when the hub knows it by another one.
+    native_id: str | None = None
 
 
 def discover(projects: Path) -> list[Source]:
@@ -4305,6 +4327,413 @@ def count_edit(entry: Any, line: int) -> dict[str, Any] | None:
         "added": min(added, MAX_EDIT_LINES),
         "removed": min(removed, MAX_EDIT_LINES),
     }
+
+
+# --- Codex CLI's rollouts (the Codex adapter) ----------------------------------------------
+#
+# Codex writes one JSONL file per thread, `sessions/YYYY/MM/DD/rollout-<time>-<thread>.jsonl`,
+# each line `{"timestamp", "type", "payload"}` (codex-rs/history RolloutItem): the thread's
+# `session_meta` first, then `turn_context`, `response_item` (tool calls and their outputs)
+# and `event_msg` (what the user typed, what Codex answered, token counts). A legacy thread
+# keeps `user_message` and `agent_message` events, a paginated one `item_completed` events
+# of the same turn items; each is read once, never the raw model messages beside them,
+# which also carry Codex's own instructions. A rollout compressed to `.jsonl.zst` is not
+# read (the standard library has no zstd).
+
+AGENTS = ("claude", "codex")
+_ROLLOUT = re.compile(
+    r"rollout-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}-"
+    r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:_[0-9a-f-]{36})?\.jsonl"
+)
+# The tools that run a command, and the one that edits files, under the names the apps know.
+CODEX_SHELL_TOOLS = frozenset({"shell", "shell_command", "exec_command", "local_shell_call"})
+CODEX_EDIT_TOOLS = frozenset({"apply_patch"})
+_PATCH_FILE = re.compile(r"^\*\*\* (?:Update|Add|Delete) File: (.+)$", re.MULTILINE)
+_EXIT_CODE = re.compile(r"\AExit code: (-?[0-9]+)")
+
+
+def codex_thread_of(name: str) -> str | None:
+    """The thread id a rollout's file name carries; None for anything else."""
+    found = _ROLLOUT.fullmatch(name)
+    return found.group(1) if found else None
+
+
+def codex_ids(paths: Paths) -> dict[str, str]:
+    """The runner's map of hub session ids to Codex thread ids (``Paths.codex_ids``)."""
+    data = read_json(paths.codex_ids, {})
+    if not isinstance(data, dict):
+        return {}
+    return {
+        k: v
+        for k, v in data.items()
+        if isinstance(k, str)
+        and isinstance(v, str)
+        and SESSION_ID.fullmatch(k)
+        and SESSION_ID.fullmatch(v)
+    }
+
+
+def remember_codex_id(paths: Paths, session_id: str, thread_id: str) -> None:
+    """Kept by the runner as soon as Codex names the thread of a session the hub named."""
+    if not SESSION_ID.fullmatch(session_id) or not SESSION_ID.fullmatch(thread_id):
+        return
+    known = codex_ids(paths)
+    if known.get(session_id) == thread_id:
+        return
+    known[session_id] = thread_id
+    private_dir(paths.home)
+    write_json(paths.codex_ids, dict(list(known.items())[-5000:]))
+
+
+def codex_rollouts(paths: Paths) -> dict[str, Path]:
+    """Each thread's rollout, by thread id: the newest file when a thread has several (a
+    thread rolled back writes a new one)."""
+    root = paths.codex_sessions
+    found: dict[str, tuple[float, Path]] = {}
+    if root is None or not root.is_dir():
+        return {}
+    for path in root.glob("*/*/*/rollout-*.jsonl"):
+        thread = codex_thread_of(path.name)
+        if thread is None:
+            continue
+        try:
+            mtime = path.stat().st_mtime
+        except OSError:
+            continue
+        if thread not in found or mtime > found[thread][0]:
+            found[thread] = (mtime, path)
+    return {thread: path for thread, (_, path) in found.items()}
+
+
+def codex_rollout(paths: Paths, thread_id: str) -> Path | None:
+    if not SESSION_ID.fullmatch(thread_id):
+        return None
+    return codex_rollouts(paths).get(thread_id)
+
+
+def discover_codex(paths: Paths) -> list[Source]:
+    """Codex's threads, each under the id the hub knows it by: the hub's own for a session
+    the runner started from the app, else the thread's id."""
+    root = paths.codex_sessions
+    if root is None:
+        return []
+    named = {thread: session for session, thread in codex_ids(paths).items()}
+    found = []
+    for thread, path in codex_rollouts(paths).items():
+        key = "codex/" + path.relative_to(root).as_posix()
+        session_id = named.get(thread, thread)
+        native = thread if session_id != thread else None
+        found.append(Source(path, key, session_id, "main", None, "codex", native))
+    return found
+
+
+def codex_meta(path: Path) -> dict[str, Any]:
+    """The facts of a rollout's first line (its ``session_meta``): cwd, git branch."""
+    try:
+        with path.open("rb") as fh:
+            entry = parse(fh.readline(SCAN_LIMIT))
+    except OSError:
+        return {}
+    meta: dict[str, Any] = {}
+    if isinstance(entry, dict) and entry.get("type") == "session_meta":
+        payload = entry.get("payload")
+        if isinstance(payload, dict):
+            _fold_codex_session(payload, meta)
+    return meta
+
+
+def codex_took(paths: Paths, thread_id: str, text: str) -> bool:
+    """Whether the thread's rollout holds a message the user typed with exactly this text:
+    Codex took it, so a restarted runner never sends it twice."""
+    rollout = codex_rollout(paths, thread_id)
+    if rollout is None or not text.strip():
+        return False
+    try:
+        with rollout.open("rb") as fh:
+            for raw in fh:
+                if b"user_message" not in raw and b"UserMessage" not in raw:
+                    continue
+                entry = parse(raw)
+                found = _codex_typed(entry.get("payload") if isinstance(entry, dict) else None)
+                if found is not None and found[0].strip() == text.strip():
+                    return True
+    except OSError:
+        return False
+    return False
+
+
+def _fold_codex_session(payload: dict[str, Any], meta: dict[str, Any]) -> None:
+    source = payload.get("source")
+    if isinstance(source, dict) and "subagent" in source:
+        # A sub-agent's thread is part of its parent's work: never a session of its own.
+        meta["codex_skip"] = True
+    for key, name in (("cwd", "cwd"), ("cli_version", "version"), ("id", "codex_thread")):
+        value = payload.get(key)
+        if isinstance(value, str) and value:
+            meta[name] = value
+    if isinstance(source, str) and source:
+        meta["entrypoint"] = "cli" if source == "cli" else f"codex-{source}"[:40]
+    git = payload.get("git")
+    branch = git.get("branch") if isinstance(git, dict) else None
+    if isinstance(branch, str) and branch:
+        meta["branch"] = branch
+        _fold_branch(branch, meta)
+
+
+def _codex_texts(content: Any) -> tuple[str, int]:
+    """A turn item's text and its number of images."""
+    texts, images = [], 0
+    for item in content if isinstance(content, list) else []:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("type") or "").lower()
+        if "image" in kind:
+            images += 1
+        elif isinstance(item.get("text"), str):
+            texts.append(item["text"])
+    return "\n".join(texts), images
+
+
+def _codex_typed(payload: Any) -> tuple[str, int] | None:
+    """What the user typed, from a legacy ``user_message`` or a paginated ``item_completed``
+    of a UserMessage; None for any other event."""
+    if not isinstance(payload, dict):
+        return None
+    if payload.get("type") == "user_message" and isinstance(payload.get("message"), str):
+        images = payload.get("images")
+        local = payload.get("local_images")
+        count = len(images) if isinstance(images, list) else 0
+        count += len(local) if isinstance(local, list) else 0
+        return payload["message"], count
+    item = payload.get("item") if payload.get("type") == "item_completed" else None
+    if isinstance(item, dict) and item.get("type") == "UserMessage":
+        return _codex_texts(item.get("content"))
+    return None
+
+
+def _codex_answer(payload: dict[str, Any]) -> str | None:
+    if payload.get("type") == "agent_message" and isinstance(payload.get("message"), str):
+        return payload["message"]
+    item = payload.get("item") if payload.get("type") == "item_completed" else None
+    if isinstance(item, dict) and item.get("type") == "AgentMessage":
+        return _codex_texts(item.get("content"))[0]
+    return None
+
+
+def _codex_arguments(payload: dict[str, Any]) -> Any:
+    """A tool call's input: a function call's JSON arguments, a custom call's raw text, a
+    local shell call's action."""
+    if payload.get("type") == "local_shell_call":
+        return payload.get("action")
+    if payload.get("type") == "custom_tool_call":
+        return payload.get("input")
+    raw = payload.get("arguments")
+    if isinstance(raw, str):
+        try:
+            return json.loads(raw)
+        except (ValueError, RecursionError):
+            return None
+    return raw
+
+
+def _shell_line(command: Any) -> str | None:
+    """A shell call's command as one line: the script of ``bash -lc '…'``, else the words."""
+    if isinstance(command, str):
+        return command
+    if not isinstance(command, list) or not all(isinstance(w, str) for w in command):
+        return None
+    if len(command) >= 3 and os.path.basename(command[0]) in ("bash", "sh", "zsh"):
+        if command[1] in ("-lc", "-c"):
+            return command[2]
+    return " ".join(command)
+
+
+def codex_tool(payload: dict[str, Any]) -> tuple[str, Any] | None:
+    """A tool call of a rollout as (name, input in Claude Code's shape), the shell tools as
+    Bash and apply_patch as Edit; None for anything that is not a call."""
+    kind = payload.get("type")
+    if kind not in ("function_call", "custom_tool_call", "local_shell_call", "web_search_call"):
+        return None
+    if kind == "web_search_call":
+        action = payload.get("action")
+        query = action.get("query") if isinstance(action, dict) else None
+        return "WebSearch", {"description": query} if isinstance(query, str) else {}
+    name = "local_shell_call" if kind == "local_shell_call" else str(payload.get("name") or "")
+    arguments = _codex_arguments(payload)
+    if name in CODEX_SHELL_TOOLS:
+        args = arguments if isinstance(arguments, dict) else {}
+        line = _shell_line(args.get("command", args.get("cmd")))
+        return "Bash", {"command": line} if line else {}
+    if name in CODEX_EDIT_TOOLS:
+        patch = arguments if isinstance(arguments, str) else None
+        if isinstance(arguments, dict):
+            patch = arguments.get("input") or arguments.get("patch")
+        found = _PATCH_FILE.search(patch) if isinstance(patch, str) else None
+        return "Edit", {"file_path": found.group(1).strip()} if found else {}
+    return clean_line(name, 100) or "tool", arguments if isinstance(arguments, dict) else {}
+
+
+def _codex_ok(output: Any) -> bool:
+    """Whether a tool's output says it worked: a non-zero exit code says no. The output
+    itself is never kept."""
+    text = output if isinstance(output, str) else None
+    if isinstance(output, dict):
+        text = output.get("content") if isinstance(output.get("content"), str) else None
+        if output.get("success") is False:
+            return False
+    if text is None:
+        return True
+    found = _EXIT_CODE.match(text)
+    if found:
+        return found.group(1) == "0"
+    with contextlib.suppress(ValueError, RecursionError):
+        data = json.loads(text)
+        metadata = data.get("metadata") if isinstance(data, dict) else None
+        code = metadata.get("exit_code") if isinstance(metadata, dict) else None
+        if isinstance(code, int) and not isinstance(code, bool):
+            return code == 0
+    return True
+
+
+def _codex_plan(payload: dict[str, Any], meta: dict[str, Any], line: int) -> None:
+    """Codex's ``update_plan`` call folded into the plan as Claude's to-do list is."""
+    if payload.get("type") != "function_call" or payload.get("name") != "update_plan":
+        return
+    arguments = _codex_arguments(payload)
+    steps = arguments.get("plan") if isinstance(arguments, dict) else None
+    if not isinstance(steps, list):
+        return
+    todos = [
+        {"content": s.get("step"), "status": s.get("status")}
+        for s in steps
+        if isinstance(s, dict) and isinstance(s.get("step"), str)
+    ]
+    plan = meta.get("plan")
+    if not isinstance(plan, dict):
+        plan = meta["plan"] = new_plan()
+    if plan_tool_use(plan, "TodoWrite", {"todos": todos}, payload.get("call_id"), clean_line):
+        meta["plan_line"] = line
+
+
+def convert_codex(
+    entry: Any, line: int, ctx: dict[str, Any], meta: dict[str, Any], sidechain: bool = False
+) -> dict[str, Any] | None:
+    """One rollout line as at most one message, in the shape ``convert`` gives a Claude
+    Code line; folds the thread's facts into meta."""
+    if not isinstance(entry, dict) or not isinstance(entry.get("payload"), dict):
+        return None
+    kind, payload = entry.get("type"), entry["payload"]
+    if kind == "session_meta":
+        _fold_codex_session(payload, meta)
+        return None
+    if meta.get("codex_skip"):
+        return None
+    if kind == "turn_context":
+        for key, name in (("model", "model"), ("cwd", "cwd")):
+            if isinstance(payload.get(key), str) and payload[key]:
+                meta[name] = payload[key]
+        return None
+    stamp = entry.get("timestamp")
+    base = {"line": line, "uuid": None, "ts": stamp if isinstance(stamp, str) else None}
+    message: dict[str, Any] | None = None
+    if kind == "event_msg":
+        typed = _codex_typed(payload)
+        answer = None if typed else _codex_answer(payload)
+        if typed is not None:
+            text, images = typed[0], typed[1]
+            if not text.strip() and not images:
+                return None
+            who = "sdk" if str(meta.get("entrypoint") or "").startswith("codex-exec") else "human"
+            if not ctx.get("prompted"):
+                ctx["prompted"] = True
+                meta["scripted_hint"] = False
+                if text.strip():
+                    meta["first_prompt"] = clean_line(text, TITLE_LIMIT)
+            if text.strip():
+                meta["last_prompt"] = clean_line(text, MAX_LAST_PROMPT)
+            message = {"role": "user", "kind": "prompt", "text": clean(text), "origin": who}
+            if images:
+                message["images"] = images
+        elif answer is not None and answer.strip():
+            message = {
+                "role": "assistant",
+                "kind": "text",
+                "text": clean(answer),
+                "message_id": f"codex-{line}",
+                "block": 0,
+            }
+    elif kind == "response_item":
+        _codex_plan(payload, meta, line)
+        tool = codex_tool(payload)
+        if tool is not None:
+            name, tool_input = tool
+            message = {
+                "role": "assistant",
+                "kind": "tool",
+                "tool": {"id": payload.get("call_id"), "name": name, "label": _label(tool_input)},
+                "message_id": f"codex-{line}",
+                "block": 0,
+            }
+        elif payload.get("type") in ("function_call_output", "custom_tool_call_output"):
+            message = {
+                "role": "tool",
+                "kind": "result",
+                "tool_use_id": payload.get("call_id"),
+                "ok": _codex_ok(payload.get("output")),
+            }
+    return {**base, **message} if message else None
+
+
+def count_codex_usage(entry: Any, line: int, meta: dict[str, Any]) -> dict[str, Any] | None:
+    """A model request's tokens, from a ``token_count`` event's ``last_token_usage``: Codex
+    counts cached input inside its input, Claude Code apart, so it is moved apart here. A
+    count repeated with the same totals (a rate limit update) counts once."""
+    if not isinstance(entry, dict) or entry.get("type") != "event_msg" or meta.get("codex_skip"):
+        return None
+    payload = entry.get("payload")
+    if not isinstance(payload, dict) or payload.get("type") != "token_count":
+        return None
+    info = payload.get("info")
+    last = info.get("last_token_usage") if isinstance(info, dict) else None
+    if not isinstance(last, dict):
+        return None
+    total = info.get("total_token_usage")
+    seen = _tokens(total.get("total_tokens")) if isinstance(total, dict) else None
+    if seen is not None and seen and seen == meta.get("codex_total"):
+        return None
+    meta["codex_total"] = seen
+    given = _tokens(last.get("input_tokens"))
+    cached = min(_tokens(last.get("cached_input_tokens")), given)
+    counts = {
+        "input": given - cached,
+        "output": _tokens(last.get("output_tokens")),
+        "cache_read": cached,
+        "cache_write": 0,
+        "cache_write_1h": 0,
+    }
+    if not any(counts.values()):
+        return None
+    model = meta.get("model")
+    model = model if isinstance(model, str) and _MODEL_ID.fullmatch(model) else None
+    found = {"line": line, "id": f"codex-{line}", "model": model, **counts}
+    at = entry.get("timestamp")
+    if isinstance(at, str) and _INSTANT.fullmatch(at):
+        found["at"] = at
+    return found
+
+
+def converter(source: Source) -> Callable[..., dict[str, Any] | None]:
+    """The adapter that reads the source's lines."""
+    return convert_codex if source.kind == "codex" else convert
+
+
+def _counts(
+    source: Source, entry: Any, line: int, meta: dict[str, Any]
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """A line's tokens and edit lines, by the source's adapter."""
+    if source.kind == "codex":
+        return count_codex_usage(entry, line, meta), None
+    return count_usage(entry, line), count_edit(entry, line)
 
 
 def _wrapper_like(text: str, found: re.Match, line: int) -> bool:
@@ -4664,9 +5093,11 @@ def session_payload(source: Source, meta: dict[str, Any]) -> dict[str, Any]:
     cwd = str(meta.get("cwd") or "")
     repo, worktree = repo_of(cwd, os.environ.get("CLAUDE_DEV_ROOT"))
     branch = meta.get("branch")
-    return {
+    found = {
         **_plan_fields(meta),
         "id": source.session_id,
+        # The coding agent (API §8.2 ``coding_agent``); ``agent`` names a sub-agent.
+        "coding_agent": source.kind,
         "stream": source.stream,
         "parent_id": None if source.stream == "main" else source.session_id,
         "agent": source.agent,
@@ -4682,6 +5113,10 @@ def session_payload(source: Source, meta: dict[str, Any]) -> dict[str, Any]:
         "branches": _sent_branches(meta.get("branches")),
         "scripted_hint": bool(meta.get("scripted_hint")),
     }
+    if source.native_id:
+        # What resumes it in a terminal (`codex resume <id>`) when the hub named it first.
+        found["native_id"] = source.native_id
+    return found
 
 
 # --- Hub client ------------------------------------------------------------------------
@@ -4817,6 +5252,7 @@ def _rebuild(source: Source, upto: int, run: Run) -> dict[str, Any] | None:
     """The stream's state as if exactly `upto` lines had been read and sent; None when the
     run's time is up first."""
     record = _fresh(source)
+    read = converter(source)
     with source.path.open("rb") as fh:
         while record["line"] < upto:
             if record["line"] % CHECK_EVERY_LINES == 0 and run.expired():
@@ -4826,7 +5262,11 @@ def _rebuild(source: Source, upto: int, run: Run) -> dict[str, Any] | None:
                 break
             record["line"] += 1
             record["byte"] += len(raw)
-            convert(parse(raw), record["line"], record["ctx"], record["meta"], _side(source))
+            entry = parse(raw)
+            read(entry, record["line"], record["ctx"], record["meta"], _side(source))
+            if source.kind == "codex":
+                # The repeated-count guard keeps its state in the meta.
+                count_codex_usage(entry, record["line"], record["meta"])
     record["head"] = _head(source.path) if record["line"] else None
     return record
 
@@ -5002,6 +5442,7 @@ def _read_batch(
     line, byte, size = record["line"], record["byte"], 0
     messages: list[dict[str, Any]] = []
     counts = Counts()
+    read = converter(source)
     with source.path.open("rb") as fh:
         fh.seek(byte)
         while len(messages) + len(counts) < limit and size < MAX_BATCH_BYTES:
@@ -5014,15 +5455,14 @@ def _read_batch(
             line += 1
             byte += len(raw)
             entry = parse(raw)
-            message = convert(entry, line, ctx, meta, _side(source))
+            message = read(entry, line, ctx, meta, _side(source))
             if message:
                 messages.append(message)
                 size += len(json.dumps(message, ensure_ascii=False))
-            usage = count_usage(entry, line)
+            usage, edit = _counts(source, entry, line, meta)
             if usage:
                 counts.usage.append(usage)
                 size += 200
-            edit = count_edit(entry, line)
             if edit:
                 counts.edits.append(edit)
                 size += 60
@@ -5180,11 +5620,11 @@ def _blame_interrupted(paths: Paths, streams: dict[str, Any], sources: list[Sour
 
 
 def _prune(streams: dict[str, Any], sources: list[Source], projects: Path) -> None:
-    """Drops the records of transcripts Claude Code has deleted."""
+    """Drops the records of transcripts Claude Code has deleted (Codex's are its own)."""
     if not projects.is_dir():
         return
     known = {source.key for source in sources}
-    for key in [key for key in streams if key not in known]:
+    for key in [key for key in streams if key not in known and not key.startswith("codex/")]:
         del streams[key]
 
 
@@ -5264,8 +5704,14 @@ def upload(
         window = since if since is not None else state["since"]
         client = Client(found.url, found.token, _time_left(deadline))
         run = Run(client, found.machine, deadline, heartbeat=lock.touch)
-        sources = discover(paths.projects)
-        _prune(streams, sources, paths.projects)
+        claude_sources = discover(paths.projects)
+        _prune(streams, claude_sources, paths.projects)
+        codex_sources = discover_codex(paths)
+        if paths.codex_sessions is not None and paths.codex_sessions.is_dir():
+            known = {source.key for source in codex_sources}
+            for key in [k for k in streams if k.startswith("codex/") and k not in known]:
+                del streams[key]
+        sources = claude_sources + codex_sources
         # Only a run with a budget can be ended by the watchdog.
         guarded = budget is not None
         _blame_interrupted(paths, streams, sources)
@@ -6255,6 +6701,7 @@ def status(paths: Paths, check: bool = False) -> dict[str, Any]:
     sources = discover(paths.projects)
     streams = state["streams"]
     _prune(streams, sources, paths.projects)
+    sources += discover_codex(paths)
     now = time.time()
     since = state.get("since") or now - FIRST_RUN_WINDOW
     waiting = len(_candidates(sources, streams, since, None, now))
@@ -6379,11 +6826,15 @@ def render_status(report: dict[str, Any], now: float | None = None) -> str:
 def preview(path: Path, limit: int | None) -> Iterator[dict[str, Any]]:
     ctx, meta = new_context(), {}
     sidechain = path.name.startswith("agent-")
+    thread = codex_thread_of(path.name)
+    kind = "codex" if thread else "claude"
+    source = Source(path, path.name, thread or path.stem, "main", None, kind)
+    read = converter(source)
     with path.open("rb") as fh:
         for line, raw in enumerate(fh, 1):
             entry = parse(raw)
-            message = convert(entry, line, ctx, meta, sidechain)
-            usage, edit = count_usage(entry, line), count_edit(entry, line)
+            message = read(entry, line, ctx, meta, sidechain)
+            usage, edit = _counts(source, entry, line, meta)
             sent = [message, usage and {"usage": usage}, edit and {"edit": edit}]
             for item in sent:
                 if not item:

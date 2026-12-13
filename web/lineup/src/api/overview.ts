@@ -184,6 +184,10 @@ export interface SessionSummary {
   agents: number;
   /** Tokens, estimated cost and edited lines (§8.3); null or absent when not counted. */
   usage?: SessionUsage | null;
+  /** The coding agent (`sessions_agents`): `claude` or `codex`; absent on an older hub (Claude Code). */
+  agent?: string | null;
+  /** The agent's own id when the hub named the session first (`codex resume <native_id>`). */
+  native_id?: string | null;
 }
 
 /** A session's tokens and lines, counted by its computer; the cost is an estimate at list price. */

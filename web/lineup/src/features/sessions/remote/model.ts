@@ -1,8 +1,12 @@
 /** What the remote screens say about a computer, a command or a prompt: pure functions, tested alone. */
 
 import { isHubError } from '../../../api/errors';
+import { CLAUDE_ONLY } from '../../../api/sessionsRemote';
 import type {
   ActivityItem,
+  AgentSupports,
+  CodingAgent,
+  MachineAgent,
   PromptQuestion,
   QuickCommand,
   QuickCommandInput,
@@ -53,6 +57,10 @@ export function remoteErrorText(error: unknown): string {
       return copy.canceled;
     case 'shell_off':
       return copy.shellOff;
+    case 'agent_unavailable':
+      return copy.agentUnavailable;
+    case 'agent_unsupported':
+      return copy.agentUnsupported;
   }
   if (error.code === 'invalid') {
     if (error.field === 'command') return copy.shellCommand;
@@ -303,6 +311,42 @@ export function computerLine(machine: RemoteMachine): string {
 /** The computer's name as people read it: the coder has a name of its own. */
 export function machineName(machine: RemoteMachine): string {
   return machine.coder ? `${machine.machine} (${remoteCopy.settings.coder})` : machine.machine;
+}
+
+/** A coding agent's product name; one this app does not know shows as the hub names it. */
+export function agentName(agent: string | null | undefined): string {
+  if (!agent || agent === 'claude') return 'Claude Code';
+  if (agent === 'codex') return 'Codex';
+  return agent;
+}
+
+/** The session's agent: Claude Code on a hub without `sessions_agents` or when it says none. */
+export function sessionAgent(agent: string | null | undefined, offered: boolean): CodingAgent {
+  return offered && agent ? agent : 'claude';
+}
+
+/**
+ * What the session's agent can do from the app on its computer: as its runner reports it, else
+ * everything for Claude Code (an older hub or runner) and nothing for an agent not reported.
+ */
+export function agentSupports(machine: RemoteMachine | undefined, agent: CodingAgent): AgentSupports {
+  const found = (machine?.agents ?? CLAUDE_ONLY).find((item) => item.id === agent);
+  if (found) return found.supports;
+  const none = { prompts: false, questions: false, session_rules: false, images: false, send_now: false, shell: false };
+  return agent === 'claude' ? (CLAUDE_ONLY[0]?.supports ?? none) : none;
+}
+
+/** The agents a new session may start with on that computer, Claude Code first. */
+export function startAgents(machine: RemoteMachine | undefined, offered: boolean): MachineAgent[] {
+  const agents = offered ? (machine?.agents ?? CLAUDE_ONLY) : CLAUDE_ONLY;
+  return [...agents].sort((a, b) => Number(b.id === 'claude') - Number(a.id === 'claude'));
+}
+
+/** What the composer and the new-session dialog say of an agent's limits; null for Claude Code. */
+export function agentNotes(agent: CodingAgent, supports: AgentSupports): string[] {
+  if (agent === 'claude') return [];
+  const copy = remoteCopy.agent;
+  return agent === 'codex' ? [copy.codexLimits, ...(supports.prompts ? [] : [copy.codexNoPrompts])] : [];
 }
 
 /** The repository picked first: the computer's default, else its first. */

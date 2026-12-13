@@ -98,6 +98,10 @@
 .session-row .row__link {
   min-height: 52px;
 }
+.session-row__agent {
+  flex: none;
+  margin-left: var(--space-s);
+}
 .session-row__context {
   overflow: hidden;
   font-size: var(--text-subheadline);

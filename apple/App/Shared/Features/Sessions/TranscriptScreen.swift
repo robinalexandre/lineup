@@ -959,7 +959,7 @@ private struct TranscriptInfo: View {
 
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: Spacing.l, verticalSpacing: Spacing.s) {
-            row("sessions.transcript.info.version", session.version.map { "Claude Code \($0)" })
+            row("sessions.transcript.info.version", session.version.map { "\(MachineAgent.name(of: session.agent)) \($0)" })
             row("sessions.transcript.info.entrypoint", SessionsCopy.entrypoint(session.entrypoint))
             row("sessions.transcript.info.kind", SessionsCopy.named("sessions.transcript.info.kind.\(session.kind.rawValue)"))
             GridRow(alignment: .firstTextBaseline) {

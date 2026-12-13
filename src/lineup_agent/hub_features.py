@@ -634,11 +634,13 @@ FEATURES: tuple[Feature, ...] = (
         # the start of the latest reply on each row of the list (``last_reply``);
         # several of a PR's items in one message (the draft's topic ``batch``, §8.5);
         # a `!` command run in a session's folder, each computer turning it on itself;
-        # saved quick commands per repo, offered before a free `!` command.
+        # saved quick commands per repo, offered before a free `!` command;
+        # each session's coding agent, and new sessions with Codex (``agent``, per computer).
         also=(
             "sessions_remote",
             "sessions_shell",
             "sessions_quick_commands",
+            "sessions_agents",
             "dev_to_session",
             "dev_batch_send",
             "sessions_usage",

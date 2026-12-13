@@ -309,6 +309,8 @@ hub client, the files and the redaction), so the two are installed together.
 | `setup NAME [--script CMD \| --no-script] [--timeout S] [--archive-script CMD \| --no-archive-script] [--archive-timeout S] [--link PATH]… [--no-link \| --auto-link] [--include \| --no-include]` | How a new worktree of that folder is made ready, on this computer only: the ignored files `.worktreeinclude` names copied, then the setup script (none unless set here) or, without one, `node_modules` and `.venv` linked when safe (shared with the main checkout: an install in the worktree acts on both). No option: shows them ([docs/sessions.md](../../docs/sessions.md), "A new worktree is ready to work") |
 | `permission --command ID --run ID [--live KEY] [--shared] --home DIR` | The `PermissionRequest` hook the runner writes into each process's settings; not for you to call |
 | `shared-guard --home DIR` | The `PreToolUse` hook (matcher `Bash`) of a run in a worktree with shared `node_modules`/`.venv`: a command that would change them asks, whatever the project's allow rules say; not for you to call |
+| `codex-hook [install \| uninstall]` | Writes (or takes out) the runner's `PermissionRequest` hook in Codex's `$CODEX_HOME/hooks.json` (`~/.codex` by default), so a Codex run's approvals reach the app; then trust it once in Codex (`/hooks`). Without it, Codex rejects every approval request of a run from the app. No argument: says whether it is there |
+| `codex-permission --home DIR` | That hook; answers only for a Codex thread a run of this runner holds, and lets anything else through to Codex unchanged; not for you to call |
 
 **Versions.** Each poll carries the runner's `VERSION` and each status the uploader's, so the
 app can say "Needs update" on a computer whose program is older than the hub expects (API
@@ -356,6 +358,19 @@ folder's id, the branch and the sessions, never a path. The run carries `LINEUP_
 the coder's own permission hook leaves its prompts to the runner; Claude Code starts in a
 process group of its own (`claude.exe` before `claude.cmd` on Windows) and a stop ends its
 whole tree.
+
+**Codex** ([docs/sessions.md](../../docs/sessions.md#other-coding-agents)). With `codex` on
+`PATH` (or `remote.json`'s `codex`), the runner also reports Codex to the hub and runs what
+comes for it: `codex exec --json --sandbox <read-only|workspace-write> -c
+approval_policy="<on-request|never>" -c approvals_reviewer="user" -c features.hooks=true -`
+(a new session), or the same with `resume <thread> -` (a message), the message on standard
+input, in the same folders, worktrees and process groups as Claude Code. Never
+`danger-full-access`, `--full-auto`, `--dangerously-bypass-approvals-and-sandbox` or
+`--dangerously-bypass-hook-trust`. It takes no images, no "send now", no `!` command and no
+worktree sharing `node_modules` or `.venv` (a new Codex worktree is made without links), and
+refuses them with why. The thread a session became is kept in `codex-sessions.json`. The
+uploader reads Codex's rollouts under `$CODEX_HOME/sessions/` and sends them as sessions
+with `coding_agent: "codex"`.
 
 A shell command (`kind: "shell"`, only with `shell on` here) never reaches Claude Code: it
 runs `sh -c <command>` (Git's `sh` on Windows) with the session's own folder as working

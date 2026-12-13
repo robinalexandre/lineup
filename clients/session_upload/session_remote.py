@@ -41,7 +41,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.4"
+VERSION = "1.5"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -1294,10 +1294,11 @@ def _note_setup(files: Files, path: str, copied: dict[str, str], links: dict[str
 
 
 def prepare_worktree(
-    files: Files, config: dict[str, Any], repo: str, folder: str, path: str
+    files: Files, config: dict[str, Any], repo: str, folder: str, path: str, share: bool = True
 ) -> dict[str, Any]:
     """The copies and the links of a worktree this runner just added (quick: done while a
-    run picks its folder). A failure leaves the worktree as git made it, logged."""
+    run picks its folder); no link when ``share`` is off (an agent that cannot guard them).
+    A failure leaves the worktree as git made it, logged."""
     settings = worktree_settings(config, repo)
     done: dict[str, Any] = {"copied": {}, "links": {}, "skipped": [], "refused": []}
     try:
@@ -1312,7 +1313,7 @@ def prepare_worktree(
             wanted = files_to_copy(folder, ignored, rules)
             done["copied"], skipped = copy_included(folder, path, wanted)
             done["skipped"] += [f"{rel}: not copied" for rel in skipped]
-        candidates = shared_candidates(ignored, settings["link"])
+        candidates = shared_candidates(ignored, settings["link"]) if share else []
         done["links"], skipped = link_shared(folder, path, candidates)
         done["skipped"] += skipped
     except (OSError, subprocess.SubprocessError) as error:
@@ -1636,14 +1637,15 @@ def folder_for(
     runner: Runner,
     command: dict[str, Any],
     added: Callable[[str, str, str], None] | None = None,
+    agent: str = "claude",
 ) -> str:
     """Where a command runs: the folder its session started in (a send), or an allowed
     folder, in the branch's worktree when it names one (a start). A worktree added here
-    gets its copies and links at once; ``added`` hears of it (repo, folder, worktree), for
-    its setup script."""
+    gets its copies and links at once (no link for an agent that cannot guard them);
+    ``added`` hears of it (repo, folder, worktree), for its setup script."""
     config = runner.config
     if command["kind"] == "send":
-        cwd = session_cwd(runner.paths, command["session_id"])
+        cwd = AGENTS[agent].session_cwd(runner.paths, command["session_id"])
         if cwd is None:
             raise RuntimeError("this session's transcript is not on this computer")
         if not os.path.isdir(cwd) or not allowed(config, cwd):
@@ -1661,7 +1663,8 @@ def folder_for(
 
         def made(path: str, new_branch: bool) -> None:
             remember_worktree(runner.files, repo, root, branch, path, new_branch)
-            prepare_worktree(runner.files, config, repo, root, path)
+            share = AGENTS[agent].supports["shared_folders"]
+            prepare_worktree(runner.files, config, repo, root, path, share=share)
             if added is not None:
                 added(repo, root, path)
 
@@ -2268,6 +2271,272 @@ def _stderr_tail(path: Path) -> str:
     return su.clean_line(lines[-1], 300) if lines else "Claude Code failed"
 
 
+# --- Codex: one `codex exec --json` per message --------------------------------------------
+
+CODEX_SHARED = (
+    "This worktree shares node_modules or .venv with the main checkout, and Lineup cannot "
+    "guard Codex there: run it in a folder without shared links (setup NAME --no-link)."
+)
+
+
+class CodexActivity(Activity):
+    """What Codex does, from ``codex exec --json`` (codex-rs/exec ThreadEvent): a line per
+    command, file change, MCP call or web search, each reply whole as it completes, its
+    to-do list as the plan, and each turn's end. Reasoning and outputs never leave."""
+
+    def add(self, command_id: str, event: dict[str, Any]) -> None:
+        kind = event.get("type")
+        item = event.get("item")
+        if kind in ("item.started", "item.updated", "item.completed") and isinstance(item, dict):
+            self._item(command_id, kind, item)
+        elif kind == "turn.completed":
+            self._end(command_id, None)
+        elif kind in ("turn.failed", "error"):
+            error = event.get("error") if kind == "turn.failed" else event
+            message = error.get("message") if isinstance(error, dict) else None
+            text = su.clean_line(message, 200) if isinstance(message, str) else "failed"
+            self._end(command_id, f"Codex ended: {text}")
+
+    def _end(self, command_id: str, text: str | None) -> None:
+        for slot in self.texts:
+            if slot[0] == command_id:
+                self.final.add(slot)
+                self.dirty.add(slot)
+        self.items.setdefault(command_id, []).append({"kind": "turn_end", "text": text})
+        self.ended = True
+
+    def _tool(self, command_id: str, item_id: str, tool: str, line: str) -> None:
+        if item_id in self.tools:
+            return
+        self.tools.add(item_id)
+        entry = {"kind": "tool", "tool": su.clean_line(tool, 100), "text": line}
+        self.items.setdefault(command_id, []).append(entry)
+
+    def _item(self, command_id: str, kind: str, item: dict[str, Any]) -> None:
+        item_id = str(item.get("id") or "")[:100]
+        details = item.get("type")
+        if details == "agent_message" and kind == "item.completed":
+            text = item.get("text")
+            if isinstance(text, str) and text.strip():
+                self._text(command_id, item_id, text, append=False)
+                self.final.add((command_id, item_id))
+        elif details == "command_execution":
+            command = item.get("command")
+            line = activity_line("Bash", {"command": command} if isinstance(command, str) else {})
+            self._tool(command_id, item_id, "Bash", line)
+        elif details == "file_change" and kind == "item.completed":
+            changes = item.get("changes")
+            for number, change in enumerate(changes if isinstance(changes, list) else []):
+                path = change.get("path") if isinstance(change, dict) else None
+                if isinstance(path, str):
+                    line = activity_line("Edit", {"file_path": path})
+                    self._tool(command_id, f"{item_id}:{number}", "Edit", line)
+        elif details == "mcp_tool_call":
+            name = f"{item.get('server') or ''}.{item.get('tool') or ''}".strip(".")
+            self._tool(command_id, item_id, name or "mcp", activity_line(name or "mcp", None))
+        elif details == "web_search":
+            query = item.get("query") if isinstance(item.get("query"), str) else ""
+            line = su.clean_line(f"Searching the web for {query}".strip(), MAX_ACTIVITY_LINE)
+            self._tool(command_id, item_id, "WebSearch", line)
+        elif details == "todo_list":
+            todos = [
+                {"content": t.get("text"), "status": "completed" if t.get("completed") else ""}
+                for t in item.get("items") or []
+                if isinstance(t, dict)
+            ]
+            if su.plan_tool_use(self.plan, "TodoWrite", {"todos": todos}, None, su.clean_line):
+                self.planned.add(command_id)
+
+
+class CodexRun(Live):
+    """One message to Codex: ``codex exec --json`` (``resume <thread>`` for a session it
+    already has), the text on stdin then closed, its events read for the live activity and
+    its end. A second message to the session waits for this one (Codex takes one prompt
+    per process); stopping it stops the process."""
+
+    def __init__(self, runner: Runner, first: Delivery) -> None:
+        super().__init__(runner, first)
+        self.activity = CodexActivity()
+        self.thread_id: str | None = None
+
+    def accepts(self, command: dict[str, Any]) -> bool:
+        return False
+
+    def add(self, delivery: Delivery) -> bool:
+        return False
+
+    def _own(self, thread: str) -> None:
+        """The thread Codex runs this session in: kept for the uploader and the next message
+        (when Codex named it), and named to the run's PermissionRequest hook."""
+        if not SESSION_ID.fullmatch(thread) or self.thread_id == thread:
+            return
+        self.thread_id = thread
+        if thread != self.session_id:
+            su.remember_codex_id(self.runner.paths, self.session_id, thread)
+        su.private_dir(self.files.runs)
+        state = {"command": self.first.id, "run": self.first.run_id}
+        su.write_json(codex_state_file(self.files, thread), state)
+
+    def _write(self, delivery: Delivery, interrupt: bool) -> bool:
+        process = self.process
+        if process is None or process.stdin is None or process.poll() is not None:
+            return False
+        try:
+            process.stdin.write(str(delivery.command["text"]).encode("utf-8"))
+            process.stdin.close()
+        except OSError:
+            return False
+        delivery.written_at = time.monotonic()
+        return True
+
+    def on_event(self, event: dict[str, Any]) -> None:
+        kind = event.get("type")
+        thread = event.get("thread_id") if kind == "thread.started" else None
+        if isinstance(thread, str):
+            self._own(thread)
+        with self.lock:
+            delivery = self.first
+            self.activity.add(delivery.id, event)
+            if not delivery.active:
+                return
+            if kind in ("turn.started", "item.started", "item.completed"):
+                delivery.taken = True
+            elif kind == "turn.completed":
+                delivery.taken = True
+                delivery.outcome = ("done", None)
+            elif kind == "turn.failed":
+                error = event.get("error")
+                message = error.get("message") if isinstance(error, dict) else None
+                detail = su.clean_line(message, 300) if isinstance(message, str) else "failed"
+                delivery.outcome = ("failed", f"Codex ended: {detail}")
+
+    def _main(self) -> None:
+        files, adapter = self.files, AGENTS["codex"]
+        errors_file = files.runs / f"{self.key}.stderr"
+        try:
+            refusal = adapter.refusal(self.first.command)
+            if refusal:
+                raise RuntimeError(refusal)
+            added: list[tuple[str, str, str]] = []
+            with selection_lock:
+                cwd = self.cwd = folder_for(
+                    self.runner, self.first.command, lambda *made: added.append(made), "codex"
+                )
+            for repo, folder, path in added:
+                run_setup_script(
+                    files, self.runner.config, repo, folder, path, lambda: bool(self.stops)
+                )
+            if self.stops:
+                self.first.outcome = ("canceled", "Stopped from the app.")
+                self._report()
+                return
+            if shared_links(files, cwd):
+                raise RuntimeError(CODEX_SHARED)
+            paths = self.runner.paths
+            resume = self.first.command["kind"] == "send" or self.session_id in su.codex_ids(paths)
+            thread = adapter.thread(paths, self.session_id) if resume else None
+            if thread is not None:
+                self._own(thread)
+            args = codex_args(self.runner.codex, self.first.command, thread)
+            self.rights = codex_rights(self.mode, files)
+            if tell(self.runner, self.first, "started", rights=self.rights):
+                self.stop(self.first.id)
+            su.private_dir(files.runs)
+            fd = os.open(str(errors_file), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as errors:
+                self.process = subprocess.Popen(  # noqa: S603 (codex_args: checked values)
+                    args,
+                    cwd=cwd,
+                    env=run_env(os.environ),
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=errors,
+                    **spawn_options(),
+                )
+                with self.lock:
+                    if not self._write(self.first, interrupt=False):
+                        self.first.outcome = ("failed", "Codex did not take the message.")
+                reader = threading.Thread(
+                    target=self._read, args=(self.process.stdout,), daemon=True
+                )
+                reader.start()
+                ending = self._watch(self.process)
+                reader.join(5)
+            self._settle(ending, errors_file)
+        except Exception as error:  # noqa: BLE001 (any failure ends the run, told to the app)
+            log(files, f"{self.key}: codex: {type(error).__name__}: {error}")
+            with self.lock:
+                if self.first.active:
+                    self.first.outcome = ("failed", str(error))
+            self._report()
+        finally:
+            with self.lock:
+                self.closing = True
+            if self.thread_id:
+                self.runner.codex_ended[self.thread_id] = time.time()
+                with contextlib.suppress(OSError):
+                    codex_state_file(files, self.thread_id).unlink()
+            with contextlib.suppress(OSError):
+                errors_file.unlink()
+
+    def _settle(self, ending: str | None, errors_file: Path) -> None:
+        code = self.process.returncode if self.process is not None else None
+        tail = _stderr_tail(errors_file).replace("Claude Code failed", "Codex failed")
+        with self.lock:
+            delivery = self.first
+            if delivery.active:
+                if ending == "canceled":
+                    delivery.outcome = ("canceled", "Stopped from the app.")
+                elif ending:
+                    delivery.outcome = ("failed", ending)
+                elif not delivery.taken:
+                    delivery.outcome = ("failed", "Codex ended before taking it: " + tail)
+                elif code == 0:
+                    delivery.outcome = ("done", None)
+                else:
+                    delivery.outcome = ("failed", tail)
+        self._report()
+
+
+def codex_rights(mode: str, files: Files) -> dict[str, Any]:
+    """What a Codex run may do, for the session's rights page: its sandbox and approval
+    policy (from the mode, set by the runner), and the PermissionRequest hook it relies on
+    to ask the app, when Codex's hooks.json names it."""
+    hooked = codex_hook_installed(files)
+    sandbox, approval = CODEX_SANDBOX.get(mode, "read-only"), CODEX_APPROVAL.get(mode, "never")
+    asks = "asks you in Lineup" if hooked else "is rejected (no Lineup hook in Codex)"
+    permissions = [
+        {"kind": "allow", "rule": f"Codex sandbox {sandbox}", "source": "runner"},
+        {
+            "kind": "ask" if approval != "never" else "deny",
+            "rule": f"Codex approval policy {approval}: anything past the sandbox {asks}",
+            "source": "runner",
+        },
+    ]
+    hooks = []
+    if hooked:
+        hooks.append(
+            {
+                "event": "PermissionRequest",
+                "matcher": "*",
+                "type": "command",
+                "command": su.clean_line(codex_hook_command(files), 500),
+                "source": "local",
+            }
+        )
+    return {
+        "permission_mode": mode,
+        "default_mode": None,
+        "permissions": permissions,
+        "hooks": hooks,
+        "files": [
+            {"source": "local", "path": "~/.codex/hooks.json", "found": hooked},
+            {"source": "runner", "path": "this run's codex exec flags", "found": True},
+        ],
+        "truncated": False,
+    }
+
+
 MAX_RULES = 200
 MAX_HOOKS = 50
 RIGHTS_FILES = (("project", ".claude/settings.json"), ("local", ".claude/settings.local.json"))
@@ -2420,15 +2689,238 @@ def signal_group(pid: int, sig: int) -> None:
         os.killpg(pid, sig)
 
 
-def find_claude(name: str, path: str | None = None, windows: bool | None = None) -> str:
-    """Claude Code's program: on Windows ``claude.exe`` before a ``claude.cmd`` wrapper,
-    which a stop would not reach through."""
+def find_program(name: str, path: str | None = None, windows: bool | None = None) -> str:
+    """An agent's program: on Windows ``<name>.exe`` before a ``.cmd`` wrapper, which a stop
+    would not reach through."""
     if _windows(windows) and not name.lower().endswith(".exe"):
         stem = name[:-4] if name.lower().endswith((".cmd", ".bat")) else name
         exe = shutil.which(stem + ".exe", path=path)
         if exe:
             return exe
     return shutil.which(name, path=path) or name
+
+
+find_claude = find_program
+
+
+# --- Coding agents: one adapter each (docs/sessions.md, "Other coding agents") -----------
+#
+# Every adapter gets the same checks before it runs anything: both switches on, a trusted
+# app, an allowed folder, a permission mode of MODES (never one that skips prompts), the
+# message on stdin and never on the command line. What an adapter cannot guard it refuses
+# (``refusal``) rather than run unguarded. Claude Code is the reference.
+
+AGENT_IDS = ("claude", "codex")
+# What each agent can do from the app, as the runner reports it (``agents`` of its poll).
+SUPPORTS = (
+    "prompts",
+    "questions",
+    "plan_approval",
+    "session_rules",
+    "images",
+    "send_now",
+    "follow_up",
+    "shell",
+    "shared_folders",
+    "live",
+    "plan",
+)
+
+
+def agent_of(command: dict[str, Any]) -> str:
+    """The agent a command is for: Claude Code unless the hub names another."""
+    agent = command.get("agent")
+    return agent if isinstance(agent, str) and agent in AGENT_IDS else "claude"
+
+
+def installed(program: str) -> bool:
+    return bool(shutil.which(program)) or (os.path.isabs(program) and os.path.isfile(program))
+
+
+class ClaudeCode:
+    """The reference adapter: Claude Code headless, one process per session fed stream-json
+    on a stdin kept open (``Live``), its prompts through the run's PermissionRequest hook and
+    the shared folders guarded by its PreToolUse hook."""
+
+    id = "claude"
+    name = "Claude Code"
+    short = "Claude"
+    supports = dict.fromkeys(SUPPORTS, True)
+
+    def supports_here(self, files: Files) -> dict[str, bool]:
+        return dict(self.supports)
+
+    def session_cwd(self, paths: Any, session_id: str) -> str | None:
+        return session_cwd(paths, session_id)
+
+    def has_session(self, paths: Any, session_id: str) -> bool:
+        return has_transcript(paths, session_id)
+
+    def took(self, paths: Any, delivery: Delivery) -> bool:
+        return taken_in_transcript(paths, delivery.command["session_id"], delivery.uuid)
+
+    def open_elsewhere(self, runner: Runner, session_id: str) -> bool:
+        return open_in_a_terminal(runner.paths, session_id, runner.own_pids())
+
+    def refusal(self, command: dict[str, Any]) -> str | None:
+        return None
+
+    def run(self, runner: Runner, delivery: Delivery) -> Live:
+        return Live(runner, delivery)
+
+
+class Codex:
+    """Codex CLI: one ``codex exec --json`` process per message (``resume <thread>`` after
+    the first), the message on stdin, its sandbox chosen from the run's mode and never one
+    that skips it. Its prompts reach the app through Codex's own PermissionRequest hook
+    (``codex-hook install``, then trusted once in Codex's /hooks); without it, or with the
+    hook untrusted, ``codex exec`` rejects whatever would need an approval. No questions,
+    no "always for this session", no images, no shell commands, and never in a worktree
+    whose node_modules or .venv is shared: Lineup cannot guard Codex there."""
+
+    id = "codex"
+    name = "Codex"
+    short = "Codex"
+    supports = {
+        **dict.fromkeys(SUPPORTS, False),
+        "live": True,
+        "plan": True,
+    }
+
+    def supports_here(self, files: Files) -> dict[str, bool]:
+        return {**self.supports, "prompts": codex_hook_installed(files)}
+
+    def thread(self, paths: Any, session_id: str) -> str:
+        """The Codex thread of a session: the one the runner started for it, else its own id
+        (a session started in a terminal is known by its thread id)."""
+        return su.codex_ids(paths).get(session_id, session_id)
+
+    def session_cwd(self, paths: Any, session_id: str) -> str | None:
+        rollout = su.codex_rollout(paths, self.thread(paths, session_id))
+        cwd = su.codex_meta(rollout).get("cwd") if rollout is not None else None
+        return cwd if isinstance(cwd, str) else None
+
+    def has_session(self, paths: Any, session_id: str) -> bool:
+        return su.codex_rollout(paths, self.thread(paths, session_id)) is not None
+
+    def took(self, paths: Any, delivery: Delivery) -> bool:
+        thread = self.thread(paths, delivery.command["session_id"])
+        return su.codex_took(paths, thread, str(delivery.command["text"]))
+
+    def open_elsewhere(self, runner: Runner, session_id: str) -> bool:
+        """Its rollout was written in the last half minute by a process this runner did not
+        run (Codex keeps no list of its open sessions)."""
+        thread = self.thread(runner.paths, session_id)
+        rollout = su.codex_rollout(runner.paths, thread)
+        if rollout is None:
+            return False
+        try:
+            written = rollout.stat().st_mtime
+        except OSError:
+            return False
+        ours = runner.codex_ended.get(thread, 0.0)
+        return time.time() - written < CODEX_QUIET and written > ours + 2
+
+    def refusal(self, command: dict[str, Any]) -> str | None:
+        if command["kind"] == "shell":
+            return "Shell commands from Lineup run in Claude Code sessions only."
+        if command.get("attachments"):
+            return "Codex sessions take text only from Lineup."
+        return None
+
+    def run(self, runner: Runner, delivery: Delivery) -> CodexRun:
+        return CodexRun(runner, delivery)
+
+
+AGENTS: dict[str, Any] = {"claude": ClaudeCode(), "codex": Codex()}
+# A rollout written this recently by another process means a Codex session open elsewhere.
+CODEX_QUIET = 30.0
+# The sandbox and the approval policy of each mode: never danger-full-access, never a bypass.
+CODEX_SANDBOX = {"default": "read-only", "acceptEdits": "workspace-write", "plan": "read-only"}
+CODEX_APPROVAL = {"default": "on-request", "acceptEdits": "on-request", "plan": "never"}
+CODEX_WAIT_STATE = 5.0
+
+
+def codex_args(codex: str, command: dict[str, Any], thread: str | None) -> list[str]:
+    """``codex exec`` with fixed flags and checked values only; the message goes on stdin
+    (``-``). The sandbox and the approval policy come from the mode, the approvals go to a
+    person (the hook, else a rejection), and hooks stay on so the runner's can answer."""
+    mode = command["permission_mode"]
+    if mode not in MODES:
+        raise RuntimeError(f"permission mode {mode!r} refused")
+    if thread is not None and not SESSION_ID.fullmatch(thread):
+        raise RuntimeError("not a thread id")
+    args = [codex, "exec", "--json", "--sandbox", CODEX_SANDBOX[mode]]
+    args += ["-c", f'approval_policy="{CODEX_APPROVAL[mode]}"']
+    args += ["-c", 'approvals_reviewer="user"', "-c", "features.hooks=true"]
+    return [*args, "resume", thread, "-"] if thread else [*args, "-"]
+
+
+def codex_state_file(files: Files, thread: str) -> Path:
+    """Which command a Codex thread's prompts are about, for its PermissionRequest hook."""
+    return files.runs / f"codex-{thread}.json"
+
+
+def codex_hook_command(files: Files) -> str:
+    """Codex's PermissionRequest hook: this script, fixed (Codex trusts a hook by its exact
+    command), with the runner's folder. It finds the run by the thread Codex names."""
+    script = str(Path(__file__).resolve())
+    parts = [_quote(sys.executable), "-I", _quote(script), "codex-permission"]
+    return " ".join([*parts, "--home", _quote(str(files.home))])
+
+
+def _codex_hooks_file(files: Files) -> Path | None:
+    codex = getattr(files.paths, "codex", None)
+    return codex / "hooks.json" if codex is not None else None
+
+
+def _own_codex_group(group: Any) -> bool:
+    hooks = group.get("hooks") if isinstance(group, dict) else None
+    for hook in hooks if isinstance(hooks, list) else []:
+        command = str(hook.get("command") or "") if isinstance(hook, dict) else ""
+        if "session_remote.py" in command and " codex-permission" in command:
+            return True
+    return False
+
+
+def codex_hook_installed(files: Files) -> bool:
+    """Whether Codex's hooks.json names this runner's PermissionRequest hook. Whether Codex
+    trusts it only Codex knows: untrusted, it never runs and Codex rejects the request."""
+    path = _codex_hooks_file(files)
+    data = su.read_json(path, {}) if path is not None else {}
+    hooks = data.get("hooks") if isinstance(data, dict) else None
+    groups = hooks.get("PermissionRequest") if isinstance(hooks, dict) else None
+    return any(_own_codex_group(g) for g in groups) if isinstance(groups, list) else False
+
+
+def install_codex_hook(files: Files, remove: bool = False) -> str:
+    """Adds this runner's PermissionRequest hook to Codex's hooks.json, or takes it out,
+    keeping every other hook there."""
+    path = _codex_hooks_file(files)
+    if path is None:
+        return "Codex's folder is unknown here (set CODEX_HOME)."
+    data = su.read_json(path, {}) if path.exists() else {}
+    if not isinstance(data, dict):
+        return f"{path} does not read as JSON: left as it is."
+    hooks = data.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        return f"{path} has hooks of another shape: left as it is."
+    groups = [g for g in hooks.get("PermissionRequest") or [] if not _own_codex_group(g)]
+    if not remove:
+        hook = {"type": "command", "command": codex_hook_command(files), "timeout": PROMPT_WAIT}
+        groups.append({"matcher": "*", "hooks": [hook]})
+    if groups:
+        hooks["PermissionRequest"] = groups
+    else:
+        hooks.pop("PermissionRequest", None)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    su.write_json(path, data)
+    if remove:
+        return f"Taken out of {path}."
+    return (
+        f"Added to {path}. Now open codex, type /hooks and trust the Lineup hook: until then "
+        "Codex never runs it and rejects every request that needs your approval."
+    )
 
 
 # --- Shell commands from the app (API §8.4, "Shell commands") ----------------------------
@@ -2778,17 +3270,22 @@ class Runner:
         config: dict[str, Any],
         claude: str | None = None,
         uploader: Callable[[], None] | None = None,
+        codex: str | None = None,
     ) -> None:
         self.files, self.hub, self.config = files, hub, config
         self.paths = files.paths
-        self.claude = claude or find_claude(str(config.get("claude") or "claude"))
+        self.claude = claude or find_program(str(config.get("claude") or "claude"))
+        self.codex = codex or find_program(str(config.get("codex") or "codex"))
+        # When each Codex thread's last run here ended: its own writes are not another
+        # process's (Codex.open_elsewhere).
+        self.codex_ended: dict[str, float] = {}
         self.max_runs = int(config.get("max_runs") or MAX_RUNS)
         self.max_minutes = int(config.get("max_minutes") or MAX_MINUTES)
         keep = config.get("keep_alive_seconds")
         self.keep_alive = (
             float(keep) if isinstance(keep, (int, float)) and keep >= 0 else KEEP_ALIVE
         )
-        # One Claude Code process, or one shell command, per session, by session id.
+        # One agent process, or one shell command, per session, by session id.
         self.lives: dict[str, Live | ShellRun] = {}
         self.held: dict[str, str] = {}
         self._uploader = uploader
@@ -2827,6 +3324,9 @@ class Runner:
             # Whether this computer removes worktrees at all (its own switch, `cleanup`): off,
             # the app's preview shows what a pass would remove and nothing goes.
             "cleanup": "on" if cleanup_on(self.config) else "off",
+            # The coding agents found here and what each can do from the app: the hub starts
+            # a session only with an agent its runner reports installed.
+            "agents": self.agents(),
             "wait": wait,
         }
         now = time.time()
@@ -2835,6 +3335,19 @@ class Runner:
             self.status_state["status"] = {"at": now}
             report["status"] = su.computer_status(now)
         return report
+
+    def program(self, agent: str) -> str:
+        return self.codex if agent == "codex" else self.claude
+
+    def agents(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": agent.id,
+                "installed": installed(self.program(agent.id)),
+                "supports": agent.supports_here(self.files),
+            }
+            for agent in AGENTS.values()
+        ]
 
     def running(self) -> list[str]:
         """The commands this runner holds: claimed and not yet reported ended."""
@@ -2868,6 +3381,15 @@ class Runner:
             if not _sane(command):
                 log(self.files, f"skipped a command of an unknown shape: {command.get('id')}")
                 continue
+            agent = AGENTS[agent_of(command)]
+            refusal = agent.refusal(command)
+            # Claude Code runs as it always did (a missing program fails the run); another
+            # agent is never tried where it was not found.
+            if refusal is None and agent.id != "claude" and not installed(self.program(agent.id)):
+                refusal = f"{agent.name} is not installed on this computer."
+            if refusal is not None:
+                self._refuse(command, refusal)
+                continue
             if command["kind"] == "shell":
                 self._shell(command)
                 continue
@@ -2885,28 +3407,36 @@ class Runner:
                     self.held[command["id"]] = "busy"
                     continue
                 restarted = isinstance(command.get("attempt"), int) and command["attempt"] > 1
-                if (command["kind"] == "send" or restarted) and open_in_a_terminal(
-                    self.paths, command["session_id"], self.own_pids()
+                if (command["kind"] == "send" or restarted) and agent.open_elsewhere(
+                    self, command["session_id"]
                 ):
                     self.held[command["id"]] = "open_in_terminal"
                     continue
             delivery = self._claim(command)
             if delivery is None:
                 continue
-            if delivery.attempt > 1 and taken_in_transcript(
-                self.paths, delivery.command["session_id"], delivery.uuid
-            ):
-                # Claude took it before this runner restarted: never sent twice.
+            if delivery.attempt > 1 and agent.took(self.paths, delivery):
+                # The agent took it before this runner restarted: never sent twice.
                 self.upload()
                 tell(self, delivery, "started")
-                tell(self, delivery, "done", "Claude had taken it before the runner restarted.")
+                said = f"{agent.short} had taken it before the runner restarted."
+                tell(self, delivery, "done", said)
                 continue
             if live is not None and live.add(delivery):
                 continue
-            live = Live(self, delivery)
+            live = agent.run(self, delivery)
             self.lives[delivery.command["session_id"]] = live
             live.start()
         return answer
+
+    def _refuse(self, command: dict[str, Any], why: str) -> None:
+        """A command its agent cannot take here, or cannot take guarded: claimed, then ended
+        in words, so it neither waits for ever nor runs."""
+        delivery = self._claim(command)
+        if delivery is None:
+            return
+        log(self.files, f"{command['id']}: refused: {why}")
+        tell(self, delivery, "failed", why)
 
     def _shell(self, command: dict[str, Any]) -> None:
         """A shell command runs alone in its session: it waits while a message runs there,
@@ -2951,6 +3481,9 @@ class Runner:
 def _sane(command: Any) -> bool:
     """A command as the hub sends it; anything else is never run."""
     if not isinstance(command, dict):
+        return False
+    if command.get("agent") not in (None, *AGENT_IDS):
+        # An agent this runner has no adapter for is never run as another one.
         return False
     repo, branch = command.get("repo"), command.get("branch")
     message_uuid, attempt = command.get("message_uuid"), command.get("attempt")
@@ -3693,25 +4226,11 @@ def current_command(
     return command_id, run_id
 
 
-def permission(
-    files: Files,
-    command_id: str,
-    run_id: str,
-    stdin: Any = None,
-    live: str | None = None,
-    shared: bool = False,
-) -> dict[str, Any]:
-    """Asks the app, waits for its answer, and always answers Claude Code: a deny when
-    anything goes wrong, so nothing is allowed that the user did not allow."""
-    try:
-        request = json.loads((stdin or sys.stdin).read() or "{}")
-    except ValueError:
-        request = {}
-    command_id, run_id = current_command(files, live, command_id, run_id)
-    request = request if isinstance(request, dict) else {}
-    config = load_config(files)
-    sent = prompt_of(request, config, shared)
-    prompt = None
+def ask_app(
+    files: Files, command_id: str, run_id: str, sent: dict[str, Any]
+) -> dict[str, Any] | None:
+    """A prompt to the app, and its answer once given (or the prompt as it stood at the
+    deadline); None when it could not be asked, which every caller reads as a deny."""
     try:
         hub = hub_of(files)
         if hub is None or not COMMAND_ID.fullmatch(command_id) or not RUN_ID.fullmatch(run_id):
@@ -3739,7 +4258,67 @@ def permission(
             prompt.setdefault("questions", asked.get("questions"))
     except (su.HubError, su.Unreachable, ValueError, KeyError, TypeError) as error:
         log(files, f"permission {command_id}: {error}")
-        prompt = None
+        return None
+    return prompt
+
+
+def codex_permission(files: Files, stdin: Any = None) -> dict[str, Any] | None:
+    """Codex's PermissionRequest hook: for a thread a run of this runner holds, asks the app
+    and answers allow only on the user's allow, a deny otherwise. Codex takes no
+    ``updatedInput`` or ``updatedPermissions`` (it fails closed on them), so neither a
+    question nor "always for this session" is offered. For any other thread it answers
+    nothing: Codex then decides as it always does (a terminal asks, ``codex exec``
+    rejects)."""
+    try:
+        request = json.loads((stdin or sys.stdin).read() or "{}")
+    except ValueError:
+        request = {}
+    request = request if isinstance(request, dict) else {}
+    thread = request.get("session_id")
+    if not isinstance(thread, str) or not SESSION_ID.fullmatch(thread):
+        return None
+    # The run names its thread as soon as Codex announces it; wait a moment for it.
+    deadline = time.monotonic() + CODEX_WAIT_STATE
+    state = su.read_json(codex_state_file(files, thread), None)
+    while not isinstance(state, dict) and time.monotonic() < deadline:
+        time.sleep(0.2)
+        state = su.read_json(codex_state_file(files, thread), None)
+    if not isinstance(state, dict):
+        return None
+    command_id, run_id = str(state.get("command") or ""), str(state.get("run") or "")
+    sent = prompt_of(request, load_config(files))
+    sent.update(session_rules=[], session_digest=None)
+    prompt = ask_app(files, command_id, run_id, sent) if sent["kind"] == "permission" else None
+    answered = prompt is not None and prompt.get("state") == "answered"
+    if answered and prompt.get("decision") == "allow" and sent["kind"] == "permission":
+        decision: dict[str, Any] = {"behavior": "allow"}
+    else:
+        message = prompt.get("message") if answered else None
+        if not message:
+            message = "The user said no from Lineup." if answered else "No answer from Lineup."
+        decision = {"behavior": "deny", "message": str(message)}
+    return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}
+
+
+def permission(
+    files: Files,
+    command_id: str,
+    run_id: str,
+    stdin: Any = None,
+    live: str | None = None,
+    shared: bool = False,
+) -> dict[str, Any]:
+    """Asks the app, waits for its answer, and always answers Claude Code: a deny when
+    anything goes wrong, so nothing is allowed that the user did not allow."""
+    try:
+        request = json.loads((stdin or sys.stdin).read() or "{}")
+    except ValueError:
+        request = {}
+    command_id, run_id = current_command(files, live, command_id, run_id)
+    request = request if isinstance(request, dict) else {}
+    config = load_config(files)
+    sent = prompt_of(request, config, shared)
+    prompt = ask_app(files, command_id, run_id, sent)
     answer = decision_of(request, sent, prompt, config, shared)
     updates = answer["hookSpecificOutput"]["decision"].get("updatedPermissions")
     if updates:
@@ -3899,6 +4478,18 @@ def _parser() -> argparse.ArgumentParser:
         "shared-guard", help="Claude Code's PreToolUse hook in a worktree with shared folders"
     )
     gu.add_argument("--home", help="the runner's folder, as the runner wrote it")
+    cp = commands.add_parser("codex-permission", help="Codex's PermissionRequest hook")
+    cp.add_argument("--home", help="the runner's folder, as the runner wrote it")
+    ch = commands.add_parser(
+        "codex-hook",
+        help="add the runner's hook to Codex's hooks.json, or take it out (install, uninstall)",
+        description=(
+            "Codex asks the app through its own PermissionRequest hook. install adds this "
+            "runner's to $CODEX_HOME/hooks.json (yours stay); trust it once in codex (/hooks). "
+            "Without it, a Codex session from Lineup rejects whatever needs your approval."
+        ),
+    )
+    ch.add_argument("action", nargs="?", choices=("install", "uninstall"))
     return parser
 
 
@@ -3906,7 +4497,7 @@ def _hook_files(files: Files, home: str | None) -> Files:
     if not home:
         return files
     paths = files.paths
-    return Files(su.Paths(claude=paths.claude, home=Path(home), sync=paths.sync))
+    return Files(su.Paths(claude=paths.claude, home=Path(home), sync=paths.sync, codex=paths.codex))
 
 
 def run_shared_guard(files: Files, stdin: Any = None) -> dict[str, Any]:
@@ -3929,6 +4520,18 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return 0
     if args.command == "shared-guard":
         print(json.dumps(run_shared_guard(_hook_files(files, args.home))))
+        return 0
+    if args.command == "codex-permission":
+        found = codex_permission(_hook_files(files, args.home))
+        if found is not None:
+            print(json.dumps(found))
+        return 0
+    if args.command == "codex-hook":
+        if args.action is None:
+            there = "installed" if codex_hook_installed(files) else "not installed"
+            print(f"Codex's Lineup hook: {there} ({_codex_hooks_file(files)}).")
+            return 0
+        print(install_codex_hook(files, remove=args.action == "uninstall"))
         return 0
     if args.command == "pair":
         try:
@@ -4164,10 +4767,17 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         where = hub.url if hub else "not paired · run 'pair'"
     except ValueError as error:
         where = f"refused: {error}"
+    found = []
+    for agent in AGENTS.values():
+        program = find_program(str(config.get(agent.id) or agent.id))
+        if installed(program):
+            hooked = agent.id != "codex" or codex_hook_installed(files)
+            found.append(agent.name + ("" if hooked else " (no prompts: run codex-hook install)"))
     lines = [
         f"Sessions from Lineup · {config.get('machine') or 'not paired'}",
         "",
         f"  On this computer  {'on' if config['enabled'] else 'off · run on'}",
+        "  Agents            " + (", ".join(found) or "none found"),
         f"  Shell commands    {'on' if shell_on(config) else 'off · run shell on to allow'}",
         f"  Worktree clean-up {'on' if cleanup_on(config) else 'off · preview only'}",
         f"  Hub               {where}",
