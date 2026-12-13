@@ -1007,9 +1007,11 @@ the repository does not hold for Xcode Cloud: it installs XcodeGen, writes
 required; `LINEUP_BUNDLE_ID`, `LINEUP_APP_GROUP`, `LINEUP_KEYCHAIN_SERVICE`, `LINEUP_ID_PREFIX`,
 `LINEUP_LINK_HOST` and `LINEUP_UNIVERSAL_LINKS` optional, §0), generates
 the project and copies HubKit's `Package.resolved` into it, since Xcode Cloud resolves no
-package by itself. No key lives in the repository. The testers' "What to test" comes from
-`apple/TestFlight/WhatToTest.fr-FR.txt` (Xcode Cloud reads `TestFlight/` next to the
-project); TestFlight drops notes over 1,000 bytes.
+package by itself. No key lives in the repository. The testers' "What to test" is written
+for each build by `ci_scripts/ci_post_xcodebuild.sh` into `TestFlight/WhatToTest.<locale>.txt`
+(Xcode Cloud reads `TestFlight/` next to the project): `ci_scripts/testflight_notes.sh` lists
+the latest feat, fix and perf pull requests that touched `apple/`, newest first, under the
+1,000 bytes TestFlight keeps. Run it by hand to see what the next build will say.
 
 ## 10. Coding conventions
 
