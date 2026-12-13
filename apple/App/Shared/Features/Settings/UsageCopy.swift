@@ -4,7 +4,7 @@ import HubDesign
 
 /// The words of Réglages › Bilan d'usage (`Usage.xcstrings`), and the readable name of a slug the
 /// hub counted (`sessions.list` is "Sessions · list").
-enum UsageCopy {
+enum UsageStatsCopy {
     static func string(_ key: String.LocalizationValue) -> String {
         String(localized: key, table: "Usage", bundle: Bundle.main.inAppLanguage, locale: .hub)
     }
