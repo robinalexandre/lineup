@@ -1,3 +1,7 @@
-• Corrige un cierre inesperado al abrir la app en iPad y iPhone.
-• Lineup ahora funciona de forma nativa en el iPad, con una barra lateral y una lista junto a su elemento.
-• Cuentas, Funciones, Correo, Seguimientos y Contraseñas, como en la 1.0.2.
+• Sesiones: habla con los agentes de código que funcionan en tus ordenadores, inicia uno desde la app, síguelo en directo, consulta su plan, envía una captura anotada y ejecuta un comando de shell cuando lo permitas.
+• Pull requests: sus archivos, una revisión agrupada con notas, respuestas, merge, aprobaciones de despliegue, y los fallos de CI o los comentarios enviados a la sesión que trabaja en ellas.
+• Hoy: una sola bandeja «Te necesita» para todo lo que te espera, contada en el icono de la app.
+• Salud de Apple en iPhone y iPad: comparte con tu propio servidor los tipos que elijas, solo lectura.
+• Proyectos: planifica una tarea larga en pasos con fecha; Deporte y actividad ahora son una sola línea.
+• Chat: responde a cualquier mensaje, pega o suelta archivos, comparte desde cualquier app y salta al final.
+• Ajustes: las actualizaciones de tu servidor, las salidas del navegador con reglas por sitio y las listas confidenciales.

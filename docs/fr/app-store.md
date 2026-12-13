@@ -233,9 +233,13 @@ ia,privé,auto-hébergé,chatbot,domotique,maison connectée,mail,agenda,rappels
 
 <!-- metadata: fr-FR/release_notes.txt -->
 ```text
-• Corrige un plantage au lancement sur iPad et iPhone.
-• Lineup tourne maintenant nativement sur l’iPad, avec une barre latérale et une liste à côté de son élément.
-• Comptes, Fonctionnalités, Mails, Veilles et Mots de passe, comme dans la 1.0.2.
+• Sessions : parle aux agents de code qui tournent sur tes ordinateurs, lances-en un depuis l’app, suis-le en direct, vois son plan, envoie une capture annotée et lance une commande shell une fois que tu l’autorises.
+• Pull requests : leurs fichiers, une revue groupée avec des notes, les réponses, le merge, les validations de déploiement, et les échecs de CI ou les commentaires envoyés à la session qui s’en occupe.
+• Aujourd’hui : une seule boîte « À toi de jouer » pour tout ce qui t’attend, comptée sur l’icône de l’app.
+• Santé Apple sur iPhone et iPad : partage avec ton propre serveur les types que tu choisis, en lecture seule.
+• Projets : planifie une longue tâche en étapes datées ; Sport et activité ne font plus qu’une ligne.
+• Chat : réponds à n’importe quel message, colle ou dépose des fichiers, partage depuis n’importe quelle app et saute à la fin.
+• Réglages : les mises à jour de ton serveur, les sorties du navigateur avec des règles par site, et les listes confidentielles.
 ```
 
 URL d'assistance `https://lineup-agent.tech/fr/docs/support/`, URL de la politique de
@@ -320,9 +324,13 @@ ai,private,self-hosted,chatbot,smart home,email,calendar,reminders,meals,workout
 
 <!-- metadata: en-US/release_notes.txt -->
 ```text
-• Fixes a crash on launch on iPad and iPhone.
-• Lineup now runs natively on the iPad, with a sidebar and a list beside its item.
-• Accounts, Features, Mail, Watches and Passwords, as in 1.0.2.
+• Sessions: talk to the coding agents running on your computers, start one from the app, follow it live, see its plan, send a screenshot you marked up, and run a shell command once you allow it.
+• Pull requests: their files, a batched review with notes, replies, merge, deployment approvals, and CI failures or review comments sent to the session working on them.
+• Today: one "Needs you" inbox for everything waiting on you, counted on the app icon.
+• Apple Health on iPhone and iPad: share the types you pick with your own server, read only.
+• Projects: plan a long task in dated steps; Sport and activity are now one line.
+• Chat: reply to any message, paste or drop files, share from any app, and jump to the end.
+• Settings: your server's updates, browser exits with per-site rules, and the confidential lists.
 ```
 
 URL d'assistance `https://lineup-agent.tech/docs/support/`, URL de la politique de
