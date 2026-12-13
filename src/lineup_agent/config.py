@@ -1461,8 +1461,8 @@ class Settings(BaseSettings):
     dreams_tell_by: time = time(10, 0)
     # Empty: the agent's own model (SUBSCRIPTION_MODEL on the subscription, else LLM_MODEL).
     dreams_model: str = ""
-    # One night in this many also reads two older days of the journal. 0: never.
-    dreams_far_every: int = Field(3, ge=0)
+    # One night in this many also reads two older days of the journal (1: every night). 0: never.
+    dreams_far_every: int = Field(1, ge=0)
     # Topics the night never brings up, beside health and body measurements.
     dreams_leave_out: CsvList = []
     # Optional: the notes repository ("owner/repo", read with GITHUB_TOKEN) and its folder,

@@ -1,6 +1,6 @@
 ---
 source: docs/dreams.md
-source-sha256: a47cdcb9c12df1ff30382b054d43dcd92664a61c4f99d76dfb872b2c4ea61a52
+source-sha256: 2754095940b88d2a77dfbe964432690d499f992d3bfe0a35dead6131fb66a2be
 ---
 
 # Les rêves de la nuit
@@ -27,7 +27,7 @@ memory.md                    ─┴─► 1. deep sleep: the weightiest turns �
 recent notes (optional)          ─┐     ▼
 kb search on the subjects        ─┤
 calendar, reminders due          ─┼─► 2. the dream ─► DATA_DIR/dreams.json
-older days, one night in three   ─┘                          │
+older days, every night (default)─┘                          │
                                                              ▼
                                   the morning briefing (a digest task) folds it in, as data
                                   nobody told it by DREAMS_TELL_BY: a short 🌙 message
@@ -85,7 +85,7 @@ source installée :
   la [base de connaissances](knowledge.md), ses trois résultats les plus proches sont
   écartés comme trop évidents, et quatre des autres sont tirés au sort. Les notes écrites
   par un tiers ne sont jamais fouillées ;
-- une nuit sur `DREAMS_FAR_EVERY` (3), plus loin en arrière : deux jours plus anciens du
+- une nuit sur `DREAMS_FAR_EVERY` (1 : chaque nuit), plus loin en arrière : deux jours plus anciens du
   journal, choisis au hasard, pour que le passé et le présent se rencontrent (« tu poses
   la question du ferry chaque automne ») et, sans base de connaissances à fouiller, quatre
   notes plus anciennes choisies au hasard ;
@@ -199,6 +199,6 @@ allumée, gardez `DREAMS_AT` et `REVIEW_AT` séparés. Le journal de démarrage 
 | `DREAMS_ENABLED` | `false` | Les rêves de la nuit. |
 | `DREAMS_AT`, `DREAMS_TELL_BY` | `04:45`, `10:00` | L'heure où la veille est rêvée ; l'heure avant laquelle un rêve qu'aucun point du matin n'a raconté part tout seul. |
 | `DREAMS_MODEL` | le modèle de l'assistant | Le modèle des deux appels. |
-| `DREAMS_FAR_EVERY` | `3` | Une nuit sur ce nombre lit des jours plus anciens ; `0` : jamais. |
+| `DREAMS_FAR_EVERY` | `1` | Une nuit sur ce nombre lit des jours plus anciens ; `0` : jamais. |
 | `DREAMS_LEAVE_OUT` | non réglé | Des sujets jamais abordés sans qu'on les demande, séparés par des virgules : par la nuit, les prévisions, le conseil des repas et chaque réponse. |
 | `DREAMS_NOTES_REPO`, `DREAMS_NOTES_PATH` | non réglé (les notes sur le serveur), `knowledge` | Les notes dont le rêve lit les derniers jours. |

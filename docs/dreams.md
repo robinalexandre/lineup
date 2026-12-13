@@ -22,7 +22,7 @@ memory.md                    ─┴─► 1. deep sleep: the weightiest turns �
 recent notes (optional)          ─┐     ▼
 kb search on the subjects        ─┤
 calendar, reminders due          ─┼─► 2. the dream ─► DATA_DIR/dreams.json
-older days, one night in three   ─┘                          │
+older days, every night (default)─┘                          │
                                                              ▼
                                   the morning briefing (a digest task) folds it in, as data
                                   nobody told it by DREAMS_TELL_BY: a short 🌙 message
@@ -74,7 +74,7 @@ characters), the memory, and, for each source that is set up:
 - older notes that touch the day from afar: each subject is searched in the
   [knowledge base](knowledge.md), its three closest hits are left out as too obvious, and
   four of the others are drawn. Notes a third party wrote are never searched;
-- one night in `DREAMS_FAR_EVERY` (3), further back: two older days of the journal, chosen
+- one night in `DREAMS_FAR_EVERY` (1: every night), further back: two older days of the journal, chosen
   at random, so past and present can meet ("you ask about the ferry each autumn"), and,
   without a knowledge base to search, four older notes chosen at random;
 - the last dreams already told (30 at most, 200 characters each), so a night never repeats
@@ -176,6 +176,6 @@ Heavy nightly work is best spread out: with the [nightly review](review.md) on t
 | `DREAMS_ENABLED` | `false` | The night dreams. |
 | `DREAMS_AT`, `DREAMS_TELL_BY` | `04:45`, `10:00` | When the day before is dreamt; by when a dream no briefing told goes on its own. |
 | `DREAMS_MODEL` | the agent's model | The model of the two calls. |
-| `DREAMS_FAR_EVERY` | `3` | One night in this many reads older days; `0`: never. |
+| `DREAMS_FAR_EVERY` | `1` | One night in this many reads older days; `0`: never. |
 | `DREAMS_LEAVE_OUT` | unset | Topics never brought up unasked, comma-separated: by the night, foresight, the meals' advice and every reply. |
 | `DREAMS_NOTES_REPO`, `DREAMS_NOTES_PATH` | unset (the notes on the server), `knowledge` | The notes whose last days the dream reads. |
