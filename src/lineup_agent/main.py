@@ -61,6 +61,7 @@ from lineup_agent.chat_session import (
     too_long_for_option,
 )
 from lineup_agent.coder_approvals import Approvals, build_coder_permission_tools
+from lineup_agent.coder_pairing import CoderPairing, hub_address
 from lineup_agent.coder_sessions import (
     CoderSessions,
     SessionWatcher,
@@ -107,6 +108,8 @@ from lineup_agent.home_devices import (
     has_home_devices,
     home_network_client,
 )
+from lineup_agent.hub import AGENT as HUB_AGENT
+from lineup_agent.hub import ROUTE as HUB_ROUTE
 from lineup_agent.hub import install as install_hub
 from lineup_agent.hub import open_hub
 from lineup_agent.hub_accounts import router as hub_accounts_router
@@ -3212,6 +3215,28 @@ def mail_can_send(outbox: MailOutbox | None) -> bool:
     return outbox is not None and any(outbox.why_not(m) is None for m in outbox.mailboxes)
 
 
+def start_coder_pairing(
+    app: FastAPI, settings: Settings, http: httpx.AsyncClient
+) -> list[asyncio.Task]:
+    """The coder's uploader and runner paired with this hub by the agent (coder_pairing.py),
+    unless CODER_AUTO_PAIR is off or the coder is not part of the stack."""
+    if not (settings.coder_auto_pair and settings.coder_url and settings.coder_token):
+        return []
+    hub_url = hub_address(settings.public_url, HUB_ROUTE)
+    if hub_url is None:
+        log.info("coder pairing: off, it needs PUBLIC_URL in https (docs/sessions.md)")
+        return []
+    store = app.state.hub
+    pairing = CoderPairing(
+        http,
+        settings.coder_url,
+        settings.coder_token.get_secret_value(),
+        hub_url,
+        lambda kind, name: store.mint_code(kind, name, HUB_AGENT).code,
+    )
+    return [asyncio.create_task(pairing.run())]
+
+
 def start_hub(
     app: FastAPI, settings: Settings, http: httpx.AsyncClient, registry: object
 ) -> list[asyncio.Task]:
@@ -3253,6 +3278,7 @@ def start_hub(
         # Each computer's uploader sends them: POST /refresh has nothing to read again.
         app.state.hub_refresh_skips = {"sessions": "uploaded"}
     tasks: list[asyncio.Task] = []
+    tasks.extend(start_coder_pairing(app, settings, http))
     unreadable = settings.notes_repo in _crypt_repos(settings) and (
         build_crypt(settings, settings.notes_repo) is None
     )

@@ -1433,6 +1433,9 @@ class Settings(BaseSettings):
     # on, you are told when one finished its work or asks something, and when a restart
     # of the container cut sessions; false keeps the tools and turns the news off.
     coder_sessions_watch: bool = True
+    # With the hub on and the coder in the stack, the agent pairs the coder's session
+    # uploader and runner with the hub by itself (docs/sessions.md); false leaves it to you.
+    coder_auto_pair: bool = True
     coder_sessions_poll_seconds: int = Field(60, ge=10)
 
     # --- Nightly review of the agent's own requests (docs/review.md) --------------------
