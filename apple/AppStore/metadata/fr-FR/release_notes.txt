@@ -1,3 +1,7 @@
-• Corrige un plantage au lancement sur iPad et iPhone.
-• Lineup tourne maintenant nativement sur l’iPad, avec une barre latérale et une liste à côté de son élément.
-• Comptes, Fonctionnalités, Mails, Veilles et Mots de passe, comme dans la 1.0.2.
+• Sessions : parle aux agents de code qui tournent sur tes ordinateurs, lances-en un depuis l’app, suis-le en direct, vois son plan, envoie une capture annotée et lance une commande shell une fois que tu l’autorises.
+• Pull requests : leurs fichiers, une revue groupée avec des notes, les réponses, le merge, les validations de déploiement, et les échecs de CI ou les commentaires envoyés à la session qui s’en occupe.
+• Aujourd’hui : une seule boîte « À toi de jouer » pour tout ce qui t’attend, comptée sur l’icône de l’app.
+• Santé Apple sur iPhone et iPad : partage avec ton propre serveur les types que tu choisis, en lecture seule.
+• Projets : planifie une longue tâche en étapes datées ; Sport et activité ne font plus qu’une ligne.
+• Chat : réponds à n’importe quel message, colle ou dépose des fichiers, partage depuis n’importe quelle app et saute à la fin.
+• Réglages : les mises à jour de ton serveur, les sorties du navigateur avec des règles par site, et les listes confidentielles.

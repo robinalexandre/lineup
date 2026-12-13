@@ -1,3 +1,7 @@
-• Fixes a crash on launch on iPad and iPhone.
-• Lineup now runs natively on the iPad, with a sidebar and a list beside its item.
-• Accounts, Features, Mail, Watches and Passwords, as in 1.0.2.
+• Sessions: talk to the coding agents running on your computers, start one from the app, follow it live, see its plan, send a screenshot you marked up, and run a shell command once you allow it.
+• Pull requests: their files, a batched review with notes, replies, merge, deployment approvals, and CI failures or review comments sent to the session working on them.
+• Today: one "Needs you" inbox for everything waiting on you, counted on the app icon.
+• Apple Health on iPhone and iPad: share the types you pick with your own server, read only.
+• Projects: plan a long task in dated steps; Sport and activity are now one line.
+• Chat: reply to any message, paste or drop files, share from any app, and jump to the end.
+• Settings: your server's updates, browser exits with per-site rules, and the confidential lists.
