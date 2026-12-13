@@ -2244,6 +2244,122 @@
         }
       }
     },
+    "sessions.remote.agent.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体"
+          }
+        }
+      }
+    },
+    "sessions.remote.agent.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the agents installed on this computer are offered."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo se ofrecen los agentes instalados en este ordenador."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seuls les agents installés sur cet ordinateur sont proposés."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只列出此电脑上已安装的智能体。"
+          }
+        }
+      }
+    },
+    "sessions.remote.agent.codex.limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex runs in its own sandbox (read-only, or writing in the folder with “Accept edits”): text only, no ! commands, no “Send now”."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex se ejecuta en su propio sandbox (solo lectura, o escritura en la carpeta con «Aceptar los cambios»): solo texto, sin comandos !, sin «Enviar ahora»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex tourne dans son propre bac à sable (lecture seule, ou écriture dans le dossier avec « Accepter les modifications ») : texte seul, sans commande shell ni « Envoyer maintenant »."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex 在它自己的沙箱中运行（只读，或在“接受修改”模式下可写入该文件夹）：仅限文本，不支持 ! 命令和“立即发送”。"
+          }
+        }
+      }
+    },
+    "sessions.remote.agent.codex.no_prompts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex cannot ask for your approval from this computer: whatever needs it is refused. On the computer: session_remote.py codex-hook install, then trust the hook in codex (/hooks)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex no puede pedirte permiso desde este ordenador: lo que lo necesite se rechaza. En el ordenador: session_remote.py codex-hook install, y luego confía en el hook en codex (/hooks)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex ne peut pas te demander ton accord depuis cet ordinateur : ce qui en a besoin est refusé. Sur l’ordinateur : session_remote.py codex-hook install, puis approuve le hook dans codex (/hooks)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex 无法从这台电脑请求你的批准：需要批准的操作都会被拒绝。请在电脑上运行 session_remote.py codex-hook install，然后在 codex 中信任该 hook（/hooks）。"
+          }
+        }
+      }
+    },
     "sessions.remote.command.cancel" : {
       "extractionState" : "manual",
       "localizations" : {

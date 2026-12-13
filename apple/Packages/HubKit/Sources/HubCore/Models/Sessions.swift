@@ -105,6 +105,12 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     public var live: SessionLive?
     /// The session's folder on its computer (§8.3 `cwd`); `nil` from an older hub.
     public var cwd: String?
+    /// The coding agent (`claude`, `codex`), feature `sessions_agents`; `nil` from an older hub,
+    /// which means Claude Code.
+    public var agent: String?
+    /// The agent's own id when the hub named the session first (a Codex thread started from
+    /// the app); `nil` when it is `id`.
+    public var nativeID: String?
 
     public init(
         id: String, space: Space = .pro, kind: SessionKind = .interactive, machine: String, repo: String? = nil,
@@ -112,8 +118,11 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         entrypoint: String? = nil, version: String? = nil, startedAt: Date? = nil, lastAt: Date? = nil,
         messages: Int = 0, prompts: Int = 0, prs: [SessionPR] = [], pr: SessionPR? = nil, prState: String? = nil,
         open: Bool = false, state: String? = nil, agents: Int = 0, usage: SessionUsage? = nil,
-        live: SessionLive? = nil, lastReply: String? = nil, cwd: String? = nil
+        live: SessionLive? = nil, lastReply: String? = nil, cwd: String? = nil, agent: String? = nil,
+        nativeID: String? = nil
     ) {
+        self.agent = agent
+        self.nativeID = nativeID
         self.cwd = cwd
         self.lastReply = lastReply
         self.usage = usage
@@ -143,7 +152,8 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
 
     enum CodingKeys: String, CodingKey {
         case id, space, kind, machine, repo, worktree, branch, title, entrypoint, version
-        case messages, prompts, prs, pr, open, state, agents, usage, live, cwd
+        case messages, prompts, prs, pr, open, state, agents, usage, live, cwd, agent
+        case nativeID = "native_id"
         case prState = "pr_state"
         case lastPrompt = "last_prompt"
         case lastReply = "last_reply"
@@ -167,7 +177,15 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
 
     /// `cd <folder> && claude --resume <id>` (just `claude --resume <id>` without a folder), for
     /// "Copier la commande de reprise".
-    public var resumeCommand: String { SessionResumeCommand.line(sessionID: id, cwd: cwd) }
+    public var resumeCommand: String {
+        isCodex
+            ? SessionResumeCommand.line(sessionID: nativeID ?? id, cwd: cwd, agent: MachineAgent.codex)
+            : SessionResumeCommand.line(sessionID: id, cwd: cwd)
+    }
+
+    /// The coding agent, Claude Code when the hub names none.
+    public var codingAgent: String { agent ?? MachineAgent.claude }
+    public var isCodex: Bool { agent == MachineAgent.codex }
 
     /// `lineup@hub-app`: the repo, with its worktree when there is one.
     public var place: String? {

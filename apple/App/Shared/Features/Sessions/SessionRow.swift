@@ -82,7 +82,16 @@ struct SessionRow: View {
                 .foregroundStyle(session.displayTitle == nil ? .secondary : .primary)
                 .lineLimit(titleLineLimit)
                 .truncationMode(.tail)
+            // Claude Code is the default and stays unmarked; any other agent says its name.
+            if let agent = otherAgent {
+                Chip(agent, tone: .neutral, size: .small).fixedSize()
+            }
         }
+    }
+
+    private var otherAgent: String? {
+        guard let agent = session.agent, agent != MachineAgent.claude else { return nil }
+        return MachineAgent.name(of: agent)
     }
 
     private var contextView: some View {
@@ -215,6 +224,7 @@ struct SessionRow: View {
     /// 2 heures, PR 412", with the title read in English when it is.
     private var accessibilityText: String {
         var parts = [status.label, SessionsCopy.title(of: session)]
+        if let otherAgent { parts.append(otherAgent) }
         parts += SessionsCopy.context(of: session).map {
             switch $0 {
             case .text(let text), .ref(let text), .status(let text, _): text

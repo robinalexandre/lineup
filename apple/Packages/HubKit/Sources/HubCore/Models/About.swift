@@ -87,6 +87,13 @@ public struct HubAbout: Codable, Hashable, Sendable {
         return features.contains(HubFeature.sessionsQuickCommands.rawValue) && runsShellCommands
     }
 
+    /// The hub names each session's coding agent and starts sessions with another agent than
+    /// Claude Code (hub-api.md §8.4): it lists `sessions_agents`. An older hub, or one that
+    /// lists no features, shows Claude Code alone, as before.
+    public var drivesOtherAgents: Bool {
+        features?.contains(HubFeature.sessionsAgents.rawValue) == true
+    }
+
     /// The hub runs automations (hub-api.md §34): it lists `automations`. An older hub never
     /// has them; one that lists no features is left to its `GET /automations` answer.
     public var runsAutomations: Bool {
@@ -201,6 +208,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// the computers' client versions (§8.4 "Quick commands", §8.9). Checked with
     /// `HubAbout.keepsQuickCommands`.
     case sessionsQuickCommands = "sessions_quick_commands"
+
+    /// Each session's coding agent, and new sessions with Codex where the computer has it
+    /// (§8.4 "Other coding agents"). Checked with `HubAbout.drivesOtherAgents`.
+    case sessionsAgents = "sessions_agents"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).

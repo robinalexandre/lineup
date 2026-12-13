@@ -384,13 +384,33 @@ struct SessionRemotePanel: View {
         return "…" + String(text.suffix(limit))
     }
 
-    private var takesImages: Bool { remote.takesImagesAndSendNow(session) }
+    /// The session's agent, Claude Code on a hub that names none or lacks `sessions_agents`.
+    private var agent: String { capabilities.drivesOtherAgents ? session.codingAgent : MachineAgent.claude }
+
+    /// What the agent takes from the app on this computer, as its runner reports it.
+    private var agentSupports: AgentSupports { machine?.supports(agent) ?? (agent == MachineAgent.claude ? .everything : .nothing) }
+
+    private var takesImages: Bool { remote.takesImagesAndSendNow(session) && agentSupports.images }
 
     /// "Send now" interrupts the turn under way: only while one runs.
-    private var offersSendNow: Bool { takesImages && remote.isRunning(session.id) }
+    private var offersSendNow: Bool { remote.takesImagesAndSendNow(session) && agentSupports.sendNow && remote.isRunning(session.id) }
+
+    /// What a Codex session cannot do from here, said once above the composer.
+    private var agentNotes: [String] {
+        guard agent == MachineAgent.codex else { return [] }
+        var notes = [SessionsRemoteCopy.string("sessions.remote.agent.codex.limits")]
+        if !agentSupports.prompts { notes.append(SessionsRemoteCopy.string("sessions.remote.agent.codex.no_prompts")) }
+        return notes
+    }
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
+            ForEach(agentNotes, id: \.self) { note in
+                Text(note)
+                    .font(.hub.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if !images.isEmpty {
                 AttachmentStrip(
                     attachments: images, removable: true,
@@ -496,7 +516,7 @@ struct SessionRemotePanel: View {
     // MARK: Shell commands (hub-api.md §8.4)
 
     /// The hub runs shell commands and the session's computer can take one now.
-    private var offersShell: Bool { capabilities.runsShellCommands && remote.canDrive(session) }
+    private var offersShell: Bool { capabilities.runsShellCommands && agentSupports.shell && remote.canDrive(session) }
 
     /// The `!` mode can be used: offered, and the computer turned shell commands on.
     private var shellAvailable: Bool { offersShell && machine?.runsShell == true }

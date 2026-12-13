@@ -10,9 +10,11 @@ struct NewSessionSheet: View {
     @Environment(SessionsStore.self) private var sessions
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
+    @Environment(HubCapabilities.self) private var capabilities
     @Environment(\.dismiss) private var dismiss
 
     @State private var machine = ""
+    @State private var agent = MachineAgent.claude
     @State private var repo = ""
     @State private var branch = ""
     @State private var mode = "default"
@@ -27,9 +29,12 @@ struct NewSessionSheet: View {
     private var trimmedBranch: String { branch.trimmingCharacters(in: .whitespaces) }
     private var branchIsValid: Bool { trimmedBranch.isEmpty || RemoteStart.isPlainBranch(trimmedBranch) }
     private var trimmedText: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Only the agents the computer's runner found, on a hub that names them.
+    private var agents: [MachineAgent] { chosen?.startAgents(offered: capabilities.drivesOtherAgents) ?? MachineAgent.claudeOnly }
 
     private var canStart: Bool {
         !isStarting && chosen != nil && !(chosen?.repos.isEmpty ?? true) && branchIsValid && !trimmedText.isEmpty
+            && agents.contains(where: { $0.id == agent })
     }
 
     var body: some View {
@@ -85,6 +90,17 @@ struct NewSessionSheet: View {
                         Label(machine.machine, systemImage: SessionsCopy.machineSymbol(machine.machine)).tag(machine.machine)
                     }
                 }
+                if agents.count > 1 || agent != MachineAgent.claude {
+                    Picker(SessionsRemoteCopy.string("sessions.remote.agent.label"), selection: $agent) {
+                        ForEach(agents) { item in
+                            Text(verbatim: MachineAgent.name(of: item.id)).tag(item.id)
+                        }
+                    }
+                    .accessibilityIdentifier("NewSessionAgent")
+                    Text(agentFooter)
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Picker(SessionsRemoteCopy.string("sessions.remote.new.repo"), selection: $repo) {
                     ForEach(chosen?.repos ?? []) { repo in
                         Text(repo.id).tag(repo.id)
@@ -138,6 +154,17 @@ struct NewSessionSheet: View {
         .disabled(isStarting)
     }
 
+    private var agentFooter: String {
+        var lines = [SessionsRemoteCopy.string("sessions.remote.agent.help")]
+        if agent == MachineAgent.codex {
+            lines.append(SessionsRemoteCopy.string("sessions.remote.agent.codex.limits"))
+            if chosen?.supports(agent).prompts != true {
+                lines.append(SessionsRemoteCopy.string("sessions.remote.agent.codex.no_prompts"))
+            }
+        }
+        return lines.joined(separator: " ")
+    }
+
     private func pickDefaults() {
         if chosen == nil { machine = ready.first?.machine ?? "" }
         pickRepo()
@@ -146,6 +173,7 @@ struct NewSessionSheet: View {
     private func pickRepo() {
         guard let chosen else { return }
         if !chosen.repos.contains(where: { $0.id == repo }) { repo = chosen.defaultRepo?.id ?? "" }
+        if !agents.contains(where: { $0.id == agent }) { agent = agents.first?.id ?? MachineAgent.claude }
     }
 
     private func start() {
@@ -154,7 +182,7 @@ struct NewSessionSheet: View {
         problem = nil
         let request = RemoteStart(
             machine: machine, repo: repo.isEmpty ? nil : repo, branch: trimmedBranch.isEmpty ? nil : trimmedBranch,
-            text: String(trimmedText.prefix(20_000)), permissionMode: mode == "default" ? nil : mode)
+            text: String(trimmedText.prefix(20_000)), permissionMode: mode == "default" ? nil : mode, agent: agent)
         Task {
             defer { isStarting = false }
             do throws(APIError) {

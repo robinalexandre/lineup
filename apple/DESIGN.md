@@ -1413,6 +1413,14 @@ itself (`session_remote.py on`).
   Mode, Premier message; "Démarrer". The session is listed at once and its transcript opens,
   with the toast "La session démarre dès que l'ordinateur la demande." No computer ready:
   "Aucun ordinateur prêt…" with "Réglages des sessions".
+- **Other coding agents** (`sessions_agents`): "Agent" sits under Ordinateur only when the
+  computer's runner reports more than Claude Code, listing just those agents, Claude Code
+  first; its footer says only installed agents are offered and, for Codex, what it cannot do
+  from here. A Codex session carries a small neutral chip "Codex" after its title (Claude
+  Code, the default, carries none); its composer drops images, "Envoyer maintenant" and the
+  `!` mode instead of showing them disabled, and says why in one secondary line above the
+  field, plus one more when the computer cannot relay Codex's approvals, with the command
+  that fixes it (§20 rule 3: what is unavailable says what is true and what to do).
 - **Droits accordés** (the transcript's `ellipsis` menu, `checkmark.shield`; pushed): what
   the latest run from the app reported (`GET /sessions/{id}/rights`). Modes ("Mode du
   lancement", "Mode par défaut du projet"); rules in three sections, "Autorisé sans
