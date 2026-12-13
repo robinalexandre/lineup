@@ -12,6 +12,7 @@ struct IssueListView: View {
     @Environment(\.openURL) private var openURL
     @State private var dismissRepo: String?
     @State private var unfolded: Set<Route> = []
+    @AppStorage(GroupFolds.storageKey) private var collapsedGroups = ""
 
     private var actions: DevActions { DevActions(store: store, toasts: toasts, router: router, openURL: openURL) }
 
@@ -26,23 +27,24 @@ struct IssueListView: View {
         ) { activity in
             let actions = self.actions
             ForEach(RepoGroup.group(activity.issues, by: \.devRepoPath)) { group in
+                let folded = GroupFolds.binding($collapsedGroups, key: GroupFolds.key("issues", repo: group.repo))
                 Section {
-                    ForEach(group.items) { issue in
-                        let route = Route.dev(.issue(id: issue.id))
-                        DevRowLink(route: route) {
-                            IssueRow(
-                                issue: issue, isPending: store.pending.contains(issue.id), underRepoHeader: true,
-                                unfolded: Binding { unfolded.contains(route) } set: { open in
-                                    if open { unfolded.insert(route) } else { unfolded.remove(route) }
-                                },
-                                buttons: IssueActions.unfoldButtons(issue, actions))
+                    if !folded.wrappedValue {
+                        ForEach(group.items) { issue in
+                            let route = Route.dev(.issue(id: issue.id))
+                            DevRowLink(route: route) {
+                                IssueRow(
+                                    issue: issue, isPending: store.pending.contains(issue.id), underRepoHeader: true,
+                                    unfolded: Binding { unfolded.contains(route) } set: { open in
+                                        if open { unfolded.insert(route) } else { unfolded.remove(route) }
+                                    },
+                                    buttons: IssueActions.unfoldButtons(issue, actions))
+                            }
+                            .itemActions(leading: IssueActions.leading(issue, actions), trailing: IssueActions.trailing(issue, actions))
                         }
-                        .itemActions(leading: IssueActions.leading(issue, actions), trailing: IssueActions.trailing(issue, actions))
                     }
                 } header: {
-                    HStack {
-                        RepoSubheader(group.repo)
-                        Spacer()
+                    RepoGroupHeader(repo: group.repo, count: group.items.count, isCollapsed: folded) {
                         Menu {
                             Button(DevCopy.string("dev.action.stop_watching_repo"), systemImage: "eye.slash", role: .destructive) {
                                 dismissRepo = group.repo

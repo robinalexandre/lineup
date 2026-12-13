@@ -67,6 +67,47 @@
   font-weight: 500;
   color: var(--label);
 }
+.dev-repo.is-collapsed {
+  background: var(--fill-selected);
+  border-radius: var(--radius-sm);
+}
+.dev-repo__fold {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: var(--space-s);
+  padding: var(--space-xxs) 0;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  text-align: left;
+}
+.dev-repo__fold .icon {
+  margin-left: auto;
+  color: var(--label-secondary);
+}
+.dev-repo__count {
+  padding: 0 var(--space-s);
+  border-radius: 999px;
+  background: var(--fill-tertiary);
+  font-size: var(--text-caption2, 11px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--label);
+}
+.dev-repo__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status-pending);
+}
+.dev-repo__dot--attention {
+  background: var(--status-pending);
+}
+.dev-repo__dot--failed {
+  background: var(--status-attention);
+}
 .dev-repo .button--icon {
   width: 26px;
   min-height: 26px;

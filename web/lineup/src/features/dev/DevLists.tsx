@@ -56,6 +56,7 @@ import { useDev } from './useDev';
 export type ListKind = 'pr' | 'review' | 'run' | 'issue';
 
 const COLLAPSE_KEY = 'lineup.dev.prs.collapsed';
+const GROUPS_KEY = 'lineup.dev.groups.collapsed';
 
 function readCollapsed(): Set<PRSectionId> {
   try {
@@ -185,12 +186,81 @@ function Frame({ dimmed = false, indent = false, children }: { dimmed?: boolean;
   );
 }
 
-function RepoHeader({ repo, children }: { repo: string; children?: ReactNode }) {
+/** The state a folded group still shows: a failure beats "needs you"; nothing otherwise. */
+export type GroupAttention = 'failed' | 'attention' | null;
+
+export function groupAttention(statuses: string[]): GroupAttention {
+  if (statuses.includes('failed')) return 'failed';
+  return statuses.includes('attention') ? 'attention' : null;
+}
+
+function readFoldedGroups(): Set<string> {
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(GROUPS_KEY) ?? '[]');
+    if (Array.isArray(value)) return new Set(value.filter((key): key is string => typeof key === 'string'));
+  } catch {
+    // Nothing remembered: every group is open.
+  }
+  return new Set();
+}
+
+/** The repo groups the user folded, kept on this device; every group is open until then. */
+function useFoldedGroups() {
+  const [folded, setFolded] = useState<Set<string>>(readFoldedGroups);
+  const toggle = (key: string) =>
+    setFolded((old) => {
+      const next = new Set(old);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      try {
+        window.localStorage.setItem(GROUPS_KEY, JSON.stringify([...next].sort()));
+      } catch {
+        // Kept for this window only.
+      }
+      return next;
+    });
+  return { isFolded: (key: string) => folded.has(key), toggle };
+}
+
+interface GroupFold {
+  count: number;
+  attention: GroupAttention;
+  collapsed: boolean;
+  onToggle: () => void;
+}
+
+function RepoHeader({ repo, fold, children }: { repo: string; fold?: GroupFold; children?: ReactNode }) {
+  if (!fold) {
+    return (
+      <li className="dev-repo">
+        <span className="dev-repo__name t-mono" aria-label={devCopy.repoLabel(repo)}>
+          {repo}
+        </span>
+        {children}
+      </li>
+    );
+  }
+  const { collapsed, attention } = fold;
   return (
-    <li className="dev-repo">
-      <span className="dev-repo__name t-mono" aria-label={devCopy.repoLabel(repo)}>
-        {repo}
-      </span>
+    <li className={`dev-repo${collapsed ? ' is-collapsed' : ''}`}>
+      <button
+        type="button"
+        className="dev-repo__fold"
+        aria-expanded={!collapsed}
+        aria-label={devCopy.repoLabel(repo)}
+        onClick={fold.onToggle}
+      >
+        <span className="dev-repo__name t-mono">{repo}</span>
+        <span className="dev-repo__count">{fold.count}</span>
+        {collapsed && attention ? (
+          <span
+            className={`dev-repo__dot dev-repo__dot--${attention}`}
+            role="img"
+            aria-label={attention === 'failed' ? commonCopy.work.failed : commonCopy.work.needsYou}
+          />
+        ) : null}
+        <Icon name={collapsed ? 'chevronRight' : 'chevronDown'} size={11} />
+      </button>
       {children}
     </li>
   );
@@ -391,6 +461,7 @@ function FilterMenu({
 export function PullRequestList({ selectedId }: { selectedId: string | null }) {
   const [filter, setFilter] = useState<PRFilter>(NO_FILTER);
   const [collapsed, setCollapsed] = useState<Set<PRSectionId>>(readCollapsed);
+  const groups = useFoldedGroups();
 
   const toggle = (id: PRSectionId) =>
     setCollapsed((old) => {
@@ -459,6 +530,8 @@ export function PullRequestList({ selectedId }: { selectedId: string | null }) {
                       now={now}
                       lastSeen={lastSeen}
                       selectedId={selectedId}
+                      collapsed={groups.isFolded(`prs|${section.id}|${group.repo}`)}
+                      onToggle={() => groups.toggle(`prs|${section.id}|${group.repo}`)}
                     />
                   ))}
                 </ul>
@@ -471,23 +544,39 @@ export function PullRequestList({ selectedId }: { selectedId: string | null }) {
   );
 }
 
+function itemStatus(item: PRListItem): string {
+  switch (item.kind) {
+    case 'pr':
+      return prStatus(item.pr);
+    case 'review':
+      return 'attention';
+    case 'recent':
+      return 'quiet';
+  }
+}
+
 function PRGroupRows({
   repo,
   items,
   now,
   lastSeen,
   selectedId,
+  collapsed,
+  onToggle,
 }: {
   repo: string;
   items: PRListItem[];
   now: Date;
   lastSeen: boolean;
   selectedId: string | null;
+  collapsed: boolean;
+  onToggle: () => void;
 }) {
+  const fold = { count: items.length, attention: groupAttention(items.map(itemStatus)), collapsed, onToggle };
   return (
     <>
-      <RepoHeader repo={repo} />
-      {items.map((item) => {
+      <RepoHeader repo={repo} fold={fold} />
+      {collapsed ? null : items.map((item) => {
         switch (item.kind) {
           case 'pr':
             return (
@@ -522,6 +611,7 @@ function PRGroupRows({
 // --- Revues demandées, Pipelines, Issues ------------------------------------------------------
 
 export function ReviewList({ selectedId }: { selectedId: string | null }) {
+  const groups = useFoldedGroups();
   return (
     <ListFrame
       title={devCopy.reviews}
@@ -532,7 +622,13 @@ export function ReviewList({ selectedId }: { selectedId: string | null }) {
       {(activity, now) => (
         <ul className="list-section__rows">
           {groupByRepo(activity.reviews, (r) => r.repo).map((group) => (
-            <GroupRows key={group.repo} repo={group.repo}>
+            <GroupRows
+              key={group.repo}
+              repo={group.repo}
+              count={group.items.length}
+              attention="attention"
+              foldIn={{ scope: 'reviews', groups }}
+            >
               {group.items.map((review) => (
                 <ReviewRow
                   key={review.id}
@@ -551,11 +647,31 @@ export function ReviewList({ selectedId }: { selectedId: string | null }) {
   );
 }
 
-function GroupRows({ repo, header, children }: { repo: string; header?: ReactNode; children: ReactNode }) {
+/** A repo group of a flat list; folds when given the list's `groups` store and a `scope`. */
+function GroupRows({
+  repo,
+  header,
+  count,
+  attention = null,
+  foldIn,
+  children,
+}: {
+  repo: string;
+  header?: ReactNode;
+  count: number;
+  attention?: GroupAttention;
+  foldIn?: { scope: string; groups: ReturnType<typeof useFoldedGroups> };
+  children: ReactNode;
+}) {
+  const key = foldIn ? `${foldIn.scope}||${repo}` : '';
+  const collapsed = foldIn?.groups.isFolded(key) ?? false;
+  const fold = foldIn ? { count, attention, collapsed, onToggle: () => foldIn.groups.toggle(key) } : undefined;
   return (
     <>
-      <RepoHeader repo={repo}>{header}</RepoHeader>
-      {children}
+      <RepoHeader repo={repo} fold={fold}>
+        {header}
+      </RepoHeader>
+      {collapsed ? null : children}
     </>
   );
 }
@@ -591,7 +707,7 @@ function WaitingDeployments({ items, now, selectedId }: { items: Deployment[]; n
       <h2 className="t-section-header">{devCopy.deployments.title}</h2>
       <ul className="list-section__rows">
         {groupByRepo(items, (d) => d.repo).map((group) => (
-          <GroupRows key={group.repo} repo={group.repo}>
+          <GroupRows key={group.repo} repo={group.repo} count={group.items.length}>
             {group.items.map((item) => (
               <DeploymentRow key={item.id} item={item} now={now} selected={selectedId === item.id} />
             ))}
@@ -604,6 +720,7 @@ function WaitingDeployments({ items, now, selectedId }: { items: Deployment[]; n
 
 export function PipelineList({ selectedId }: { selectedId: string | null }) {
   const waiting = useDeployments().data?.deployments ?? [];
+  const groups = useFoldedGroups();
   return (
     <ListFrame
       title={devCopy.pipelines}
@@ -616,7 +733,13 @@ export function PipelineList({ selectedId }: { selectedId: string | null }) {
         <WaitingDeployments items={waiting} now={now} selectedId={selectedId} />
         <ul className="list-section__rows">
           {groupByRepo(activity.builds, (run) => run.repo).map((group) => (
-            <GroupRows key={group.repo} repo={group.repo}>
+            <GroupRows
+              key={group.repo}
+              repo={group.repo}
+              count={group.items.length}
+              attention={groupAttention(group.items.map(runStatus))}
+              foldIn={{ scope: 'pipelines', groups }}
+            >
               {group.items.map((run) => (
                 <RunRow key={run.id} run={run} now={now} selected={selectedId === run.id} />
               ))}
@@ -631,6 +754,7 @@ export function PipelineList({ selectedId }: { selectedId: string | null }) {
 
 export function IssueList({ selectedId }: { selectedId: string | null }) {
   const commands = useDevCommands();
+  const groups = useFoldedGroups();
   return (
     <ListFrame
       title={devCopy.issues}
@@ -644,6 +768,8 @@ export function IssueList({ selectedId }: { selectedId: string | null }) {
             <GroupRows
               key={group.repo}
               repo={group.repo}
+              count={group.items.length}
+              foldIn={{ scope: 'issues', groups }}
               header={
                 <Menu
                   label={devCopy.issue.repoMenu(group.repo)}

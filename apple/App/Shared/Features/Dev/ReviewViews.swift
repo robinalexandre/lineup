@@ -9,6 +9,7 @@ struct ReviewListView: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
+    @AppStorage(GroupFolds.storageKey) private var collapsedGroups = ""
 
     private var actions: DevActions { DevActions(store: store, toasts: toasts, router: router, openURL: openURL) }
 
@@ -22,15 +23,21 @@ struct ReviewListView: View {
         ) { activity in
             let actions = self.actions
             ForEach(RepoGroup.group(activity.reviews, by: \.repo)) { group in
+                let folded = GroupFolds.binding($collapsedGroups, key: GroupFolds.key("reviews", repo: group.repo))
                 Section {
-                    ForEach(group.items) { review in
-                        DevRowLink(route: .dev(.review(id: review.id))) {
-                            ReviewRow(review: review, asLastSeen: activity.isAsLastSeen(review.host), underRepoHeader: true)
+                    if !folded.wrappedValue {
+                        ForEach(group.items) { review in
+                            DevRowLink(route: .dev(.review(id: review.id))) {
+                                ReviewRow(review: review, asLastSeen: activity.isAsLastSeen(review.host), underRepoHeader: true)
+                            }
+                            .itemActions(leading: ReviewActions.leading(review, actions), trailing: ReviewActions.trailing(review, actions))
                         }
-                        .itemActions(leading: ReviewActions.leading(review, actions), trailing: ReviewActions.trailing(review, actions))
                     }
                 } header: {
-                    RepoSubheader(group.repo)
+                    RepoGroupHeader(
+                        repo: group.repo, count: group.items.count,
+                        attention: group.items.isEmpty ? nil : .attention, isCollapsed: folded)
+                        .devHeaderInsets()
                 }
             }
         }

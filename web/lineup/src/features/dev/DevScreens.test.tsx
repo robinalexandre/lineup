@@ -61,6 +61,23 @@ describe('Pull requests', () => {
     expect(within(screen.getByRole('region', { name: /Fusionnées ou fermées/ })).queryAllByRole('link')).toHaveLength(0);
   });
 
+  it('folds a repo group, keeps its name and count, and remembers it on the device', async () => {
+    window.localStorage.removeItem('lineup.dev.groups.collapsed');
+    const { user } = open('/pr');
+    const attention = await screen.findByRole('region', { name: /À traiter/ });
+    const group = within(attention).getByRole('button', { name: /Dépôt shop-api/ });
+    expect(group).toHaveAttribute('aria-expanded', 'true');
+    const rows = within(attention).getAllByRole('link').length;
+    await user.click(group);
+    expect(group).toHaveAttribute('aria-expanded', 'false');
+    expect(group).toHaveTextContent('shop-api');
+    expect(within(attention).getAllByRole('link').length).toBeLessThan(rows);
+    expect(window.localStorage.getItem('lineup.dev.groups.collapsed')).toContain('prs|attention|shop-api');
+    await user.click(group);
+    expect(within(attention).getAllByRole('link')).toHaveLength(rows);
+    window.localStorage.removeItem('lineup.dev.groups.collapsed');
+  });
+
   it('marks Azure DevOps rows, unread ones, the CI state, conflicts and votes', async () => {
     const { user } = open('/pr');
     const attention = await screen.findByRole('region', { name: /À traiter/ });
