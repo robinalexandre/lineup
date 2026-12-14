@@ -5417,7 +5417,8 @@ over `browser_exits.py`; [browser.md](browser.md#exits-set-from-the-app)).
 ```json
 Exit = {"id": "direct" | "vpn" | "home", "kind": same, "country": "France"      // vpn
         "node": "100.80.208.22"}                                                  // home
-Rule = {"domain": "leclercdrive.fr", "exit": "vpn" | "home" | "direct"}
+Rule = {"domain": "leclercdrive.fr", "exit": "vpn" | "home" | "direct",
+        "by": "assistant"}                                    // optional, see below
 Node = {"id": "100.80.208.22", "name": "pi-agence", "dns": "pi-agence.tail.ts.net",
         "os": "linux", "online": true, "selected": true,
         "type": "kernel" | "userspace"}
@@ -5429,6 +5430,11 @@ Node = {"id": "100.80.208.22", "name": "pi-agence", "dns": "pi-agence.tail.ts.ne
   to create one.
 - One exit of each kind at most, and a site has one rule. A site with no rule, or a `direct`
   rule, goes out directly. `PUT` without a `direct` exit adds it.
+- `"by": "assistant"` marks a rule the assistant added when the site was blocked the way it
+  went (feature `browser_exit_fallback`, [browser.md](browser.md#when-a-site-is-blocked)); an
+  app shows it as "added by the assistant" and removes it like any rule. `PUT` keeps the mark
+  when it is sent back, and on a rule sent unchanged without a `by` (an older app); a rule
+  moved to another exit is the user's. Any other `by` is dropped.
 - `exits[].node` is a node's `id`, `name` or `dns`; it must be one of `nodes`, and the stored
   value is its `id`. `type` is `kernel` for a Linux node that forwards packets and
   `userspace` for the others (an Apple TV, a Mac, a phone): those open the connections again

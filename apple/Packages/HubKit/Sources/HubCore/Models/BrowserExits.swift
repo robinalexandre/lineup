@@ -88,28 +88,37 @@ public struct SiteRule: Codable, Hashable, Sendable, Identifiable {
     public var domain: String
     public var exit: String
     public var unavailable: Bool
+    /// Added by the assistant when the site was blocked the way it went (`"by": "assistant"`);
+    /// an older hub never says so.
+    public var byAssistant: Bool
 
     public var id: String { domain }
 
-    public init(domain: String, exit: String, unavailable: Bool = false) {
+    public init(domain: String, exit: String, unavailable: Bool = false, byAssistant: Bool = false) {
         self.domain = domain
         self.exit = exit
         self.unavailable = unavailable
+        self.byAssistant = byAssistant
     }
 
-    enum CodingKeys: String, CodingKey { case domain, exit, unavailable }
+    enum CodingKeys: String, CodingKey { case domain, exit, unavailable, by }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         domain = try container.decode(String.self, forKey: .domain)
         exit = try container.decode(String.self, forKey: .exit)
         unavailable = (try? container.decodeIfPresent(Bool.self, forKey: .unavailable)) ?? false
+        byAssistant = (try? container.decodeIfPresent(String.self, forKey: .by)) == "assistant"
     }
 
+    /// The assistant's mark goes back as it came; `unavailable` is the hub's to work out.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(domain, forKey: .domain)
         try container.encode(exit, forKey: .exit)
+        if byAssistant {
+            try container.encode("assistant", forKey: .by)
+        }
     }
 
     /// A site as the user types it: lower case, no dots around it.
@@ -210,9 +219,11 @@ public struct BrowserExitsDraft: Equatable, Sendable {
         return true
     }
 
+    /// Moves a site to another exit: from then on the rule is the user's, not the assistant's.
     public mutating func setRule(_ domain: String, exit: String) {
-        guard let index = rules.firstIndex(where: { $0.domain == domain }) else { return }
+        guard let index = rules.firstIndex(where: { $0.domain == domain }), rules[index].exit != exit else { return }
         rules[index].exit = exit
+        rules[index].byAssistant = false
     }
 
     public mutating func removeRule(_ domain: String) {

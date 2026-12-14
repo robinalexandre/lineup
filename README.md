@@ -131,7 +131,7 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-276 features in 18 categories, each in a line here:
+277 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
 - **It remembers, and you see it all** (14): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
@@ -145,14 +145,14 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Weather & outdoors** (9): Weather anywhere, wind per spot, surf per beach, dry windows for a ride or a hike, the wind measured now, tides, and a message when a good window is coming.
 - **Food & health** (17): A food journal from a photo, workout programmes and their runner, recipes with timers, Withings weight, sleep, heart and sport, all kept on your server.<br><img src="docs/images/features/health.webp" width="420" alt="Food &amp; health">
 - **Reminders & tasks** (7): Scheduled tasks that stay quiet when there is nothing new, reminders on your phone, in a repository or in Apple Reminders.<br><img src="docs/images/features/tasks.webp" width="420" alt="Reminders &amp; tasks">
-- **Web & browser** (19): Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.<br><img src="docs/images/features/web.webp" width="420" alt="Web &amp; browser">
+- **Web & browser** (20): Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.<br><img src="docs/images/features/web.webp" width="420" alt="Web &amp; browser">
 - **Work & code** (39): For people who code: your Claude Code sessions followed and driven from your phone (a screenshot marked up with numbered pins, boxes and arrows goes with its notes), pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
 - **Money** (7): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
 - **Apps & services** (3): Apple Notes and the iCloud login, any service with an MCP server.
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
 - **Self-hosting** (21): A wizard, any model or your Claude subscription, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 276 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 277 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -402,6 +402,8 @@ The test suite covers the code without the network, against simulated services. 
 was **not run against the real service** yet, collected from the feature pages:
 
 - **Telegram**: written from the Bot API's documentation, tested against a fake only.
+- **Another exit when a site is blocked**: tested against fake exits and a fake blocking site
+  only ([browser.md](docs/browser.md#when-a-site-is-blocked)).
 - **Startup reviews**: ported from a private deployment; from this repository only against
   a scripted model and a scripted subscription run ([startup-reviews.md](docs/startup-reviews.md)).
 - **Waking your computers**: Wake-on-LAN and Home Assistant's `wake_on_lan` were never

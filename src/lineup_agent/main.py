@@ -51,7 +51,8 @@ from lineup_agent.autonomy import Autonomy
 from lineup_agent.browser_door import BrowserDoor
 from lineup_agent.browser_door import hub_router as hub_browser_door_router
 from lineup_agent.browser_door import router as browser_door_router
-from lineup_agent.browser_exits import Exits, ExitsStore, HomeControl
+from lineup_agent.browser_exits import TRIES_FILE as EXIT_TRIES_FILE
+from lineup_agent.browser_exits import ExitFallback, Exits, ExitsStore, HomeControl
 from lineup_agent.browser_exits import seed as seed_exits
 from lineup_agent.chat import DONE, FAILED, ChatChannel, same_message
 from lineup_agent.chat_session import (
@@ -345,7 +346,7 @@ from lineup_agent.tools.assistant_notes import (
     build_assistant_note_tools,
 )
 from lineup_agent.tools.base import JobGrant, request_context
-from lineup_agent.tools.browser import LOGIN_ACTION
+from lineup_agent.tools.browser import EXIT_ACTION, LOGIN_ACTION
 from lineup_agent.tools.browser import available as browser_available
 from lineup_agent.tools.capabilities import build_capability_tools
 from lineup_agent.tools.code_runner import build_code_tools
@@ -3384,6 +3385,8 @@ def start_hub(
         features.add("mail_automations")
     if mail_can_send(app.state.mail_outbox):
         features.add("mail_send")
+    if app.state.browser_exits is not None:
+        features.add("browser_exit_fallback")
     if (held := switches(app)) is not None:
         held.live.update(live_switches(app, settings, registry))
     app.state.settings_appliers = live_settings(app, registry, http)
@@ -3555,6 +3558,14 @@ def serve_browser_exits(
     store.render()
     held.apply()
     app.state.browser_exits = held
+    # A blocked site tries the user's other exits and keeps the one that got its page.
+    held.fallback = ExitFallback(
+        store,
+        Path(settings.data_dir) / EXIT_TRIES_FILE,
+        enabled=settings.browser_exit_fallback,
+    )
+    if browser is not None:
+        browser.exit_fallback = held.fallback
 
 
 def serve_watches(app: FastAPI, runner: WatchRunner | None) -> None:
@@ -3690,6 +3701,13 @@ def live_switches(
         outbox.enabled = on
         return True
 
+    def browser_exit_fallback(on: bool) -> bool:
+        exits = getattr(app.state, "browser_exits", None)
+        if exits is None or exits.fallback is None:
+            return not on
+        exits.fallback.enabled = on
+        return True
+
     def tool_group(
         group: str, field: str, build: Callable[[Settings], list[Tool]]
     ) -> Callable[[bool], bool]:
@@ -3738,6 +3756,7 @@ def live_switches(
         "autonomy": autonomy,
         "mail_folders": mail_folders,
         "mail_send": mail_send,
+        "browser_exit_fallback": browser_exit_fallback,
         "web_pages": tool_group("web_pages", "web_pages_enabled", web_page_tools),
         "investigations": tool_group(
             "investigations",
@@ -4149,6 +4168,11 @@ def with_waiting(
         fill = s.browser_fill_link.format(site=login["site"])
         lines += ["", fill] if lines else [fill]
         break
+    for moved in (a for a in actions if a.get("type") == EXIT_ACTION):
+        # A blocked site kept on the exit that got its page: told once, by the code.
+        exit_name = s.browser_exit_names.get(moved["exit"], moved["exit"])
+        line = s.browser_exit_moved.format(site=moved["site"], exit=exit_name)
+        lines += ["", line] if lines else [line]
     if pairing := pairing_lines(actions, language):
         # The model never sees the link nor the code: only the code writes them.
         lines += ["", *pairing] if lines else pairing

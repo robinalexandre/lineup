@@ -586,6 +586,9 @@ class Strings:
     # how its tool's write reads, and the pushes' texts.
     hub_pair_app: str  # {until}
     browser_fill_link: str  # {site}
+    # A blocked site kept on the exit that got its page (browser_exits.ExitFallback).
+    browser_exit_moved: str  # {site} {exit}
+    browser_exit_names: dict[str, str]
     hub_pair_uploader: str  # {until}
     hub_pair_kinds: dict[str, str]
     hub_pair_summary: str  # {what} {name}
@@ -1679,6 +1682,15 @@ LANGUAGES: dict[str, Strings] = {
         sentinel_rule_on="Sentinel: turn on the watch “{rule}”",
         sentinel_rule_off="Sentinel: turn off the watch “{rule}”, no more alerts from it",
         browser_fill_link="🔑 [Fill my login on {site} from my passwords](hub://fill)",
+        browser_exit_moved=(
+            "🔀 {site} was blocked, so it now goes through {exit}, where it opened "
+            "(Settings › Browser exits)."
+        ),
+        browser_exit_names={
+            "direct": "the direct exit",
+            "vpn": "the VPN",
+            "home": "your home connection",
+        },
         hub_pair_app="📱 *Pair the Lineup app*: valid until {until}, once",
         hub_pair_uploader="💻 *Session upload*: valid until {until}, once",
         hub_pair_kinds={"app": "the app", "uploader": "the session upload"},
@@ -2903,6 +2915,15 @@ LANGUAGES: dict[str, Strings] = {
         sentinel_rule_on="Sentinelle : activer la surveillance « {rule} »",
         sentinel_rule_off="Sentinelle : couper la surveillance « {rule} », plus aucune alerte",
         browser_fill_link="🔑 [Remplir ma connexion sur {site} depuis mes mots de passe](hub://fill)",
+        browser_exit_moved=(
+            "🔀 {site} était bloqué, il passe désormais par {exit}, où il s’est ouvert "
+            "(Réglages › Sorties du navigateur)."
+        ),
+        browser_exit_names={
+            "direct": "la sortie directe",
+            "vpn": "le VPN",
+            "home": "ta connexion de chez toi",
+        },
         hub_pair_app="📱 *Appairer l'app Lineup* : valable jusqu'à {until}, une seule fois",
         hub_pair_uploader="💻 *Envoi des sessions* : valable jusqu'à {until}, une seule fois",
         hub_pair_kinds={"app": "l'app", "uploader": "l'envoi des sessions"},
@@ -4094,6 +4115,15 @@ LANGUAGES: dict[str, Strings] = {
         sentinel_rule_on="Centinela: activar la vigilancia «{rule}»",
         sentinel_rule_off="Centinela: desactivar la vigilancia «{rule}», sin más alertas de ella",
         browser_fill_link="🔑 [Rellenar mi acceso a {site} con mis contraseñas](hub://fill)",
+        browser_exit_moved=(
+            "🔀 {site} estaba bloqueado, así que ahora pasa por {exit}, donde se abrió "
+            "(Ajustes › Salidas del navegador)."
+        ),
+        browser_exit_names={
+            "direct": "la salida directa",
+            "vpn": "la VPN",
+            "home": "tu conexión de casa",
+        },
         hub_pair_app="📱 *Vincular la app Lineup*: válido hasta las {until}, una sola vez",
         hub_pair_uploader="💻 *Envío de sesiones*: válido hasta las {until}, una sola vez",
         hub_pair_kinds={"app": "la app", "uploader": "el envío de sesiones"},
@@ -5196,6 +5226,14 @@ LANGUAGES: dict[str, Strings] = {
         sentinel_rule_on="哨兵：开启“{rule}”监视",
         sentinel_rule_off="哨兵：关闭“{rule}”监视，不再发出相关提醒",
         browser_fill_link="🔑 [用我的密码填写 {site} 的登录信息](hub://fill)",
+        browser_exit_moved=(
+            "🔀 {site} 被拦截了，现在改走{exit}，在那里能打开（设置 › 浏览器出口）。"
+        ),
+        browser_exit_names={
+            "direct": "直连出口",
+            "vpn": "VPN",
+            "home": "你家的网络",
+        },
         hub_pair_app="📱 *配对 Lineup 应用*：{until} 前有效，仅限一次",
         hub_pair_uploader="💻 *会话上传*：{until} 前有效，仅限一次",
         hub_pair_kinds={"app": "应用", "uploader": "会话上传"},

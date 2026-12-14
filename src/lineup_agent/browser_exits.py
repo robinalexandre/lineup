@@ -6,16 +6,22 @@ are rendered from them on every change.
 ``BROWSER_VPN_SITES``, ``BROWSER_HOME_SITES``, ``BROWSER_VPN_COUNTRY`` and
 ``BROWSER_HOME_EXIT_NODE`` seed the settings: until the user saves a change here, the
 environment is what rules, so an install that never opens this screen behaves as before.
+
+A site blocked through the exit it takes may try the others by itself (ExitFallback, the
+``browser_exit_fallback`` feature); the rule it keeps is marked as the assistant's.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
 import re
 import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +36,14 @@ BOT_CHECK_SITES = "captcha-delivery.com,datadome.co"
 MANAGED = "managed"
 HOSTNAME = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$")
 NODE = re.compile(r"^[A-Za-z0-9.:_-]{1,253}$")
+# A rule the assistant added when the site was blocked the way it went (ExitFallback): the
+# user removes it like their own, and the assistant may move it again; a rule without the
+# mark is the user's and never moves by itself.
+ASSISTANT = "assistant"
+TRIES_FILE = "browser-exit-tries.json"
+# How long the filtering proxy takes to read a changed list: browser-proxy-reload looks
+# every 5 seconds, then Squid reconfigures (compose/browser/proxy-reload.sh).
+PROXY_SETTLE_SECONDS = 8.0
 
 
 class ExitsError(ValueError):
@@ -120,6 +134,8 @@ def validate(raw: Any) -> dict[str, Any]:
         if domain in rules:
             raise ExitsError("rules", f"{domain} has two rules.")
         rules[domain] = {"domain": domain, "exit": exit_id}
+        if item.get("by") == ASSISTANT:
+            rules[domain]["by"] = ASSISTANT
     if len(rules) > 500:
         raise ExitsError("rules", "At most 500 rules.")
     return {"exits": exits, "rules": list(rules.values())}
@@ -274,6 +290,8 @@ class Exits:
         self.available = available
         self.home = home
         self.browser = browser
+        # The other exits a blocked site tries (main.serve_browser_exits).
+        self.fallback: ExitFallback | None = None
         store.on_changed.append(self.apply)
 
     def apply(self, config: dict[str, Any] | None = None) -> None:
@@ -282,6 +300,129 @@ class Exits:
             return
         vpn, home, country = sites_of(config or self.store.get())
         self.browser.set_sites(vpn, home, country)
+
+
+def keep_marks(config: dict[str, Any], sent: Any, stored: dict[str, Any]) -> dict[str, Any]:
+    """A client that doesn't know the assistant's mark (an older app) sends its rules back
+    without it: a rule it sent unchanged keeps the mark it has here. A rule the user moved to
+    another exit is theirs from then on."""
+    rules_in = sent.get("rules") if isinstance(sent, dict) else None
+    unmarked = {
+        str(item.get("domain") or "").strip().lower().strip(".")
+        for item in (rules_in if isinstance(rules_in, list) else [])
+        if isinstance(item, dict) and "by" not in item
+    }
+    marked = {(r["domain"], r["exit"]) for r in stored["rules"] if r.get("by") == ASSISTANT}
+    for rule in config["rules"]:
+        if rule["domain"] in unmarked and (rule["domain"], rule["exit"]) in marked:
+            rule["by"] = ASSISTANT
+    return config
+
+
+def rule_for(config: dict[str, Any], host: str) -> dict[str, Any] | None:
+    """The rule that sends host's pages somewhere: its own, or its closest parent's (a rule
+    covers the subdomains, as Squid's lists do)."""
+    host = host.lower().rstrip(".")
+    found = [r for r in config["rules"] if host == r["domain"] or host.endswith(f".{r['domain']}")]
+    return max(found, key=lambda r: len(r["domain"]), default=None)
+
+
+@dataclass
+class Fallback:
+    """What a blocked site may try: the domain its rule is (or would be) written for, the
+    exit it took, the other exits to try in the user's order, and those already tried today."""
+
+    domain: str
+    current: str
+    candidates: list[str]
+    tried_today: list[str]
+
+
+class ExitFallback:
+    """A site blocked through the exit it takes tries the user's other exits, one at a time,
+    and keeps the one that got the page (docs/browser.md, "When a site is blocked").
+
+    Only an exit in the user's list that this server has is tried; a site the user put on a
+    list by hand never moves; a site the user is logged into never goes through the VPN by
+    itself (the user's session would leave through a provider they didn't pick for it). Each
+    site tries each exit once a day at most, kept in ``browser-exit-tries.json``, so a site
+    blocked everywhere ends with a report, never a loop."""
+
+    def __init__(
+        self,
+        store: ExitsStore,
+        tries_path: Path,
+        *,
+        enabled: bool = True,
+        settle: float = PROXY_SETTLE_SECONDS,
+        today: Callable[[], str] | None = None,
+    ) -> None:
+        self.store = store
+        self.enabled = enabled
+        self._tries_path = tries_path
+        self._settle = settle
+        self._today = today or (lambda: datetime.now().date().isoformat())
+
+    def _tries(self) -> dict[str, list[str]]:
+        try:
+            data = json.loads(self._tries_path.read_text())
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(data, dict) or data.get("day") != self._today():
+            return {}
+        tried = data.get("tried")
+        if not isinstance(tried, dict):
+            return {}
+        return {str(k): [str(e) for e in v] for k, v in tried.items() if isinstance(v, list)}
+
+    def note(self, domain: str, exit_id: str) -> None:
+        """This site went out through this exit today: not tried again before tomorrow."""
+        tried = self._tries()
+        if exit_id not in tried.setdefault(domain, []):
+            tried[domain].append(exit_id)
+        body = {"day": self._today(), "tried": tried}
+        try:
+            _atomic(self._tries_path, json.dumps(body, indent=2), 0o600)
+        except OSError as exc:
+            log.warning("The exits tried today can't be kept (%s): %s", self._tries_path, exc)
+
+    def plan(self, host: str, domain: str, *, account: bool = False) -> Fallback | None:
+        """What a site blocked now may try, or None when it must not move: off, or a rule the
+        user set by hand (an exit this server lacks included: Squid refuses those sites).
+        ``domain`` is the site's registered domain, the one a new rule is written for."""
+        if not self.enabled:
+            return None
+        config = self.store.get()
+        rule = rule_for(config, host)
+        if rule is not None and rule.get("by") != ASSISTANT:
+            return None
+        if rule is not None:
+            domain = rule["domain"]
+        current = rule["exit"] if rule is not None else "direct"
+        tried = self._tries().get(domain, [])
+        candidates = [
+            e["id"]
+            for e in config["exits"]
+            if e["id"] != current
+            and not e.get("unavailable")
+            and e["id"] not in tried
+            and not (account and e["kind"] == "vpn")
+        ]
+        return Fallback(domain, current, candidates, [t for t in tried if t != current])
+
+    def kind_of(self, exit_id: str) -> str:
+        return next((e["kind"] for e in self.store.get()["exits"] if e["id"] == exit_id), exit_id)
+
+    async def route(self, domain: str, exit_id: str) -> None:
+        """Send the site through that exit, marked as the assistant's ("direct" drops its
+        rule), then give the proxy the time to read its lists again."""
+        config = self.store.get()
+        rules = [r for r in config["rules"] if r["domain"] != domain]
+        if exit_id != "direct":
+            rules.append({"domain": domain, "exit": exit_id, "by": ASSISTANT})
+        self.store.save(validate({"exits": config["exits"], "rules": rules}))
+        if self._settle:
+            await asyncio.sleep(self._settle)
 
 
 class HomeControl:

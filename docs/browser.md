@@ -659,6 +659,30 @@ alone; the agent starts after `browser-proxy-sites` has run).
 - **The VPN** keeps its provider in the compose file (`VPN_SERVICE_PROVIDER`); the app sets
   its country.
 
+### When a site is blocked
+
+When a page you asked for comes back blocked through the exit its site takes (a block page,
+a robot check, a `403` or `429`), the agent tries your other exits by itself, one at a time
+in the list's order, and stops at the first one that gets the page. The site then joins that
+exit's list, marked "added by the assistant" in the app, and a line under the reply tells you
+once ("shop.example was blocked, so it now goes through your home connection"). Remove it in
+the app like a site you added.
+
+- **Bounded.** Each site tries each exit once a day at most (`DATA_DIR/browser-exit-tries.json`).
+  When every exit is blocked, the site goes back the way it went and the reply says which exits
+  were tried; asked again that day, it is not tried again.
+- **Never past your choices.** Only an exit in your list that this server has is tried; a site
+  you put on a list by hand never moves; a site you are logged into never goes through the VPN
+  by itself. A site moves only when you asked for it yourself, or named it before anything
+  private was read: a page's link alone never routes a site through your home. A site a plugin
+  paces, and a window abroad, are left as they are.
+- **Its own switch**, on by default: Features, "Try another exit when a site is blocked"
+  (`BROWSER_EXIT_FALLBACK`). Each try waits for the proxy to read its lists again (a few
+  seconds per exit). Only the remote browser goes through the exits: the plain page reader
+  does not.
+- **Verified** against fake exits and a fake blocking site in the tests only; not run yet
+  against a real site.
+
 ## If it doesn't start
 
 - `scripts/browser-check.sh` first: it asks Chrome's version from the agent's container,

@@ -23,6 +23,12 @@ export interface SiteRule {
   domain: string;
   exit: string;
   unavailable?: boolean;
+  /** `assistant`: added when the site was blocked the way it went (an older hub never says). */
+  by?: string;
+}
+
+export function byAssistant(rule: SiteRule): boolean {
+  return rule.by === 'assistant';
 }
 
 export interface ExitNode {
@@ -51,13 +57,13 @@ export function browserExitsQuery(client: HubClient) {
   });
 }
 
-/** What the hub takes: no `unavailable` marks, which it works out itself. */
+/** What the hub takes: no `unavailable` marks, which it works out itself; the assistant's mark goes back as it came. */
 export function saveBrowserExits(client: HubClient, exits: BrowserExit[], rules: SiteRule[]): Promise<BrowserExits> {
   return client.request<BrowserExits>('/browser/exits', {
     method: 'PUT',
     body: {
       exits: exits.map(({ unavailable: _u, ...exit }) => exit),
-      rules: rules.map(({ domain, exit }) => ({ domain, exit })),
+      rules: rules.map((rule) => ({ domain: rule.domain, exit: rule.exit, ...(byAssistant(rule) ? { by: 'assistant' } : {}) })),
     },
   });
 }

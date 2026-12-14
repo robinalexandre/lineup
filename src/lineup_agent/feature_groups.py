@@ -770,8 +770,15 @@ GROUPS: tuple[Group, ...] = (
                     "Un navegador remoto",
                     "远程浏览器",
                 ),
-                # Logins filled from the phone's passwords or a vault (password_fill.py).
-                hub=("browser", "password_fill", "vault_bitwarden", "vault_onepassword"),
+                # Logins filled from the phone's passwords or a vault (password_fill.py), and
+                # the other exits a blocked site tries (browser_exits.py).
+                hub=(
+                    "browser",
+                    "password_fill",
+                    "vault_bitwarden",
+                    "vault_onepassword",
+                    "browser_exit_fallback",
+                ),
                 connect=("BROWSER_CDP_HOST",),
                 wizard="browser",
                 doc="browser.md",

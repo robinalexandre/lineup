@@ -1297,6 +1297,29 @@ FEATURES: tuple[Feature, ...] = (
         requires=lambda s: bool(s.browser_cdp_host),
     ),
     Feature(
+        "browser_exit_fallback",
+        "BROWSER_EXIT_FALLBACK",
+        {
+            "en": "Try another exit when a site is blocked",
+            "fr": "Essayer une autre sortie quand un site bloque",
+            "es": "Probar otra salida cuando un sitio bloquea",
+            "zh": "网站拦截时换个出口试试",
+        },
+        _wizard(
+            "Needs the remote browser (BROWSER_CDP_HOST)",
+            "Il faut le navigateur à distance (BROWSER_CDP_HOST)",
+            "Necesita el navegador remoto (BROWSER_CDP_HOST)",
+            "需要远程浏览器（BROWSER_CDP_HOST）",
+        ),
+        _about(
+            "A blocked site tries your other exits, and joins the exit that got it through.",
+            "Un site bloqué essaie tes autres sorties, et reste sur celle qui passe.",
+            "Un sitio bloqueado prueba tus otras salidas y se queda en la que funcionó.",
+            "被拦截的网站会依次试你的其他出口，并留在能打开的那个出口上。",
+        ),
+        requires=lambda s: bool(s.browser_cdp_host),
+    ),
+    Feature(
         "vault_bitwarden",
         "BITWARDEN_ENABLED",
         {

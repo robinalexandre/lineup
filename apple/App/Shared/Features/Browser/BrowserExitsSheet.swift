@@ -152,6 +152,7 @@ struct BrowserExitsSheet: View {
                     VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text(rule.domain)
                         if rule.unavailable { note(BrowserCopy.string("exits.rule.unavailable")) }
+                        if rule.byAssistant { note(BrowserCopy.string("exits.rule.by_assistant")) }
                     }
                     Spacer(minLength: Spacing.s)
                     Picker(

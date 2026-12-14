@@ -114,6 +114,13 @@ log = logging.getLogger(__name__)
 # The reply's fill link (main.finish_reply writes it): the user fills the login the
 # assistant asked for from their passwords, in the app's chat.
 LOGIN_ACTION = "browser_login"
+# A blocked site moved to the exit that got its page: main.with_waiting writes the line.
+EXIT_ACTION = "browser_exit"
+EXIT_NAMES = {
+    "direct": "the server's own connection",
+    "vpn": "the VPN",
+    "home": "the user's home connection",
+}
 
 
 def _fills_logins(filler: Any) -> bool:
@@ -797,6 +804,9 @@ class RemoteBrowser:
         self.walls: list[str] = seen.get("walls", [])
         # Per-site paces added by plugins (docs/plugins.md).
         self.paces: list[SitePace] = []
+        # The other exits a blocked site tries (browser_exits.ExitFallback), set by
+        # main.serve_browser_exits; None: a blocked site stays blocked.
+        self.exit_fallback: Any = None
 
     def pace_for(self, host: str) -> SitePace | None:
         host = host.lower().rstrip(".")
@@ -1364,6 +1374,13 @@ def _blocked(snap: dict[str, Any]) -> bool:
     return bool(BLOCKED.search(snap.get("text") or ""))
 
 
+def _walled(snap: dict[str, Any], response: Any) -> bool:
+    """Whether the site turned the browser away where it went out: a block page, a robot
+    check, or a refusal (403, 429)."""
+    status = getattr(response, "status", None)
+    return _blocked(snap) or bool(_robot_check(snap)) or status in (403, 429)
+
+
 async def _pause(low: float, high: float) -> None:
     """A moment of a person's hesitation, between low and high seconds."""
     if PACE:
@@ -1445,6 +1462,17 @@ def _site_base(host: str) -> str:
     if base in SHARED_PARENTS and len(labels) >= 3:
         base = ".".join(labels[-3:])
     return base
+
+
+def _rule_domain(host: str) -> str:
+    """The domain an automatic exit rule is written for: the blocked host itself, or its bare
+    twin when the host is it with "www." (a rule covers subdomains). Never a computed parent,
+    which under a shared suffix (co.uk, github.io) would cover other people's sites."""
+    host = host.lower().rstrip(".")
+    bare = host.removeprefix("www.")
+    if bare != host and "." in bare and bare not in SHARED_PARENTS:
+        return bare
+    return host
 
 
 def _same_site(a: str, b: str) -> bool:
@@ -1621,6 +1649,95 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             if snap is not None:
                 snap["seen_from"] = ", ".join(p for p in (exit_.city, exit_.country) if p)
 
+    def may_move(ctx: ToolContext, host: str) -> bool:
+        """Whether a block on this site may send it through another exit: the fallback is on,
+        the site is a public name no plugin paces, and the user asked for it in a request of
+        their own, or named it in their words before anything private or hostile was read (a
+        page alone never routes a site through the user's home)."""
+        if browser.exit_fallback is None or browser.pace_for(host) is not None or _is_ip(host):
+            return False
+        own = not ctx.tainted and not ctx.quoted
+        named = host.removeprefix("www.") in ctx.named_hosts
+        return own or (
+            named and not (ctx.private_read or ctx.hostile_read or ctx.quoted or ctx.scheduled)
+        )
+
+    async def other_exits(
+        ctx: ToolContext, url: str, host: str, page: Page, snap: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The site turned the browser away where it went out: the user's other exits, one
+        at a time in their order, until one gets the page (browser_exits.ExitFallback). The
+        first that does keeps the site, and the code tells the user under the reply; with
+        none, the site goes back the way it went, and the page says what was tried. Under
+        the lock."""
+        fallback = browser.exit_fallback
+        plan = fallback.plan(host, _rule_domain(host), account=False)
+        if plan is not None:
+            # Every logged-in site the rule would cover, not the host alone.
+            covered = [s for s in browser.sites if is_trusted(s, [plan.domain])]
+            account = bool(covered) or is_trusted(host, browser.site_domains())
+            plan = fallback.plan(host, _rule_domain(host), account=account)
+        if plan is None:
+            return snap
+
+        def named(*exit_ids: str) -> str:
+            return ", ".join(EXIT_NAMES.get(fallback.kind_of(e), e) for e in exit_ids)
+
+        fallback.note(plan.domain, plan.current)
+        tried: list[str] = []
+        for exit_id in plan.candidates:
+            fallback.note(plan.domain, exit_id)
+            tried.append(exit_id)
+            await fallback.route(plan.domain, exit_id)
+            seen_from: dict[str, Any] = {}
+            try:
+                await through_vpn(host, VPN_HOLD_SECONDS, seen_from)
+                response = await page.goto(url, wait_until="domcontentloaded", timeout=30_000)
+            except Exception as exc:  # noqa: BLE001 - that exit failed: the next one is tried
+                log.info("Exit %s for %s: %s", exit_id, plan.domain, type(exc).__name__)
+                continue
+            try:
+                read(ctx, page.url)
+                await browser.check_landing(page)
+                await asyncio.sleep(SETTLE_SECONDS)
+                read(ctx, page.url)
+                await browser.check_landing(page)
+            except ToolError:
+                await fallback.route(plan.domain, plan.current)
+                raise
+            again = await shown(ctx, page)
+            if _walled(again, response):
+                snap = again
+                continue
+            mark_landed(ctx, response)
+            again.update(seen_from)
+            again["exit_changed"] = (
+                f"{plan.domain} was blocked through {named(plan.current)} and opened through "
+                f"{named(exit_id)}: it goes through it from now on, on the user's "
+                "list of sites as added by the assistant. A line under your reply tells the "
+                "user: don't repeat it."
+            )
+            ctx.actions.append(
+                {"type": EXIT_ACTION, "site": plan.domain, "exit": fallback.kind_of(exit_id)}
+            )
+            log.info("Remote browser: %s now goes through the %s exit", plan.domain, exit_id)
+            return again
+        if tried:
+            await fallback.route(plan.domain, plan.current)
+            snap["exit_fallback"] = (
+                f"The site turned the browser away through every exit tried "
+                f"({named(plan.current, *tried)}); it "
+                "goes out as before. A site tries each exit once a day: tell the user which "
+                "exits were tried, and don't open it again in this request."
+            )
+        elif plan.tried_today:
+            snap["exit_fallback"] = (
+                f"The other exits were already tried for this site today "
+                f"({named(*plan.tried_today)}), each "
+                "blocked: no more tries before tomorrow. Tell the user."
+            )
+        return snap
+
     async def request_login(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         await browser.note_open_tabs(ctx)
         url = str(args.get("url") or "").strip()
@@ -1754,6 +1871,7 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
         url = str(args.get("url") or "").strip()
         host = (urlsplit(url).hostname or "").lower().rstrip(".")
         own = not ctx.tainted and not ctx.quoted
+        movable = may_move(ctx, host)
         if own and any(is_trusted(host, [p]) for p in browser.pending):
             # The user asks for the site again after its login link: it is theirs now.
             browser.pending -= {p for p in browser.pending if is_trusted(host, [p])}
@@ -1850,6 +1968,8 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                 snap["seen_from"] = where
                 return snap
             snap.update(seen_from)
+            if movable and not ctx.hostile_read and _walled(snap, response):
+                snap = await other_exits(ctx, url, host, page, snap)
             landed = _host_of(page.url)
             if browser.learn(landed, session and landed == host, _login_form(snap)):
                 read(ctx, page.url)  # the user's account from now on
