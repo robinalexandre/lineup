@@ -39,7 +39,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import TYPE_CHECKING, Any, Protocol
-from urllib.parse import parse_qsl, quote_plus, urljoin, urlsplit
+from urllib.parse import parse_qsl, quote_plus, unquote, urljoin, urlsplit
 from xml.etree.ElementTree import ParseError
 
 import httpx
@@ -366,6 +366,171 @@ def _geo(obj: dict[str, Any]) -> tuple[float | None, float | None]:
     return None, None
 
 
+# JSON-LD types that describe the site itself (its office, its brand), never a listing.
+_SITE_TYPES = {
+    "organization", "corporation", "localbusiness", "onlinebusiness", "onlinestore", "store",
+    "website", "webpage", "brand",
+}  # fmt: skip
+
+
+def _url_key(url: str) -> str:
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower().removeprefix("www.")
+    return f"{host}{parts.path.rstrip('/')}"
+
+
+def _twin(
+    objects: list[dict[str, Any]], item: dict[str, Any], url: str, name: str, base: str
+) -> dict[str, Any] | None:
+    """The page's other JSON-LD object about the same thing as ``item`` (same link, else
+    same name) that says where it is: a site may publish the price on a ``Product`` and
+    the address on a ``Place``. Never an object about the site itself."""
+    others = [
+        o for o in objects
+        if o is not item
+        and not {t.lower() for t in _types(o)} & _SITE_TYPES
+        and (_place(o) or _geo(o)[0] is not None)
+    ]  # fmt: skip
+    key = _url_key(url)
+
+    def link_of(other: dict[str, Any]) -> str:
+        link = _first(other.get("url"))
+        return _url_key(urljoin(base, link)) if isinstance(link, str) and link else ""
+
+    for other in others:
+        if link_of(other) == key:
+            return other
+    wanted = " ".join(name.casefold().split())
+    for other in others:
+        # The same name on an object that links elsewhere is another listing.
+        if link_of(other) not in ("", key):
+            continue
+        if wanted and " ".join(_text(other.get("name"), MAX_TITLE_CHARS).casefold().split()) == (
+            wanted
+        ):
+            return other
+    return None
+
+
+# A postcode and its town as a listing writes them: "44200 Nantes", "CH-8001 Zürich",
+# "Nantes (44300)"; in a link's path, "nantes-44300" or "44300-nantes". Five digits, or
+# four after a country letter: a bare four-digit number is too often a year or a model.
+_CODE_TOWN = re.compile(
+    r"(?<![\w.,€$£+-])(?:(?P<land>[A-Z]{1,2})-)?(?P<code>\d{4,5})(?![\d.,])[ \t]+"
+    r"(?P<town>[^\W\d_][^\d,;:()\[\]|/\n]{0,60})"
+)
+_TOWN_CODE = re.compile(
+    r"(?<![\w'’-])(?P<town>[^\W\d_]+(?:[-'’][^\W\d_]+)*)[ \t]*\((?P<code>\d{5})\)"
+)
+_SLUG = re.compile(
+    r"(?P<town>[^\W\d_]{2,}(?:-[^\W\d_]+){0,4})-(?P<code>\d{5})"
+    r"|(?P<code2>\d{5})-(?P<town2>[^\W\d_]{2,}(?:-[^\W\d_]+){0,4})"
+)
+# Words a number is followed by that are no town (units, currencies, generic link words).
+_NOT_TOWNS = {
+    "km", "kms", "mi", "miles", "euro", "euros", "eur", "usd", "dollars", "pounds", "chf",
+    "kg", "ch", "cv", "hp", "ps", "kw", "mah", "go", "gb", "tb", "mo", "mb", "tr", "rpm",
+    "watts", "lumens", "points", "pts", "pcs", "pieces", "pièces", "units", "ex", "x",
+    "annonce", "annonces", "ad", "ads", "item", "items", "produit", "product", "listing",
+    "offre", "offer", "ref", "id", "page", "p",
+}  # fmt: skip
+# Words before a number that make it a reference, not a postcode ("Réf. 12345 Noir").
+_CODE_WORDS = {
+    "ref", "réf", "reference", "référence", "sku", "n", "no", "nr", "nº", "#", "model",
+    "modèle", "modell", "art", "id", "code", "lot", "item", "part", "type",
+}  # fmt: skip
+# Words a town's name goes on after ("Saint Nazaire", "Bad Homburg"; "Nantes France" stops
+# at Nantes), and the small words inside one ("Saint-Sébastien sur Loire", "Frankfurt am Main").
+_LEADS = {
+    "saint", "sainte", "st", "ste", "la", "le", "les", "l", "bad", "den", "san", "santa",
+    "sankt", "new", "los", "las", "el", "mont", "port", "fort", "lake", "north", "south",
+    "east", "west", "great", "little",
+}  # fmt: skip
+_JOINERS = {"sur", "sous", "en", "lès", "les", "le", "la", "de", "du", "des", "am", "an", "im",
+            "ob", "upon", "on", "del", "di"}  # fmt: skip
+
+
+def _town_words(text: str) -> str:
+    words = [w.strip(".'’\"-") for w in text.split()]
+    kept: list[str] = []
+    for i, word in enumerate(words[:6]):
+        letters = word.replace("-", "").replace("'", "").replace("’", "")
+        capital = bool(word) and word[0].isupper() and letters.isalpha()
+        following = words[i + 1] if i + 1 < len(words) else ""
+        if not kept:
+            if not capital:
+                break
+        elif capital and kept[-1].casefold() in _LEADS | _JOINERS:
+            pass
+        elif word.casefold() in _JOINERS and following[:1].isupper():
+            pass
+        else:
+            break
+        kept.append(word)
+    if not kept or kept[0].casefold() in _NOT_TOWNS or len(kept[0]) < 2:
+        return ""
+    return " ".join(kept)
+
+
+def written_place(*texts: str) -> str:
+    """A postcode and its town written in a listing's words, in the order given."""
+    for text in texts:
+        for match in _CODE_TOWN.finditer(text or ""):
+            if len(match["code"]) == 4 and not match["land"]:
+                continue
+            before = text[: match.start()].split()[-1:]
+            if before and before[0].rstrip(".:°").casefold() in _CODE_WORDS:
+                continue
+            if town := _town_words(match["town"]):
+                return f"{town} {match['code']}"[:MAX_PLACE_CHARS]
+        for match in _TOWN_CODE.finditer(text or ""):
+            town = match["town"]
+            if town[0].isupper() and town.casefold() not in _NOT_TOWNS:
+                return f"{town} {match['code']}"[:MAX_PLACE_CHARS]
+    return ""
+
+
+def linked_place(url: str) -> str:
+    """A postcode and its town in a link's folders ("/box/nantes-44300/…"): never its last
+    part, where a listing's own name and number go."""
+    folders = [part for part in unquote(urlsplit(url).path).split("/") if part][:-1]
+    for folder in folders:
+        match = _SLUG.fullmatch(folder.lower())
+        if not match:
+            continue
+        slug, code = (
+            (match["town"], match["code"]) if match["town"] else (match["town2"], match["code2"])
+        )
+        if slug.split("-")[0] in _NOT_TOWNS:
+            continue
+        town = "-".join(word.capitalize() for word in slug.split("-"))
+        return f"{town} {code}"[:MAX_PLACE_CHARS]
+    return ""
+
+
+def _where(
+    objects: list[dict[str, Any]],
+    item: dict[str, Any],
+    own: tuple[str, float | None, float | None],
+    url: str,
+    title: str,
+    about: str,
+    base: str,
+) -> tuple[str, float | None, float | None]:
+    """An offer's place and point: its own, else its twin's, else a postcode and town in
+    its title, its description, then its link."""
+    place, latitude, longitude = own
+    if not place or latitude is None:
+        twin = _twin(objects, item, url, title, base)
+        if twin is not None:
+            place = place or _place(twin)
+            if latitude is None:
+                latitude, longitude = _geo(twin)
+    if not place:
+        place = written_place(title, about) or linked_place(url)
+    return place, latitude, longitude
+
+
 def _offer_bits(offer: dict[str, Any]) -> tuple[float | None, str, bool | None]:
     price = amount(offer.get("price") if offer.get("price") is not None else offer.get("lowPrice"))
     if price is None and isinstance(offer.get("priceSpecification"), dict):
@@ -388,15 +553,23 @@ def _condition(value: Any) -> str:
 
 def structured_offers(page: Page, site: str) -> list[Found]:
     """The offers a page publishes for search engines: JSON-LD items with a price, else
-    the page's own price metadata (og:price, product:price). Read by the code alone."""
+    the page's own price metadata (og:price, product:price). Read by the code alone.
+
+    An offer that says nowhere where it is takes its place and point from the page's
+    object about the same thing (:func:`_twin`), else from a postcode and town in its
+    title, its description, then its link's folders."""
     parsed = parse_page(page.text)
     found: list[Found] = []
     seen: set[tuple[str, float | None]] = set()
+    datas: list[Any] = []
     for block in parsed.blocks:
         try:
-            data = json.loads(block.strip())
+            datas.append(json.loads(block.strip()))
         except ValueError:
             continue
+    objects = [o for data in datas for o in _walk(data)]
+    summary = parsed.meta.get("description") or parsed.meta.get("og:description") or ""
+    for data in datas:
         items = [o for o in _walk(data) if _types(o) & _ITEM_TYPES]
         for obj in items:
             if _types(obj) & {"Offer", "AggregateOffer"}:
@@ -423,6 +596,16 @@ def structured_offers(page: Page, site: str) -> list[Found]:
             latitude, longitude = _geo(obj)
             if latitude is None:
                 latitude, longitude = _geo(offer)
+            about = obj.get("description") or offer.get("description")
+            place, latitude, longitude = _where(
+                objects,
+                obj,
+                (_place(obj) or _place(offer), latitude, longitude),
+                url,
+                title,
+                _text(about or (summary if len(items) == 1 else ""), 2000),
+                page.url,
+            )
             found.append(
                 Found(
                     site=site,
@@ -430,7 +613,7 @@ def structured_offers(page: Page, site: str) -> list[Found]:
                     url=url,
                     price=price,
                     currency=currency,
-                    place=_place(obj) or _place(offer),
+                    place=place,
                     listed=_text(obj.get("datePosted") or offer.get("validFrom") or "", 25),
                     available=available,
                     gtin=_text(
@@ -462,7 +645,22 @@ def structured_offers(page: Page, site: str) -> list[Found]:
         currency = currency_of(
             meta.get("product:price:currency") or meta.get("og:price:currency") or ""
         )
-        found.append(Found(site, title, page.url, price, currency, available=available))
+        place, latitude, longitude = _where(
+            objects, {}, ("", None, None), page.url, title, _text(summary, 2000), page.url
+        )
+        found.append(
+            Found(
+                site,
+                title,
+                page.url,
+                price,
+                currency,
+                place,
+                available=available,
+                latitude=latitude,
+                longitude=longitude,
+            )  # fmt: skip
+        )
     return found
 
 
