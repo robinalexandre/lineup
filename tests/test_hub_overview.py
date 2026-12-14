@@ -383,6 +383,30 @@ async def test_only_the_last_run_of_a_pipeline_that_succeeded_lately_is_news(
     assert later == []
 
 
+async def test_a_failed_run_leaves_attention_once_a_later_run_of_its_pipeline_passes(
+    tmp_path, github, http, clock
+):
+    data = json.loads(github.snapshot)
+    other_branch = {**run("704", "CI", "failed", "2026-11-26T13:40Z"), "branch": "feat/x"}
+    data["sections"]["github"]["builds"] += [
+        run("701", "CI", "failed", "2026-11-26T13:30Z"),
+        run("702", "CI", "failed", "2026-11-26T13:35Z"),
+        run("703", "CI", "succeeded", "2026-11-26T13:50Z"),
+        other_branch,
+        run("705", "Lint", "failed", "2026-11-26T13:45Z"),
+        run("706", "Deploy", "succeeded", "2026-11-26T13:55Z"),
+        run("707", "Docs", "succeeded", "2026-11-26T13:00Z"),
+        run("708", "Docs", "failed", "2026-11-26T13:20Z"),
+    ]
+    github.snapshot = json.dumps(data).encode()
+    hub = await overview_hub(tmp_path, http, clock)
+    failed = {item["id"] for item in (await overview(hub))["attention"] if item["kind"] == "build"}
+    # 701 and 702 are settled by 703, the same pipeline on main passing after them.
+    assert build_id(RUNS + "701") not in failed and build_id(RUNS + "702") not in failed
+    # Another branch, another pipeline, and a failure after the last success still wait.
+    assert {build_id(RUNS + n) for n in ("704", "705", "708")} <= failed
+
+
 async def test_a_merged_pr_with_a_human_comment_is_news_then_ended(hub, github):
     with_snapshot_pr(github, GH + "432", comments={"issue/9": HUMAN_COMMENT})
     body = await overview(hub)
