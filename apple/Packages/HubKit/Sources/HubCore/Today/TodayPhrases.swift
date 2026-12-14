@@ -21,6 +21,9 @@ extension AttentionReason {
         case .question: TodayText.string("today.reason.question")
         case .plan: TodayText.string("today.reason.plan")
         case .deployWaiting: TodayText.string("today.reason.deploy_waiting")
+        case .channelStuck: TodayText.string("today.reason.channel_stuck")
+        case .channelRelink: TodayText.string("today.reason.channel_relink")
+        case .channelFailed: TodayText.string("today.reason.channel_failed")
         case .permission: TodayText.string("today.reason.permission")
         case .auth: TodayText.string("today.reason.auth")
         case .input: TodayText.string("today.reason.input")
@@ -53,6 +56,7 @@ extension AttentionKind {
         case .prompt: TodayText.string("today.kind.prompt")
         case .deployment: TodayText.string("today.kind.deployment")
         case .terminal: TodayText.string("today.kind.terminal")
+        case .channel: TodayText.string("today.kind.channel")
         case .unknown: TodayText.string("today.kind.unknown")
         }
     }
@@ -60,7 +64,7 @@ extension AttentionKind {
     /// Whether the noun is feminine, for "non lu" / "non lue".
     public var isFeminine: Bool {
         switch self {
-        case .pr, .review, .issue, .task, .prompt, .terminal: true
+        case .pr, .review, .issue, .task, .prompt, .terminal, .channel: true
         case .build, .reminder, .handoff, .deployment, .unknown: false
         }
     }

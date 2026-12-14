@@ -12,13 +12,63 @@ public struct MainChannel: Codable, Hashable, Sendable, Identifiable {
     public var main: Bool
     /// What to set up on the server while it is not configured, in the language asked.
     public var missing: String?
+    /// While the chat needs the user (WhatsApp stuck after the server's restarts, or waiting
+    /// for its QR code, hub-api.md §20.8); nil while it works and from an older hub.
+    public var problem: ChannelProblem?
 
-    public init(id: String, label: String, configured: Bool, main: Bool, missing: String? = nil) {
+    public init(
+        id: String, label: String, configured: Bool, main: Bool, missing: String? = nil, problem: ChannelProblem? = nil
+    ) {
         self.id = id
         self.label = label
         self.configured = configured
         self.main = main
         self.missing = missing
+        self.problem = problem
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, label, configured, main, missing, problem
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        label = try container.decode(String.self, forKey: .label)
+        configured = try container.decode(Bool.self, forKey: .configured)
+        main = try container.decode(Bool.self, forKey: .main)
+        missing = try container.decodeIfPresent(String.self, forKey: .missing)
+        // A shape this app does not know never fails the whole list.
+        problem = (try? container.decodeIfPresent(ChannelProblem.self, forKey: .problem)) ?? nil
+    }
+}
+
+/// What went wrong with a chat, while it needs the user.
+public struct ChannelProblem: Codable, Hashable, Sendable {
+    public enum State: String, LenientEnum, CaseIterable, Sendable {
+        /// Still down after the restarts the server allows itself.
+        case stuck
+        /// Asks for its QR code: link the phone again.
+        case relink
+        /// The session failed: link the phone again.
+        case failed
+        case unknown
+
+        public static let unknownValue = State.unknown
+    }
+
+    public var state: State
+    public var since: Date?
+    /// WAHA's own status (`STARTING`, `SCAN_QR_CODE`...).
+    public var status: String?
+    /// The server's restarts in the 24 hours before it began.
+    public var restarts: Int?
+
+    public init(state: State, since: Date? = nil, status: String? = nil, restarts: Int? = nil) {
+        self.state = state
+        self.since = since
+        self.status = status
+        self.restarts = restarts
     }
 }
 

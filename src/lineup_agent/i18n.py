@@ -639,6 +639,10 @@ class Strings:
     # A day's meal estimates landed (meal.estimated): its title, and its body.
     hub_push_meals_title: str
     hub_push_meals_body: str  # {count}, {protein}
+    # A chat channel that needs the user (channel.down, hub_channels.py): the title, and
+    # the body by the watchdog's state (stuck, relink, failed).
+    hub_push_channel_down_title: str  # {channel}
+    hub_push_channel_down: dict[str, str]
     # The app's chat (hub_chat.py): the push when actions wait for the user's go there, the
     # line when the user stops a turn, and when a turn failed.
     hub_chat_proposals_one: str
@@ -1740,6 +1744,12 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_issue_followed="Now followed",
         hub_push_meals_title="Meals estimated",
         hub_push_meals_body="{count} estimated · {protein} g protein",
+        hub_push_channel_down_title="{channel} stopped answering",
+        hub_push_channel_down={
+            "stuck": "Still down after several restarts: wait, or restart WAHA.",
+            "relink": "Link the phone again: scan the QR code.",
+            "failed": "The session failed: link the phone again.",
+        },
         hub_chat_proposals_one="1 action waits for your go",
         hub_chat_proposals_many="{count} actions wait for your go",
         hub_chat_stopped="Stopped: nothing more was done.",
@@ -2960,6 +2970,12 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_issue_followed="Maintenant suivie",
         hub_push_meals_title="Repas estimés",
         hub_push_meals_body="{count} repas · {protein} g prot",
+        hub_push_channel_down_title="{channel} ne répond plus",
+        hub_push_channel_down={
+            "stuck": "Toujours coupé après plusieurs redémarrages : patiente, ou redémarre WAHA.",
+            "relink": "Relie à nouveau le téléphone : scanne le QR code.",
+            "failed": "La session a échoué : relie à nouveau le téléphone.",
+        },
         hub_chat_proposals_one="1 action attend ton accord",
         hub_chat_proposals_many="{count} actions attendent ton accord",
         hub_chat_stopped="Arrêté : rien de plus n'a été fait.",
@@ -4145,6 +4161,12 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_issue_followed="Ahora la sigues",
         hub_push_meals_title="Comidas estimadas",
         hub_push_meals_body="{count} estimada(s) · {protein} g de proteínas",
+        hub_push_channel_down_title="{channel} ya no responde",
+        hub_push_channel_down={
+            "stuck": "Sigue caído tras varios reinicios: espera o reinicia WAHA.",
+            "relink": "Vuelve a vincular el teléfono: escanea el código QR.",
+            "failed": "La sesión falló: vuelve a vincular el teléfono.",
+        },
         hub_chat_proposals_one="1 acción espera tu aprobación",
         hub_chat_proposals_many="{count} acciones esperan tu aprobación",
         hub_chat_stopped="Detenido: no se ha hecho nada más.",
@@ -5239,6 +5261,12 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_issue_followed="已关注",
         hub_push_meals_title="餐食已估算",
         hub_push_meals_body="已估算 {count} 餐 · 蛋白质 {protein} 克",
+        hub_push_channel_down_title="{channel} 已停止响应",
+        hub_push_channel_down={
+            "stuck": "多次重启后仍未恢复：请稍候，或重启 WAHA。",
+            "relink": "请重新关联手机：扫描二维码。",
+            "failed": "会话失败：请重新关联手机。",
+        },
         hub_chat_proposals_one="有 1 个操作等你同意",
         hub_chat_proposals_many="有 {count} 个操作等你同意",
         hub_chat_stopped="已停止：没有再做任何事。",

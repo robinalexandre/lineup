@@ -125,6 +125,10 @@ All *(Compose)*; [setup.md, step 4](setup.md#4-reaching-the-agent).
 | `WHATSAPP_MARKER` | `🤖` | What the agent's WhatsApp messages start with. |
 | `WHATSAPP_POLL_SECONDS` | `5` | How often the chat is read. |
 | `WHATSAPP_READABLE_CHATS` | empty | Groups and communities the agent may sum up on request. |
+| `WHATSAPP_WATCHDOG` | `true` | Restarts the chat's WAHA session when it is stuck after a drop, and tells the Lineup app when it keeps failing or needs its QR code ([chat.md](chat.md#when-whatsapp-stops-answering)). `false`: neither. Kept in `DATA_DIR/whatsapp-watchdog.json`. |
+| `WHATSAPP_WATCHDOG_AFTER_SECONDS` | `180` | How long the chat must fail to be read, in a row, before the session is looked at. |
+| `WHATSAPP_WATCHDOG_BACKOFF_MINUTES` | `5,15,60` | The waits between two restarts, the last one repeated; back to the first once the session worked for 30 minutes. |
+| `WHATSAPP_WATCHDOG_DAILY_RESTARTS` | `4` | Restarts in 24 hours at most; then the app says WhatsApp stays down. `0`: never restarted, only shown. |
 | `CHAT_VOTE_GRACE_SECONDS` | `5` | How long a one-tap answer in a chat can still be changed. |
 | `MAIN_CHANNELS` | empty | The main chats, where what the agent says by itself and its own questions go: `lineup`, `whatsapp`, `telegram`, comma-separated, or `both` (`whatsapp,lineup`) or `all`. A question asked in several is answered once, in whichever you answer first ([chat.md](chat.md#main-chats)). Empty: the first chat set up. The choice made in the app (`HUB_DIR/main-channels.json`) wins over it. |
 | `WHISPER_MODEL`, `WHISPER_LANGUAGES` | empty, `LANGUAGE` | Voice messages sent in a chat, transcribed on this machine (`voice` extra); the languages you speak in them. |
@@ -318,6 +322,7 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `conversations/`, `files/` | Chats in progress and their files. |
 | `tasks/`, `tasks-done.json`, `tasks-reports.json`, `task-outbox.json` | Tasks (unless `TASKS_STORE=github`), which ran, their reports. |
 | `main-chat-questions.json` | The code's questions asked in several main chats: each one's copy per chat and the chat that answered first. |
+| `whatsapp-watchdog.json` | With WhatsApp: the session's restarts of the last 24 hours, the restarts in a row, and what the Lineup app shows while WhatsApp needs you, so a server restart neither loops nor pushes again. |
 | `self-update.json` | The updates' choice made in the app, the last release found, the ones proposed or turned down, and the last result told ([updates.md](updates.md)). |
 | `turned-down-alerts.json`, `activity-alerts.json`, `pet-alerts.json` | Alerts you turned down or asked for. |
 | `departure.json` | The departure under way and Lineup's switch of the departure check. |

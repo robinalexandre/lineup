@@ -253,6 +253,9 @@ struct TodayActions {
         case .terminal:
             // Answered in its terminal, never here: the row only opens the session to read it.
             return ([openAction(item, primary: true)], [])
+        case .channel:
+            // Nothing to answer here: the row opens Settings, where the chat says what to do.
+            return ([openAction(item, primary: true)], [])
         case .unknown:
             guard TodayMapping.route(for: item) != nil else { return ([], []) }
             return ([openAction(item, primary: true)], [])

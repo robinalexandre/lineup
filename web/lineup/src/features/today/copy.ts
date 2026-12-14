@@ -57,6 +57,9 @@ const fr = {
     question: 'Te pose une question',
     plan: 'Plan à valider',
     deploy_waiting: 'Déploiement à revoir',
+    channel_stuck: 'Toujours coupé après plusieurs redémarrages',
+    channel_relink: 'Relie le téléphone à nouveau',
+    channel_failed: 'Session en échec : relie le téléphone',
   } satisfies Partial<Record<AttentionReason, string>>,
 
   /** À traiter as the "Needs you" inbox (DESIGN §5). */
@@ -221,6 +224,9 @@ const en: typeof fr = {
     question: 'Asks you a question',
     plan: 'Plan to approve',
     deploy_waiting: 'Deployment to review',
+    channel_stuck: 'Still down after several restarts',
+    channel_relink: 'Link the phone again',
+    channel_failed: 'Session failed: link the phone again',
   },
 
   needsYou: {
@@ -382,6 +388,9 @@ const es: typeof fr = {
     question: 'Te hace una pregunta',
     plan: 'Plan por aprobar',
     deploy_waiting: 'Despliegue por revisar',
+    channel_stuck: 'Sigue caído tras varios reinicios',
+    channel_relink: 'Vuelve a vincular el teléfono',
+    channel_failed: 'Sesión fallida: vuelve a vincular el teléfono',
   },
 
   needsYou: {
@@ -542,6 +551,9 @@ const zh: typeof fr = {
     question: '向你提问',
     plan: '待批准的计划',
     deploy_waiting: '待审查的部署',
+    channel_stuck: '多次重启后仍未恢复',
+    channel_relink: '请重新关联手机',
+    channel_failed: '会话失败：请重新关联手机',
   },
 
   needsYou: {

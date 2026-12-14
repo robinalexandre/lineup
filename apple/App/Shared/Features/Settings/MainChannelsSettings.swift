@@ -65,6 +65,12 @@ struct MainChannelsList: View {
                                     .font(.hub.footnote)
                                     .foregroundStyle(.secondary)
                             }
+                            if let problem = Self.problemText(channel.problem) {
+                                Text(problem)
+                                    .font(.hub.footnote)
+                                    .foregroundStyle(Color.hub.statusAttentionText)
+                                    .accessibilityIdentifier("main-channel.\(channel.id).problem")
+                            }
                         }
                     }
                     .disabled(locked)
@@ -91,6 +97,16 @@ struct MainChannelsList: View {
             Text(SettingsCopy.string("settings.main_channels.title"))
         } footer: {
             SettingsFooter(SettingsCopy.string("settings.main_channels.footer \(assistant)"))
+        }
+    }
+
+    /// What went wrong with the chat and what to do; nothing for a state this app does not know.
+    static func problemText(_ problem: ChannelProblem?) -> String? {
+        switch problem?.state {
+        case .stuck: SettingsCopy.string("settings.main_channels.problem.stuck")
+        case .relink: SettingsCopy.string("settings.main_channels.problem.relink")
+        case .failed: SettingsCopy.string("settings.main_channels.problem.failed")
+        case .unknown, nil: nil
         }
     }
 }

@@ -32,6 +32,27 @@ struct MainChannelsTests {
             #"{"channels": [{"id": "signal", "label": "Signal", "configured": true, "main": true, "missing": null}], "main": ["signal"], "default": [], "chosen_in_app": false, "updated_at": null, "updated_by": null}"#
                 .utf8)
         #expect(try HubJSON.decoder().decode(MainChannels.self, from: later).channels.first?.label == "Signal")
+        #expect(state.channels.allSatisfy { $0.problem == nil })
+    }
+
+    @Test("A chat that needs the user says why; a shape or state this app does not know never fails the list")
+    func problems() throws {
+        let body = Data(
+            #"""
+            {"channels": [
+              {"id": "whatsapp", "label": "WhatsApp", "configured": true, "main": true, "missing": null,
+               "problem": {"state": "relink", "since": "2026-12-14T09:00:00Z", "status": "SCAN_QR_CODE", "restarts": 0}},
+              {"id": "telegram", "label": "Telegram", "configured": true, "main": true, "missing": null,
+               "problem": {"state": "later"}},
+              {"id": "signal", "label": "Signal", "configured": true, "main": false, "missing": null, "problem": "odd"}
+            ], "main": ["whatsapp", "telegram"], "default": [], "chosen_in_app": false, "updated_at": null, "updated_by": null}
+            """#.utf8)
+        let state = try HubJSON.decoder().decode(MainChannels.self, from: body)
+        #expect(state.channels[0].problem?.state == .relink)
+        #expect(state.channels[0].problem?.status == "SCAN_QR_CODE")
+        #expect(state.channels[0].problem?.since != nil)
+        #expect(state.channels[1].problem?.state == .unknown)
+        #expect(state.channels[2].problem == nil)
     }
 
     @Test("A choice needs two configured chats, and the last one on stays on")

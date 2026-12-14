@@ -1513,6 +1513,16 @@ class Settings(BaseSettings):
     # Groups and communities of the user's account the agent may read on request, by id
     # (...@g.us); a community's id brings its groups. Empty: it reads no other chat.
     whatsapp_readable_chats: CsvList = []
+    # The chat's WAHA session restarted when it is stuck after a drop (whatsapp_watchdog.py):
+    # once the chat could not be read for WHATSAPP_WATCHDOG_AFTER_SECONDS in a row, a session
+    # STARTING, STOPPED or disconnected is restarted, then again after each wait of the
+    # backoff (minutes), at most WHATSAPP_WATCHDOG_DAILY_RESTARTS in 24 hours (0: never
+    # restarted, only shown in the Lineup app). A session asking for its QR code or FAILED
+    # is never restarted. Off: neither restarted nor shown.
+    whatsapp_watchdog: bool = True
+    whatsapp_watchdog_after_seconds: float = 180
+    whatsapp_watchdog_backoff_minutes: Annotated[list[int], NoDecode] = [5, 15, 60]
+    whatsapp_watchdog_daily_restarts: int = 4
     # Telegram, through a bot of the user's own (@BotFather gives its token). Only the
     # private chats listed here reach the agent, by their numeric id; each is a
     # conversation of its own. Off without both.
@@ -1599,6 +1609,7 @@ class Settings(BaseSettings):
         "activity_alerts",
         "web_trusted_domains",
         "whatsapp_readable_chats",
+        "whatsapp_watchdog_backoff_minutes",
         "telegram_chat_ids",
         "whisper_languages",
         "subscription_displays",

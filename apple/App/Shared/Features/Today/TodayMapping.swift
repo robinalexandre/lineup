@@ -20,6 +20,8 @@ enum TodayMapping {
         case .deployment: .dev(.deployment(id: item.itemID))
         // A terminal session waiting in its terminal: its transcript, to read what it asks.
         case .terminal: .sessions(.transcript(id: item.sessionID ?? item.itemID, message: nil))
+        // A chat that needs the user: Settings › Assistant, where the chat says what to do.
+        case .channel: .settings(.section(.assistant))
         // "L’assistant a estimé tes repas" comes with no kind of its own.
         case .unknown: item.reason == .estimated ? .meals(.day(nil)) : nil
         }

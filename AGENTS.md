@@ -69,7 +69,9 @@ src/lineup_agent/
                     (a chat first, then ntfy), Delivery, Outbox (GET /v1/tasks/reports)
   chat.py           a chat with the agent in a messaging app: the ChatChannel interface
                     (docs/chat.md); whatsapp.py (through a WAHA gateway) and telegram.py
-                    (a bot, the Bot API) are its two channels
+                    (a bot, the Bot API) are its two channels; whatsapp_watchdog.py
+                    restarts a WAHA session stuck after a drop and tells the app when it
+                    can't (hub_channels.py)
   chat_session.py   the agent in such a chat, the same for every channel: answers,
                     what waits for the user's go sent as a choice to tick, the votes
                     that run it; ChatReports plugs a chat into deliver.py
@@ -465,6 +467,8 @@ are built: `hub_features.with_choices`).
 handled, with `HUB_AUTOMATIONS`).
 `HUB_DIR/main-channels.json` (the main chats chosen in the app, over `MAIN_CHANNELS`) and
 `main-chat-questions.json` (each code question's copy per main chat, and who answered).
+`whatsapp-watchdog.json` (the WAHA session's restarts and what the app shows while WhatsApp
+needs the user: whatsapp_watchdog.py).
 `self-update.json` (the updates' mode, the last release found, those proposed, declined or
 failed, the last result told: self_update.py).
 `standing-approvals.json`, `memory-copy/`, `followups.json`, `accounts.json` (the accounts and
