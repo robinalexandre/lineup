@@ -360,8 +360,9 @@ def dev_sections(view: DevView, ctx: Context) -> dict[str, list[dict[str, Any]]]
         if pr["can_merge"] and not pr["parked"]:
             ready.append(_pr_item(pr, "merge", "ok"))
     latest = _latest_runs(view.builds)
+    settled = _settled_failures(view.builds)
     for build in view.builds:
-        if build["attention"]:
+        if build["attention"] and build["id"] not in settled:
             attention.append(_build_item(build, "run_failed", "attention", RUN_FAILED))
         elif build["status"] in hub_prs.BUILD_RUNNING and not build["stale"]:
             running.append(_build_item(build, "running", "pending"))
@@ -429,6 +430,26 @@ def _latest_runs(builds: list[dict[str, Any]]) -> set[str]:
         if key not in newest or build["ended"] > newest[key]["ended"]:
             newest[key] = build
     return {build["id"] for build in newest.values()}
+
+
+def _settled_failures(builds: list[dict[str, Any]]) -> set[str]:
+    """Failed runs a later run of the same pipeline on the same branch got past: it
+    succeeded, so the failure no longer waits for the user. A run with no branch is never
+    settled by another."""
+    passed: dict[tuple[str, str, str, str], str] = {}
+    for build in builds:
+        if build["status"] in FINISHED and build["ended"] and build["branch"]:
+            key = (build["host"], build["repo"], build["pipeline"], build["branch"])
+            passed[key] = max(passed.get(key, ""), build["ended"])
+    settled = set()
+    for build in builds:
+        if build["status"] != "failed" or not build["branch"]:
+            continue
+        key = (build["host"], build["repo"], build["pipeline"], build["branch"])
+        failed_at = build["ended"] or build["started"] or build["queued"] or ""
+        if key in passed and passed[key] > failed_at:
+            settled.add(build["id"])
+    return settled
 
 
 def _is_run_news(build: dict[str, Any], ctx: Context) -> bool:
