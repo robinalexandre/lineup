@@ -95,6 +95,19 @@ function ChannelSwitch({ channel, locked, onChange }: { channel: MainChannel; lo
           {copy.lastOne}
         </p>
       ) : null}
+      <ChannelProblemLine channel={channel} />
     </div>
+  );
+}
+
+/** What went wrong with the chat and what to do, while it needs the user; an unknown state says nothing. */
+function ChannelProblemLine({ channel }: { channel: MainChannel }) {
+  const state = channel.problem?.state;
+  const text = state ? (copy.problem as Record<string, string>)[state] : undefined;
+  if (!text) return null;
+  return (
+    <p className="main-channel__problem t-footnote" role="status">
+      {text}
+    </p>
   );
 }

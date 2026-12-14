@@ -16,6 +16,8 @@ export type AttentionKind =
   // With "Needs you" (§5.1): a session's prompt, a deployment waiting for a review.
   | 'prompt'
   | 'deployment'
+  // A chat channel that needs the user (WhatsApp stuck or unlinked), with "Needs you".
+  | 'channel'
   // With the live state (`live=1`): a terminal session that waits for the user, answered there.
   | 'terminal';
 export type Tone = 'attention' | 'pending' | 'ok' | 'quiet';
@@ -50,6 +52,9 @@ export type AttentionReason =
   | 'question'
   | 'plan'
   | 'deploy_waiting'
+  | 'channel_stuck'
+  | 'channel_relink'
+  | 'channel_failed'
   | (string & {});
 
 export interface AttentionItem {
@@ -83,6 +88,9 @@ export interface AttentionItem {
   answer_in?: 'terminal' | (string & {});
   /** A terminal row: the tool Claude asks about, when it names one. */
   tool?: string | null;
+  /** A channel row: the chat channel (`whatsapp`) and the server's restarts of it in 24 hours. */
+  channel?: string;
+  restarts?: number;
 }
 
 /** Whether a row is a terminal session waiting there: read here, answered in the terminal. */

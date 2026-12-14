@@ -287,6 +287,45 @@ leaves WAHA, unless you list groups for summaries:
 The volume `waha_sessions` is the link to the account: whoever can read it can act as
 that WhatsApp account. Keep the machine and its backups accordingly.
 
+### When WhatsApp stops answering
+
+WhatsApp sometimes drops the linked device (a "stream error" on its side). WAHA then
+tries to reconnect, and its session can stay stuck in `STARTING`, disconnected, for an
+hour or more: the agent's log says `WhatsApp unavailable` at every read and the agent
+doesn't answer. Restarting the session fixes it, and keeps the login.
+
+The server does this by itself (`whatsapp_watchdog.py`):
+
+- Once the chat could not be read for 3 minutes in a row (`WHATSAPP_WATCHDOG_AFTER_SECONDS`),
+  it asks WAHA for the session's status, at most once a minute.
+- `STARTING` or `STOPPED`, or the engine saying it is not connected: it restarts the
+  session (`POST /api/sessions/<name>/restart`). If that doesn't help, it waits 5, then 15,
+  then 60 minutes between restarts (`WHATSAPP_WATCHDOG_BACKOFF_MINUTES`), at most 4 in
+  24 hours (`WHATSAPP_WATCHDOG_DAILY_RESTARTS`). Once WhatsApp has worked for 30 minutes,
+  the next incident starts with the shortest wait again; the 24-hour count never starts
+  over early, so a session that keeps falling cannot loop. The count survives a restart of
+  the server (`DATA_DIR/whatsapp-watchdog.json`). The log says each restart and why:
+  `WhatsApp session default restarted: status STARTING, engine connected false, …`.
+- `SCAN_QR_CODE` (WhatsApp logged the device out) or `FAILED`: never restarted, as only
+  you can link the phone again.
+
+When the restarts are used up, or the session needs its QR code or failed, the Lineup app
+says so: a row "WhatsApp" in Today's "Needs you", the same line under WhatsApp in Settings ›
+Main chats, and one push for the incident, not one per failed read. They go away by
+themselves at the first read that works. Then:
+
+- **Still down after the restarts**: wait a little, or restart WAHA itself
+  (`scripts/dc restart waha`); look at its own log (`scripts/dc logs waha`).
+- **QR code or failed**: link the phone again, as in the setup above (the Hostinger
+  deploy shows the QR code in Lineup › Settings › Features).
+
+`WHATSAPP_WATCHDOG_DAILY_RESTARTS=0` keeps the app's warning without any restart;
+`WHATSAPP_WATCHDOG=false` turns both off.
+
+Run against the real service: the restart by hand that fixed the GOWS session stuck in
+`STARTING`, the login kept. Not run: the watchdog itself, tested against a fake WAHA only
+(`tests/test_whatsapp_watchdog.py`).
+
 ## Telegram
 
 ```

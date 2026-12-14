@@ -397,6 +397,11 @@ const fr = {
     lastOne: 'Il en faut au moins une.',
     notConfigured: 'Pas configuré',
     off: 'Ce hub ne permet pas encore de choisir la discussion principale.',
+    problem: {
+      stuck: 'WhatsApp ne répond plus malgré plusieurs redémarrages. Patiente, ou redémarre WAHA sur le serveur.',
+      relink: 'WhatsApp demande son QR code : relie le téléphone à nouveau (WhatsApp › Appareils connectés).',
+      failed: 'La session WhatsApp a échoué : relie le téléphone à nouveau.',
+    },
     refused: 'Le hub a refusé ce choix : il faut au moins une discussion, parmi celles configurées.',
   },
 
@@ -887,6 +892,11 @@ const en: typeof fr = {
     notConfigured: 'Not set up',
     off: 'This hub doesn’t let you choose the main chat yet.',
     refused: 'The hub refused this choice: at least one chat is needed, among those set up.',
+    problem: {
+      stuck: 'WhatsApp isn’t answering despite several restarts. Wait, or restart WAHA on the server.',
+      relink: 'WhatsApp asks for its QR code: link the phone again (WhatsApp › Linked devices).',
+      failed: 'The WhatsApp session failed: link the phone again.',
+    },
   },
 
   confidential: {
@@ -1405,6 +1415,11 @@ const es: typeof fr = {
     notConfigured: 'No configurado',
     off: 'Este hub aún no permite elegir el chat principal.',
     refused: 'El hub rechazó esta elección: se necesita al menos un chat, entre los configurados.',
+    problem: {
+      stuck: 'WhatsApp no responde pese a varios reinicios. Espera o reinicia WAHA en el servidor.',
+      relink: 'WhatsApp pide su código QR: vuelve a vincular el teléfono (WhatsApp › Dispositivos vinculados).',
+      failed: 'La sesión de WhatsApp falló: vuelve a vincular el teléfono.',
+    },
   },
 
   confidential: {
@@ -1919,6 +1934,11 @@ const zh: typeof fr = {
     notConfigured: '未设置',
     off: '此 hub 尚不支持选择主聊天。',
     refused: 'hub 拒绝了此选择：至少需要一个已设置的聊天。',
+    problem: {
+      stuck: 'WhatsApp 多次重启后仍无响应。请稍候，或在服务器上重启 WAHA。',
+      relink: 'WhatsApp 需要二维码：请重新关联手机（WhatsApp › 已关联的设备）。',
+      failed: 'WhatsApp 会话失败：请重新关联手机。',
+    },
   },
 
   confidential: {

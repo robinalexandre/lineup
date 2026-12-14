@@ -127,6 +127,20 @@ describe('Réglages › Discussion principale', () => {
     expect(screen.queryByRole('heading', { name: 'Discussion principale' })).toBeNull();
   });
 
+  it('says when WhatsApp needs the user, and nothing for a state it does not know', async () => {
+    const since = '2026-12-14T09:00:00Z';
+    open(
+      hubKeeping([
+        channel('lineup', 'Lineup'),
+        channel('whatsapp', 'WhatsApp', { problem: { state: 'relink', since, status: 'SCAN_QR_CODE', restarts: 0 } }),
+        channel('telegram', 'Telegram', { problem: { state: 'later', since } }),
+      ]),
+    );
+    expect(await screen.findByRole('switch', { name: 'WhatsApp' })).toBeChecked();
+    const lines = [...document.querySelectorAll('.main-channel__problem')].map((line) => line.textContent);
+    expect(lines).toEqual(['WhatsApp demande son QR code : relie le téléphone à nouveau (WhatsApp › Appareils connectés).']);
+  });
+
   it('shows a chat a later hub adds, with its own label', async () => {
     open(hubKeeping([channel('lineup', 'Lineup'), channel('signal', 'Signal', { main: false })]));
     expect(await screen.findByRole('switch', { name: 'Signal' })).not.toBeChecked();

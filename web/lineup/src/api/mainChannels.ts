@@ -16,6 +16,16 @@ export interface MainChannel {
   main: boolean;
   /** What to set up on the server while it is not configured. */
   missing: string | null;
+  /** While the chat needs the user (WhatsApp's session stuck or unlinked); absent on an older hub. */
+  problem?: ChannelProblem | null;
+}
+
+export interface ChannelProblem {
+  /** `stuck` after the server's restarts, `relink` for a QR code, `failed`; or one a later hub adds. */
+  state: 'stuck' | 'relink' | 'failed' | (string & {});
+  since: string;
+  status?: string;
+  restarts?: number;
 }
 
 export interface MainChannels {

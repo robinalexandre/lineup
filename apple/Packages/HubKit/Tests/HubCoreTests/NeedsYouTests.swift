@@ -174,6 +174,29 @@ struct NeedsYouTests {
         #expect(!AttentionKind.deployment.noun.hasPrefix("today."))
     }
 
+    @Test func aChatThatNeedsTheUserIsARowOfItsOwn() throws {
+        let row = try decode(
+            AttentionItem.self,
+            #"""
+            {"kind": "channel", "id": "whatsapp", "space": "perso", "title": "WhatsApp", "ref": null,
+             "reason": "channel_stuck", "severity": 3, "tone": "attention", "at": "2026-12-14T09:00:00Z",
+             "unread": false, "needs_answer": false, "version": "channel_stuck|2026-12-14T09:00:00Z",
+             "seen": false, "muted": false, "channel": "whatsapp", "restarts": 4}
+            """#)
+        #expect(row.kind == .channel)
+        #expect(row.reason == .channelStuck)
+        #expect(row.workStatus == .needsYou)
+        #expect(!row.needsAnswer)
+        // Every hub that sends it shows it: no feature to check.
+        #expect(HubFeature(attention: row) == nil)
+        for reason in [AttentionReason.channelStuck, .channelRelink, .channelFailed] {
+            let item = AttentionItem(kind: .channel, itemID: "whatsapp", space: .perso, title: "WhatsApp", reason: reason, tone: .attention)
+            #expect(!item.phrases.isEmpty, "\(reason)")
+            #expect(item.phrases.allSatisfy { !$0.hasPrefix("today.") }, "\(reason)")
+        }
+        #expect(!AttentionKind.channel.noun.hasPrefix("today."))
+    }
+
     @Test func promptsBelongToTalkingToSessions() {
         let prompt = AttentionItem(kind: .prompt, itemID: "x", space: .pro, title: "t", reason: .prompt, tone: .attention)
         let deployment = AttentionItem(kind: .deployment, itemID: "d", space: .pro, title: "t", reason: .deployWaiting, tone: .attention)

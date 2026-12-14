@@ -58,6 +58,8 @@ FAMILIES = {
     # A terminal session waiting (hub_session_live.py): its push is the session's.
     "terminal": "session",
     "deployment": "deploy",
+    # A chat channel that needs the user (hub_channels.py).
+    "channel": "channel",
 }
 SEEN_ITEMS = 100
 _ID = re.compile(r"[A-Za-z0-9_.:@-]{1,200}")

@@ -237,6 +237,9 @@ export function itemLink(item: AttentionItem): RowLink | null {
       return { to: paths.session(item.session_id ?? item.id) };
     case 'deployment':
       return item.url?.startsWith('https://') ? { to: null, href: item.url } : null;
+    case 'channel':
+      // Settings, where the chat says what happened and what to do.
+      return { to: paths.settings() };
     default:
       // "<assistant> a estimé tes repas" comes with no kind of its own.
       return item.reason === 'estimated' ? { to: paths.meals() } : null;

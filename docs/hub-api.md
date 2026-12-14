@@ -1073,6 +1073,21 @@ not list it, and the app then shows Today as before). Today's `attention` is the
   (`hub://deployment/<id>`, Apple) or its run on GitHub (`url`, the web app). Once
   answered they leave `attention` on every device: answering a prompt sends a silent
   refresh naming `sessions` and `overview` and clears its notification everywhere.
+
+  A chat channel that needs the user (WhatsApp, `whatsapp_watchdog.py`, chat.md "When
+  WhatsApp stops answering") is a row of `needs_you=1` too, from any server that has this
+  row: its session stays down after the restarts the server allows itself (`channel_stuck`),
+  asks for its QR code (`channel_relink`) or failed (`channel_failed`). `at` is when the
+  incident began; `restarts` the server's restarts in the last 24 hours when it began. It
+  leaves by itself at the first read of the chat that works; `POST /overview/seen` takes
+  kind `channel`. Opening it opens Settings, where the channel says the same (§20.8
+  `problem`). An app that does not know the kind may skip the row.
+
+  ```json
+  {"kind": "channel", "id": "whatsapp", "reason": "channel_stuck" | "channel_relink" | "channel_failed",
+   "severity": 3, "tone": "attention", "title": "WhatsApp", "ref": null,
+   "channel": "whatsapp", "restarts": 4, "needs_answer": false, "at": instant, …}
+  ```
 - **Read on one device, read on all.** Each row of `attention` carries `version` (what it
   says now: its `reason` and `at`), `seen` (the user opened it at that version, on any
   device) and `muted` (its `repo` or `machine` is muted, below). `POST /overview/seen`
@@ -3563,7 +3578,8 @@ sent.
                  "pr_final": true, "review_requested": true, "run_failed": true,
                  "deploy_waiting": true, "issue_updated": true, "handoff_new": true, "handoff_needs_you": true,
                  "handoff_done": true, "reminder_due": true, "meal_estimated": false,
-                 "chat_reply": true, "chat_proposal": true, "session_prompt": true},
+                 "chat_reply": true, "chat_proposal": true, "session_prompt": true,
+                 "channel_down": true},
   "hide_titles": false,
   "hide_work_titles": true,
   "badge": "all" | "pro" | "none",
@@ -3656,6 +3672,7 @@ sent.
 | Actions wait for the user's go in the app's chat, same condition (§20.7) | `chat.proposal` | time-sensitive |
 | A session's permission prompt, question or plan has waited 20 s and no app asked about that session within 30 s (§8.4); once per prompt, `url` `hub://sessions/<session id>`. Its space comes from the rule set applied to the session's own fields (machine, repository, folder, title) and the prompt's words; Pro when the rule cannot judge | `session.prompt` | time-sensitive |
 | A terminal session has waited for the user `HUB_SESSIONS_LIVE_PUSH_SECONDS` (§8.7); once per wait, its id the session's, "answer in the terminal" in its body, its space as above | `session.prompt` | time-sensitive |
+| WhatsApp needs the user (§5.1, kind `channel`): its session stays down after the server's restarts, asks for its QR code or failed; once per incident, a server restart included, its id `whatsapp`, its space the chat's, `url` `hub://today`. Its notification clears when WhatsApp works again | `channel.down` | active |
 
 - The first read of the copy is a baseline, not news.
 - **Muted** (§5.1): an event about a muted repository (a PR's, a review's, a run's, an
@@ -3679,7 +3696,7 @@ sent.
   languages (fr "À toi · …", es "Te necesita · …", zh "需要你处理 · …"). Each kind has one
   state (`hub_push.STATES`): needs you for `pr.attention`, `pr.comment`,
   `review.requested`, `deploy.waiting`, `handoff.new`, `handoff.needs_you`, `reminder.due`,
-  `chat.proposal`, `session.prompt`; done for `pr.ready`, `pr.final`, `handoff.done`,
+  `chat.proposal`, `session.prompt`, `channel.down`; done for `pr.ready`, `pr.final`, `handoff.done`,
   `chat.reply`; failed for `run.failed`. `issue.updated` and `meal.estimated` are
   informational, no work state: their titles get no word. An item
   says otherwise where its row does: a PR with a red CI is failed, a PR closed or abandoned
@@ -4578,6 +4595,12 @@ no restart. Listed in `/about` as `main_channels` while the hub runs.
   that is not. `main`: the main chats now, never empty while a chat is set up. `default`:
   what `.env` gives. `chosen_in_app`, `updated_at`, `updated_by`: whether the app's choice
   applies, when and by which device it was made.
+- `problem` on a channel (absent on an older server, read as null): null while it works, or
+  `{"state": "stuck" | "relink" | "failed", "since": instant, "status": "STARTING", "restarts": 4}`
+  while it needs the user, the same incident as its row of "Needs you" (§5.1): WhatsApp's
+  session stays down after the server's restarts, asks for its QR code, or failed. `status`
+  is WAHA's. A silent push naming `main_channels` and `overview` goes when it comes and
+  when it clears.
 - `PUT` replaces the choice for every device. `422 invalid` (field `main`) when `main` is
   not a list of ids, is empty (at least one main chat stays), names a channel the server
   does not know or one not set up here; an id named twice counts once. Other devices get

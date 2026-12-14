@@ -370,6 +370,8 @@ extension HubFeature {
         case .deployment: self = .devDeployments
         // Opens its session's transcript; answered in the terminal (§5.1).
         case .terminal: self = .sessions
+        // A chat that needs the user (§5.1): every hub that sends it shows it.
+        case .channel: return nil
         case .unknown:
             guard item.reason == .estimated else { return nil }
             self = .meals

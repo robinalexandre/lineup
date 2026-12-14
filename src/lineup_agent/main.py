@@ -121,6 +121,7 @@ from lineup_agent.hub_autonomy import router as hub_autonomy_router
 from lineup_agent.hub_browser_exits import router as hub_browser_exits_router
 from lineup_agent.hub_cache import HubCache
 from lineup_agent.hub_cache import router as hub_cache_router
+from lineup_agent.hub_channels import channel_rows, watch_whatsapp
 from lineup_agent.hub_chat import LINEUP, SETTLED, AppChat, open_chat
 from lineup_agent.hub_chat import router as hub_chat_router
 from lineup_agent.hub_computers import router as hub_computers_router
@@ -445,6 +446,8 @@ from lineup_agent.vaults import build_vaults
 from lineup_agent.watch_sites import Ebay, Page, Reader, SearchUrls, ebay_marketplace
 from lineup_agent.watches import Sources, WatchRunner, WatchStore, build_watch_tools
 from lineup_agent.whatsapp import Waha, WhatsAppChannel
+from lineup_agent.whatsapp_watchdog import STATE_FILE as WATCHDOG_FILE
+from lineup_agent.whatsapp_watchdog import SessionWatchdog
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 # A chat channel asks for news every few seconds, and a Telegram address holds the bot's
@@ -3350,7 +3353,8 @@ def start_hub(
     serve_browser_exits(app, settings, http, getattr(registry, "browser", None))
     # Today's "Needs you" adds the sessions' prompts and the deployments waiting to the
     # overview for an app that asks, and keeps what the user opened (hub_needs_you.py).
-    app.state.hub_overview_extras = [waiting_rows, live_rows, needs_you_items]
+    # A chat that needs the user (WhatsApp's session stuck or unlinked) joins it too.
+    app.state.hub_overview_extras = [waiting_rows, live_rows, needs_you_items, channel_rows]
     # What runs, for GET /hub/v1/about: it lists what of it the user did not turn off
     # (hub_features.py), so the app offers only the screens served here. The overview
     # (Today) is built from whatever else is served, so it is always there.
@@ -4188,6 +4192,7 @@ class Channels:
 
     channels: list[ChatChannel]
     loops: list[Coroutine[Any, Any, None]]
+    watchdog: SessionWatchdog | None = None
 
 
 def build_channels(settings: Settings, http: httpx.AsyncClient) -> Channels:
@@ -4203,8 +4208,18 @@ def build_channels(settings: Settings, http: httpx.AsyncClient) -> Channels:
     # Without transcription a voice message is never understood, so never answered aloud.
     speaker = build_voice(settings, http) if transcriber else None
     if settings.whatsapp_enabled:
+        waha = Waha(http, *settings.chat_waha)
+        if settings.whatsapp_watchdog:
+            built.watchdog = SessionWatchdog(
+                waha,
+                Path(settings.data_dir) / WATCHDOG_FILE,
+                name=waha.session,
+                after_seconds=settings.whatsapp_watchdog_after_seconds,
+                backoff_minutes=settings.whatsapp_watchdog_backoff_minutes,
+                daily_restarts=settings.whatsapp_watchdog_daily_restarts,
+            )
         whatsapp = WhatsAppChannel(
-            Waha(http, *settings.chat_waha),
+            waha,
             settings.whatsapp_chat_id,
             language=settings.language,
             marker=settings.whatsapp_marker,
@@ -4212,6 +4227,7 @@ def build_channels(settings: Settings, http: httpx.AsyncClient) -> Channels:
             transcribe=transcribe,
             speaker=speaker,
             own_number=settings.whatsapp_own_number,
+            watchdog=built.watchdog,
         )
         built.channels.append(whatsapp)
         built.loops += whatsapp.tasks()
@@ -4660,6 +4676,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # The chat channels (docs/chat.md): each listens for the user's messages, and is where
     # what the agent says by itself goes first.
     built = build_channels(settings, http)
+    # A WAHA session stuck after a drop is restarted; when it can't be, Lineup says so.
+    app.state.whatsapp_watchdog = built.watchdog
+    if built.watchdog is not None and app.state.hub is not None:
+        watch_whatsapp(app, built.watchdog)
     # The app's own chat comes last: with MAIN_CHANNELS empty, WhatsApp or Telegram stays
     # first for what the assistant says by itself (main_channels.py).
     app_chat = start_app_chat(app, settings, http)

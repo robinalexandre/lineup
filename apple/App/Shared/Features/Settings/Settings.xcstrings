@@ -7502,6 +7502,93 @@
         }
       }
     },
+    "settings.main_channels.problem.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The WhatsApp session failed: link the phone again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sesión de WhatsApp falló: vuelve a vincular el teléfono."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La session WhatsApp a échoué : relie le téléphone à nouveau."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp 会话失败：请重新关联手机。"
+          }
+        }
+      }
+    },
+    "settings.main_channels.problem.relink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp asks for its QR code: link the phone again (WhatsApp › Linked devices)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp pide su código QR: vuelve a vincular el teléfono (WhatsApp › Dispositivos vinculados)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp demande son QR code : relie le téléphone à nouveau (WhatsApp › Appareils connectés)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp 需要二维码：请重新关联手机（WhatsApp › 已关联的设备）。"
+          }
+        }
+      }
+    },
+    "settings.main_channels.problem.stuck" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp isn’t answering despite several restarts. Wait, or restart WAHA on the server."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp no responde pese a varios reinicios. Espera o reinicia WAHA en el servidor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp ne répond plus malgré plusieurs redémarrages. Patiente, ou redémarre WAHA sur le serveur."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp 多次重启后仍无响应。请稍候，或在服务器上重启 WAHA。"
+          }
+        }
+      }
+    },
     "settings.main_channels.refused" : {
       "extractionState" : "manual",
       "localizations" : {

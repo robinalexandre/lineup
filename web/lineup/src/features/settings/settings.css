@@ -451,6 +451,10 @@
 .main-channel__reason {
   padding: 0 var(--space-m) var(--space-s);
 }
+.main-channel__problem {
+  padding: 0 var(--space-m) var(--space-s);
+  color: var(--status-attention-text);
+}
 .main-channel--off {
   display: grid;
   gap: var(--space-xxs);

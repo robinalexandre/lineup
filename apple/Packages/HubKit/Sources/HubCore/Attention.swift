@@ -40,6 +40,9 @@ public enum AttentionKind: String, LenientEnum, CaseIterable {
     /// A session in a terminal that waits for the user (§5.1, `live=1`): answered there, never
     /// from the app.
     case terminal
+    /// A chat channel that needs the user (§5.1): WhatsApp stuck after the server's restarts,
+    /// or waiting for its QR code. Opens Settings, where the channel says the same.
+    case channel
     case unknown
 
     public static let unknownValue = AttentionKind.unknown
@@ -69,6 +72,12 @@ public enum AttentionReason: String, LenientEnum, CaseIterable {
     case plan
     /// A deployment waits for the user's review.
     case deployWaiting = "deploy_waiting"
+    /// WhatsApp stays down after the server's restarts (a `channel` row).
+    case channelStuck = "channel_stuck"
+    /// WhatsApp asks for its QR code: link the phone again.
+    case channelRelink = "channel_relink"
+    /// WhatsApp's session failed: link the phone again.
+    case channelFailed = "channel_failed"
     /// A terminal session waits for the user's go on a tool (a `terminal` row).
     case permission
     /// A terminal session needs the user to sign in again.

@@ -133,6 +133,34 @@ describe('Aujourd’hui: À traiter is the “Needs you” inbox', () => {
     expect(itemLink({ ...PROMPT, session_id: undefined })).toBeNull();
   });
 
+  it('says WhatsApp needs the user, and opens Settings', async () => {
+    const channel: AttentionItem = {
+      ...DEPLOYMENT,
+      kind: 'channel',
+      id: 'whatsapp',
+      space: 'perso',
+      title: 'WhatsApp',
+      ref: null,
+      reason: 'channel_relink',
+      host: null,
+      repo: null,
+      url: undefined,
+      needs_answer: false,
+      channel: 'whatsapp',
+      restarts: 0,
+      version: 'channel_relink|2026-11-26T14:00:00Z',
+    };
+    expect(itemLink(channel)).toEqual({ to: '/settings' });
+    const overview = served();
+    overview.attention = [channel, ...overview.attention];
+    hub(overview);
+    renderApp('/today');
+    await screen.findByRole('region', { name: 'À traiter' });
+    const row = rowOf('WhatsApp');
+    expect(row).toHaveTextContent('Relie le téléphone à nouveau');
+    expect(within(row).getByRole('link')).toHaveAttribute('href', '/lineup/settings');
+  });
+
   it('hides a prompt when the sessions are off, and a deployment when the dev activity is', () => {
     const overview = { ...served(), attention: [PROMPT, DEPLOYMENT] };
     const kept = (off: string) => offeredOverview(overview, (feature) => feature !== off).attention.map((item) => item.kind);

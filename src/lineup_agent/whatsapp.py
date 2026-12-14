@@ -72,6 +72,7 @@ from lineup_agent.chat import (
 from lineup_agent.conversations import Attachment
 from lineup_agent.hub_store import hide_pairing_codes
 from lineup_agent.i18n import strings
+from lineup_agent.whatsapp_watchdog import SessionWatchdog
 
 log = logging.getLogger(__name__)
 
@@ -192,6 +193,29 @@ class Waha:
         self._url = url.rstrip("/")
         self._headers = {"X-Api-Key": api_key}
         self._session = session
+
+    @property
+    def session(self) -> str:
+        return self._session
+
+    async def session_info(self) -> dict[str, Any]:
+        """The session as WAHA describes it: ``status``, ``engine``... (whatsapp_watchdog)."""
+        resp = await self._http.get(
+            f"{self._url}/api/sessions/{quote(self._session)}", headers=self._headers, timeout=10
+        )
+        resp.raise_for_status()
+        info = resp.json()
+        if not isinstance(info, dict):
+            raise ValueError("WAHA answered no session")
+        return info
+
+    async def restart_session(self) -> None:
+        resp = await self._http.post(
+            f"{self._url}/api/sessions/{quote(self._session)}/restart",
+            headers=self._headers,
+            timeout=60,
+        )
+        resp.raise_for_status()
 
     async def messages(
         self, chat_id: str, since: int, limit: int = MAX_MESSAGES_PER_POLL
@@ -409,8 +433,11 @@ class WhatsAppChannel:
         transcribe: Transcribe | None = None,
         speaker: Speaker | None = None,
         own_number: bool = False,
+        watchdog: SessionWatchdog | None = None,
     ) -> None:
         self._waha = waha
+        # Told of every read, it restarts a session stuck after a drop (whatsapp_watchdog).
+        self.watchdog = watchdog
         self._transcribe = transcribe
         self._speaker = speaker
         self._strings = strings(language)
@@ -815,6 +842,11 @@ class WhatsAppChannel:
                 await self.poll_once()
             except httpx.HTTPError as exc:
                 log.warning("WhatsApp unavailable: %s", exc)
+                if self.watchdog is not None:
+                    await self.watchdog.failed()
             except Exception:
                 log.exception("WhatsApp poll failed")
+            else:
+                if self.watchdog is not None:
+                    await self.watchdog.worked()
             await asyncio.sleep(self._poll_seconds)

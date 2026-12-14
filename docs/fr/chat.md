@@ -1,6 +1,6 @@
 ---
 source: docs/chat.md
-source-sha256: 20e45dee11814912be588d6d6aa4b86583c8df83aa463d39d41ac118d92d144b
+source-sha256: c9f173a7ea831bf3e4100cd6a63de5b0869f8eb186064029bc7335e85f3c983c
 ---
 
 # Les messageries
@@ -327,6 +327,50 @@ du compte ne sort de WAHA, sauf si vous listez des groupes à résumer :
 
 Le volume `waha_sessions` est le lien avec le compte : qui peut le lire peut agir comme ce
 compte WhatsApp. Protégez la machine et ses sauvegardes en conséquence.
+
+### Quand WhatsApp ne répond plus
+
+Il arrive que WhatsApp déconnecte l'appareil lié (une « stream error » de son côté). WAHA
+essaie alors de se reconnecter, et sa session peut rester bloquée sur `STARTING`,
+déconnectée, une heure ou plus : le journal de l'agent dit `WhatsApp unavailable` à chaque
+lecture et l'agent ne répond plus. Redémarrer la session règle le problème, et garde la
+connexion au compte.
+
+Le serveur le fait tout seul (`whatsapp_watchdog.py`) :
+
+- Quand la discussion n'a pas pu être lue pendant 3 minutes d'affilée
+  (`WHATSAPP_WATCHDOG_AFTER_SECONDS`), il demande à WAHA l'état de la session, une fois
+  par minute au plus.
+- `STARTING` ou `STOPPED`, ou un moteur qui se dit déconnecté : il redémarre la session
+  (`POST /api/sessions/<nom>/restart`). Si ça ne suffit pas, il attend 5, puis 15, puis
+  60 minutes entre deux redémarrages (`WHATSAPP_WATCHDOG_BACKOFF_MINUTES`), 4 au plus en
+  24 heures (`WHATSAPP_WATCHDOG_DAILY_RESTARTS`). Une fois que WhatsApp a marché 30
+  minutes, l'incident suivant repart de l'attente la plus courte ; le compte sur 24 heures,
+  lui, ne repart jamais à zéro plus tôt, si bien qu'une session qui retombe sans cesse ne
+  peut pas tourner en boucle. Le compte survit à un redémarrage du serveur
+  (`DATA_DIR/whatsapp-watchdog.json`). Le journal note chaque redémarrage et sa raison :
+  `WhatsApp session default restarted: status STARTING, engine connected false, …`.
+- `SCAN_QR_CODE` (WhatsApp a déconnecté l'appareil) ou `FAILED` : jamais redémarrée, car
+  vous seul pouvez lier le téléphone à nouveau.
+
+Quand les redémarrages sont épuisés, ou que la session attend son QR code ou a échoué,
+l'app Lineup le dit : une ligne « WhatsApp » dans « À traiter » sur Aujourd'hui, la même sous
+WhatsApp dans Réglages › Discussion principale, et une seule notification pour l'incident,
+pas une par lecture ratée. Elles s'en vont d'elles-mêmes à la première lecture qui marche.
+Ensuite :
+
+- **Toujours coupé après les redémarrages** : attendez un peu, ou redémarrez WAHA
+  lui-même (`scripts/dc restart waha`) ; regardez son propre journal
+  (`scripts/dc logs waha`).
+- **QR code ou échec** : liez le téléphone à nouveau, comme dans l'installation plus haut
+  (le déploiement Hostinger montre le QR code dans Lineup › Réglages › Fonctionnalités).
+
+`WHATSAPP_WATCHDOG_DAILY_RESTARTS=0` garde l'avertissement de l'app sans aucun
+redémarrage ; `WHATSAPP_WATCHDOG=false` coupe les deux.
+
+Essayé avec le vrai service : le redémarrage à la main qui a débloqué la session GOWS
+restée sur `STARTING`, connexion gardée. Pas essayé : le chien de garde lui-même, testé
+seulement contre un faux WAHA (`tests/test_whatsapp_watchdog.py`).
 
 ## Telegram
 

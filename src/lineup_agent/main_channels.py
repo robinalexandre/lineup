@@ -484,9 +484,18 @@ def _choice(request: Request) -> MainChoice:
     return chats.choice
 
 
+def _with_problems(request: Request, content: dict[str, Any]) -> dict[str, Any]:
+    """Each channel's ``problem`` while it needs the user (hub_channels.py), else null."""
+    watchdog = getattr(request.app.state, "whatsapp_watchdog", None)
+    found = {"whatsapp": watchdog.problem} if watchdog is not None else {}
+    for channel in content["channels"]:
+        channel["problem"] = found.get(channel["id"])
+    return content
+
+
 @router.get("/main-channels")
 async def get_main_channels(request: Request, me: AppDevice) -> Response:
-    return respond(request, _choice(request).as_json(_language(request)))
+    return respond(request, _with_problems(request, _choice(request).as_json(_language(request))))
 
 
 @router.put("/main-channels")
@@ -512,4 +521,4 @@ async def set_main_channels(request: Request, me: AppDevice) -> Response:
         log.info("Main chats: %s, chosen by %s", ", ".join(choice.main()), me.id)
         if (push := getattr(request.app.state, "hub_push", None)) is not None:
             push.refresh_devices({"main_channels"}, [])
-    return respond(request, choice.as_json(_language(request)))
+    return respond(request, _with_problems(request, choice.as_json(_language(request))))

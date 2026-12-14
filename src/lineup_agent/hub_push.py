@@ -94,6 +94,7 @@ CATEGORIES: dict[str, bool] = {
     "chat_reply": True,
     "chat_proposal": True,
     "session_prompt": True,
+    "channel_down": True,
 }
 LEVELS = {
     "pr.attention": "active",
@@ -112,6 +113,7 @@ LEVELS = {
     "chat.reply": "active",
     "chat.proposal": "time-sensitive",
     "session.prompt": "time-sensitive",
+    "channel.down": "active",
 }
 # The state (apple/DESIGN.md §4.2) whose word leads each kind's title, so a push reads like
 # the row it opens; an event names its own when its item says otherwise (``Event.state``).
@@ -133,6 +135,7 @@ STATES = {
     "chat.reply": "done",
     "chat.proposal": "needs_you",
     "session.prompt": "needs_you",
+    "channel.down": "needs_you",
 }
 # A handoff's run, by its note's status; queued, scheduled and canceled ones are idle.
 RUN_STATES = {"running": "working", "needs-you": "needs_you", "done": "done", "failed": "failed"}
@@ -148,6 +151,7 @@ EVENT_KINDS = {
     "meal": "meal",
     "chat": "chat",
     "session": "session",
+    "channel": "chat",
 }
 BADGES = ("pro", "all", "none")
 ENVIRONMENTS = ("sandbox", "production")

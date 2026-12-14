@@ -88,6 +88,7 @@ CATEGORIES = frozenset(
         "chat.reply",
         "chat.proposal",
         "session.prompt",
+        "channel.down",
     }
 )
 ENVIRONMENTS = ("sandbox", "production")
