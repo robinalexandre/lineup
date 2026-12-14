@@ -14,7 +14,7 @@ struct SessionsAgentsTests {
                 "repos": [{"id": "widgets", "default": true}],
                 "agents": [{"id": "codex", "supports": {"prompts": true, "images": false, "later": true}},
                            {"id": "claude", "supports": {"prompts": true, "questions": true, "session_rules": true,
-                            "images": true, "send_now": true, "shell": true}},
+                            "images": true, "send_now": true, "shell": true, "start_source": true}},
                            {"supports": {}}]},
                {"machine": "old", "enabled": true, "computer": "on", "runner": true, "online": true, "ready": true}],
              "queue_hours": {"default": 48, "max": 168}, "prompt_minutes": 30, "permission_modes": ["default"]}
