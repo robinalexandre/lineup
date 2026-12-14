@@ -1683,6 +1683,35 @@
         }
       }
     },
+    "exits.rule.by_assistant" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added by the assistant: the site was blocked the way it went before."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadido por el asistente: el sitio estaba bloqueado por donde salía antes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouté par l’assistant : le site était bloqué par où il sortait avant."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由助手添加：这个网站原来的出口被拦截了。"
+          }
+        }
+      }
+    },
     "exits.rule.unavailable" : {
       "extractionState" : "manual",
       "localizations" : {

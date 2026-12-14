@@ -17,6 +17,7 @@ from lineup_agent.browser_exits import (
     Exits,
     ExitsError,
     home_node_of,
+    keep_marks,
     validate,
 )
 from lineup_agent.hub import (
@@ -80,7 +81,7 @@ async def write_exits(request: Request, me: AppDevice) -> Response:
     held = _exits(request)
     body = await read_json(request)
     try:
-        config = validate(body)
+        config = keep_marks(validate(body), body, held.store.get())
     except ExitsError as exc:
         raise invalid(exc.field, str(exc)) from exc
     wanted = home_node_of(config)

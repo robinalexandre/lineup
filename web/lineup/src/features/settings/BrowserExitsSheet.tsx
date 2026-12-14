@@ -10,6 +10,7 @@ import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import {
   browserExitsQuery,
+  byAssistant,
   isUserspace,
   saveBrowserExits,
   type BrowserExit,
@@ -187,13 +188,16 @@ function BrowserExitsSheet({ data, onClose }: { data: BrowserExits; onClose: () 
           <span className="configure-object__text">
             <span>{rule.domain}</span>
             {rule.unavailable ? <span className="t-footnote t-secondary">{copy.ruleUnavailable}</span> : null}
+            {byAssistant(rule) ? <span className="t-footnote t-secondary">{copy.byAssistant}</span> : null}
           </span>
           <span className="exits-rule__actions">
             <select
               className="assistant__select"
               aria-label={copy.exitFor(rule.domain)}
               value={rule.exit}
-              onChange={(event) => setRules((list) => list.map((r) => (r.domain === rule.domain ? { ...r, exit: event.target.value } : r)))}
+              onChange={(event) =>
+                setRules((list) => list.map((r) => (r.domain === rule.domain ? { domain: r.domain, exit: event.target.value } : r)))
+              }
             >
               {exits.map((exit) => (
                 <option key={exit.id} value={exit.id}>

@@ -118,6 +118,31 @@ describe('Réglages › Fonctionnalités › Sorties du navigateur', () => {
     expect(body.rules).toEqual([{ domain: 'shop.example', exit: 'vpn' }]);
   });
 
+  it('marks a site the assistant added, keeps the mark on save, and drops it once the user moves it', async () => {
+    const marked = exits({
+      rules: [
+        { domain: 'shop.example', exit: 'home', by: 'assistant' },
+        { domain: 'bank.example', exit: 'home', by: 'assistant' },
+      ],
+    });
+    const calls = open({
+      'GET /hub/v1/browser/exits': { body: marked },
+      'PUT /hub/v1/browser/exits': { body: marked },
+    });
+    renderApp('/settings/features');
+    await userEvent.click(await screen.findByRole('button', { name: 'Sorties du navigateur' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(within(dialog).getByTestId('rule-shop.example')).getByText(/Ajouté par l’assistant/)).toBeInTheDocument();
+    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'Sortie de bank.example' }), 'vpn');
+    expect(within(within(dialog).getByTestId('rule-bank.example')).queryByText(/Ajouté par l’assistant/)).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    expect((calls.find((c) => c.method === 'PUT')?.body as BrowserExits).rules).toEqual([
+      { domain: 'shop.example', exit: 'home', by: 'assistant' },
+      { domain: 'bank.example', exit: 'vpn' },
+    ]);
+  });
+
   it('says so when the tailnet cannot be listed, and shows the hub’s refusal', async () => {
     open({
       'GET /hub/v1/browser/exits': { body: exits({ nodes: null }) },

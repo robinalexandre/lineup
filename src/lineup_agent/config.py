@@ -843,6 +843,9 @@ class Settings(BaseSettings):
     browser_home_control_url: str | None = None
     browser_home_control_key: SecretStr | None = None
     browser_sites_dir: str | None = None
+    # A site blocked through the exit it takes tries the other exits of the list, one at a
+    # time, and keeps the one that got its page, marked as the assistant's (browser_exits.py).
+    browser_exit_fallback: bool = True
     # Logins filled from the user's own passwords (password_fill.py): the Lineup app's sheet
     # offers the phone's AutoFill (Apple Passwords, 1Password, Bitwarden...) and types the
     # login into the remote page's focused field, only on the origin the user was shown.

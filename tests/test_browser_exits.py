@@ -291,6 +291,38 @@ def test_the_exits_through_the_hub(app, env):
     assert json.loads((env / "data" / "browser-exits.json").read_text())["rules"]
 
 
+def test_a_site_the_assistant_added_keeps_its_mark_until_the_user_moves_it(app):
+    held = main.app.state.browser_exits
+    marked = {"domain": "market.example", "exit": "home", "by": "assistant"}
+    held.store.save({**held.store.get(), "rules": [marked]})
+    assert app.get(f"{BASE}/browser/exits").json()["rules"] == [marked]
+    # An older app sends the rule back without the mark: unchanged, it keeps it.
+    plain = {
+        "exits": [{"kind": "vpn"}, {"kind": "home"}],
+        "rules": [{"domain": "market.example", "exit": "home"}],
+    }
+    assert app.put(f"{BASE}/browser/exits", json=plain).json()["rules"] == [marked]
+    # Moved by the user, it is theirs.
+    plain["rules"][0]["exit"] = "vpn"
+    rules = app.put(f"{BASE}/browser/exits", json=plain).json()["rules"]
+    assert rules == [{"domain": "market.example", "exit": "vpn"}]
+    # Any other mark a client sends is not the assistant's.
+    plain["rules"][0]["by"] = "someone"
+    assert "by" not in app.put(f"{BASE}/browser/exits", json=plain).json()["rules"][0]
+
+
+def test_the_fallback_has_its_own_switch_on_by_default(app):
+    held = main.app.state.browser_exits
+    assert held.fallback.enabled
+    features = {f["name"]: f for f in app.get(f"{BASE}/features").json()["features"]}
+    assert features["browser_exit_fallback"]["on"] is True
+    off = app.put(f"{BASE}/features/browser_exit_fallback", json={"on": False})
+    assert off.status_code == 200, off.text
+    assert not held.fallback.enabled and not off.json()["feature"]["restart_needed"]
+    app.put(f"{BASE}/features/browser_exit_fallback", json={"on": True})
+    assert held.fallback.enabled
+
+
 def test_the_exits_are_refused_when_wrong(app):
     assert_error(
         app.put(f"{BASE}/browser/exits", json={"exits": [{"kind": "tor"}], "rules": []}),

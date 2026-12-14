@@ -282,6 +282,7 @@ iPhone、iPad 和 Mac 版已上架 App Store，网页版也可以用：「今天
 - **人机验证留给你**: 遇到人机验证会交回给你，在浏览器页面里由你通过；浏览器的点击和输入都像人手一样。 _可选: 浏览器容器._ [了解更多](browser.md#robot-checks-and-what-a-check-sees)
 - **在手机上用浏览器**: 它的页面可以在 iPhone 上使用，还有一个能从你的钥匙串自动填充的原生输入框。 _可选: 浏览器容器._ [了解更多](browser.md#from-a-phone)
 - **用你的密码登录**: 你手机的自动填充会把登录信息填进远程浏览器，只在给你看过的那个网站上填写，会话在重启后依然有效。 _可选: 浏览器容器._ [了解更多](browser.md#logins-from-your-phones-passwords) <!-- hub: password_fill -->
+- **网站拦截时换个出口**: 拦截浏览器的网站会试你的其他出口，每个出口每天一次，并留在能打开的那个上。 _可选: 浏览器容器、VPN 或家庭出口._ [了解更多](browser.md#when-a-site-is-blocked) <!-- hub: browser_exit_fallback -->
 - **用密码库登录**: 一个专用的 Bitwarden、Vaultwarden 或 1Password 密码库，由浏览器从中取出登录信息，助手永远看不到。 _可选: 浏览器和一个密码库，默认关闭._ [了解更多](browser.md#logins-from-a-password-vault) <!-- tools: vault_fill; hub: vault_bitwarden, vault_onepassword -->
 - **前面挡一道登录页**: 通行密钥、密码加一次性验证码，或者只允许你的 tailnet。 _可选: 浏览器，以及 Caddy、Traefik 或 Tailscale._ [了解更多](browser.md#with-caddy-or-traefik-behind-a-login-page)
 - **从另一个国家看**: 用其他国家访客看到的样子查看网页和价格。 _可选: 浏览器和一个 VPN 订阅._ [了解更多](browser.md#seen-from-another-country-optional) <!-- tools: vpn -->

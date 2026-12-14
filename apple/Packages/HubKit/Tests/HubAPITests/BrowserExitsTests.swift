@@ -48,6 +48,22 @@ struct BrowserExitsTests {
         #expect(text.contains("\"country\":\"France\"") && text.contains("\"domain\":\"a.example\""))
     }
 
+    @Test("A site the assistant added is marked, sent back with its mark, and the user's once moved")
+    func assistantMark() throws {
+        let body = #"{"exits": [{"kind": "direct"}, {"kind": "home"}], "rules": [{"domain": "a.example", "exit": "home", "by": "assistant"}, {"domain": "b.example", "exit": "home", "by": "someone"}]}"#
+        let read = try HubJSON.decode(BrowserExits.self, from: Data(body.utf8))
+        #expect(read.rules.map(\.byAssistant) == [true, false])
+        var draft = BrowserExitsDraft(read)
+        let kept = String(decoding: try HubJSON.encoder().encode(draft.update), as: UTF8.self)
+        #expect(kept.contains("\"by\":\"assistant\"") && !kept.contains("someone"))
+        draft.setRule("a.example", exit: "home")
+        #expect(draft.rules[0].byAssistant)
+        draft.setRule("a.example", exit: "direct")
+        #expect(!draft.rules[0].byAssistant)
+        let moved = String(decoding: try HubJSON.encoder().encode(draft.update), as: UTF8.self)
+        #expect(!moved.contains("\"by\""))
+    }
+
     @Test("The draft: exits turned on and off, rules added, moved and dropped")
     func draft() throws {
         var draft = BrowserExitsDraft(try Fixtures.decode(BrowserExits.self, from: "browser-exits"))
