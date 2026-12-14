@@ -100,6 +100,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.sessionsRace.rawValue) == true
     }
 
+    /// The hub wakes computers and asks their runners to put them to sleep, and says each one's
+    /// state (hub-api.md §8.9): it lists `computers_power`. An older hub offers neither button.
+    public var powersComputers: Bool {
+        features?.contains(HubFeature.computersPower.rawValue) == true
+    }
+
     /// The hub runs automations (hub-api.md §34): it lists `automations`. An older hub never
     /// has them; one that lists no features is left to its `GET /automations` answer.
     public var runsAutomations: Bool {
@@ -201,6 +207,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// Each computer's battery, CPU, memory, free disk and uptime, with when it was last seen
     /// (§8.9). Only with `sessions`; an older hub has no route for it.
     case computersStatus = "computers_status"
+    /// Each computer's state, Wake (WAKE_DEVICES) and Sleep (allowed on the computer itself) in
+    /// Réglages › Appareils (§8.9). Listed with `computers_status`; an older hub lists neither.
+    case computersPower = "computers_power"
     /// The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
     case sessionsLastReply = "sessions_last_reply"
     /// Local usage analytics: screens and actions used, kept on this hub only (§35). The app

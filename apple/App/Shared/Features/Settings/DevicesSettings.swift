@@ -7,6 +7,7 @@ import SwiftUI
 /// appareil", and the computers' session upload tokens listed apart.
 struct DevicesSettings: View {
     @Environment(DevicesStore.self) private var devices
+    @Environment(AppModel.self) private var model
     @State private var revoking: Device?
     @State private var revokeError: APIError?
     @State private var pairing = false
@@ -18,6 +19,7 @@ struct DevicesSettings: View {
                 LocationSharingSection()
             #endif
             placesSection
+            ComputersDevicesSection()
             if !devices.uploaders.isEmpty {
                 uploadersSection
             }
@@ -27,7 +29,11 @@ struct DevicesSettings: View {
                 }
             }
         }
-        .task { await devices.refresh() }
+        .task {
+            async let list: Void = devices.refresh()
+            async let computers: Void = model.sessions.refreshComputers()
+            _ = await (list, computers)
+        }
         .confirmationDialog(
             revokeTitle, isPresented: isConfirming, titleVisibility: .visible, presenting: revoking
         ) { device in

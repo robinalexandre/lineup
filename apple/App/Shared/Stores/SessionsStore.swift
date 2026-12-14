@@ -42,6 +42,8 @@ final class SessionsStore {
     /// Whether the paired hub may serve it (`/about` lists `computers_status`).
     @ObservationIgnored var offersComputers: @MainActor () -> Bool = { false }
     @ObservationIgnored var onComputersAbsent: (@MainActor () -> Void)?
+    /// Whether the paired hub wakes computers and asks them to sleep (`/about` lists `computers_power`).
+    @ObservationIgnored var offersComputerPower: @MainActor () -> Bool = { false }
 
     /// Messages per transcript page. Pages sit on fixed bounds (page `k` holds the indexes
     /// `k × size` to `(k + 1) × size − 1`), so each one has a stable cache key.
@@ -189,6 +191,21 @@ final class SessionsStore {
                 computersError = error
             }
         }
+    }
+
+    /// Wakes the computer the way the `wake_device` tool does (API §8.9); up to 90 s.
+    func wake(_ machine: String) async throws(APIError) -> WakeResult {
+        let result = try await repository.client.send(Routes.Sessions.wake(machine))
+        await refreshComputers()
+        return result
+    }
+
+    /// Asks the computer's runner to put it to sleep; `confirmed` when the user said yes although
+    /// a session runs there.
+    func sleep(_ machine: String, confirmed: Bool) async throws(APIError) -> SleepRequest? {
+        let answer = try await repository.client.send(Routes.Sessions.sleep(machine, confirmed: confirmed))
+        await refreshComputers()
+        return answer.sleep
     }
 
     // MARK: One session

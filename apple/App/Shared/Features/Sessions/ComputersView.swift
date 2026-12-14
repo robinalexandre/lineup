@@ -172,13 +172,21 @@ struct ComputersRow: View {
 private struct ComputerLine: View {
     let computer: ComputerStatus
     let now: Date
+    @Environment(Router.self) private var router
     private let ages = RelativeAge()
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
             HStack(spacing: Spacing.s) {
-                Label(computer.machine, systemImage: SessionsCopy.machineSymbol(computer.machine))
-                    .font(.hub.meta.weight(.medium))
+                Button {
+                    router.open(.settings(.computer(computer.machine)))
+                } label: {
+                    Label(computer.machine, systemImage: SessionsCopy.machineSymbol(computer.machine))
+                        .font(.hub.meta.weight(.medium))
+                }
+                .buttonStyle(.borderless)
+                .accessibilityHint(ComputersCopy.string("sessions.computers.open"))
+                .help(ComputersCopy.string("sessions.computers.open"))
                 if computer.running {
                     Text(ComputersCopy.string("sessions.computers.running"))
                         .font(.hub.meta)
@@ -197,7 +205,7 @@ private struct ComputerLine: View {
                     .help(ComputersCopy.string("sessions.computers.warning.hint"))
             }
             ForEach(ComputersCopy.figures(computer)) { figure in
-                FigureLine(figure: figure)
+                ComputerFigureLine(figure: figure)
             }
             let versions = ComputersCopy.versions(of: computer)
             if !versions.isEmpty {
@@ -220,7 +228,7 @@ private struct ComputerLine: View {
 }
 
 /// One figure: its name, a bar when it is a share, and its value.
-private struct FigureLine: View {
+struct ComputerFigureLine: View {
     let figure: ComputersCopy.Figure
 
     var body: some View {
