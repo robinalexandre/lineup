@@ -2240,6 +2240,7 @@ SessionSummary = {
   "pr": SessionPR | null,           // the latest of prs: the one the session is named after
   "pr_state": "open" | "done" | null,
   "open": false, "state": "running" | "waiting" | "silent" | "cut" | null, "agents": 3,
+  "agents_working": 1,               // sub-agents still working (below); absent on an older server
   "usage": SessionUsage | null,      // feature sessions_usage; absent on an older server
   "live": SessionLive | null,        // feature sessions_live_state (§8.7); absent on an older server
   "agent": "claude" | "codex",       // feature sessions_agents; absent on an older server (Claude Code)
@@ -2318,9 +2319,31 @@ prompts.
 |---|---|---|
 | `GET /sessions` | `kind=interactive\|automation\|all` (default `interactive`), `repo`, `machine`, `from`, `to` (days), `limit`, `cursor` | `{"sessions": [SessionSummary], "next_cursor", "sources": {"sessions": {"machines": [{"machine", "last_upload_at"}]}}}`, newest `last_at` first |
 | `GET /sessions/facets` | | `{"repos": [{"repo", "sessions"}], "machines": [string], "indexed_since": day, "sessions": 412}` |
-| `GET /sessions/{id}` | | `{"session": SessionSummary, "outline": [{"index": 0, "ts", "text": "≤140 chars"}], "agents": [{"stream", "type", "description", "launched_at_index", "messages"}], "plan": SessionPlan \| null}`. `outline` lists the prompts; `plan` (feature `sessions_plan`, absent on an older server) is Claude's plan, below |
+| `GET /sessions/{id}` | | `{"session": SessionSummary, "outline": [{"index": 0, "ts", "text": "≤140 chars"}], "agents": [SessionAgent], "plan": SessionPlan \| null}`. `outline` lists the prompts; `plan` (feature `sessions_plan`, absent on an older server) is Claude's plan, below; `agents` are its sub-agents, below |
 | `GET /sessions/{id}/messages` | `stream=main` (default), and one of `after=<index>`, `before=<index>`, `around=<index>`; `limit` (default 100, maximum 500) | `{"messages": [Message], "first_index", "last_index", "total"}` |
 | `GET /sessions/search` | `q` (required, 1-200 chars), `in=all\|titles\|messages`, `kind`, `repo`, `machine`, `branch`, `from`, `to`, `limit` (sessions, default 20), `cursor` | Below |
+
+```json
+SessionAgent = {
+  "stream": "agent-ab12",           // the `stream` of its own messages
+  "type": "Explore" | null, "description": "Find the importer" | null,
+  "launched_at_index": 4 | null,    // the main-stream message that launched it
+  "messages": 12,
+  // The five below are absent on an older server: show no state and a flat list then.
+  "state": "working" | "done" | "failed" | "stopped" | null,
+  "parent": "agent-cd34" | null,    // the sub-agent that launched it; null: the session did
+  "started_at": instant | null, "last_at": instant | null,   // its first and latest message
+  "activity": "Bash: Run the tests" | null   // its latest tool call, ≤120 chars
+}
+```
+
+A sub-agent's `state` is read from the tool call that launched it: no result yet is `working`
+while the session is live (its hooks say working or waiting for the user, else it is open on
+its computer or reported `running` / `waiting`) and `stopped` once it is not; a result is
+`done` or `failed`; `null` when that call was never uploaded. A later server may add a state:
+show an unknown one as idle. `agents_working` on a `SessionSummary` counts the `working` ones
+launched by the session itself, so a list can say "3 sub-agents, 1 working" without reading
+each session.
 
 ```json
 SessionPlan = {

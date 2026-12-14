@@ -1271,6 +1271,36 @@ def _summary(
     }
 
 
+def _is_live(summary: dict[str, Any]) -> bool:
+    """Whether the session may still be working: what its hooks said last wins, else it is
+    open on its computer or reported as running."""
+    live = (summary.get("live") or {}).get("state")
+    if live in ("working", "needs_you"):
+        return True
+    if live in ("done", "failed"):
+        return False
+    return bool(summary.get("open")) or summary.get("state") in ("running", "waiting")
+
+
+def _agent_state(launch: sqlite3.Row | None, live: bool) -> str | None:
+    if launch is None:
+        return None
+    if launch["ok"] is None:
+        return "working" if live else "stopped"
+    return "done" if launch["ok"] else "failed"
+
+
+ACTIVITY_LIMIT = 120
+
+
+def _activity(tool: sqlite3.Row | None) -> str | None:
+    """A sub-agent's latest tool call in words: ``Bash: Run the tests``."""
+    if tool is None:
+        return None
+    parts = [part for part in (tool["tool_name"], tool["tool_label"]) if part]
+    return clean_line(": ".join(parts), ACTIVITY_LIMIT) or None
+
+
 def stored_plan(raw: str | None) -> dict[str, Any] | None:
     """A plan as kept in ``sessions.plan``; None for none, or for one that does not read."""
     if not raw:
@@ -2026,10 +2056,11 @@ class SessionStore:
             usage = self._usage_of([row["id"] for row in rows[:limit]])
             live = self._live([row["id"] for row in rows[:limit]])
             replies = self._last_replies([row["id"] for row in rows[:limit]])
-        space = self.space()
-        page = [
-            _summary(row, open_ids, states, space, usage, live, replies) for row in rows[:limit]
-        ]
+            space = self.space()
+            page = [
+                _summary(row, open_ids, states, space, usage, live, replies) for row in rows[:limit]
+            ]
+            self._agents_working({summary["id"]: summary for summary in page})
         more = len(rows) > limit and page
         return page, ((page[-1]["last_at"], page[-1]["id"]) if more else None)
 
@@ -2047,9 +2078,11 @@ class SessionStore:
         live = self._live([row["id"] for row in rows])
         replies = self._last_replies([row["id"] for row in rows])
         space = self.space()
-        return {
+        summaries = {
             row["id"]: _summary(row, open_ids, states, space, usage, live, replies) for row in rows
         }
+        self._agents_working(summaries)
+        return summaries
 
     def _last_replies(self, session_ids: list[str]) -> dict[str, str]:
         """The start of each session's latest reply of Claude (API §8.3 ``last_reply``): the
@@ -2224,16 +2257,7 @@ class SessionStore:
                 "AND kind = 'prompt' ORDER BY line",
                 (session_id,),
             ).fetchall()
-            agents = self._db.execute(
-                "SELECT st.stream, st.agent_type, st.agent_description, "
-                "(SELECT m.idx FROM messages m WHERE m.session_id = st.session_id "
-                " AND m.stream = 'main' AND m.tool_id = st.tool_use_id LIMIT 1) AS launched, "
-                "(SELECT COALESCE(MAX(m.idx) + 1, 0) FROM messages m "
-                " WHERE m.session_id = st.session_id AND m.stream = st.stream) AS folded "
-                "FROM streams st WHERE st.session_id = ? AND st.stream != 'main' "
-                "ORDER BY launched IS NULL, launched, st.stream",
-                (session_id,),
-            ).fetchall()
+            agents = self._agents_of(session_id, _is_live(summary))
             plan = self._db.execute(
                 "SELECT plan FROM sessions WHERE id = ?", (session_id,)
             ).fetchone()
@@ -2248,17 +2272,92 @@ class SessionStore:
                 }
                 for row in prompts
             ],
-            "agents": [
+            "agents": agents,
+        }
+
+    def _agents_of(self, session_id: str, live: bool) -> list[dict[str, Any]]:
+        """The session's sub-agents, in the order they were launched (API §8.3 ``agents``).
+
+        A sub-agent's state is read from the tool call that launched it: no result yet is
+        ``working`` while the session itself is live and ``stopped`` once it is not, a result
+        is ``done`` or ``failed``. ``parent`` is the sub-agent whose stream holds that call,
+        None when the session's own stream does."""
+        streams = self._db.execute(
+            "SELECT st.stream, st.agent_type, st.agent_description, st.tool_use_id, "
+            "(SELECT COALESCE(MAX(m.idx) + 1, 0) FROM messages m "
+            " WHERE m.session_id = st.session_id AND m.stream = st.stream) AS folded, "
+            "(SELECT MIN(m.ts) FROM messages m "
+            " WHERE m.session_id = st.session_id AND m.stream = st.stream) AS started, "
+            "(SELECT MAX(m.ts) FROM messages m "
+            " WHERE m.session_id = st.session_id AND m.stream = st.stream) AS last "
+            "FROM streams st WHERE st.session_id = ? AND st.stream != 'main' ORDER BY st.stream",
+            (session_id,),
+        ).fetchall()
+        names = ["main", *(row["stream"] for row in streams)]
+        agents = []
+        for row in streams:
+            launch = self._launch_of(session_id, row["tool_use_id"], names)
+            latest = self._db.execute(
+                "SELECT tool_name, tool_label FROM messages WHERE session_id = ? AND stream = ? "
+                "AND kind = 'tool' ORDER BY line DESC LIMIT 1",
+                (session_id, row["stream"]),
+            ).fetchone()
+            in_main = launch is not None and launch["stream"] == "main"
+            agents.append(
                 {
                     "stream": row["stream"],
                     "type": row["agent_type"],
                     "description": row["agent_description"],
-                    "launched_at_index": row["launched"],
+                    "launched_at_index": launch["idx"] if in_main else None,
                     "messages": row["folded"],
+                    "state": _agent_state(launch, live),
+                    "parent": None if launch is None or in_main else launch["stream"],
+                    "started_at": row["started"],
+                    "last_at": row["last"],
+                    "activity": _activity(latest),
                 }
-                for row in agents
-            ],
-        }
+            )
+        agents.sort(
+            key=lambda agent: (
+                agent["launched_at_index"] is None,
+                agent["launched_at_index"] or 0,
+                agent["started_at"] or "",
+                agent["stream"],
+            )
+        )
+        return agents
+
+    def _launch_of(
+        self, session_id: str, tool_use_id: str | None, streams: list[str]
+    ) -> sqlite3.Row | None:
+        """The tool call that launched a sub-agent: in the session's stream, else in another
+        sub-agent's. One indexed read per stream, the session's first."""
+        if not tool_use_id:
+            return None
+        for stream in streams:
+            row = self._db.execute(
+                "SELECT stream, idx, ok FROM messages WHERE session_id = ? AND stream = ? "
+                "AND tool_id = ? LIMIT 1",
+                (session_id, stream, tool_use_id),
+            ).fetchone()
+            if row is not None:
+                return row
+        return None
+
+    def _agents_working(self, summaries: dict[str, dict[str, Any]]) -> None:
+        """Sets ``agents_working`` on each summary: the sub-agents whose launching call has no
+        result yet, counted only while the session is live (API §8.3)."""
+        for session_id, summary in summaries.items():
+            working = 0
+            if summary["agents"] and _is_live(summary):
+                working = self._db.execute(
+                    "SELECT COUNT(*) AS n FROM streams st WHERE st.session_id = ? "
+                    "AND st.stream != 'main' AND st.tool_use_id IS NOT NULL AND EXISTS ("
+                    "SELECT 1 FROM messages m WHERE m.session_id = st.session_id "
+                    "AND m.stream = 'main' AND m.tool_id = st.tool_use_id AND m.ok IS NULL)",
+                    (session_id,),
+                ).fetchone()["n"]
+            summary["agents_working"] = working
 
     def messages(
         self,

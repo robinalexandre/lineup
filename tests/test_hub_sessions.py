@@ -749,6 +749,11 @@ def test_a_sub_agent_is_listed_under_its_parent_only(client, uploader, app_token
             "description": "Find the importer",
             "launched_at_index": 1,
             "messages": 2,
+            "state": "stopped",
+            "parent": None,
+            "started_at": "2026-11-26T14:02:00Z",
+            "last_at": "2026-11-26T14:03:00Z",
+            "activity": None,
         }
     ]
     launched = get(client, app_token, f"/sessions/{SID}/messages")["messages"][1]
@@ -757,6 +762,54 @@ def test_a_sub_agent_is_listed_under_its_parent_only(client, uploader, app_token
     assert launched["tools"][0]["agent"] == expected
     own = get(client, app_token, f"/sessions/{SID}/messages", stream="agent-ab12")
     assert [m["text"] for m in own["messages"]] == ["Look for the importer", "Found it in a.py"]
+
+
+def test_a_sub_agent_says_where_it_stands_and_who_launched_it(client, uploader, app_token):
+    send(
+        client,
+        uploader,
+        [
+            prompt(1, "explore"),
+            tool(2, "toolu_a", "Agent", "Find the importer"),
+            tool(3, "toolu_b", "Agent", "Read the tests"),
+            tool(4, "toolu_c", "Agent", "Check the docs"),
+            result(5, "toolu_b"),
+            result(6, "toolu_c", ok=False),
+        ],
+    )
+    for agent_id, tool_id in (("aa", "toolu_a"), ("bb", "toolu_b"), ("cc", "toolu_c")):
+        agent = {"type": "Explore", "description": agent_id, "tool_use_id": tool_id}
+        lines = [prompt(1, "go", 2, origin="system"), tool(2, "toolu_child", "Agent", "Dig", 3)]
+        if agent_id == "aa":
+            lines.append(tool(3, "t_grep", "Grep", "importer", 4))
+        send(client, uploader, lines, stream=f"agent-{agent_id}", parent_id=SID, agent=agent)
+    child = {"type": "Explore", "description": "child", "tool_use_id": "toolu_child"}
+    send(client, uploader, [prompt(1, "dig", 5)], stream="agent-dd", parent_id=SID, agent=child)
+
+    def agents() -> dict[str, dict]:
+        return {a["stream"]: a for a in get(client, app_token, f"/sessions/{SID}")["agents"]}
+
+    found = agents()
+    assert list(found) == ["agent-aa", "agent-bb", "agent-cc", "agent-dd"]
+    assert [found[s]["state"] for s in found] == ["stopped", "done", "failed", "stopped"]
+    assert found["agent-aa"]["activity"] == "Grep: importer"
+    assert found["agent-dd"]["parent"] == "agent-aa"
+    assert found["agent-dd"]["launched_at_index"] is None
+    assert get(client, app_token, "/sessions")["sessions"][0]["agents_working"] == 0
+
+    put_open(client, uploader, [SID])
+    assert agents()["agent-aa"]["state"] == "working"
+    assert agents()["agent-bb"]["state"] == "done"
+    listed = get(client, app_token, "/sessions")["sessions"][0]
+    assert listed["agents"] == 4 and listed["agents_working"] == 1
+    assert get(client, app_token, f"/sessions/{SID}")["session"]["agents_working"] == 1
+
+
+def test_a_sub_agent_whose_launch_was_never_uploaded_has_no_state(client, uploader, app_token):
+    send(client, uploader, [prompt(1, "explore")])
+    agent_stream(client, uploader)
+    (agent,) = get(client, app_token, f"/sessions/{SID}")["agents"]
+    assert agent["state"] is None and agent["parent"] is None
 
 
 def test_a_sub_agent_sent_first_does_not_decide_the_session(client, uploader, app_token):
