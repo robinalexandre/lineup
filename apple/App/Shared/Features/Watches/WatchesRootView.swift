@@ -178,6 +178,7 @@ struct WatchDetailScreen: View {
     @State private var working = false
     @State private var gone = false
     @State private var showsHidden = false
+    @State private var showsVisited = false
 
     private var hides: Bool { model.capabilities.hidesWatchOffers }
 
@@ -239,6 +240,9 @@ struct WatchDetailScreen: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $showsVisited) {
+            WatchSitesVisitedSheet(sites: watch?.visited ?? [])
         }
         .confirmationDialog(WatchesCopy.string("watches.delete.title"), isPresented: $deleting, titleVisibility: .visible) {
             Button(CommonCopy.delete, role: .destructive) { Task { await delete() } }
@@ -374,6 +378,9 @@ struct WatchDetailScreen: View {
                     Button(WatchesCopy.string("watches.resume"), systemImage: "play") { Task { await setPaused(false) } }
                 } else {
                     Button(WatchesCopy.string("watches.pause"), systemImage: "pause") { Task { await setPaused(true) } }
+                }
+                if model.capabilities.listsWatchSitesVisited {
+                    Button(WatchesCopy.string("watches.visited.title"), systemImage: "list.bullet.rectangle") { showsVisited = true }
                 }
                 Button(CommonCopy.delete, systemImage: "trash", role: .destructive) { deleting = true }
             } label: {

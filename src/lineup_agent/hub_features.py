@@ -578,8 +578,9 @@ FEATURES: tuple[Feature, ...] = (
         ),
         paths=("/watches",),
         # One listing of a watch hidden for good, and brought back (hub_watches.py); a
-        # place's radius in metres (criteria.radius_m), under a kilometre too.
-        also=("watches_hide", "watches_radius_m"),
+        # place's radius in metres (criteria.radius_m), under a kilometre too; the sites a
+        # watch's runs reached (``visited`` on its detail).
+        also=("watches_hide", "watches_radius_m", "watches_visited"),
     ),
     Feature(
         "location",

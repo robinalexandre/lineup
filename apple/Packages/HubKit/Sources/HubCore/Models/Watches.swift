@@ -422,6 +422,80 @@ public struct WatchSite: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// What came of one site a run reached (`watches_visited`).
+public enum WatchVisitOutcome: String, LenientEnum, CaseIterable {
+    case read, blocked, failed, budget, unknown
+    case quietHours = "quiet_hours"
+    case needsComputer = "needs_computer"
+
+    public static let unknownValue = WatchVisitOutcome.unknown
+}
+
+/// One time a run reached a site: when, how, from which of the watch's sources, and what came of it.
+public struct WatchVisit: Codable, Hashable, Sendable {
+    public var at: Date?
+    /// The watch's source it came from: `any`, a catalog key or a host, never an address.
+    public var source: String
+    public var how: WatchSiteHow
+    public var outcome: WatchVisitOutcome
+    /// The listings read there, 0 included.
+    public var count: Int
+
+    public init(at: Date? = nil, source: String = "", how: WatchSiteHow = .unknown, outcome: WatchVisitOutcome = .unknown, count: Int = 0) {
+        self.at = at
+        self.source = source
+        self.how = how
+        self.outcome = outcome
+        self.count = count
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        at = c.lenient(Date.self, .at)
+        source = c.lenient(String.self, .source) ?? ""
+        how = c.lenient(WatchSiteHow.self, .how) ?? .unknown
+        outcome = c.lenient(WatchVisitOutcome.self, .outcome) ?? .unknown
+        count = c.lenient(Int.self, .count) ?? 0
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case at, source, how, outcome, count
+    }
+}
+
+/// A site the watch's runs reached, by its host only, its visits newest first; a site the watch
+/// names that no run reached yet has none.
+public struct WatchVisitedSite: Codable, Hashable, Identifiable, Sendable {
+    public var host: String
+    public var label: String
+    /// The watch names this site.
+    public var named: Bool
+    public var visits: [WatchVisit]
+
+    public var id: String { host }
+    public var last: WatchVisit? { visits.first }
+
+    public init(host: String, label: String = "", named: Bool = false, visits: [WatchVisit] = []) {
+        self.host = host
+        self.label = label.isEmpty ? host : label
+        self.named = named
+        self.visits = visits
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        host = try c.decode(String.self, forKey: .host)
+        let label = c.lenient(String.self, .label) ?? ""
+        self.label = label.isEmpty ? host : label
+        named = c.lenient(Bool.self, .named) ?? false
+        visits = c.lenientList(WatchVisit.self, .visits)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case host, label, named, visits
+    }
+}
+
 /// A price at one moment: an offer's, or the watch's best.
 public struct WatchPricePoint: Codable, Hashable, Sendable {
     public var at: Date
@@ -578,15 +652,19 @@ public struct WatchDetail: Codable, Hashable, Identifiable, Sendable {
     public var created: Date?
     /// The listings hidden from this watch, the latest first (`watches_hide`); empty from an older hub.
     public var hidden: [WatchOffer]
+    /// The sites its runs reached, the latest first, then those it names not reached yet
+    /// (`watches_visited`); empty from an older hub.
+    public var visited: [WatchVisitedSite]
 
     public var id: String { summary.id }
 
     public init(
         summary: WatchSummary, criteria: WatchCriteria = WatchCriteria(), alerts: WatchAlerts = WatchAlerts(),
         sites: [WatchSite] = [], groups: [WatchGroup] = [], history: [WatchPricePoint] = [], spent: WatchSpent = WatchSpent(),
-        created: Date? = nil, hidden: [WatchOffer] = []
+        created: Date? = nil, hidden: [WatchOffer] = [], visited: [WatchVisitedSite] = []
     ) {
         self.hidden = hidden
+        self.visited = visited
         self.summary = summary
         self.criteria = criteria
         self.alerts = alerts
@@ -608,6 +686,7 @@ public struct WatchDetail: Codable, Hashable, Identifiable, Sendable {
         spent = c.lenient(WatchSpent.self, .spent) ?? WatchSpent()
         created = c.lenient(Date.self, .created)
         hidden = c.lenientList(WatchOffer.self, .hidden)
+        visited = c.lenientList(WatchVisitedSite.self, .visited)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -621,6 +700,7 @@ public struct WatchDetail: Codable, Hashable, Identifiable, Sendable {
         try c.encode(spent, forKey: .spent)
         try c.encodeIfPresent(created, forKey: .created)
         try c.encode(hidden, forKey: .hidden)
+        try c.encode(visited, forKey: .visited)
     }
 
     /// The watch as it shows right after Hide (the listing out of its group, first among the
@@ -645,7 +725,7 @@ public struct WatchDetail: Codable, Hashable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case criteria, alerts, sites, groups, history, spent, created, hidden
+        case criteria, alerts, sites, groups, history, spent, created, hidden, visited
     }
 }
 

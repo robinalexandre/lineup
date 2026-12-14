@@ -209,7 +209,7 @@ Device = {
   and `knowledge` (§14, the native and the web app's names for it) with `KB_URL` and
   kb's token, `guides` (§9.1) with `GUIDES_ENABLED`, `meals` (§9.2) with
   `MEALS_ENABLED`, `watches` (§26) and `watches_radius_m` (a place's radius in metres,
-  §26) with `WATCHES_ENABLED`, `location` (§15) with `LOCATION_ENABLED`, `handoff_signing` (signed
+  §26) and `watches_visited` (the sites a watch's runs reached, §26) with `WATCHES_ENABLED`, `location` (§15) with `LOCATION_ENABLED`, `handoff_signing` (signed
   run notes, §6.2) with `HUB_SIGNING` and a notes repository, `sessions` (§8) and
   `sessions_remote` (talking to a session from the app, §8.4) and `sessions_usage` (the
   Claude plan's gauges and each session's estimated cost, §8.3 and §8.6) and
@@ -4984,7 +4984,8 @@ fires; nothing on these routes buys, contacts or acts on a site.
   shows no Watches screen; an older app never calls these routes. Off, they answer `404`.
   Hiding a listing (`PUT`/`DELETE /watches/{id}/hidden/{offer_id}`, `hidden` and
   `hidden_count`) comes with `watches_hide`, listed with `watches`: an app shows Hide only
-  where the name is listed.
+  where the name is listed. The sites a watch's runs reached (`visited` on `Detail`) come
+  with `watches_visited`, listed with `watches`: an app shows Sites visited only there.
 - **Language.** None: the hub sends data (codes, numbers, instants, the sites' own words),
   the apps write the words. `kind`, `every`, `status`, `how` take the values below; an app
   shows an unknown value as its fallback (no status line, the raw `every`).
@@ -5048,7 +5049,21 @@ Detail = Summary + {
   "history": [{"at": instant, "price": 1150.0}],  // the best price, at each change
   "spent": {"month": "2026-12", "calls": 14},   // searches and model reads this month
   "created": instant,
-  "hidden": [Offer + {"hidden_at": instant}]    // with watches_hide: the latest hidden first
+  "hidden": [Offer + {"hidden_at": instant}],   // with watches_hide: the latest hidden first
+  "visited": [Visited]       // with watches_visited: the sites the runs reached, below
+}
+Visited = {
+  "host": "leboncoin.fr",    // a host only, never an address or a query
+  "label": "leboncoin",      // a catalog site's name, else the host
+  "named": true,             // the watch's sources name this site
+  "visits": [Visit]          // newest first; [] for a named site no run reached yet
+}
+Visit = {
+  "at": instant,
+  "source": "any",           // the source it came from: "any", a catalog key or a host
+  "how": "page" | "search" | "computer" | "feed" | "api",
+  "outcome": "read" | "blocked" | "failed" | "budget" | "quiet_hours" | "needs_computer",
+  "count": 0                 // the listings read there ("read" only, 0 included)
 }
 Offer = {
   "id": "o_70e356cc28", "site": "annonces.example.com", "title": "...",
@@ -5088,6 +5103,17 @@ Place = {"id": "home", "name": "Home", "latitude": 48.8584, "longitude": 2.2945,
   `radius_km` alone (an older app, the chat) sets `radius_km` × 1000, except that a `PATCH`
   sending back the `radius_km` it was shown keeps the metres. An app sends `radius_m` only to
   a server that lists `watches_radius_m`, `radius_km` otherwise.
+- **Sites visited** (feature `watches_visited`). Each run records every host it reached, once
+  per source: for `any`, every page the web search returned, grouped by host (the pages past
+  the four a search may lead to as `budget`); for a named site, the site itself, even when its
+  search found nothing there (`read`, `count: 0`) or it was skipped. `blocked`: a bot check
+  answered instead of the site; `needs_computer`: it refuses servers and the user's computer
+  was not there; `budget`: the run's or the month's calls were spent; `quiet_hours` is kept
+  for a run held by the quiet hours (none is today: runs go on at night, only messages wait).
+  Several pages of one host in a run make one visit, `read` winning, the counts added. Kept
+  in the watch: 5 visits per host, 30 days, the 40 hosts reached last. `visited` lists them
+  the latest first, then the sites the watch names that no run reached yet. An app shows an
+  unknown `outcome` or `how` as a neutral word.
 - **Never an offer:** a site's results or category page ("Parkings, 3461 annonces", an
   address under `/recherche/` or with a search's words), unless it is the product page the
   user named.

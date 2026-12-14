@@ -120,6 +120,13 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.watchesRadiusM.rawValue) == true
     }
 
+    /// The hub lists the sites a watch's runs reached (hub-api.md §26, `visited`): it lists
+    /// `watches_visited` with `watches`. An older hub offers no Sites visited.
+    public var listsWatchSitesVisited: Bool {
+        guard let features else { return false }
+        return [HubFeature.watchesVisited, .watches].allSatisfy { features.contains($0.rawValue) }
+    }
+
     /// The hub runs automations (hub-api.md §34): it lists `automations`. An older hub never
     /// has them; one that lists no features is left to its `GET /automations` answer.
     public var runsAutomations: Bool {
@@ -171,6 +178,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A watch's radius in metres, from 100 m (§26 "The radius"). Listed with `watches`; checked
     /// with `HubAbout.keepsWatchRadiusMetres`.
     case watchesRadiusM = "watches_radius_m"
+    /// The sites a watch's runs reached, even those that gave nothing (§26 `visited`). Listed with
+    /// `watches`; checked with `HubAbout.listsWatchSitesVisited`.
+    case watchesVisited = "watches_visited"
     /// Emails the assistant drafted, sent on the user's tap on each one: the per-mailbox switch,
     /// the sends, the few seconds to cancel (Réglages › Assistant › Envoi des mails).
     case mailSend = "mail_send"

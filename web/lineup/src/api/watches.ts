@@ -141,6 +141,31 @@ export interface WatchDetail extends WatchSummary {
   created: string | null;
   /** The listings hidden from this watch, the latest first (`watches_hide`); absent from an older hub. */
   hidden?: (WatchOffer & { hidden_at: string })[];
+  /** The sites its runs reached, the latest first, then those it names not reached yet (`watches_visited`). */
+  visited?: VisitedSite[];
+}
+
+/**
+ * One time a run reached a site. `outcome`: `read` (with `count`, 0 included), `blocked`, `failed`,
+ * `budget`, `quiet_hours`, `needs_computer`; an unknown value from a newer hub shows a neutral line.
+ */
+export interface SiteVisit {
+  at: string;
+  /** The watch's source it came from: `any`, a catalog key or a host. */
+  source: string;
+  how: string;
+  outcome: string;
+  count: number;
+}
+
+export interface VisitedSite {
+  /** A host only, never an address. */
+  host: string;
+  label: string;
+  /** The watch names this site. */
+  named: boolean;
+  /** Newest first; empty for a site named but not reached yet. */
+  visits: SiteVisit[];
 }
 
 export interface CatalogSite {
@@ -225,6 +250,11 @@ export function deleteWatch(client: HubClient, id: string) {
 /** The server hides a watch's listings (`watches_hide`): Hide shows only there. */
 export function offersHide(): boolean {
   return aboutStore.get().features?.includes('watches_hide') === true;
+}
+
+/** The server lists the sites a watch's runs reached (`watches_visited`): Sites visited shows only there. */
+export function listsSitesVisited(): boolean {
+  return aboutStore.get().features?.includes('watches_visited') === true;
 }
 
 /** Hidden from this watch for good (`hidden`), or shown again; the watch as it is now. */

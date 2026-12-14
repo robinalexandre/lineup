@@ -59,7 +59,11 @@ them, and a newer app shows no Watches screen on a server without the name. Hidi
 watch's listings (`watches_hide`, listed with `watches`) is two new routes and two optional
 fields (`hidden_count`, `hidden`): an older app never calls the routes, skips the fields and
 simply never sees the hidden listings, which the server leaves out of everything it already
-served; a newer app on an older server finds no name and shows no Hide. Talking to a
+served; a newer app on an older server finds no name and shows no Hide. The sites a watch's
+runs reached (`watches_visited`, listed with `watches`) are one optional field (`visited`) on
+a watch's detail and new data in `watches.json`: an older app skips the field, an older server
+ignores what a newer one kept there, and a newer app on an older server finds no name and
+shows no Sites visited; an unknown `outcome` or `how` reads as a neutral word. Talking to a
 session from the app is another (`sessions_remote`, listed with `sessions`,
 [hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app)): without the name the
 app shows the sessions read-only, as before. Its token kind `runner` is new too: an older
