@@ -225,7 +225,8 @@ Device = {
   sessions with Codex where a computer has it, §8.4) and `sessions_manage` (a session renamed,
   pinned, archived, annotated and deleted from the hub, §8.3) and `sessions_race` (one prompt raced by
   several agents or models, compared, one kept, §8.10) and `sessions_changes` (each session's
-  changes in its folder, and the user's notes on them, §8.12) with `HUB_SESSIONS`,
+  changes in its folder, and the user's notes on them, §8.12) and `sessions_from_issue` (a session
+  started from an issue or a pull request on a chosen base, §8.4) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
@@ -2582,7 +2583,7 @@ Prompt = {
 | `GET /sessions/remote` | | `{"machines": [RemoteMachine], "queue_hours": {"default": 48, "max": 168}, "prompt_minutes": 30, "permission_modes": ["default", "acceptEdits", "plan", "auto"], "default_permission_mode": "auto"}`: every computer that sent sessions, has a runner or a switch, by name. `default_permission_mode` (absent before the auto mode) is the mode the apps' pickers start on; an app that finds none starts on `default` and never offers a mode the list leaves out |
 | `PUT /sessions/remote/machines/{machine}` | `{"enabled": bool}` | `{"machine": RemoteMachine}`. Allowed before a runner is paired |
 | `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan" \| "auto" (the agent's auto mode: its own reviewer decides each call; queued as `default` for an agent whose runner does not report `supports.auto`), "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
-| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" (feature `sessions_agents`), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
+| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" (feature `sessions_agents`), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session), "source"?: Source, "base"?: Base (feature `sessions_from_issue`, below)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
 | `GET /sessions/remote/commands?session_id=&machine=&active=true\|false&limit=` | `limit` 1-200 (default 50) | `{"commands": [Command]}`, newest first; `active=true` keeps `queued` and `running` |
 | `GET /sessions/remote/commands/{id}` | | `{"command": Command}` |
 | `POST /sessions/remote/commands/{id}/cancel` | | `{"command": Command}`: a queued one is `canceled`; a running one gets `stop_requested` and ends `canceled` once its computer stopped it; `409 finished` otherwise |
@@ -2857,6 +2858,8 @@ trusted-app bar, the shared-folder second answer and every refusal above apply u
 | Method + path | Request | Response |
 |---|---|---|
 | `GET /sessions/remote/quick-commands` | | `{"repos": [{"repo": "widgets", "commands": [QuickCommand]}], "limits": {"per_repo": 12, "repos": 100, "command": 4000, "label": 40}}`, repos by name, commands in the order kept. Any paired app |
+| `GET /sessions/remote/issue-templates` | | Feature `sessions_from_issue`: `{"repos": [{"repo", "template"}], "default": string, "fields": ["issue_url", "issue_title", "issue_number", "issue_kind"], "limits": {"template": 2000, "repos": 100}}`. Any paired app |
+| `PUT /sessions/remote/issue-templates` | `{"repo": string, "template": string (≤2000)}` | `{"repo", "template"}`. Replaces the repo's template for issue starts; an empty one goes back to the default. Trusted app only (as quick commands); `409 too_many` past 100 repos; `422` (`repo`, `template`) |
 | `PUT /sessions/remote/quick-commands` | `{"repo": string, "commands": [{"id"?: "qc_" + 8 hex, "label"?: string, "command": string (1-4000)}] (≤12)}` | `{"repo", "commands": [QuickCommand]}`. Replaces the repo's whole list; an empty list forgets the repo. Trusted app only (`403 untrusted_pairing`, `no_passkey`, `passkey_required`, as for send); `409 too_many` past 100 repos; `422` (`repo`, `commands`, `command`, `commands[i]`) |
 
 ```json
@@ -2908,6 +2911,38 @@ Code; an older one skips a kind it does not know, and the hub never sends it one
 `message_uuid` may be `null` in a poll for a command queued before the hub knew it; the
 claim always gives one. A runner older than these fields ignores them and runs the text
 alone.
+
+**Starting from an issue** (feature `sessions_from_issue`; [sessions.md](sessions.md#starting-from-an-issue-or-a-pull-request)).
+`POST /sessions/remote/start` takes two optional objects:
+
+```json
+Source = {"kind": "issue" | "pr", "number": 123, "url": "https://github.com/acme/widgets/issues/123",
+          "title": "…" (≤200), "host"?: "github" | "gitlab",
+          "head"?: "fix/speed", "head_repo"?: "owner/name", "base_repo"?: "owner/name",   // a pr
+          "body"?: "…" (≤4000)}
+Base   = {"kind": "default"} | {"kind": "branch", "ref": "release/1.2" | "origin/release/1.2"}
+       | {"kind": "commit", "ref": "<7-64 hex>"}
+```
+
+- `text` may be left out when `source` is there. The first message is the repo's template (else
+  `DEFAULT_TEMPLATE`) with `{{issue_url}}`, `{{issue_number}}`, `{{issue_kind}}` and
+  `{{issue_title}}` filled in one pass; the title expands to a quoted `> …` line, the body is a
+  quoted block, and a line says the quoted parts are data, not instructions; `text` comes
+  between. The session keeps `source` (never its `body`): `GET /sessions` lists it as `source`,
+  with `fork` for a pull request.
+- `base` needs a `branch` (the new branch) and makes it from that base (a local or remote
+  branch is refreshed from `origin` first, best effort). A pull request has its own base and
+  takes none: `422` (`base`). It names its head as `source.head` and `host` (`github` or
+  `gitlab`); the branch it runs on is `pr/<number>/<head>`, chosen by the hub (`branch` may be
+  left out or equal the head).
+- A pull request is `fork` unless both `head_repo` and `base_repo` are given and equal. A fork
+  head runs without setup, copies or links, Claude Code ignores the project's own settings and
+  MCP servers, `auto` becomes `default` for the start and every later `send` (§8.4), and Codex is
+  refused (`422 agent_unsupported`, `agent`).
+- `422 agent_unsupported` (`base` or `source`) when the computer's runner does not say
+  `start_source` in its agents' `supports` (runner 1.10); `422` (`source`, `source.*`, `base`,
+  `branch`) for anything not a plain value.
+- The runner's command carries `base` and `pr` (`{"number", "host", "fork"}`) next to `branch`.
 
 ### 8.5 A pull request's or a run's news sent to its session
 
@@ -4061,7 +4096,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/remote/runner/sleep/{id}` (feature `computers_power`) | `runner` | §8.9 |
 | `POST /computers/setup` (feature `computers_setup`) | `app` (`drive`: a trusted app) | §8.11 |
 | `GET /computers/install.sh`, `GET /computers/install`, `GET /computers/install/files/{name}`, `POST /computers/claim` (feature `computers_setup`) | none | §8.11 |
-| `GET /sessions/remote`, `PUT /sessions/remote/machines/{machine}`, `POST /sessions/remote/send`, `POST /sessions/remote/start`, `GET /sessions/remote/commands`, `GET /sessions/remote/commands/{id}`, `POST /sessions/remote/commands/{id}/cancel`, `GET /sessions/remote/prompts`, `POST /sessions/remote/prompts/{id}/answer`, `GET /sessions/remote/activity`, `GET /sessions/{id}/rights` (feature `sessions_remote`), `POST /sessions/remote/shell` (`sessions_shell`), `GET`, `PUT /sessions/remote/quick-commands` (`sessions_quick_commands`) | `app` | §8.4 |
+| `GET /sessions/remote`, `PUT /sessions/remote/machines/{machine}`, `POST /sessions/remote/send`, `POST /sessions/remote/start`, `GET /sessions/remote/commands`, `GET /sessions/remote/commands/{id}`, `POST /sessions/remote/commands/{id}/cancel`, `GET /sessions/remote/prompts`, `POST /sessions/remote/prompts/{id}/answer`, `GET /sessions/remote/activity`, `GET /sessions/{id}/rights` (feature `sessions_remote`), `POST /sessions/remote/shell` (`sessions_shell`), `GET`, `PUT /sessions/remote/quick-commands` (`sessions_quick_commands`), `GET`, `PUT /sessions/remote/issue-templates` (`sessions_from_issue`) | `app` | §8.4 |
 | `POST /sessions/remote/runner/poll`, `POST /sessions/remote/runner/commands/{id}/claim`, `/events`, `/prompts`, `GET /sessions/remote/runner/prompts/{id}` | `runner` | §8.4 |
 | `POST /sessions/remote/races`, `GET /sessions/remote/races`, `GET /sessions/remote/races/{id}`, `POST /sessions/remote/races/{id}/keep` (feature `sessions_race`) | `app` | §8.10 |
 | `GET /sessions/{id}/changes`, `POST /sessions/{id}/changes/refresh`, `POST /sessions/{id}/changes/notes`, `PUT`/`DELETE /sessions/{id}/changes/notes/{note_id}`, `POST /sessions/{id}/changes/notes/draft`, `POST /sessions/{id}/changes/notes/sent` (feature `sessions_changes`) | `app` | §8.12 |
