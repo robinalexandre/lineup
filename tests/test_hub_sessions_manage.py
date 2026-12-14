@@ -27,8 +27,9 @@ from tests.test_hub_sessions_remote import (
 from tests.test_hub_sessions_remote import (
     poll as runner_poll,
 )
-from tests.test_hub_sessions_remote import (
+from tests.test_hub_sessions_remote import (  # noqa: F401 - fixtures
     ready,
+    runner,
     start,
 )
 
@@ -193,6 +194,22 @@ def test_a_rename_rides_the_runners_poll_until_it_says_it_wrote_it(
     patch(client, app_token, title="Another name")
     again = runner_poll(client, runner, renamed={SID: "Importer rewrite"})
     assert again["renames"] == [{"session_id": SID, "title": "Another name"}]
+
+
+def test_an_untrusted_device_cannot_rename_or_delete_but_can_pin_and_archive(
+    client, uploader, app_token
+):
+    from tests.test_hub_sessions_remote import web_and_untrusted
+
+    a_session(client, uploader)
+    web, untrusted = web_and_untrusted(client)
+    for token in (web, untrusted):
+        assert patch(client, token, title="Sneaky").status_code == 403
+        assert client.delete(f"{BASE}/sessions/{SID}", headers=bearer(token)).status_code == 403
+        assert patch(client, token, pinned=True, note="mine").status_code == 200
+        assert patch(client, token, archived=True).status_code == 200
+    shown = get(client, app_token, "/sessions", archived="only")["sessions"][0]
+    assert shown["title"] != "Sneaky"
 
 
 def test_a_runner_with_its_computer_off_gets_no_rename(client, uploader, app_token, runner):

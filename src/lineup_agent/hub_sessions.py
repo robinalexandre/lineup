@@ -3038,11 +3038,21 @@ def _managed(body: dict[str, Any]) -> dict[str, Any]:
     return changes
 
 
+def _require_trusted(request: Request, device: Device) -> None:
+    from lineup_agent.hub_sessions_remote import check_trusted  # noqa: PLC0415 - import cycle
+
+    check_trusted(request, device)
+
+
 @router.patch("/sessions/{session_id}")
-async def manage_session(session_id: str, request: Request, _: AppDevice) -> Response:
+async def manage_session(session_id: str, request: Request, device: AppDevice) -> Response:
     """Renames, pins, archives or annotates a session on the hub (§8.3, ``sessions_manage``):
-    any paired app may, as it changes nothing on a computer."""
+    any paired app may pin, archive and annotate, as that changes nothing on a computer. A
+    rename reaches the agent's own title on the computer, so it asks for a trusted device,
+    as sending a message does."""
     changes = _managed(await read_json(request, 128 * 1024))
+    if "title" in changes:
+        _require_trusted(request, device)
     store = session_store(request)
     done = _SESSION_ID.fullmatch(session_id) and await run_in_threadpool(
         store.manage, session_id, changes
@@ -3056,8 +3066,10 @@ async def manage_session(session_id: str, request: Request, _: AppDevice) -> Res
 
 
 @router.delete("/sessions/{session_id}")
-async def delete_session(session_id: str, request: Request, _: AppDevice) -> Response:
-    """Forgets a session on the hub (§8.3): its transcript on the computer is untouched."""
+async def delete_session(session_id: str, request: Request, device: AppDevice) -> Response:
+    """Forgets a session on the hub (§8.3): its transcript on the computer is untouched.
+    Needs a trusted device."""
+    _require_trusted(request, device)
     store = session_store(request)
     done = _SESSION_ID.fullmatch(session_id) and await run_in_threadpool(store.delete, session_id)
     if not done:
