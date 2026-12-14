@@ -17,9 +17,10 @@ also wakes the scheduled tasks that wait for it (``on_zone:``, tasks.py).
 
 The app also adds its own places (``POST /location/zones``), kept in ``places.json`` of the
 hub's folder after the ones of the configuration, and changes or deletes them, the wind and
-surf spots too (a place with a ``spot``, places.py); the configuration's stay as they are. The tasks that wait for a zone are listed, written,
-changed and deleted from the app too (``/location/tasks``): files of the server's own tasks
-folder in the notes repository (``TASKS_STORE=github``), as schedule_task writes them.
+surf spots too (a place with a ``spot``, places.py); the configuration's stay as they are.
+The tasks that wait for a zone are listed, written, changed and deleted from the app too
+(``/location/tasks``): files of the server's own tasks folder in the notes repository
+(``TASKS_STORE=github``), as schedule_task writes them.
 """
 
 from __future__ import annotations
