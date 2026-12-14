@@ -130,6 +130,7 @@ public actor MockServer: HubTransport {
         case "images", "meal-photos": return try imagesRoute(request, parts: parts)
         case "kb": return try knowledgeRoute(request, parts: Array(parts.dropFirst()))
         case "devices", "pairing-codes": return try devicesRoute(request, parts: parts)
+        case "computers": return try computersRoute(request, parts: parts)
         case "settings", "refresh", "notifications": return try miscRoute(request, parts: parts)
         case "features" where parts.count >= 3 && parts[1] == "connectors" && parts[2] == "sign-in":
             return try connectorSignInRoute(request, parts: parts)

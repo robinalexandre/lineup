@@ -29,18 +29,19 @@ final class DevicesStore {
         (state.value?.devices ?? []).filter { !$0.isRevoked && !revoking.contains($0.id) }
     }
 
-    /// This device first, then the other apps by last seen.
+    /// Phones, tablets, Macs and browsers: this device first, then the others by last seen.
+    /// A computer's uploader and runner are listed under its computer instead.
     var apps: [Device] {
-        live.filter { $0.kind != .uploader }
+        live.filter { $0.kind == .app }
             .sorted { lhs, rhs in
                 if lhs.isMe != rhs.isMe { return lhs.isMe }
                 return (lhs.lastSeenAt ?? lhs.createdAt) > (rhs.lastSeenAt ?? rhs.createdAt)
             }
     }
 
-    /// The computers' session upload tokens, listed apart ("Envoi des sessions · mac, windows").
-    var uploaders: [Device] {
-        live.filter { $0.kind == .uploader }.sorted { ($0.machine ?? $0.name) < ($1.machine ?? $1.name) }
+    /// Every computer once: the computers' status (`statuses`) and their paired devices together.
+    func computers(_ statuses: [ComputerStatus]) -> [ComputerEntry] {
+        ComputerEntry.entries(statuses: statuses, devices: live)
     }
 
     var me: Device? { state.value?.devices.first(where: \.isMe) }
@@ -96,9 +97,27 @@ final class DevicesStore {
         }
     }
 
+    /// Takes back one part of a computer (what sends its sessions, or what lets the app drive
+    /// them): each of its devices revoked; the list read again.
+    func revoke(_ devices: [Device]) async throws(APIError) {
+        let ids = Set(devices.map(\.id))
+        revoking.formUnion(ids)
+        defer { revoking.subtract(ids) }
+        for device in devices {
+            _ = try await repository.client.send(Routes.Devices.delete(id: device.id))
+        }
+        await refresh()
+    }
+
     /// "Appairer un appareil": a code valid 10 minutes, for a QR code and a link.
     func newPairingCode() async throws(APIError) -> PairingCode {
         try await repository.client.send(Routes.Devices.pairingCode(kind: .app))
+    }
+
+    /// "Ajouter un ordinateur" (hub-api.md §8.11): a setup code valid 10 minutes and once, and
+    /// the line the hub wrote for it. `drive` needs a trusted app (`403 untrusted_pairing`).
+    func setUpComputer(machine: String, drive: Bool, folder: String?) async throws(APIError) -> ComputerSetupCode {
+        try await repository.client.send(Routes.Computers.setup(ComputerSetupBody(machine: machine, drive: drive, folder: folder)))
     }
 
     /// "Désappairer cet appareil": tells the server (best effort: an unreachable server must not

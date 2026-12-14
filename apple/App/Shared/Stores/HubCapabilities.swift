@@ -346,7 +346,7 @@ extension SettingsRoute {
         case .portrait, .portraitFacts, .portraitGuesses: [.portrait]
         case .dreams: [.dreams]
         case .places, .placesHome: [.location]
-        case .computer: [.computersStatus]
+        case .addComputer: [.computersSetup]
         case .mailsHome: [.mailAutomations]
         case .mailSend: [.mailSend]
         case .repos: [.dev]

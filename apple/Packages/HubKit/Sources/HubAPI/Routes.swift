@@ -62,6 +62,17 @@ public enum Routes {
         public static func unregisterPush() -> Endpoint<NoContent> { .send(.delete, "/devices/me/push") }
     }
 
+    // MARK: Adding a computer (§8.11, feature `computers_setup`)
+
+    public enum Computers {
+        /// A setup code for a computer and the line to paste in a terminal there. `drive` needs
+        /// a trusted app (`403 untrusted_pairing`); a hub not reached over HTTPS answers
+        /// `409 needs_https`; an older hub `404`.
+        public static func setup(_ body: ComputerSetupBody) -> Endpoint<ComputerSetupCode> {
+            .send(.post, "/computers/setup", body: body)
+        }
+    }
+
     // MARK: Optional features (§2.5)
 
     public enum Features {

@@ -3,8 +3,8 @@ import HubCore
 import HubDesign
 import SwiftUI
 
-/// Appareils: the paired apps with when each was last seen and "Révoquer", "Appairer un
-/// appareil", and the computers' session upload tokens listed apart.
+/// Appareils, in two blocks: the phones and apps (when each was last seen, "Révoquer",
+/// "Appairer un appareil"), then each computer once, with what it does and how to add one.
 struct DevicesSettings: View {
     @Environment(DevicesStore.self) private var devices
     @Environment(AppModel.self) private var model
@@ -20,9 +20,6 @@ struct DevicesSettings: View {
             #endif
             placesSection
             ComputersDevicesSection()
-            if !devices.uploaders.isEmpty {
-                uploadersSection
-            }
             if let revokeError {
                 Section {
                     SettingsErrorRow(error: revokeError) { self.revokeError = nil }
@@ -82,19 +79,6 @@ struct DevicesSettings: View {
         }
     }
 
-    private var uploadersSection: some View {
-        let machines = devices.uploaders.compactMap(\.machine).joined(separator: ", ")
-        return Section {
-            ForEach(devices.uploaders) { device in
-                SettingsDeviceRow(device: device, revoke: revokeAction(device))
-            }
-        } header: {
-            Text(SettingsCopy.string("settings.devices.uploaders \(machines)"))
-        } footer: {
-            SettingsFooter(SettingsCopy.string("settings.devices.uploaders.footer"))
-        }
-    }
-
     private var revokeTitle: String {
         let name = revoking?.name ?? ""
         return SettingsCopy.string("settings.devices.revoke.title \(name)")
@@ -135,7 +119,7 @@ struct DevicesSettings: View {
     /// The name of the listed device that paired this one; nil when the assistant did.
     private func pairer(of device: Device) -> String? {
         guard let id = device.pairedBy, id != "agent" else { return nil }
-        return (devices.apps + devices.uploaders).first { $0.id == id }?.name
+        return devices.apps.first { $0.id == id }?.name
     }
 }
 

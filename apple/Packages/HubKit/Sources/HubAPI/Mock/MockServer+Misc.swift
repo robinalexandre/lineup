@@ -90,6 +90,32 @@ extension MockServer {
         }
     }
 
+    /// `POST /computers/setup` (hub-api.md §8.11): a setup code and its line. In the demo the
+    /// computer "runs" the line at once: its devices are there at the app's next read.
+    func computersRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
+        guard request.method == "POST", parts == ["computers", "setup"] else { throw .notFound }
+        let body = try request.decode(ComputerSetupBody.self)
+        guard ComputerSetup.isValidMachine(body.machine) else {
+            throw .invalid(field: "machine", detail: "a-z, 0-9, '.', '_' or '-', 40 at most")
+        }
+        let now = db.clock.now
+        let kinds: [DeviceKind] = body.drive ? [.uploader, .runner] : [.uploader]
+        for kind in kinds where !db.devices.contains(where: { $0.kind == kind && $0.machine == body.machine && $0.revokedAt == nil }) {
+            db.devices.append(
+                Device(
+                    id: "d_\(db.nextHex(8))", name: kind == .runner ? "\(body.machine) runner" : body.machine, kind: kind,
+                    platform: .macos, machine: body.machine, appVersion: "1.0 (1)", createdAt: now, lastSeenAt: now,
+                    pairedBy: "agent"))
+        }
+        let code = "K7M4P-9X2QF"
+        let line = "curl -fsSL https://\(Self.host)/hub/v1/computers/install.sh | sh"
+        return .json(
+            ComputerSetupCode(
+                code: code, expiresAt: now.addingTimeInterval(600), machine: body.machine, drive: body.drive,
+                folder: body.drive ? body.folder : nil, command: "\(line) -s -- \(code)", updateCommand: line),
+            status: 201)
+    }
+
     /// `GET /features`, `PUT /features/{name}` (hub-api.md §2.5). Demo mode shows everything:
     /// every feature is on, and a switch answers as the hub would without hiding anything.
     func featuresRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {

@@ -44,6 +44,9 @@ final class SessionsStore {
     @ObservationIgnored var onComputersAbsent: (@MainActor () -> Void)?
     /// Whether the paired hub wakes computers and asks them to sleep (`/about` lists `computers_power`).
     @ObservationIgnored var offersComputerPower: @MainActor () -> Bool = { false }
+    /// Whether the paired hub serves the computer installer and its codes (`/about` lists
+    /// `computers_setup`), for "Ajouter un ordinateur" and "Installer"; the demo too.
+    @ObservationIgnored var offersComputerSetup: @MainActor () -> Bool = { false }
 
     /// Messages per transcript page. Pages sit on fixed bounds (page `k` holds the indexes
     /// `k × size` to `(k + 1) × size − 1`), so each one has a stable cache key.

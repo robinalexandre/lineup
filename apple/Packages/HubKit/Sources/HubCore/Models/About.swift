@@ -114,6 +114,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.computersPower.rawValue) == true
     }
 
+    /// The hub serves the one-line computer installer (`GET /computers/install`) and its codes
+    /// (hub-api.md §8.9): it lists `computers_setup`. An older hub offers no "Ajouter un ordinateur".
+    public var setsUpComputers: Bool {
+        features?.contains(HubFeature.computersSetup.rawValue) == true
+    }
+
     /// The hub keeps a watch's radius in metres (hub-api.md §26): it lists `watches_radius_m`.
     /// An older hub keeps whole kilometres, and gets them.
     public var keepsWatchRadiusMetres: Bool {
@@ -240,6 +246,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// Each computer's state, Wake (WAKE_DEVICES) and Sleep (allowed on the computer itself) in
     /// Réglages › Appareils (§8.9). Listed with `computers_status`; an older hub lists neither.
     case computersPower = "computers_power"
+    /// "Ajouter un ordinateur": the line that installs the uploader, and the runner, on a
+    /// computer (`GET /computers/install`, §8.9). Listed with `computers_status`; checked with
+    /// `HubAbout.setsUpComputers`.
+    case computersSetup = "computers_setup"
     /// The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
     case sessionsLastReply = "sessions_last_reply"
     /// Local usage analytics: screens and actions used, kept on this hub only (§35). The app

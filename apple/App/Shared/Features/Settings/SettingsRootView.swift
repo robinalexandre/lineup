@@ -31,6 +31,8 @@ struct SettingsRootView: View {
             PlacesSettings()
         case .computer(let machine):
             ComputerSettings(machine: machine)
+        case .addComputer(let request):
+            AddComputerView(request: request)
         case .followUps:
             FollowUpsSettings()
         case .sentinel:
@@ -308,7 +310,7 @@ struct SettingsWindow: View {
         case .pairDevice: .devices
         case .outbox: .data
         case .places, .placesHome: .devices
-        case .computer: .devices
+        case .computer, .addComputer: .devices
         case .repos: .features
         case .followUps, .sentinel, .approvals, .portrait, .portraitFacts, .portraitGuesses, .dreams, .assistantCard, .assistantHome,
             .mailsHome, .mailSend:

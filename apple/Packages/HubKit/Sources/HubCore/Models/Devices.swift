@@ -3,8 +3,13 @@ import Foundation
 // Pairing and devices (docs/hub-api.md §2) and push registration (§11.1).
 
 public enum DeviceKind: String, LenientEnum, CaseIterable {
+    /// An iPhone, an iPad, a Mac app or a browser.
     case app
+    /// A computer's `session_upload.py`: it sends that computer's Claude Code sessions.
     case uploader
+    /// A computer's `session_remote.py`: the app drives sessions there (§8.4). Minted by a
+    /// trusted native app only (`403 untrusted_pairing` otherwise); an older hub lists none.
+    case runner
     case unknown
 
     public static let unknownValue = DeviceKind.unknown
