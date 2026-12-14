@@ -3457,6 +3457,7 @@ def start_hub(
             "computers_power",
             "computers_setup",
             "sessions_last_reply",
+            "sessions_manage",
         }
     if app.state.hub_pr_snapshot is not None:
         features |= {"dev"}

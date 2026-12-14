@@ -660,6 +660,7 @@ FEATURES: tuple[Feature, ...] = (
             "computers_power",
             "computers_setup",
             "sessions_last_reply",
+            "sessions_manage",
         ),
     ),
     Feature(
