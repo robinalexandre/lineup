@@ -8,7 +8,7 @@ import XCTest
 
 @testable import Lineup
 
-/// A session's Modifications (DESIGN §6.7, hub-api.md §8.11) on the mock hub's demo session:
+/// A session's Modifications (DESIGN §6.7, hub-api.md §8.12) on the mock hub's demo session:
 /// both lists with an image's two sides and the notes, lines picked for a note, a runner that
 /// needs an update and one that does not answer, the turn's card in the transcript, and the
 /// message "Envoyer les notes…" sends. `sessions-changes*-mac-<light|dark>.png`.

@@ -327,7 +327,7 @@ private struct TranscriptContent: View {
 
     // MARK: Blocks
 
-    /// "Modifications": the session's changes on its computer (hub-api.md §8.11), from its own
+    /// "Modifications": the session's changes on its computer (hub-api.md §8.12), from its own
     /// transcript, on a hub that reads them.
     private var showsChanges: Bool { capabilities.readsSessionChanges && !target.isAgent }
 

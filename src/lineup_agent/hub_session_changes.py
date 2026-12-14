@@ -1,4 +1,4 @@
-"""A session's changes, for the apps' Changes view (docs/hub-api.md §8.11, feature
+"""A session's changes, for the apps' Changes view (docs/hub-api.md §8.12, feature
 ``sessions_changes``): what a session changed in its folder since its base, committed and
 not, as its computer's runner reads it (runner 1.10) at the end of each message and when an
 app asks; and the user's notes on those lines, kept here per session and sent to the session
@@ -450,7 +450,7 @@ async def _view(request: Request, session_id: str) -> dict[str, Any]:
 
 @router.get("/sessions/{session_id}/changes")
 async def get_changes(session_id: str, request: Request, _: AppDevice) -> Response:
-    """The session's latest changes, the last request for them and the notes (§8.11)."""
+    """The session's latest changes, the last request for them and the notes (§8.12)."""
     return respond(request, await _view(request, session_id))
 
 

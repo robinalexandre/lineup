@@ -1505,7 +1505,7 @@ itself (`session_remote.py on`).
   Every row carries its source as a capsule: "projet", "local", "runner Lineup". Footer:
   "Signalés il y a 5 min…", the truncation note, and that the user's own `~/.claude` is not
   listed. None reported yet: "Aucun lancement depuis l'app n'a encore signalé ses droits."
-- **Modifications** (`sessions_changes`, API §8.11; `plus.forwardslash.minus` in the
+- **Modifications** (`sessions_changes`, API §8.12; `plus.forwardslash.minus` in the
   transcript's toolbar, pushed): what the session changed in its folder on its computer. A
   card: the branch (monospaced), "Depuis la création du worktree" or "Depuis origin/main",
   "Commit 2d4f6a8 · lu il y a 4 minutes", and in words what the computer said (a runner that

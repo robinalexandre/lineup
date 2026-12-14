@@ -70,7 +70,7 @@ final class AppModel {
     let sessions: SessionsStore
     /// Talking to a session and starting one from the app, and the prompts waiting (§8.4).
     let sessionsRemote: SessionsRemoteStore
-    /// A session's changes on its computer and the notes on them (§8.11).
+    /// A session's changes on its computer and the notes on them (§8.12).
     let sessionChanges: SessionChangesStore
     /// A PR linked to a session, or unlinked, by hand (§8.8).
     let prLinks: PrLinksStore

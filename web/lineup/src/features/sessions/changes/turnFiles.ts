@@ -1,6 +1,6 @@
 /**
  * The files each turn of a transcript changed, read from its edit tools (their label is the
- * file's path, often absolute), for the card at the end of the turn (docs/hub-api.md §8.11).
+ * file's path, often absolute), for the card at the end of the turn (docs/hub-api.md §8.12).
  */
 
 import type { Message } from '../../../api/sessions';

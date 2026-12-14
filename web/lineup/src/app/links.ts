@@ -81,7 +81,7 @@ export const PAGES = {
   sessions: 'session',
   /** What a run from the app may do in a session (docs/hub-api.md §8.4, "The rights a run has"). */
   sessionRights: 'session/:id/rights',
-  /** What a session changed in its folder, and the notes on it (docs/hub-api.md §8.11). */
+  /** What a session changed in its folder, and the notes on it (docs/hub-api.md §8.12). */
   sessionChanges: 'session/:id/changes',
   /** One prompt raced by several agents, its runs side by side (docs/hub-api.md §8.10). */
   sessionRace: 'session/race/:id',

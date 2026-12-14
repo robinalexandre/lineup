@@ -1,4 +1,4 @@
-"""A session's changes and the notes on them (hub_session_changes.py, docs/hub-api.md §8.11)."""
+"""A session's changes and the notes on them (hub_session_changes.py, docs/hub-api.md §8.12)."""
 
 from __future__ import annotations
 

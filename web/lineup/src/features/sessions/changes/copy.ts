@@ -1,4 +1,4 @@
-/** The words of a session's changes and the notes on them (docs/hub-api.md §8.11), one table per language. */
+/** The words of a session's changes and the notes on them (docs/hub-api.md §8.12), one table per language. */
 
 import { localized, pluralEn, pluralEs, pluralFr } from '../../../shared/i18n';
 

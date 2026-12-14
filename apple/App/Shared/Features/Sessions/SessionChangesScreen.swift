@@ -5,7 +5,7 @@ import HubStore
 import SwiftUI
 
 /// "Modifications" (DESIGN §6.7): what a session changed in its folder on its computer, read by
-/// its runner (hub-api.md §8.11, `sessions_changes`). The branch, what the changes count from,
+/// its runner (hub-api.md §8.12, `sessions_changes`). The branch, what the changes count from,
 /// the commit and when it was read, Actualiser; then "Non commité" and "Commité", each file drawn
 /// as a PR's files are, an image with its two sides. Lines take review notes, pinned under them
 /// and sent to the session as one message on the user's tap.

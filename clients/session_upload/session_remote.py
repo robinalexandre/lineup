@@ -698,7 +698,7 @@ def worktree_diff(files: Files, target: str) -> dict[str, Any] | None:
     return {"base": base, "files": shown, "truncated": truncated}
 
 
-# --- A session's changes, for the app's Changes view (API §8.11) --------------------------
+# --- A session's changes, for the app's Changes view (API §8.12) --------------------------
 
 CHANGES_ID = re.compile(r"ch_[0-9a-f]{16}")
 # Where the base of a folder's changes comes from when the runner did not make it: the merge
@@ -2825,7 +2825,7 @@ class Live:
             extra = {"diff": diff} if diff is not None and delivery.command.get("diff") else {}
             tell(self.runner, delivery, state, detail, **extra)
         if self.cwd is not None and getattr(self.runner, "changes_on", False):
-            # The app's Changes view, fresh at the end of each message (API §8.11).
+            # The app's Changes view, fresh at the end of each message (API §8.12).
             send_changes(self.runner, self.session_id, self.cwd, None)
 
 
@@ -4102,7 +4102,7 @@ class Runner:
         self.awake = KeepAwake(files=files)
         # The titles written into Claude Code's transcripts, told to the hub with the next poll.
         self.renamed: dict[str, str] = {}
-        # Whether the hub takes a session's changes (API §8.11): its poll answer lists them.
+        # Whether the hub takes a session's changes (API §8.12): its poll answer lists them.
         self.changes_on = False
 
     def upload(self) -> None:
@@ -4300,7 +4300,7 @@ class Runner:
         return result
 
     def changes_requested(self, requests: Any) -> None:
-        """The app asked for sessions' changes (API §8.11): each read in a thread of its own,
+        """The app asked for sessions' changes (API §8.12): each read in a thread of its own,
         never holding the poll. A hub that lists them (even none) takes them after each
         message too."""
         self.changes_on = isinstance(requests, list)

@@ -100,7 +100,7 @@ export function SessionSheet({ request, onClose }: { request: SessionDraftReques
 
 /**
  * The sheet itself, for any draft: loads it, shows where it goes and its text, and sends it only
- * on the tap (a session's changes notes use it too, docs/hub-api.md §8.11).
+ * on the tap (a session's changes notes use it too, docs/hub-api.md §8.12).
  */
 export function DraftSheet({
   load,

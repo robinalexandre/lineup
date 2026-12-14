@@ -2914,7 +2914,7 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
     deadline = loop.time() + wait
     while True:
         found = await _call(queue.poll, machine, report)
-        # The apps' requests for a session's changes (hub_session_changes.py, §8.11): a list,
+        # The apps' requests for a session's changes (hub_session_changes.py, §8.12): a list,
         # even empty, tells the runner the hub takes them after each message too.
         changes = getattr(request.app.state, "hub_session_changes", None)
         if changes is not None:

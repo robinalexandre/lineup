@@ -951,7 +951,7 @@ apps against their mocks.
 
 Each session whose computer has a runner gets a **Changes** view: what the session changed in
 its folder, shown as a pull request's files are, before any pull request exists (feature
-`sessions_changes`, [hub-api.md §8.11](hub-api.md#811-a-sessions-changes-and-notes-on-them)).
+`sessions_changes`, [hub-api.md §8.12](hub-api.md#812-a-sessions-changes-and-notes-on-them)).
 
 - **Two lists.** *Uncommitted*: staged and unstaged edits and new files git does not ignore
   (an ignored `.env` never). *Committed*: the commits since the base, which is the commit the

@@ -4,7 +4,7 @@ import HubDesign
 import SwiftUI
 
 /// "Envoyer les notes…" from a session's Modifications: the one message the hub makes of the
-/// unresolved notes (hub-api.md §8.11), shown exactly as it will go, sent only on "Envoyer";
+/// unresolved notes (hub-api.md §8.12), shown exactly as it will go, sent only on "Envoyer";
 /// then the hub is told which notes it held. A device that may not drive the computer says why.
 struct SessionChangesSendSheet: View {
     let sessionID: String

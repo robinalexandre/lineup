@@ -9,7 +9,7 @@
  * every device; "Envoyer les notes…" sends the unresolved ones to the session as one message.
  *
  * The diff, the selection, the note cards, the composer and the note writes are shared with a
- * session's changes (`sessions/changes`, docs/hub-api.md §8.11).
+ * session's changes (`sessions/changes`, docs/hub-api.md §8.12).
  */
 
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';

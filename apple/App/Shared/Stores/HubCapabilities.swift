@@ -118,7 +118,7 @@ final class HubCapabilities {
     }
 
     /// "Modifications" on a session: what it changed on its computer, with notes sent back to
-    /// it (hub-api.md §8.11): the hub lists `sessions_changes`. An older hub shows none of it.
+    /// it (hub-api.md §8.12): the hub lists `sessions_changes`. An older hub shows none of it.
     var readsSessionChanges: Bool {
         servesEverything || (about?.readsSessionChanges ?? false) && offers(HubFeature.sessions)
     }

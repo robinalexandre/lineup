@@ -222,7 +222,7 @@ older hub, which skips them, and sends a `diff` only for a command that asked fo
 older hub never receives one. A discarded run's worktree may go without a PR: an older runner
 removes it by the hub's answer as for any other, after its own look that nothing can be lost.
 
-A session's changes (`sessions_changes`, [hub-api.md §8.11](hub-api.md#811-a-sessions-changes-and-notes-on-them))
+A session's changes (`sessions_changes`, [hub-api.md §8.12](hub-api.md#812-a-sessions-changes-and-notes-on-them))
 are new routes, a new runner route and a new optional field on the runner's poll answer
 (`changes`, the requests waiting). An app shows "Changes" only on a hub that lists the
 feature; an older hub answers `404` on the routes. A runner older than 1.10 ignores

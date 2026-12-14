@@ -1,5 +1,5 @@
 /**
- * A session's changes in its folder, and the user's notes on them (docs/hub-api.md §8.11,
+ * A session's changes in its folder, and the user's notes on them (docs/hub-api.md §8.12,
  * feature `sessions_changes`): what the session committed since its base and what it has not
  * committed yet, read on its computer by its runner, in the PR files' shape (§7.1). The notes
  * follow the PR review notes' rules (§7.6); "Send notes…" drafts one message, which goes to the

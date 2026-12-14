@@ -484,7 +484,7 @@ private struct AskedHunk: Identifiable {
 // MARK: - A file
 
 /// One changed file: its status, path and counts, unfolding to its hunks, or to its two sides
-/// for an image a session changed (§8.11). A session's Modifications screen draws its files
+/// for an image a session changed (§8.12). A session's Modifications screen draws its files
 /// with it too.
 struct FileCard: View {
     let file: PullRequestFile

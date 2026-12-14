@@ -208,7 +208,7 @@ enum SessionsRoute: Hashable, Sendable {
     /// The latest races.
     case races
     /// "Modifications": what a session changed on its computer, opened on a file when `path`
-    /// names one, with notes sent back to it (hub-api.md §8.11).
+    /// names one, with notes sent back to it (hub-api.md §8.12).
     case changes(id: String, path: String?)
 
     var presentation: Route.Presentation {

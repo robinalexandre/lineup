@@ -4,7 +4,7 @@ import HubCore
 import HubStore
 import Observation
 
-/// A session's changes on its computer and the notes pinned on them (hub-api.md §8.11,
+/// A session's changes on its computer and the notes pinned on them (hub-api.md §8.12,
 /// feature `sessions_changes`): read on the hub, refreshed by the computer's runner on request,
 /// the notes written, resolved, edited and deleted from here and sent to the session as one
 /// message.

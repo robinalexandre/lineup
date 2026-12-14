@@ -1,6 +1,6 @@
 import Foundation
 
-/// An image file's two sides, for a file git sees as binary (hub-api.md §8.11): base64 of at
+/// An image file's two sides, for a file git sees as binary (hub-api.md §8.12): base64 of at
 /// most 300 KB each, `nil` for the side it does not exist on.
 public struct DiffImage: Codable, Hashable, Sendable {
     /// `image/png`, `image/jpeg`, `image/gif` or `image/webp`.
@@ -82,7 +82,7 @@ public struct ChangeList: Codable, Hashable, Sendable {
 }
 
 /// `GET /sessions/{id}/changes`'s `changes`: what a session changed in its folder, as its
-/// computer's runner last read it (hub-api.md §8.11, feature `sessions_changes`).
+/// computer's runner last read it (hub-api.md §8.12, feature `sessions_changes`).
 public struct SessionChanges: Codable, Hashable, Sendable {
     /// A digest of the rest: a note names the changes it was written on.
     public var id: String

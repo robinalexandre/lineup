@@ -2,7 +2,7 @@ import Foundation
 import HubCore
 
 extension Routes {
-    /// A session's changes on its computer, and the notes pinned on them (hub-api.md §8.11,
+    /// A session's changes on its computer, and the notes pinned on them (hub-api.md §8.12,
     /// feature `sessions_changes`). The runner only reads; the notes reach the session as one
     /// message, sent through `POST /sessions/remote/send` on the user's tap only.
     public enum SessionChanges {

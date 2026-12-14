@@ -134,7 +134,7 @@ public struct PullRequestFile: Codable, Hashable, Sendable, Identifiable {
     /// Its later hunks or lines were left out.
     public var truncated: Bool
     public var hunks: [DiffHunk]
-    /// A session's changed image file (§8.11): its two sides. GitHub's files never carry one.
+    /// A session's changed image file (§8.12): its two sides. GitHub's files never carry one.
     public var image: DiffImage?
 
     public var id: String { path }

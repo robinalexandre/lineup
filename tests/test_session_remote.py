@@ -61,7 +61,7 @@ class FakeHub:
         self.enabled = True
         # What the hub says it takes as activity; None: an older hub that says nothing.
         self.activity_kinds: list[str] | None = None
-        # The requests for a session's changes; None: an older hub that lists none (§8.11).
+        # The requests for a session's changes; None: an older hub that lists none (§8.12).
         self.changes: list[dict[str, Any]] | None = None
         # The worktrees reported, and whether the hub says every one may go.
         self.worktrees: list[dict[str, Any]] = []

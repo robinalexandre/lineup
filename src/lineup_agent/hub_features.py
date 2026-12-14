@@ -644,7 +644,7 @@ FEATURES: tuple[Feature, ...] = (
         # saved quick commands per repo, offered before a free `!` command;
         # each session's coding agent, and new sessions with Codex (``agent``, per computer);
         # one prompt raced by several agents and models, compared, one kept (§8.10);
-        # each session's changes and the notes on them (hub_session_changes.py, §8.11).
+        # each session's changes and the notes on them (hub_session_changes.py, §8.12).
         also=(
             "sessions_remote",
             "sessions_shell",

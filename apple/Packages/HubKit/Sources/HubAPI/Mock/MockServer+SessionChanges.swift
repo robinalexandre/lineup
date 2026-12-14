@@ -1,7 +1,7 @@
 import Foundation
 import HubCore
 
-// A session's changes and the notes on them (`docs/hub-api.md` §8.11): the demo session's
+// A session's changes and the notes on them (`docs/hub-api.md` §8.12): the demo session's
 // changes (a commit on its importer, a test and a screenshot not committed yet) and its notes
 // (one waiting, one resolved, one whose lines are gone), kept in memory and changed by the writes.
 // Any other session has no changes until a refresh reads them: nothing changed.

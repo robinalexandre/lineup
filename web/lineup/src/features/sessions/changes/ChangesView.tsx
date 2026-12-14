@@ -1,5 +1,5 @@
 /**
- * A session's changes (docs/hub-api.md §8.11): what it has not committed yet and what it
+ * A session's changes (docs/hub-api.md §8.12): what it has not committed yet and what it
  * committed since its base, read on its computer by its runner, each file's hunks drawn like a
  * pull request's. Opening the view asks the runner to read the folder once; « Actualiser » asks
  * again. Lines take notes as a PR's files do, kept on the hub per session, and « Envoyer les

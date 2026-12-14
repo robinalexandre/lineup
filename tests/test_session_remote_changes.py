@@ -1,5 +1,5 @@
 """A session's changes on the runner (clients/session_upload/session_remote.py, docs/hub-api.md
-§8.11): committed and uncommitted since the base, ignored files never, images side by side,
+§8.12): committed and uncommitted since the base, ignored files never, images side by side,
 read only in a folder offered to the app, and sent when the hub asks or a message ends."""
 
 from __future__ import annotations
