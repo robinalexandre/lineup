@@ -1,0 +1,29 @@
+{
+  "version": "1.10.1",
+  "notes": {
+    "en": [
+      "Updates: a failed update now says why, and when it can be tried again.",
+      "Updates: only failed tries count towards the daily limit, so quick releases install one after another.",
+      "Today: a failed check leaves your to-do list as soon as a later run of it passes on the same branch.",
+      "French: the app speaks to you with tu everywhere."
+    ],
+    "fr": [
+      "Mises à jour : une mise à jour qui échoue dit pourquoi, et quand la retenter.",
+      "Mises à jour : seuls les essais ratés comptent dans la limite du jour, les versions rapprochées s’installent donc à la suite.",
+      "Aujourd’hui : une vérification en échec quitte ta liste dès qu’un passage suivant réussit sur la même branche.",
+      "Français : l’app te tutoie partout."
+    ],
+    "es": [
+      "Actualizaciones: una actualización fallida dice por qué y cuándo se puede reintentar.",
+      "Actualizaciones: solo los intentos fallidos cuentan para el límite diario, así que las versiones seguidas se instalan una tras otra.",
+      "Hoy: una comprobación fallida sale de tu lista en cuanto una ejecución posterior pasa en la misma rama.",
+      "Francés: la app tutea al usuario en todas partes."
+    ],
+    "zh-Hans": [
+      "更新：更新失败时会说明原因，以及何时可以重试。",
+      "更新：只有失败的尝试计入每日上限，因此相隔很近的版本可以接连安装。",
+      "今天：同一分支上后续运行通过后，失败的检查会立即从你的待办中移除。",
+      "法语：应用在各处都用“tu”称呼你。"
+    ]
+  }
+}
