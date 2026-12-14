@@ -13,6 +13,23 @@ struct MockAutomations: Sendable {
 
     static let webhookBase = "https://hub.example.com/hub/v1/automations"
 
+    /// The hub's four starting points (docs/hub-api.md §34 `templates`).
+    static let templates: [AutomationTemplate] = [
+        AutomationTemplate(
+            id: "dependency_bump", name: "Nightly dependency bump",
+            prompt: "Update the project's dependencies, keep the updates whose tests pass and open a pull request.",
+            cron: "0 3 * * *"),
+        AutomationTemplate(
+            id: "flaky_sweep", name: "Weekly flaky-test sweep",
+            prompt: "Run the tests several times, list the flaky ones and fix those that are simple to.", cron: "0 4 * * 1"),
+        AutomationTemplate(
+            id: "pr_review", name: "Daily PR review",
+            prompt: "Review the open pull requests waiting for review and write a short report.", cron: "0 9 * * 1-5"),
+        AutomationTemplate(
+            id: "release_notes", name: "Release notes draft",
+            prompt: "Draft the release notes from the pull requests merged since the last release.", cron: "0 16 * * 5"),
+    ]
+
     static func demo(now: Date) -> MockAutomations {
         func ago(_ seconds: TimeInterval) -> Date { now.addingTimeInterval(-seconds) }
         let hour: TimeInterval = 3600
@@ -140,10 +157,16 @@ extension MockServer {
         switch (request.method, Self.shape(parts, words: ["automations", "runs", "enabled", "run", "webhook-secret", "webhook"])) {
         case ("GET", "automations"):
             let book = db.automations
+            let events = Dictionary(uniqueKeysWithValues: AutomationGithubEvent.allCases.map { ($0.rawValue, true) })
             return .json(
                 AutomationsPage(
-                    automations: book.automations.map { book.shown($0, now: now) }, timezone: book.timezone,
-                    limits: book.limits))
+                    automations: book.automations.map { book.shown($0, now: now) },
+                    targets: ["session": true, "continue": true, "job": true],
+                    triggers: ["schedule": true, "check_failed": true, "issue_labeled": true, "webhook": true]
+                        .merging(events) { first, _ in first },
+                    timezone: book.timezone, limits: book.limits,
+                    capabilities: ["triggers", "precheck", "continue", "grace", "templates", "outcome"],
+                    templates: MockAutomations.templates))
 
         case ("POST", "automations"):
             let input = try request.decode(AutomationInput.self)
@@ -157,7 +180,9 @@ extension MockServer {
             let id = "au_\(db.nextHex(12))"
             let automation = Automation(
                 id: id, name: try checkedName(name), prompt: try checkedPrompt(prompt), enabled: false,
-                target: try checked(target), trigger: try checked(trigger, id: id), createdAt: now, updatedAt: now)
+                target: try checked(target), trigger: try checked(trigger, id: id), createdAt: now, updatedAt: now,
+                precheck: input.precheck, precheckDigest: input.precheck == nil ? nil : "3f9a0c1e5b7d2a44",
+                graceMinutes: input.graceMinutes)
             db.automations.automations.append(automation)
             var secret: String?
             if case .webhook = automation.trigger {
@@ -181,7 +206,12 @@ extension MockServer {
             let wasWebhook = automation.trigger.kind == .webhook
             if let name = input.name { automation.name = try checkedName(name) }
             if let prompt = input.prompt { automation.prompt = try checkedPrompt(prompt) }
-            if let target = input.target { automation.target = try checked(target) }
+            if let target = input.target {
+                automation.target = try checked(target)
+                automation.precheck = input.precheck
+                automation.precheckDigest = input.precheck == nil ? nil : "3f9a0c1e5b7d2a44"
+            }
+            if input.trigger != nil { automation.graceMinutes = input.graceMinutes }
             if let trigger = input.trigger { automation.trigger = try checked(trigger, id: automation.id) }
             automation.updatedAt = now
             db.automations.automations[index] = automation
@@ -267,6 +297,14 @@ extension MockServer {
                 throw .invalid(field: "mode", detail: "mode must be one of: default, acceptEdits, plan.")
             }
             return target
+        case .continueSession(let sessionID, let mode):
+            guard !sessionID.isEmpty else {
+                throw .invalid(field: "target.session_id", detail: "session_id is the session to continue.")
+            }
+            guard AutomationsPage.knownModes.contains(mode) || mode == "auto" else {
+                throw .invalid(field: "mode", detail: "mode must be one of: default, acceptEdits, plan, auto.")
+            }
+            return target
         case .job(let repo, let complexity):
             guard Self.isRepo(repo) else { throw .invalid(field: "target.repo", detail: "repo is a GitHub repository, owner/name.") }
             guard AutomationsPage.knownComplexities.contains(complexity) else {
@@ -297,6 +335,11 @@ extension MockServer {
             return trigger
         case .webhook:
             return .webhook(url: "\(MockAutomations.webhookBase)/\(id)/webhook")
+        case .github(_, let repo, _, _, _):
+            if let repo, !Self.isRepo(repo) {
+                throw .invalid(field: "trigger.repo", detail: "repo is a GitHub repository, owner/name.")
+            }
+            return trigger
         case .unknown:
             throw .invalid(field: "kind", detail: "kind must be one of: schedule, check_failed, issue_labeled, webhook.")
         }

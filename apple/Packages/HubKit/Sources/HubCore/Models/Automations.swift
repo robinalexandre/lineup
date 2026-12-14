@@ -8,11 +8,13 @@ import Foundation
 
 public enum AutomationTargetKind: String, LenientEnum, CaseIterable {
     case session
+    /// A message into a session that exists (a hub with the `continue` capability).
+    case continueSession = "continue"
     case job
     case unknown
 
     public static let unknownValue = AutomationTargetKind.unknown
-    public static let offered: [AutomationTargetKind] = [.session, .job]
+    public static let offered: [AutomationTargetKind] = [.session, .continueSession, .job]
 }
 
 public enum AutomationTriggerKind: String, LenientEnum, CaseIterable {
@@ -20,16 +22,36 @@ public enum AutomationTriggerKind: String, LenientEnum, CaseIterable {
     case checkFailed = "check_failed"
     case issueLabeled = "issue_labeled"
     case webhook
+    /// One of the `AutomationGithubEvent`s; the wire names the event itself.
+    case github
     case unknown
 
     public static let unknownValue = AutomationTriggerKind.unknown
-    public static let offered: [AutomationTriggerKind] = [.schedule, .checkFailed, .issueLabeled, .webhook]
+    public static let offered: [AutomationTriggerKind] = [.schedule, .checkFailed, .issueLabeled, .webhook, .github]
+}
+
+/// The GitHub events a trigger may wait for, each with optional filters (docs/hub-api.md §34).
+public enum AutomationGithubEvent: String, CaseIterable, Hashable, Sendable {
+    case prOpened = "pr_opened"
+    case prReady = "pr_ready"
+    case prMerged = "pr_merged"
+    case prClosed = "pr_closed"
+    case prConflicted = "pr_conflicted"
+    case checkPassed = "check_passed"
+    case reviewSubmitted = "review_submitted"
+    case reviewRequested = "review_requested"
+    case issueOpened = "issue_opened"
+    case issueAssigned = "issue_assigned"
+    case issueMentioned = "issue_mentioned"
+    case deploymentFinished = "deployment_finished"
 }
 
 /// Where a run goes: a new session in a folder of one computer, or a coding job on a repository.
 public enum AutomationTarget: Hashable, Sendable {
     /// `mode` is `default`, `acceptEdits` or `plan`, or one a later hub adds, kept as named.
     case session(machine: String, repo: String, branch: String?, mode: String)
+    /// A message into the session `sessionID`, in `mode`.
+    case continueSession(sessionID: String, mode: String)
     /// `repo` is `owner/name`; `complexity` is `simple`, `normal` or `complex`.
     case job(repo: String, complexity: String)
     /// A kind this build does not know, kept as named; never sent back.
@@ -38,6 +60,7 @@ public enum AutomationTarget: Hashable, Sendable {
     public var kind: AutomationTargetKind {
         switch self {
         case .session: .session
+        case .continueSession: .continueSession
         case .job: .job
         case .unknown: .unknown
         }
@@ -46,7 +69,9 @@ public enum AutomationTarget: Hashable, Sendable {
 
 extension AutomationTarget: Codable {
     enum CodingKeys: String, CodingKey {
-        case kind, machine, repo, branch, mode, complexity
+        case kind, machine, repo, branch, mode, complexity, precheck
+        case sessionID = "session_id"
+        case precheckDigest = "precheck_digest"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -60,6 +85,9 @@ extension AutomationTarget: Codable {
             self = .session(
                 machine: text(.machine), repo: text(.repo), branch: branch.isEmpty ? nil : branch,
                 mode: mode.isEmpty ? "default" : mode)
+        case .continueSession:
+            let mode = text(.mode)
+            self = .continueSession(sessionID: text(.sessionID), mode: mode.isEmpty ? "default" : mode)
         case .job:
             let complexity = text(.complexity)
             self = .job(repo: text(.repo), complexity: complexity.isEmpty ? "normal" : complexity)
@@ -77,6 +105,10 @@ extension AutomationTarget: Codable {
             try c.encode(machine, forKey: .machine)
             try c.encode(repo, forKey: .repo)
             try c.encodeIfPresent(branch, forKey: .branch)
+            try c.encode(mode, forKey: .mode)
+        case .continueSession(let sessionID, let mode):
+            try c.encode("continue", forKey: .kind)
+            try c.encode(sessionID, forKey: .sessionID)
             try c.encode(mode, forKey: .mode)
         case .job(let repo, let complexity):
             try c.encode("job", forKey: .kind)
@@ -99,6 +131,8 @@ public enum AutomationTrigger: Hashable, Sendable {
     case issueLabeled(repo: String, label: String)
     /// `url` is where the sender posts; its secret is shown once, when it is made.
     case webhook(url: String?)
+    /// A GitHub event; a `nil` filter is any, `authorMe` limits it to what the user wrote.
+    case github(event: AutomationGithubEvent, repo: String?, branch: String?, label: String?, authorMe: Bool)
     case unknown(kind: String)
 
     public var kind: AutomationTriggerKind {
@@ -107,6 +141,7 @@ public enum AutomationTrigger: Hashable, Sendable {
         case .checkFailed: .checkFailed
         case .issueLabeled: .issueLabeled
         case .webhook: .webhook
+        case .github: .github
         case .unknown: .unknown
         }
     }
@@ -114,7 +149,7 @@ public enum AutomationTrigger: Hashable, Sendable {
     /// Runs it starts come from outside: their facts are data, and a session runs asking first.
     public var isEvent: Bool {
         switch self {
-        case .checkFailed, .issueLabeled, .webhook: true
+        case .checkFailed, .issueLabeled, .webhook, .github: true
         case .schedule, .unknown: false
         }
     }
@@ -127,15 +162,26 @@ public enum AutomationTrigger: Hashable, Sendable {
 
 extension AutomationTrigger: Codable {
     enum CodingKeys: String, CodingKey {
-        case kind, cron, repo, check, label, url
+        case kind, cron, repo, check, label, url, branch
         case nextAt = "next_at"
+        case authorMe = "author_me"
+        case graceMinutes = "grace_minutes"
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let raw = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? ""
         func text(_ key: CodingKeys) -> String { (try? c.decodeIfPresent(String.self, forKey: key)) ?? "" }
+        if let event = AutomationGithubEvent(rawValue: raw) {
+            func filter(_ key: CodingKeys) -> String? { text(key).isEmpty ? nil : text(key) }
+            self = .github(
+                event: event, repo: filter(.repo), branch: filter(.branch), label: filter(.label),
+                authorMe: (try? c.decodeIfPresent(Bool.self, forKey: .authorMe)) ?? false)
+            return
+        }
         switch AutomationTriggerKind(rawValue: raw) ?? .unknown {
+        case .github:
+            self = .unknown(kind: raw)
         case .schedule:
             self = .schedule(cron: text(.cron), nextAt: (try? c.decodeIfPresent(Date.self, forKey: .nextAt)))
         case .checkFailed:
@@ -171,6 +217,12 @@ extension AutomationTrigger: Codable {
         case .webhook(let url):
             try c.encode("webhook", forKey: .kind)
             try c.encodeIfPresent(url, forKey: .url)
+        case .github(let event, let repo, let branch, let label, let authorMe):
+            try c.encode(event.rawValue, forKey: .kind)
+            try c.encodeIfPresent(repo, forKey: .repo)
+            try c.encodeIfPresent(branch, forKey: .branch)
+            try c.encodeIfPresent(label, forKey: .label)
+            try c.encode(authorMe, forKey: .authorMe)
         case .unknown(let kind):
             try c.encode(kind, forKey: .kind)
         }
@@ -208,6 +260,9 @@ public enum AutomationResultState: String, LenientEnum, CaseIterable {
     case stopped
     case refused
     case skipped
+    /// The computer's precheck said no, or has not been accepted there yet.
+    case skippedPrecheck = "skipped_precheck"
+    case precheckNotAccepted = "precheck_not_accepted"
     case unknown
 
     public static let unknownValue = AutomationResultState.unknown
@@ -225,10 +280,16 @@ public struct AutomationEvent: Codable, Hashable, Sendable {
     public var check: String?
     public var label: String?
     public var branch: String?
+    public var author: String?
+    public var labels: [String]
+    public var environment: String?
+    /// An outcome the event carries: `approved`, `changes_requested`, `success`, `failure`…
+    public var result: String?
 
     public init(
         kind: String, repo: String? = nil, number: Int? = nil, check: String? = nil, label: String? = nil,
-        branch: String? = nil
+        branch: String? = nil, author: String? = nil, labels: [String] = [], environment: String? = nil,
+        result: String? = nil
     ) {
         self.kind = kind
         self.repo = repo
@@ -236,10 +297,14 @@ public struct AutomationEvent: Codable, Hashable, Sendable {
         self.check = check
         self.label = label
         self.branch = branch
+        self.author = author
+        self.labels = labels
+        self.environment = environment
+        self.result = result
     }
 
     enum CodingKeys: String, CodingKey {
-        case kind, repo, number, check, label, branch
+        case kind, repo, number, check, label, branch, author, labels, environment, result
     }
 
     public init(from decoder: any Decoder) throws {
@@ -250,6 +315,31 @@ public struct AutomationEvent: Codable, Hashable, Sendable {
         check = (try? c.decodeIfPresent(String.self, forKey: .check))
         label = (try? c.decodeIfPresent(String.self, forKey: .label))
         branch = (try? c.decodeIfPresent(String.self, forKey: .branch))
+        author = (try? c.decodeIfPresent(String.self, forKey: .author))
+        labels = (try? c.decodeIfPresent([String].self, forKey: .labels)) ?? []
+        environment = (try? c.decodeIfPresent(String.self, forKey: .environment))
+        result = (try? c.decodeIfPresent(String.self, forKey: .result))
+    }
+}
+
+/// A run's tokens and what they would cost at the API's prices: an estimate, for the whole session.
+public struct AutomationRunUsage: Hashable, Sendable {
+    public var tokens: Int
+    public var costUSD: Double?
+
+    public init(tokens: Int, costUSD: Double? = nil) {
+        self.tokens = tokens
+        self.costUSD = costUSD
+    }
+
+    /// The session's `usage` (§8.3): its four token counts summed, and its estimated cost.
+    init?(json: [String: JSONValue]) {
+        func count(_ key: String) -> Int {
+            if case .number(let value)? = json[key] { return Int(value) }
+            return 0
+        }
+        tokens = ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"].reduce(0) { $0 + count($1) }
+        if case .number(let cost)? = json["cost_usd"] { costUSD = cost }
     }
 }
 
@@ -262,10 +352,14 @@ public struct AutomationResult: Codable, Hashable, Sendable {
     public var detail: String?
     public var job: String?
     public var pullRequest: URL?
+    public var usage: AutomationRunUsage?
+    /// The end of the agent's last reply.
+    public var lastReply: String?
 
     public init(
         state: AutomationResultState = .unknown, sessionID: String? = nil, held: RemoteCommandHeld? = nil,
-        detail: String? = nil, job: String? = nil, pullRequest: URL? = nil
+        detail: String? = nil, job: String? = nil, pullRequest: URL? = nil, usage: AutomationRunUsage? = nil,
+        lastReply: String? = nil
     ) {
         self.state = state
         self.sessionID = sessionID
@@ -273,12 +367,27 @@ public struct AutomationResult: Codable, Hashable, Sendable {
         self.detail = detail
         self.job = job
         self.pullRequest = pullRequest
+        self.usage = usage
+        self.lastReply = lastReply
     }
 
     enum CodingKeys: String, CodingKey {
-        case state, held, detail, job
+        case state, held, detail, job, usage
         case sessionID = "session_id"
         case pullRequest = "pull_request"
+        case lastReply = "last_reply"
+    }
+
+    /// Only the hub writes a result; what the app encodes leaves out the usage it derives.
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(state, forKey: .state)
+        try c.encodeIfPresent(sessionID, forKey: .sessionID)
+        try c.encodeIfPresent(held, forKey: .held)
+        try c.encodeIfPresent(detail, forKey: .detail)
+        try c.encodeIfPresent(job, forKey: .job)
+        try c.encodeIfPresent(pullRequest, forKey: .pullRequest)
+        try c.encodeIfPresent(lastReply, forKey: .lastReply)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -290,6 +399,10 @@ public struct AutomationResult: Codable, Hashable, Sendable {
         job = (try? c.decodeIfPresent(String.self, forKey: .job))
         let link = (try? c.decodeIfPresent(String.self, forKey: .pullRequest)) ?? ""
         pullRequest = link.hasPrefix("https://") ? URL(string: link) : nil
+        if let raw = (try? c.decodeIfPresent([String: JSONValue].self, forKey: .usage)) {
+            usage = AutomationRunUsage(json: raw)
+        }
+        lastReply = (try? c.decodeIfPresent(String.self, forKey: .lastReply))
     }
 }
 
@@ -305,13 +418,16 @@ public struct AutomationRun: Codable, Hashable, Sendable, Identifiable {
     public var code: String?
     public var detail: String?
     public var mode: String?
+    /// Said when the run went without something it asked for (a runner too old for its precheck).
+    public var note: String?
     public var result: AutomationResult
 
     public init(
         id: String, at: Date? = nil, cause: AutomationCause, tainted: Bool = false, event: AutomationEvent? = nil,
         status: AutomationRunStatus = .started, code: String? = nil, detail: String? = nil, mode: String? = nil,
-        result: AutomationResult = AutomationResult()
+        note: String? = nil, result: AutomationResult = AutomationResult()
     ) {
+        self.note = note
         self.id = id
         self.at = at
         self.cause = cause
@@ -325,7 +441,7 @@ public struct AutomationRun: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, at, cause, tainted, event, status, code, detail, mode, result
+        case id, at, cause, tainted, event, status, code, detail, mode, result, note
     }
 
     public init(from decoder: any Decoder) throws {
@@ -339,6 +455,7 @@ public struct AutomationRun: Codable, Hashable, Sendable, Identifiable {
         code = (try? c.decodeIfPresent(String.self, forKey: .code))
         detail = (try? c.decodeIfPresent(String.self, forKey: .detail))
         mode = (try? c.decodeIfPresent(String.self, forKey: .mode))
+        note = (try? c.decodeIfPresent(String.self, forKey: .note))
         result = (try? c.decodeIfPresent(AutomationResult.self, forKey: .result)) ?? AutomationResult()
     }
 
@@ -364,12 +481,22 @@ public struct Automation: Codable, Hashable, Sendable, Identifiable {
     public var updatedAt: Date?
     public var enabledAt: Date?
     public var lastRun: AutomationRun?
+    /// The command a session target's computer runs before an automatic run, and what the
+    /// computer's owner accepts for it (the digest's first digits).
+    public var precheck: String?
+    public var precheckDigest: String?
+    /// How late a schedule's missed time may still start, in minutes; nil from a hub with no such setting.
+    public var graceMinutes: Int?
 
     public init(
         id: String, name: String, prompt: String = "", enabled: Bool = false, target: AutomationTarget,
         trigger: AutomationTrigger, createdAt: Date? = nil, updatedAt: Date? = nil, enabledAt: Date? = nil,
-        lastRun: AutomationRun? = nil
+        lastRun: AutomationRun? = nil, precheck: String? = nil, precheckDigest: String? = nil,
+        graceMinutes: Int? = nil
     ) {
+        self.precheck = precheck
+        self.precheckDigest = precheckDigest
+        self.graceMinutes = graceMinutes
         self.id = id
         self.name = name
         self.prompt = prompt
@@ -402,6 +529,42 @@ public struct Automation: Codable, Hashable, Sendable, Identifiable {
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt))
         enabledAt = (try? c.decodeIfPresent(Date.self, forKey: .enabledAt))
         lastRun = (try? c.decodeIfPresent(AutomationRun.self, forKey: .lastRun))
+        let targetFields = try? c.nestedContainer(keyedBy: AutomationTarget.CodingKeys.self, forKey: .target)
+        let precheckText = (try? targetFields?.decodeIfPresent(String.self, forKey: .precheck)) ?? nil
+        precheck = (precheckText?.isEmpty ?? true) ? nil : precheckText
+        let digestText = (try? targetFields?.decodeIfPresent(String.self, forKey: .precheckDigest)) ?? nil
+        precheckDigest = (digestText?.isEmpty ?? true) ? nil : digestText
+        let triggerFields = try? c.nestedContainer(keyedBy: AutomationTrigger.CodingKeys.self, forKey: .trigger)
+        graceMinutes = (try? triggerFields?.decodeIfPresent(Int.self, forKey: .graceMinutes)) ?? nil
+    }
+}
+
+/// A starting point for the form (`templates` of `GET /automations`): the target is the user's to pick.
+public struct AutomationTemplate: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var prompt: String
+    public var cron: String
+
+    public init(id: String, name: String, prompt: String, cron: String) {
+        self.id = id
+        self.name = name
+        self.prompt = prompt
+        self.cron = cron
+    }
+
+    init?(json: JSONValue) {
+        guard case .object(let object) = json, case .string(let id)? = object["id"],
+            case .string(let prompt)? = object["prompt"]
+        else { return nil }
+        self.id = id
+        self.prompt = prompt
+        if case .string(let name)? = object["name"] { self.name = name } else { self.name = id }
+        if case .object(let trigger)? = object["trigger"], case .string(let cron)? = trigger["cron"] {
+            self.cron = cron
+        } else {
+            self.cron = "0 3 * * *"
+        }
     }
 }
 
@@ -411,17 +574,28 @@ public struct AutomationLimits: Codable, Hashable, Sendable {
     public var name: Int
     public var prompt: Int
     public var runsPerHour: Int
+    public var precheck: Int
+    public var graceMinutes: Int
+    public var defaultGraceMinutes: Int
 
-    public init(automations: Int = 50, name: Int = 80, prompt: Int = 8_000, runsPerHour: Int = 6) {
+    public init(
+        automations: Int = 50, name: Int = 80, prompt: Int = 8_000, runsPerHour: Int = 6, precheck: Int = 1_000,
+        graceMinutes: Int = 1_440, defaultGraceMinutes: Int = 15
+    ) {
         self.automations = automations
         self.name = name
         self.prompt = prompt
         self.runsPerHour = runsPerHour
+        self.precheck = precheck
+        self.graceMinutes = graceMinutes
+        self.defaultGraceMinutes = defaultGraceMinutes
     }
 
     enum CodingKeys: String, CodingKey {
-        case automations, name, prompt
+        case automations, name, prompt, precheck
         case runsPerHour = "runs_per_hour"
+        case graceMinutes = "grace_minutes"
+        case defaultGraceMinutes = "default_grace_minutes"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -431,6 +605,10 @@ public struct AutomationLimits: Codable, Hashable, Sendable {
         name = (try? c.decodeIfPresent(Int.self, forKey: .name)) ?? fallback.name
         prompt = (try? c.decodeIfPresent(Int.self, forKey: .prompt)) ?? fallback.prompt
         runsPerHour = (try? c.decodeIfPresent(Int.self, forKey: .runsPerHour)) ?? fallback.runsPerHour
+        precheck = (try? c.decodeIfPresent(Int.self, forKey: .precheck)) ?? fallback.precheck
+        graceMinutes = (try? c.decodeIfPresent(Int.self, forKey: .graceMinutes)) ?? fallback.graceMinutes
+        defaultGraceMinutes =
+            (try? c.decodeIfPresent(Int.self, forKey: .defaultGraceMinutes)) ?? fallback.defaultGraceMinutes
     }
 }
 
@@ -448,6 +626,10 @@ public struct AutomationsPage: Codable, Hashable, Sendable {
     public var defaultSessionMode: String?
     public var complexities: [String]
     public var limits: AutomationLimits
+    /// What this hub adds (`triggers`, `precheck`, `continue`, `grace`, `templates`, `outcome`); an
+    /// older hub names none, and the app offers none of them.
+    public var capabilities: [String]
+    public var templates: [AutomationTemplate]
 
     public static let knownModes = ["default", "acceptEdits", "plan"]
     public static let knownComplexities = ["simple", "normal", "complex"]
@@ -457,8 +639,11 @@ public struct AutomationsPage: Codable, Hashable, Sendable {
         triggers: [String: Bool] = ["schedule": true, "check_failed": true, "issue_labeled": true, "webhook": true],
         timezone: String? = nil, sessionModes: [String] = AutomationsPage.knownModes,
         defaultSessionMode: String? = nil,
-        complexities: [String] = AutomationsPage.knownComplexities, limits: AutomationLimits = AutomationLimits()
+        complexities: [String] = AutomationsPage.knownComplexities, limits: AutomationLimits = AutomationLimits(),
+        capabilities: [String] = [], templates: [AutomationTemplate] = []
     ) {
+        self.capabilities = capabilities
+        self.templates = templates
         self.automations = automations
         self.targets = targets
         self.triggers = triggers
@@ -470,7 +655,7 @@ public struct AutomationsPage: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case automations, targets, triggers, timezone, complexities, limits
+        case automations, targets, triggers, timezone, complexities, limits, capabilities, templates
         case sessionModes = "session_modes"
         case defaultSessionMode = "default_session_mode"
     }
@@ -492,6 +677,17 @@ public struct AutomationsPage: Codable, Hashable, Sendable {
         let levels = (try? c.decodeIfPresent([String].self, forKey: .complexities)) ?? []
         complexities = levels.isEmpty ? Self.knownComplexities : levels
         limits = (try? c.decodeIfPresent(AutomationLimits.self, forKey: .limits)) ?? AutomationLimits()
+        capabilities = (try? c.decodeIfPresent([String].self, forKey: .capabilities)) ?? []
+        let raw = (try? c.decodeIfPresent([JSONValue].self, forKey: .templates)) ?? []
+        templates = raw.compactMap(AutomationTemplate.init(json:))
+    }
+
+    /// Whether this hub has a capability (`precheck`, `grace`…).
+    public func has(_ capability: String) -> Bool { capabilities.contains(capability) }
+
+    /// Whether a GitHub event can fire here now; a hub that does not list it never does.
+    public func offers(_ event: AutomationGithubEvent) -> Bool {
+        has("triggers") && triggers[event.rawValue] == true
     }
 
     /// A map of switches, each value that is not a boolean left out.
@@ -502,11 +698,13 @@ public struct AutomationsPage: Codable, Hashable, Sendable {
 
     /// Whether a target can run here now; one the hub does not mention is taken as available.
     public func offers(_ target: AutomationTargetKind) -> Bool {
-        target != .unknown && targets[target.rawValue] != false
+        if target == .continueSession { return has("continue") && targets["continue"] == true }
+        return target != .unknown && targets[target.rawValue] != false
     }
 
     public func offers(_ trigger: AutomationTriggerKind) -> Bool {
-        trigger != .unknown && triggers[trigger.rawValue] != false
+        if trigger == .github { return AutomationGithubEvent.allCases.contains { offers($0) } }
+        return trigger != .unknown && triggers[trigger.rawValue] != false
     }
 
     public var isFull: Bool { automations.count >= limits.automations }
@@ -518,15 +716,64 @@ public struct AutomationInput: Codable, Hashable, Sendable {
     public var prompt: String?
     public var target: AutomationTarget?
     public var trigger: AutomationTrigger?
+    /// The command a new-session target's computer runs first, sent inside `target`; only with a
+    /// hub that has the `precheck` capability.
+    public var precheck: String? = nil
+    /// A schedule's grace in minutes, sent inside `trigger`; only with a hub that has `grace`.
+    public var graceMinutes: Int? = nil
 
-    public init(name: String? = nil, prompt: String? = nil, target: AutomationTarget? = nil, trigger: AutomationTrigger? = nil) {
+    public init(
+        name: String? = nil, prompt: String? = nil, target: AutomationTarget? = nil,
+        trigger: AutomationTrigger? = nil, precheck: String? = nil, graceMinutes: Int? = nil
+    ) {
         self.name = name
         self.prompt = prompt
         self.target = target
         self.trigger = trigger
+        self.precheck = precheck
+        self.graceMinutes = graceMinutes
     }
 
     public var isEmpty: Bool { name == nil && prompt == nil && target == nil && trigger == nil }
+
+    enum CodingKeys: String, CodingKey {
+        case name, prompt, target, trigger
+    }
+
+    /// The target and the trigger as the hub takes them, with what rides inside them.
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(name, forKey: .name)
+        try c.encodeIfPresent(prompt, forKey: .prompt)
+        if let target { try c.encode(TargetBody(target: target, precheck: precheck), forKey: .target) }
+        if let trigger { try c.encode(TriggerBody(trigger: trigger, grace: graceMinutes), forKey: .trigger) }
+    }
+
+    private struct TargetBody: Encodable {
+        var target: AutomationTarget
+        var precheck: String?
+
+        func encode(to encoder: any Encoder) throws {
+            try target.encode(to: encoder)
+            if case .session = target, let precheck, !precheck.isEmpty {
+                var c = encoder.container(keyedBy: AutomationTarget.CodingKeys.self)
+                try c.encode(precheck, forKey: .precheck)
+            }
+        }
+    }
+
+    private struct TriggerBody: Encodable {
+        var trigger: AutomationTrigger
+        var grace: Int?
+
+        func encode(to encoder: any Encoder) throws {
+            try trigger.encode(to: encoder)
+            if case .schedule = trigger, let grace {
+                var c = encoder.container(keyedBy: AutomationTrigger.CodingKeys.self)
+                try c.encode(grace, forKey: .graceMinutes)
+            }
+        }
+    }
 }
 
 /// `PUT /automations/{id}/enabled`
