@@ -50,6 +50,9 @@ COPY deploy/setup_drop.py ./deploy/
 # What the remote browser runs with there (its start scripts, proxy rules, page's door),
 # copied into a volume by that deploy's "files" service; some 25 KB.
 COPY compose/browser ./compose/browser
+# The computers' scripts, served to a computer set up from the app (hub_computer_setup.py);
+# some 600 KB, standard library only.
+COPY clients/session_upload/*.py clients/session_upload/install.sh ./clients/session_upload/
 # claude-agent-sdk from its source package, which has no Claude Code in it (the wheels
 # carry some 190 MB of it): the agent installs the pinned one itself (engine_cli.py).
 # /app/kb-store: the volume the agent shares with kb (compose/kb.yml), the agent's to write.
