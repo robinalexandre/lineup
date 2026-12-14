@@ -3275,7 +3275,7 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "awake": "on" | "off" | null}],             // kept awake while a session runs, its
                                                             // own switch (null: no runner, or one
                                                             // older than 1.10)
- "expected_versions": {"uploader": "1.7", "runner": "1.12"}}
+ "expected_versions": {"uploader": "1.7", "runner": "1.13"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
@@ -5977,7 +5977,7 @@ Run = {
   is not `manual`, once its `precheck_digest` was accepted there (`session_remote.py precheck
   NAME --accept DIGEST`): a non-zero exit ends the command `canceled` with a detail that starts
   `skipped_precheck`, shown as `result.state` `skipped_precheck` (`precheck_not_accepted` when
-  not accepted yet; `detail` says why). A runner older than 1.10 starts without it and the run's
+  not accepted yet; `detail` says why). A runner older than 1.13 starts without it and the run's
   `note` says so. `PATCH` and `POST` set it from a trusted device only, as the rest.
 - **Grace.** A schedule's `grace_minutes` (default `limits.default_grace_minutes`, 0 to
   `limits.grace_minutes`) is how late a missed time may still start.

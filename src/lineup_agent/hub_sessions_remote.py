@@ -43,7 +43,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from lineup_agent import hub_needs_you, hub_pr_files, hub_session_prs
+from lineup_agent import hub_needs_you, hub_session_prs
 from lineup_agent.automations import PRECHECK_CODES, REPLY_TAIL, TargetRefused
 from lineup_agent.hub import (
     _MACHINE,
@@ -134,7 +134,7 @@ COMPUTER = ("on", "off")
 # A message waits this long for its computer by default, at most MAX_QUEUE_HOURS.
 QUEUE_HOURS = 48
 # The first runner that runs a start's precheck (automations.py); an older one never gets one.
-PRECHECK_RUNNER = "1.10"
+PRECHECK_RUNNER = "1.13"
 MAX_QUEUE_HOURS = 168
 # A permission prompt or a question waits this long for the user, then is denied.
 PROMPT_LIFETIME = timedelta(minutes=30)
@@ -2503,7 +2503,7 @@ def _runner_command(
     if row["pr"]:
         found["pr"] = json.loads(row["pr"])
     if row["precheck"] and row["kind"] == "start":
-        # The command the computer's owner accepted or not (runner 1.10).
+        # The command the computer's owner accepted or not (runner 1.13).
         found["precheck"] = row["precheck"]
     if race and row["kind"] != "shell":
         found["diff"] = True

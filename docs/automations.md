@@ -119,7 +119,7 @@ python3 session_remote.py precheck widgets --revoke 3f9a0c1e5b7d2a44   # --revok
   the command, its arguments or its environment (only `LINEUP_FOLDER`, the folder's path). Its
   output is kept in `remote-precheck/<folder>.log` on the computer.
 - A start that the precheck stopped leaves no session behind.
-- Needs runner 1.10. A hub that finds an older runner on the computer starts the run without
+- Needs runner 1.13. A hub that finds an older runner on the computer starts the run without
   the precheck and says so on the run ("update the runner"); an older hub never sends one.
 
 ## The webhook
