@@ -1,0 +1,37 @@
+{
+  "version": "1.10.0",
+  "notes": {
+    "en": [
+      "Devices: your computers are listed in Settings, with their details and Wake and Sleep buttons when you set them up.",
+      "WhatsApp: a stuck connection restarts by itself, and Today tells you when it needs you.",
+      "Browsing: a site that blocks the assistant is tried again through your other exits, and the one that works is kept for that site.",
+      "Watches: pick the place on a map; offers too far away and a site's list pages are left out.",
+      "Places: wind and surf spots are places you can edit, move and add from the app.",
+      "Code: checks, pull requests and issues show what they relate to, one tap away."
+    ],
+    "fr": [
+      "Appareils : tes ordinateurs sont listés dans les Réglages, avec leurs détails et des boutons Réveiller et Mettre en veille une fois configurés.",
+      "WhatsApp : une connexion bloquée redémarre toute seule, et Aujourd’hui te prévient quand il faut agir.",
+      "Navigation : un site qui bloque l’assistant est retenté par tes autres sorties, et celle qui marche est gardée pour ce site.",
+      "Veilles : choisis le lieu sur une carte ; les offres trop loin et les pages de liste d’un site sont écartées.",
+      "Lieux : les spots de vent et de surf sont des lieux que tu modifies, déplaces et ajoutes depuis l’app.",
+      "Code : les vérifications, pull requests et tickets montrent ce qui leur est lié, à portée d’un geste."
+    ],
+    "es": [
+      "Dispositivos: tus ordenadores aparecen en Ajustes, con sus detalles y botones de Activar y Suspender cuando los configuras.",
+      "WhatsApp: una conexión atascada se reinicia sola, y Hoy te avisa cuando necesita algo de ti.",
+      "Navegación: un sitio que bloquea al asistente se reintenta por tus otras salidas, y la que funciona se guarda para ese sitio.",
+      "Seguimientos: elige el lugar en un mapa; se descartan las ofertas demasiado lejos y las páginas de listado de un sitio.",
+      "Lugares: los spots de viento y surf son lugares que editas, mueves y añades desde la app.",
+      "Código: las comprobaciones, pull requests e incidencias muestran con qué se relacionan, a un toque."
+    ],
+    "zh-Hans": [
+      "设备：你的电脑会列在设置中，显示详细信息，设置好后还有唤醒和睡眠按钮。",
+      "WhatsApp：卡住的连接会自动重启，需要你处理时“今天”会提醒你。",
+      "浏览：屏蔽助手的网站会通过你的其他出口重试，成功的出口会为该网站保留。",
+      "关注：在地图上选择地点；过远的报价和网站的列表页会被排除。",
+      "地点：风和冲浪地点现在是可在应用中编辑、移动和添加的地点。",
+      "代码：检查、拉取请求和问题会显示与之相关的内容，一点即达。"
+    ]
+  }
+}
