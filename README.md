@@ -412,6 +412,9 @@ was **not run against the real service** yet, collected from the feature pages:
 - **Sleep from the app**: the runner's `pmset sleepnow`, `systemctl suspend` and
   `SetSuspendState` were only tested with the command stubbed
   ([sessions.md](docs/sessions.md#sleep-from-the-app)).
+- **Adding a computer with one command**: run once on a Mac against a local hub, sending
+  only; never with the runner, over HTTPS, nor on Linux or Windows
+  ([sessions.md](docs/sessions.md#adding-a-computer)).
 - **Watches**: pages, feeds, web searches, eBay's Browse API and the private bridge were
   simulated only; the catalogue's search addresses were never opened from this repository
   ([watches.md](docs/watches.md)).
