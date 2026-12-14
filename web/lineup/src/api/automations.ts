@@ -8,13 +8,31 @@
 import type { HubClient } from './client';
 import type { Instant } from './types';
 
-export type TargetKind = 'session' | 'job';
-export type TriggerKind = 'schedule' | 'check_failed' | 'issue_labeled' | 'webhook';
+export type TargetKind = 'session' | 'continue' | 'job';
+/** The GitHub events a trigger may wait for, each with optional filters (§34). */
+export const GITHUB_EVENTS = [
+  'pr_opened',
+  'pr_ready',
+  'pr_merged',
+  'pr_closed',
+  'pr_conflicted',
+  'check_passed',
+  'review_submitted',
+  'review_requested',
+  'issue_opened',
+  'issue_assigned',
+  'issue_mentioned',
+  'deployment_finished',
+] as const;
+export type GithubEvent = (typeof GITHUB_EVENTS)[number];
+export type TriggerKind = 'schedule' | 'check_failed' | 'issue_labeled' | 'webhook' | GithubEvent;
 export type RunCause = 'schedule' | 'event' | 'webhook' | 'manual' | (string & {});
 export type RunStatus = 'started' | 'refused' | 'skipped' | (string & {});
 
-export const TARGET_KINDS: readonly TargetKind[] = ['session', 'job'];
-export const TRIGGER_KINDS: readonly TriggerKind[] = ['schedule', 'check_failed', 'issue_labeled', 'webhook'];
+export const TARGET_KINDS: readonly TargetKind[] = ['session', 'continue', 'job'];
+export const TRIGGER_KINDS: readonly TriggerKind[] = ['schedule', 'check_failed', 'issue_labeled', 'webhook', ...GITHUB_EVENTS];
+
+export const isGithubEvent = (kind: string): kind is GithubEvent => (GITHUB_EVENTS as readonly string[]).includes(kind);
 
 export interface SessionTarget {
   kind: 'session';
@@ -22,6 +40,17 @@ export interface SessionTarget {
   /** One of the folders the computer offers (`GET /sessions/remote`). */
   repo: string;
   branch: string | null;
+  mode: string;
+  /** A command the computer runs in the folder before a run; it skips the run when it fails. */
+  precheck: string | null;
+  /** What to accept on the computer for that command (its first digits). */
+  precheck_digest: string | null;
+}
+
+/** A message into a session that exists, instead of a new one. */
+export interface ContinueTarget {
+  kind: 'continue';
+  session_id: string;
   mode: string;
 }
 
@@ -38,13 +67,23 @@ export interface OtherTarget {
   name: string;
 }
 
-export type Target = SessionTarget | JobTarget | OtherTarget;
+export type Target = SessionTarget | ContinueTarget | JobTarget | OtherTarget;
 
 export interface ScheduleTrigger {
   kind: 'schedule';
   cron: string;
+  /** Minutes a missed time may still start late; null from a hub that has no such setting. */
+  grace_minutes: number | null;
   /** Null while the automation is off or no scheduler runs on the hub. */
   next_at: Instant | null;
+}
+
+export interface GithubTrigger {
+  kind: GithubEvent;
+  repo: string | null;
+  branch: string | null;
+  label: string | null;
+  author_me: boolean;
 }
 
 export interface CheckFailedTrigger {
@@ -69,7 +108,7 @@ export interface OtherTrigger {
   name: string;
 }
 
-export type Trigger = ScheduleTrigger | CheckFailedTrigger | IssueLabeledTrigger | WebhookTrigger | OtherTrigger;
+export type Trigger = ScheduleTrigger | CheckFailedTrigger | IssueLabeledTrigger | WebhookTrigger | GithubTrigger | OtherTrigger;
 
 export interface RunEvent {
   kind: string;
@@ -78,16 +117,28 @@ export interface RunEvent {
   check: string | null;
   label: string | null;
   branch: string | null;
+  author: string | null;
+  environment: string | null;
+  result: string | null;
+}
+
+/** A run's tokens and what they would cost at the API's prices: an estimate. */
+export interface RunUsage {
+  tokens: number;
+  cost_usd: number | null;
 }
 
 export interface RunResult {
-  /** A session's, a job's, or `refused`, `skipped`, `unknown`. */
+  /** A session's, a job's, or `refused`, `skipped`, `skipped_precheck`, `unknown`. */
   state: string;
   session_id: string | null;
   held: string | null;
   detail: string | null;
   job: string | null;
   pull_request: string | null;
+  usage: RunUsage | null;
+  /** The end of the agent's last reply. */
+  last_reply: string | null;
 }
 
 export interface Run {
@@ -101,6 +152,8 @@ export interface Run {
   code: string | null;
   detail: string | null;
   mode: string | null;
+  /** Said when the run went without something it asked for (a runner too old for its precheck). */
+  note: string | null;
   result: RunResult;
 }
 
@@ -122,6 +175,17 @@ export interface AutomationLimits {
   name: number;
   prompt: number;
   runs_per_hour: number;
+  precheck: number;
+  grace_minutes: number;
+  default_grace_minutes: number;
+}
+
+/** A starting point for the form (§34 `templates`); the target is the user's to pick. */
+export interface AutomationTemplate {
+  id: string;
+  name: string;
+  prompt: string;
+  cron: string;
 }
 
 export interface AutomationList {
@@ -129,6 +193,9 @@ export interface AutomationList {
   /** False: the hub cannot run it now (no runner, no coding jobs…); offered disabled. */
   targets: Record<TargetKind, boolean>;
   triggers: Record<TriggerKind, boolean>;
+  /** What this hub adds (`triggers`, `precheck`, `continue`, `grace`, `templates`, `outcome`). */
+  capabilities: string[];
+  templates: AutomationTemplate[];
   /** The server's time zone, where a schedule's hours are read. */
   timezone: string | null;
   session_modes: string[];
@@ -147,12 +214,16 @@ export interface AutomationDetail {
 export interface AutomationSpec {
   name: string;
   prompt: string;
-  target: { kind: 'session'; machine: string; repo: string; branch: string | null; mode: string } | { kind: 'job'; repo: string; complexity: string };
+  target:
+    | { kind: 'session'; machine: string; repo: string; branch: string | null; mode: string; precheck?: string | null }
+    | { kind: 'continue'; session_id: string; mode: string }
+    | { kind: 'job'; repo: string; complexity: string };
   trigger:
-    | { kind: 'schedule'; cron: string }
+    | { kind: 'schedule'; cron: string; grace_minutes?: number }
     | { kind: 'check_failed'; repo: string; check: string | null }
     | { kind: 'issue_labeled'; repo: string; label: string }
-    | { kind: 'webhook' };
+    | { kind: 'webhook' }
+    | { kind: GithubEvent; repo: string | null; branch: string | null; label: string | null; author_me: boolean };
 }
 
 export interface SavedAutomation {
@@ -177,17 +248,34 @@ const flag = (value: unknown): boolean => value !== false;
 export function readTarget(raw: unknown): Target {
   const t = obj(raw);
   if (t.kind === 'session') {
-    return { kind: 'session', machine: str(t.machine) ?? '', repo: str(t.repo) ?? '', branch: str(t.branch) || null, mode: str(t.mode) ?? 'default' };
+    return {
+      kind: 'session',
+      machine: str(t.machine) ?? '',
+      repo: str(t.repo) ?? '',
+      branch: str(t.branch) || null,
+      mode: str(t.mode) ?? 'default',
+      precheck: str(t.precheck) || null,
+      precheck_digest: str(t.precheck_digest) || null,
+    };
   }
+  if (t.kind === 'continue') return { kind: 'continue', session_id: str(t.session_id) ?? '', mode: str(t.mode) ?? 'default' };
   if (t.kind === 'job') return { kind: 'job', repo: str(t.repo) ?? '', complexity: str(t.complexity) ?? 'normal' };
   return { kind: 'other', name: str(t.kind) ?? '' };
 }
 
 export function readTrigger(raw: unknown): Trigger {
   const t = obj(raw);
+  if (typeof t.kind === 'string' && isGithubEvent(t.kind)) {
+    return { kind: t.kind, repo: str(t.repo) || null, branch: str(t.branch) || null, label: str(t.label) || null, author_me: t.author_me === true };
+  }
   switch (t.kind) {
     case 'schedule':
-      return { kind: 'schedule', cron: str(t.cron) ?? '', next_at: str(t.next_at) };
+      return {
+        kind: 'schedule',
+        cron: str(t.cron) ?? '',
+        grace_minutes: typeof t.grace_minutes === 'number' && Number.isInteger(t.grace_minutes) ? t.grace_minutes : null,
+        next_at: str(t.next_at),
+      };
     case 'check_failed':
       return { kind: 'check_failed', repo: str(t.repo) ?? '', check: str(t.check) || null };
     case 'issue_labeled':
@@ -209,7 +297,27 @@ function readEvent(raw: unknown): RunEvent | null {
     check: str(e.check),
     label: str(e.label),
     branch: str(e.branch),
+    author: str(e.author),
+    environment: str(e.environment),
+    result: str(e.result),
   };
+}
+
+/** The tokens and the price estimate a run's session counted (`usage`, §8.3), or none. */
+function readUsage(raw: unknown): RunUsage | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const u = obj(raw);
+  const tokens = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens'].reduce((sum, key) => sum + num(u[key], 0), 0);
+  const cost = typeof u.cost_usd === 'number' && Number.isFinite(u.cost_usd) ? u.cost_usd : null;
+  return { tokens, cost_usd: cost };
+}
+
+function readTemplate(raw: unknown): AutomationTemplate | null {
+  const t = obj(raw);
+  const id = str(t.id);
+  const prompt = str(t.prompt);
+  if (!id || !prompt) return null;
+  return { id, name: str(t.name) ?? id, prompt, cron: str(obj(t.trigger).cron) ?? '0 3 * * *' };
 }
 
 export function readRun(raw: unknown): Run | null {
@@ -227,6 +335,7 @@ export function readRun(raw: unknown): Run | null {
     code: str(r.code),
     detail: str(r.detail),
     mode: str(r.mode),
+    note: str(r.note),
     result: {
       state: str(result.state) ?? 'unknown',
       session_id: str(result.session_id),
@@ -234,6 +343,8 @@ export function readRun(raw: unknown): Run | null {
       detail: str(result.detail),
       job: str(result.job),
       pull_request: str(result.pull_request),
+      usage: readUsage(result.usage),
+      last_reply: str(result.last_reply),
     },
   };
 }
@@ -275,13 +386,19 @@ export function readAutomationList(raw: unknown): AutomationList {
   const complexities = strings(a.complexities);
   return {
     automations: automationsOf(a.automations),
-    targets: { session: flag(targets.session), job: flag(targets.job) },
+    targets: { session: flag(targets.session), continue: targets.continue === true, job: flag(targets.job) },
+    // A GitHub event an older hub does not list is not offered (it would be refused).
     triggers: {
       schedule: flag(triggers.schedule),
       check_failed: flag(triggers.check_failed),
       issue_labeled: flag(triggers.issue_labeled),
       webhook: flag(triggers.webhook),
-    },
+      ...Object.fromEntries(GITHUB_EVENTS.map((kind) => [kind, triggers[kind] === true])),
+    } as Record<TriggerKind, boolean>,
+    capabilities: strings(a.capabilities),
+    templates: list(a.templates)
+      .map(readTemplate)
+      .filter((template): template is AutomationTemplate => template !== null),
     timezone: str(a.timezone),
     session_modes: modes.length > 0 ? modes : ['default', 'acceptEdits', 'plan'],
     default_session_mode: str(a.default_session_mode) ?? null,
@@ -291,6 +408,9 @@ export function readAutomationList(raw: unknown): AutomationList {
       name: num(limits.name, 80),
       prompt: num(limits.prompt, 8000),
       runs_per_hour: num(limits.runs_per_hour, 6),
+      precheck: num(limits.precheck, 1000),
+      grace_minutes: num(limits.grace_minutes, 1440),
+      default_grace_minutes: num(limits.default_grace_minutes, 15),
     },
   };
 }

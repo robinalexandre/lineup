@@ -11,13 +11,15 @@ import { Link } from 'react-router';
 import {
   changeAutomation,
   createAutomation,
-  TRIGGER_KINDS,
+  GITHUB_EVENTS,
+  isGithubEvent,
   type Automation,
   type AutomationList,
   type AutomationSpec,
+  type GithubEvent,
+  type GithubTrigger,
   type SavedAutomation,
   type TargetKind,
-  type TriggerKind,
 } from '../../api/automations';
 import { newIdempotencyKey } from '../../api/client';
 import { isHubError } from '../../api/errors';
@@ -53,6 +55,14 @@ import {
 /** Monday first, as a week reads. */
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
+/** What the form's trigger choice offers: the GitHub events share one choice of their own. */
+type FormTrigger = 'schedule' | 'check_failed' | 'issue_labeled' | 'webhook' | 'github';
+const FORM_TRIGGERS: readonly FormTrigger[] = ['schedule', 'check_failed', 'issue_labeled', 'webhook', 'github'];
+
+function formTriggerOff(list: AutomationList, kind: FormTrigger): boolean {
+  return kind === 'github' ? !GITHUB_EVENTS.some((event) => list.triggers[event]) : !list.triggers[kind];
+}
+
 export function AutomationForm({
   list,
   automation,
@@ -77,7 +87,13 @@ export function AutomationForm({
   const [name, setName] = useState(automation?.name ?? '');
   const [prompt, setPrompt] = useState(automation?.prompt ?? '');
   const [targetKind, setTargetKind] = useState<TargetKind>(
-    target?.kind === 'job' ? 'job' : target?.kind === 'session' || sessionsHere || !list.targets.job ? 'session' : 'job',
+    target?.kind === 'job'
+      ? 'job'
+      : target?.kind === 'continue'
+        ? 'continue'
+        : target?.kind === 'session' || sessionsHere || !list.targets.job
+          ? 'session'
+          : 'job',
   );
   // Empty until picked: the computers arrive after the sheet opens, so the first ready one stands in.
   const [pickedMachine, setMachine] = useState(target?.kind === 'session' ? target.machine : '');
@@ -88,12 +104,25 @@ export function AutomationForm({
   const folder = pickedFolder || firstFolder(offered);
   const [branch, setBranch] = useState(target?.kind === 'session' ? (target.branch ?? '') : '');
   const [mode, setMode] = useState(
-    target?.kind === 'session' ? target.mode : startingMode(list.session_modes, list.default_session_mode),
+    target?.kind === 'session' || target?.kind === 'continue' ? target.mode : startingMode(list.session_modes, list.default_session_mode),
   );
   const [jobRepo, setJobRepo] = useState(target?.kind === 'job' ? target.repo : '');
   const [complexity, setComplexity] = useState(target?.kind === 'job' ? target.complexity : 'normal');
-  const firstTrigger = TRIGGER_KINDS.find((kind) => list.triggers[kind]) ?? 'schedule';
-  const [triggerKind, setTriggerKind] = useState<TriggerKind>(trigger && trigger.kind !== 'other' ? trigger.kind : firstTrigger);
+  const firstTrigger = FORM_TRIGGERS.find((kind) => !formTriggerOff(list, kind)) ?? 'schedule';
+  const [triggerKind, setTriggerKind] = useState<FormTrigger>(
+    trigger && isGithubEvent(trigger.kind) ? 'github' : trigger && trigger.kind !== 'other' ? (trigger.kind as FormTrigger) : firstTrigger,
+  );
+  const githubTrigger = trigger && isGithubEvent(trigger.kind) ? (trigger as GithubTrigger) : null;
+  const [githubEvent, setGithubEvent] = useState<GithubEvent>(githubTrigger?.kind ?? GITHUB_EVENTS.find((kind) => list.triggers[kind]) ?? 'pr_opened');
+  const [ghRepo, setGhRepo] = useState(githubTrigger?.repo ?? '');
+  const [ghBranch, setGhBranch] = useState(githubTrigger?.branch ?? '');
+  const [ghLabel, setGhLabel] = useState(githubTrigger?.label ?? '');
+  const [ghMine, setGhMine] = useState(githubTrigger?.author_me ?? false);
+  const [grace, setGrace] = useState(
+    trigger?.kind === 'schedule' && trigger.grace_minutes !== null ? String(trigger.grace_minutes) : String(list.limits.default_grace_minutes),
+  );
+  const [precheck, setPrecheck] = useState(target?.kind === 'session' ? (target.precheck ?? '') : '');
+  const [sessionId, setSessionId] = useState(target?.kind === 'continue' ? target.session_id : '');
   const [schedule, setSchedule] = useState<ScheduleForm>(scheduleFormOf(trigger?.kind === 'schedule' ? trigger.cron : null));
   const [triggerRepo, setTriggerRepo] = useState(trigger?.kind === 'check_failed' || trigger?.kind === 'issue_labeled' ? trigger.repo : '');
   const [check, setCheck] = useState(trigger?.kind === 'check_failed' ? (trigger.check ?? '') : '');
@@ -115,7 +144,18 @@ export function AutomationForm({
     let targetSpec: AutomationSpec['target'];
     if (targetKind === 'session') {
       if (!machine || !folder || !plainBranch(branch)) return null;
-      targetSpec = { kind: 'session', machine, repo: folder, branch: branch.trim() || null, mode };
+      if (precheck.length > list.limits.precheck) return null;
+      targetSpec = {
+        kind: 'session',
+        machine,
+        repo: folder,
+        branch: branch.trim() || null,
+        mode,
+        ...(precheck.trim() ? { precheck: precheck.trim() } : {}),
+      };
+    } else if (targetKind === 'continue') {
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(sessionId.trim())) return null;
+      targetSpec = { kind: 'continue', session_id: sessionId.trim(), mode };
     } else {
       if (!plainRepo(jobRepo)) return null;
       targetSpec = { kind: 'job', repo: jobRepo.trim(), complexity };
@@ -123,7 +163,19 @@ export function AutomationForm({
     let triggerSpec: AutomationSpec['trigger'];
     if (triggerKind === 'schedule') {
       if (!cron) return null;
-      triggerSpec = { kind: 'schedule', cron };
+      const minutes = Number(grace);
+      if (!Number.isInteger(minutes) || minutes < 0 || minutes > list.limits.grace_minutes) return null;
+      triggerSpec = list.capabilities.includes('grace') ? { kind: 'schedule', cron, grace_minutes: minutes } : { kind: 'schedule', cron };
+    } else if (triggerKind === 'github') {
+      if (ghRepo.trim() !== '' && !plainRepo(ghRepo)) return null;
+      if (!plainBranch(ghBranch) || (ghLabel.trim() !== '' && !plainName(ghLabel))) return null;
+      triggerSpec = {
+        kind: githubEvent,
+        repo: ghRepo.trim() || null,
+        branch: ghBranch.trim() || null,
+        label: ghLabel.trim() || null,
+        author_me: ghMine,
+      };
     } else if (triggerKind === 'check_failed') {
       if (!plainRepo(triggerRepo) || (check.trim() !== '' && !plainName(check))) return null;
       triggerSpec = { kind: 'check_failed', repo: triggerRepo.trim(), check: check.trim() || null };
@@ -136,8 +188,18 @@ export function AutomationForm({
     return { name: name.trim(), prompt: prompt.trim(), target: targetSpec, trigger: triggerSpec };
   })();
 
-  const targetOff = (kind: TargetKind) => (kind === 'session' ? !sessionsHere : !list.targets.job);
-  const triggerOff = (kind: TriggerKind) => !list.triggers[kind];
+  const targetOff = (kind: TargetKind) =>
+    kind === 'session' ? !sessionsHere : kind === 'continue' ? !sessionsHere || !list.targets.continue : !list.targets.job;
+  const triggerOff = (kind: FormTrigger) => formTriggerOff(list, kind);
+
+  const applyTemplate = (templateId: string) => {
+    const template = list.templates.find((t) => t.id === templateId);
+    if (!template) return;
+    setName(copy.more.templates[template.id] ?? template.name);
+    setPrompt(template.prompt);
+    setTriggerKind('schedule');
+    setSchedule(scheduleFormOf(template.cron));
+  };
   const canSave = spec !== null && !targetOff(targetKind) && !triggerOff(triggerKind);
 
   const save = async () => {
@@ -192,6 +254,23 @@ export function AutomationForm({
   return (
     <Dialog title={automation ? words.editTitle : words.createTitle} onClose={onClose} footer={footer}>
       <div className="automation-form">
+        {!automation && list.templates.length > 0 ? (
+          <Field id={ids('template')} label={copy.more.template}>
+            <select
+              id={ids('template')}
+              className="assistant__select"
+              defaultValue=""
+              onChange={(event) => applyTemplate(event.target.value)}
+            >
+              <option value="">{copy.more.templateNone}</option>
+              {list.templates.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {copy.more.templates[template.id] ?? template.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : null}
         <Field id={ids('name')} label={words.name}>
           <input
             id={ids('name')}
@@ -223,6 +302,9 @@ export function AutomationForm({
           value={targetKind}
           options={[
             { value: 'session', label: words.targetSession, off: targetOff('session') ? words.unavailable.session! : null },
+            ...(list.capabilities.includes('continue')
+              ? [{ value: 'continue', label: copy.more.targetContinue, off: targetOff('continue') ? words.unavailable.session! : null }]
+              : []),
             { value: 'job', label: words.targetJob, off: targetOff('job') ? words.unavailable.job! : null },
           ]}
           onChange={(value) => setTargetKind(value as TargetKind)}
@@ -295,8 +377,49 @@ export function AutomationForm({
                 </select>
                 {under('mode', false)}
               </Field>
+              {list.capabilities.includes('precheck') ? (
+                <Field id={ids('precheck')} label={copy.more.precheck} help={copy.more.precheckHelp}>
+                  <textarea
+                    id={ids('precheck')}
+                    className="field__input field__input--area t-mono"
+                    rows={2}
+                    value={precheck}
+                    maxLength={list.limits.precheck}
+                    onChange={(event) => setPrecheck(event.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                  {target?.kind === 'session' && target.precheck && target.precheck_digest && precheck.trim() === target.precheck ? (
+                    <span className="field__help t-mono">{copy.more.precheckAccept(folder, target.precheck_digest)}</span>
+                  ) : null}
+                </Field>
+              ) : null}
             </>
           )
+        ) : null}
+
+        {targetKind === 'continue' && !targetOff('continue') ? (
+          <>
+            <Field id={ids('session-id')} label={copy.more.sessionId} help={copy.more.sessionIdHelp}>
+              <input
+                id={ids('session-id')}
+                className="field__input t-mono"
+                value={sessionId}
+                onChange={(event) => setSessionId(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </Field>
+            <Field id={ids('continue-mode')} label={words.mode}>
+              <select id={ids('continue-mode')} className="assistant__select" value={mode} onChange={(event) => setMode(event.target.value)}>
+                {list.session_modes.map((value) => (
+                  <option key={value} value={value}>
+                    {modeLabel(value)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </>
         ) : null}
 
         {targetKind === 'job' && !targetOff('job') ? (
@@ -331,13 +454,67 @@ export function AutomationForm({
           legend={words.trigger}
           name={ids('trigger')}
           value={triggerKind}
-          options={TRIGGER_KINDS.map((kind) => ({
+          options={FORM_TRIGGERS.filter((kind) => kind !== 'github' || list.capabilities.includes('triggers')).map((kind) => ({
             value: kind,
-            label: words.triggers[kind] ?? kind,
-            off: triggerOff(kind) ? (words.unavailable[kind] ?? null) : null,
+            label: kind === 'github' ? copy.more.githubEvent : (words.triggers[kind] ?? kind),
+            off: triggerOff(kind) ? (words.unavailable[kind] ?? words.unavailable.check_failed ?? null) : null,
           }))}
-          onChange={(value) => setTriggerKind(value as TriggerKind)}
+          onChange={(value) => setTriggerKind(value as FormTrigger)}
         />
+
+        {triggerKind === 'github' && !triggerOff('github') ? (
+          <>
+            <Field id={ids('event')} label={copy.more.event} help={copy.more.githubHelp}>
+              <select id={ids('event')} className="assistant__select" value={githubEvent} onChange={(event) => setGithubEvent(event.target.value as GithubEvent)}>
+                {GITHUB_EVENTS.filter((kind) => list.triggers[kind] || kind === githubEvent).map((kind) => (
+                  <option key={kind} value={kind}>
+                    {copy.more.events[kind] ?? kind}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field id={ids('gh-repo')} label={copy.more.filterRepo} help={copy.more.filtersHelp}>
+              <input
+                id={ids('gh-repo')}
+                className="field__input t-mono"
+                value={ghRepo}
+                onChange={(event) => setGhRepo(event.target.value)}
+                aria-invalid={(ghRepo.trim() !== '' && !plainRepo(ghRepo)) || undefined}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="owner/name"
+              />
+              {under('triggerRepo', ghRepo.trim() !== '' && !plainRepo(ghRepo))}
+            </Field>
+            <Field id={ids('gh-branch')} label={copy.more.filterBranch}>
+              <input
+                id={ids('gh-branch')}
+                className="field__input t-mono"
+                value={ghBranch}
+                onChange={(event) => setGhBranch(event.target.value)}
+                aria-invalid={!plainBranch(ghBranch) || undefined}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              {under('branch', !plainBranch(ghBranch))}
+            </Field>
+            <Field id={ids('gh-label')} label={copy.more.filterLabel}>
+              <input
+                id={ids('gh-label')}
+                className="field__input t-mono"
+                value={ghLabel}
+                onChange={(event) => setGhLabel(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              {under('label', ghLabel.trim() !== '' && !plainName(ghLabel))}
+            </Field>
+            <label className="automation-form__choice">
+              <input type="checkbox" checked={ghMine} onChange={(event) => setGhMine(event.target.checked)} />
+              <span>{copy.more.filterMine}</span>
+            </label>
+          </>
+        ) : null}
 
         {triggerKind === 'schedule' && !triggerOff('schedule') ? (
           <ScheduleFields
@@ -348,6 +525,19 @@ export function AutomationForm({
             timezone={list.timezone}
             problem={refused?.field === 'cron' ? refused.text : null}
           />
+        ) : null}
+        {triggerKind === 'schedule' && !triggerOff('schedule') && list.capabilities.includes('grace') ? (
+          <Field id={ids('grace')} label={copy.more.grace} help={copy.more.graceHelp(list.limits.default_grace_minutes, list.limits.grace_minutes)}>
+            <input
+              id={ids('grace')}
+              type="number"
+              min={0}
+              max={list.limits.grace_minutes}
+              className="field__input"
+              value={grace}
+              onChange={(event) => setGrace(event.target.value)}
+            />
+          </Field>
         ) : null}
 
         {(triggerKind === 'check_failed' || triggerKind === 'issue_labeled') && !triggerOff(triggerKind) ? (

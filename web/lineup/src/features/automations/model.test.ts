@@ -11,6 +11,8 @@ import {
   cronOf,
   eventFacts,
   fieldOf,
+  firedByEvent,
+  graceSummary,
   runStateText,
   runWorkStatus,
   scheduleFormOf,
@@ -19,6 +21,7 @@ import {
   targetSummary,
   triggerSummary,
   trustRefusal,
+  usageText,
 } from './model';
 import { checkRun, nightlyRun, refusedRun } from './testFixtures';
 
@@ -86,10 +89,10 @@ describe('a schedule in words', () => {
 describe('targets, triggers and runs in words', () => {
   it('sums a target and a trigger up in one line', () => {
     inEnglish();
-    expect(targetSummary({ kind: 'session', machine: 'mac', repo: 'widgets', branch: 'chore/deps', mode: 'default' })).toBe(
-      'mac · widgets · chore/deps',
-    );
-    expect(targetSummary({ kind: 'session', machine: 'mac', repo: 'widgets', branch: null, mode: 'default' })).toBe('mac · widgets');
+    const session = { kind: 'session' as const, machine: 'mac', repo: 'widgets', mode: 'default', precheck: null, precheck_digest: null };
+    expect(targetSummary({ ...session, branch: 'chore/deps' })).toBe('mac · widgets · chore/deps');
+    expect(targetSummary({ ...session, branch: null })).toBe('mac · widgets');
+    expect(targetSummary({ kind: 'continue', session_id: 'abc-1', mode: 'default' })).toContain('abc-1');
     expect(targetSummary({ kind: 'job', repo: 'me/widgets', complexity: 'normal' })).toBe('Job · me/widgets');
     expect(triggerSummary({ kind: 'check_failed', repo: 'me/widgets', check: null })).toBe('When a check fails on me/widgets');
     expect(triggerSummary({ kind: 'check_failed', repo: 'me/widgets', check: 'test' })).toBe('When the check “test” fails on me/widgets');
@@ -98,6 +101,22 @@ describe('targets, triggers and runs in words', () => {
     );
     expect(triggerSummary({ kind: 'webhook', url: null })).toBe('When its webhook is called');
     expect(triggerSummary({ kind: 'other', name: 'moon' })).toContain('moon');
+  });
+
+  it('says a GitHub event with its filters, a precheck stop and a run’s cost', () => {
+    inEnglish();
+    expect(triggerSummary({ kind: 'pr_opened', repo: null, branch: null, label: null, author_me: false })).toBe('A pull request is opened');
+    expect(triggerSummary({ kind: 'review_requested', repo: 'me/widgets', branch: 'main', label: 'agent', author_me: true })).toBe(
+      'A review is requested of you · repository me/widgets · main · label “agent” · mine',
+    );
+    expect(firedByEvent('pr_merged')).toBe(true);
+    expect(firedByEvent('schedule')).toBe(false);
+    expect(graceSummary({ kind: 'schedule', cron: '0 3 * * *', grace_minutes: 0, next_at: null })).toBe('A missed time is not caught up');
+    expect(graceSummary({ kind: 'schedule', cron: '0 3 * * *', grace_minutes: null, next_at: null })).toBeNull();
+    expect(runStateText(run({ id: 'x', result: { state: 'skipped_precheck' } }))).toBe('Skipped by its precheck');
+    expect(runStateText(run({ id: 'x', result: { state: 'precheck_not_accepted' } }))).toBe('Precheck not accepted on the computer yet');
+    expect(usageText({ tokens: 12345, cost_usd: 0.12 })).toBe('12,345 tokens, about $0.12 at the API’s prices');
+    expect(usageText({ tokens: 5, cost_usd: null })).toBe('5 tokens');
   });
 
   it('maps a run to the shared states, with its words', () => {
