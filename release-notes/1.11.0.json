@@ -1,0 +1,25 @@
+{
+  "version": "1.11.0",
+  "notes": {
+    "en": [
+      "Watches: hide a listing you don't want; it never shows again for that search, with Undo and a list to bring it back.",
+      "Watches: a place's radius now goes down to 100 m.",
+      "Watches: a listing's town is found even when the site writes it apart from the price, so its distance shows."
+    ],
+    "fr": [
+      "Veilles : masque une annonce qui ne t’intéresse pas, elle ne revient plus dans cette recherche, avec Annuler et une liste pour la retrouver.",
+      "Veilles : le rayon autour d’un lieu descend maintenant jusqu’à 100 m.",
+      "Veilles : la ville d’une annonce est trouvée même quand le site l’écrit à part du prix, sa distance s’affiche donc."
+    ],
+    "es": [
+      "Búsquedas: oculta un anuncio que no quieres; no vuelve a aparecer en esa búsqueda, con Deshacer y una lista para recuperarlo.",
+      "Búsquedas: el radio alrededor de un lugar baja ahora hasta 100 m.",
+      "Búsquedas: la ciudad de un anuncio se encuentra aunque el sitio la escriba aparte del precio, así se ve su distancia."
+    ],
+    "zh-Hans": [
+      "关注：隐藏不想要的信息，它不会再出现在这次搜索中，可撤销，也可在列表中找回。",
+      "关注：地点周围的半径现在最小可设为 100 米。",
+      "关注：即使网站把城市与价格分开写，也能找到信息所在的城市，从而显示距离。"
+    ]
+  }
+}
