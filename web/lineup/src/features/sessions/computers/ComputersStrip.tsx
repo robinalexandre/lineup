@@ -5,7 +5,9 @@
  */
 
 import { useState } from 'react';
+import { Link } from 'react-router';
 import type { ComputerStatus } from '../../../api/sessions';
+import { paths } from '../../../app/links';
 import { agoAge, parseInstant } from '../../../shared/format';
 import { useNow } from '../../../shared/hooks';
 import { computersCopy } from './copy';
@@ -66,7 +68,9 @@ function ComputerRow({ computer, now }: { computer: ComputerStatus; now: Date })
   const versions = versionTexts(computer);
   return (
     <li className="computer">
-      <span className="computer__name t-mono">{computer.machine}</span>
+      <Link className="computer__name t-mono" to={paths.computer(computer.machine)} title={computersCopy.open}>
+        {computer.machine}
+      </Link>
       {warnings.map((text) => (
         <span key={text} className="chip chip--amber" title={computersCopy.warningHint}>
           {text}

@@ -199,4 +199,12 @@ describe('the computers under the plan', () => {
     expect(screen.queryByRole('region', { name: 'Computers' })).toBeNull();
     expect(calls.some((call) => call.path === '/hub/v1/sessions/computers')).toBe(false);
   });
+
+  it('links each computer to its page in Settings › Devices', async () => {
+    open([mac]);
+    const strip = await screen.findByRole('region', { name: 'Computers' });
+    await userEvent.click(within(strip).getByRole('button', { expanded: false }));
+    const link = within(strip).getByRole('link', { name: 'mac' });
+    expect(link).toHaveAttribute('href', '/lineup/settings/devices/mac');
+  });
 });

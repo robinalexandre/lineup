@@ -71,6 +71,9 @@ export const FEATURES = [
   'sessions_pr_links_manual',
   // Each computer's battery, CPU, memory and disk (§8.9): absent from a hub that predates it.
   'computers_status',
+  // Each computer's state, Wake and Sleep in Réglages › Appareils (§8.9): absent from a hub that
+  // predates it; the computers then show without state or buttons.
+  'computers_power',
   // The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
   'sessions_last_reply',
   // Local usage analytics, kept on the user's server (§35): absent from a hub that predates it,
