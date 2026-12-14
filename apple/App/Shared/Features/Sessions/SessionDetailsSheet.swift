@@ -80,7 +80,7 @@ struct SessionDetailsSheet: View {
     private func save() {
         let kept = session.displayTitle ?? ""
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let changes = SessionChanges(
+        let changes = SessionEdit(
             title: trimmed.isEmpty || trimmed == kept ? nil : trimmed, note: note,
             doneMeans: done.trimmingCharacters(in: .whitespacesAndNewlines))
         let session = session

@@ -674,7 +674,7 @@ public enum Routes {
         /// Feature `sessions_manage` (§8.3): renames, pins, archives or annotates a session on the hub. A
         /// rename and a delete need a trusted app (`403 untrusted_pairing`, `no_passkey`, `passkey_required`).
         /// Idempotent, so no key; the answer is the session's detail.
-        public static func manage(_ id: String, _ changes: SessionChanges) -> Endpoint<SessionDetail> {
+        public static func manage(_ id: String, _ changes: SessionEdit) -> Endpoint<SessionDetail> {
             .send(.patch, "/sessions/\(segment(id))", body: changes)
         }
 

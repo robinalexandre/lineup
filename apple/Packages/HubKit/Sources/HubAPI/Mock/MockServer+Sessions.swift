@@ -197,7 +197,7 @@ extension MockServer {
             db.sessions.remove(at: index)
             return .noContent
         }
-        guard let body = request.body, let changes = try? HubJSON.decode(SessionChanges.self, from: body) else {
+        guard let body = request.body, let changes = try? HubJSON.decode(SessionEdit.self, from: body) else {
             throw .badRequest(detail: "send at least one of title, pinned, archived, note, done_means")
         }
         db.sessions[index] = changes.applied(to: db.sessions[index])

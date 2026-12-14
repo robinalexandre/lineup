@@ -19,7 +19,7 @@ final class SessionManageStore {
     }
 
     @discardableResult
-    func change(_ changes: SessionChanges, of session: SessionSummary, label: String) async -> OptimisticOutcome<SessionDetail> {
+    func change(_ changes: SessionEdit, of session: SessionSummary, label: String) async -> OptimisticOutcome<SessionDetail> {
         let before = session
         return await repository.mutate(
             label, Routes.Sessions.manage(session.id, changes), queues: false,
@@ -30,12 +30,12 @@ final class SessionManageStore {
 
     func pin(_ session: SessionSummary, _ pinned: Bool) async {
         await change(
-            SessionChanges(pinned: pinned), of: session, label: SessionsCopy.string("sessions.manage.label.pin"))
+            SessionEdit(pinned: pinned), of: session, label: SessionsCopy.string("sessions.manage.label.pin"))
     }
 
     func archive(_ session: SessionSummary, _ archived: Bool) async {
         await change(
-            SessionChanges(archived: archived), of: session, label: SessionsCopy.string("sessions.manage.label.archive"))
+            SessionEdit(archived: archived), of: session, label: SessionsCopy.string("sessions.manage.label.archive"))
         await sessions.refresh()
     }
 
