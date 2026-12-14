@@ -224,7 +224,8 @@ Device = {
   repo for that `!` mode, §8.4) and `sessions_agents` (each session's coding agent, and new
   sessions with Codex where a computer has it, §8.4) and `sessions_manage` (a session renamed,
   pinned, archived, annotated and deleted from the hub, §8.3) and `sessions_race` (one prompt raced by
-  several agents or models, compared, one kept, §8.10) with `HUB_SESSIONS`,
+  several agents or models, compared, one kept, §8.10) and `sessions_changes` (each session's
+  changes in its folder, and the user's notes on them, §8.12) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
@@ -3443,6 +3444,85 @@ claimed codes), so running the line again never adds a second device. Then: `hoo
 which restarts the runner on the new script). Without a code it only updates a computer already
 set up. The app knows the computer arrived when a live `uploader` with that `machine` shows in
 `GET /devices` created or seen after the code was minted.
+### 8.11 A session's changes, and notes on them
+
+Feature `sessions_changes` in `GET /about` (listed with `sessions_remote`; an older server lists
+none and answers `404` on these routes: hide "Changes"). What a session changed in its folder,
+read on its computer by its runner (1.10): the commits since the base (`committed`) and what is
+not committed yet (`uncommitted`: staged and unstaged edits, and new files git does not ignore;
+an ignored `.env` never), each list in §7.1's file shape. The user pins notes on lines or ranges,
+kept here per session, and "Send notes…" sends the unresolved ones to the session as **one**
+message, as §7.6's review notes go to a PR's session.
+
+```json
+Changes = {
+  "id": "0123456789abcdef",              // a digest of what follows: notes name it
+  "base": "40 hex" | null,               // the commit the changes count from
+  "base_ref": "start" | "origin/HEAD" | "origin/main" | "main" | … | null,
+                                         // "start": the commit the runner made the worktree
+                                         // from; else the merge base with that branch; null:
+                                         // none found, `committed` is empty
+  "head": "40 hex",                      // the folder's HEAD
+  "branch": "feat/x" | null,
+  "reported_at": instant,
+  "committed": ChangeList, "uncommitted": ChangeList
+}
+
+ChangeList = {
+  "additions": 12, "deletions": 3, "changed_files": 4,
+  "truncated": false,                    // more files or lines changed than are listed
+  "files": [PRFile]                      // §7.1's files and hunks, and for an image file
+                                         // (png, jpeg, gif, webp) that git sees as binary:
+                                         // "image": {"type": "image/png",
+                                         //   "before": base64 | null, "after": base64 | null}
+}
+
+ChangeRequest = {
+  "id": "ch_0123456789abcdef",
+  "state": "queued" | "sent" | "done" | "failed" | "expired",
+  "detail": "The session's folder is not a git repository." | null,
+  "created_at": instant
+}
+
+ChangeNote = Note (§7.6) + {"list": "committed" | "uncommitted"}
+                                         // `head` is the Changes id it was written on
+```
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /sessions/{id}/changes` | | `{"changes": Changes \| null, "request": ChangeRequest \| null, "runner": "ready" \| "needs_update" \| "offline" \| "none", "notes": [ChangeNote], "unresolved": 2}`. `changes` is the latest the runner sent (`null` before the first); `runner` says whether a refresh can be asked now (`needs_update`: older than 1.10, the app says the computer needs an update). `404` for an unknown session |
+| `POST /sessions/{id}/changes/refresh` | `{"wait"?: 0-20 (default 20)}` | The same as `GET`, once the runner answered or `wait` ran out (`request.state` says which). `409 runner_too_old`, `409 runner_offline` (no runner, or it has not asked lately) |
+| `POST /sessions/{id}/changes/notes` | `{"list", "path", "side"?: "RIGHT" (default) \| "LEFT", "start_line", "end_line", "changes": Changes id, "text"}`, `Idempotency-Key` | `201 {"note": ChangeNote}`. `409 changes_moved` when `changes` is no longer the latest; `404` for lines not shown in a row in that list's file |
+| `PUT /sessions/{id}/changes/notes/{note_id}` | `{"text"?, "resolved"?: bool}` | `{"note": ChangeNote}` |
+| `DELETE /sessions/{id}/changes/notes/{note_id}` | | `204` |
+| `POST /sessions/{id}/changes/notes/draft` | | `{"session_id", "text", "notes": [note id], "can_send": bool, "refusal": code \| null}`: the message "Send notes…" shows for the user to confirm, then sends with `POST /sessions/remote/send` (§8.4: a trusted app only, `can_send` false elsewhere). `409 nothing_to_send` with no unresolved note |
+| `POST /sessions/{id}/changes/notes/sent` | `{"ids": [note id]}` (1-100), the draft's `notes`, after the send | `{"notes": [ChangeNote], "unresolved"}`. Sends nothing |
+
+- **When it is read.** At the end of each message a runner ran for the session (runner 1.10,
+  with a server that lists `changes` in its poll answer), and when an app asks
+  (`refresh`): the request rides the runner's next poll, whatever the computer's switches,
+  since it only reads. A session open in a terminal is read on request only.
+- **The folder** is the last `cwd` the session's transcript holds (a session that entered a
+  worktree is read there), taken to its repository's top; it must be inside a folder the
+  computer offers (`not_allowed` otherwise). The base is the commit the runner made the
+  worktree from when it made it, else the merge base of HEAD with the first of `origin/HEAD`,
+  `origin/main`, `origin/master`, `main`, `master` found.
+- **Read only.** The runner runs git with fixed arguments and no shell (`rev-parse`,
+  `merge-base`, `diff --no-ext-diff --no-textconv`, `ls-files --exclude-standard`,
+  `cat-file`); it never writes, stages or fetches.
+- **Caps and redaction** are the race diff's (§8.10): 300 files and 150 000 characters of
+  patches over both lists on the computer, then §7.1's hunks here; each patch redacted on the
+  computer and again here. Images: 6 files at most, each side 300 KB at most, kept only when
+  their first bytes say an image; a larger one is listed like any binary file.
+- **Notes** follow §7.6's rules: written on what the user read (`changes`), at most 40 lines,
+  2000 characters, 100 a session; at each new report a note is looked for in the same list
+  first, then the other (a commit moves lines from `uncommitted` to `committed`), nearest its
+  last place, and is `outdated` when its lines are gone. Kept in
+  `HUB_DIR/session-change-notes.json` (mode 600, in the backup); the latest changes in
+  `HUB_DIR/session-changes/` (one file a session, 200 sessions, left out of the backup).
+- **Sending** quotes each note's code as data with the same draft as §7.6 (topic `notes`):
+  the user's words first, numbered, the code in fences nothing can close, secrets masked.
+  Nothing is sent without the user's tap on the confirmation.
 
 ## 9. Guides, workouts, meals
 
@@ -3984,6 +4064,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /sessions/remote`, `PUT /sessions/remote/machines/{machine}`, `POST /sessions/remote/send`, `POST /sessions/remote/start`, `GET /sessions/remote/commands`, `GET /sessions/remote/commands/{id}`, `POST /sessions/remote/commands/{id}/cancel`, `GET /sessions/remote/prompts`, `POST /sessions/remote/prompts/{id}/answer`, `GET /sessions/remote/activity`, `GET /sessions/{id}/rights` (feature `sessions_remote`), `POST /sessions/remote/shell` (`sessions_shell`), `GET`, `PUT /sessions/remote/quick-commands` (`sessions_quick_commands`) | `app` | §8.4 |
 | `POST /sessions/remote/runner/poll`, `POST /sessions/remote/runner/commands/{id}/claim`, `/events`, `/prompts`, `GET /sessions/remote/runner/prompts/{id}` | `runner` | §8.4 |
 | `POST /sessions/remote/races`, `GET /sessions/remote/races`, `GET /sessions/remote/races/{id}`, `POST /sessions/remote/races/{id}/keep` (feature `sessions_race`) | `app` | §8.10 |
+| `GET /sessions/{id}/changes`, `POST /sessions/{id}/changes/refresh`, `POST /sessions/{id}/changes/notes`, `PUT`/`DELETE /sessions/{id}/changes/notes/{note_id}`, `POST /sessions/{id}/changes/notes/draft`, `POST /sessions/{id}/changes/notes/sent` (feature `sessions_changes`) | `app` | §8.11 |
+| `POST /sessions/remote/runner/changes` (`{"session_id", "request"?: "ch_…", "changes": RunnerChanges}` or `{"session_id", "request"?, "error": "not_found" \| "not_allowed" \| "not_git"}`; `RunnerChanges` is `Changes` with each list `{"files": [RunnerDiff file + "image"?], "truncated"}`) | `runner` | §8.11 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |
 | `GET /guides`, `GET`/`PUT`/`DELETE /guides/{id}`, `POST /guides/{id}/restore`, `POST /guides/{id}/logs` | `app` | §9.1 |
 | `GET /logs`, `GET`/`PUT`/`DELETE /logs/{id}`, `GET /exercises/history` | `app` | §9.1 |

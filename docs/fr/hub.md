@@ -1,6 +1,6 @@
 ---
 source: docs/hub.md
-source-sha256: bcd75728b5b7397a42192dca34dfa144e3ed9854c9f8ad3af13992ab0c503734
+source-sha256: 7e89788dbeedbb94e944a52cba3cde6531b611fa6a5fc4c3d5e1d40c17b1c6fa
 ---
 
 # Le hub : l'API de l'app Lineup
@@ -518,8 +518,10 @@ l'app), `cache.json` (la copie du dépôt de notes, déchiffrée quand il est ch
 `pr-snapshot.json` (l'instantané partagé de pr-watch), `github.json` et `github-sync.json` (ce
 que la synchro GitHub a trouvé en dernier), `dev-repos.json` (les dépôts suivis),
 `dev-tokens.json` (les jetons de leurs connexions), `dev-provider-sync.json` (ce que les
-lectures de GitLab et Azure DevOps ont trouvé en dernier) et `pr-notes.json` (vos notes de
-revue sur les diffs des PR). Le perdre désappaire tous les appareils, et une
+lectures de GitLab et Azure DevOps ont trouvé en dernier), `pr-notes.json` (vos notes de
+revue sur les diffs des PR), `session-change-notes.json` (vos notes sur les changements des
+sessions) et `session-changes/` (les derniers changements de chaque session, relus sur son
+ordinateur). Le perdre désappaire tous les appareils, et une
 nouvelle clé de signature doit à nouveau être déclarée de confiance sur chaque ordinateur.
 
 ## Le sauvegarder
@@ -534,7 +536,7 @@ fait entre-temps ne laisse jamais une référence sans ses objets.
 
 | Dans l'archive | Laissé de côté, et pourquoi |
 |---|---|
-| `hub.sqlite`, `sessions.sqlite` (sauf avec `--no-sessions`), `chat.sqlite`, `settings.json`, `features.json`, `github.json`, `push-relay.json`, `location.json`, `places.json`, `location-settings.json`, `dev-repos.json`, `dev-provider-sync.json`, `server-settings.json`, `pr-notes.json` ; `kb-store/notes.git` (les notes de la base de connaissances sur le serveur, du volume `kb_store`) | `cache.json`, `pr-snapshot.json`, `kb-graph.json`, `github-sync.json` : reconstruits par le serveur (depuis le dépôt de notes, kb ou GitHub), certains déchiffrés. `location-history.sqlite` : une sauvegarde garderait vos positions plus longtemps que les jours que vous avez choisis. `handoff-key` : quiconque détient l'archive pourrait signer des notes qui tournent sur vos ordinateurs ; une clé perdue est recréée et déclarée de confiance une nouvelle fois. `chat-files/` : les fichiers et messages vocaux de la discussion, gardés seulement `FILES_KEEP_DAYS`. `dev-tokens.json` : les jetons des hébergeurs de code ; se reconnecter est plus sûr qu'une archive qui lit vos dépôts. `server-secrets.json` : les clés et jetons saisis dans les feuilles Configurer de l'app ; à ressaisir, pour la même raison. `kb-token` : recréé ; le volume de kb (`kb_data`) : son index et son modèle, reconstruits. |
+| `hub.sqlite`, `sessions.sqlite` (sauf avec `--no-sessions`), `chat.sqlite`, `settings.json`, `features.json`, `github.json`, `push-relay.json`, `location.json`, `places.json`, `location-settings.json`, `dev-repos.json`, `dev-provider-sync.json`, `server-settings.json`, `pr-notes.json`, `session-change-notes.json` ; `kb-store/notes.git` (les notes de la base de connaissances sur le serveur, du volume `kb_store`) | `cache.json`, `pr-snapshot.json`, `kb-graph.json`, `github-sync.json` : reconstruits par le serveur (depuis le dépôt de notes, kb ou GitHub), certains déchiffrés. `location-history.sqlite` : une sauvegarde garderait vos positions plus longtemps que les jours que vous avez choisis. `handoff-key` : quiconque détient l'archive pourrait signer des notes qui tournent sur vos ordinateurs ; une clé perdue est recréée et déclarée de confiance une nouvelle fois. `chat-files/` : les fichiers et messages vocaux de la discussion, gardés seulement `FILES_KEEP_DAYS`. `dev-tokens.json` : les jetons des hébergeurs de code ; se reconnecter est plus sûr qu'une archive qui lit vos dépôts. `server-secrets.json` : les clés et jetons saisis dans les feuilles Configurer de l'app ; à ressaisir, pour la même raison. `session-changes/` : les derniers changements de chaque session, relus sur son ordinateur. `kb-token` : recréé ; le volume de kb (`kb_data`) : son index et son modèle, reconstruits. |
 
 ```bash
 out=$HOME/backups/hub-$(date +%F).tar.gz

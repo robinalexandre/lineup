@@ -698,6 +698,227 @@ def worktree_diff(files: Files, target: str) -> dict[str, Any] | None:
     return {"base": base, "files": shown, "truncated": truncated}
 
 
+# --- A session's changes, for the app's Changes view (API §8.11) --------------------------
+
+CHANGES_ID = re.compile(r"ch_[0-9a-f]{16}")
+# Where the base of a folder's changes comes from when the runner did not make it: the merge
+# base of HEAD with the first of these that names a commit.
+DEFAULT_REFS = ("origin/HEAD", "origin/main", "origin/master", "main", "master")
+CHANGE_LISTS = ("committed", "uncommitted")
+# Images shown side by side: at most this many files, each side at most this size.
+CHANGE_IMAGES = 6
+IMAGE_SIDE_BYTES = 300_000
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+# The tail of a transcript read for the folder a session works in now.
+CWD_TAIL = 1024 * 1024
+_DIFF_FLAGS = (
+    "-c",
+    "core.quotePath=false",
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "-M",
+)
+
+
+def latest_cwd(paths: Any, session_id: str) -> str | None:
+    """The folder a session works in now: the last ``cwd`` its transcript holds (a session
+    that entered a worktree works there), else the one it started in."""
+    for transcript in paths.projects.glob(f"*/{session_id}.jsonl"):
+        try:
+            with transcript.open("rb") as fh:
+                fh.seek(max(0, transcript.stat().st_size - CWD_TAIL))
+                tail = fh.read()
+        except OSError:
+            continue
+        for raw in reversed(tail.split(b"\n")):
+            with contextlib.suppress(ValueError):
+                entry = json.loads(raw)
+                if isinstance(entry, dict) and isinstance(entry.get("cwd"), str):
+                    return entry["cwd"]
+    return session_cwd(paths, session_id)
+
+
+def _commit_of(target: str, ref: str) -> str | None:
+    found = _git(target, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    commit = found.stdout.strip()
+    return commit if found.returncode == 0 and HEX_COMMIT.fullmatch(commit) else None
+
+
+def changes_base(files: Files, target: str) -> tuple[str | None, str | None]:
+    """The commit a folder's changes count from, and what it is: the worktree's start when
+    this runner made it (``start``), else the merge base with the default branch (its name).
+    (None, None) when neither is found: only what is not committed is shown then."""
+    entry = made_worktrees(files).get(worktree_id(target))
+    base = entry.get("base") if isinstance(entry, dict) else None
+    if isinstance(base, str) and HEX_COMMIT.fullmatch(base):
+        return base, "start"
+    for ref in DEFAULT_REFS:
+        tip = _commit_of(target, ref)
+        if tip is None:
+            continue
+        merged = _git(target, "merge-base", "HEAD", tip)
+        commit = merged.stdout.strip()
+        if merged.returncode == 0 and HEX_COMMIT.fullmatch(commit):
+            return commit, ref
+    return None, None
+
+
+def _git_diff(target: str, *commits: str) -> list[dict[str, Any]] | None:
+    done = subprocess.run(  # noqa: S603 (a list, no shell; commits checked)
+        ["git", "-C", target, *_DIFF_FLAGS, *commits, "--"],  # noqa: S607
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    if done.returncode:
+        return None
+    return _diff_blocks(done.stdout.decode("utf-8", "replace"))
+
+
+def _blob(target: str, commit: str, path: str) -> bytes | None:
+    """A file's bytes at a commit, when no larger than an image side may be."""
+    spec = f"{commit}:{path}"
+    size = _git(target, "cat-file", "-s", spec)
+    if size.returncode or not size.stdout.strip().isdigit():
+        return None
+    if int(size.stdout) > IMAGE_SIDE_BYTES:
+        return None
+    done = subprocess.run(  # noqa: S603 (a list, no shell; commit checked, path from git)
+        ["git", "-C", target, "cat-file", "blob", spec],  # noqa: S607
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    return done.stdout if done.returncode == 0 else None
+
+
+def _working_file(target: str, rel: str) -> bytes | None:
+    """A file of the folder as it is now: never through a link, never outside it."""
+    path = os.path.join(target, rel)
+    try:
+        if os.path.islink(path) or not inside(path, target):
+            return None
+        if os.path.getsize(path) > IMAGE_SIDE_BYTES:
+            return None
+        with open(path, "rb") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+
+def _image_side(data: bytes | None) -> tuple[str | None, str | None]:
+    kind = image_type(data) if data else None
+    return (kind, base64.b64encode(data).decode("ascii")) if kind and data else (None, None)
+
+
+def _image(
+    target: str, item: dict[str, Any], old: str | None, new: str | None
+) -> dict[str, Any] | None:
+    """An image file's two sides (``new`` None: the folder as it is now)."""
+    before_path = item.get("previous_path") or item["path"]
+    before = _blob(target, old, before_path) if old and item["status"] != "added" else None
+    if item["status"] == "removed":
+        after = None
+    else:
+        after = _blob(target, new, item["path"]) if new else _working_file(target, item["path"])
+    kinds = [_image_side(before), _image_side(after)]
+    kind = kinds[0][0] or kinds[1][0]
+    if kind is None:
+        return None
+    return {"type": kind, "before": kinds[0][1], "after": kinds[1][1]}
+
+
+def session_changes(files: Files, config: dict[str, Any], cwd: str) -> dict[str, Any] | str:
+    """What a session changed in its folder: the commits since the base (``committed``) and
+    the edits and new files not committed yet (``uncommitted``), ignored files never. Only in
+    a folder offered to the app; every git call a fixed list with no shell. Patches redacted
+    here (the hub redacts them again), at most DIFF_FILES files and DIFF_CHARS of patches over
+    both lists, the rest listed without lines (``truncated``). An error's code otherwise."""
+    if not os.path.isdir(cwd) or not allowed(config, cwd):
+        return "not_allowed"
+    top = _git(cwd, "rev-parse", "--show-toplevel")
+    target = top.stdout.strip()
+    if top.returncode or not target or not allowed(config, target):
+        return "not_git"
+    head = _commit_of(target, "HEAD")
+    if head is None:
+        return "not_git"
+    base, base_ref = changes_base(files, target)
+    committed = _git_diff(target, base, head) if base and base != head else []
+    uncommitted = _git_diff(target, head)
+    others = _git(target, "ls-files", "--others", "--exclude-standard", "-z")
+    if committed is None or uncommitted is None or others.returncode:
+        return "not_git"
+    known = {item["path"] for item in uncommitted}
+    for rel in sorted(p for p in others.stdout.split("\0") if p and p not in known):
+        if len(uncommitted) > DIFF_FILES:
+            break
+        uncommitted.append(_new_file(target, rel))
+    left = {"files": DIFF_FILES, "chars": DIFF_CHARS, "images": CHANGE_IMAGES}
+    sides = {"committed": (base, head), "uncommitted": (head, None)}
+    lists: dict[str, Any] = {}
+    for name, found in (("committed", committed), ("uncommitted", uncommitted)):
+        old, new = sides[name]
+        truncated, shown = False, []
+        for item in found:
+            if left["files"] <= 0:
+                truncated = True
+                break
+            left["files"] -= 1
+            patch = item.get("patch")
+            if isinstance(patch, str):
+                patch = su.redact(patch)
+                if len(patch) > left["chars"]:
+                    patch, truncated = None, True
+                else:
+                    left["chars"] -= len(patch)
+            entry = {**item, "path": su.clean_line(item["path"], 300), "patch": patch}
+            if "previous_path" in item:
+                entry["previous_path"] = su.clean_line(item["previous_path"], 300)
+            image_file = item["path"].lower().endswith(IMAGE_SUFFIXES)
+            if item.get("patch") is None and image_file and left["images"] > 0:
+                image = _image(target, item, old, new)
+                if image is not None:
+                    left["images"] -= 1
+                    entry["image"] = image
+            shown.append(entry)
+        lists[name] = {"files": shown, "truncated": truncated}
+    branch = _git(target, "branch", "--show-current").stdout.strip()
+    return {
+        "base": base,
+        "base_ref": base_ref,
+        "head": head,
+        "branch": su.clean_line(branch, 200) or None,
+        **lists,
+    }
+
+
+def changes_body(
+    files: Files, config: dict[str, Any], session_id: str, cwd: str | None, request: str | None
+) -> dict[str, Any]:
+    """What the runner tells the hub of a session's changes: them, or why not."""
+    body: dict[str, Any] = {"session_id": session_id}
+    if request is not None:
+        body["request"] = request
+    found = session_changes(files, config, cwd) if cwd else "not_found"
+    if isinstance(found, str):
+        body["error"] = found
+    else:
+        body["changes"] = found
+    return body
+
+
+def send_changes(runner: Runner, session_id: str, cwd: str | None, request: str | None) -> None:
+    """Reads a session's changes and sends them; a failure is logged, never raised."""
+    try:
+        body = changes_body(runner.files, runner.config, session_id, cwd, request)
+        runner.hub.call("POST", "/sessions/remote/runner/changes", body, seconds=60)
+    except (su.HubError, su.Unreachable, OSError, subprocess.SubprocessError) as error:
+        log(runner.files, f"changes of {session_id} not sent: {error}")
+
+
 def cleanup_on(config: dict[str, Any]) -> bool:
     """This computer's own switch for removing worktrees: on unless turned off here. Off, a
     pass still looks and reports (the app's preview) and removes nothing."""
@@ -2603,6 +2824,9 @@ class Live:
             state, detail = delivery.outcome or ("failed", None)
             extra = {"diff": diff} if diff is not None and delivery.command.get("diff") else {}
             tell(self.runner, delivery, state, detail, **extra)
+        if self.cwd is not None and getattr(self.runner, "changes_on", False):
+            # The app's Changes view, fresh at the end of each message (API §8.11).
+            send_changes(self.runner, self.session_id, self.cwd, None)
 
 
 def _stderr_tail(path: Path) -> str:
@@ -3878,6 +4102,8 @@ class Runner:
         self.awake = KeepAwake(files=files)
         # The titles written into Claude Code's transcripts, told to the hub with the next poll.
         self.renamed: dict[str, str] = {}
+        # Whether the hub takes a session's changes (API §8.11): its poll answer lists them.
+        self.changes_on = False
 
     def upload(self) -> None:
         """The reply on its way: the uploader sends what the transcript gained."""
@@ -3986,6 +4212,7 @@ class Runner:
         request = answer.get("sleep")
         if isinstance(request, dict) and SLEEP_ID.fullmatch(str(request.get("id"))):
             self.sleep(request)
+        self.changes_requested(answer.get("changes"))
         for command in answer.get("commands") or []:
             if not _sane(command):
                 log(self.files, f"skipped a command of an unknown shape: {command.get('id')}")
@@ -4071,6 +4298,26 @@ class Runner:
             self._sleep_said(sleep_id, "failed", detail)
             return "failed"
         return result
+
+    def changes_requested(self, requests: Any) -> None:
+        """The app asked for sessions' changes (API §8.11): each read in a thread of its own,
+        never holding the poll. A hub that lists them (even none) takes them after each
+        message too."""
+        self.changes_on = isinstance(requests, list)
+        for request in requests if isinstance(requests, list) else []:
+            if not isinstance(request, dict):
+                continue
+            request_id, session_id = request.get("id"), request.get("session_id")
+            if not CHANGES_ID.fullmatch(str(request_id)):
+                continue
+            if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
+                continue
+            live = self.lives.get(session_id)
+            cwd = live.cwd if isinstance(live, Live) and live.cwd else None
+            cwd = cwd or latest_cwd(self.paths, session_id)
+            threading.Thread(
+                target=send_changes, args=(self, session_id, cwd, request_id), daemon=True
+            ).start()
 
     def _sleep_said(self, sleep_id: str, result: str, detail: str | None) -> None:
         body: dict[str, Any] = {"result": result}
