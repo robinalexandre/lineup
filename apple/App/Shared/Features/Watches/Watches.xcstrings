@@ -349,31 +349,31 @@
         }
       }
     },
-    "watches.criteria.place.radius %@ %lld" : {
+    "watches.criteria.place.radius %@ %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@, within %2$lld km"
+            "value" : "%1$@, within %2$@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@, a %2$lld km"
+            "value" : "%1$@, a %2$@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@, à %2$lld km"
+            "value" : "%1$@, à %2$@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ 周边 %2$lld 公里"
+            "value" : "%1$@ 周边 %2$@"
           }
         }
       }
@@ -3060,31 +3060,60 @@
         }
       }
     },
-    "watches.place.radius.value %lld" : {
+    "watches.place.radius.kilometres %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld km"
+            "value" : "%@ km"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld km"
+            "value" : "%@ km"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld km"
+            "value" : "%@ km"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld 公里"
+            "value" : "%@ 公里"
+          }
+        }
+      }
+    },
+    "watches.place.radius.metres %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ m"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ m"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ m"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 米"
           }
         }
       }

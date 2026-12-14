@@ -156,6 +156,11 @@ final class HubCapabilities {
         (about?.reviewsDeployments ?? false) && offers(HubFeature.dev)
     }
 
+    /// A watch's radius under a kilometre, sent in metres (hub-api.md §26, `watches_radius_m`).
+    var keepsWatchRadiusMetres: Bool {
+        (about?.keepsWatchRadiusMetres ?? false) && offers(HubFeature.watches)
+    }
+
     /// Automatisations behind Sessions (hub-api.md §34): the hub lists `automations`, and has
     /// not answered `404` on them since. An older hub hides them.
     var runsAutomations: Bool {

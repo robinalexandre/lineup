@@ -141,7 +141,7 @@ enum WatchesCopy {
         if let top = criteria.maxPrice { lines.append(string("watches.criteria.max \(price(top, criteria.currency))")) }
         if criteria.condition != .any { lines.append(condition(criteria.condition)) }
         if !criteria.place.isEmpty {
-            lines.append(criteria.radiusKm.map { string("watches.criteria.place.radius \(criteria.place) \($0)") } ?? criteria.place)
+            lines.append(criteria.radiusMetres.map { string("watches.criteria.place.radius \(criteria.place) \(radius($0))") } ?? criteria.place)
         }
         if !criteria.dateFrom.isEmpty || !criteria.dateTo.isEmpty {
             lines.append(string("watches.criteria.dates \(day(criteria.dateFrom)) \(day(criteria.dateTo))"))
@@ -166,9 +166,11 @@ enum WatchesCopy {
         return string("watches.offer.distance \(km.formatted(.number.locale(.hub).precision(.fractionLength(0...1))))")
     }
 
-    /// The radius around a watch's place: "5 km".
-    static func distanceValue(_ km: Double) -> String {
-        string("watches.place.radius.value \(Int(km))")
+    /// The radius around a watch's place: "500 m", "5 km", "7,3 km".
+    static func radius(_ metres: Int) -> String {
+        let number = FloatingPointFormatStyle<Double>.number.locale(.hub).precision(.fractionLength(0...1))
+        if metres < 1000 { return string("watches.place.radius.metres \(Double(metres).formatted(number))") }
+        return string("watches.place.radius.kilometres \((Double(metres) / 1000).formatted(number))")
     }
 
     /// A watch's place in the form: its label, else "Anywhere".

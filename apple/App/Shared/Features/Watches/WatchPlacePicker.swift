@@ -9,17 +9,18 @@ struct WatchPlaceDraft: Hashable {
     var label: String
     var latitude: Double
     var longitude: Double
-    var radiusKm: Double
+    /// The radius in metres.
+    var radiusM: Int
     var area: String
     var placeID: String
 
     var center: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 
-    init(label: String, latitude: Double, longitude: Double, radiusKm: Double = 5, area: String = "", placeID: String = "") {
+    init(label: String, latitude: Double, longitude: Double, radiusM: Int = 5000, area: String = "", placeID: String = "") {
         self.label = label
         self.latitude = latitude
         self.longitude = longitude
-        self.radiusKm = radiusKm
+        self.radiusM = radiusM
         self.area = area
         self.placeID = placeID
     }
@@ -28,7 +29,7 @@ struct WatchPlaceDraft: Hashable {
     init?(_ criteria: WatchCriteria) {
         guard let latitude = criteria.latitude, let longitude = criteria.longitude else { return nil }
         self.init(
-            label: criteria.place, latitude: latitude, longitude: longitude, radiusKm: Double(criteria.radiusKm ?? 5), area: criteria.area,
+            label: criteria.place, latitude: latitude, longitude: longitude, radiusM: criteria.radiusMetres ?? 5000, area: criteria.area,
             placeID: criteria.placeID)
     }
 
@@ -44,6 +45,8 @@ struct WatchPlaceDraft: Hashable {
 struct WatchPlacePicker: View {
     @Binding var spot: WatchPlaceDraft?
     let places: [WatchPlace]
+    /// The radius's steps, in metres: under a kilometre only where the hub keeps metres.
+    let steps: [Int]
     @Environment(\.dismiss) private var dismiss
     @State private var draft: WatchPlaceDraft
     @State private var camera: MapCameraPosition
@@ -51,12 +54,21 @@ struct WatchPlacePicker: View {
     @State private var found: [MKMapItem] = []
     @State private var searching = false
 
-    init(spot: Binding<WatchPlaceDraft?>, places: [WatchPlace]) {
+    init(spot: Binding<WatchPlaceDraft?>, places: [WatchPlace], metres: Bool) {
         _spot = spot
         self.places = places
-        let start = spot.wrappedValue ?? .new(near: places)
+        var start = spot.wrappedValue ?? .new(near: places)
+        if !metres { start.radiusM = WatchRadius.wholeKilometres(start.radiusM) * 1000 }
+        steps = WatchRadius.steps(metres: metres, keeping: start.radiusM)
         _draft = State(initialValue: start)
         _camera = State(initialValue: Self.region(start))
+    }
+
+    /// The slider moves through the steps, not through every metre.
+    private var step: Binding<Double> {
+        Binding(
+            get: { Double(steps.firstIndex(of: draft.radiusM) ?? 0) },
+            set: { draft.radiusM = steps[min(max(Int($0.rounded()), 0), steps.count - 1)] })
     }
 
     var body: some View {
@@ -97,7 +109,7 @@ struct WatchPlacePicker: View {
             Section {
                 TextField(WatchesCopy.string("watches.place.label"), text: $draft.label)
                 Map(position: $camera) {
-                    MapCircle(center: draft.center, radius: draft.radiusKm * 1000)
+                    MapCircle(center: draft.center, radius: Double(draft.radiusM))
                         .foregroundStyle(Color.hub.tint.opacity(0.2))
                         .stroke(Color.hub.tint, lineWidth: 2)
                     UserAnnotation()
@@ -113,9 +125,10 @@ struct WatchPlacePicker: View {
                 .onMapCameraChange(frequency: .onEnd) { context in moved(to: context.region.center) }
                 .frame(height: 300)
                 .listRowInsets(EdgeInsets())
-                LabeledContent(WatchesCopy.string("watches.place.radius"), value: WatchesCopy.distanceValue(draft.radiusKm))
-                Slider(value: $draft.radiusKm, in: 1...100, step: 1)
+                LabeledContent(WatchesCopy.string("watches.place.radius"), value: WatchesCopy.radius(draft.radiusM))
+                Slider(value: step, in: 0...Double(max(steps.count - 1, 1)), step: 1)
                     .accessibilityLabel(WatchesCopy.string("watches.place.radius"))
+                    .accessibilityValue(WatchesCopy.radius(draft.radiusM))
             } footer: {
                 SettingsFooter(WatchesCopy.string("watches.place.footer"))
             }
@@ -138,20 +151,20 @@ struct WatchPlacePicker: View {
     }
 
     private static func region(_ draft: WatchPlaceDraft) -> MapCameraPosition {
-        let span = max(draft.radiusKm * 1000 * 3, 1500)
+        let span = max(Double(draft.radiusM) * 3, 1500)
         return .region(MKCoordinateRegion(center: draft.center, latitudinalMeters: span, longitudinalMeters: span))
     }
 
     private func choose(_ place: WatchPlace) {
         draft = WatchPlaceDraft(
-            label: place.name, latitude: place.latitude, longitude: place.longitude, radiusKm: draft.radiusKm, placeID: place.id)
+            label: place.name, latitude: place.latitude, longitude: place.longitude, radiusM: draft.radiusM, placeID: place.id)
         withAnimation { camera = Self.region(draft) }
     }
 
     private func choose(_ item: MKMapItem) {
         let point = item.location.coordinate
         draft = WatchPlaceDraft(
-            label: item.name ?? search, latitude: point.latitude, longitude: point.longitude, radiusKm: draft.radiusKm,
+            label: item.name ?? search, latitude: point.latitude, longitude: point.longitude, radiusM: draft.radiusM,
             area: item.addressRepresentations?.cityName ?? "")
         found = []
         withAnimation { camera = Self.region(draft) }
