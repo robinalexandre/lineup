@@ -132,6 +132,7 @@ export interface WatchDraft {
   longitude: string;
   /** The town and postcode the hub keeps for the point, dropped when the point moves. */
   area: string;
+  /** The radius in metres, '' for none. */
   radius: string;
   from: string;
   to: string;
@@ -178,6 +179,36 @@ export function emptyDraft(currency = 'EUR'): WatchDraft {
 
 const text = (value: number | null | undefined) => (value === null || value === undefined ? '' : String(value));
 
+const KM = 1000;
+const RADIUS_STEPS = [
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => n * 100),
+  ...Array.from({ length: 20 }, (_, i) => (i + 1) * KM),
+  ...[25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100].map((n) => n * KM),
+];
+
+/** A watch's radius in metres; an older hub sends whole kilometres only. */
+export function radiusMetres(criteria: Pick<WatchDetail['criteria'], 'radius_km' | 'radius_m'>): number | null {
+  if (typeof criteria.radius_m === 'number' && criteria.radius_m > 0) return criteria.radius_m;
+  return typeof criteria.radius_km === 'number' && criteria.radius_km > 0 ? criteria.radius_km * KM : null;
+}
+
+/**
+ * The radius picker's values in metres: 100 m steps to 1 km, then 1 km to 20 km, then 5 and 10 km
+ * to 100 km, and the watch's own value when it is none of them. An older hub keeps whole
+ * kilometres: 1 km and up only.
+ */
+export function radiusSteps(metres: boolean, current: number | null = null): number[] {
+  const steps = RADIUS_STEPS.filter((step) => metres || step >= KM);
+  if (current !== null && current > 0 && !steps.includes(current)) steps.push(current);
+  return steps.sort((a, b) => a - b);
+}
+
+/** "500 m", "2 km", "2,5 km": the radius in the user's language. */
+export function radiusText(metres: number): string {
+  const format = (n: number) => new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(n);
+  return metres < KM ? copy.metres(format(metres)) : copy.kilometres(format(metres / KM));
+}
+
 /** The place's choice of a watch as the hub keeps it. */
 function placeChoiceOf(criteria: WatchDetail['criteria'], places: WatchPlace[]): string {
   const point = typeof criteria.latitude === 'number' && typeof criteria.longitude === 'number';
@@ -201,7 +232,7 @@ export function draftOf(watch: WatchDetail, catalog: CatalogSite[], places: Watc
     latitude: typeof c.latitude === 'number' ? String(c.latitude) : '',
     longitude: typeof c.longitude === 'number' ? String(c.longitude) : '',
     area: typeof c.area === 'string' ? c.area : '',
-    radius: text(watch.criteria.radius_km),
+    radius: text(radiusMetres(c)),
     from: watch.criteria.date_from,
     to: watch.criteria.date_to,
     condition: (CONDITIONS as readonly string[]).includes(watch.criteria.condition) ? (watch.criteria.condition as Condition) : 'any',
@@ -268,11 +299,15 @@ export function placeOf(draft: WatchDraft, places: WatchPlace[] | null): WatchIn
   return { place: choice === 'words' ? draft.place.trim() : '' };
 }
 
-/** The body the hub takes, or the first problem in words. */
+/**
+ * The body the hub takes, or the first problem in words. `metres`: the hub keeps the radius in
+ * metres; an older one gets whole kilometres, rounded up.
+ */
 export function inputOf(
   draft: WatchDraft,
   catalog: CatalogSite[],
   places: WatchPlace[] | null = null,
+  metres = false,
 ): { input: WatchInput } | { error: string } {
   const query = draft.query.trim();
   if (!query) return { error: copy.form.error.query };
@@ -304,7 +339,9 @@ export function inputOf(
         max_price: maxPrice,
         currency: draft.currency.trim().toUpperCase(),
         ...where,
-        radius_km: radius === null ? null : Math.round(radius),
+        ...(metres
+          ? { radius_m: radius === null ? null : Math.round(radius) }
+          : { radius_km: radius === null ? null : Math.max(1, Math.ceil(radius / KM)) }),
         date_from: draft.from,
         date_to: draft.to,
         condition: draft.condition,

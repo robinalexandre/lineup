@@ -8,7 +8,7 @@ import { agoAge, clock, parseInstant, relativeDay, shortDate } from '../../share
 import { locale } from '../../shared/i18n';
 import { watchesCopy as copy } from './copy';
 import { Sparkline } from './Sparkline';
-import { changeText, everyLabel, kindLabel, money, siteLabel, statusLine } from './watchesModel';
+import { changeText, everyLabel, kindLabel, money, radiusMetres, radiusText, siteLabel, statusLine } from './watchesModel';
 
 export function WatchDetailPane({
   watch,
@@ -38,6 +38,7 @@ export function WatchDetailPane({
   const last = parseInstant(watch.last_run);
   const next = parseInstant(watch.next_run);
   const c = watch.criteria;
+  const radius = radiusMetres(c);
   const a = watch.alerts;
 
   return (
@@ -126,7 +127,7 @@ export function WatchDetailPane({
         <Fact icon="search" label={copy.detail.query} value={watch.query} />
         {c.max_price !== null ? <Fact icon="tag" label={copy.detail.maxPrice} value={money(c.max_price, c.currency)} /> : null}
         {c.place ? (
-          <Fact icon="pin" label={copy.detail.place} value={c.radius_km ? copy.detail.placeRadius(c.place, c.radius_km) : c.place} />
+          <Fact icon="pin" label={copy.detail.place} value={radius ? copy.detail.placeRadius(c.place, radiusText(radius)) : c.place} />
         ) : null}
         {c.date_from || c.date_to ? (
           <Fact icon="calendar" label={copy.detail.dates} value={copy.detail.datesValue(day(c.date_from, now), day(c.date_to, now))} />

@@ -8,6 +8,11 @@ import { queryOptions } from '@tanstack/react-query';
 import { aboutStore } from '../shared/assistant';
 import { newIdempotencyKey, type HubClient } from './client';
 
+/** The hub keeps a place's radius in metres, under a kilometre too (`watches_radius_m`). */
+export function keepsRadiusMetres(): boolean {
+  return aboutStore.get().features?.includes('watches_radius_m') === true;
+}
+
 export const WATCH_KINDS = ['object', 'property', 'car', 'trip', 'hotel', 'other'] as const;
 export type WatchKind = (typeof WATCH_KINDS)[number];
 
@@ -50,7 +55,10 @@ export interface WatchCriteria {
   max_price: number | null;
   currency: string;
   place: string;
+  /** Whole kilometres, rounded up; `radius_m` is the exact radius. */
   radius_km: number | null;
+  /** The radius in metres (feature `watches_radius_m`); absent from an older hub. */
+  radius_m?: number | null;
   /** The place's point; absent from an older hub, null for a place kept as words. */
   latitude?: number | null;
   longitude?: number | null;
@@ -170,6 +178,8 @@ export interface WatchInput {
     currency?: string;
     place?: string;
     radius_km?: number | null;
+    /** Only to a hub that lists `watches_radius_m`. */
+    radius_m?: number | null;
     latitude?: number;
     longitude?: number;
     area?: string;

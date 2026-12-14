@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { WatchPlace } from '../../api/watches';
 import { clone, fixtures } from '../../test/fixtures';
 import { mockFetch, renderApp, signIn, type MockRoutes } from '../../test/renderApp';
-import { draftOf, emptyDraft, inputOf } from './watchesModel';
+import { aboutStore } from '../../shared/assistant';
+import { draftOf, emptyDraft, inputOf, radiusSteps, radiusText } from './watchesModel';
 
 const PLACES: WatchPlace[] = [
   { id: 'home', name: 'Maison', latitude: 48.8584, longitude: 2.2945, home: true },
@@ -42,7 +43,10 @@ describe('the watch’s place', () => {
     const { calls } = open();
     const dialog = await newWatch('box à louer');
     await userEvent.selectOptions(within(dialog).getByLabelText('Lieu'), 'Maison');
-    expect(within(dialog).getByLabelText('Rayon (km)')).toHaveValue('5');
+    const radius = within(dialog).getByLabelText('Rayon');
+    expect(radius).toHaveValue('5000');
+    // An older hub keeps whole kilometres: no step under one.
+    expect(within(radius).queryByRole('option', { name: '500 m' })).toBeNull();
     expect(dialog.textContent).toContain('marquée « lieu inconnu »');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Créer' }));
     await waitFor(() => expect(posted(calls)).toHaveLength(1));
@@ -81,9 +85,46 @@ describe('the watch’s place', () => {
     expect(kept).toMatchObject({ input: { criteria: { place: 'À côté de mon domicile', radius_km: 1 } } });
     expect('input' in kept && 'latitude' in kept.input.criteria).toBe(false);
     // An older hub has no places: the place stays the words typed.
-    const words = inputOf({ ...emptyDraft(), query: 'box', place: 'Lyon', radius: '10', placeChoice: 'place:home' }, [], null);
+    const words = inputOf({ ...emptyDraft(), query: 'box', place: 'Lyon', radius: '10000', placeChoice: 'place:home' }, [], null);
     expect(words).toMatchObject({ input: { criteria: { place: 'Lyon', radius_km: 10 } } });
     expect('input' in words && 'latitude' in words.input.criteria).toBe(false);
+  });
+
+  it('takes a radius under a kilometre where the hub keeps metres', async () => {
+    aboutStore.set({ assistant_name: 'Sam', languages: ['fr', 'en'], features: ['watches', 'watches_radius_m'] });
+    const { calls } = open();
+    const dialog = await newWatch('box fermé');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Lieu'), 'Maison');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Rayon'), '500 m');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Créer' }));
+    await waitFor(() => expect(posted(calls)).toHaveLength(1));
+    const criteria = (posted(calls)[0]!.body as { criteria: Record<string, unknown> }).criteria;
+    expect(criteria).toMatchObject({ place_id: 'home', radius_m: 500 });
+    expect('radius_km' in criteria).toBe(false);
+  });
+
+  it('steps by 100 m, then 1 km, then 5 and 10 km, keeping a value of its own', () => {
+    const steps = radiusSteps(true, 7300);
+    expect(steps.slice(0, 10)).toEqual([100, 200, 300, 400, 500, 600, 700, 800, 900, 1000]);
+    expect(steps).toContain(20000);
+    expect(steps.filter((m) => m > 20000)).toEqual([25000, 30000, 35000, 40000, 45000, 50000, 60000, 70000, 80000, 90000, 100000]);
+    expect(steps).toContain(7300);
+    expect(radiusSteps(false)[0]).toBe(1000);
+    expect([radiusText(500), radiusText(2000), radiusText(7300)]).toEqual(['500 m', '2 km', '7,3 km']);
+    // An older hub gets whole kilometres, rounded up.
+    const older = inputOf({ ...emptyDraft(), query: 'box', place: 'Lyon', radius: '7300', placeChoice: 'words' }, [], PLACES);
+    expect(older).toMatchObject({ input: { criteria: { radius_km: 8 } } });
+    const newer = inputOf({ ...emptyDraft(), query: 'box', place: 'Lyon', radius: '7300', placeChoice: 'words' }, [], PLACES, true);
+    expect(newer).toMatchObject({ input: { criteria: { radius_m: 7300 } } });
+  });
+
+  it('reads a watch’s metres, or the kilometres of an older hub', () => {
+    const near = clone(bike);
+    near.criteria = { ...near.criteria, place: 'Maison', radius_km: 1, radius_m: 500 };
+    expect(draftOf(near, fixtures.watches.sites, PLACES).radius).toBe('500');
+    near.criteria = { ...near.criteria, radius_km: 3 };
+    delete near.criteria.radius_m;
+    expect(draftOf(near, fixtures.watches.sites, PLACES).radius).toBe('3000');
   });
 
   it('opens a watch kept on one of the user’s places on that shortcut', () => {
