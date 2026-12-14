@@ -97,6 +97,13 @@ app offers one send per item as before; an older app never asks. GitHub's auto-m
 adds one route and an optional `auto_merge` field on the conversation: an older app skips
 the field, an older server lists no name and the app shows no auto-merge toggle.
 
+A watch's radius in metres (`watches_radius_m`, listed with `watches`,
+[hub-api.md §26](hub-api.md#26-watches)) is one new field, `radius_m`, beside `radius_km`.
+The server keeps sending `radius_km` as an integer (whole kilometres rounded up, 1 at least),
+so an older app decodes it as before; an older app that sends back the `radius_km` it was
+shown keeps the metres. A newer app sends `radius_m` only where the name is listed, else
+whole kilometres from 1, as an older server takes them.
+
 Today's one "Needs you" inbox (`needs_you`, [hub-api.md §5.1](hub-api.md#51-needs-you)) is
 the same: the rows it adds (a session's prompt, a deployment waiting) come only with
 `GET /overview?needs_you=1`, which an older app never sends, so its Today, counts and badge

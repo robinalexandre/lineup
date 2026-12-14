@@ -12,6 +12,7 @@ import { hub } from '../../api/hub';
 import {
   createWatch,
   deleteWatch,
+  keepsRadiusMetres,
   markWatchSeen,
   offersHide,
   setOfferHidden,
@@ -238,6 +239,7 @@ export function WatchesScreen() {
           watch={prompt.kind === 'edit' ? prompt.watch : null}
           catalog={catalog}
           places={list.data?.places ?? null}
+          metres={keepsRadiusMetres()}
           onClose={() => setPrompt(null)}
           onSave={save}
         />

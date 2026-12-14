@@ -14,12 +14,13 @@ import { Dialog } from '../../design/Dialog';
 import { commonCopy } from '../../shared/copy';
 import { AssistantProblem, SwitchRow } from '../settings/AssistantParts';
 import { watchesCopy as copy } from './copy';
-import { draftOf, emptyDraft, inputOf, type WatchDraft } from './watchesModel';
+import { draftOf, emptyDraft, inputOf, radiusSteps, radiusText, type WatchDraft } from './watchesModel';
 
 export function WatchEditorDialog({
   watch,
   catalog,
   places = null,
+  metres = false,
   onClose,
   onSave,
 }: {
@@ -27,6 +28,8 @@ export function WatchEditorDialog({
   catalog: CatalogSite[];
   /** The user's places, the place's shortcuts; null on an older hub that keeps the place as words. */
   places?: WatchPlace[] | null;
+  /** The hub keeps the radius in metres (`watches_radius_m`): steps under a kilometre too. */
+  metres?: boolean;
   onClose: () => void;
   /** The failure in words, or null once saved. */
   onSave: (input: WatchInput) => Promise<string | null>;
@@ -47,13 +50,13 @@ export function WatchEditorDialog({
     update({
       placeChoice: choice,
       area: '',
-      radius: choice && !draft.radius ? '5' : draft.radius,
+      radius: choice && !draft.radius ? '5000' : draft.radius,
       ...(startPoint ? { latitude: String(shortcut.latitude), longitude: String(shortcut.longitude) } : {}),
     });
   };
 
   const submit = async () => {
-    const checked = inputOf(draft, catalog, places);
+    const checked = inputOf(draft, catalog, places, metres);
     if ('error' in checked) {
       setProblem(checked.error);
       return;
@@ -77,6 +80,23 @@ export function WatchEditorDialog({
       />
     </div>
   );
+
+  const radiusRow = () => {
+    const current = Number(draft.radius);
+    return (
+      <div className="form-row">
+        <label htmlFor={`${ids}-radius`}>{copy.form.radius}</label>
+        <select id={`${ids}-radius`} className="assistant__select" value={draft.radius} onChange={(event) => update({ radius: event.target.value })}>
+          <option value="">—</option>
+          {radiusSteps(metres, Number.isFinite(current) && current > 0 ? current : null).map((step) => (
+            <option key={step} value={String(step)}>
+              {radiusText(step)}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  };
 
   return (
     <Dialog
@@ -153,7 +173,7 @@ export function WatchEditorDialog({
             {places === null ? (
               <>
                 {row(copy.form.place, 'place', { maxLength: 80 })}
-                {row(copy.form.radius, 'radius', { inputMode: 'numeric' })}
+                {radiusRow()}
               </>
             ) : (
               <>
@@ -196,7 +216,7 @@ export function WatchEditorDialog({
                     })}
                   </>
                 ) : null}
-                {draft.placeChoice ? row(copy.form.radius, 'radius', { inputMode: 'numeric' }) : null}
+                {draft.placeChoice ? radiusRow() : null}
               </>
             )}
             {row(copy.form.from, 'from', { type: 'date' })}

@@ -577,8 +577,9 @@ FEATURES: tuple[Feature, ...] = (
             "在多个网站关注一个搜索或价格；只在有变化时告诉你。",
         ),
         paths=("/watches",),
-        # One listing of a watch hidden for good, and brought back (hub_watches.py).
-        also=("watches_hide",),
+        # One listing of a watch hidden for good, and brought back (hub_watches.py); a
+        # place's radius in metres (criteria.radius_m), under a kilometre too.
+        also=("watches_hide", "watches_radius_m"),
     ),
     Feature(
         "location",

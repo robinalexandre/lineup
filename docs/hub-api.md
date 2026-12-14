@@ -208,7 +208,8 @@ Device = {
   Telegram or WhatsApp), `jobs` (a handoff sent to a coding job, §6.2) with coding jobs on, `kb`
   and `knowledge` (§14, the native and the web app's names for it) with `KB_URL` and
   kb's token, `guides` (§9.1) with `GUIDES_ENABLED`, `meals` (§9.2) with
-  `MEALS_ENABLED`, `location` (§15) with `LOCATION_ENABLED`, `handoff_signing` (signed
+  `MEALS_ENABLED`, `watches` (§26) and `watches_radius_m` (a place's radius in metres,
+  §26) with `WATCHES_ENABLED`, `location` (§15) with `LOCATION_ENABLED`, `handoff_signing` (signed
   run notes, §6.2) with `HUB_SIGNING` and a notes repository, `sessions` (§8) and
   `sessions_remote` (talking to a session from the app, §8.4) and `sessions_usage` (the
   Claude plan's gauges and each session's estimated cost, §8.3 and §8.6) and
@@ -5011,6 +5012,7 @@ Input = {
   "criteria": {                                // every key optional
     "max_price": 1800, "currency": "EUR",      // ISO 4217
     "place": "Lyon", "radius_km": 30,          // the place's label, 80 at most; 1 to 1000 km
+    "radius_m": 500,                           // 100 to 1000000 m; wins over radius_km
     "latitude": 45.764, "longitude": 4.8357,   // its point, both or neither
     "area": "69002 Lyon",                      // its town and postcode, for the searches
     "place_id": "home",                        // the user's Place it is, or ""
@@ -5077,8 +5079,15 @@ Place = {"id": "home", "name": "Home", "latitude": 48.8584, "longitude": 2.2945,
   watch saved as words keeps them on disk until it is edited; each run still finds its
   point the same way, or looks the town up (`NOMINATIM_URL`). The searches get `area` (else the label when
   it names none of the user's places), never "near home". An offer farther than
-  `radius_km` is left out of `groups`; one whose place is unknown stays, with
+  the radius is left out of `groups`; one whose place is unknown stays, with
   `place_unknown: true`.
+- **The radius** (feature `watches_radius_m`). `radius_m` is the truth: metres, 100 to
+  1,000,000, what offers are judged by. `Detail` always has it (a watch saved before it reads
+  as `radius_km` × 1000) and keeps `radius_km` beside it, whole kilometres rounded up and 1 at
+  least, for an older app that decodes an integer. A request with `radius_m` sets it; one with
+  `radius_km` alone (an older app, the chat) sets `radius_km` × 1000, except that a `PATCH`
+  sending back the `radius_km` it was shown keeps the metres. An app sends `radius_m` only to
+  a server that lists `watches_radius_m`, `radius_km` otherwise.
 - **Never an offer:** a site's results or category page ("Parkings, 3461 annonces", an
   address under `/recherche/` or with a search's words), unless it is the product page the
   user named.

@@ -196,7 +196,10 @@ public struct WatchCriteria: Codable, Hashable, Sendable {
     public var currency: String
     /// The place's label (its only words on an older hub).
     public var place: String
+    /// Whole kilometres, rounded up: what an older hub keeps.
     public var radiusKm: Int?
+    /// The radius in metres, 100 and up (feature `watches_radius_m`); nil from an older hub.
+    public var radiusM: Int?
     /// The place's point, picked on a map or one of the user's places; nil for a place kept as words.
     public var latitude: Double?
     public var longitude: Double?
@@ -209,14 +212,15 @@ public struct WatchCriteria: Codable, Hashable, Sendable {
     public var condition: WatchCondition
 
     public init(
-        maxPrice: Double? = nil, currency: String = "", place: String = "", radiusKm: Int? = nil, latitude: Double? = nil,
-        longitude: Double? = nil, area: String = "", placeID: String = "", dateFrom: String = "", dateTo: String = "",
-        condition: WatchCondition = .any
+        maxPrice: Double? = nil, currency: String = "", place: String = "", radiusKm: Int? = nil, radiusM: Int? = nil,
+        latitude: Double? = nil, longitude: Double? = nil, area: String = "", placeID: String = "", dateFrom: String = "",
+        dateTo: String = "", condition: WatchCondition = .any
     ) {
         self.maxPrice = maxPrice
         self.currency = currency
         self.place = place
         self.radiusKm = radiusKm
+        self.radiusM = radiusM
         self.latitude = latitude
         self.longitude = longitude
         self.area = area
@@ -232,6 +236,8 @@ public struct WatchCriteria: Codable, Hashable, Sendable {
         currency = c.lenient(String.self, .currency) ?? ""
         place = c.lenient(String.self, .place) ?? ""
         radiusKm = c.lenient(Int.self, .radiusKm) ?? c.lenient(Double.self, .radiusKm).map { Int($0) }
+        let metres = c.lenient(Int.self, .radiusM) ?? c.lenient(Double.self, .radiusM).map { Int($0.rounded()) }
+        radiusM = metres.flatMap { $0 > 0 ? $0 : nil }
         let lat = c.lenient(Double.self, .latitude)
         let lon = c.lenient(Double.self, .longitude)
         // Both or neither: half a point is no place.
@@ -252,6 +258,7 @@ public struct WatchCriteria: Codable, Hashable, Sendable {
         try c.encode(currency, forKey: .currency)
         try c.encode(place, forKey: .place)
         try c.encodeIfPresent(radiusKm, forKey: .radiusKm)
+        try c.encodeIfPresent(radiusM, forKey: .radiusM)
         if let latitude, let longitude {
             try c.encode(latitude, forKey: .latitude)
             try c.encode(longitude, forKey: .longitude)
@@ -266,13 +273,45 @@ public struct WatchCriteria: Codable, Hashable, Sendable {
     /// Whether the place has its point.
     public var hasPoint: Bool { latitude != nil && longitude != nil }
 
+    /// The radius in metres: `radius_m`, else an older hub's whole kilometres.
+    public var radiusMetres: Int? { radiusM ?? radiusKm.map { $0 * 1000 } }
+
+    /// Sets the radius for the hub: in metres where it keeps them, else whole kilometres
+    /// rounded up, as an older hub takes them.
+    public mutating func setRadius(metres: Int?, keepsMetres: Bool) {
+        radiusM = keepsMetres ? metres : nil
+        radiusKm = keepsMetres ? nil : metres.map(WatchRadius.wholeKilometres)
+    }
+
     enum CodingKeys: String, CodingKey {
         case currency, place, condition, latitude, longitude, area
         case maxPrice = "max_price"
         case radiusKm = "radius_km"
+        case radiusM = "radius_m"
         case placeID = "place_id"
         case dateFrom = "date_from"
         case dateTo = "date_to"
+    }
+}
+
+/// The values a watch's radius steps through, in metres (hub-api.md §26 "The radius").
+public enum WatchRadius {
+    /// 100 m steps to 1 km, then 1 km to 20 km, then 5 and 10 km to 100 km.
+    static let all: [Int] =
+        Array(stride(from: 100, through: 900, by: 100)) + Array(stride(from: 1000, through: 20_000, by: 1000))
+        + [25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100].map { $0 * 1000 }
+
+    /// The steps; an older hub keeps whole kilometres, so 1 km and up only there. The watch's own
+    /// value (set in the chat, say) stays among them.
+    public static func steps(metres: Bool, keeping current: Int? = nil) -> [Int] {
+        var steps = all.filter { metres || $0 >= 1000 }
+        if let current, current > 0, !steps.contains(current) { steps.append(current) }
+        return steps.sorted()
+    }
+
+    /// `radius_km` as an older hub reads it: whole kilometres, rounded up, 1 at least.
+    public static func wholeKilometres(_ metres: Int) -> Int {
+        max(1, (metres + 999) / 1000)
     }
 }
 

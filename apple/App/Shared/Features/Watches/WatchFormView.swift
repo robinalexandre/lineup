@@ -102,7 +102,7 @@ struct WatchFormView: View {
                 }
                 if let places {
                     NavigationLink {
-                        WatchPlacePicker(spot: $spot, places: places)
+                        WatchPlacePicker(spot: $spot, places: places, metres: model.capabilities.keepsWatchRadiusMetres)
                     } label: {
                         LabeledContent(WatchesCopy.string("watches.form.place")) {
                             Text(verbatim: spotLabel).lineLimit(1)
@@ -231,7 +231,7 @@ struct WatchFormView: View {
     private var spotLabel: String {
         guard let spot else { return WatchesCopy.placeLabel(place) }
         let label = spot.label.isEmpty ? spot.area : spot.label
-        return "\(WatchesCopy.placeLabel(label)) · \(WatchesCopy.distanceValue(spot.radiusKm))"
+        return "\(WatchesCopy.placeLabel(label)) · \(WatchesCopy.radius(spot.radiusM))"
     }
 
     private var input: WatchInput {
@@ -243,7 +243,7 @@ struct WatchFormView: View {
         if places != nil, let spot {
             let label = spot.label.trimmingCharacters(in: .whitespaces)
             criteria.place = label.isEmpty ? (spot.area.isEmpty ? String(format: "%.4f, %.4f", spot.latitude, spot.longitude) : spot.area) : label
-            criteria.radiusKm = Int(spot.radiusKm)
+            criteria.setRadius(metres: spot.radiusM, keepsMetres: model.capabilities.keepsWatchRadiusMetres)
             criteria.latitude = spot.latitude
             criteria.longitude = spot.longitude
             criteria.area = spot.area

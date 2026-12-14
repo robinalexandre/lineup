@@ -84,6 +84,11 @@ places you watch) are shortcuts. Lineup on the web offers the same shortcuts, or
 coordinates as its Places screen does. The watch keeps the point, the radius, a label, and
 the town and postcode when the app knows them.
 
+- **The radius** goes from 100 m to 1,000 km: 100 m steps up to 1 km (500 m around home for
+  a garage box), then 1 km steps up to 20 km, then 5 and 10 km steps up to 100 km. In the
+  chat, say it in metres or kilometres ("within 500 m"). A server older than this keeps whole
+  kilometres: the app then offers 1 km and up only.
+
 - **The searches** get the town and postcode (a booking site its own place field), never
   words like "near home".
 - **Too far**: an offer whose place is known and farther than the radius is left out. Its
