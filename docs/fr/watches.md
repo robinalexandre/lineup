@@ -1,6 +1,6 @@
 ---
 source: docs/watches.md
-source-sha256: 382d3c1f594768e81c0b02ce26851616b7cd76eaa3a6ac0189ca15dc6a298edb
+source-sha256: f5daea274b178ac7cafa9d1736f2add14879e440de68e5d675a0932c43d92d2f
 ---
 
 # Veilles
@@ -86,6 +86,14 @@ connaît.
   d'OpenStreetMap (`NOMINATIM_URL`, 10 villes par passage au plus, gardées en cache) : seuls
   les mots de la ville partent, jamais votre position. Une offre sans lieu est gardée et
   affichée **lieu inconnu**.
+- **Où est une annonce** : lu dans les données structurées de la page (son adresse, son
+  point). Quand le prix et l'adresse sont sur deux objets (un `Product` et un `Park`, par
+  exemple), celui qui décrit la même chose (même lien, sinon même nom) donne le lieu ; jamais
+  l'organisation, l'entreprise ou le site web du site lui-même. Toujours rien : un code
+  postal avec sa ville dans le titre de l'annonce (« 44200 Nantes », « Rezé (44400) »), puis
+  dans sa description, puis dans les dossiers de son lien (`/box/nantes-44300/…`). Une
+  annonce enregistrée sans lieu le reçoit au passage suivant. Un lieu que le modèle a lu sur
+  une page est gardé tel qu'il l'a donné.
 - **En mots** (la discussion, une app plus ancienne, une veille créée avant) : un lieu qui
   nomme un de vos lieux (« near home », « à côté de mon domicile », « près du bureau ») prend
   son point ; une autre ville est cherchée de la même façon. La ville et le code postal du

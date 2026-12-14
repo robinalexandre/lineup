@@ -7,12 +7,15 @@ import pytest
 import respx
 
 from lineup_agent.watch_sites import (
+    Budget,
     Found,
     Geocoder,
     Reader,
     SiteResult,
+    WatchQuery,
     is_listing,
     structured_offers,
+    written_place,
 )
 from lineup_agent.watches import (
     Sources,
@@ -213,6 +216,116 @@ def test_a_listing_s_published_point_is_read():
     "latitude": "48.8606", "longitude": 2.3376}}}}</script>"""
     [offer] = structured_offers(page("https://a.example.com/ad/1", text), "a.example.com")
     assert (offer.latitude, offer.longitude) == NEAR
+
+
+MP_URL = "https://www.monsieurparking.com/location/box-ferme-a-louer-a-nantes/20322.html"
+MP_NAME = "Parking 7 Allée Beau Rivage, 44200 Nantes, France"
+
+
+def ld(*objects):
+    return "".join(f'<script type="application/ld+json">{o}</script>' for o in objects)
+
+
+def mp_page(park_url=MP_URL, name="Box fermé Beau Rivage"):
+    """Shaped like a monsieurparking.com listing: the price on a Product, the address on a
+    Park about the same box, and the site's own office in Paris."""
+    link = f'"url": "{park_url}",' if park_url else ""
+    return ld(
+        f"""{{"@type": "Park", "name": "{name}", {link}
+        "geo": {{"@type": "GeoCoordinates", "latitude": "47.20328770000000",
+        "longitude": "-1.53726070000000"}}, "address": {{"@type": "PostalAddress",
+        "addressLocality": "Nantes", "postalCode": "44200", "addressCountry": "FR"}}}}""",
+        f"""{{"@type": "Product", "name": "{name}", "url": "{MP_URL}", "offers": {{
+        "@type": "Offer", "priceCurrency": "EUR", "price": "74", "url": "{MP_URL}"}},
+        "brand": {{"@type": "Thing", "name": "Monsieur Parking"}}}}""",
+        """[{"@type": "Organization", "url": "https://www.monsieurparking.com/"},
+        {"@type": "Website", "url": "https://www.monsieurparking.com/",
+        "name": "Monsieur Parking"}]""",
+        f"""{{"@type": "LocalBusiness", "name": "{name}", "url": "{MP_URL}",
+        "address": {{"@type": "PostalAddress", "addressLocality": "Paris",
+        "postalCode": "75001"}}}}""",
+    )
+
+
+def test_a_listing_takes_its_place_from_the_page_s_object_about_the_same_thing():
+    for park_url in (MP_URL, ""):  # the same link, else the same name
+        text = mp_page(park_url)
+        [offer] = structured_offers(page(MP_URL, text), "monsieurparking.com")
+        assert (offer.price, offer.place) == (74.0, "Nantes")
+        assert (offer.latitude, offer.longitude) == (47.2032877, -1.5372607)
+    # A Park about another box, and the site's own business: neither lends its place.
+    text = mp_page("https://www.monsieurparking.com/location/x/1.html")
+    [offer] = structured_offers(page(MP_URL, text), "monsieurparking.com")
+    assert (offer.place, offer.latitude) == ("", None)
+    # The real page's names carry the postcode: the twin's place comes first.
+    [offer] = structured_offers(page(MP_URL, mp_page(name=MP_NAME)), "monsieurparking.com")
+    assert offer.place == "Nantes"
+
+
+def test_a_postcode_and_town_in_a_listing_s_words_or_link_give_its_place():
+    url = "https://www.jestocke.com/box/nantes-44300/garage-ferme-pour-stockage-nantes-44300-8174/"
+    product = """{{"@type": "Product", "name": "{name}", "url": "{url}", "description":
+    "{about}", "offers": {{"@type": "Offer", "price": "60", "priceCurrency": "EUR"}}}}"""
+
+    def place_of(name, about="", link=url):
+        text = ld(product.format(name=name, url=link, about=about))
+        return structured_offers(page(link, text), "jestocke.com")[0].place
+
+    assert place_of("Garage fermé") == "Nantes 44300"
+    assert place_of("Garage", "Garage fermé, 44400 Rezé, accès 24h/24") == "Rezé 44400"
+    assert place_of("Box Saint-Herblain (44800)", "44400 Rezé") == "Saint-Herblain 44800"
+    assert place_of("Garage fermé", link="https://a.example.com/annonce-12345/garage") == ""
+    assert place_of("Garage fermé", link="https://a.example.com/p/garage-44300") == ""
+
+
+@pytest.mark.parametrize(
+    ("words", "place"),
+    [
+        ("Parking 7 Allée Beau Rivage, 44200 Nantes, France", "Nantes 44200"),
+        ("Box 78100 Saint Germain en Laye centre", "Saint Germain en Laye 78100"),
+        ("Garage 60311 Frankfurt am Main", "Frankfurt am Main 60311"),
+        ("Box CH-8001 Zürich", "Zürich 8001"),
+        ("RTX 4090 Gaming OC", ""),
+        ("Peugeot 208 2019 Allure", ""),
+        ("Golf 7 15000 Km Carplay", ""),
+        ("Lot 12500 Euros", ""),
+        ("Réf 12345 Garantie", ""),
+        ("Box 12,50000 Nantes", ""),
+    ],
+)
+def test_only_a_postcode_with_its_town_is_taken_for_a_place(words, place):
+    assert written_place(words) == place
+
+
+async def test_a_model_s_offer_keeps_the_place_it_gave():
+    url = "https://www.jestocke.com/box/nantes-44300/garage-8174/"
+    llm = FakeLLM([offers_json({"title": "Garage 44300 Nantes", "url": url, "price": 60,
+                                "place": ""})])  # fmt: skip
+    reader = Reader(fetch=Web().fetch, llm=llm, model="m")
+    found, _ = await reader.offers_on(
+        page(url, "<html><body>Garage 44300 Nantes, 60 €</body></html>"),
+        WatchQuery("garage"), Budget(2), "jestocke.com",
+    )  # fmt: skip
+    assert [(o.title, o.place) for o in found] == [("Garage 44300 Nantes", "")]
+
+
+def test_an_offer_saved_without_a_place_gets_it_on_its_next_run(make):
+    store, _ = make()
+    watch = store.add(
+        spec_from(
+            {"query": "box", "criteria": {"place": "near home", "radius_km": 5}}, None, PLACES
+        )  # fmt: skip
+    )
+    url = "https://a.example.com/box/1"
+    merge(watch, {"any": SiteResult([offer_at("Box", url, 70)])}, NOW)
+    assert watch["offers"][0]["place_unknown"]
+    merge(watch, {"any": SiteResult([offer_at("Box", url, 70, NEAR, "Paris 75001")])}, NOW)
+    [offer] = watch["offers"]
+    assert (offer["place"], offer["latitude"], offer["place_unknown"]) == (
+        "Paris 75001",
+        NEAR[0],
+        False,
+    )
 
 
 @respx.mock

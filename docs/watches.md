@@ -74,6 +74,13 @@ the town and postcode when the app knows them.
   OpenStreetMap's Nominatim (`NOMINATIM_URL`, 10 towns per run at most, cached): only the
   town's words are sent, never your position. An offer without a place is kept and shown
   **place unknown**.
+- **Where a listing is**: read from the page's structured data (its address, its point).
+  When the price and the address sit on two objects (a `Product` and a `Park`, say), the
+  one about the same thing (same link, else same name) gives the place; never the site's
+  own organization, business or website. Still none: a postcode with its town in the
+  listing's title ("44200 Nantes", "Rezé (44400)"), then its description, then its link's
+  folders (`/box/nantes-44300/…`). A listing saved without a place takes it at the next run.
+  A place the model read on a page is kept as it gave it.
 - **In words** (the chat, an older app, a watch made before): a place that names one of your
   places ("near home", "à côté de mon domicile", "near the office") takes its point; another
   town is looked up the same way. The point's town and postcode for the searches come from
