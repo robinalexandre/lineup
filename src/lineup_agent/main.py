@@ -1077,7 +1077,7 @@ def build_registry(
             kept.profile, registry.foresight, settings.timezone, settings.language
         )
     )
-    registry.extend_group("web_pages", web_page_tools(settings))
+    registry.extend_group("web_pages", web_page_tools(settings, registry))
     if settings.data_gouv_enabled and is_france(settings.home_country):
         registry.extend(build_data_gouv_tools(data_gouv_client(http), settings.language))
     registry.browser_door = (
@@ -1503,12 +1503,14 @@ def hosting_tools(settings: Settings, http: httpx.AsyncClient) -> list[Tool]:
     return build_hosting_tools(hosting, settings.language)
 
 
-def web_page_tools(settings: Settings) -> list[Tool]:
-    """Public web pages read from site to site (docs/web.md)."""
+def web_page_tools(settings: Settings, registry: Any = None) -> list[Tool]:
+    """Public web pages read from site to site (docs/web.md); a page a bot protection
+    turns away goes to the registry's remote browser, built after them (docs/browser.md)."""
     if not settings.web_pages_enabled:
         return []
     trusted = trusted_domains(settings.home_country, settings.web_trusted_domains)
-    return build_web_page_tools(WebPages(trusted), language=settings.language)
+    pages = WebPages(trusted, browser=lambda: getattr(registry, "browser", None))
+    return build_web_page_tools(pages, language=settings.language)
 
 
 def investigation_tools(settings: Settings, http: httpx.AsyncClient) -> list[Tool]:
@@ -3795,7 +3797,9 @@ def live_switches(
         "mail_folders": mail_folders,
         "mail_send": mail_send,
         "browser_exit_fallback": browser_exit_fallback,
-        "web_pages": tool_group("web_pages", "web_pages_enabled", web_page_tools),
+        "web_pages": tool_group(
+            "web_pages", "web_pages_enabled", lambda now: web_page_tools(now, registry)
+        ),
         "investigations": tool_group(
             "investigations",
             "investigations_enabled",
