@@ -418,7 +418,9 @@ async def _release_verdict(page: Any, prints: list[dict[str, Any]]) -> str:
         if frame is main:
             continue
         try:
-            verdict = await frame.evaluate(CLEAN_JS, prints)
+            # An isolated world: the frame's own scripts, maybe a third party's, never see
+            # the fingerprints nor patch what the sweep calls.
+            verdict = await frame.evaluate(CLEAN_JS, prints, isolated_context=True)
         except Exception:  # noqa: BLE001 - detached or crashed: not swept
             return "unreadable"
         if verdict != "clean":
