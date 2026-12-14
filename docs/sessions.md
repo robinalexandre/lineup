@@ -278,6 +278,26 @@ on: `powercfg /hibernate off`). A command that fails is told to the app with its
 request no runner took within a minute expires: a computer that comes back later does not fall
 asleep then. Tested with the command stubbed; never run for real from this repository.
 
+### Kept awake while a session runs
+
+A laptop that goes to sleep stops a session started from the phone, so the runner (1.10 and
+later) holds the system's own idle-sleep inhibitor for as long as it has a run, a shell command
+or a worktree setup script going, and lets go when the last one ends or the runner stops:
+`caffeinate -i` on macOS (tied to the runner's process with `-w`, so it ends with it), `systemd-inhibit
+--what=idle` on Linux (around a `tail --pid` that ends with the runner), `SetThreadExecutionState`
+on Windows (dropped by Windows with the process). Each is a fixed command or API call, never a
+shell. A run that ended lets go at the runner's next poll, within 25 seconds.
+
+On by default, switched on each computer only: `python3 session_remote.py awake off` (`awake on`
+takes it back, `awake` alone says where it stands; kept in `remote.json`, which the hub never
+writes). The runner says the switch with each poll and the computer shows "Kept awake while a
+session runs" in Settings › Devices. Where no inhibitor can be had (no `caffeinate`, no
+`systemd-inhibit`, or another system) the runner holds nothing and says so once in its log.
+
+Only idle sleep is held. The display may still turn off, and what closing a laptop's lid does
+stays with the OS: on battery, a closed lid still sleeps most laptops, whatever an application
+asks. Sleep from the app (above) still sleeps the computer when you ask for it.
+
 CPU is a load average on macOS and Linux and a sample on Windows, so the two are not the
 same measure: both are the share of the machine in use now, read as "busy" or "calm".
 The macOS free disk is what `df` shows for your home volume, which leaves out space the

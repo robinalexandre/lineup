@@ -84,6 +84,19 @@ describe('Settings › Devices', () => {
     expect(screen.getByText('87%')).toBeInTheDocument();
   });
 
+  it('says whether the computer is kept awake while a session runs, and says nothing when it does not know', async () => {
+    const { unmount } = open('/settings/devices/mac', [{ ...mac, awake: 'on' }]);
+    expect(await screen.findByText('Kept awake while a session runs')).toBeInTheDocument();
+    expect(screen.getByText('On')).toBeInTheDocument();
+    unmount();
+    const off = open('/settings/devices/mac', [{ ...mac, awake: 'off' }]);
+    expect(await screen.findByText(/Off · turn it on there with session_remote\.py awake on/)).toBeInTheDocument();
+    off.unmount();
+    open('/settings/devices/mac', [{ ...mac, awake: null }]);
+    expect(await screen.findByText('Session uploader 1.7 · Runner 1.8')).toBeInTheDocument();
+    expect(screen.queryByText('Kept awake while a session runs')).not.toBeInTheDocument();
+  });
+
   it('is linked from Settings', async () => {
     open('/settings', [mac], { 'GET /hub/v1/main-channels': { status: 404, body: { code: 'not_found', detail: '' } } });
     const link = await screen.findByRole('link', { name: /Devices/ });

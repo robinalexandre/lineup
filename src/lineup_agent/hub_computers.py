@@ -66,7 +66,7 @@ WARNINGS = ("disk_low", "battery_low")
 # The versions of clients/session_upload this hub expects (API §8.9): a computer whose uploader
 # or runner reports an older one shows "needs update". Raised with the client's own VERSION.
 EXPECTED_UPLOADER = "1.7"
-EXPECTED_RUNNER = "1.6"
+EXPECTED_RUNNER = "1.10"
 MAX_VERSION = 20
 
 # A computer's state (API §8.9): online while its runner asks (it polls at least every 25 s;
@@ -350,13 +350,16 @@ def _computer(
     # own switch for sleep as its runner last said it (null: no runner, or one too old).
     status["wake"] = machine in wakeable
     status["sleep"] = row["sleep"] if row["sleep"] in SLEEP_SWITCH else None
+    # Whether it keeps itself awake while a session runs, as its runner last said it (null: no
+    # runner, or one older than 1.10).
+    status["awake"] = row["awake"] if row["awake"] in SLEEP_SWITCH else None
     return status
 
 
 def _rows(store: SessionStore, machine: str | None = None) -> list[Any]:
     where, args = ("WHERE s.machine = ? ", (machine,)) if machine else ("", ())
     return store.db.execute(
-        "SELECT s.*, r.runner_version, r.last_poll_at, r.sleep FROM machine_status s "  # noqa: S608
+        "SELECT s.*, r.runner_version, r.last_poll_at, r.sleep, r.awake FROM machine_status s "  # noqa: S608
         f"LEFT JOIN remote_machines r ON r.machine = s.machine {where}ORDER BY s.machine",
         args,
     ).fetchall()

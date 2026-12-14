@@ -25,6 +25,19 @@ struct ComputersPowerTests {
         #expect(old.state == nil && old.lastSeenAt == nil && old.runnerOnline == nil && !old.wake && old.sleep == nil)
     }
 
+    @Test("A computer says whether it stays awake while a session runs; no runner, an odd word or an older hub says nothing")
+    func awakeSwitch() throws {
+        let json = #"""
+            {"computers": [
+              {"machine": "mac", "os": "macos", "warnings": [], "running": false, "awake": "on"},
+              {"machine": "pc", "os": "windows", "warnings": [], "running": false, "awake": "off"},
+              {"machine": "odd", "os": "linux", "warnings": [], "running": false, "awake": "maybe"},
+              {"machine": "old", "os": "linux", "warnings": [], "running": true}]}
+            """#
+        let computers = try HubJSON.decode(ComputersStatus.self, from: Data(json.utf8)).computers
+        #expect(computers.map(\.awake) == ["on", "off", nil, nil])
+    }
+
     @Test("A sleep request reads its state and why; a later state stays as named")
     func sleepRequest() throws {
         let json = #"""

@@ -298,6 +298,12 @@ struct ComputerSettings: View {
             ForEach(ComputersCopy.figures(computer)) { figure in
                 ComputerFigureLine(figure: figure)
             }
+            if let awake = computer.awake {
+                LabeledContent(
+                    SettingsCopy.string("settings.devices.computer.awake"),
+                    value: SettingsCopy.string(awake == "on" ? "settings.devices.computer.awake.on" : "settings.devices.computer.awake.off")
+                )
+            }
             let versions = ComputersCopy.versions(of: computer)
             if !versions.isEmpty {
                 LabeledContent(SettingsCopy.string("settings.devices.computer.versions"), value: versions.joined(separator: " · "))

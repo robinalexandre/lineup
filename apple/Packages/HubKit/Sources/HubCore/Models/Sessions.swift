@@ -578,13 +578,18 @@ public struct ComputerStatus: Codable, Hashable, Sendable, Identifiable {
     public var wake: Bool
     /// The computer's own sleep switch (`on`, `off`); `nil` with no runner, one older than 1.8, or an older hub.
     public var sleep: String?
+    /// Whether it keeps itself awake while a session runs (`on`, `off`: its own switch); `nil` with no runner,
+    /// one older than 1.10, or an older hub.
+    public var awake: String?
 
     public init(
         machine: String, os: String = "other", observedAt: Date? = nil, battery: Battery? = nil, cpu: Cpu? = nil,
         memory: Space? = nil, disk: Space? = nil, uptimeSeconds: Int? = nil, warnings: [String] = [], running: Bool = false,
         uploaderVersion: String? = nil, runnerVersion: String? = nil, needsUpdate: [String] = [],
-        state: String? = nil, lastSeenAt: Date? = nil, runnerOnline: Bool? = nil, wake: Bool = false, sleep: String? = nil
+        state: String? = nil, lastSeenAt: Date? = nil, runnerOnline: Bool? = nil, wake: Bool = false, sleep: String? = nil,
+        awake: String? = nil
     ) {
+        self.awake = awake
         self.state = state
         self.lastSeenAt = lastSeenAt
         self.runnerOnline = runnerOnline
@@ -614,7 +619,7 @@ public struct ComputerStatus: Codable, Hashable, Sendable, Identifiable {
         case uploaderVersion = "uploader_version"
         case runnerVersion = "runner_version"
         case needsUpdate = "needs_update"
-        case state, wake, sleep
+        case state, wake, sleep, awake
         case lastSeenAt = "last_seen_at"
         case runnerOnline = "runner_online"
     }
@@ -640,6 +645,8 @@ public struct ComputerStatus: Codable, Hashable, Sendable, Identifiable {
         wake = (try? c.decodeIfPresent(Bool.self, forKey: .wake)) ?? false
         let switchState = (try? c.decodeIfPresent(String.self, forKey: .sleep)) ?? nil
         sleep = switchState == "on" || switchState == "off" ? switchState : nil
+        let awakeState = (try? c.decodeIfPresent(String.self, forKey: .awake)) ?? nil
+        awake = awakeState == "on" || awakeState == "off" ? awakeState : nil
     }
 
     private static func version(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> String? {

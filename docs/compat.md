@@ -157,6 +157,13 @@ sent `sleep: "on"` (1.8 and later), so an older runner never gets a request, and
 refuses to queue one for it (`409 sleep_unsupported`, which the app says as "update the
 runner").
 
+Keeping a computer awake while a session runs (runner 1.10) is the same kind of change: the
+runner's `awake` switch is one more optional field of its poll, which an older hub ignores and
+the hub stores only to show it on the computer as `awake` (`"on"`, `"off"` or `null`), a field an
+older app skips and a newer app on an older hub never finds (it shows no line). An older runner
+sends none, so its computer shows none, and the hub's expected runner version rises to 1.10 so
+that it shows "Needs update".
+
 Local usage analytics (`usage_analytics`, [hub-api.md §35](hub-api.md#35-usage-analytics)) is
 a feature the user can turn off with five new routes and nothing else: an older app never
 calls them, an older hub does not list the name so a newer app sends nothing and shows no
