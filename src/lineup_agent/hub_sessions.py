@@ -1168,6 +1168,11 @@ _SCHEMA = (
     """
     ALTER TABLE remote_machines ADD COLUMN awake TEXT;
     """,
+    # The session's link in the agent's own app, for a session its runner opened under
+    # Remote Control (hub_sessions_remote.py, API §8.4 "Live activity").
+    """
+    ALTER TABLE sessions ADD COLUMN remote_control_url TEXT;
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word
@@ -1187,7 +1192,7 @@ _SUMMARY_COLUMNS = (
     "s.id, s.kind, s.machine, s.repo, s.worktree, s.branch, s.custom_title, s.ai_title, "
     "s.agent_title, s.first_prompt, s.last_prompt, s.sent_last_prompt, s.entrypoint, s.version, "
     "s.started_at, s.last_at, s.messages, s.prompts, s.prs, s.agents, s.cwd, s.agent, "
-    "s.native_id"
+    "s.native_id, s.remote_control_url"
 )
 
 
@@ -1268,6 +1273,9 @@ def _summary(
         # (``codex resume <native_id>``).
         "agent": row["agent"] or CODING_AGENTS[0],
         "native_id": row["native_id"],
+        # Where the session opens in the agent's own app, once its runner opened it under
+        # Remote Control and said so; None otherwise.
+        "remote_control_url": row["remote_control_url"],
     }
 
 

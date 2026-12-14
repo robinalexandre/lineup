@@ -1242,11 +1242,36 @@ def test_a_run_s_activity_is_read_live_by_the_app(client, app_token, uploader, r
     assert code_of(late, 409) == "finished"
 
 
+def test_a_session_under_remote_control_carries_its_link(client, app_token, uploader, runner):
+    a_session(client, uploader)
+    ready(client, app_token, runner)
+    assert "remote_control" in poll(client, runner)["activity_kinds"]
+    session = client.get(f"{BASE}/sessions/{SID}", headers=bearer(app_token)).json()["session"]
+    assert session["remote_control_url"] is None
+    command = send(client, app_token).json()["command"]
+    claim(client, runner, command["id"])
+    link = "https://claude.ai/code/session_01Fake"
+    told = event(
+        client, runner, command["id"], "activity", items=[{"kind": "remote_control", "url": link}]
+    )
+    assert told.status_code == 200
+    # The session's own link, not something the run did: no activity row for the app.
+    assert activity(client, app_token).json()["items"] == []
+    session = client.get(f"{BASE}/sessions/{SID}", headers=bearer(app_token)).json()["session"]
+    assert session["remote_control_url"] == link
+    listed = client.get(f"{BASE}/sessions", headers=bearer(app_token)).json()["sessions"]
+    assert listed[0]["remote_control_url"] == link
+
+
 @pytest.mark.parametrize(
     "items",
     [
         None,
         [],
+        [{"kind": "remote_control"}],
+        [{"kind": "remote_control", "url": "https://evil.example/code/session_1"}],
+        [{"kind": "remote_control", "url": "https://claude.ai.evil.example/x"}],
+        [{"kind": "remote_control", "url": "javascript:alert(1)"}],
         [{"kind": "shell", "text": "x"}],
         [{"kind": "text", "key": "../x", "text": "x"}],
         [{"kind": "text", "text": "no key"}],
