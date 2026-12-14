@@ -141,7 +141,6 @@ COMPOSE_ORDER = [
 # A short name suggested for a drive, by rclone type, when the type itself reads badly.
 DRIVE_NAMES = {"drive": "gdrive", "iclouddrive": "icloud", "google photos": "photos"}
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
-COMPASS = "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW".split()
 SECTIONS = {
     "calendar": "first appointment of the day (CalDAV calendar: iCloud, Fastmail, Nextcloud...)",
     "travel": "when to leave for it (driving time from home)",
@@ -699,30 +698,6 @@ def ask_brief(p: Prompter, env: dict[str, str]) -> list[str]:
     return sections
 
 
-def _spot(p: Prompter, kind: str) -> dict:
-    spot: dict = {"name": p.ask(f"  {kind} spot name")}
-    spot["latitude"] = p.number("  Latitude")
-    spot["longitude"] = p.number("  Longitude")
-    if kind == "Wind":
-        while True:
-            raw = p.ask("  Good wind directions, e.g. W,SW,NW (empty: any)")
-            directions = [d.strip().upper() for d in raw.split(",") if d.strip()]
-            if all(d in COMPASS for d in directions):
-                break
-            p.say(f"  Use compass points: {' '.join(COMPASS)}")
-        spot["directions"] = directions
-        spot["min_knots"] = p.number("  Minimum wind in knots", "12")
-    else:
-        while (
-            facing := p.ask("  Direction the beach faces (towards the sea), e.g. W").upper()
-        ) not in COMPASS:
-            p.say(f"  Use a compass point: {' '.join(COMPASS)}")
-        spot["facing"] = facing
-        spot["min_wave_m"] = p.number("  Smallest waves worth it, in meters", "0.5")
-        spot["max_wave_m"] = p.number("  Biggest waves you want, in meters", "2.5")
-    return spot
-
-
 def ask_activities(p: Prompter, env: dict[str, str]) -> None:
     p.say("\n# Outdoor activities")
     while True:
@@ -750,16 +725,11 @@ def ask_activities(p: Prompter, env: dict[str, str]) -> None:
     activities = [CATALOG[k] for k in found]
     needs = ", ".join(FORECASTS[n] for n in forecasts_for(activities))
     p.say(f"  The briefing will look at: {needs}.")
-    for kind, key, label in (("wind", "WIND_SPOTS", "Wind"), ("surf", "SURF_SPOTS", "Surf")):
-        if not any(a.kind == kind for a in activities):
-            continue
-        p.say(f"  {label} activities are judged per spot (you can add spots to .env later).")
-        spots = []
-        while p.yes(f"Add a {label.lower()} spot{' now' if not spots else ''}?", False):
-            spots.append(_spot(p, label))
-        if spots:
-            env[key] = json.dumps(spots, ensure_ascii=False)
-    if "WIND_SPOTS" in env or "SURF_SPOTS" in env:
+    if any(a.kind in ("wind", "surf") for a in activities):
+        p.say(
+            "  Wind sports and surf are judged per spot: add your spots in the Lineup app,"
+            "\n  Settings › Places (docs/outdoor.md)."
+        )
         p.say(
             "  Forecasts come from Open-Meteo. Optional: RIDEXP_ENABLED=true in .env reads the"
             "\n  spots' wind, waves and harbour tides from RideXP (docs/outdoor.md, RideXP)."
@@ -1573,8 +1543,8 @@ def ask_activity_alerts(p: Prompter, env: dict[str, str]) -> None:
     """A message when a good window is coming for an activity: asked only when something
     can carry it (a push) and for the activities that can be judged."""
     chosen = [k for k in env.get("OUTDOOR_ACTIVITIES", "").split(",") if k]
-    needs = {"wind": "WIND_SPOTS", "surf": "SURF_SPOTS", "weather": "HOME_LATITUDE"}
-    possible = [k for k in chosen if needs[CATALOG[k].kind] in env]
+    # Wind and surf are judged at the spots added in the app; the rest at home.
+    possible = [k for k in chosen if CATALOG[k].kind != "weather" or "HOME_LATITUDE" in env]
     where = reached(env)
     if not where or not possible:
         return

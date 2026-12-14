@@ -1584,10 +1584,36 @@ def test_live_wind_needs_a_source_and_alerts_need_a_way_to_reach_the_user(monkey
     registry = main.build_registry(settings, ha=None, http=None, llm=None)
     assert {"set_activity_alert", "mute_activity_alert"} <= registry.names()
     alerts = registry.activity_alerts
-    # The settings' alerts: wingfoil (surf has no beach to be judged at), told 12 hours ahead.
-    assert [(a.activity, a.lead_hours) for a in alerts.alerts] == [("wingfoil", 12)]
+    # The settings' alerts, told 12 hours ahead; surf waits for a beach added in the app.
+    assert [(a.activity, a.lead_hours) for a in alerts.alerts] == [("wingfoil", 12), ("surf", 12)]
+    assert [s.name for s in alerts.conditions.wind_spots] == ["North Beach"]  # copied in
     assert alerts.conditions.home() == (1.0, 2.0)  # home moved
     assert alerts.conditions.live is not None
+
+
+def test_a_spot_added_in_the_app_reaches_the_tools_at_once(monkeypatch):
+    base_env(monkeypatch)
+    monkeypatch.setenv("OUTDOOR_ACTIVITIES", "wingfoil")
+    settings = main.Settings(_env_file=None)
+    registry = main.build_registry(settings, ha=None, http=None, llm=None)
+    assert "get_wind_forecast" not in registry.names()
+    places = main.place_store(main.places_file(settings))
+    spot = {"kind": "wind", "directions": ["W"], "min_knots": 12}
+    places.write(
+        [
+            {
+                "id": "bay",
+                "name": "Bay",
+                "latitude": 0.0,
+                "longitude": 0.0,
+                "radius_m": 500,
+                "spot": spot,
+            }
+        ]
+    )
+    assert "Bay" in registry.get("get_wind_forecast").description
+    places.write([])
+    assert "get_wind_forecast" not in registry.names()
 
 
 def test_a_model_that_cannot_answer_is_a_502_with_its_reason(client):

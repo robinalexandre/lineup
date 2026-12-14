@@ -433,6 +433,41 @@ struct EndpointTests {
         #expect(last.location.last?.battery == 0.18)
     }
 
+    @Test("Spots decode from a newer hub, an older one's stay read-only, and a spot's form sends its settings")
+    func locationSpots() throws {
+        let decoder = HubJSON.decoder()
+        let newer = try decoder.decode(LocationZonesResponse.self, from: Data(#"""
+            {"zones": [{"id": "le-lac", "name": "Le Lac", "latitude": 45.9, "longitude": 6.13, "radius_m": 500,
+              "home": false, "source": "spot", "editable": true,
+              "spot": {"kind": "wind", "directions": ["W", "SW"], "min_knots": 12, "max_knots": null,
+                       "active_from": null, "active_until": null, "ridexp_id": "42", "gusts": "new"}}],
+             "spots": [{"id": "la-baie", "name": "La Baie", "latitude": 47, "longitude": -2, "radius_m": 500,
+              "home": false, "source": "spot", "editable": true, "in_season": false,
+              "spot": {"kind": "surf", "facing": "W", "min_wave_m": 0.5, "max_wave_m": 2.5,
+                       "active_from": "2027-06-01", "active_until": 7}}]}
+            """#.utf8))
+        let lake = try #require(newer.zones.first)
+        #expect(lake.editable && lake.spotKind == .wind && lake.spot?.directions == ["W", "SW"])
+        let bay = try #require(newer.spots?.first)
+        #expect(bay.inSeason == false && bay.spotKind == .surf && bay.spot?.facing == "W")
+        #expect(bay.spot?.activeFrom == "2027-06-01" && bay.spot?.activeUntil == nil)  // a bad field alone is dropped
+
+        let older = try decoder.decode(LocationZonesResponse.self, from: Data(#"""
+            {"zones": [{"id": "le-lac", "name": "Le Lac", "latitude": 45.9, "longitude": 6.13, "radius_m": 500,
+              "home": false, "source": "spot", "editable": false}]}
+            """#.utf8))
+        #expect(older.spots == nil && older.zones.first?.spotKind == nil && older.zones.first?.editable == false)
+
+        let form = LocationPlaceForm(
+            name: "Le Lac", latitude: 45.9, longitude: 6.13, radiusM: 500,
+            spot: LocationSpot(kind: .wind, directions: ["SW"], minKnots: 14, maxKnots: nil))
+        let sent = try #require(Routes.Location.updateZone("le-lac", form).body.map { String(decoding: $0, as: UTF8.self) })
+        #expect(sent.contains(#""kind":"wind""#) && sent.contains(#""min_knots":14"#) && sent.contains(#""max_knots":null"#))
+        #expect(sent.contains(#""active_from":null"#) && !sent.contains("facing"))
+        let plain = try #require(Routes.Location.addZone(samplePlace).body.map { String(decoding: $0, as: UTF8.self) })
+        #expect(!plain.contains("spot"))
+    }
+
     var sampleLog: LogIn {
         LogIn(
             source: .timer, session: "Séance A", startedAt: Date(timeIntervalSince1970: 0),

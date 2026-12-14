@@ -8,8 +8,91 @@ public enum LocationZoneSource: String, LenientEnum, CaseIterable {
     public static let unknownValue = LocationZoneSource.unknown
 }
 
-/// A place the iPhone watches (`GET /location/zones`, docs/hub-api.md §15): home, a wing
-/// spot or a named place. Entering or leaving it is told to the hub.
+/// A spot's sport: the wind's (wingfoil, kitesurf...) or the waves'.
+public enum LocationSpotKind: String, LenientEnum, CaseIterable {
+    case wind, surf, unknown
+
+    public static let unknownValue = LocationSpotKind.unknown
+}
+
+/// A spot's settings (docs/hub-api.md §15, `SpotSettings`): the wind's good directions and
+/// range, or the beach's facing and waves, and its season (`YYYY-MM-DD`). Each field is
+/// optional, so a hub's new or odd field never fails the whole list.
+public struct LocationSpot: Codable, Hashable, Sendable {
+    /// The 16 compass points, as the hub writes them.
+    public static let compass = [
+        "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
+    ]
+
+    public var kind: LocationSpotKind
+    public var directions: [String]?
+    public var minKnots: Double?
+    public var maxKnots: Double?
+    public var facing: String?
+    public var minWaveM: Double?
+    public var maxWaveM: Double?
+    public var activeFrom: String?
+    public var activeUntil: String?
+
+    public init(
+        kind: LocationSpotKind, directions: [String]? = nil, minKnots: Double? = nil, maxKnots: Double? = nil,
+        facing: String? = nil, minWaveM: Double? = nil, maxWaveM: Double? = nil, activeFrom: String? = nil,
+        activeUntil: String? = nil
+    ) {
+        self.kind = kind
+        self.directions = directions
+        self.minKnots = minKnots
+        self.maxKnots = maxKnots
+        self.facing = facing
+        self.minWaveM = minWaveM
+        self.maxWaveM = maxWaveM
+        self.activeFrom = activeFrom
+        self.activeUntil = activeUntil
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        kind = (try? container.decodeIfPresent(LocationSpotKind.self, forKey: .kind)) ?? .unknown
+        directions = try? container.decodeIfPresent([String].self, forKey: .directions)
+        minKnots = try? container.decodeIfPresent(Double.self, forKey: .minKnots)
+        maxKnots = try? container.decodeIfPresent(Double.self, forKey: .maxKnots)
+        facing = try? container.decodeIfPresent(String.self, forKey: .facing)
+        minWaveM = try? container.decodeIfPresent(Double.self, forKey: .minWaveM)
+        maxWaveM = try? container.decodeIfPresent(Double.self, forKey: .maxWaveM)
+        activeFrom = try? container.decodeIfPresent(String.self, forKey: .activeFrom)
+        activeUntil = try? container.decodeIfPresent(String.self, forKey: .activeUntil)
+    }
+
+    /// Sends `max_knots` and the season's days even when empty: an empty one clears it.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(kind, forKey: .kind)
+        if kind == .wind {
+            try container.encode(directions ?? [], forKey: .directions)
+            try container.encodeIfPresent(minKnots, forKey: .minKnots)
+            try container.encode(maxKnots, forKey: .maxKnots)
+        } else {
+            try container.encodeIfPresent(facing, forKey: .facing)
+            try container.encodeIfPresent(minWaveM, forKey: .minWaveM)
+            try container.encodeIfPresent(maxWaveM, forKey: .maxWaveM)
+        }
+        try container.encode(activeFrom, forKey: .activeFrom)
+        try container.encode(activeUntil, forKey: .activeUntil)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case kind, directions, facing
+        case minKnots = "min_knots"
+        case maxKnots = "max_knots"
+        case minWaveM = "min_wave_m"
+        case maxWaveM = "max_wave_m"
+        case activeFrom = "active_from"
+        case activeUntil = "active_until"
+    }
+}
+
+/// A place the iPhone watches (`GET /location/zones`, docs/hub-api.md §15): home, a wind or
+/// surf spot or a named place. Entering or leaving it is told to the hub.
 public struct LocationZone: Codable, Hashable, Identifiable, Sendable {
     public var id: String
     public var name: String
@@ -18,12 +101,17 @@ public struct LocationZone: Codable, Hashable, Identifiable, Sendable {
     public var radiusM: Double
     public var home: Bool
     public var source: LocationZoneSource
-    /// Only the places added in the app are changed or deleted there.
+    /// The places added in the app, and on a newer hub the spots, are changed or deleted there.
     public var editable: Bool
+    /// A spot's settings; nil from an older hub, whose spots stay read-only.
+    public var spot: LocationSpot?
+    /// In `spots` only: false while the spot is out of season (no zone then).
+    public var inSeason: Bool?
 
     public init(
         id: String, name: String, latitude: Double, longitude: Double, radiusM: Double, home: Bool,
-        source: LocationZoneSource = .config, editable: Bool = false
+        source: LocationZoneSource = .config, editable: Bool = false, spot: LocationSpot? = nil,
+        inSeason: Bool? = nil
     ) {
         self.id = id
         self.name = name
@@ -33,6 +121,8 @@ public struct LocationZone: Codable, Hashable, Identifiable, Sendable {
         self.home = home
         self.source = source
         self.editable = editable
+        self.spot = spot
+        self.inSeason = inSeason
     }
 
     public init(from decoder: any Decoder) throws {
@@ -45,30 +135,42 @@ public struct LocationZone: Codable, Hashable, Identifiable, Sendable {
         home = try container.decode(Bool.self, forKey: .home)
         source = try container.decodeIfPresent(LocationZoneSource.self, forKey: .source) ?? (home ? .home : .config)
         editable = try container.decodeIfPresent(Bool.self, forKey: .editable) ?? false
+        spot = try? container.decodeIfPresent(LocationSpot.self, forKey: .spot)
+        inSeason = try? container.decodeIfPresent(Bool.self, forKey: .inSeason)
+    }
+
+    /// The spot's kind when the hub edits it; nil for a place, or a spot of an older hub.
+    public var spotKind: LocationSpotKind? {
+        guard let kind = spot?.kind, kind != .unknown else { return nil }
+        return kind
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, latitude, longitude, home, source, editable
+        case id, name, latitude, longitude, home, source, editable, spot
         case radiusM = "radius_m"
+        case inSeason = "in_season"
     }
 }
 
-/// `POST /location/zones`, `PUT /location/zones/{id}`: a place of the app's own.
+/// `POST /location/zones`, `PUT /location/zones/{id}`: a place of the app's own, or a spot
+/// with its `spot` (to a hub that lists `spots`).
 public struct LocationPlaceForm: Codable, Hashable, Sendable {
     public var name: String
     public var latitude: Double
     public var longitude: Double
     public var radiusM: Double
+    public var spot: LocationSpot?
 
-    public init(name: String, latitude: Double, longitude: Double, radiusM: Double) {
+    public init(name: String, latitude: Double, longitude: Double, radiusM: Double, spot: LocationSpot? = nil) {
         self.name = name
         self.latitude = latitude
         self.longitude = longitude
         self.radiusM = radiusM
+        self.spot = spot
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, latitude, longitude
+        case name, latitude, longitude, spot
         case radiusM = "radius_m"
     }
 }
@@ -178,10 +280,13 @@ public struct LocationZonesResponse: Codable, Hashable, Sendable {
     /// The `source` values `PUT /location` takes; nil from an older hub, which knows
     /// `significant`, `region` and `manual` only.
     public var sources: [String]?
+    /// Every spot, in season or not; nil from an older hub, which keeps the spots read-only.
+    public var spots: [LocationZone]?
 
-    public init(zones: [LocationZone], sources: [String]? = nil) {
+    public init(zones: [LocationZone], sources: [String]? = nil, spots: [LocationZone]? = nil) {
         self.zones = zones
         self.sources = sources
+        self.spots = spots
     }
 }
 

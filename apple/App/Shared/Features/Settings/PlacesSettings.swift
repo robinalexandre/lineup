@@ -6,8 +6,9 @@ import MapKit
 import SwiftUI
 
 /// Lieux surveillés (docs/hub-api.md §15): every place the iPhone watches with the tasks
-/// the assistant runs on arriving or leaving there. The places added here are changed and
-/// deleted here; home, the spots and the configuration's places only take tasks. A task can
+/// the assistant runs on arriving or leaving there. The places added here, and the wind and
+/// surf spots on a hub that lists `spots`, are changed and deleted here; home and the
+/// configuration's places only take tasks (an older hub's spots too). A task can
 /// be started at once, to try it. As the root of the Lieux tab (`isHome`), the iPhone's
 /// position comes first, under the tab's own title; the position history opens the last
 /// three days on a map, behind Face ID or Touch ID.
@@ -15,6 +16,8 @@ struct PlacesSettings: View {
     var isHome = false
     @Environment(AppModel.self) private var model
     @State private var zones: [LocationZone] = []
+    /// Every spot, from a hub that edits them; nil from an older one (read-only spots).
+    @State private var spots: [LocationZone]?
     @State private var tasks: [ZoneTask] = []
     @State private var loaded = false
     @State private var error: APIError?
@@ -78,6 +81,26 @@ struct PlacesSettings: View {
             ForEach(zones) { zone in
                 zoneSection(zone)
             }
+            let resting = (spots ?? []).filter { spot in !zones.contains { $0.id == spot.id } }
+            if !resting.isEmpty {
+                Section {
+                    ForEach(resting) { spot in
+                        Button {
+                            place = PlaceDraft(spot)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Label(spot.name, systemImage: Self.symbol(spot))
+                                Text(Self.origin(spot)).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityHint(CommonCopy.edit)
+                    }
+                } header: {
+                    Text(SettingsCopy.string("settings.places.out_of_season"))
+                } footer: {
+                    SettingsFooter(SettingsCopy.string("settings.places.out_of_season.footer"))
+                }
+            }
             let lost = tasks.filter { task in !task.placeIDs.contains { id in zones.contains { $0.id == id } } }
             if !lost.isEmpty {
                 Section {
@@ -95,8 +118,25 @@ struct PlacesSettings: View {
                             .foregroundStyle(Color.hub.tint)
                     }
                     .disabled(zones.count >= 20)
+                    if spots != nil {
+                        Button {
+                            place = PlaceDraft.new(near: zones.first, spot: .wind)
+                        } label: {
+                            Label(SettingsCopy.string("settings.places.add.wind"), systemImage: "wind")
+                                .foregroundStyle(Color.hub.tint)
+                        }
+                        Button {
+                            place = PlaceDraft.new(near: zones.first, spot: .surf)
+                        } label: {
+                            Label(SettingsCopy.string("settings.places.add.surf"), systemImage: "water.waves")
+                                .foregroundStyle(Color.hub.tint)
+                        }
+                    }
                 } footer: {
-                    SettingsFooter(SettingsCopy.string("settings.places.footer"))
+                    SettingsFooter(
+                        spots == nil
+                            ? SettingsCopy.string("settings.places.footer")
+                            : SettingsCopy.string("settings.places.footer.spots"))
                 }
             }
         }
@@ -235,15 +275,17 @@ struct PlacesSettings: View {
     }
 
     static func symbol(_ zone: LocationZone) -> String {
+        if zone.spotKind == .surf { return "water.waves" }
         switch zone.source {
-        case .home: "house.fill"
-        case .spot: "wind"
-        default: "mappin.circle.fill"
+        case .home: return "house.fill"
+        case .spot: return "wind"
+        default: return "mappin.circle.fill"
         }
     }
 
     private static func origin(_ zone: LocationZone) -> String {
         let radius = Int(zone.radiusM)
+        if zone.spotKind == .surf { return SettingsCopy.string("settings.places.origin.surf \(radius)") }
         switch zone.source {
         case .home: return SettingsCopy.string("settings.places.origin.home \(radius)")
         case .spot: return SettingsCopy.string("settings.places.origin.spot \(radius)")
@@ -258,7 +300,9 @@ struct PlacesSettings: View {
 
     private func load() async {
         do throws(APIError) {
-            zones = try await client.send(Routes.Location.zones()).zones
+            let answer = try await client.send(Routes.Location.zones())
+            zones = answer.zones
+            spots = answer.spots
             tasks = try await client.send(Routes.Location.tasks()).tasks
             error = nil
         } catch {
@@ -329,7 +373,9 @@ struct PlacesSettings: View {
     }
 
     private func save(_ draft: PlaceDraft) async -> APIError? {
-        let form = LocationPlaceForm(name: draft.name, latitude: draft.latitude, longitude: draft.longitude, radiusM: draft.radius)
+        let form = LocationPlaceForm(
+            name: draft.name, latitude: draft.latitude, longitude: draft.longitude, radiusM: draft.radius,
+            spot: draft.spot?.settings)
         do throws(APIError) {
             if let id = draft.zoneID {
                 _ = try await client.send(Routes.Location.updateZone(id, form))
@@ -409,7 +455,8 @@ struct PlacesSettings: View {
     }
 }
 
-/// A place being added or changed: its name, the map's centre and the radius.
+/// A place being added or changed: its name, the map's centre and the radius; a spot's
+/// settings too.
 struct PlaceDraft: Identifiable, Hashable {
     var id: String
     var zoneID: String?
@@ -417,6 +464,7 @@ struct PlaceDraft: Identifiable, Hashable {
     var latitude: Double
     var longitude: Double
     var radius: Double
+    var spot: SpotDraft?
 
     init(_ zone: LocationZone) {
         id = zone.id
@@ -425,23 +473,85 @@ struct PlaceDraft: Identifiable, Hashable {
         latitude = zone.latitude
         longitude = zone.longitude
         radius = zone.radiusM
+        spot = zone.spotKind.map { SpotDraft(kind: $0, zone.spot) }
     }
 
-    private init(latitude: Double, longitude: Double) {
+    private init(latitude: Double, longitude: Double, spot: LocationSpotKind?) {
         id = "new"
         zoneID = nil
         name = ""
         self.latitude = latitude
         self.longitude = longitude
-        radius = 200
+        radius = spot == nil ? 200 : 500
+        self.spot = spot.map { SpotDraft(kind: $0, nil) }
     }
 
-    /// A new place starts where the first one is (home), else in Paris.
-    static func new(near zone: LocationZone?) -> PlaceDraft {
-        PlaceDraft(latitude: zone?.latitude ?? 48.8566, longitude: zone?.longitude ?? 2.3522)
+    /// A new place starts where the first one is (home), else in Paris; a spot with its kind.
+    static func new(near zone: LocationZone?, spot: LocationSpotKind? = nil) -> PlaceDraft {
+        PlaceDraft(latitude: zone?.latitude ?? 48.8566, longitude: zone?.longitude ?? 2.3522, spot: spot)
     }
 
     var center: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+}
+
+/// A spot's settings being edited: the wind's good directions and range, or the beach's facing
+/// and waves; a season, or the whole year.
+struct SpotDraft: Hashable {
+    var kind: LocationSpotKind
+    var directions: Set<String>
+    var minKnots: Double
+    var maxKnots: Double?
+    var facing: String
+    var minWave: Double
+    var maxWave: Double
+    var seasonal: Bool
+    var from: Date
+    var until: Date
+
+    init(kind: LocationSpotKind, _ spot: LocationSpot?) {
+        self.kind = kind
+        directions = Set(spot?.directions ?? [])
+        minKnots = spot?.minKnots ?? 12
+        maxKnots = spot?.maxKnots
+        facing = spot?.facing ?? "W"
+        minWave = spot?.minWaveM ?? 0.5
+        maxWave = spot?.maxWaveM ?? 2.5
+        let start = spot?.activeFrom.flatMap(Self.day)
+        let end = spot?.activeUntil.flatMap(Self.day)
+        seasonal = start != nil || end != nil
+        from = start ?? Date()
+        until = end ?? Calendar.current.date(byAdding: .month, value: 3, to: from) ?? from
+    }
+
+    /// The maximum above the minimum, the season's end after its start.
+    var isValid: Bool {
+        let range = kind == .wind ? (maxKnots.map { $0 > minKnots } ?? true) : maxWave > minWave
+        return range && (!seasonal || until >= from)
+    }
+
+    var settings: LocationSpot {
+        let start = seasonal ? Self.text(from) : nil
+        let end = seasonal ? Self.text(until) : nil
+        if kind == .wind {
+            let ordered = LocationSpot.compass.filter(directions.contains)
+            return LocationSpot(
+                kind: .wind, directions: ordered, minKnots: minKnots, maxKnots: maxKnots, activeFrom: start,
+                activeUntil: end)
+        }
+        return LocationSpot(
+            kind: .surf, facing: facing, minWaveM: minWave, maxWaveM: maxWave, activeFrom: start, activeUntil: end)
+    }
+
+    private static func formatter() -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }
+
+    static func day(_ text: String) -> Date? { formatter().date(from: text) }
+    static func text(_ day: Date) -> String { formatter().string(from: day) }
 }
 
 /// A zone task being added or changed. `until` is kept as it was: the form does not show it.
@@ -532,17 +642,20 @@ struct PlaceEditor: View {
             } footer: {
                 SettingsFooter(SettingsCopy.string("settings.places.map.footer"))
             }
+            if draft.spot != nil {
+                SpotSections(spot: Binding { draft.spot ?? SpotDraft(kind: .wind, nil) } set: { draft.spot = $0 })
+            }
             if let error {
                 Section { SettingsErrorRow(error: error) { self.error = nil } }
             }
             if delete != nil {
                 Section {
-                    Button(SettingsCopy.string("settings.places.delete"), role: .destructive) { confirming = true }
+                    Button(deleteLabel, role: .destructive) { confirming = true }
                 }
             }
         }
         .settingsForm()
-        .navigationTitle(draft.zoneID == nil ? SettingsCopy.string("settings.places.new") : SettingsCopy.string("settings.places.edit"))
+        .navigationTitle(title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -552,19 +665,33 @@ struct PlaceEditor: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(CommonCopy.save) { perform { await save(draft) } }
-                    .disabled(busy || draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(
+                        busy || draft.name.trimmingCharacters(in: .whitespaces).isEmpty || draft.spot?.isValid == false)
             }
         }
         .confirmationDialog(
             SettingsCopy.string("settings.places.delete.title \(draft.name)"), isPresented: $confirming, titleVisibility: .visible
         ) {
-            Button(SettingsCopy.string("settings.places.delete"), role: .destructive) {
+            Button(deleteLabel, role: .destructive) {
                 if let delete { perform(delete) }
             }
             Button(CommonCopy.cancel, role: .cancel) {}
         } message: {
             Text(SettingsCopy.string("settings.places.delete.message"))
         }
+    }
+
+    private var title: String {
+        guard let spot = draft.spot else {
+            return draft.zoneID == nil ? SettingsCopy.string("settings.places.new") : SettingsCopy.string("settings.places.edit")
+        }
+        if draft.zoneID != nil { return SettingsCopy.string("settings.places.spot.edit") }
+        return spot.kind == .surf
+            ? SettingsCopy.string("settings.places.spot.new.surf") : SettingsCopy.string("settings.places.spot.new.wind")
+    }
+
+    private var deleteLabel: String {
+        draft.spot == nil ? SettingsCopy.string("settings.places.delete") : SettingsCopy.string("settings.places.spot.delete")
     }
 
     private func perform(_ action: @escaping () async -> APIError?) {
@@ -574,6 +701,97 @@ struct PlaceEditor: View {
             busy = false
             if let failed { withAnimation { error = failed } } else { dismiss() }
         }
+    }
+}
+
+/// A spot's settings in its form: the wind's directions and range, or the beach's facing and
+/// waves; then its season.
+struct SpotSections: View {
+    @Binding var spot: SpotDraft
+
+    /// The compass points as the language says them, in the hub's order.
+    private var points: [String] {
+        let words = SettingsCopy.string("settings.places.spot.points").split(separator: ",").map(String.init)
+        return words.count == LocationSpot.compass.count ? words : LocationSpot.compass
+    }
+
+    var body: some View {
+        if spot.kind == .wind {
+            Section {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 8) {
+                    ForEach(Array(LocationSpot.compass.enumerated()), id: \.offset) { index, point in
+                        Toggle(points[index], isOn: directionBinding(point))
+                            .toggleStyle(.button)
+                            .font(.footnote.monospaced())
+                    }
+                }
+            } header: {
+                Text(SettingsCopy.string("settings.places.spot.directions"))
+            } footer: {
+                SettingsFooter(SettingsCopy.string("settings.places.spot.directions.footer"))
+            }
+            Section {
+                Stepper(value: $spot.minKnots, in: 0...80, step: 1) {
+                    Text(SettingsCopy.string("settings.places.spot.min_knots \(Int(spot.minKnots))"))
+                }
+                Toggle(SettingsCopy.string("settings.places.spot.max"), isOn: maxBinding)
+                if let max = spot.maxKnots {
+                    Stepper(value: Binding { max } set: { spot.maxKnots = $0 }, in: 0...80, step: 1) {
+                        Text(SettingsCopy.string("settings.places.spot.max_knots \(Int(max))"))
+                    }
+                }
+            } footer: {
+                SettingsFooter(SettingsCopy.string("settings.places.spot.wind.footer"))
+            }
+        } else {
+            Section {
+                Picker(SettingsCopy.string("settings.places.spot.facing"), selection: $spot.facing) {
+                    ForEach(Array(LocationSpot.compass.enumerated()), id: \.offset) { index, point in
+                        Text(points[index]).tag(point)
+                    }
+                }
+                Stepper(value: $spot.minWave, in: 0...20, step: 0.1) {
+                    Text(SettingsCopy.string("settings.places.spot.min_wave \(Self.metres(spot.minWave))"))
+                }
+                Stepper(value: $spot.maxWave, in: 0...20, step: 0.1) {
+                    Text(SettingsCopy.string("settings.places.spot.max_wave \(Self.metres(spot.maxWave))"))
+                }
+            } footer: {
+                SettingsFooter(SettingsCopy.string("settings.places.spot.surf.footer"))
+            }
+        }
+        Section {
+            Toggle(SettingsCopy.string("settings.places.spot.season"), isOn: $spot.seasonal)
+            if spot.seasonal {
+                DatePicker(SettingsCopy.string("settings.places.spot.from"), selection: $spot.from, displayedComponents: .date)
+                DatePicker(SettingsCopy.string("settings.places.spot.until"), selection: $spot.until, displayedComponents: .date)
+            }
+        } footer: {
+            SettingsFooter(
+                spot.isValid
+                    ? SettingsCopy.string("settings.places.spot.season.footer")
+                    : SettingsCopy.string("settings.places.spot.invalid"))
+        }
+    }
+
+    private func directionBinding(_ point: String) -> Binding<Bool> {
+        Binding {
+            spot.directions.contains(point)
+        } set: { on in
+            if on { spot.directions.insert(point) } else { spot.directions.remove(point) }
+        }
+    }
+
+    private var maxBinding: Binding<Bool> {
+        Binding {
+            spot.maxKnots != nil
+        } set: { on in
+            spot.maxKnots = on ? max(spot.minKnots + 10, 20) : nil
+        }
+    }
+
+    static func metres(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(1)))
     }
 }
 

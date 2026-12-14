@@ -4048,10 +4048,10 @@ fields.
 
 | Method + path | Request | Response |
 |---|---|---|
-| `GET /location/zones` | | `{"zones": [Zone], "sources": [...]}`: `sources` lists the `source` values `PUT /location` takes (an app maps the others to `significant` for a hub that does not list it, or lists none); home first (`HOME_LATITUDE/LONGITUDE` and `HOME_MOVES`, named `LOCATION_HOME_NAME`, radius 120 m), then the `WIND_SPOTS` and `SURF_SPOTS` in season (500 m), `LOCATION_ZONES` and the places the app added, 20 at most (iOS's limit), ids from the names. `source` says where each comes from (`home`, `spot`, `config`, `app`); only the app's are `editable` |
-| `POST /location/zones` | `{"name", "latitude", "longitude", "radius_m"?}` (100 to 5000 m, 120 by default); `Idempotency-Key` | `201 {"zone": Zone}`, kept in `places.json` of the hub's folder. `409 name_taken` when a zone has that name (or its id), `409 too_many` at 20 zones |
-| `PUT /location/zones/{id}` | the `POST` body, whole | `{"zone": Zone}`; the id stays. The tasks waiting for the place follow a new name. `409 read_only` for a place of the configuration |
-| `DELETE /location/zones/{id}` | | `204`; the tasks waiting for the place lose it, and one whose last place it was is deleted with it; `204` too when it is gone already. `409 read_only` for a place of the configuration |
+| `GET /location/zones` | | `{"zones": [Zone], "sources": [...]}`: `sources` lists the `source` values `PUT /location` takes (an app maps the others to `significant` for a hub that does not list it, or lists none); home first (`HOME_LATITUDE/LONGITUDE` and `HOME_MOVES`, named `LOCATION_HOME_NAME`, radius 120 m), then the wind and surf spots in season, `LOCATION_ZONES` and the other places the app added, 20 at most (iOS's limit), ids from the names. `source` says where each comes from (`home`, `spot`, `config`, `app`); the spots and the app's places are `editable`, a spot's zone carries its `spot`. `spots` (absent from an older hub, which an app reads as "spots are read-only here"): every spot, in season or not, each a Zone with `spot` and `in_season` |
+| `POST /location/zones` | `{"name", "latitude", "longitude", "radius_m"?, "spot"?: SpotSettings}` (100 to 5000 m, 120 by default, 500 for a spot); `Idempotency-Key` | `201 {"zone": Zone}`, kept in `places.json` of the hub's folder; a spot out of season answers its Zone with `in_season: false` and is no zone. `409 name_taken` when a place has that name (or its id), `409 too_many` at 20 zones. `422 invalid` names the bad field (`spot.facing`…) |
+| `PUT /location/zones/{id}` | the `POST` body, whole; `spot` optional | `{"zone": Zone}`; the id stays. Without `spot` (an older app), a spot keeps its settings; a spot keeps its kind and its `ridexp_id`. The tasks waiting for the place follow a new name. `409 read_only` for a place of the configuration |
+| `DELETE /location/zones/{id}` | | `204`, for a place or a spot; the tasks waiting for the place lose it, and one whose last place it was is deleted with it; `204` too when it is gone already. `409 read_only` for a place of the configuration |
 | `GET /location/tasks` | | `{"tasks": [ZoneTask]}`: the waiting tasks of the server's own tasks folder (`TASKS_STORE=github`) with an `on_zone:` line, by first place, kind and title. `404` without a notes repository or that folder |
 | `POST /location/tasks` | `{"zones": [id], "kind": "enter" \| "exit", "title", "request", "until"?: "YYYY-MM-DD", "enabled"?: bool}` (`"zone": id` alone still reads as one place); `Idempotency-Key` | `201 {"task": ZoneTask}`: a file with `title`, `on_zone: <kind> <zone name>, <zone name>…`, `until`, `paused: yes` when not enabled and `created`, and the request as its body, as `schedule_task` writes one. Key and token shapes are `422` |
 | `PUT /location/tasks/{id}` | the `POST` body, whole; `If-Match` (§1.2) | `{"task": ZoneTask}`; the rest of the file stays, `paused` too when `enabled` is not sent. `404` for a task that waits for no zone |
@@ -4068,7 +4068,15 @@ fields.
 
 ```json
 Zone = {"id": "beach", "name": "Beach", "latitude": 0.32, "longitude": 0.04, "radius_m": 500,
-        "home": false, "source": "spot", "editable": false}
+        "home": false, "source": "spot", "editable": true,
+        "spot": SpotSettings}   // a spot's only; "in_season": bool in "spots" and answers
+SpotSettings = {"kind": "wind", "directions": ["W", "SW"] /* none: any */, "min_knots": 12,
+                "max_knots": 30 | null, "active_from": "2027-06-01" | null,
+                "active_until": null, "ridexp_id": "123" | null /* kept, never sent */}
+             | {"kind": "surf", "facing": "W", "min_wave_m": 0.5, "max_wave_m": 2.5,
+                "active_from": null, "active_until": null, "ridexp_id": null}
+// The spots were WIND_SPOTS and SURF_SPOTS: a server copies what those still hold into
+// places.json once at startup, then ignores them (outdoor.md#spots).
 ZoneTask = {"id": "2026-12-04-wind", "rev": "9b1c…", "zone": "beach" | null, "zone_name": "Beach",
             "zones": ["beach", "the-cove"], "zone_names": ["Beach", "The Cove"],
             "kind": "enter", "title": "Wind at the beach", "request": "Give me the wind.",

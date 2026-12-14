@@ -108,6 +108,8 @@ class WindSpot(BaseModel):
     # Compass points the spot works with (e.g. ["W", "SW", "NW"]); empty means any direction.
     directions: list[str] = []
     min_knots: float = 12
+    # Activity alerts leave out the wind above it; None: no maximum.
+    max_knots: float | None = None
     # Days the user is near it (a season, a move); outside, it is left out unless asked for.
     active_from: date | None = None
     active_until: date | None = None
@@ -727,6 +729,8 @@ class Settings(BaseSettings):
     # Wind, waves and harbour tides at the spots from RideXP (ridexp.net, tools/ridexp.py)
     # instead of Open-Meteo, which stands in for a spot RideXP can't serve. Off by default.
     ridexp_enabled: bool = False
+    # Deprecated: the spots are places kept in the Lineup app (places.py). What these still
+    # hold is copied there once at startup, then they are ignored.
     wind_spots: list[WindSpot] = []
     surf_spots: list[SurfSpot] = []
     # Where the user lives from a given day, when home moves:

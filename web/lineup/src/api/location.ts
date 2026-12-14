@@ -22,8 +22,37 @@ export interface LocationZone {
   home: boolean;
   /** Absent from an older hub: home, else the configuration. */
   source?: ZoneSource | string;
-  /** Only the places added in the app are changed or deleted. */
+  /** The places added in the app, and on a newer hub the spots, are changed or deleted. */
   editable?: boolean;
+  /** A spot's sport settings; absent from an older hub, whose spots stay read-only. */
+  spot?: SpotSettings;
+  /** In the `spots` list only: false while the spot is out of season (no zone then). */
+  in_season?: boolean;
+}
+
+export type SpotKind = 'wind' | 'surf';
+
+export const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'] as const;
+
+/** A spot's settings (§15); unknown fields an older or newer hub sends are kept as they are. */
+export interface SpotSettings {
+  kind: SpotKind | string;
+  /** Wind: the compass points the spot works with, none for any. */
+  directions?: string[];
+  min_knots?: number;
+  max_knots?: number | null;
+  /** Surf: the compass point the beach faces, towards the sea. */
+  facing?: string;
+  min_wave_m?: number;
+  max_wave_m?: number;
+  active_from?: string | null;
+  active_until?: string | null;
+}
+
+/** `spots` is there only on a hub that edits them. */
+export interface LocationZones {
+  zones: LocationZone[];
+  spots?: LocationZone[];
 }
 
 export type ZoneKind = 'enter' | 'exit';
@@ -93,6 +122,8 @@ export interface PlaceForm {
   latitude: number;
   longitude: number;
   radius_m: number;
+  /** Sent only for a spot, to a hub that lists `spots`. */
+  spot?: SpotSettings;
 }
 
 export interface ZoneTaskForm {
@@ -169,7 +200,10 @@ export const zoneSource = (zone: LocationZone): ZoneSource => {
   return zone.home ? 'home' : 'config';
 };
 
-export const placeIds = (task: ZoneTask): string[] => task.zones ?? (task.zone ? [task.zone] : []);
+export const spotKind = (zone: LocationZone): SpotKind | null =>
+  zone.spot?.kind === 'wind' || zone.spot?.kind === 'surf' ? zone.spot.kind : null;
+
+export const placeIds =(task: ZoneTask): string[] => task.zones ?? (task.zone ? [task.zone] : []);
 export const placeNames = (task: ZoneTask): string[] => task.zone_names ?? [task.zone_name];
 export const isEnabled = (task: ZoneTask): boolean => task.enabled ?? true;
 export const isBuiltin = (task: ZoneTask): boolean => task.builtin ?? false;
@@ -179,7 +213,7 @@ const segment = encodeURIComponent;
 export function locationZonesQuery(client: HubClient) {
   return queryOptions({
     queryKey: ['location', 'zones'] as const,
-    queryFn: () => client.request<{ zones: LocationZone[] }>('/location/zones'),
+    queryFn: () => client.request<LocationZones>('/location/zones'),
   });
 }
 
