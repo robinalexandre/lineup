@@ -154,6 +154,28 @@ task's description.
 The real-shaped transcripts the parser is tested on are in `tests/fixtures/session_plan/`.
 Not seen yet: a plan from a real Claude Code reaching a phone.
 
+## Sub-agents, and where a session runs
+
+A session that launches sub-agents (Claude Code's `Agent` / `Task` tool) shows them: on its
+row in the list ("3 sub-agents · 1 working") and, above its transcript, a "Sub-agents" strip
+that opens the tree of who launched whom. Each one has its state, what it was asked, its
+size, its latest tool call ("Bash: Run the tests") and its own transcript.
+
+The hub reads a sub-agent's state from the tool call that launched it, already uploaded with
+the transcript, so nothing new leaves a computer: no result yet is *working* while the
+session itself is live and *stopped* once it is not; a result is *done* or *failed*
+([hub-api.md §8.3](hub-api.md#83-list-read-search), `SessionAgent`). Two limits: a state is as fresh as
+the last upload, and a sub-agent sent to the background, whose call answers at once, reads
+*done* while it still works. An older hub sends no state: the apps then list the sub-agents
+flat, without a mark.
+
+The list is a tree: computer, then repository, then worktree or branch, with what needs you
+first at every level; a worktree is named on its branch's line and in the session's header,
+and the session's folder is in its info.
+
+Verified on the fixtures and the demo data only; not yet seen with a real hub's sub-agents on
+a phone.
+
 ## The Claude plan and each session's cost
 
 Both come from what Claude Code already computed on the computer: no extra request, no
