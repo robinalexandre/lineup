@@ -24,6 +24,8 @@ struct SessionRemotePanel: View {
     @State private var draft = ""
     @State private var draftLoaded = false
     @State private var mode = "default"
+    /// The hub's starting mode (`auto` on a hub that offers it) is applied once, never over a pick.
+    @State private var modeApplied = false
     @State private var draftKey = UUID().uuidString.lowercased()
     @State private var problem: String?
     @State private var images: [ChatStore.Attachment] = []
@@ -316,6 +318,7 @@ struct SessionRemotePanel: View {
             let send = await remote.takeBack(message)
             draft = draft.isEmpty ? send.text : send.text + "\n\n" + draft
             mode = send.permissionMode ?? "default"
+            modeApplied = true
             let restored = (send.attachments ?? []).enumerated().compactMap { index, image -> ChatStore.Attachment? in
                 guard let data = Data(base64Encoded: image.data) else { return nil }
                 return ChatStore.Attachment(name: "image-\(index + 1)", mimetype: image.mediaType, data: data)
@@ -1028,6 +1031,10 @@ struct SessionRemotePanel: View {
     /// transcript too while something runs, and once more when it ended.
     private func poll() async {
         if remote.overview == nil { await remote.refreshOverview() }
+        if !modeApplied, let overview = remote.overview {
+            mode = overview.startingMode
+            modeApplied = true
+        }
         var wasBusy = false
         while !Task.isCancelled, remote.isAvailable {
             await remote.refresh(session: session.id)

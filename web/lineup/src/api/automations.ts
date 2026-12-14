@@ -132,6 +132,8 @@ export interface AutomationList {
   /** The server's time zone, where a schedule's hours are read. */
   timezone: string | null;
   session_modes: string[];
+  /** The mode a new session target starts on; null from a server that names none. */
+  default_session_mode: string | null;
   complexities: string[];
   limits: AutomationLimits;
 }
@@ -282,6 +284,7 @@ export function readAutomationList(raw: unknown): AutomationList {
     },
     timezone: str(a.timezone),
     session_modes: modes.length > 0 ? modes : ['default', 'acceptEdits', 'plan'],
+    default_session_mode: str(a.default_session_mode) ?? null,
     complexities: complexities.length > 0 ? complexities : ['simple', 'normal', 'complex'],
     limits: {
       automations: num(limits.automations, 50),

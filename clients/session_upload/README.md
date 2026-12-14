@@ -308,6 +308,7 @@ hub client, the files and the redaction), so the two are installed together.
 | `worktrees` | The worktrees this runner made, each with why it stays (`uncommitted`, `unpushed`…) or `clean` |
 | `tidy [--dry-run]` | One pass now: reports its worktrees to the hub and removes those the hub says ended (after their archive script). `--dry-run`, or `cleanup off`, reports and prints what the pass would remove and keep, with why, and removes nothing |
 | `cleanup [on \| off]` | This computer's own switch for removing worktrees (`remote.json` `cleanup`, on by default; the hub never writes it); says it to the hub. Off: only the preview the app shows. No state: shows it |
+| `remote-control [on \| off]` | This computer's own switch for Remote Control (`remote.json` `remote_control`, on by default; the hub never writes it): on, every Claude Code session the runner starts or continues also opens in claude.ai/code and the Claude app (it needs Claude Code signed in with a claude.ai account; otherwise the session runs in Lineup only). Says it to the hub. No state: shows it. Runner 1.9 ([docs/sessions.md](../../docs/sessions.md), "Remote Control") |
 | `setup NAME [--script CMD \| --no-script] [--timeout S] [--archive-script CMD \| --no-archive-script] [--archive-timeout S] [--link PATH]… [--no-link \| --auto-link] [--include \| --no-include]` | How a new worktree of that folder is made ready, on this computer only: the ignored files `.worktreeinclude` names copied, then the setup script (none unless set here) or, without one, `node_modules` and `.venv` linked when safe (shared with the main checkout: an install in the worktree acts on both). No option: shows them ([docs/sessions.md](../../docs/sessions.md), "A new worktree is ready to work") |
 | `permission --command ID --run ID [--live KEY] [--shared] --home DIR` | The `PermissionRequest` hook the runner writes into each process's settings; not for you to call |
 | `shared-guard --home DIR` | The `PreToolUse` hook (matcher `Bash`) of a run in a worktree with shared `node_modules`/`.venv`: a command that would change them asks, whatever the project's allow rules say; not for you to call |
@@ -328,7 +329,7 @@ app can say "Needs update" on a computer whose program is older than the hub exp
 
 What it runs, and nothing else: `claude -p --input-format stream-json --output-format
 stream-json --verbose --replay-user-messages --include-partial-messages
---permission-prompt-tool stdio --permission-mode <default|acceptEdits|plan>
+--permission-prompt-tool stdio --permission-mode <auto|default|acceptEdits|plan>
 --settings <the run's file> --resume <id>` (a message) or `--session-id <id>` (a new
 session), plus `--model <one of this computer's models>` for a race's run, and
 `--append-system-prompt <a fixed note>` in a worktree where it linked
@@ -339,7 +340,11 @@ also makes every Bash command that would change them (`npm i`, `pnpm add`, `pip 
 `bash -c` included) ask the app, with the reason "changes node_modules/.venv shared with
 your main checkout", even when the project's rules allow it; a line it cannot read asks
 too. "Always for this session" still applies; a session without links is unchanged
-([docs/sessions.md](../../docs/sessions.md), "Shared folders ask first"). Each message goes on standard input as one stream-json user message under the
+([docs/sessions.md](../../docs/sessions.md), "Shared folders ask first"). With `remote-control`
+on (the default), the first line on standard input is Claude Code's own `remote_control`
+control request (named `Lineup · <folder> · <branch>`, never the message; reattached to the
+remote session kept in `remote-control.json`, a fresh one when that fails), and its answer is
+only logged. Each message goes on standard input as one stream-json user message under the
 uuid the hub gave it, with its images (checked again here on their bytes); the stdin stays
 open while the process runs, so a later message to the same session goes into the same
 process (after an interrupt request for "send now"), and the process stays
@@ -372,9 +377,12 @@ whole tree.
 **Codex** ([docs/sessions.md](../../docs/sessions.md#other-coding-agents)). With `codex` on
 `PATH` (or `remote.json`'s `codex`), the runner also reports Codex to the hub and runs what
 comes for it: `codex exec --json --sandbox <read-only|workspace-write> -c
-approval_policy="<on-request|never>" -c approvals_reviewer="user" -c features.hooks=true -`
-(a new session), or the same with `resume <thread> -` (a message), the message on standard
-input, in the same folders, worktrees and process groups as Claude Code. Never
+approval_policy="<on-request|never>" -c approvals_reviewer="<user|auto_review>" -c
+features.hooks=true -` (a new session), or the same with `resume <thread> -` (a message), the
+message on standard input, in the same folders, worktrees and process groups as Claude Code.
+Auto mode is Codex's own "approve for me": `workspace-write`, `on-request`, `auto_review` and
+`features.guardian_approval=true`, the runner's hook answering nothing so the reviewer decides.
+No Remote Control for Codex (its `remote-control` serves the app-server daemon, not `exec`). Never
 `danger-full-access`, `--full-auto`, `--dangerously-bypass-approvals-and-sandbox` or
 `--dangerously-bypass-hook-trust`. It takes no images, no "send now", no `!` command and no
 worktree sharing `node_modules` or `.venv` (a new Codex worktree is made without links), and
@@ -400,9 +408,10 @@ after a restart is never run twice: the hub fails it.
 | Path (in `~/.claude/session-upload/`) | What |
 |---|---|
 | `runner-token` | The runner token and the hub origin it was paired with |
-| `remote.json` | `url`, `machine`, `enabled`, `repos` (name to folder), `default`; optional `shell` (`{"enabled": true}`, written by `shell` only), `claude`, `max_runs` (2, processes at once), `max_minutes` (120, per turn), `keep_alive_seconds` (180), `worktree_setup` (per folder name: `include`, `link`, `script`, `timeout`; written by `setup` only) |
+| `remote.json` | `url`, `machine`, `enabled`, `repos` (name to folder), `default`; optional `shell` (`{"enabled": true}`, written by `shell` only), `remote_control` (`{"enabled": false}` to turn it off, written by `remote-control` only), `claude`, `max_runs` (2, processes at once), `max_minutes` (120, per turn), `keep_alive_seconds` (180), `worktree_setup` (per folder name: `include`, `link`, `script`, `timeout`; written by `setup` only) |
 | `remote-setup/` | Each new worktree's setup script output (`<worktree id>.log`, mode 600) |
 | `remote-runs/` | A process's settings file, its error output and the command its turn is on (for the hook), while it runs only |
+| `remote-control.json` | Per session started from Lineup, its Remote Control session and link (the newest 500), to reattach the next process to |
 | `remote-session-rules/` | Per session, the allow rules the user chose "always for this session" in the app; read for that session's next processes only |
 | `remote-worktrees.json` | The worktrees this runner added (path, folder, branch, whether it made the branch, the sessions run there, the files its setup copied with their digests and the links it made): the only ones it may remove |
 | `remote-archive/` | Each archive script's output (`<worktree id>.log`) and the folder it saves into (`LINEUP_ARCHIVE_DIR`, `<worktree id>/`); never removed by the runner |

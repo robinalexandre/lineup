@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from lineup_agent import hub_sessions_remote as hsr
 from lineup_agent import main
 from lineup_agent.config import get_settings
 from lineup_agent.hub_sessions_remote import valid_branch
@@ -386,6 +387,70 @@ def test_a_message_waits_then_runs_once_and_its_text_goes(client, app_token, upl
     assert after["state"] == "done" and after["text"] is None and after["finished_at"]
     # Driven lately: still open for the next message.
     assert get(client, app_token, "/sessions/" + SID)["session"]["open"] is True
+
+
+def agents_with(auto: bool) -> list[dict]:
+    supports = {name: True for name in hsr.AGENT_SUPPORTS if name not in hsr.LATER_SUPPORTS}
+    if auto:
+        supports.update(auto=True, remote_control=True)
+    return [{"id": "claude", "installed": True, "supports": supports}]
+
+
+def test_auto_is_offered_first_and_runs_where_the_runner_takes_it(
+    client, app_token, uploader, runner
+):
+    a_session(client, uploader)
+    switch(client, app_token)
+    poll(client, runner, version="1.9", agents=agents_with(auto=True))
+    overview = get(client, app_token, "/sessions/remote")
+    assert "auto" in overview["permission_modes"]
+    assert overview["default_permission_mode"] == "auto"
+    (machine,) = overview["machines"]
+    assert machine["agents"][0]["supports"]["auto"] is True
+    assert send(client, app_token, permission_mode="auto").json()["command"]["permission_mode"] == (
+        "auto"
+    )
+    # No mode named still means "default": an older Apple app leaves it out for that one.
+    assert send(client, app_token).json()["command"]["permission_mode"] == "default"
+    asked = send(client, app_token, text="Plan it", permission_mode="plan").json()["command"]
+    assert asked["permission_mode"] == "plan"
+    queued = start(client, app_token, permission_mode="auto").json()["command"]
+    assert queued["permission_mode"] == "auto"
+    claimed = claim(client, runner, queued["id"]).json()["command"]
+    assert claimed["permission_mode"] == "auto"
+    # The runner's rights page may say it runs in auto mode.
+    rights = {"permission_mode": "auto", "default_mode": None, "permissions": [], "hooks": []}
+    rights["files"], rights["truncated"] = [], False
+    assert event(client, runner, queued["id"], "started", rights=rights).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "agents", [None, agents_with(auto=False)], ids=["runner before 1.5", "runner before 1.9"]
+)
+def test_an_older_runner_gets_default_for_auto_never_more_access(
+    client, app_token, uploader, runner, agents
+):
+    a_session(client, uploader)
+    switch(client, app_token)
+    poll(client, runner, **({"agents": agents} if agents is not None else {}))
+    (machine,) = get(client, app_token, "/sessions/remote")["machines"]
+    assert machine["agents"][0]["supports"]["auto"] is False
+    assert machine["agents"][0]["supports"]["remote_control"] is False
+    for queued in (send(client, app_token), send(client, app_token, permission_mode="auto")):
+        assert queued.status_code == 201, queued.text
+        assert queued.json()["command"]["permission_mode"] == "default"
+    accept = send(client, app_token, permission_mode="acceptEdits").json()["command"]
+    assert accept["permission_mode"] == "acceptEdits"
+    commands = poll(client, runner, **({"agents": agents} if agents is not None else {}))
+    assert {c["permission_mode"] for c in commands["commands"]} == {"default", "acceptEdits"}
+
+
+@pytest.mark.parametrize("mode", ["bypassPermissions", "dontAsk", "manual", "yolo"])
+def test_a_mode_that_skips_the_checks_is_still_refused(client, app_token, uploader, runner, mode):
+    a_session(client, uploader)
+    ready(client, app_token, runner)
+    assert code_of(send(client, app_token, permission_mode=mode), 422) == "invalid"
+    assert code_of(start(client, app_token, permission_mode=mode), 422) == "invalid"
 
 
 def test_an_unknown_session_is_not_found(client, app_token, runner):

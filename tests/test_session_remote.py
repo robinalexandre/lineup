@@ -164,7 +164,15 @@ def paired(files, hub, repo):
     su.write_private(files.token, f"{TOKEN}\n{su.origin_of(hub.url)}\n")
     sr.save_config(
         files,
-        {"url": hub.url, "machine": "mac", "enabled": True, "repos": {"widgets": str(repo)}},
+        {
+            "url": hub.url,
+            "machine": "mac",
+            "enabled": True,
+            "repos": {"widgets": str(repo)},
+            # Off here so each test sees only its messages on stdin; the Remote Control
+            # tests turn it back on.
+            "remote_control": {"enabled": False},
+        },
     )
     return files
 
@@ -191,14 +199,30 @@ def out(event):
 def save():
     json.dump(record, open(os.environ["FAKE_CLAUDE_RECORD"], "w"))
 
-out({"type": "system", "subtype": "init"})
+init = {"type": "system", "subtype": "init"}
+if os.environ.get("FAKE_CLAUDE_MODE"):
+    init["permissionMode"] = os.environ["FAKE_CLAUDE_MODE"]
+started = False
 for raw in sys.stdin:
+    if not started:
+        started = True
+        out(init)
     line = json.loads(raw)
     record["lines"].append(line)
     save()
     if line.get("type") == "control_request":
-        out({"type": "control_response",
-             "response": {"subtype": "success", "request_id": line["request_id"]}})
+        asked = line["request"]
+        gone = asked.get("reattach_session_id") == "cse_gone"
+        if asked.get("subtype") == "remote_control" and gone:
+            out({"type": "control_response", "response": {
+                "subtype": "error", "request_id": line["request_id"], "error": "expired"}})
+            continue
+        body = {}
+        if asked.get("subtype") == "remote_control":
+            body = {"bridge_session_id": "cse_01Fake", "keeps_session_on_exit": True,
+                    "session_url": "https://claude.ai/code/session_01Fake"}
+        out({"type": "control_response", "response": {
+            "subtype": "success", "request_id": line["request_id"], "response": body}})
         continue
     if projects:
         folder = os.path.join(projects, "-fake")
@@ -241,6 +265,7 @@ def fake_claude(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_CLAUDE_RECORD", str(record))
     monkeypatch.delenv("FAKE_CLAUDE_PAUSE", raising=False)
     monkeypatch.delenv("FAKE_CLAUDE_PROJECTS", raising=False)
+    monkeypatch.delenv("FAKE_CLAUDE_MODE", raising=False)
     return script, record
 
 
@@ -873,6 +898,131 @@ def test_a_new_session_runs_end_to_end(paired, hub, repo, fake_claude):
     assert not list((paired.home / "remote-runs").glob("*")), "nothing of the run stays"
 
 
+def remote_control_on(files) -> None:
+    config = sr.load_config(files)
+    config.pop("remote_control", None)
+    sr.save_config(files, config)
+
+
+def test_a_session_from_lineup_opens_remote_control_on_its_own_process(
+    paired, hub, repo, fake_claude
+):
+    script, record = fake_claude
+    remote_control_on(paired)
+    hub.offer(command(permission_mode="auto"))
+    found = runner(paired, script)
+    found.step(0)
+    found.join(60)
+    done = json.loads(record.read_text())
+    assert done["argv"][done["argv"].index("--permission-mode") + 1] == "auto"
+    asked, message = done["lines"]
+    # Asked of the process itself before the message, never with a flag or a shell.
+    assert asked["type"] == "control_request"
+    assert asked["request"] == {
+        "subtype": "remote_control",
+        "enabled": True,
+        "name": "Lineup · widgets",
+        "keep_session_on_exit": True,
+    }
+    assert "--remote-control" not in done["argv"]
+    # The user's words go on stdin as before, and never into the remote session's name.
+    assert message["type"] == "user" and "rm -rf" not in json.dumps(asked)
+    kept = json.loads((paired.home / "remote-control.json").read_text())
+    assert kept[NEW]["bridge"] == "cse_01Fake"
+    assert kept[NEW]["url"] == "https://claude.ai/code/session_01Fake"
+    assert [e["event"] for e in hub.events][-1] == "done"
+    assert "Remote Control on https://claude.ai/code/session_01Fake" in paired.log.read_text()
+
+
+def test_a_later_process_reattaches_to_the_same_remote_session_or_opens_a_fresh_one(
+    paired, hub, repo, fake_claude
+):
+    script, record = fake_claude
+    remote_control_on(paired)
+    sr.remember_bridge(paired, NEW, {"bridge": "cse_gone", "url": ""})
+    hub.offer(command())
+    found = runner(paired, script)
+    found.step(0)
+    found.join(60)
+    lines = json.loads(record.read_text())["lines"]
+    asked = [line["request"] for line in lines if line["type"] == "control_request"]
+    # The remote session it had is gone: one more try, on a fresh one.
+    assert asked[0]["reattach_session_id"] == "cse_gone"
+    assert "reattach_session_id" not in asked[1]
+    kept = json.loads((paired.home / "remote-control.json").read_text())
+    assert kept[NEW]["bridge"] == "cse_01Fake"
+    assert [e["event"] for e in hub.events][-1] == "done"
+
+
+def test_remote_control_is_this_computer_s_switch_on_by_default(paired, hub, capsys):
+    assert sr.remote_control_on({}) is True
+    assert sr.main(["remote-control"], paired) == 0
+    assert "off on this computer" in capsys.readouterr().out
+    assert sr.main(["remote-control", "on"], paired) == 0
+    assert sr.load_config(paired)["remote_control"] == {"enabled": True}
+    assert sr.AGENTS["claude"].supports_here(paired)["remote_control"] is True
+    assert sr.main(["remote-control", "off"], paired) == 0
+    assert sr.remote_control_on(sr.load_config(paired)) is False
+    assert sr.AGENTS["claude"].supports_here(paired)["remote_control"] is False
+    assert "Remote Control    off" in sr.render_status(paired, sr.load_config(paired))
+
+
+def test_only_claude_code_s_own_answer_to_the_runner_s_request_counts():
+    good = {
+        "type": "control_response",
+        "response": {
+            "subtype": "success",
+            "request_id": sr.REMOTE_CONTROL_ID,
+            "response": {"bridge_session_id": "cse_01A", "session_url": "https://claude.ai/x"},
+        },
+    }
+    assert sr.remote_control_answer(good) == (
+        "ok",
+        {"bridge": "cse_01A", "url": "https://claude.ai/x"},
+    )
+    other = {**good, "response": {**good["response"], "request_id": "lineup-1"}}
+    assert sr.remote_control_answer(other) is None
+    assert sr.remote_control_answer({"type": "assistant"}) is None
+    odd = {**good, "response": {**good["response"], "response": {"bridge_session_id": "../x"}}}
+    assert sr.remote_control_answer(odd) == ("error", None)
+    shady = {
+        **good,
+        "response": {
+            **good["response"],
+            "response": {"bridge_session_id": "cse_1", "session_url": "javascript:alert(1)"},
+        },
+    }
+    assert sr.remote_control_answer(shady) == ("ok", {"bridge": "cse_1", "url": ""})
+    # A name never carries an option, a branch that isn't one, or more than 80 characters.
+    assert sr.remote_control_name("/dev/widgets", "feat/x") == "Lineup · widgets · feat/x"
+    assert sr.remote_control_name("/dev/widgets", "--evil") == "Lineup · widgets"
+    assert len(sr.remote_control_name("/dev/" + "w" * 200)) <= 80
+
+
+def test_auto_mode_refused_by_claude_code_is_said_in_the_app(
+    paired, hub, repo, fake_claude, monkeypatch
+):
+    script, _ = fake_claude
+    monkeypatch.setenv("FAKE_CLAUDE_MODE", "default")
+    hub.offer(command(permission_mode="auto"))
+    found = runner(paired, script)
+    found.step(0)
+    found.join(60)
+    items = [i for e in hub.events if e["event"] == "activity" for i in e["items"]]
+    said = [i["text"] for i in items if i.get("tool") == "Lineup"]
+    assert said == [
+        "Auto mode is off here: Claude Code runs in default mode and asks you in Lineup"
+    ]
+    assert [e["event"] for e in hub.events][-1] == "done"
+
+
+def test_from_auto_mode_always_for_this_session_never_switches_to_accept_edits():
+    suggestions = [{"type": "setMode", "mode": "acceptEdits", "destination": "session"}]
+    asked = {"permission_suggestions": suggestions, "permission_mode": "default"}
+    assert sr.session_updates(asked) == suggestions
+    assert sr.session_updates({**asked, "permission_mode": "auto"}) == []
+
+
 def test_a_no_from_the_app_is_a_deny(paired, hub, fake_claude):
     script, record = fake_claude
     hub.answer = {"decision": "deny", "message": "Not on main"}
@@ -1093,6 +1243,7 @@ def test_the_events_of_other_turns_end_no_message():
     live = sr.Live.__new__(sr.Live)
     live.deliveries, live.lock, live.lifecycle = [first], threading.Lock(), False
     live.activity = sr.Activity()
+    live.mode, live.mode_told = "default", False
     live._save_state = lambda: None
     # A plugin's own turn: lifecycle events under another uuid.
     other = "99999999-9999-4999-8999-999999999999"

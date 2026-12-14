@@ -51,6 +51,7 @@ struct AutomationFormView: View {
         self.page = page
         self.saved = saved
         if automation == nil {
+            _mode = State(initialValue: page.startingSessionMode)
             if !page.offers(.session), page.offers(.job) { _targetKind = State(initialValue: .job) }
             if !page.offers(.schedule), let first = AutomationTriggerKind.offered.first(where: { page.offers($0) }) {
                 _triggerKind = State(initialValue: first)

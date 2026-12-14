@@ -43,7 +43,7 @@ export interface SessionDraftRequest {
   subject?: string;
 }
 
-export type PermissionMode = 'default' | 'acceptEdits' | 'plan';
+export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
 
 export interface SessionStart {
   machine: string;

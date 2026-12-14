@@ -773,6 +773,33 @@ def signed(secret, body):
     return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
 
+def test_a_session_target_offers_auto_mode_first_but_never_after_others_words(client):
+    target = {"kind": "session", "machine": "mac", "repo": "widgets"}
+    # Named by no one, a mode still means "default", as for an older app.
+    assert checked_spec(spec(target=target))["target"]["mode"] == "default"
+    target["mode"] = "auto"
+    app_token = pair(client, "app")
+    ready_computer(client, app_token)
+    listed = client.get(f"{BASE}/automations", headers=bearer(app_token)).json()
+    assert "auto" in listed["session_modes"] and listed["default_session_mode"] == "auto"
+    created = create(
+        client, app_token, spec(name="Auto hook", target=target, trigger={"kind": "webhook"})
+    ).json()
+    automation, secret = created["automation"], created["webhook_secret"]
+    assert automation["target"]["mode"] == "auto"
+    client.put(
+        f"{BASE}/automations/{automation['id']}/enabled",
+        json={"enabled": True},
+        headers=bearer(app_token),
+    )
+    body = json.dumps({"prompt": INJECTION}).encode()
+    headers = {"X-Lineup-Signature-256": signed(secret, body), "X-Lineup-Event-Id": "auto-1"}
+    url = f"{BASE}/automations/{automation['id']}/webhook"
+    run = client.post(url, content=body, headers=headers).json()["run"]
+    # A webhook's facts are others' words: the session asks for every call instead.
+    assert run["tainted"] is True and run["mode"] == "default"
+
+
 def test_the_webhook_runs_once_per_event_and_never_reads_its_body(client):
     app_token = pair(client, "app")
     runner = ready_computer(client, app_token)

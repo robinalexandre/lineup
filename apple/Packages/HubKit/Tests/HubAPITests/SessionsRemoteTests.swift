@@ -34,6 +34,26 @@ struct SessionsRemoteTests {
         #expect(overview.ready.map(\.machine) == ["mac"])
         #expect(overview.permissionModes.last == "auto")
         #expect(overview.queueHours.max == 168 && overview.promptMinutes == 30)
+        // This hub names no default mode: the pickers start on "default", as before.
+        #expect(overview.defaultPermissionMode == nil && overview.startingMode == "default")
+    }
+
+    @Test("The pickers start on auto where the hub offers it, on default with an older hub")
+    func startingMode() throws {
+        let newer = #"{"machines": [], "permission_modes": ["default", "acceptEdits", "plan", "auto"], "default_permission_mode": "auto"}"#
+        let overview = try HubJSON.decode(RemoteOverview.self, from: Data(newer.utf8))
+        #expect(overview.defaultPermissionMode == "auto" && overview.startingMode == "auto")
+        let older = try HubJSON.decode(RemoteOverview.self, from: Data(#"{"machines": []}"#.utf8))
+        #expect(older.permissionModes == RemoteOverview.knownModes && !older.permissionModes.contains("auto"))
+        #expect(older.startingMode == "default")
+        // A default the hub does not list is never picked.
+        #expect(RemoteOverview.startingMode(["default", "plan"], preferred: "auto") == "default")
+        #expect(RemoteOverview.startingMode(["plan"], preferred: nil) == "plan")
+        let page = try HubJSON.decode(
+            AutomationsPage.self,
+            from: Data(#"{"automations": [], "session_modes": ["default", "auto"], "default_session_mode": "auto"}"#.utf8))
+        #expect(page.startingSessionMode == "auto")
+        #expect(AutomationsPage().startingSessionMode == "default")
     }
 
     @Test("What stands between a computer and a message, first missing first")

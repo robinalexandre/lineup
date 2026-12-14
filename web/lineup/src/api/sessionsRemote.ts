@@ -11,7 +11,7 @@ import type { ChangedFile, DiffHunk } from './dev';
 import type { SessionSummary } from './overview';
 import type { Instant } from './types';
 
-export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | (string & {});
+export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto' | (string & {});
 export type ComputerSwitch = 'on' | 'off' | null;
 /** A coding agent (feature `sessions_agents`): Claude Code unless the hub names another. */
 export type CodingAgent = 'claude' | 'codex' | (string & {});
@@ -125,6 +125,8 @@ export interface RemoteStatus {
   queue_hours: { default: number; max: number };
   prompt_minutes: number;
   permission_modes: PermissionMode[];
+  /** The mode new sessions and messages start in; null from a server that names none. */
+  default_permission_mode: PermissionMode | null;
 }
 
 export type CommandState = 'queued' | 'running' | 'done' | 'failed' | 'canceled' | 'expired' | 'unknown';
@@ -493,7 +495,18 @@ export function readStatus(raw: unknown): RemoteStatus {
     queue_hours: { default: num(hours.default, 48), max: num(hours.max, 168) },
     prompt_minutes: num(s.prompt_minutes, 30),
     permission_modes: modes.length > 0 ? modes : ['default', 'acceptEdits', 'plan'],
+    // A server older than the auto mode names none: its own default, "default".
+    default_permission_mode: str(s.default_permission_mode) ?? null,
   };
+}
+
+/**
+ * The mode a picker starts on: the server's own default when it offers it ("auto" since the
+ * agent's auto mode), else "default", else the first one offered.
+ */
+export function startingMode(modes: readonly string[], preferred: string | null | undefined): string {
+  if (preferred && modes.includes(preferred)) return preferred;
+  return modes.includes('default') ? 'default' : (modes[0] ?? 'default');
 }
 
 function readQuestion(raw: unknown): PromptQuestion | null {

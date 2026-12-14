@@ -289,7 +289,41 @@ def test_the_runner_reports_its_agents(paired, tmp_path):
     assert set(agents) == {"claude", "codex"}
     assert agents["codex"]["installed"] is False
     assert agents["codex"]["supports"]["images"] is False
+    # Both take auto mode; only Claude Code has Remote Control, which this computer has off.
+    assert agents["codex"]["supports"]["auto"] is True
+    assert agents["codex"]["supports"]["remote_control"] is False
+    assert agents["claude"]["supports"] == {
+        **dict.fromkeys(sr.SUPPORTS, True),
+        "remote_control": False,
+    }
+    config = sr.load_config(paired)
+    config.pop("remote_control")
+    sr.save_config(paired, config)
+    agents = {a["id"]: a for a in runner(paired).report(0)["agents"]}
     assert agents["claude"]["supports"] == dict.fromkeys(sr.SUPPORTS, True)
+
+
+def test_codex_auto_mode_is_its_own_auto_reviewer_never_a_bypass(paired):
+    args = sr.codex_args("codex", command(permission_mode="auto"), None)
+    assert args[:5] == ["codex", "exec", "--json", "--sandbox", "workspace-write"]
+    assert 'approval_policy="on-request"' in args
+    assert 'approvals_reviewer="auto_review"' in args and 'approvals_reviewer="user"' not in args
+    assert "features.guardian_approval=true" in args
+    joined = " ".join(args)
+    for never in ("danger-full-access", "dangerously", "yolo", "never", "bypass"):
+        assert never not in joined
+    rights = sr.codex_rights("auto", paired)
+    assert rights["permission_mode"] == "auto"
+    assert any("auto-reviewer" in p["rule"] for p in rights["permissions"])
+
+
+def test_in_auto_mode_the_codex_hook_leaves_the_request_to_codex_s_reviewer(paired, hub):
+    su.private_dir(paired.runs)
+    state = {"command": "rc_00000000000000a1", "run": "run-1234-abcd", "mode": "auto"}
+    su.write_json(sr.codex_state_file(paired, THREAD), state)
+    # Codex runs hooks first and a hook's answer wins: answering nothing lets it review.
+    assert sr.codex_permission(paired, hook_input()) is None
+    assert hub.prompts == {}
 
 
 # --- The runner: a Codex session from the app ----------------------------------------------

@@ -72,7 +72,14 @@ LOOK_BACK = timedelta(minutes=15)
 TARGETS = ("session", "job")
 TRIGGERS = ("schedule", "check_failed", "issue_labeled", "webhook")
 EVENT_TRIGGERS = frozenset({"check_failed", "issue_labeled", "webhook"})
-SESSION_MODES = ("default", "acceptEdits", "plan")
+SESSION_MODES = ("default", "acceptEdits", "plan", "auto")
+# The mode the apps' forms start a session target on. A target that names none still runs
+# in "default", as before; "auto" for an older computer's runner is queued as "default"
+# (hub_sessions_remote.mode_for).
+DEFAULT_SESSION_MODE = "auto"
+# The modes that let a session act without asking: a run that read others' words (an
+# issue, a webhook's facts) starts in "default" instead.
+UNASKED_MODES = frozenset({"acceptEdits", "auto"})
 COMPLEXITIES = ("simple", "normal", "complex")
 CAUSES = ("schedule", "event", "webhook", "manual")
 # A run's state while its target works on it: a schedule does not start another meanwhile.
@@ -1012,7 +1019,7 @@ class AutomationRunner:
                 if self.sessions is None:
                     raise TargetRefused("sessions_off", "Sessions from the app are off here.")
                 mode = target["mode"]
-                if run["tainted"] and mode == "acceptEdits":
+                if run["tainted"] and mode in UNASKED_MODES:
                     mode = "default"
                 run["mode"] = mode
                 command = await self.sessions.start(

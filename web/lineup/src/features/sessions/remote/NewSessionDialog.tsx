@@ -15,6 +15,7 @@ import { hub } from '../../../api/hub';
 import {
   startRace,
   startSession,
+  startingMode,
   type CodingAgent,
   type MachineAgent,
   type RemoteStatus,
@@ -69,7 +70,7 @@ export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; on
   const [repo, setRepo] = useState(defaultRepo(machine));
   const [branch, setBranch] = useState('');
   const modes = status.permission_modes;
-  const [mode, setMode] = useState(modes.includes('default') ? 'default' : (modes[0] ?? 'default'));
+  const [mode, setMode] = useState(startingMode(modes, status.default_permission_mode));
   const [text, setText] = useState('');
   const [key] = useState(newIdempotencyKey);
   const [working, setWorking] = useState(false);

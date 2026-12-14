@@ -18,6 +18,8 @@ struct NewSessionSheet: View {
     @State private var repo = ""
     @State private var branch = ""
     @State private var mode = "default"
+    /// The hub's starting mode (`auto` on a hub that offers it) is applied once, never over a pick.
+    @State private var modeApplied = false
     @State private var text = ""
     @State private var isStarting = false
     @State private var problem: String?
@@ -246,6 +248,10 @@ struct NewSessionSheet: View {
 
     private func pickDefaults() {
         if chosen == nil { machine = ready.first?.machine ?? "" }
+        if !modeApplied, let overview = remote.overview {
+            mode = overview.startingMode
+            modeApplied = true
+        }
         pickRepo()
     }
 

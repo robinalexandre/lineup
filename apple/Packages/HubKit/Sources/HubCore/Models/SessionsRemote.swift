@@ -278,19 +278,22 @@ public struct RemoteOverview: Codable, Hashable, Sendable {
     public var machines: [RemoteMachine]
     public var queueHours: QueueHours
     public var promptMinutes: Int
-    /// The modes a message may run in (`default`, `acceptEdits`, `plan`), as the hub lists them.
+    /// The modes a message may run in (`default`, `acceptEdits`, `plan`, `auto`), as the hub lists them.
     public var permissionModes: [String]
+    /// The mode the pickers start on (`auto` since the agents' auto mode); nil from an older hub.
+    public var defaultPermissionMode: String?
 
     public static let knownModes = ["default", "acceptEdits", "plan"]
 
     public init(
         machines: [RemoteMachine] = [], queueHours: QueueHours = QueueHours(), promptMinutes: Int = 30,
-        permissionModes: [String] = RemoteOverview.knownModes
+        permissionModes: [String] = RemoteOverview.knownModes, defaultPermissionMode: String? = nil
     ) {
         self.machines = machines
         self.queueHours = queueHours
         self.promptMinutes = promptMinutes
         self.permissionModes = permissionModes
+        self.defaultPermissionMode = defaultPermissionMode
     }
 
     enum CodingKeys: String, CodingKey {
@@ -298,6 +301,7 @@ public struct RemoteOverview: Codable, Hashable, Sendable {
         case queueHours = "queue_hours"
         case promptMinutes = "prompt_minutes"
         case permissionModes = "permission_modes"
+        case defaultPermissionMode = "default_permission_mode"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -307,6 +311,17 @@ public struct RemoteOverview: Codable, Hashable, Sendable {
         promptMinutes = (try? c.decodeIfPresent(Int.self, forKey: .promptMinutes)) ?? 30
         let modes = (try? c.decodeIfPresent([String].self, forKey: .permissionModes)) ?? []
         permissionModes = modes.isEmpty ? Self.knownModes : modes
+        defaultPermissionMode = try? c.decodeIfPresent(String.self, forKey: .defaultPermissionMode)
+    }
+
+    /// The mode a picker starts on: the hub's own default when it offers it, else `default`.
+    public var startingMode: String {
+        Self.startingMode(permissionModes, preferred: defaultPermissionMode)
+    }
+
+    public static func startingMode(_ modes: [String], preferred: String?) -> String {
+        if let preferred, modes.contains(preferred) { return preferred }
+        return modes.contains("default") ? "default" : (modes.first ?? "default")
     }
 
     public func machine(_ name: String) -> RemoteMachine? {

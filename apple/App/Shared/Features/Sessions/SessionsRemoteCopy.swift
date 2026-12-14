@@ -84,8 +84,12 @@ enum SessionsRemoteCopy {
 
     /// A known permission mode in words; one a later hub adds, as it is named.
     static func mode(_ mode: String) -> String {
-        RemoteOverview.knownModes.contains(mode) ? named("sessions.remote.mode.\(mode)") : mode
+        labeledModes.contains(mode) ? named("sessions.remote.mode.\(mode)") : mode
     }
+
+    /// The modes with words of their own: those every hub knows, and `auto`, which only a newer
+    /// hub lists (so it is never offered to an older one).
+    static let labeledModes = RemoteOverview.knownModes + ["auto"]
 
     static func state(of command: RemoteCommand) -> String {
         if command.state == .queued, let held = command.held, held != .unknown {
