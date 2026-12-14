@@ -1,6 +1,6 @@
 ---
 source: docs/watches.md
-source-sha256: f5daea274b178ac7cafa9d1736f2add14879e440de68e5d675a0932c43d92d2f
+source-sha256: 5f4f9d3ed67785c18d5828e6f07043fefefc5b009bd88eb2585d044597f62b79
 ---
 
 # Veilles
@@ -69,6 +69,24 @@ plus tard.
 - **Une annonce ou un produit par offre** : la page de résultats ou de catégorie d'un site
   (« Parkings, 3461 annonces », une adresse sous `/recherche/` ou qui porte les mots d'une
   recherche) n'est jamais une offre, sauf si c'est la page produit que vous avez donnée.
+
+## Masquer une annonce
+
+Une annonce que vous avez vue et dont vous ne voulez pas (vendue ailleurs, pas la bonne
+taille, une arnaque) peut être masquée de sa veille : **Masquer** sur l'annonce dans Lineup
+(un balayage ou le menu contextuel sur les appareils Apple, un bouton sur le web), avec
+**Annuler** juste après, ou « masque cette annonce » dans la discussion (`hide_watch_offer`).
+
+- **Pour de bon, pour cette veille.** Elle est retenue par son adresse (sans paramètres de
+  suivi) : un passage suivant qui la retrouve la garde masquée. Elle n'alerte plus jamais et
+  sort des compteurs, du meilleur prix, de l'historique des prix et des nouvelles annonces.
+- **Une seule annonce.** Les autres annonces de son groupe (la même chose sur un autre site)
+  restent ; une nouvelle annonce de ce groupe redevient une nouvelle.
+- **Elle revient** depuis **Annonces masquées (n)**, en bas de la veille.
+- **Gardée tant que l'annonce l'est** : une annonce masquée que sa source ne montre plus part
+  avec elle au bout de 30 jours, comme toute offre disparue.
+- Une version plus ancienne de Lineup ne propose pas Masquer et ne voit simplement pas les
+  annonces masquées.
 
 ## Le lieu
 
@@ -157,3 +175,5 @@ dépensés ce mois-ci par chaque veille.
 - `list_watches`, `watch_offers` : ce qui est suivi, les meilleurs prix et leur évolution,
   les offres d'une veille par groupe avec leurs liens.
 - `pause_watch` (à tout moment), `resume_watch`, `delete_watch` (seulement à votre demande).
+- `hide_watch_offer` : masque une annonce d'une veille, ou la fait revenir ; après une
+  lecture, il attend votre accord, comme toute écriture.

@@ -1,6 +1,7 @@
 """The Watches screen of the Lineup app (docs/hub-api.md §26, over watches.py): the
 watches, each one's offers grouped across sites with their price history, and the writes
-that make, change, pause and delete one. An app token is the user, as for every route.
+that make, change, pause and delete one, and hide one of its listings (``watches_hide``). An
+app token is the user, as for every route.
 
 Offers are web content written by others, served as data: the apps show a title as text and
 a link as a link, never as markup. An app that finds no ``watches`` in ``GET /about`` (an
@@ -160,6 +161,29 @@ async def delete_watch(watch_id: str, request: Request, me: AppDevice) -> Respon
     if _ID.fullmatch(watch_id) and runner.store.delete(watch_id):
         log.info("Watch %s deleted by %s", watch_id, me.id)
     return no_content()
+
+
+def _hide(request: Request, watch_id: str, offer_id: str, hidden: bool) -> Response:
+    runner = _runner(request)
+    watch = _watch(runner, watch_id)
+    offer = runner.store.offer(watch, offer_id)
+    if offer is None:
+        raise not_found("No such offer in this watch.")
+    runner.store.hide(watch, offer, hidden)
+    return respond(request, {"watch": detail_json(watch, runner.sources)})
+
+
+@router.put("/watches/{watch_id}/hidden/{offer_id}")
+async def hide_offer(watch_id: str, offer_id: str, request: Request, _me: AppDevice) -> Response:
+    """The listing is hidden from this watch for good, kept by its address: a later run
+    that finds it again keeps it hidden. Hidden already answers the same."""
+    return _hide(request, watch_id, offer_id, True)
+
+
+@router.delete("/watches/{watch_id}/hidden/{offer_id}")
+async def show_offer(watch_id: str, offer_id: str, request: Request, _me: AppDevice) -> Response:
+    """The hidden listing back (the app's Undo, or Hidden listings › Show)."""
+    return _hide(request, watch_id, offer_id, False)
 
 
 @router.post("/watches/{watch_id}/seen")

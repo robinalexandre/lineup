@@ -166,6 +166,10 @@ final class HubCapabilities {
     /// keeps Today as it was: no prompts in it, no read state shared, no mutes.
     var servesNeedsYou: Bool { about?.listsNeedsYou ?? false }
 
+    /// Hide on a watch's listings and Hidden listings (hub-api.md §26, `watches_hide`). An older
+    /// hub offers neither.
+    var hidesWatchOffers: Bool { (about?.hidesWatchOffers ?? false) && offers(HubFeature.watches) }
+
     /// Terminal sessions' live state and their "Needs you" rows (hub-api.md §8.3 `live`).
     var listsLiveSessions: Bool { about?.listsLiveSessions ?? false }
 

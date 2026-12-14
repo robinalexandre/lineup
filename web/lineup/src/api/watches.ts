@@ -5,6 +5,7 @@
  */
 
 import { queryOptions } from '@tanstack/react-query';
+import { aboutStore } from '../shared/assistant';
 import { newIdempotencyKey, type HubClient } from './client';
 
 export const WATCH_KINDS = ['object', 'property', 'car', 'trip', 'hotel', 'other'] as const;
@@ -39,6 +40,8 @@ export interface WatchSummary {
   /** Groups first seen since the user last opened the watch. */
   new_count: number;
   offer_count: number;
+  /** Listings the user hid (`watches_hide`); absent from an older hub. */
+  hidden_count?: number;
   last_run: string | null;
   next_run: string | null;
 }
@@ -128,6 +131,8 @@ export interface WatchDetail extends WatchSummary {
   history: PricePoint[];
   spent: { month: string; calls: number };
   created: string | null;
+  /** The listings hidden from this watch, the latest first (`watches_hide`); absent from an older hub. */
+  hidden?: (WatchOffer & { hidden_at: string })[];
 }
 
 export interface CatalogSite {
@@ -205,6 +210,18 @@ export function updateWatch(client: HubClient, id: string, change: Partial<Watch
 /** Gone for good, with its offers. */
 export function deleteWatch(client: HubClient, id: string) {
   return client.request<void>(`/watches/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** The server hides a watch's listings (`watches_hide`): Hide shows only there. */
+export function offersHide(): boolean {
+  return aboutStore.get().features?.includes('watches_hide') === true;
+}
+
+/** Hidden from this watch for good (`hidden`), or shown again; the watch as it is now. */
+export function setOfferHidden(client: HubClient, watchId: string, offerId: string, hidden: boolean) {
+  return client.request<{ watch: WatchDetail }>(`/watches/${encodeURIComponent(watchId)}/hidden/${encodeURIComponent(offerId)}`, {
+    method: hidden ? 'PUT' : 'DELETE',
+  });
 }
 
 /** The user opened it: none of its offers is new any more. */

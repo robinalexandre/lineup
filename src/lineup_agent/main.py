@@ -3409,6 +3409,8 @@ def start_hub(
         )
         if getattr(app.state, name) is not None
     }
+    if app.state.watches is not None:
+        features.add("watches_hide")
     if app.state.health is not None:
         features.add("apple_health")
     if app.state.usage is not None:
@@ -3710,7 +3712,7 @@ def live_switches(
             )
             serve_watches(app, runner)
             if runner is not None:
-                app.state.hub_features.add("watches")
+                app.state.hub_features |= {"watches", "watches_hide"}
         task = getattr(app.state, "watch_task", None)
         if on and runner is not None and task is None:
             app.state.watch_task = start_watches(app, runner)

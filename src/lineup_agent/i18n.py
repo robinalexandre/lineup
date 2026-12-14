@@ -276,6 +276,9 @@ class Strings:
     watch_create_label: str
     watch_resume_label: str
     watch_delete_summary: str
+    # {title} {name}
+    watch_hide_summary: str
+    watch_unhide_summary: str
     # {icon} {activity} {where} {day} {start} {end} {facts} {id}
     activity_alert_forecast: str
     # {icon} {activity} {where} {facts} {time} {station} {id}
@@ -1041,6 +1044,8 @@ LANGUAGES: dict[str, Strings] = {
         watch_create_label="New watch",
         watch_resume_label="Watch back on",
         watch_delete_summary="Delete the watch «{name}» and its offers",
+        watch_hide_summary="Hide «{title}» from the watch «{name}»",
+        watch_unhide_summary="Show «{title}» again in the watch «{name}»",
         activity_alert_forecast=(
             "{icon} {activity} · {where}, {day} {start}–{end}: {facts}. (alert no. {id})"
         ),
@@ -2217,6 +2222,8 @@ LANGUAGES: dict[str, Strings] = {
         watch_create_label="Nouvelle veille",
         watch_resume_label="Veille réactivée",
         watch_delete_summary="Supprimer la veille « {name} » et ses offres",
+        watch_hide_summary="Masquer « {title} » de la veille « {name} »",
+        watch_unhide_summary="Réafficher « {title} » dans la veille « {name} »",
         activity_alert_forecast=(
             "{icon} {activity} · {where}, {day} {start}–{end} : {facts}. (alerte n°{id})"
         ),
@@ -3446,6 +3453,8 @@ LANGUAGES: dict[str, Strings] = {
         watch_create_label="Nuevo seguimiento",
         watch_resume_label="Seguimiento reactivado",
         watch_delete_summary="Eliminar el seguimiento «{name}» y sus ofertas",
+        watch_hide_summary="Ocultar «{title}» del seguimiento «{name}»",
+        watch_unhide_summary="Volver a mostrar «{title}» en el seguimiento «{name}»",
         activity_alert_forecast=(
             "{icon} {activity} · {where}, {day} {start}–{end}: {facts}. (alerta n.º {id})"
         ),
@@ -4611,6 +4620,8 @@ LANGUAGES: dict[str, Strings] = {
         watch_create_label="新的关注",
         watch_resume_label="关注已恢复",
         watch_delete_summary="删除关注“{name}”及其报价",
+        watch_hide_summary="在关注“{name}”中隐藏“{title}”",
+        watch_unhide_summary="在关注“{name}”中重新显示“{title}”",
         activity_alert_forecast=(
             "{icon} {activity} · {where}，{day} {start}–{end}：{facts}。（提醒编号 {id}）"
         ),

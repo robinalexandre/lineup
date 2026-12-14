@@ -80,6 +80,8 @@ const fr = {
     spentValue: (calls: number) => `${calls} ${pluralFr(calls, 'appel', 'appels')} (recherches et lectures)`,
     spentOf: (calls: number, cap: number) => `${calls} sur ${cap} ${pluralFr(cap, 'appel', 'appels')}`,
     readOnly: `La veille ne fait que regarder et te prévenir${NNBSP}: elle n’achète rien, ne contacte personne et ne remplit aucun formulaire.`,
+    hidden: (n: number) => `Annonces masquées (${n})`,
+    hiddenFooter: 'Masquées pour de bon dans cette veille, même si elles reviennent. Elles ne comptent plus et ne te préviennent plus.',
   },
   offer: {
     newTag: 'Nouveau',
@@ -93,6 +95,10 @@ const fr = {
     alsoOn: (n: number) => `et ${n} ${pluralFr(n, 'autre site', 'autres sites')}`,
     placeUnknown: 'Lieu inconnu',
     distance: (km: string) => `à ${km} km`,
+    hide: 'Masquer',
+    hideLabel: (title: string) => `Masquer «${NNBSP}${title}${NNBSP}» de cette veille`,
+    show: 'Réafficher',
+    showLabel: (title: string) => `Réafficher «${NNBSP}${title}${NNBSP}»`,
   },
   siteStatus: {
     ready: 'Prêt',
@@ -124,6 +130,9 @@ const fr = {
     paused: 'Veille en pause',
     resumed: 'Veille reprise',
     deleted: 'Veille supprimée',
+    hidden: 'Annonce masquée',
+    shown: 'Annonce réaffichée',
+    undo: 'Annuler',
   },
   form: {
     newTitle: 'Nouvelle veille',
@@ -251,6 +260,8 @@ const en: typeof fr = {
     spentValue: (calls: number) => `${calls} ${pluralEn(calls, 'call', 'calls')} (searches and reads)`,
     spentOf: (calls: number, cap: number) => `${calls} of ${cap} ${pluralEn(cap, 'call', 'calls')}`,
     readOnly: 'The watch only looks and tells you: it buys nothing, contacts nobody and fills in no form.',
+    hidden: (n: number) => `Hidden listings (${n})`,
+    hiddenFooter: 'Hidden for good from this watch, even when they come back. They no longer count or alert you.',
   },
   offer: {
     newTag: 'New',
@@ -264,6 +275,10 @@ const en: typeof fr = {
     alsoOn: (n: number) => `and ${n} more ${pluralEn(n, 'site', 'sites')}`,
     placeUnknown: 'Place unknown',
     distance: (km: string) => `${km} km away`,
+    hide: 'Hide',
+    hideLabel: (title: string) => `Hide “${title}” from this watch`,
+    show: 'Show again',
+    showLabel: (title: string) => `Show “${title}” again`,
   },
   siteStatus: {
     ready: 'Ready',
@@ -295,6 +310,9 @@ const en: typeof fr = {
     paused: 'Watch paused',
     resumed: 'Watch resumed',
     deleted: 'Watch deleted',
+    hidden: 'Listing hidden',
+    shown: 'Listing shown again',
+    undo: 'Undo',
   },
   form: {
     newTitle: 'New watch',
@@ -422,6 +440,8 @@ const es: typeof fr = {
     spentValue: (calls: number) => `${calls} ${pluralEs(calls, 'llamada', 'llamadas')} (búsquedas y lecturas)`,
     spentOf: (calls: number, cap: number) => `${calls} de ${cap} ${pluralEs(cap, 'llamada', 'llamadas')}`,
     readOnly: 'El seguimiento solo mira y te avisa: no compra nada, no contacta a nadie ni rellena formularios.',
+    hidden: (n: number) => `Anuncios ocultos (${n})`,
+    hiddenFooter: 'Ocultos para siempre en este seguimiento, aunque vuelvan a aparecer. Ya no cuentan ni te avisan.',
   },
   offer: {
     newTag: 'Nuevo',
@@ -435,6 +455,10 @@ const es: typeof fr = {
     alsoOn: (n: number) => `y ${n} ${pluralEs(n, 'sitio más', 'sitios más')}`,
     placeUnknown: 'Lugar desconocido',
     distance: (km: string) => `a ${km} km`,
+    hide: 'Ocultar',
+    hideLabel: (title: string) => `Ocultar «${title}» de este seguimiento`,
+    show: 'Mostrar de nuevo',
+    showLabel: (title: string) => `Mostrar de nuevo «${title}»`,
   },
   siteStatus: {
     ready: 'Listo',
@@ -466,6 +490,9 @@ const es: typeof fr = {
     paused: 'Seguimiento en pausa',
     resumed: 'Seguimiento reanudado',
     deleted: 'Seguimiento eliminado',
+    hidden: 'Anuncio oculto',
+    shown: 'Anuncio visible de nuevo',
+    undo: 'Deshacer',
   },
   form: {
     newTitle: 'Nuevo seguimiento',
@@ -593,6 +620,8 @@ const zh: typeof fr = {
     spentValue: (calls: number) => `${calls} 次调用（搜索和读取）`,
     spentOf: (calls: number, cap: number) => `${calls} / ${cap} 次调用`,
     readOnly: '关注只负责查看并通知你：不会购买任何东西，不会联系任何人，也不会填写任何表单。',
+    hidden: (n: number) => `已隐藏的报价（${n}）`,
+    hiddenFooter: '在这个关注中永久隐藏，即使再次出现也一样。它们不再计数，也不再提醒你。',
   },
   offer: {
     newTag: '新',
@@ -606,6 +635,10 @@ const zh: typeof fr = {
     alsoOn: (n: number) => `另有 ${n} 个网站`,
     placeUnknown: '地点未知',
     distance: (km: string) => `距离 ${km} 公里`,
+    hide: '隐藏',
+    hideLabel: (title: string) => `在这个关注中隐藏“${title}”`,
+    show: '重新显示',
+    showLabel: (title: string) => `重新显示“${title}”`,
   },
   siteStatus: {
     ready: '就绪',
@@ -637,6 +670,9 @@ const zh: typeof fr = {
     paused: '关注已暂停',
     resumed: '关注已恢复',
     deleted: '关注已删除',
+    hidden: '报价已隐藏',
+    shown: '报价已重新显示',
+    undo: '撤销',
   },
   form: {
     newTitle: '新建关注',

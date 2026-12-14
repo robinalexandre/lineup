@@ -1274,6 +1274,12 @@ extension Routes {
         public static func seen(_ id: String) -> Endpoint<WatchSummaryResponse> {
             .send(.post, "/watches/\(segment(id))/seen", body: [String: String]())
         }
+
+        /// One listing hidden from the watch for good (`hidden`), or shown again. Only where the
+        /// hub lists `watches_hide` (`HubAbout.hidesWatchOffers`).
+        public static func setOfferHidden(_ id: String, offer: String, _ hidden: Bool) -> Endpoint<WatchResponse> {
+            .send(hidden ? .put : .delete, "/watches/\(segment(id))/hidden/\(segment(offer))")
+        }
     }
 
     /// Sending emails (`mail_send`): the mailboxes' switches, the sends, and the cancel of a send

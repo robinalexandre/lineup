@@ -3892,7 +3892,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /updates`, `PUT /updates`, `POST /updates/install` (API level 2) | `app` | §24 |
 | `GET /mail/automations/rules`, `PATCH`/`DELETE /mail/automations/rules/{id}`, `POST /mail/automations/offers/{id}` | `app` | §25 |
 | `GET /mail/automations/activity`, `POST /mail/automations/activity/{id}/undo` | `app` | §25 |
-| `GET /watches`, `POST /watches`, `GET`/`PATCH`/`DELETE /watches/{id}`, `POST /watches/{id}/seen` | `app` | §26 |
+| `GET /watches`, `POST /watches`, `GET`/`PATCH`/`DELETE /watches/{id}`, `POST /watches/{id}/seen`, `PUT`/`DELETE /watches/{id}/hidden/{offer_id}` | `app` | §26 |
 | `GET /mail/send/accounts`, `PUT /mail/send/accounts/{name}`, `GET /mail/send/activity`, `POST /mail/send/holds/{id}/cancel` | `app` | §27 |
 | `GET /accounts`, `POST /accounts`, `PATCH`/`DELETE /accounts/{id}`, `POST /accounts/{id}/calendars/refresh` | `app` | §28 |
 | `POST /accounts/oauth/google/app`, `POST /accounts/oauth/google/web`, `POST /accounts/oauth/microsoft`, `GET`/`DELETE /accounts/flows/{id}` | `app` | §28 |
@@ -4981,6 +4981,9 @@ fires; nothing on these routes buys, contacts or acts on a site.
 - **Feature detection.** Served while `GET /about` lists `watches` (`WATCHES_ENABLED`, which
   the app may also turn on and off, `PUT /features/watches`). An app that does not find it
   shows no Watches screen; an older app never calls these routes. Off, they answer `404`.
+  Hiding a listing (`PUT`/`DELETE /watches/{id}/hidden/{offer_id}`, `hidden` and
+  `hidden_count`) comes with `watches_hide`, listed with `watches`: an app shows Hide only
+  where the name is listed.
 - **Language.** None: the hub sends data (codes, numbers, instants, the sites' own words),
   the apps write the words. `kind`, `every`, `status`, `how` take the values below; an app
   shows an unknown value as its fallback (no status line, the raw `every`).
@@ -4997,6 +5000,8 @@ fires; nothing on these routes buys, contacts or acts on a site.
 | `PATCH /watches/{id}` | part of `Input`, and/or `{"paused": bool}` | `{"watch": Detail}`. Fields left out stay. A new `query`, `criteria` or `sites` looks again within a minute and judges the offers kept against the new criteria. Paused: nothing runs or is told, everything is kept |
 | `DELETE /watches/{id}` | | `204`, also when it is gone already. The watch and its offers go for good; the app asks first |
 | `POST /watches/{id}/seen` | `{}` | `{"watch": Summary}` with `new_count: 0`: the app calls it when the user opens the watch |
+| `PUT /watches/{id}/hidden/{offer_id}` | | `{"watch": Detail}`. With `watches_hide`: the listing is hidden from this watch for good, kept by its address, so a later run that finds it again keeps it hidden. It leaves `groups`, the counts, the best price, the history and the alerts; the other listings of its group stay. Hidden already: the same answer. `404` for no such watch or offer |
+| `DELETE /watches/{id}/hidden/{offer_id}` | | `{"watch": Detail}`: the listing shown again (the app's Undo, or Hidden listings). Shown already: the same answer |
 
 ```json
 Input = {
@@ -5029,6 +5034,7 @@ Summary = {
   "change": {"amount": -30.0, "percent": -2.6} | null,  // the best price's last move
   "new_count": 2,            // groups first seen since the user last opened it
   "offer_count": 5,          // matching groups
+  "hidden_count": 1,         // listings the user hid (with watches_hide)
   "last_run": instant | null, "next_run": instant | null   // null while paused
 }
 Detail = Summary + {
@@ -5039,7 +5045,8 @@ Detail = Summary + {
               "offers": [Offer]}],             // cheapest group first, cheapest offer first
   "history": [{"at": instant, "price": 1150.0}],  // the best price, at each change
   "spent": {"month": "2026-12", "calls": 14},   // searches and model reads this month
-  "created": instant
+  "created": instant,
+  "hidden": [Offer + {"hidden_at": instant}]    // with watches_hide: the latest hidden first
 }
 Offer = {
   "id": "o_70e356cc28", "site": "annonces.example.com", "title": "...",

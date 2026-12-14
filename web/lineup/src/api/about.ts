@@ -82,6 +82,9 @@ export const FEATURES = [
   // Réglages › Modèles and the switch by the chat's composer (§36): absent from a hub that
   // predates it, and from one with MODELS_IN_APP off; the server's model then answers alone.
   'models',
+  // One listing of a watch hidden for good, and Hidden listings to bring it back (§26): absent
+  // from a hub that predates it, and the watch then offers no Hide.
+  'watches_hide',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];
