@@ -114,6 +114,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.sessionsChanges.rawValue) == true
     }
 
+    /// The hub starts a session from an issue or a pull request, on a chosen base, with a prompt
+    /// template per repo (hub-api.md §8.4): it lists `sessions_from_issue`. An older hub offers none.
+    public var startsFromIssue: Bool {
+        features?.contains(HubFeature.sessionsFromIssue.rawValue) == true
+    }
+
     /// The hub wakes computers and asks their runners to put them to sleep, and says each one's
     /// state (hub-api.md §8.9): it lists `computers_power`. An older hub offers neither button.
     public var powersComputers: Bool {
@@ -280,6 +286,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// One prompt raced by several runs, compared side by side, one kept (§8.10). Checked with
     /// `HubAbout.racesAgents`.
     case sessionsRace = "sessions_race"
+    case sessionsFromIssue = "sessions_from_issue"
 
     /// A session's changes on its computer (committed and not yet), notes pinned on their lines
     /// and sent to the session as one message (§8.12). Checked with `HubAbout.readsSessionChanges`.

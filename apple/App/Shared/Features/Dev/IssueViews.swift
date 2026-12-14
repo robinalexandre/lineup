@@ -97,6 +97,7 @@ struct IssueDetailView: View {
     @Environment(DevStore.self) private var store
     @Environment(ToastCenter.self) private var toasts
     @Environment(Router.self) private var router
+    @Environment(HubCapabilities.self) private var capabilities
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @State private var shownChanges: [Change]?
@@ -156,6 +157,13 @@ struct IssueDetailView: View {
         }
         .navigationTitle(issue.ref)
         .toolbar {
+            if capabilities.startsFromIssue, let source = StartSource(issue: issue) {
+                ToolbarItem(placement: barPlacement) {
+                    DevBarButton(SessionsRemoteCopy.string("sessions.remote.new.from"), systemImage: "play.circle") {
+                        router.open(.sessions(.newSessionFrom(StartPrefill(source: source, repo: issue.repo))))
+                    }
+                }
+            }
             ToolbarItem(placement: barPlacement) {
                 DevBarButton(DevCopy.string("dev.action.open_github"), systemImage: "safari") { actions.open(issue.devURL) }
             }

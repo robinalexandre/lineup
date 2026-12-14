@@ -46,15 +46,19 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     public var images: Bool
     public var sendNow: Bool
     public var shell: Bool
+    /// Runner 1.10: starts a new branch from a base, and checks out a pull request's head.
+    public var startSource: Bool
 
     public static let everything = AgentSupports(
-        prompts: true, questions: true, sessionRules: true, images: true, sendNow: true, shell: true)
+        prompts: true, questions: true, sessionRules: true, images: true, sendNow: true, shell: true,
+        startSource: true)
     public static let nothing = AgentSupports()
 
     public init(
         prompts: Bool = false, questions: Bool = false, sessionRules: Bool = false, images: Bool = false,
-        sendNow: Bool = false, shell: Bool = false
+        sendNow: Bool = false, shell: Bool = false, startSource: Bool = false
     ) {
+        self.startSource = startSource
         self.prompts = prompts
         self.questions = questions
         self.sessionRules = sessionRules
@@ -65,6 +69,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case prompts, questions, images, shell
+        case startSource = "start_source"
         case sessionRules = "session_rules"
         case sendNow = "send_now"
     }
@@ -77,6 +82,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
         images = (try? c.decodeIfPresent(Bool.self, forKey: .images)) ?? false
         sendNow = (try? c.decodeIfPresent(Bool.self, forKey: .sendNow)) ?? false
         shell = (try? c.decodeIfPresent(Bool.self, forKey: .shell)) ?? false
+        startSource = (try? c.decodeIfPresent(Bool.self, forKey: .startSource)) ?? false
     }
 }
 
@@ -940,11 +946,17 @@ public struct RemoteStart: Codable, Hashable, Sendable {
     public var expiresInHours: Int?
     /// Sent only for another agent than Claude Code, so an older hub never sees it.
     public var agent: String?
+    /// Feature `sessions_from_issue`: the issue or pull request it starts from, and the base of
+    /// its new branch. Left out when `nil`, so an older hub never sees them.
+    public var source: StartSource?
+    public var base: StartBase?
 
     public init(
         machine: String, repo: String? = nil, branch: String? = nil, text: String, permissionMode: String? = nil,
-        expiresInHours: Int? = nil, agent: String? = nil
+        expiresInHours: Int? = nil, agent: String? = nil, source: StartSource? = nil, base: StartBase? = nil
     ) {
+        self.source = source
+        self.base = base
         self.machine = machine
         self.repo = repo
         self.branch = branch
@@ -955,7 +967,7 @@ public struct RemoteStart: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case machine, repo, branch, text, agent
+        case machine, repo, branch, text, agent, source, base
         case permissionMode = "permission_mode"
         case expiresInHours = "expires_in_hours"
     }

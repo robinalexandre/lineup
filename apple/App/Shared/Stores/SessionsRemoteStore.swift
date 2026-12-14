@@ -33,6 +33,8 @@ final class SessionsRemoteStore {
     private var answerProblems: [String: String] = [:]
     /// The commands saved per repo for the `!` mode, as the hub last said (§8.4 "Quick commands").
     private(set) var quickCommands = QuickCommandsPage()
+    /// Each repo's prompt template for issue starts, as the hub last said.
+    private(set) var issueTemplates = IssueTemplatesPage()
     /// The shell commands sent from this device, by command id, as typed.
     private var shellTexts: [String: String] = [:]
     /// Messages shown before the hub's answer: in flight, or waiting in the outbox under the
@@ -324,6 +326,33 @@ final class SessionsRemoteStore {
         if let page = try? await repository.client.send(Routes.SessionsRemote.quickCommands()) {
             quickCommands = page
         }
+    }
+
+    // MARK: Issue templates (hub-api.md §8.4 "Starting from an issue")
+
+    /// The repo's own prompt template for issue starts; empty means the hub's default.
+    func issueTemplate(for repo: String?) -> String {
+        repo.map { issueTemplates.template(for: $0) } ?? ""
+    }
+
+    func refreshIssueTemplates() async {
+        guard isOffered(), !isAbsent else { return }
+        if let page = try? await repository.client.send(Routes.SessionsRemote.issueTemplates()) {
+            issueTemplates = page
+        }
+    }
+
+    /// Replaces the repo's template; an empty one goes back to the default. Needs a trusted app.
+    func saveIssueTemplate(repo: String, _ template: String) async throws(APIError) {
+        let answer = try await repository.client.send(
+            Routes.SessionsRemote.saveIssueTemplate(IssueTemplateSave(repo: repo, template: template)))
+        var page = issueTemplates
+        page.repos.removeAll { $0.repo == answer.repo }
+        if !answer.template.isEmpty {
+            page.repos.append(IssueTemplatesPage.Repo(repo: answer.repo, template: answer.template))
+            page.repos.sort { $0.repo < $1.repo }
+        }
+        issueTemplates = page
     }
 
     /// Replaces the repo's whole list; an empty one forgets the repo. Needs a trusted app.

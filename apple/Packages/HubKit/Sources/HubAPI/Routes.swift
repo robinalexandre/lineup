@@ -770,6 +770,16 @@ public enum Routes {
             .send(.put, "/sessions/remote/quick-commands", body: save)
         }
 
+        /// Feature `sessions_from_issue`: each repo's prompt template for issue starts. Any app token reads.
+        public static func issueTemplates() -> Endpoint<IssueTemplatesPage> {
+            .get("/sessions/remote/issue-templates")
+        }
+
+        /// Replaces one repo's template (an empty one goes back to the default). Trusted app only.
+        public static func saveIssueTemplate(_ save: IssueTemplateSave) -> Endpoint<IssueTemplateAnswer> {
+            .send(.put, "/sessions/remote/issue-templates", body: save)
+        }
+
         public static func commands(
             sessionID: String? = nil, machine: String? = nil, active: Bool = false, limit: Int = 50
         ) -> Endpoint<RemoteCommandsPage> {

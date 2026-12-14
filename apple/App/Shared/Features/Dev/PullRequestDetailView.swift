@@ -12,6 +12,7 @@ struct PullRequestDetailView: View {
     @Environment(DevStore.self) private var store
     @Environment(ToastCenter.self) private var toasts
     @Environment(Router.self) private var router
+    @Environment(HubCapabilities.self) private var capabilities
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var model: AppModel?
@@ -466,6 +467,13 @@ struct PullRequestDetailView: View {
 
     @ToolbarContentBuilder
     private func toolbar(_ pr: PullRequest) -> some ToolbarContent {
+        if capabilities.startsFromIssue, pr.status == .open || pr.status == .active, let source = StartSource(pullRequest: pr) {
+            ToolbarItem(placement: barPlacement) {
+                DevBarButton(SessionsRemoteCopy.string("sessions.remote.new.from"), systemImage: "play.circle") {
+                    router.open(.sessions(.newSessionFrom(StartPrefill(source: source, repo: pr.repo))))
+                }
+            }
+        }
         ToolbarItem(placement: barPlacement) {
             primaryButton(pr)
         }

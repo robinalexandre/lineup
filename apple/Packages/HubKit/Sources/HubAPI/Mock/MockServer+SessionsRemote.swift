@@ -54,6 +54,7 @@ struct MockSessionsRemote: Sendable {
     /// The commands saved per repo for the `!` mode.
     var quickCommands: [String: [QuickCommand]] = [:]
     var quickLimits = QuickCommandLimits()
+    var issueTemplates: [String: String] = [:]
     /// The races started (§8.10), newest last; each run's state is read from its command.
     var races: [Race] = []
 
@@ -147,7 +148,7 @@ struct MockTranscriptLine: Sendable {
 extension MockServer {
     func sessionsRemoteRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
         let id = parts.count > 1 ? parts[1] : ""
-        switch (request.method, Self.shape(parts, words: ["machines", "send", "start", "shell", "commands", "cancel", "prompts", "answer", "activity", "quick-commands", "races", "keep"])) {
+        switch (request.method, Self.shape(parts, words: ["machines", "send", "start", "shell", "commands", "cancel", "prompts", "answer", "activity", "quick-commands", "issue-templates", "races", "keep"])) {
         case ("POST", "races"):
             try checkTrusted()
             return try startRace(request)
@@ -175,6 +176,27 @@ extension MockServer {
         case ("PUT", "quick-commands"):
             try checkTrusted()
             return try saveQuickCommands(request)
+
+        case ("GET", "issue-templates"):
+            let repos = db.sessionsRemote.issueTemplates.keys.sorted().map {
+                IssueTemplatesPage.Repo(repo: $0, template: db.sessionsRemote.issueTemplates[$0] ?? "")
+            }
+            return .json(IssueTemplatesPage(repos: repos))
+
+        case ("PUT", "issue-templates"):
+            try checkTrusted()
+            struct Body: Decodable {
+                var repo: String?
+                var template: String?
+            }
+            let body = try request.decode(Body.self)
+            guard let repo = body.repo?.trimmingCharacters(in: .whitespacesAndNewlines), !repo.isEmpty else {
+                throw .invalid(field: "repo", detail: "repo is the repository's name.")
+            }
+            let template = (body.template ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard template.count <= 2_000 else { throw .invalid(field: "template", detail: "template is at most 2000 characters.") }
+            db.sessionsRemote.issueTemplates[repo] = template.isEmpty ? nil : template
+            return .json(IssueTemplateAnswer(repo: repo, template: template))
 
         case ("GET", "activity"):
             guard let session = request.value("session_id"), db.sessions.contains(where: { $0.id == session }) else {
@@ -262,9 +284,17 @@ extension MockServer {
 
         case ("POST", "start"):
             let body = try request.decode(RemoteStart.self)
-            let text = try remoteText(body.text)
+            let text: String
+            if let source = body.source, body.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                text = "Work on \(source.kind == .pr ? "pull request" : "issue") #\(source.number): \(source.title)"
+            } else {
+                text = try remoteText(body.text)
+            }
             try checkReady(body.machine)
             let machine = db.sessionsRemote.machines.first { $0.name == body.machine }
+            if let base = body.base, !base.isValid || body.branch == nil {
+                throw .invalid(field: body.branch == nil ? "branch" : "base", detail: "base is a default, branch or commit.")
+            }
             guard let repos = machine?.repos, !repos.isEmpty else {
                 throw .server(status: 409, code: "no_repo", detail: "This computer allows no folder.")
             }
@@ -277,14 +307,18 @@ extension MockServer {
             }
             let sessionID = newSessionID()
             let firstLine = text.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? text
+            let branch = body.source?.kind == .pr ? body.source?.head : body.branch
             db.sessions.insert(
                 SessionSummary(
                     id: sessionID, space: db.sessions.first?.space ?? .pro, kind: .interactive, machine: body.machine,
-                    repo: repo, branch: body.branch, title: String(firstLine.prefix(120)), lastPrompt: String(text.prefix(140)),
-                    entrypoint: "sdk-cli", startedAt: db.clock.now, lastAt: db.clock.now, messages: 0, prompts: 0, open: true),
+                    repo: repo, branch: branch, title: String(firstLine.prefix(120)), lastPrompt: String(text.prefix(140)),
+                    entrypoint: "sdk-cli", startedAt: db.clock.now, lastAt: db.clock.now, messages: 0, prompts: 0, open: true,
+                    source: body.source.map {
+                        SessionSource(kind: $0.kind, number: $0.number, url: $0.url, title: $0.title)
+                    }),
                 at: 0)
             let command = newCommand(
-                machine: body.machine, kind: "start", sessionID: sessionID, repo: repo, branch: body.branch, text: text,
+                machine: body.machine, kind: "start", sessionID: sessionID, repo: repo, branch: branch, text: text,
                 mode: body.permissionMode, hours: body.expiresInHours)
             return .json(RemoteCommandAnswer(command: command), status: 201)
 

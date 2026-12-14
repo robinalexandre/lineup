@@ -113,6 +113,8 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     /// Where the session opens in the Claude app, once its runner opened it under Remote
     /// Control (§8.3 `remote_control_url`); `nil` otherwise and from an older hub.
     public var remoteControlURL: String?
+    /// The issue or pull request it was started from (feature `sessions_from_issue`); `nil` otherwise.
+    public var source: SessionSource?
     /// Tokens, estimated cost and edited lines (§8.3); `nil` from an older hub or when its
     /// computer did not count them.
     public var usage: SessionUsage?
@@ -145,12 +147,14 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         open: Bool = false, state: String? = nil, agents: Int = 0, usage: SessionUsage? = nil,
         live: SessionLive? = nil, lastReply: String? = nil, cwd: String? = nil, agent: String? = nil,
         nativeID: String? = nil, agentsWorking: Int? = nil, remoteControlURL: String? = nil,
-        pinned: Bool? = nil, archived: Bool? = nil, doneMeans: String? = nil, hasNote: Bool? = nil
+        pinned: Bool? = nil, archived: Bool? = nil, doneMeans: String? = nil, hasNote: Bool? = nil,
+        source: SessionSource? = nil
     ) {
         self.pinned = pinned
         self.archived = archived
         self.doneMeans = doneMeans
         self.hasNote = hasNote
+        self.source = source
         self.remoteControlURL = remoteControlURL
         self.agentsWorking = agentsWorking
         self.agent = agent
@@ -185,6 +189,7 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     enum CodingKeys: String, CodingKey {
         case id, space, kind, machine, repo, worktree, branch, title, entrypoint, version
         case messages, prompts, prs, pr, open, state, agents, usage, live, cwd, agent, pinned, archived
+        case source
         case doneMeans = "done_means"
         case hasNote = "has_note"
         case nativeID = "native_id"
