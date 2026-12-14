@@ -65,8 +65,8 @@ def _field_of(message: str) -> str:
         if message.startswith(name) or f" {name} " in f" {message} ":
             return name
     for name in (
-        "currency", "condition", "radius_km", "max_price", "date_from", "date_to", "latitude",
-        "longitude", "area", "place_id", "place",
+        "currency", "condition", "radius_km", "radius_m", "max_price", "date_from", "date_to",
+        "latitude", "longitude", "area", "place_id", "place",
     ):  # fmt: skip
         if name in message:
             return f"criteria.{name}"

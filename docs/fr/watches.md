@@ -1,6 +1,6 @@
 ---
 source: docs/watches.md
-source-sha256: 5f4f9d3ed67785c18d5828e6f07043fefefc5b009bd88eb2585d044597f62b79
+source-sha256: f94e19303a41cd25b05bec6a0a891d01c927aebf8f96a9f9ec2cfdebc02a30ca
 ---
 
 # Veilles
@@ -96,6 +96,11 @@ rayon ; vos lieux (le domicile, les lieux que vous suivez) servent de raccourcis
 le web propose les mêmes raccourcis, ou les coordonnées du point comme son écran Lieux. La
 veille garde le point, le rayon, un nom, et la ville et le code postal quand l'app les
 connaît.
+
+- **Le rayon** va de 100 m à 1 000 km : par pas de 100 m jusqu'à 1 km (500 m autour du
+  domicile pour un box), puis de 1 km jusqu'à 20 km, puis de 5 et 10 km jusqu'à 100 km. Dans
+  le chat, dites-le en mètres ou en kilomètres (« à moins de 500 m »). Un serveur plus ancien
+  garde des kilomètres entiers : l'app ne propose alors que 1 km et plus.
 
 - **Les recherches** reçoivent la ville et le code postal (un site de réservation, son propre
   champ de lieu), jamais des mots comme « à côté de chez moi ».

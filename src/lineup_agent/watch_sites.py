@@ -160,6 +160,7 @@ class WatchQuery:
     date_from: str = ""
     date_to: str = ""
     condition: str = "any"
+    radius_m: int | None = None
 
     def words(self) -> str:
         """The search, with the criteria a search engine understands."""
@@ -169,6 +170,11 @@ class WatchQuery:
         if self.date_from:
             parts.append(self.date_from[:7] if not self.date_to else self.date_from)
         return " ".join(parts)
+
+
+def radius_words(metres: float) -> str:
+    """A watch's radius as a search or the model reads it: "500 m", "2 km", "2.5 km"."""
+    return f"{round(metres)} m" if metres < 1000 else f"{round(metres / 1000, 1):g} km"
 
 
 class Adapter(Protocol):
@@ -778,7 +784,8 @@ def _criteria_words(watch: WatchQuery) -> str:
     if watch.max_price is not None:
         bits.append(f"at most {watch.max_price:g} {watch.currency}".strip())
     if watch.place:
-        radius = f" (within {watch.radius_km} km)" if watch.radius_km else ""
+        metres = watch.radius_m or (watch.radius_km or 0) * 1000
+        radius = f" (within {radius_words(metres)})" if metres else ""
         bits.append(f"in or near {watch.place}{radius}")
     if watch.date_from or watch.date_to:
         bits.append(f"dates {watch.date_from or '?'} to {watch.date_to or '?'}")

@@ -65,6 +65,7 @@ from lineup_agent.watch_sites import (
     WatchQuery,
     is_listing,
     normal_text,
+    radius_words,
     source_of,
 )
 
@@ -91,6 +92,8 @@ MAX_HISTORY = 60
 MAX_BEST_HISTORY = 120
 MAX_NAME_CHARS = 80
 MAX_QUERY_CHARS = 200
+MIN_RADIUS_M = 100
+MAX_RADIUS_M = 1_000_000
 MAX_LINES = 5
 GONE_KEEP_DAYS = 30
 # Two offers of different links are the same thing when their titles share this much.
@@ -286,14 +289,15 @@ def _criteria(
     condition = given.get("condition") or "any"
     if condition not in CONDITIONS:
         raise ValueError(f"condition is one of: {', '.join(CONDITIONS)}.")
-    radius = _number(given.get("radius_km"), "radius_km", low=1, high=1000)
+    radius = _radius(given, before)
     place = _one_line(given.get("place"), "place", 80)
     point = _point(given, before, place, places)
     criteria = {
         "max_price": _number(given.get("max_price"), "max_price"),
         "currency": currency,
         "place": place,
-        "radius_km": int(radius) if radius is not None else None,
+        "radius_km": _whole_km(radius) if radius is not None else None,
+        "radius_m": radius,
         **point,
         "date_from": _date(given.get("date_from"), "date_from"),
         "date_to": _date(given.get("date_to"), "date_to"),
@@ -306,6 +310,41 @@ def _criteria(
     ):
         raise ValueError("date_to comes before date_from.")
     return criteria
+
+
+def _radius(given: dict[str, Any], before: dict[str, Any]) -> int | None:
+    """The radius in metres: ``radius_m`` when sent, else ``radius_km`` (an older app, the
+    chat). An older app sends back the whole kilometres it was shown: the metres stay."""
+    metres = _number(given.get("radius_m"), "radius_m", low=MIN_RADIUS_M, high=MAX_RADIUS_M)
+    if metres is not None:
+        return round(metres)
+    km = _number(given.get("radius_km"), "radius_km", low=MIN_RADIUS_M / 1000, high=1000)
+    if km is None:
+        return None
+    kept = radius_m(before)
+    if kept is not None and _whole_km(kept) == km:
+        return kept
+    return round(km * 1000)
+
+
+def _whole_km(metres: int) -> int:
+    """``radius_km`` as older apps decode it: whole kilometres, rounded up, 1 at least."""
+    return max(1, -(-metres // 1000))
+
+
+def radius_m(criteria: dict[str, Any]) -> int | None:
+    """A watch's radius in metres; one saved before ``radius_m`` has its kilometres."""
+    metres, km = criteria.get("radius_m"), criteria.get("radius_km")
+    if isinstance(metres, int | float) and not isinstance(metres, bool) and metres > 0:
+        return round(metres)
+    if isinstance(km, int | float) and not isinstance(km, bool) and km > 0:
+        return round(km * 1000)
+    return None
+
+
+def criteria_json(criteria: dict[str, Any]) -> dict[str, Any]:
+    """A watch's criteria as the apps read them: ``radius_m`` always there."""
+    return {**criteria, "radius_m": radius_m(criteria)}
 
 
 def _point(
@@ -547,6 +586,7 @@ def query_of(watch: dict[str, Any], criteria: dict[str, Any] | None = None) -> W
         date_from=c.get("date_from") or "",
         date_to=c.get("date_to") or "",
         condition=c.get("condition") or "any",
+        radius_m=radius_m(c),
     )
 
 
@@ -567,11 +607,16 @@ def next_run(watch: dict[str, Any], after: datetime, tz: ZoneInfo) -> datetime:
 
 def distance_km(offer: dict[str, Any], criteria: dict[str, Any]) -> float | None:
     """How far the offer is from the watch's place, when both have a point."""
+    metres = _distance_m(offer, criteria)
+    return None if metres is None else round(metres / 1000, 1)
+
+
+def _distance_m(offer: dict[str, Any], criteria: dict[str, Any]) -> float | None:
     here = (criteria.get("latitude"), criteria.get("longitude"))
     there = (offer.get("latitude"), offer.get("longitude"))
     if None in here or None in there:
         return None
-    return round(distance_m(here, there) / 1000, 1)  # type: ignore[arg-type]
+    return distance_m(here, there)  # type: ignore[arg-type]
 
 
 def listing(offer: dict[str, Any]) -> bool:
@@ -593,8 +638,8 @@ def judge(offer: dict[str, Any], criteria: dict[str, Any]) -> None:
 def matches(offer: dict[str, Any], criteria: dict[str, Any]) -> bool:
     if offer.get("gone") or listing(offer):
         return False
-    radius = criteria.get("radius_km")
-    away = distance_km(offer, criteria)
+    radius = radius_m(criteria)
+    away = _distance_m(offer, criteria)
     if radius and away is not None and away > radius:
         return False
     top = criteria.get("max_price")
@@ -1224,7 +1269,7 @@ def detail_json(watch: dict[str, Any], sources: Sources | None = None) -> dict[s
         )
     return {
         **summary_json(watch),
-        "criteria": watch["criteria"],
+        "criteria": criteria_json(watch["criteria"]),
         "sites": sites,
         "alerts": watch["alerts"],
         "groups": [
@@ -1280,9 +1325,11 @@ def build_watch_tools(
         criteria = watch["criteria"]
         if criteria["place"]:
             zone = next((z for z in places if z.get("id") == criteria["place_id"]), None)
+            metres = radius_m(criteria)
             made["place"] = (
                 f"One of the user's places: {zone['name']}, within "
-                f"{criteria['radius_km'] or '?'} km; offers farther away are left out."
+                f"{radius_words(metres) if metres else '? km'}; offers farther away are "
+                "left out."
                 if zone
                 else "Kept as words: it names none of the user's places. The code looks "
                 "the town up on the map when it can; the user can pick it on the map in "
@@ -1401,10 +1448,17 @@ def build_watch_tools(
                             "Where: a town or area, or one of the user's places by its name "
                             '("near home", "near work", a watched place\'s name), which the '
                             "code turns into its point on the map. Offers farther than "
-                            "radius_km from it are left out."
+                            "the radius from it are left out."
                         ),
                     },
-                    "radius_km": {"type": "integer", "description": "1 to 1000."},
+                    "radius_km": {"type": "integer", "description": "1 to 1000 km."},
+                    "radius_m": {
+                        "type": "integer",
+                        "description": (
+                            f"The radius in metres, {MIN_RADIUS_M} to {MAX_RADIUS_M}, for one "
+                            "under a kilometre or not whole (500 = 500 m); wins over radius_km."
+                        ),
+                    },
                     "date_from": {"type": "string", "description": "YYYY-MM-DD (trips, stays)."},
                     "date_to": {"type": "string", "description": "YYYY-MM-DD."},
                     "condition": {"type": "string", "enum": list(CONDITIONS)},
@@ -1498,8 +1552,8 @@ def _body(args: dict[str, Any]) -> dict[str, Any]:
     """The chat's flat arguments as the app's body."""
     criteria = {
         k: args.get(k)
-        for k in ("max_price", "currency", "place", "radius_km", "date_from", "date_to",
-                  "condition")
+        for k in ("max_price", "currency", "place", "radius_km", "radius_m", "date_from",
+                  "date_to", "condition")
         if args.get(k) not in (None, "")
     }  # fmt: skip
     alerts: dict[str, Any] = {"new": args.get("alert_new", True)}
