@@ -524,7 +524,7 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
     ),
     "{} is the server itself: type the model server's container name, such as "
     "http://ollama:11434, or host.docker.internal for a model on the server's host.": (
-        "{} est le serveur lui-même : indiquez le nom du conteneur du serveur de modèles, "
+        "{} est le serveur lui-même : indique le nom du conteneur du serveur de modèles, "
         "comme http://ollama:11434, ou host.docker.internal pour un modèle sur la machine du "
         "serveur.",
         "{} es el propio servidor: escribe el nombre del contenedor del servidor de modelos, "
@@ -539,12 +539,12 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "地址须为 http(s)，例如 http://192.168.1.50:11434/v1。",
     ),
     "The server's model answers now: pick another model first.": (
-        "Le modèle du serveur répond en ce moment : choisissez d'abord un autre modèle.",
+        "Le modèle du serveur répond en ce moment : choisis d'abord un autre modèle.",
         "El modelo del servidor responde ahora: elige antes otro modelo.",
         "服务器的模型正在回答：请先选择另一个模型。",
     ),
     "The server's model is turned off: turn it on first.": (
-        "Le modèle du serveur est désactivé : activez-le d'abord.",
+        "Le modèle du serveur est désactivé : active-le d'abord.",
         "El modelo del servidor está desactivado: actívalo antes.",
         "服务器的模型已关闭：请先将其开启。",
     ),

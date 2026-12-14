@@ -76,8 +76,8 @@ describe('Models', () => {
     const dialog = screen.getByRole('dialog', { name: 'Ajouter un modèle' });
     await userEvent.selectOptions(within(dialog).getByLabelText('Fournisseur'), 'openai');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Ajouter' }));
-    expect(dialog.textContent).toContain('Indiquez le nom du modèle.');
-    expect(dialog.textContent).toContain('Indiquez la clé d’API.');
+    expect(dialog.textContent).toContain('Indique le nom du modèle.');
+    expect(dialog.textContent).toContain('Indique la clé d’API.');
 
     await userEvent.type(within(dialog).getByLabelText('Nom du modèle'), 'gpt-test');
     await userEvent.type(within(dialog).getByLabelText('Clé d’API'), KEY);
@@ -96,7 +96,7 @@ describe('Models', () => {
     open({
       'POST /hub/v1/models/test': {
         status: 422,
-        body: { code: 'invalid', field: 'base_url', detail: 'own.example.com est le serveur lui-même : indiquez le nom du conteneur' },
+        body: { code: 'invalid', field: 'base_url', detail: 'own.example.com est le serveur lui-même : indique le nom du conteneur' },
       },
     });
     await screen.findByTestId('model-server');
@@ -106,7 +106,7 @@ describe('Models', () => {
     expect(within(dialog).getByLabelText('Clé d’API (facultative)')).toHaveAttribute('type', 'password');
     await userEvent.type(within(dialog).getByLabelText('Nom du modèle'), 'llama3.1:8b');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Tester' }));
-    expect(dialog.textContent).toContain('Indiquez l’adresse du serveur.');
+    expect(dialog.textContent).toContain('Indique l’adresse du serveur.');
     await userEvent.type(within(dialog).getByLabelText('Adresse du serveur'), 'http://own.example.com/v1');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Tester' }));
     expect(await within(dialog).findByText(/own\.example\.com est le serveur lui-même/)).toBeInTheDocument();
@@ -132,7 +132,7 @@ describe('Models', () => {
     open({ 'PUT /hub/v1/models/server': { status: 409, body: { code: 'answering', detail: 'x' } } });
     const server = await screen.findByTestId('model-server');
     await userEvent.click(within(server).getByRole('button', { name: 'Désactiver' }));
-    await waitFor(() => expect(toastText()).toContain('choisissez d’abord un autre modèle'));
+    await waitFor(() => expect(toastText()).toContain('choisis d’abord un autre modèle'));
   });
 
   it('signs in a ChatGPT plan with the code the hub gives', async () => {

@@ -69,7 +69,7 @@
     "models.error.answering" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "It’s answering now: pick another model first." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Está respondiendo ahora: elige antes otro modelo." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Il répond en ce moment : choisissez d’abord un autre modèle." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Il répond en ce moment : choisis d’abord un autre modèle." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "它正在回答：请先选择另一个模型。" } } } },
     "models.error.exists" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "This model is already in the list." } },
@@ -79,7 +79,7 @@
     "models.error.installing" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "The plan’s program is being installed on the server: try again in a minute." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "El programa del plan se está instalando en el servidor: inténtalo de nuevo en un minuto." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le programme de l’abonnement s’installe sur le serveur : réessayez dans une minute." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le programme de l’abonnement s’installe sur le serveur : réessaie dans une minute." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "订阅的程序正在服务器上安装：请一分钟后再试。" } } } },
     "models.error.invalid" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "A field isn’t accepted." } },
@@ -89,17 +89,17 @@
     "models.error.is_off" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "This model is turned off: turn it on first." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Este modelo está desactivado: actívalo antes." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ce modèle est désactivé : activez-le d’abord." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ce modèle est désactivé : active-le d’abord." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这个模型已关闭：请先开启。" } } } },
     "models.error.not_available" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "This model can’t answer on your server." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Este modelo no puede responder en tu servidor." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ce modèle ne peut pas répondre sur votre serveur." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ce modèle ne peut pas répondre sur ton serveur." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这个模型无法在你的服务器上回答。" } } } },
     "models.error.off" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Models aren’t managed from the app on your hub." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Los modelos no se gestionan desde la app en tu hub." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les modèles ne se gèrent pas depuis l’app sur votre hub." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les modèles ne se gèrent pas depuis l’app sur ton hub." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "你的 hub 不支持在 App 中管理模型。" } } } },
     "models.error.too_many" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "The list is full." } },
@@ -189,7 +189,7 @@
     "models.sheet.chatgpt.footer" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Once the model is added, you sign in to ChatGPT with a code." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Una vez añadido el modelo, te conectas a ChatGPT con un código." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une fois le modèle ajouté, vous vous connectez à ChatGPT avec un code." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une fois le modèle ajouté, tu te connectes à ChatGPT avec un code." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "添加模型后，用一个代码登录 ChatGPT。" } } } },
     "models.sheet.engine" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "How it answers" } },
@@ -219,32 +219,32 @@
     "models.sheet.model.default %@" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Leave empty for %@." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Déjalo vacío para %@." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Laissez vide pour %@." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Laisse vide pour %@." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "留空则使用 %@。" } } } },
     "models.sheet.model.plan_default" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Leave empty for the plan’s default model." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Déjalo vacío para el modelo por defecto del plan." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Laissez vide pour le modèle par défaut de l’abonnement." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Laisse vide pour le modèle par défaut de l’abonnement." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "留空则使用订阅的默认模型。" } } } },
     "models.sheet.need_key" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Enter the API key." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Escribe la clave de API." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Indiquez la clé d’API." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Indique la clé d’API." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请输入 API 密钥。" } } } },
     "models.sheet.need_model" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Enter the model name." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Escribe el nombre del modelo." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Indiquez le nom du modèle." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Indique le nom du modèle." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请输入模型名称。" } } } },
     "models.sheet.need_token" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Paste the plan’s token." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Pega el token del plan." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Collez le jeton de l’abonnement." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Colle le jeton de l’abonnement." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请粘贴订阅的令牌。" } } } },
     "models.sheet.need_url" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Enter the server address." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Escribe la dirección del servidor." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Indiquez l’adresse du serveur." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Indique l’adresse du serveur." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请输入服务器地址。" } } } },
     "models.sheet.provider" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Provider" } },
@@ -269,7 +269,7 @@
     "models.sheet.token.footer" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Run “claude setup-token” on a computer with a browser, then paste the token here." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Ejecuta “claude setup-token” en un ordenador con navegador y pega aquí el token." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Lancez « claude setup-token » sur un ordinateur avec un navigateur, puis collez le jeton ici." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Lance « claude setup-token » sur un ordinateur avec un navigateur, puis colle le jeton ici." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在有浏览器的电脑上运行“claude setup-token”，然后把令牌粘贴到这里。" } } } },
     "models.sheet.url" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Server address" } },
@@ -279,7 +279,7 @@
     "models.sheet.url.footer" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "On your network or online, http or https, often ending in /v1. Not localhost, the server itself: the container’s name (http://ollama:11434), or host.docker.internal for a model on the server’s host." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "En tu red o en internet, http o https, a menudo terminada en /v1. No localhost, que es el propio servidor: el nombre del contenedor (http://ollama:11434), o host.docker.internal para un modelo en la máquina del servidor." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sur votre réseau ou en ligne, en http ou https, souvent finie par /v1. Pas localhost, qui est le serveur lui-même : le nom du conteneur (http://ollama:11434), ou host.docker.internal pour un modèle sur la machine du serveur." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sur ton réseau ou en ligne, en http ou https, souvent finie par /v1. Pas localhost, qui est le serveur lui-même : le nom du conteneur (http://ollama:11434), ou host.docker.internal pour un modèle sur la machine du serveur." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在你的网络中或互联网上，http 或 https，通常以 /v1 结尾。不能用 localhost（即服务器自身）：请填容器名（http://ollama:11434），模型在服务器所在主机上时填 host.docker.internal。" } } } },
     "models.sign_in" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign in to ChatGPT" } },
@@ -289,7 +289,7 @@
     "models.sign_in.after" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Once the code is typed, test the model." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Cuando hayas escrito el código, prueba el modelo." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une fois le code tapé, testez le modèle." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une fois le code tapé, teste le modèle." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "输入代码后，测试一下模型。" } } } },
     "models.sign_in.copied" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Code copied" } },
@@ -314,7 +314,7 @@
     "models.sign_in.step" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Open ChatGPT’s page and type this code:" } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Abre la página de ChatGPT y escribe este código:" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrez la page de ChatGPT et tapez ce code :" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvre la page de ChatGPT et tape ce code :" } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "打开 ChatGPT 的页面并输入此代码：" } } } },
     "models.switcher.failed" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "The model couldn’t be changed." } },
@@ -349,7 +349,7 @@
     "models.test.sign_in" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign in to ChatGPT first." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Conéctate primero a ChatGPT." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Connectez-vous d’abord à ChatGPT." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Connecte-toi d’abord à ChatGPT." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请先登录 ChatGPT。" } } } },
     "models.test.timeout" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "The model didn’t answer in time." } },

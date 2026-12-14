@@ -137,10 +137,10 @@ def test_the_periods():
 
 def test_sessions_this_week_count_and_the_status_follows_the_pace():
     monday = goals.period_bounds("week", today())[0]
-    found = run(goals.progress(goal(target=2), sources([at(monday)])))
+    found = run(goals.progress(goal(target=2), sources([at(monday, 0)])))
     assert found["value"] == 1 and found["fraction"] == 0.5
     assert found["status"] in ("on_track", "behind")
-    done = run(goals.progress(goal(target=1), sources([at(monday)])))
+    done = run(goals.progress(goal(target=1), sources([at(monday, 0)])))
     assert done["status"] == "done"
 
 
@@ -177,7 +177,7 @@ def test_active_minutes_take_the_larger_of_the_watch_and_the_sessions():
     found = run(
         goals.progress(
             goal("active_minutes", target=100),
-            sources([at(first)], FakeWithings(days)),
+            sources([at(first, 0)], FakeWithings(days)),
         )
     )
     assert found["value"] == 30
@@ -213,7 +213,7 @@ def test_a_body_goal_is_measured_from_where_it_started():
 def test_the_week_has_seven_days_and_no_invented_figures():
     first = goals.period_bounds("week", today())[0]
     week = run(
-        goals.week_activity(sources([at(first)], FakeWithings([(first.isoformat(), 9000, 35)])))
+        goals.week_activity(sources([at(first, 0)], FakeWithings([(first.isoformat(), 9000, 35)])))
     )
     assert [d["date"] for d in week["days"]][0] == first.isoformat() and len(week["days"]) == 7
     assert week["days"][0]["sessions"] == 1 and week["days"][0]["steps"] == 9000
