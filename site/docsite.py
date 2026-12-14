@@ -983,6 +983,23 @@ def nav_html(docs: list[Doc], current: Doc | None, lang: str = "en") -> str:
     return "\n".join(out)
 
 
+GLOBE = (
+    '<svg class="globe" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">'
+    '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/>'
+    '<path d="M3 12h18M12 3c2.6 2.5 4 5.6 4 9s-1.4 6.5-4 9c-2.6-2.5-4-5.6-4-9s1.4-6.5 4-9z" '
+    'fill="none" stroke="currentColor" stroke-width="1.6"/></svg>'
+)
+
+
+def lang_menu(links: list[str], current: str) -> str:
+    """The language links as a dropdown: the current language shown, the others under it.
+    A ``<details>``, so it opens without JavaScript and the links stay plain links."""
+    return (
+        f'<details class="langs"><summary>{GLOBE}<span>{html.escape(current)}</span></summary>'
+        f'<span class="langs-menu">{"".join(links)}</span></details>'
+    )
+
+
 def lang_switch(doc: Doc) -> str:
     """English and Français, each leading to the page in that language: the twin, or the
     French docs' first page for an English page that has none."""
@@ -997,7 +1014,7 @@ def lang_switch(doc: Doc) -> str:
         links.append(
             f'<a href="{href}" hreflang="{lang}" lang="{lang}"{mark}>{html.escape(names[lang])}</a>'
         )
-    return f'<span class="langs">{" ".join(links)}</span>'
+    return lang_menu(links, names[doc.lang])
 
 
 def alternates(doc: Doc, base_url: str) -> str:

@@ -169,10 +169,70 @@ p {
 }
 
 .langs {
-  display: inline-flex;
-  gap: 10px;
+  position: relative;
   padding-left: 20px;
   border-left: 1px solid var(--separator);
+}
+
+.langs summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--label-secondary);
+}
+
+.langs summary::-webkit-details-marker {
+  display: none;
+}
+
+.langs summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.langs[open] summary::after {
+  transform: translateY(1px) rotate(225deg);
+}
+
+.langs summary:hover,
+.langs[open] summary {
+  color: var(--label);
+}
+
+.langs-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 6px;
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+
+.langs-menu a {
+  padding: 6px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+.langs-menu a:hover {
+  background: var(--separator);
+}
+
+.langs-menu a[aria-current] {
+  font-weight: 600;
 }
 
 /* Hero */
