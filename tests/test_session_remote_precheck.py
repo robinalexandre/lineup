@@ -148,6 +148,27 @@ def test_a_pending_command_of_another_folder_cannot_be_accepted_here(
     capsys.readouterr()
 
 
+def test_a_command_with_an_escape_sequence_is_never_kept_run_or_shown_raw(
+    paired, repo, capsys, monkeypatch
+):
+    sneaky = "true\x1b[2K\rmake lint"
+    config = sr.load_config(paired)
+    why = sr.run_precheck(paired, config, "widgets", str(repo), sneaky)
+    assert why is not None and "cannot be shown" in why
+    assert sr.pending_prechecks(paired, "widgets") == {}
+    assert "\x1b" not in why
+    # Were one kept by an older file, accepting prints it with visible escapes.
+    full = sr.precheck_full_digest(sneaky)
+    sr._write_precheck_file(
+        paired, "pending.json", {full: {"repo": "widgets", "command": sneaky, "at": "x"}}
+    )
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "n")
+    sr.main(["precheck", "widgets", "--accept", full[:16]], paired)
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "\\x1b[2K\\rmake lint" in out
+    assert sr.shown_safely("a\tb\nc") == "a\tb\nc"
+
+
 def test_the_accepted_digest_is_the_whole_sha256():
     assert len(sr.precheck_full_digest("x")) == 64
     config = {"precheck": {"widgets": {"accepted": [sr.precheck_digest("x")]}}}

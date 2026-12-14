@@ -1981,9 +1981,25 @@ def _write_precheck_file(files: Files, name: str, data: dict[str, Any]) -> None:
     su.write_json(files.precheck_logs / name, data)
 
 
+def shown_safely(text: str) -> str:
+    """The text with each character that is not printable (but a newline and a tab) as a
+    visible escape, so a terminal sequence cannot hide or rewrite what is being accepted."""
+    return "".join(
+        ch if ch in "\n\t" or ch.isprintable() else ch.encode("unicode_escape").decode("ascii")
+        for ch in text
+    )
+
+
+def printable_precheck(text: str) -> bool:
+    return all(ch in "\n\t" or ch.isprintable() for ch in text)
+
+
 def note_pending_precheck(files: Files, repo: str, command: str) -> None:
     """A command not accepted yet, kept whole on this computer: `precheck NAME --accept`
-    shows it in full and accepts from here, never from a digest typed from elsewhere."""
+    shows it in full and accepts from here, never from a digest typed from elsewhere. One
+    with a non-printable character is never kept."""
+    if not printable_precheck(command):
+        return
     pending = _precheck_file(files, "pending.json")
     pending[precheck_full_digest(command)] = {
         "repo": repo,
@@ -2053,6 +2069,11 @@ def run_precheck(
     """Why a start must not go ahead, as the detail its canceled event carries, or None to
     go ahead. A command the user did not accept here is not run; one that exits non-zero,
     times out or cannot start stops the run."""
+    if not printable_precheck(command):
+        return (
+            "precheck_not_accepted: refused, the command holds a character that cannot be "
+            "shown (an escape sequence): it is never kept or run"
+        )
     full = precheck_full_digest(command)
     settings = precheck_settings(config, repo)
     if not _is_accepted(settings["accepted"], full):
@@ -6205,7 +6226,7 @@ def precheck_command(files: Files, config: dict[str, Any], args: argparse.Namesp
             )
             return 2
         ((full, text),) = found.items()
-        print(f"Command to run with sh -c in {config['repos'][name]}:\n\n{text}\n")
+        print(f"Command to run with sh -c in {config['repos'][name]}:\n\n{shown_safely(text)}\n")
         if input("Accept this command? [y/N] ").strip().lower() not in ("y", "yes"):
             print("Not accepted.")
             return 1

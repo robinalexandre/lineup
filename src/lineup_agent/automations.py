@@ -370,8 +370,8 @@ def _precheck(value: Any) -> str | None:
     if not isinstance(value, str):
         raise SpecError("target.precheck", "precheck is a command, as text.")
     kept = value.strip()
-    if "\0" in kept or any(ch in kept for ch in "\r") or not kept:
-        raise SpecError("target.precheck", "precheck is one command, without control characters.")
+    if not kept or not all(ch in "\n\t" or ch.isprintable() for ch in kept):
+        raise SpecError("target.precheck", "precheck is a command, without control characters.")
     if len(kept) > PRECHECK_LIMIT:
         raise SpecError("target.precheck", f"precheck is at most {PRECHECK_LIMIT} characters.")
     return kept
