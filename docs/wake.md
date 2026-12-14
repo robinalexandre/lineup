@@ -54,12 +54,13 @@ Addresses only, never names, and only the home network's: `host` and `broadcast`
 - **`wake_device` acts on the home**: after the request read anything written by others (an email, a page, a file) it waits for your go, shown in one line.
 - **A handoff wakes its computer by itself** only once it is a run note the hub signed or a computer queued ([hub.md](hub.md#handoffs-that-run-by-themselves)): due now or at its time, for that computer, waiting (`status` empty or `queued`), less than a day old. Each version of a note wakes it once; a reply that queues it again wakes it again.
 - Waking does nothing else: what runs once the computer is awake is what you set up there (the handoff runner, the bridge).
+- **From the app**: Settings › Devices shows Wake for each computer whose `machine` (or `name`) is the name its session uploader and runner are paired under, and says whether it answered (`POST /sessions/computers/{machine}/wake`, [hub-api.md §8.9](hub-api.md#89-computers-at-a-glance)). It is the same wake as `wake_device`, on your tap.
 
 What it does not do:
 
 - **Wake a computer away from home, off, or a Mac on battery.**
 - **Windows' own wake service.** A Windows computer can be woken (`wol`, `home_assistant`), but `wake_service_setup.sh` does not set it up: run your own task at wake if it needs to stay up.
-- **Turn a computer off or put it to sleep.**
+- **Turn a computer off.** Putting one to sleep is the session runner's job, not this one's: Settings › Devices offers Sleep for a computer that allows it itself ([sessions.md](sessions.md#sleep-from-the-app)).
 
 ## If it doesn't work
 

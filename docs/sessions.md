@@ -231,7 +231,27 @@ MSYS or Cygwin reports its disk only.
   line saying how many computers reported and which warn; opened, each computer with its
   battery, CPU, memory, free disk, uptime and "seen 4 min ago". A computer that stopped
   reporting keeps its last figures with that age, never zeros. Nothing on a hub without the
-  feature or while no computer reported.
+  feature or while no computer reported. Each computer opens its page in Settings › Devices.
+- **In Settings › Devices** (while the hub lists `computers_power`): the computers next to the
+  paired apps, each with its state (session running, asleep, online, offline, last seen), the
+  gauges, uptime, system, and the uploader's and runner's versions. **Wake** shows when the
+  computer is in `WAKE_DEVICES` ([wake.md](wake.md)) and says whether it answered. **Sleep**
+  shows when its runner says the computer allows it (below); the app asks first, and warns when
+  a session runs there.
+
+### Sleep from the app
+
+Off by default, on each computer only: `python3 session_remote.py sleep allow` (`sleep deny`
+takes it back, `sleep` alone says where it stands; kept in `remote.json`, which the hub never
+writes). The runner must be on and running (`on`, `service install`), version 1.8 or later. A
+trusted app's Sleep queues a request the runner's next poll carries; the runner refuses while
+its switch is off or while one of its runs goes on and the user did not confirm, else tells the
+hub it goes to sleep and runs the system's own command: `pmset sleepnow` on macOS, `systemctl
+suspend` on Linux (systemd's polkit rules decide whether your user may), `rundll32.exe
+powrprof.dll,SetSuspendState 0,1,0` on Windows (which hibernates instead while hibernation is
+on: `powercfg /hibernate off`). A command that fails is told to the app with its exit code. A
+request no runner took within a minute expires: a computer that comes back later does not fall
+asleep then. Tested with the command stubbed; never run for real from this repository.
 
 CPU is a load average on macOS and Linux and a sample on Windows, so the two are not the
 same measure: both are the share of the machine in use now, read as "busy" or "calm".

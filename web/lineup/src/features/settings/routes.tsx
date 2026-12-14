@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router';
 import { PAGES } from '../../app/links';
 import { ApprovalsScreen } from './ApprovalsScreen';
 import { ConnectorCallbackScreen } from './ConnectorCallbackScreen';
+import { ComputerScreen, DevicesScreen } from './devices/DevicesScreen';
 import { Offered } from './FeatureGate';
 import { FeaturesScreen } from './FeaturesScreen';
 import { FollowUpsScreen } from './FollowUpsScreen';
@@ -13,6 +14,8 @@ import { UsageScreen } from '../usage/UsageScreen';
 export const settingsRoutes: RouteObject[] = [
   { path: PAGES.settings, element: <SettingsScreen /> },
   { path: PAGES.features, element: <FeaturesScreen /> },
+  { path: PAGES.devices, element: <DevicesScreen /> },
+  { path: PAGES.computer, element: <ComputerScreen /> },
   { path: PAGES.connectorsCallback, element: <ConnectorCallbackScreen /> },
   {
     path: PAGES.followUps,

@@ -291,6 +291,61 @@ export interface ComputerStatus {
   uploader_version?: string | null;
   /** Which of the computer's clients are older than the hub expects: 'uploader', 'runner'. */
   needs_update?: string[];
+  /** Feature `computers_power` (§8.9); absent from an older hub. An unknown state reads as offline. */
+  state?: ComputerState | string;
+  last_seen_at?: Instant;
+  runner_online?: boolean;
+  /** Set up in WAKE_DEVICES: the app offers Wake. */
+  wake?: boolean;
+  /** The computer's own sleep switch; null: no runner, or one older than 1.8. */
+  sleep?: 'on' | 'off' | null;
+}
+
+export type ComputerState = 'running' | 'asleep' | 'online' | 'offline';
+
+export type SleepState = 'queued' | 'sleeping' | 'refused' | 'failed' | 'expired';
+
+export interface SleepRequest {
+  id: string;
+  machine: string;
+  confirmed: boolean;
+  state: SleepState | string;
+  detail: string | null;
+  created_at: Instant;
+  ended_at: Instant | null;
+}
+
+export type WakeOutcome = 'awake' | 'sent' | 'silent';
+
+const machinePath = (machine: string) => `/sessions/computers/${encodeURIComponent(machine)}`;
+
+/** `GET /sessions/computers/{machine}` (feature `computers_power`). */
+export async function getComputer(client: HubClient, machine: string, signal?: AbortSignal): Promise<ComputerStatus> {
+  return (await client.request<{ computer: ComputerStatus }>(machinePath(machine), { signal })).computer;
+}
+
+/** Wakes the computer the way the `wake_device` tool does; may take up to 90 seconds. */
+export function wakeComputer(
+  client: HubClient,
+  machine: string,
+): Promise<{ machine: string; outcome: WakeOutcome | string; minutes: number }> {
+  return client.request(`${machinePath(machine)}/wake`, { method: 'POST', body: {}, idempotencyKey: false, timeoutMs: 120_000 });
+}
+
+/** Asks the computer's runner to put it to sleep; answers once the runner said, or still `queued`. */
+export async function sleepComputer(client: HubClient, machine: string, confirmed: boolean): Promise<SleepRequest> {
+  const answer = await client.request<{ sleep: SleepRequest }>(`${machinePath(machine)}/sleep`, {
+    method: 'POST',
+    body: { confirmed },
+    idempotencyKey: false,
+    timeoutMs: 45_000,
+  });
+  return answer.sleep;
+}
+
+/** The computer's latest sleep request, or null. */
+export async function getSleep(client: HubClient, machine: string): Promise<SleepRequest | null> {
+  return (await client.request<{ sleep: SleepRequest | null }>(`${machinePath(machine)}/sleep`)).sleep;
 }
 
 export interface ExpectedVersions {

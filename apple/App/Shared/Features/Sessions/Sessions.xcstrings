@@ -13627,6 +13627,35 @@
           }
         }
       }
+    },
+    "sessions.computers.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open its page in Settings › Devices"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir su página en Ajustes › Dispositivos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir sa page dans Réglages › Appareils"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“设置 › 设备”中打开它的页面"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

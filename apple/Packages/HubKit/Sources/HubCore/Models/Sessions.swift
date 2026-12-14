@@ -568,12 +568,28 @@ public struct ComputerStatus: Codable, Hashable, Sendable, Identifiable {
     public var runnerVersion: String?
     /// What is behind the hub's expected versions: `uploader`, `runner`; empty from an older hub.
     public var needsUpdate: [String]
+    /// Feature `computers_power` (§8.9): `running`, `asleep`, `online`, `offline`; `nil` from an older hub.
+    public var state: String?
+    /// Its latest report or runner poll; `nil` from an older hub.
+    public var lastSeenAt: Date?
+    /// Its runner asked within 90 s; `nil` from an older hub.
+    public var runnerOnline: Bool?
+    /// Set up in WAKE_DEVICES: the app offers Wake.
+    public var wake: Bool
+    /// The computer's own sleep switch (`on`, `off`); `nil` with no runner, one older than 1.8, or an older hub.
+    public var sleep: String?
 
     public init(
         machine: String, os: String = "other", observedAt: Date? = nil, battery: Battery? = nil, cpu: Cpu? = nil,
         memory: Space? = nil, disk: Space? = nil, uptimeSeconds: Int? = nil, warnings: [String] = [], running: Bool = false,
-        uploaderVersion: String? = nil, runnerVersion: String? = nil, needsUpdate: [String] = []
+        uploaderVersion: String? = nil, runnerVersion: String? = nil, needsUpdate: [String] = [],
+        state: String? = nil, lastSeenAt: Date? = nil, runnerOnline: Bool? = nil, wake: Bool = false, sleep: String? = nil
     ) {
+        self.state = state
+        self.lastSeenAt = lastSeenAt
+        self.runnerOnline = runnerOnline
+        self.wake = wake
+        self.sleep = sleep
         self.uploaderVersion = uploaderVersion
         self.runnerVersion = runnerVersion
         self.needsUpdate = needsUpdate
@@ -598,6 +614,9 @@ public struct ComputerStatus: Codable, Hashable, Sendable, Identifiable {
         case uploaderVersion = "uploader_version"
         case runnerVersion = "runner_version"
         case needsUpdate = "needs_update"
+        case state, wake, sleep
+        case lastSeenAt = "last_seen_at"
+        case runnerOnline = "runner_online"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -615,6 +634,12 @@ public struct ComputerStatus: Codable, Hashable, Sendable, Identifiable {
         uploaderVersion = Self.version(c, .uploaderVersion)
         runnerVersion = Self.version(c, .runnerVersion)
         needsUpdate = (try? c.decodeIfPresent([String].self, forKey: .needsUpdate)) ?? []
+        state = (try? c.decodeIfPresent(String.self, forKey: .state)) ?? nil
+        lastSeenAt = (try? c.decodeIfPresent(Date.self, forKey: .lastSeenAt)) ?? nil
+        runnerOnline = (try? c.decodeIfPresent(Bool.self, forKey: .runnerOnline)) ?? nil
+        wake = (try? c.decodeIfPresent(Bool.self, forKey: .wake)) ?? false
+        let switchState = (try? c.decodeIfPresent(String.self, forKey: .sleep)) ?? nil
+        sleep = switchState == "on" || switchState == "off" ? switchState : nil
     }
 
     private static func version(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> String? {
@@ -685,6 +710,109 @@ public struct ComputersStatus: Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case computers
         case expectedVersions = "expected_versions"
+    }
+}
+
+/// `GET /sessions/computers/{machine}` (feature `computers_power`, §8.9).
+public struct ComputerAnswer: Codable, Hashable, Sendable {
+    public var computer: ComputerStatus
+
+    public init(computer: ComputerStatus) {
+        self.computer = computer
+    }
+}
+
+/// `POST /sessions/computers/{machine}/wake`: whether the computer answered.
+public struct WakeResult: Codable, Hashable, Sendable {
+    /// `awake` (it answered), `sent` (no address to tell), `silent` (no answer); another from a newer hub.
+    public var machine: String
+    public var outcome: String
+    public var minutes: Int
+
+    public init(machine: String, outcome: String, minutes: Int = 15) {
+        self.machine = machine
+        self.outcome = outcome
+        self.minutes = minutes
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        machine = (try? c.decodeIfPresent(String.self, forKey: .machine)) ?? ""
+        outcome = (try? c.decodeIfPresent(String.self, forKey: .outcome)) ?? "sent"
+        minutes = (try? c.decodeIfPresent(Int.self, forKey: .minutes)) ?? 15
+    }
+
+    enum CodingKeys: String, CodingKey { case machine, outcome, minutes }
+}
+
+/// A request to put a computer to sleep, carried by its runner's poll (§8.9).
+public struct SleepRequest: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var machine: String
+    public var confirmed: Bool
+    /// `queued`, `sleeping`, `refused`, `failed`, `expired`; another from a newer hub.
+    public var state: String
+    /// Why it was refused or failed, in the runner's or the hub's words (English).
+    public var detail: String?
+    public var createdAt: Date?
+    public var endedAt: Date?
+
+    public init(
+        id: String, machine: String, confirmed: Bool = false, state: String = "queued", detail: String? = nil,
+        createdAt: Date? = nil, endedAt: Date? = nil
+    ) {
+        self.id = id
+        self.machine = machine
+        self.confirmed = confirmed
+        self.state = state
+        self.detail = detail
+        self.createdAt = createdAt
+        self.endedAt = endedAt
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        machine = (try? c.decodeIfPresent(String.self, forKey: .machine)) ?? ""
+        confirmed = (try? c.decodeIfPresent(Bool.self, forKey: .confirmed)) ?? false
+        state = (try? c.decodeIfPresent(String.self, forKey: .state)) ?? "queued"
+        detail = (try? c.decodeIfPresent(String.self, forKey: .detail)) ?? nil
+        createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? nil
+        endedAt = (try? c.decodeIfPresent(Date.self, forKey: .endedAt)) ?? nil
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, machine, confirmed, state, detail
+        case createdAt = "created_at"
+        case endedAt = "ended_at"
+    }
+}
+
+/// `POST` and `GET /sessions/computers/{machine}/sleep`.
+public struct SleepAnswer: Codable, Hashable, Sendable {
+    public var sleep: SleepRequest?
+
+    public init(sleep: SleepRequest?) {
+        self.sleep = sleep
+    }
+}
+
+/// `POST /sessions/computers/{machine}/sleep`'s body.
+public struct SleepBody: Codable, Hashable, Sendable {
+    /// The user confirmed although a session runs there.
+    public var confirmed: Bool
+
+    public init(confirmed: Bool) {
+        self.confirmed = confirmed
+    }
+}
+
+/// `POST /sessions/computers/{machine}/wake`'s body.
+public struct WakeBody: Codable, Hashable, Sendable {
+    public var minutes: Int?
+
+    public init(minutes: Int? = nil) {
+        self.minutes = minutes
     }
 }
 

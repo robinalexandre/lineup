@@ -661,6 +661,27 @@ public enum Routes {
 
         /// Feature `computers_status`: each computer's battery, CPU, memory and disk (§8.9); `404` on an older hub.
         public static func computers() -> Endpoint<ComputersStatus> { .get("/sessions/computers") }
+
+        /// Feature `computers_power` (§8.9): one computer; `404` for one that never reported.
+        public static func computer(_ machine: String) -> Endpoint<ComputerAnswer> {
+            .get("/sessions/computers/\(segment(machine))")
+        }
+
+        /// Wakes the computer the way the `wake_device` tool does: up to 90 s while it waits for an answer.
+        public static func wake(_ machine: String, minutes: Int? = nil) -> Endpoint<WakeResult> {
+            .send(.post, "/sessions/computers/\(segment(machine))/wake", body: WakeBody(minutes: minutes), timeout: .seconds(120))
+        }
+
+        /// Asks the computer's runner to put it to sleep; answers once it said, or still `queued` after 20 s.
+        /// A trusted app only (`403 untrusted_pairing`, `no_passkey`, `passkey_required`).
+        public static func sleep(_ machine: String, confirmed: Bool) -> Endpoint<SleepAnswer> {
+            .send(.post, "/sessions/computers/\(segment(machine))/sleep", body: SleepBody(confirmed: confirmed), timeout: .seconds(45))
+        }
+
+        /// The computer's latest sleep request, or `nil`.
+        public static func lastSleep(_ machine: String) -> Endpoint<SleepAnswer> {
+            .get("/sessions/computers/\(segment(machine))/sleep")
+        }
     }
 
     // MARK: Talking to a session from the app (§8.4)

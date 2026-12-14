@@ -367,6 +367,8 @@ enum SettingsRoute: Hashable, Sendable {
     case outbox
     /// "Lieux surveillés": the places the iPhone watches and the tasks waiting for them.
     case places
+    /// Réglages › Appareils › a computer: its state, gauges and versions, Wake and Sleep (hub-api.md §8.9).
+    case computer(String)
     /// Réglages › Assistant: the emails the assistant follows up, the home sentinel, the standing approvals.
     case followUps
     case sentinel

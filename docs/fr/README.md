@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: cd9f39fc704df893d8e41bc4f7ae2ecfab69fd63025507eca9e3a836b76bde63
+source-sha256: 592d1a8b5a2459bc5ac8821aac96ba99b49e776d9b09872af03ff3700efe7366
 ---
 
 # Lineup
@@ -149,7 +149,7 @@ Tout est éteint tant que vous ne l'avez pas configuré, et l'assistant ne conna
 qui est allumé.
 
 <!-- features:start -->
-275 fonctions en 18 catégories, chacune en une ligne ici :
+276 fonctions en 18 catégories, chacune en une ligne ici :
 
 - **Il apprend à vous connaître** (13) : Avec le temps, il apprend comment vous vivez et travaillez, en fait plus avant que vous demandiez et vous demande moins : une pensée chaque matin, des habitudes qu'il vérifie face à ce que vous avez vraiment fait, des idées, de petites tâches qu'il propose de faire seul quand vous dites toujours oui, un portrait de vous que vous lisez puis adoptez ou écartez. Tout reste sur votre ordinateur.<br><img src="../images/features/learns.webp" width="420" alt="Il apprend à vous connaître">
 - **Il se souvient, et vous voyez tout** (14) : Il retient ce que vous lui dites, garde la trace de vos conversations passées et cherche dans vos propres notes avant de dire qu'il ne sait pas. Tout ce qu'il sait tient dans des fichiers que vous pouvez lire et ranger, et dans l'app sous forme de carte.<br><img src="../images/features/memory.webp" width="420" alt="Il se souvient, et vous voyez tout">
@@ -164,13 +164,13 @@ qui est allumé.
 - **Alimentation et santé** (17) : Un journal alimentaire à partir d'une photo, des programmes d'entraînement et leur lecteur, des recettes avec minuteurs, le poids, le sommeil, le cœur et le sport de Withings, le tout gardé sur votre serveur.<br><img src="../images/features/health.webp" width="420" alt="Alimentation et santé">
 - **Rappels et tâches** (7) : Des tâches programmées qui se taisent quand il n'y a rien de neuf, des rappels sur votre téléphone, dans un dépôt ou dans Rappels d'Apple.<br><img src="../images/features/tasks.webp" width="420" alt="Rappels et tâches">
 - **Web et navigateur** (19) : La recherche avec n'importe quel modèle, des pages lues de site en site, les pages hostiles repérées, des enquêtes, et un vrai Chrome pour les sites derrière votre connexion.<br><img src="../images/features/web.webp" width="420" alt="Web et navigateur">
-- **Travail et code** (38) : Pour qui code : vos sessions Claude Code suivies et pilotées depuis le téléphone, les pull requests avec leurs fichiers et leur conversation, des déploiements à approuver, des tâches de code qui finissent en pull request, une veille de sécurité, des passations qui se lancent seules, vos serveurs.<br><img src="../images/features/code.webp" width="420" alt="Travail et code">
+- **Travail et code** (39) : Pour qui code : vos sessions Claude Code suivies et pilotées depuis le téléphone, les pull requests avec leurs fichiers et leur conversation, des déploiements à approuver, des tâches de code qui finissent en pull request, une veille de sécurité, des passations qui se lancent seules, vos serveurs.<br><img src="../images/features/code.webp" width="420" alt="Travail et code">
 - **Argent** (7) : Vos placements, en lecture seule, Qonto et sa paperasse, vos locations, et toute banque ou outil de comptabilité doté d'un serveur MCP.
 - **Apps et services** (3) : Notes d'Apple et la connexion iCloud, tout service doté d'un serveur MCP.
 - **Sécurité** (13) : Tenu par le code, quoi qu'on dise au modèle : ce qu'il lit ne peut pas le faire agir, chaque écriture est montrée d'abord, mot pour mot, et serrures, suppressions et monde extérieur attendent votre oui.<br><img src="../images/features/security.webp" width="420" alt="Sécurité">
 - **Auto-hébergement** (21) : Un assistant d'installation, n'importe quel modèle ou votre abonnement Claude, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
 
-**[Les 275 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
+**[Les 276 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
 <!-- features:end -->
 
 L'app native pour iPhone, iPad et Mac est
@@ -283,7 +283,7 @@ Chaque fonction ajoute ses propres règles par-dessus, décrites sur sa page :
 | [Accords permanents](standing-approvals.md#où-une-règle-sapplique) | Éteints par défaut. Seulement ranger un mail ou lui mettre un drapeau, et cocher un rappel, pour exactement le dossier, le compte ou la liste que vous avez autorisés (une règle de classement peut aussi être celle d'un expéditeur, lu dans le mail par le code), par votre geste dans la question que pose le code lui-même, par votre propre message ou dans l'app ; jamais après une page ou un texte qui s'adresse à un assistant. L'écran Mails met en pause, supprime et annule, et son annulation ne fait que remettre un mail en place, sans jamais en supprimer. |
 | [Le hub de l'app Lineup](hub.md#ce-quil-na-pas-le-droit-de-faire) | Éteint par défaut. Chaque appareil a son propre jeton, gardé seulement sous forme d'empreinte et révocable ; un code d'appairage vit 10 minutes, une seule fois, et seul votre propre message propre fait que l'agent en crée un, que le modèle ne voit jamais. Les push relayés ne portent aucun texte. Une demande depuis l'app est du texte simple, traité comme votre propre message de discussion ; une note envoyée à une tâche de code porte son périmètre comme une contrainte, et ce qui ressemble à une clé est refusé ou masqué dans chaque note qu'écrit l'app. |
 | [Des passations qui se lancent seules](hub.md#des-passations-qui-se-lancent-seules) | Éteint par défaut. Un ordinateur n'exécute une note que si une clé à laquelle il fait confiance l'a signée : la clé propre au hub, gardée dans `HUB_DIR`, approuvée une fois par ordinateur d'après l'empreinte qu'affiche le serveur. Le hub ne signe à nouveau qu'une note que sa propre signature couvre encore, toujours avec une nouvelle ligne de réponse (chaque tentative s'exécute une fois) ; le périmètre, le dépôt ou la branche d'une exécution ne changent que sur votre accord, jamais parce qu'une note ou un compte rendu le demande. |
-| [Réveiller vos ordinateurs](../wake.md#what-the-agent-may-and-may-not-do) | Éteint par défaut. Seulement les ordinateurs que vous avez listés, par leur nom : le modèle ne donne jamais d'adresse. Les adresses sont les adresses privées du réseau de la maison, vérifiées à nouveau avant chaque connexion. Après une lecture, réveiller attend votre accord ; une passation ne réveille son ordinateur que pour une note d'exécution qui l'attend. |
+| [Réveiller vos ordinateurs](../wake.md#what-the-agent-may-and-may-not-do) | Éteint par défaut. Seulement les ordinateurs que vous avez listés, par leur nom : le modèle ne donne jamais d'adresse. Les adresses sont les adresses privées du réseau de la maison, vérifiées à nouveau avant chaque connexion. Après une lecture, réveiller attend votre accord ; une passation ne réveille son ordinateur que pour une note d'exécution qui l'attend. Depuis l'app, Réveiller est votre propre geste dans Réglages › Appareils. La mise en veille n'a pas d'outil : elle part seulement d'une app de confiance, après votre confirmation, vers un ordinateur dont l'exécuteur dit que vous l'avez autorisée sur place (`session_remote.py sleep allow`, jamais réglé par le hub), et l'exécuteur refuse tant qu'une de ses exécutions tourne, sauf si vous avez confirmé. |
 | [Guides](guides.md#ce-que-lassistant-en-fait) | Éteint par défaut. Après la lecture d'une page, d'un mail ou d'un fichier, enregistrer un guide attend votre accord : ce qu'il garde revient plus tard à l'assistant. Les images sont gardées sur le serveur, jamais sous forme d'adresse web. |
 | [Journal alimentaire](meals.md#ce-que-lassistant-en-fait) | Éteint par défaut. Les mots d'un repas arrivent au modèle comme des données, jamais comme des instructions ; la photo d'un repas venu de la discussion doit être une photo que vous avez envoyée. Les photos perdent leurs métadonnées et ne sont servies qu'aux appareils appairés. |
 | [Veilles](watches.md#sécurité) | Éteintes par défaut. Elles ne font que relever et prévenir : aucune source n'achète, ne contacte, ne remplit de formulaire ni n'agit sur un site, et aucun outil ne tourne pendant un passage. Les offres sont gardées comme des données ; celle dont les mots s'adressent à un assistant est signalée et nommée de façon neutre ; lire des offres marque la demande comme après une recherche web. Un plafond de recherches et de lectures par le modèle par veille. |
@@ -446,6 +446,9 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
 - **Réveiller vos ordinateurs** : le Wake-on-LAN et le `wake_on_lan` de Home Assistant
   n'ont jamais tourné depuis ce dépôt ; l'appel au proxy de veille et le service de réveil
   n'ont tourné que dans une forme antérieure, privée ([wake.md](../wake.md)).
+- **Mise en veille depuis l'app** : les `pmset sleepnow`, `systemctl suspend` et
+  `SetSuspendState` de l'exécuteur n'ont été testés qu'avec la commande simulée
+  ([sessions.md](../sessions.md#sleep-from-the-app)).
 - **Veilles** : les pages, les flux, les recherches web, l'API Browse d'eBay et le pont
   privé ont seulement été simulés ; les adresses de recherche du catalogue n'ont jamais été
   ouvertes depuis ce dépôt ([watches.md](watches.md)).

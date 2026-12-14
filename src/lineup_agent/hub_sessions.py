@@ -1147,6 +1147,22 @@ _SCHEMA = (
     );
     CREATE INDEX remote_race_runs_session ON remote_race_runs (session_id);
     """,
+    # Putting a computer to sleep from the app (hub_sessions_remote.py, API §8.9): the
+    # computer's own switch as its runner says it, and each request with how it ended.
+    """
+    ALTER TABLE remote_machines ADD COLUMN sleep TEXT;
+    CREATE TABLE remote_sleeps (
+        id TEXT PRIMARY KEY,
+        machine TEXT NOT NULL,
+        confirmed INTEGER NOT NULL,
+        state TEXT NOT NULL,
+        detail TEXT,
+        created_at TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        ended_at TEXT
+    );
+    CREATE INDEX remote_sleeps_machine ON remote_sleeps (machine, created_at);
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word

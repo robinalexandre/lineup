@@ -14,7 +14,9 @@ import { accountsCopy } from '../accounts/copy';
 import { modelsCopy } from '../models/copy';
 import { PasskeysSection } from '../passkeys/PasskeysSection';
 import { FollowedReposSettingsLink } from '../repos/entry';
+import { computersOffered } from '../sessions/computers/queries';
 import { remoteCopy } from '../sessions/remote/copy';
+import { devicesCopy } from './devices/copy';
 import { remoteOffered } from '../sessions/remote/queries';
 import { usageCopy } from '../usage/copy';
 import { settingsCopy as copy } from './copy';
@@ -63,6 +65,18 @@ export function SettingsScreen() {
         <p className="t-subheadline">{copy.signOutFooter}</p>
       </div>
       <PasskeysSection />
+      {computersOffered() ? (
+        <div className="settings__group">
+          <h2 className="t-section-header">{devicesCopy.title}</h2>
+          <nav className="settings__links" aria-label={devicesCopy.title}>
+            <Link to={paths.devices()} className="settings__link">
+              <span className="t-headline">{devicesCopy.title}</span>
+              <span className="t-subheadline t-secondary">{devicesCopy.linkFooter}</span>
+              <Icon name="chevronRight" size={14} />
+            </Link>
+          </nav>
+        </div>
+      ) : null}
       {offers('accounts') ? (
         <div className="settings__group">
           <h2 className="t-section-header">{accountsCopy.title}</h2>

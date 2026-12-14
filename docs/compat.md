@@ -125,6 +125,15 @@ nothing and its computer simply never appears. Its push is the existing `session
 kind, in the `session_prompt` category (and under the computer's mute) an older app already
 knows.
 
+Wake and sleep (`computers_power`, listed with `computers_status`, same §8.9) adds fields to
+each computer of `GET /sessions/computers`, which an older app skips, four app routes and one
+runner route. A newer app on an older hub finds neither the name nor the fields and shows the
+computers without state or buttons. The runner's `sleep` switch is one more optional field of
+its poll, which an older hub ignores; the poll's answer carries `sleep` only to a runner that
+sent `sleep: "on"` (1.8 and later), so an older runner never gets a request, and the hub
+refuses to queue one for it (`409 sleep_unsupported`, which the app says as "update the
+runner").
+
 Local usage analytics (`usage_analytics`, [hub-api.md §35](hub-api.md#35-usage-analytics)) is
 a feature the user can turn off with five new routes and nothing else: an older app never
 calls them, an older hub does not list the name so a newer app sends nothing and shows no

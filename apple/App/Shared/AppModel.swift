@@ -136,6 +136,7 @@ final class AppModel {
         sessions.onPlanUsageAbsent = { capabilities.record(.sessionsUsage, served: false) }
         sessions.offersComputers = { capabilities.offers(HubFeature.sessions) && capabilities.offers(HubFeature.computersStatus) }
         sessions.onComputersAbsent = { capabilities.record(.computersStatus, served: false) }
+        sessions.offersComputerPower = { capabilities.about?.powersComputers ?? false }
         capabilities.servesEverything = mode.isMock
         prLinks = PrLinksStore(repository: repository, sessions: sessions, dev: dev)
         sessionsRemote = SessionsRemoteStore(repository: repository)
