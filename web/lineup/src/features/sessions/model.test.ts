@@ -9,6 +9,7 @@ import {
   agentsSummaryLine,
   agentTree,
   agentWorkStatus,
+  claudeAppLink,
   formatDuration,
   groupByPlace,
   highlightRuns,
@@ -29,6 +30,20 @@ import { syntheticMessage } from './testFixtures';
 
 const NOW = new Date('2026-11-26T14:35:00Z');
 const NB = ' ';
+
+describe('The Claude app link of a session under Remote Control', () => {
+  it('is an https link on claude.ai, or nothing', () => {
+    expect(claudeAppLink({ remote_control_url: 'https://claude.ai/code/session_01Fake' })).toBe(
+      'https://claude.ai/code/session_01Fake',
+    );
+    expect(claudeAppLink({})).toBeNull();
+    expect(claudeAppLink({ remote_control_url: null })).toBeNull();
+    expect(claudeAppLink({ remote_control_url: 'http://claude.ai/code/x' })).toBeNull();
+    expect(claudeAppLink({ remote_control_url: 'https://claude.ai.evil.example/code/x' })).toBeNull();
+    expect(claudeAppLink({ remote_control_url: 'javascript:alert(1)' })).toBeNull();
+    expect(claudeAppLink({ remote_control_url: 'not a link' })).toBeNull();
+  });
+});
 
 describe('Sessions model', () => {
   it('offers the resume command for a session UUID only', () => {

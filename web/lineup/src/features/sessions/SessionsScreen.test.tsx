@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtures } from '../../test/fixtures';
@@ -285,6 +285,22 @@ describe('Transcript', () => {
     await user.click(screen.getByRole('button', { name: 'Infos de la session' }));
     expect(screen.getByText('Dossier')).toBeInTheDocument();
     expect(screen.getByText('/Users/me/dev/widgets-paris-dates')).toBeInTheDocument();
+  });
+
+  it('links a session under Remote Control to the Claude app, and only that one', async () => {
+    const link = 'https://claude.ai/code/session_01Fake';
+    open(`/session/${SESSION_ID}`, {
+      [`GET /hub/v1/sessions/${SESSION_ID}`]: {
+        body: { ...sessionFixtures.session, session: { ...sessionFixtures.session.session, remote_control_url: link } },
+      },
+    });
+    const anchor = await screen.findByRole('link', { name: 'Ouvrir dans l’app Claude' });
+    expect(anchor).toHaveAttribute('href', link);
+    expect(anchor).toHaveAttribute('rel', 'noreferrer noopener');
+    cleanup();
+    open(`/session/${SESSION_ID}`);
+    await screen.findByText('Ouverte sur mac');
+    expect(screen.queryByRole('link', { name: 'Ouvrir dans l’app Claude' })).toBeNull();
   });
 
   it('leads back to the list from the transcript’s toolbar', async () => {

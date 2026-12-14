@@ -142,6 +142,8 @@ const fr = {
     nextPrompt: 'Demande suivante',
     previousPrompt: 'Demande précédente',
     openOn: (machine: string) => `Ouverte sur ${machine}`,
+    openInClaude: 'Ouvrir dans l’app Claude',
+    openInClaudeTitle: 'Cette session tourne aussi sous Remote Control : ouvre-la dans claude.ai ou l’app Claude.',
   },
 
   agent: {
@@ -394,6 +396,8 @@ const en: typeof fr = {
     nextPrompt: 'Next prompt',
     previousPrompt: 'Previous prompt',
     openOn: (machine: string) => `Open on ${machine}`,
+    openInClaude: 'Open in the Claude app',
+    openInClaudeTitle: 'This session also runs under Remote Control: open it in claude.ai or the Claude app.',
   },
 
   agent: {
@@ -646,6 +650,8 @@ const es: typeof fr = {
     nextPrompt: 'Petición siguiente',
     previousPrompt: 'Petición anterior',
     openOn: (machine: string) => `Abierta en ${machine}`,
+    openInClaude: 'Abrir en la app de Claude',
+    openInClaudeTitle: 'Esta sesión también funciona con Remote Control: ábrela en claude.ai o en la app de Claude.',
   },
 
   agent: {
@@ -898,6 +904,8 @@ const zh: typeof fr = {
     nextPrompt: '下一条请求',
     previousPrompt: '上一条请求',
     openOn: (machine: string) => `在 ${machine} 上打开`,
+    openInClaude: '在 Claude App 中打开',
+    openInClaudeTitle: '此会话也在 Remote Control 下运行：可在 claude.ai 或 Claude App 中打开。',
   },
 
   agent: {

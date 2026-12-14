@@ -38,6 +38,19 @@ export function sessionTitle(session: SessionSummary): string {
  * `lineup@hub-app · feat/hub/native-app · mac`; without `place` only where a coder session
  * stands, for a row whose group headers already say the computer, repo and branch.
  */
+/** The session's link in the Claude app: an https link on claude.ai, or nothing. The hub
+ * checks it too; a link shown to open is checked where it is shown as well. */
+export function claudeAppLink(session: Pick<SessionSummary, 'remote_control_url'>): string | null {
+  const raw = session.remote_control_url;
+  if (typeof raw !== 'string') return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' && url.hostname === 'claude.ai' ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function sessionContext(session: SessionSummary, place = true): ContextPart[] {
   const parts: ContextPart[] = [];
   const where = place ? placeOf(session) : null;

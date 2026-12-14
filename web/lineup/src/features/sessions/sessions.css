@@ -693,6 +693,14 @@ a.capsule--tint:hover,
   border: 1px solid var(--separator-strong);
   background: transparent;
 }
+a.meta-chip--link {
+  background: transparent;
+  color: var(--tint);
+  text-decoration: none;
+}
+a.meta-chip--link:hover {
+  text-decoration: underline;
+}
 a.meta-chip--tint:hover {
   background: var(--tint);
   color: var(--tint-contrast);

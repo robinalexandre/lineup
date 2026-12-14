@@ -44,6 +44,7 @@ import { Glyph } from './Glyph';
 import { listPath, transcriptPath } from './links';
 import {
   agentWorkStatus,
+  claudeAppLink,
   entrypointLabel,
   fold,
   isPrompt,
@@ -986,6 +987,17 @@ function TranscriptHeader({
           ) : (
             <>
               {!session.open ? <Chip icon="computer">{session.machine}</Chip> : null}
+              {claudeAppLink(session) ? (
+                <a
+                  className="meta-chip meta-chip--link"
+                  href={claudeAppLink(session) ?? undefined}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  title={sessionsCopy.transcript.openInClaudeTitle}
+                >
+                  {sessionsCopy.transcript.openInClaude}
+                </a>
+              ) : null}
               {spanText(start, end, now) ? <Chip icon="calendar">{spanText(start, end, now)}</Chip> : null}
               {sessionDuration(start, end) ? <Chip icon="clock">{sessionDuration(start, end)}</Chip> : null}
               {usage?.quota.map((share) => (
