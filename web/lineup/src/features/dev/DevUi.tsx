@@ -7,7 +7,9 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import type { DraftKind, DraftMode } from '../../api/delegate';
 import type { CommentBody, Deployment } from '../../api/dev';
 import type { HunkRef, SessionDraftRequest } from '../../api/sessionFeedback';
+import type { StartSourceInput } from '../../api/sessionsRemote';
 import type { Space } from '../../api/types';
+import { StartFromSourceSheet } from '../sessions/remote/entry';
 import { ConfirmDialog } from './components';
 import { DelegateSheet } from './DelegateSheet';
 import { SessionSheet } from './SessionSheet';
@@ -20,6 +22,7 @@ export type DevSheet =
   | { kind: 'park'; prId: string; ref: string }
   | { kind: 'delegate'; about: { kind: DraftKind; id: string }; mode: DraftMode; space?: Space | undefined }
   | { kind: 'toSession'; request: SessionDraftRequest }
+  | { kind: 'startSession'; source: StartSourceInput }
   | { kind: 'askHunk'; prId: string; hunk: HunkRef }
   | { kind: 'comment'; prId: string; subject: string; body: Omit<CommentBody, 'text'> }
   | { kind: 'deployReview'; deployment: Deployment; state: 'approved' | 'rejected' }
@@ -70,6 +73,9 @@ export function DevUiProvider({ children }: { children: ReactNode }) {
         break;
       case 'toSession':
         shown = <SessionSheet request={sheet.request} onClose={close} />;
+        break;
+      case 'startSession':
+        shown = <StartFromSourceSheet source={sheet.source} onClose={close} />;
         break;
       case 'comment':
         shown = <CommentSheet prId={sheet.prId} subject={sheet.subject} body={sheet.body} onClose={close} />;

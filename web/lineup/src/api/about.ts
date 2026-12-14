@@ -58,6 +58,9 @@ export const FEATURES = [
   // A session's changes in its folder, and the user's notes on their lines (§8.12): absent
   // before, and the session screen offers no "Changes".
   'sessions_changes',
+  // A session started from an issue or a pull request, on a base chosen in New session, and the
+  // repo's prompt template for it (§8.4): absent before.
+  'sessions_from_issue',
   // Today's one "Needs you" inbox (§5.1): the sessions' prompts in À traiter, what was opened
   // read on every device, the mutes and sounds. Absent from a hub that predates it.
   'needs_you',

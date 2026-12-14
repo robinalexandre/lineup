@@ -19,7 +19,12 @@ import {
   type CodingAgent,
   type MachineAgent,
   type RemoteStatus,
+  type StartSourceInput,
 } from '../../../api/sessionsRemote';
+import { useDev } from '../../dev/useDev';
+import { fromIssueCopy } from './fromIssueCopy';
+import { IssueTemplateDialog } from './IssueTemplateDialog';
+import { baseInput, findFollowed, fromIssue, fromPullRequest, hostOf, parseSource, proposeBranch, type BaseKind } from './startSource';
 import { Dialog, FieldProblem } from '../../../design/Dialog';
 import { commonCopy } from '../../../shared/copy';
 import { useToast } from '../../../shared/toast';
@@ -39,10 +44,21 @@ import {
   sendBlocker,
   startAgents,
 } from './model';
-import { COMMANDS_KEY, RACES_KEY, agentsOffered, raceOffered, trusted } from './queries';
+import { COMMANDS_KEY, RACES_KEY, agentsOffered, fromIssueOffered, raceOffered, trusted } from './queries';
 
-export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; onClose: () => void }) {
+export function NewSessionDialog({
+  status,
+  onClose,
+  prefill,
+}: {
+  status: RemoteStatus;
+  onClose: () => void;
+  /** An issue or a pull request the page it was opened from stands on. */
+  prefill?: StartSourceInput | undefined;
+}) {
   const copy = remoteCopy.start;
+  const from = fromIssueCopy;
+  const fromOn = fromIssueOffered();
   const toast = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -57,6 +73,11 @@ export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; on
     help: useId(),
     race: useId(),
     raceHelp: useId(),
+    source: useId(),
+    sourceHelp: useId(),
+    base: useId(),
+    another: useId(),
+    anotherHelp: useId(),
   };
   const ready = status.machines.filter((machine) => machine.enabled && sendBlocker(machine) === null);
   const [machineId, setMachineId] = useState(ready[0]?.machine ?? '');
@@ -68,11 +89,49 @@ export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; on
   const agent = agents.some((item) => item.id === chosenAgent) ? chosenAgent : (agents[0]?.id ?? 'claude');
   const notes = agentNotes(agent, agentSupports(machine, agent));
   const [repo, setRepo] = useState(defaultRepo(machine));
-  const [branch, setBranch] = useState('');
+  const [branch, setBranch] = useState(prefill && prefill.kind === 'issue' ? proposeBranch(prefill.number, prefill.title) : '');
+  const [branchTouched, setBranchTouched] = useState(false);
   const modes = status.permission_modes;
   const [mode, setMode] = useState(startingMode(modes, status.default_permission_mode));
   const [text, setText] = useState('');
-  const [key] = useState(newIdempotencyKey);
+  const [key, setKey] = useState(newIdempotencyKey);
+  // What the session starts from (feature sessions_from_issue), and where its branch starts.
+  const [source, setSource] = useState<StartSourceInput | null>(fromOn ? (prefill ?? null) : null);
+  const [sourceText, setSourceText] = useState(prefill?.url ?? '');
+  const [baseKind, setBaseKind] = useState<BaseKind | ''>('');
+  const [baseRef, setBaseRef] = useState('');
+  const [another, setAnother] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState(false);
+  const dev = useDev();
+  const followed = [
+    ...(dev.data?.data.issues ?? [])
+      .filter((issue) => issue.state === 'open')
+      .map((issue) => ({ id: issue.id, label: `#${issue.number} ${issue.title}`, input: fromIssue(issue) })),
+    ...(dev.data?.data.prs ?? [])
+      .filter((pr) => pr.status === 'open' || pr.status === 'active')
+      .map((pr) => ({ id: pr.id, label: `PR #${pr.number} ${pr.title}`, input: fromPullRequest(pr) }))
+      .filter((item): item is { id: string; label: string; input: StartSourceInput } => item.input !== null),
+  ];
+  const chooseSource = (next: StartSourceInput | null, shown: string) => {
+    setSource(next);
+    setSourceText(shown);
+    if (next && next.kind === 'issue' && !branchTouched) setBranch(proposeBranch(next.number, next.title));
+    if (next && next.kind === 'pr') setBranch('');
+    if (!next && !branchTouched) setBranch('');
+  };
+  const typeSource = (value: string) => {
+    setSourceText(value);
+    const parsed = parseSource(value);
+    if (!parsed) return chooseSource(null, value);
+    const found = findFollowed(parsed, dev.data?.data.issues ?? [], dev.data?.data.prs ?? []);
+    if (found) return chooseSource(found, value);
+    // An address nothing followed matches: usable, with the title typed by hand.
+    const host = hostOf(value.trim());
+    if (parsed.known && host && parsed.kind === 'issue') {
+      return chooseSource({ kind: 'issue', number: parsed.number, url: value.trim(), title: source?.title ?? '', host }, value);
+    }
+    chooseSource(null, value);
+  };
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // A race (feature sessions_race): the same message to 2-4 runs, each an agent and a model.
@@ -85,8 +144,21 @@ export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; on
   const shownRuns = runs.map((run) => (agents.some((item) => item.id === run.agent) ? run : { agent: agents[0]?.id ?? 'claude', model: null }));
 
   const branchOk = plainBranch(branch);
+  const sourced = fromOn && !race && source !== null;
+  const baseValue = baseKind === '' ? null : baseInput(baseKind, baseRef);
+  const baseAsked = fromOn && !race && baseKind !== '' && source?.kind !== 'pr';
+  const baseOk = !baseAsked || (baseValue !== null && branch.trim() !== '');
+  const needsRunner = baseAsked || source?.kind === 'pr';
+  const runnerOk = !fromOn || race || !needsRunner || agentSupports(machine, agent).start_source === true;
   const canStart =
-    Boolean(machine) && agents.length > 0 && Boolean(repo) && branchOk && text.trim() !== '' && !working;
+    Boolean(machine) &&
+    agents.length > 0 &&
+    Boolean(repo) &&
+    branchOk &&
+    (text.trim() !== '' || sourced) &&
+    baseOk &&
+    runnerOk &&
+    !working;
 
   const startRun = async () => {
     if (!machine || !canStart) return;
@@ -131,18 +203,31 @@ export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; on
           {
             machine: machine.machine,
             repo,
-            ...(branch.trim() ? { branch: branch.trim() } : {}),
-            text: text.trim(),
+            // A pull request starts on its own head branch: the hub names it.
+            ...(branch.trim() && source?.kind !== 'pr' ? { branch: branch.trim() } : {}),
+            ...(text.trim() ? { text: text.trim() } : {}),
             permission_mode: mode,
             // Claude Code is every hub's default: an older hub never sees the field.
             ...(agent !== 'claude' ? { agent } : {}),
+            ...(sourced && source ? { source } : {}),
+            ...(baseAsked && baseValue ? { base: baseValue } : {}),
           },
           key,
         ),
       );
-      toast.show({ text: copy.started(machine.machine) });
       void queryClient.invalidateQueries({ queryKey: ['sessions', 'list'] });
       void queryClient.invalidateQueries({ queryKey: COMMANDS_KEY });
+      if (another) {
+        toast.show({ text: from.startedAgain(machine.machine) });
+        setKey(newIdempotencyKey());
+        setText('');
+        setSource(null);
+        setSourceText('');
+        setBranch('');
+        setBranchTouched(false);
+        return;
+      }
+      toast.show({ text: copy.started(machine.machine) });
       onClose();
       if (command.session_id) navigate(paths.session(command.session_id));
     } catch (error) {
@@ -257,6 +342,69 @@ export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; on
             </span>
           )}
         </label>
+        {fromOn && !race ? (
+          <div className="field">
+            <label className="field__label" htmlFor={ids.source}>
+              {from.source}
+            </label>
+            <input
+              id={ids.source}
+              className="field__input t-mono"
+              value={sourceText}
+              onChange={(event) => typeSource(event.target.value)}
+              aria-describedby={ids.sourceHelp}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={from.sourcePlaceholder}
+            />
+            {followed.length > 0 ? (
+              <select
+                className="assistant__select"
+                aria-label={from.sourceFollowed}
+                value=""
+                onChange={(event) => {
+                  const found = followed.find((item) => item.id === event.target.value);
+                  if (found) chooseSource(found.input, found.input.url);
+                }}
+              >
+                <option value="">{from.sourcePick}</option>
+                {followed.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            {source ? (
+              <>
+                <span className="t-caption">{from.sessionFrom(source.kind, source.number)}</span>
+                <input
+                  className="field__input"
+                  aria-label={from.sourceTitle}
+                  value={source.title}
+                  maxLength={200}
+                  onChange={(event) => {
+                    const title = event.target.value;
+                    setSource({ ...source, title });
+                    if (source.kind === 'issue' && !branchTouched) setBranch(proposeBranch(source.number, title));
+                  }}
+                />
+              </>
+            ) : sourceText.trim() !== '' ? (
+              <span className="field__help">{from.sourceUnknown}</span>
+            ) : null}
+            <span className="field__help" id={ids.sourceHelp}>
+              {source?.kind === 'pr' ? from.prHead(source.head ?? '') : from.sourceHelp}
+            </span>
+            {source?.kind === 'pr' ? <span className="field__help">{from.prFork}</span> : null}
+            {source?.kind === 'issue' && repo ? (
+              <button type="button" className="button button--plain" onClick={() => setEditingTemplate(true)}>
+                {from.template}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {source?.kind === 'pr' && !race ? null : (
         <div className="field">
           <label className="field__label" htmlFor={ids.branch}>
             {race ? raceCopy.branchPrefix : copy.branch}
@@ -265,7 +413,10 @@ export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; on
             id={ids.branch}
             className="field__input t-mono"
             value={branch}
-            onChange={(event) => setBranch(event.target.value)}
+            onChange={(event) => {
+              setBranch(event.target.value);
+              setBranchTouched(true);
+            }}
             aria-describedby={ids.help}
             aria-invalid={!branchOk || undefined}
             autoComplete="off"
@@ -273,9 +424,49 @@ export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; on
             placeholder="feat/export/csv"
           />
           <span className="field__help" id={ids.help}>
-            {!branchOk ? remoteCopy.error.branch : race ? raceCopy.branchPrefixHelp : copy.branchHelp}
+            {!branchOk
+              ? remoteCopy.error.branch
+              : race
+                ? raceCopy.branchPrefixHelp
+                : sourced && !branchTouched && branch
+                  ? from.proposed
+                  : copy.branchHelp}
           </span>
         </div>
+        )}
+        {fromOn && !race && source?.kind !== 'pr' ? (
+          <div className="field">
+            <label className="field__label" htmlFor={ids.base}>
+              {from.base}
+            </label>
+            <select
+              id={ids.base}
+              className="assistant__select"
+              value={baseKind}
+              onChange={(event) => setBaseKind(event.target.value as BaseKind | '')}
+            >
+              <option value="">{from.baseCurrent}</option>
+              <option value="default">{from.baseDefault}</option>
+              <option value="branch">{from.baseBranch}</option>
+              <option value="commit">{from.baseCommit}</option>
+            </select>
+            {baseKind === 'branch' || baseKind === 'commit' ? (
+              <input
+                className="field__input t-mono"
+                aria-label={baseKind === 'branch' ? from.baseRef : from.baseCommitRef}
+                placeholder={baseKind === 'branch' ? from.baseRef : from.baseCommitRef}
+                value={baseRef}
+                onChange={(event) => setBaseRef(event.target.value)}
+                aria-invalid={baseValue === null || undefined}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            ) : null}
+            {baseKind !== '' && baseValue === null ? <span className="field__help">{from.baseBad}</span> : null}
+            {baseKind !== '' && branch.trim() === '' ? <span className="field__help">{from.baseNeedsBranch}</span> : null}
+          </div>
+        ) : null}
+        {!runnerOk ? <p className="field__help" role="alert">{from.baseOld}</p> : null}
         <label className="field" htmlFor={ids.mode}>
           <span className="field__label">{remoteCopy.mode.label}</span>
           <select id={ids.mode} className="assistant__select" value={mode} onChange={(event) => setMode(event.target.value)}>
@@ -298,6 +489,23 @@ export function NewSessionDialog({ status, onClose }: { status: RemoteStatus; on
             data-autofocus
           />
         </label>
+        {fromOn && !race ? (
+          <div className="form-row form-toggle">
+            <label htmlFor={ids.another}>{from.another}</label>
+            <input
+              id={ids.another}
+              type="checkbox"
+              role="switch"
+              checked={another}
+              aria-describedby={ids.anotherHelp}
+              onChange={(event) => setAnother(event.target.checked)}
+            />
+            <span className="field__help" id={ids.anotherHelp}>
+              {from.anotherHelp}
+            </span>
+          </div>
+        ) : null}
+        {editingTemplate ? <IssueTemplateDialog repo={repo} onClose={() => setEditingTemplate(false)} /> : null}
         {race ? (
           <div className="race-cost" role="note">
             <p className="t-footnote">{raceCopy.cost(shownRuns.length)}</p>

@@ -9,6 +9,8 @@ import { isHubError } from '../../../api/errors';
 import { hub } from '../../../api/hub';
 import {
   getActivity,
+  getIssueTemplates,
+  type IssueTemplates,
   getQuickCommands,
   getRemote,
   getRace,
@@ -93,6 +95,30 @@ export function useRace(id: string) {
 }
 
 export const QUICK_KEY = [...REMOTE_KEY, 'quick-commands'] as const;
+
+/** Whether this hub starts sessions from an issue or a pull request, on a base (`sessions_from_issue`). */
+export function fromIssueOffered(): boolean {
+  return remoteOffered() && offers('sessions_from_issue');
+}
+
+export const TEMPLATES_KEY = [...REMOTE_KEY, 'issue-templates'] as const;
+
+/** Each repo's prompt template for issue starts, or null on a hub without the route. */
+export function useIssueTemplates() {
+  return useQuery({
+    queryKey: TEMPLATES_KEY,
+    enabled: fromIssueOffered(),
+    staleTime: 60_000,
+    queryFn: async ({ signal }): Promise<IssueTemplates | null> => {
+      try {
+        return await getIssueTemplates(hub, signal);
+      } catch (error) {
+        if (isHubError(error, 'not_found')) return null;
+        throw error;
+      }
+    },
+  });
+}
 
 /** Every repo's quick commands, or null on a hub without the route. */
 export function useQuickCommands(enabled: boolean) {

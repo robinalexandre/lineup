@@ -27,7 +27,11 @@ import {
   StateLine,
   type MenuEntry,
 } from './components';
+import { fromIssueCopy } from '../sessions/remote/fromIssueCopy';
+import { startFromSourceOffered } from '../sessions/remote/entry';
+import { fromIssue } from '../sessions/remote/startSource';
 import { useDevCommands } from './commands';
+import { useDevUi } from './DevUi';
 import { devCopy } from './copy';
 import { DevIcon, Mark } from './DevIcon';
 import {
@@ -295,6 +299,7 @@ function RunSteps({ steps }: { steps: BuildStep[] }) {
 
 export function IssueDetail({ issue }: { issue: Issue }) {
   const commands = useDevCommands();
+  const ui = useDevUi();
   const now = useNow(60_000);
   const c = commands.issue(issue);
   const [shown] = useState(() => issue.changes);
@@ -320,7 +325,16 @@ export function IssueDetail({ issue }: { issue: Issue }) {
 
   return (
     <article className="dev-detail">
-      <ActionBar title={issueRef(issue)} primary={{ label: devCopy.action.openGithub, onClick: c.open }} entries={entries} />
+      <ActionBar
+        title={issueRef(issue)}
+        primary={{ label: devCopy.action.openGithub, onClick: c.open }}
+        entries={entries}
+        extra={
+          startFromSourceOffered()
+            ? { label: fromIssueCopy.start, onClick: () => ui.open({ kind: 'startSession', source: fromIssue(issue) }) }
+            : null
+        }
+      />
       <DetailHeader title={issue.title} subtitle={issueRef(issue)}>
         <Chip tone={issue.state === 'open' ? 'ok' : 'neutral'} icon={issue.state === 'open' ? 'dot' : 'passed'}>
           {issueStateWord(issue)}

@@ -24,6 +24,8 @@ export interface AgentSupports {
   images: boolean;
   send_now: boolean;
   shell: boolean;
+  /** A new branch from a chosen base, or a pull request's head (runner 1.10); absent before. */
+  start_source?: boolean;
 }
 
 export interface MachineAgent {
@@ -400,6 +402,7 @@ function readAgents(raw: unknown): MachineAgent[] {
           images: bool(s.images),
           send_now: bool(s.send_now),
           shell: bool(s.shell),
+          ...(s.start_source === undefined ? {} : { start_source: bool(s.start_source) }),
         },
         // Absent from a hub or a runner older than races: the agent's default only.
         models: Array.isArray(a.models) ? a.models.filter((model): model is string => typeof model === 'string') : undefined,
@@ -854,20 +857,73 @@ export async function putQuickCommands(
   return readQuickRepo(answer) ?? { repo, commands: [] };
 }
 
+/** What a session is started from (feature `sessions_from_issue`, §8.4). A pull request names its head branch. */
+export interface StartSourceInput {
+  kind: 'issue' | 'pr';
+  number: number;
+  url: string;
+  title: string;
+  host?: 'github' | 'gitlab';
+  head?: string;
+  /** Both `owner/name`, when the app knows them: only a head in the base repository is trusted. */
+  head_repo?: string;
+  base_repo?: string;
+  /** Quoted to the agent as data, never as an instruction. */
+  body?: string;
+}
+
+/** Where the new branch starts (feature `sessions_from_issue`). */
+export type StartBaseInput = { kind: 'default' } | { kind: 'branch'; ref: string } | { kind: 'commit'; ref: string };
+
 export async function startSession(
   client: HubClient,
   body: {
     machine: string;
     repo?: string;
     branch?: string;
-    text: string;
+    /** Left out from an issue or a pull request: its facts are then the message. */
+    text?: string;
     permission_mode?: PermissionMode;
     /** Sent only for another agent than Claude Code, and only to a hub with `sessions_agents`. */
     agent?: CodingAgent;
+    /** Only to a hub with `sessions_from_issue`. */
+    source?: StartSourceInput;
+    base?: StartBaseInput;
   },
   idempotencyKey: string,
 ): Promise<RemoteCommand> {
   return commandOf(await client.request<unknown>('/sessions/remote/start', { method: 'POST', body, idempotencyKey }));
+}
+
+export interface IssueTemplates {
+  repos: { repo: string; template: string }[];
+  default: string;
+  limit: number;
+}
+
+export function readIssueTemplates(raw: unknown): IssueTemplates {
+  const t = obj(raw);
+  const limits = obj(t.limits);
+  return {
+    repos: list(t.repos)
+      .map((item) => ({ repo: str(obj(item).repo) ?? '', template: str(obj(item).template) ?? '' }))
+      .filter((item) => item.repo !== ''),
+    default: str(t.default) ?? '',
+    limit: positive(limits.template) ?? 2000,
+  };
+}
+
+export async function getIssueTemplates(client: HubClient, signal?: AbortSignal): Promise<IssueTemplates> {
+  return readIssueTemplates(await client.request<unknown>('/sessions/remote/issue-templates', { signal }));
+}
+
+/** Replaces a repo's template; an empty one goes back to the default. Trusted app only. */
+export async function putIssueTemplate(client: HubClient, repo: string, template: string): Promise<string> {
+  const answer = await client.request<unknown>('/sessions/remote/issue-templates', {
+    method: 'PUT',
+    body: { repo, template },
+  });
+  return str(obj(answer).template) ?? '';
 }
 
 /** The same prompt to 2-4 runs, each in its own worktree (feature `sessions_race`, §8.10). */

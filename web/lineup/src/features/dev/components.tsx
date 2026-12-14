@@ -373,11 +373,27 @@ export interface BarButton {
 }
 
 /** A detail's action bar (the Mac toolbar): its title, the primary action, then "Plus". */
-export function ActionBar({ title, primary, entries }: { title: string; primary?: BarButton | null; entries: MenuEntry[] }) {
+export function ActionBar({
+  title,
+  primary,
+  entries,
+  extra,
+}: {
+  title: string;
+  primary?: BarButton | null;
+  entries: MenuEntry[];
+  /** A second button, before the primary one ("Start a session"). */
+  extra?: BarButton | null;
+}) {
   return (
     <div className="dev-bar" role="toolbar" aria-label={devCopy.detail.actions}>
       <span className="dev-bar__title t-mono">{title}</span>
       <span className="dev-bar__actions">
+        {extra ? (
+          <button type="button" className="button" onClick={extra.onClick} disabled={extra.disabled} title={extra.title}>
+            {extra.label}
+          </button>
+        ) : null}
         {primary ? (
           <button
             type="button"
