@@ -76,8 +76,8 @@ describe('Models', () => {
     const dialog = screen.getByRole('dialog', { name: 'Ajouter un modèle' });
     await userEvent.selectOptions(within(dialog).getByLabelText('Fournisseur'), 'openai');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Ajouter' }));
-    expect(dialog.textContent).toContain('Indiquez le nom du modèle.');
-    expect(dialog.textContent).toContain('Indiquez la clé d’API.');
+    expect(dialog.textContent).toContain('Indique le nom du modèle.');
+    expect(dialog.textContent).toContain('Indique la clé d’API.');
 
     await userEvent.type(within(dialog).getByLabelText('Nom du modèle'), 'gpt-test');
     await userEvent.type(within(dialog).getByLabelText('Clé d’API'), KEY);
@@ -106,7 +106,7 @@ describe('Models', () => {
     expect(within(dialog).getByLabelText('Clé d’API (facultative)')).toHaveAttribute('type', 'password');
     await userEvent.type(within(dialog).getByLabelText('Nom du modèle'), 'llama3.1:8b');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Tester' }));
-    expect(dialog.textContent).toContain('Indiquez l’adresse du serveur.');
+    expect(dialog.textContent).toContain('Indique l’adresse du serveur.');
     await userEvent.type(within(dialog).getByLabelText('Adresse du serveur'), 'http://own.example.com/v1');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Tester' }));
     expect(await within(dialog).findByText(/own\.example\.com est le serveur lui-même/)).toBeInTheDocument();
