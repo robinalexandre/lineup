@@ -170,9 +170,10 @@ the same page), the page has finished loading, and the raw page then holds the p
 nowhere: text, every attribute, fields' values, open shadow roots, and the address split
 into its path, each query value and its fragment, each decoded (`+` as a space), all
 compared in lower case too, recognised by salted fingerprints, never the value, in every
-frame of the page. If it is still there, the address won't decode, or the page has a frame
-from another origin or a closed shadow root that no check can read, the tab stays held and the assistant asks you to
-continue in the browser's page; a check that can't be made keeps the hold. Past the hold,
+frame of the page, whatever its origin (the analytics frames most signed-in pages carry
+are checked too). If it is still there, the address won't decode, or the page has a frame
+the check can't run in or a closed shadow root, the tab stays held and the assistant asks
+you to continue in the browser's page; a check that can't be made keeps the hold. Past the hold,
 for as long as the tab is open, a second layer still blanks a filled login in snapshots and
 masks it in captures (a read whose check can't run is refused), and a "show password"
 control is never clicked. The assistant's
