@@ -215,7 +215,8 @@ Device = {
   `sessions_live_state` (the live state of terminal sessions, §8.7) and `sessions_plan`
   (Claude's plan on a session, §8.3 and §8.4) and `sessions_pr_links_manual` (a PR linked to
   a session or unlinked by hand, §8.8) and `computers_status` (each computer's battery, CPU,
-  memory and disk, §8.9) and `sessions_last_reply` (the start of Claude's latest reply on
+  memory and disk, §8.9) and `computers_power` (each computer's state, woken and put to sleep
+  from Settings › Devices, §8.9) and `sessions_last_reply` (the start of Claude's latest reply on
   each session, §8.3) and `sessions_shell` (a `!` command run in a session's folder, each
   computer turning it on itself, §8.4) and `sessions_quick_commands` (saved quick commands per
   repo for that `!` mode, §8.4) and `sessions_agents` (each session's coding agent, and new
@@ -2768,7 +2769,7 @@ computer's `machine`; every body carries `machine`, which must be the token's, e
 
 | Method + path | Request | Response |
 |---|---|---|
-| `POST /sessions/remote/runner/poll` | `{"machine", "computer": "on" \| "off", "repos"?: [{"id", "default"?}] (≤100), "running"?: [command id], "held"?: {"<command id>": "open_in_terminal" \| "busy"}, "version"?, "coder"?: bool, "shell"?: "on" \| "off", "cleanup"?: "on" \| "off", "agents"?: [{"id", "installed": bool, "supports": AgentSupports}] (≤10, runner 1.5), "wait"?: 0-25}` | `{"enabled": bool, "commands": [RunnerCommand], "stop": [command id], "activity_kinds": ["tool", "text", "turn_end", "plan"]}` (`activity_kinds`: what the activity event takes; absent on an older hub). Records the report, then answers at once when a command waits or one is to stop, else after `wait` seconds. Never a command while the app's switch or `computer` is off; a `shell` command only to a runner that sends `shell` (one without it gets them `failed`: too old). A command for another agent than Claude Code carries `"agent"` and goes only to a runner that reports it installed; a queued one whose agent the runner no longer reports (or a runner that sends no `agents`) ends `failed` with why, never run as Claude Code |
+| `POST /sessions/remote/runner/poll` | `{"machine", "computer": "on" \| "off", "repos"?: [{"id", "default"?}] (≤100), "running"?: [command id], "held"?: {"<command id>": "open_in_terminal" \| "busy"}, "version"?, "coder"?: bool, "shell"?: "on" \| "off", "cleanup"?: "on" \| "off", "sleep"?: "on" \| "off" (runner 1.8), "agents"?: [{"id", "installed": bool, "supports": AgentSupports}] (≤10, runner 1.5), "wait"?: 0-25}` | `{"enabled": bool, "commands": [RunnerCommand], "stop": [command id], "activity_kinds": ["tool", "text", "turn_end", "plan"], "sleep"?: {"id": "sl_…", "confirmed": bool}}` (`activity_kinds`: what the activity event takes; absent on an older hub. `sleep`: a request to put the computer to sleep, only to a runner that sent `sleep: "on"`, §8.9; answers at once when one waits). Records the report, then answers at once when a command waits or one is to stop, else after `wait` seconds. Never a command while the app's switch or `computer` is off; a `shell` command only to a runner that sends `shell` (one without it gets them `failed`: too old). A command for another agent than Claude Code carries `"agent"` and goes only to a runner that reports it installed; a queued one whose agent the runner no longer reports (or a runner that sends no `agents`) ends `failed` with why, never run as Claude Code |
 | `POST /sessions/remote/runner/commands/{id}/claim` | `{"machine", "run_id": 8-64 letters, digits, dashes}` | `{"command": RunnerCommand}`, now `running`. The same `run_id` again answers the same; any other `409 not_queued`. `409 remote_off`, `computer_off` |
 | `POST /sessions/remote/runner/commands/{id}/events` | `{"machine", "run_id", "event": "started" \| "progress" \| "activity" \| "done" \| "failed" \| "canceled", "detail"?: string, "rights"?: Rights (with `started` only), "items"?: [item] (with `activity` only), "diff"?: RunnerDiff (with `done`, `failed` or `canceled` only, for a command that asked for it: §8.10)}` | `{"state", "stop": bool}`. `409 not_yours` for another run's command |
 | `POST /sessions/remote/runner/commands/{id}/prompts` | `{"machine", "run_id", "kind", "tool"?, "summary"?, "detail"?, "questions"?, "risk"?: {"level", "reasons"}, "session_rules"?: [string] (≤10, kind `permission` only), "session_digest"?: 64 hex (the rules are dropped without it)}` | `201 {"prompt": Prompt}` |
@@ -3116,12 +3117,66 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "running": true,                            // a session is open there
                 "uploader_version": "1.6" | null,           // as its uploader last said
                 "runner_version": "1.3" | null,             // as its runner last polled
-                "needs_update": ["uploader", "runner"]}],   // those older than expected, else []
+                "needs_update": ["uploader", "runner"],     // those older than expected, else []
+                // feature computers_power (absent on an older server):
+                "state": "running" | "asleep" | "online" | "offline",
+                "last_seen_at": instant,                    // its latest report or runner poll
+                "runner_online": true,                      // its runner asked within 90 s
+                "wake": true,                               // set up in WAKE_DEVICES
+                "sleep": "on" | "off" | null}],             // its own sleep switch (null: no
+                                                            // runner, or one older than 1.8)
  "expected_versions": {"uploader": "1.6", "runner": "1.3"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
 last figures with that age, never 0.
+
+**Wake and sleep** (feature `computers_power` in `GET /about`, listed with `computers_status`;
+an older server lists neither the name nor the fields above, and answers `404` on these
+routes: show the computers without state, wake or sleep). The app's Settings › Devices lists
+the computers next to the paired apps.
+
+`state`: `running` while a session is open there (as `running`); `asleep` once its runner said
+it goes to sleep (below) and nothing came from the computer since (a report within 60 seconds
+of it is the runner's last poll before sleeping); `online` while its runner asks, or within 20
+minutes of a report; `offline` otherwise.
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /sessions/computers/{machine}` | | `{"computer": Computer}` (one item of the list above). `404` for a computer that never reported |
+| `POST /sessions/computers/{machine}/wake` | `{"minutes"?: 1-240 (default 15)}` | `{"machine", "outcome": "awake" \| "sent" \| "silent", "minutes"}`. Any paired app. `409 no_wake` when no `WAKE_DEVICES` entry is this computer; `502 wake_failed` (the packet or Home Assistant failed) or `wake_refused` (its wake service refused), with `detail`; `422` (`minutes`) |
+| `POST /sessions/computers/{machine}/sleep` | `{"confirmed"?: bool, "wait"?: 0-25 (default 20)}` | `201 {"sleep": SleepRequest}`, as it stands once its runner answered or `wait` passed (`queued` then). Trusted app only (`403 untrusted_pairing`, `no_passkey`, `passkey_required`, as for send, §8.4). `409 no_runner`, `runner_offline` (its runner did not ask within 90 s), `sleep_unsupported` (a runner older than 1.8), `sleep_off` (its own switch is off), `session_running` (a session is open or driven there and `confirmed` is not true); `422` (`confirmed`, `wait`) |
+| `GET /sessions/computers/{machine}/sleep` | | `{"sleep": SleepRequest \| null}`: the computer's latest request |
+| `POST /sessions/remote/runner/sleep/{id}` (token kind `runner`) | `{"machine", "result": "sleeping" \| "refused" \| "failed", "detail"?: string}` | `{"sleep": SleepRequest}`. `404` for another computer's request; `409 not_queued` once it ended (only `failed` may follow `sleeping`); `422` (`result`, `machine`) |
+
+```json
+SleepRequest = {"id": "sl_0123456789abcdef", "machine": "mac", "confirmed": false,
+                "state": "queued" | "sleeping" | "refused" | "failed" | "expired",
+                "detail": "Sleep is off on mac: run session_remote.py sleep allow there." | null,
+                "created_at": instant, "ended_at": instant | null}
+```
+
+- **Wake** goes the way the `wake_device` tool does ([wake.md](wake.md)): the same packet,
+  Home Assistant call or sleep-proxy knock, and with `host` set the same wait of up to 90
+  seconds for the computer to answer, so the request may take that long. `awake`: it answered;
+  `sent`: no `host` to tell; `silent`: it did not answer. A computer is matched to its
+  `WAKE_DEVICES` entry by machine name: the entry's `machine`, else its `name`, against the
+  name its uploader and runner are paired under (the same key the handoff notes' `for:` uses).
+- **Sleep** is a request on the runner's channel, never a command of the queue: the next poll
+  of that computer's runner (§8.4) carries it as `sleep`, whatever the sessions' switches, but
+  only while its runner says its own switch is `on` (`session_remote.py sleep allow`, a local
+  file the hub never writes, off by default). The hub queues one only for a runner that asked
+  within 90 seconds; one not taken within 60 seconds expires (a computer coming back later
+  must not fall asleep under the user's hands), a newer request replaces one waiting, and a
+  runner that reports its switch `off` (or no switch: too old) ends it `refused` (`failed`).
+- **The runner decides last.** It refuses (`refused`, with why) while its switch is off, or
+  while one of its runs goes on and the request is not `confirmed`. Otherwise it answers
+  `sleeping` first (the network goes with the sleep), then runs the system's own command:
+  `pmset sleepnow` (macOS), `systemctl suspend` (Linux), `rundll32.exe
+  powrprof.dll,SetSuspendState 0,1,0` (Windows, which hibernates instead when hibernation is
+  on). A command that exits with an error is told as `failed` with `"exit 1: …"`.
+- **The app confirms** before every sleep, and says a session runs there when `state` is
+  `running` (its confirmation then sends `confirmed: true`).
 
 **Versions.** The hub carries the version of `clients/session_upload` it expects for each of
 the two programs (`EXPECTED_UPLOADER`, `EXPECTED_RUNNER` in `hub_computers.py`) and answers
@@ -3755,6 +3810,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/live` (feature `sessions_live_state`) | `uploader` | §8.7 |
 | `PUT /sessions/status` (feature `computers_status`) | `uploader` | §8.9 |
 | `GET /sessions/computers` (feature `computers_status`) | `app` | §8.9 |
+| `GET /sessions/computers/{machine}`, `POST /sessions/computers/{machine}/wake`, `POST`, `GET /sessions/computers/{machine}/sleep` (feature `computers_power`) | `app` (sleep: a trusted app) | §8.9 |
+| `POST /sessions/remote/runner/sleep/{id}` (feature `computers_power`) | `runner` | §8.9 |
 | `GET /sessions/remote`, `PUT /sessions/remote/machines/{machine}`, `POST /sessions/remote/send`, `POST /sessions/remote/start`, `GET /sessions/remote/commands`, `GET /sessions/remote/commands/{id}`, `POST /sessions/remote/commands/{id}/cancel`, `GET /sessions/remote/prompts`, `POST /sessions/remote/prompts/{id}/answer`, `GET /sessions/remote/activity`, `GET /sessions/{id}/rights` (feature `sessions_remote`), `POST /sessions/remote/shell` (`sessions_shell`), `GET`, `PUT /sessions/remote/quick-commands` (`sessions_quick_commands`) | `app` | §8.4 |
 | `POST /sessions/remote/runner/poll`, `POST /sessions/remote/runner/commands/{id}/claim`, `/events`, `/prompts`, `GET /sessions/remote/runner/prompts/{id}` | `runner` | §8.4 |
 | `POST /sessions/remote/races`, `GET /sessions/remote/races`, `GET /sessions/remote/races/{id}`, `POST /sessions/remote/races/{id}/keep` (feature `sessions_race`) | `app` | §8.10 |

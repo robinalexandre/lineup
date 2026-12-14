@@ -58,7 +58,12 @@ from lineup_agent.hub import (
     respond,
     visible,
 )
-from lineup_agent.hub_computers import EXPECTED_RUNNER, is_older, note_runner_status
+from lineup_agent.hub_computers import (
+    EXPECTED_RUNNER,
+    is_older,
+    note_runner_status,
+    session_running,
+)
 from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_push import Event
 from lineup_agent.hub_sessions import (
@@ -221,6 +226,16 @@ DIFF_FILES = 300
 DIFF_PATCH = 200_000
 DIFF_STATUSES = ("added", "removed", "modified", "renamed")
 _BASE = re.compile(r"[0-9a-f]{7,64}")
+
+# Putting a computer to sleep (API §8.9, "Wake and sleep"): a request waits this long for its
+# runner (a computer that comes back later must not fall asleep under the user's hands), and
+# the app's request waits up to SLEEP_WAIT seconds for the runner's answer.
+SLEEP_QUEUE = timedelta(seconds=60)
+SLEEP_WAIT = 20
+SLEEP_STATES = ("queued", "sleeping", "refused", "failed", "expired")
+SLEEP_RESULTS = ("sleeping", "refused", "failed")
+_SLEEP_ID = re.compile(r"sl_[0-9a-f]{16}")
+SLEEP_OFF = "Sleep is off on {machine}: run session_remote.py sleep allow there."
 
 
 def valid_branch(name: str) -> bool:
@@ -460,7 +475,13 @@ class RemoteQueue:
             "AND expires_at < ?",
             (stamp,),
         )
+        db.execute(
+            "UPDATE remote_sleeps SET state = 'expired', ended_at = ?, detail = ? "
+            "WHERE state = 'queued' AND created_at < ?",
+            (stamp, "Its runner did not take it in time.", iso(now - SLEEP_QUEUE)),
+        )
         old = iso(now - KEPT_FOR)
+        db.execute("DELETE FROM remote_sleeps WHERE created_at < ?", (old,))
         for table in ("remote_prompts", "remote_activity"):
             db.execute(
                 f"DELETE FROM {table} WHERE command_id IN (SELECT id FROM "  # noqa: S608
@@ -1508,11 +1529,13 @@ class RemoteQueue:
             db, stamp = self.store.db, iso(self.now)
             db.execute(
                 "INSERT INTO remote_machines (machine, computer, repos, runner_version, coder, "
-                "last_poll_at, shell, cleanup, agents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "last_poll_at, shell, cleanup, agents, sleep) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT (machine) DO UPDATE SET computer = excluded.computer, "
                 "repos = excluded.repos, runner_version = excluded.runner_version, "
                 "coder = excluded.coder, last_poll_at = excluded.last_poll_at, "
-                "shell = excluded.shell, cleanup = excluded.cleanup, agents = excluded.agents",
+                "shell = excluded.shell, cleanup = excluded.cleanup, agents = excluded.agents, "
+                "sleep = excluded.sleep",
                 (
                     machine,
                     report["computer"],
@@ -1523,8 +1546,10 @@ class RemoteQueue:
                     report["shell"],
                     report["cleanup"],
                     json.dumps(report["agents"]) if report["agents"] is not None else None,
+                    report["sleep"],
                 ),
             )
+            asleep = self._sleep_for_runner(machine, report["sleep"], stamp)
             installed = {a["id"] for a in agents_of(self._machine_row(machine))}
             for gone in db.execute(
                 "SELECT id, agent FROM remote_commands WHERE machine = ? AND state = 'queued' "
@@ -1596,12 +1621,142 @@ class RemoteQueue:
                 raced = self._raced([r["session_id"] for r in rows])
                 commands = [_runner_command(r, race=r["session_id"] in raced) for r in rows]
             # The activity kinds taken here: a runner sends a plan only when "plan" is one.
-            return {
+            found = {
                 "enabled": enabled,
                 "commands": commands,
                 "stop": stop,
                 "activity_kinds": list(ACTIVITY_KINDS),
             }
+            if asleep is not None:
+                # A sleep request rides the poll whatever the sessions' switches: only the
+                # computer's own sleep switch, checked above, lets it through.
+                found["sleep"] = asleep
+            return found
+
+        return self._locked(work)
+
+    # --- Sleep (API §8.9, "Wake and sleep") ------------------------------------------
+
+    def _sleep_json(self, row: Any) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "machine": row["machine"],
+            "confirmed": bool(row["confirmed"]),
+            "state": row["state"],
+            "detail": row["detail"],
+            "created_at": row["created_at"],
+            "ended_at": row["ended_at"],
+        }
+
+    def _end_sleep(self, sleep_id: str, state: str, detail: str | None, stamp: str) -> None:
+        self.store.db.execute(
+            "UPDATE remote_sleeps SET state = ?, detail = ?, ended_at = ? WHERE id = ?",
+            (state, detail, stamp, sleep_id),
+        )
+
+    def _sleep_for_runner(
+        self, machine: str, switch: str | None, stamp: str
+    ) -> dict[str, Any] | None:
+        """The request a poll hands its runner: only to a runner whose own switch is on.
+        One that turned it off, or one too old to say, ends it in words."""
+        row = self.store.db.execute(
+            "SELECT * FROM remote_sleeps WHERE machine = ? AND state = 'queued' "
+            "ORDER BY created_at DESC LIMIT 1",
+            (machine,),
+        ).fetchone()
+        if row is None:
+            return None
+        if switch != "on":
+            why = (
+                "This computer's runner is too old to sleep: update it."
+                if switch is None
+                else SLEEP_OFF.format(machine=machine)
+            )
+            self._end_sleep(row["id"], "refused" if switch else "failed", why, stamp)
+            return None
+        return {"id": row["id"], "confirmed": bool(row["confirmed"])}
+
+    def sleep(
+        self, machine: str, confirmed: bool, device_id: str, runners: set[str]
+    ) -> dict[str, Any]:
+        """Queues a sleep request for the computer's runner. Only to a runner that asked
+        lately and said its own sleep switch is on; while a session runs there, only once
+        the user confirmed."""
+
+        def work() -> dict[str, Any]:
+            db, stamp = self.store.db, iso(self.now)
+            row = self._machine_row(machine)
+            if row is None or machine not in runners:
+                raise Refused(409, "no_runner", f"{machine} has no runner paired.")
+            if not row["last_poll_at"] or row["last_poll_at"] < iso(self.now - ONLINE_WITHIN):
+                raise Refused(
+                    409,
+                    "runner_offline",
+                    f"{machine}'s runner has not asked the hub lately: the computer is asleep, "
+                    "off or away.",
+                )
+            if row["sleep"] not in COMPUTER:
+                raise Refused(
+                    409, "sleep_unsupported", "This computer's runner is too old to sleep."
+                )
+            if row["sleep"] != "on":
+                raise Refused(409, "sleep_off", SLEEP_OFF.format(machine=machine))
+            if not confirmed and session_running(self.store, machine, self.now):
+                raise Refused(
+                    409,
+                    "session_running",
+                    f"A session runs on {machine}: confirm to put it to sleep anyway.",
+                )
+            db.execute(
+                "UPDATE remote_sleeps SET state = 'expired', detail = ?, ended_at = ? "
+                "WHERE machine = ? AND state = 'queued'",
+                ("Replaced by a newer request.", stamp, machine),
+            )
+            sleep_id = _new_id("sl")
+            db.execute(
+                "INSERT INTO remote_sleeps (id, machine, confirmed, state, created_at, "
+                "created_by) VALUES (?, ?, ?, 'queued', ?, ?)",
+                (sleep_id, machine, int(confirmed), stamp, device_id),
+            )
+            return self._sleep_json(self._sleep_row(sleep_id))
+
+        return self._locked(work)
+
+    def _sleep_row(self, sleep_id: str) -> Any:
+        return self.store.db.execute(
+            "SELECT * FROM remote_sleeps WHERE id = ?", (sleep_id,)
+        ).fetchone()
+
+    def sleep_request(self, machine: str, sleep_id: str | None = None) -> dict[str, Any] | None:
+        """One request, or the computer's latest."""
+
+        def work() -> dict[str, Any] | None:
+            if sleep_id is not None:
+                row = self._sleep_row(sleep_id)
+                return self._sleep_json(row) if row and row["machine"] == machine else None
+            row = self.store.db.execute(
+                "SELECT * FROM remote_sleeps WHERE machine = ? "
+                "ORDER BY created_at DESC, id DESC LIMIT 1",
+                (machine,),
+            ).fetchone()
+            return self._sleep_json(row) if row else None
+
+        return self._locked(work)
+
+    def sleep_result(
+        self, machine: str, sleep_id: str, result: str, detail: str | None
+    ) -> dict[str, Any]:
+        """The runner's answer: it goes to sleep now, refused (its switch, a session that
+        runs), or its sleep command failed (which may follow ``sleeping``)."""
+
+        def work() -> dict[str, Any]:
+            row = self._sleep_row(sleep_id)
+            if row is None or row["machine"] != machine:
+                raise Refused(404, "not_found", "No such sleep request.")
+            if not (row["state"] == "queued" or (row["state"], result) == ("sleeping", "failed")):
+                raise Refused(409, "not_queued", f"This request is {row['state']} already.")
+            self._end_sleep(sleep_id, result, detail, iso(self.now))
+            return self._sleep_json(self._sleep_row(sleep_id))
 
         return self._locked(work)
 
@@ -2097,9 +2252,13 @@ def _report(body: dict[str, Any]) -> dict[str, Any]:
     cleanup = body.get("cleanup")
     if cleanup is not None and cleanup not in COMPUTER:
         raise invalid("cleanup", "cleanup is on or off: this computer's own switch for removals.")
+    sleep = body.get("sleep")
+    if sleep is not None and sleep not in COMPUTER:
+        raise invalid("sleep", "sleep is on or off: this computer's own switch for sleeping.")
     return {
         "agents": _reported_agents(body.get("agents")),
         "shell": shell,
+        "sleep": sleep,
         "cleanup": cleanup,
         "computer": computer,
         "repos": repos,
@@ -2615,6 +2774,48 @@ async def answer_prompt(prompt_id: str, request: Request, device: AppDevice) -> 
     return respond(request, {"prompt": found})
 
 
+# --- Sleep, from Settings › Devices (API §8.9, "Wake and sleep") --------------------------
+
+
+def _computer_name(machine: str) -> str:
+    if not _MACHINE.fullmatch(machine):
+        raise not_found("No such computer.")
+    return machine
+
+
+@router.post("/sessions/computers/{machine}/sleep")
+async def sleep_computer(machine: str, request: Request, device: AppDevice) -> Response:
+    """Queues a sleep request for the computer's runner and waits a little for its answer:
+    the request as it stands then (``queued`` when the runner did not answer yet)."""
+    machine = _computer_name(machine)
+    check_trusted(request, device)
+    body = await read_json(request)
+    confirmed = body.get("confirmed", False)
+    if not isinstance(confirmed, bool):
+        raise invalid("confirmed", "confirmed is true or false.")
+    wait = body.get("wait", SLEEP_WAIT)
+    if not isinstance(wait, int) or isinstance(wait, bool) or not 0 <= wait <= MAX_WAIT:
+        raise invalid("wait", f"wait is 0 to {MAX_WAIT} seconds.")
+    queue = remote_queue(request)
+    found = await _call(queue.sleep, machine, confirmed, device.id, _runners(request))
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + wait
+    while found["state"] == "queued" and loop.time() < deadline:
+        if await request.is_disconnected():
+            break
+        await asyncio.sleep(min(0.5, max(0.0, deadline - loop.time())))
+        found = await _call(queue.sleep_request, machine, found["id"]) or found
+    return respond(request, {"sleep": found}, 201)
+
+
+@router.get("/sessions/computers/{machine}/sleep")
+async def last_sleep(machine: str, request: Request, _: AppDevice) -> Response:
+    """The computer's latest sleep request, or null."""
+    machine = _computer_name(machine)
+    found = await _call(remote_queue(request).sleep_request, machine)
+    return respond(request, {"sleep": found})
+
+
 # --- The runner's routes -----------------------------------------------------------------
 
 
@@ -2635,11 +2836,27 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
     deadline = loop.time() + wait
     while True:
         found = await _call(queue.poll, machine, report)
-        if found["commands"] or found["stop"] or loop.time() >= deadline:
+        if found["commands"] or found["stop"] or found.get("sleep") or loop.time() >= deadline:
             return respond(request, found)
         if await request.is_disconnected():
             return respond(request, found)
         await asyncio.sleep(min(1.0, max(0.0, deadline - loop.time())))
+
+
+@router.post("/sessions/remote/runner/sleep/{sleep_id}")
+async def runner_sleep(sleep_id: str, request: Request, device: RunnerDevice) -> Response:
+    """The runner's answer to a sleep request: ``sleeping``, ``refused`` or ``failed``."""
+    body = await read_json(request)
+    machine = _runner_machine(body, device)
+    if not _SLEEP_ID.fullmatch(sleep_id):
+        raise not_found("No such sleep request.")
+    result = body.get("result")
+    if result not in SLEEP_RESULTS:
+        raise invalid("result", f"result is one of {SLEEP_RESULTS}.")
+    detail = body.get("detail")
+    detail = clean_line(detail, DETAIL_LIMIT) if isinstance(detail, str) else None
+    found = await _call(remote_queue(request).sleep_result, machine, sleep_id, result, detail)
+    return respond(request, {"sleep": found})
 
 
 @router.post("/sessions/remote/runner/worktrees")

@@ -3335,6 +3335,8 @@ def start_hub(
     app.state.followups = getattr(registry, "followups", None)
     app.state.sentinel = getattr(registry, "sentinel", None)
     app.state.reachable_repos = getattr(registry, "reachable_repos", None)
+    # The computers WAKE_DEVICES sets up: Settings › Devices wakes them (hub_computers.py).
+    app.state.wakers = getattr(registry, "wakers", None)
     app.state.folder_suggestions = getattr(registry, "folder_suggestions", None)
     app.state.mail_automations = getattr(registry, "mail_automations", None)
     app.state.mail_outbox = getattr(registry, "mail_outbox", None)
@@ -3406,6 +3408,7 @@ def start_hub(
             "sessions_plan",
             "sessions_pr_links_manual",
             "computers_status",
+            "computers_power",
             "sessions_last_reply",
         }
     if app.state.hub_pr_snapshot is not None:

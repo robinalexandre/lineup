@@ -42,7 +42,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.7"
+VERSION = "1.8"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -3108,6 +3108,51 @@ def shell_on(config: dict[str, Any]) -> bool:
     return isinstance(shell, dict) and shell.get("enabled") is True
 
 
+# --- Sleep from the app (API §8.9, "Wake and sleep") --------------------------------------
+
+SLEEP_OFF = "Sleep is off on this computer: run session_remote.py sleep allow there."
+SLEEP_BUSY = "A session runs on this computer: confirm in the app to put it to sleep anyway."
+SLEEP_TIMEOUT = 30
+SLEEP_ID = re.compile(r"sl_[0-9a-f]{16}")
+# The platform's own sleep command, run with no shell. On Windows SetSuspendState hibernates
+# instead when hibernation is on (powercfg /hibernate off makes it sleep).
+SLEEP_COMMANDS = {
+    "macos": ["pmset", "sleepnow"],
+    "linux": ["systemctl", "suspend"],
+    "windows": ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"],
+}
+
+
+def sleep_on(config: dict[str, Any]) -> bool:
+    """This computer's own switch for sleep from the app: off unless allowed here."""
+    sleep = config.get("sleep")
+    return isinstance(sleep, dict) and sleep.get("enabled") is True
+
+
+def sleep_command(platform: str) -> list[str] | None:
+    command = SLEEP_COMMANDS.get(platform)
+    return list(command) if command else None
+
+
+def sleep_exec(argv: list[str]) -> tuple[int, str]:
+    """The one place the sleep command runs, so a test can answer in its stead."""
+    try:
+        done = subprocess.run(  # noqa: S603 (a fixed command of SLEEP_COMMANDS)
+            argv,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=SLEEP_TIMEOUT,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        # Windows returns only once it woke: a command that outlived its limit slept.
+        return 0, ""
+    except OSError as error:
+        return 127, str(error)
+    return done.returncode, (done.stderr or done.stdout or "").strip()
+
+
 class Capture:
     """What one stream printed, bounded: its first and last bytes, the middle counted."""
 
@@ -3490,6 +3535,9 @@ class Runner:
             # Whether this computer removes worktrees at all (its own switch, `cleanup`): off,
             # the app's preview shows what a pass would remove and nothing goes.
             "cleanup": "on" if cleanup_on(self.config) else "off",
+            # Whether the app may put this computer to sleep (its own switch, `sleep`): the
+            # hub sends no request while it is off.
+            "sleep": "on" if sleep_on(self.config) else "off",
             # The coding agents found here and what each can do from the app: the hub starts
             # a session only with an agent its runner reports installed.
             "agents": self.agents(),
@@ -3544,6 +3592,9 @@ class Runner:
             k for k in (kinds if isinstance(kinds, list) else []) if isinstance(k, str)
         )
         self.held = {}
+        request = answer.get("sleep")
+        if isinstance(request, dict) and SLEEP_ID.fullmatch(str(request.get("id"))):
+            self.sleep(request)
         for command in answer.get("commands") or []:
             if not _sane(command):
                 log(self.files, f"skipped a command of an unknown shape: {command.get('id')}")
@@ -3602,6 +3653,42 @@ class Runner:
             self.lives[delivery.command["session_id"]] = live
             live.start()
         return answer
+
+    def sleep(self, request: dict[str, Any], platform: str | None = None) -> str:
+        """Puts this computer to sleep for the app: only with its own switch on, and while
+        a run of this runner goes on only when the user confirmed. Says so to the hub
+        before sleeping (after, the network is gone), and again if the command failed."""
+        sleep_id = request["id"]
+        command = sleep_command(platform or service_platform())
+        if not sleep_on(self.config):
+            result, why = "refused", SLEEP_OFF
+        elif self.running() and request.get("confirmed") is not True:
+            result, why = "refused", SLEEP_BUSY
+        elif command is None:
+            result, why = "failed", "This system has no sleep command the runner knows."
+        else:
+            result, why = "sleeping", None
+        self._sleep_said(sleep_id, result, why)
+        if result != "sleeping" or command is None:
+            log(self.files, f"{sleep_id}: sleep {result}: {why}")
+            return result
+        log(self.files, f"{sleep_id}: going to sleep ({' '.join(command)})")
+        code, said = sleep_exec(command)
+        if code != 0:
+            detail = f"exit {code}" + (f": {said[:200]}" if said else "")
+            log(self.files, f"{sleep_id}: sleep failed: {detail}")
+            self._sleep_said(sleep_id, "failed", detail)
+            return "failed"
+        return result
+
+    def _sleep_said(self, sleep_id: str, result: str, detail: str | None) -> None:
+        body: dict[str, Any] = {"result": result}
+        if detail:
+            body["detail"] = detail
+        try:
+            self.hub.call("POST", f"/sessions/remote/runner/sleep/{sleep_id}", body)
+        except (su.HubError, su.Unreachable) as error:
+            log(self.files, f"{sleep_id}: not told to the hub: {error}")
 
     def _refuse(self, command: dict[str, Any], why: str) -> None:
         """A command its agent cannot take here, or cannot take guarded: claimed, then ended
@@ -4603,6 +4690,18 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     sh.add_argument("state", nargs="?", choices=("on", "off"))
+    sl = commands.add_parser(
+        "sleep",
+        help="let the app put this computer to sleep (allow, deny; none: show)",
+        description=(
+            "Sleep from Lineup: a trusted app's Sleep button (Settings > Devices) asks this "
+            "runner to run the system's sleep command (pmset sleepnow, systemctl suspend, "
+            "SetSuspendState), refused while a run of this runner goes on unless the user "
+            "confirmed. Off by default; kept in remote.json, which the hub never writes. Needs "
+            "'on' and the runner running."
+        ),
+    )
+    sl.add_argument("state", nargs="?", choices=("allow", "deny"))
     cl = commands.add_parser(
         "cleanup",
         help="remove the worktrees whose pull requests ended, or only preview it (on, off)",
@@ -4792,6 +4891,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return 0
     if args.command == "shell":
         return shell_command(files, config, args.state)
+    if args.command == "sleep":
+        return sleep_switch_command(files, config, args.state)
     if args.command == "cleanup":
         return cleanup_command(files, config, args.state)
     if args.command in ("worktrees", "tidy"):
@@ -4847,6 +4948,23 @@ def shell_command(files: Files, config: dict[str, Any], state: str | None) -> in
     print(f"Shell commands from Lineup: {state} on this computer ({told}).")
     if state == "on" and not config["enabled"]:
         print("Sessions from Lineup are still off here: run 'on' too.")
+    return 0
+
+
+def sleep_switch_command(files: Files, config: dict[str, Any], state: str | None) -> int:
+    """``sleep allow|deny``: this computer's own switch for sleep from the app, changed here
+    only and said to the hub; with no state, where it stands."""
+    if state is None:
+        now = "allowed" if sleep_on(config) else "denied"
+        print(f"Sleep from Lineup: {now} on this computer.")
+        return 0
+    config["sleep"] = {"enabled": state == "allow"}
+    save_config(files, config)
+    told = tell_hub(files)
+    shown = "allowed" if state == "allow" else "denied"
+    print(f"Sleep from Lineup: {shown} on this computer ({told}).")
+    if state == "allow" and not config["enabled"]:
+        print("Sessions from Lineup are off here: run 'on' too, so the runner asks the hub.")
     return 0
 
 
@@ -5019,6 +5137,7 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         f"  On this computer  {'on' if config['enabled'] else 'off · run on'}",
         "  Agents            " + (", ".join(found) or "none found"),
         f"  Shell commands    {'on' if shell_on(config) else 'off · run shell on to allow'}",
+        f"  Sleep from app    {'allowed' if sleep_on(config) else 'denied · run sleep allow'}",
         f"  Worktree clean-up {'on' if cleanup_on(config) else 'off · preview only'}",
         f"  Hub               {where}",
         f"  Service           {service_summary(service_platform())}",

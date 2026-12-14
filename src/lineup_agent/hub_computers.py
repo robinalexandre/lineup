@@ -12,14 +12,24 @@ from __future__ import annotations
 import json
 import logging
 import math
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from lineup_agent.config import get_settings
-from lineup_agent.hub import ROUTE, invalid, read_json, require_device, respond
+from lineup_agent.device_wake import DEFAULT_MINUTES, MAX_MINUTES, WakeError, WakeRefused, Wakers
+from lineup_agent.hub import (
+    _MACHINE,
+    ROUTE,
+    HubError,
+    invalid,
+    not_found,
+    read_json,
+    require_device,
+    respond,
+)
 from lineup_agent.hub_push import Event
 from lineup_agent.hub_sessions import (
     EARLIEST_INSTANT,
@@ -58,6 +68,15 @@ WARNINGS = ("disk_low", "battery_low")
 EXPECTED_UPLOADER = "1.7"
 EXPECTED_RUNNER = "1.6"
 MAX_VERSION = 20
+
+# A computer's state (API §8.9): online while its runner asks (it polls at least every 25 s;
+# hub_sessions_remote.ONLINE_WITHIN) or its uploader reported lately (every 15 minutes at
+# most, while Claude Code runs). After it said it goes to sleep, a report within the grace is
+# its runner's last poll before sleeping, not a sign it woke.
+RUNNER_WITHIN = timedelta(seconds=90)
+SEEN_WITHIN = timedelta(minutes=20)
+ASLEEP_GRACE = timedelta(seconds=60)
+SLEEP_SWITCH = ("on", "off")
 
 
 def version_key(version: Any) -> tuple[int, ...] | None:
@@ -237,7 +256,7 @@ def store_status(store: SessionStore, machine: str, status: dict[str, Any]) -> d
             warned = {}
         warned = {kind: when for kind, when in warned.items() if kind in WARNINGS}
         active = warnings_of(status, frozenset(warned))
-        running = _running(store, machine, now)
+        running = session_running(store, machine, now)
         begin = [kind for kind in active if kind not in warned] if running else []
         warned = {kind: when for kind, when in warned.items() if kind in active}
         for kind in begin:
@@ -268,8 +287,9 @@ def store_status(store: SessionStore, machine: str, status: dict[str, Any]) -> d
     return {"stored": True, "begin": begin, "warned": warned}
 
 
-def _running(store: SessionStore, machine: str, now: datetime) -> bool:
-    """A session is open on this computer, or the app is driving one there."""
+def session_running(store: SessionStore, machine: str, now: datetime) -> bool:
+    """A session is open on this computer, or the app is driving one there. Called under
+    the store's lock."""
     cutoff = iso(now - OPEN_LIFETIME)
     opened = store.db.execute(
         "SELECT 1 FROM open_sessions o JOIN sessions s ON s.id = o.session_id "
@@ -286,26 +306,95 @@ def _running(store: SessionStore, machine: str, now: datetime) -> bool:
     return driven is not None
 
 
-def computers(store: SessionStore) -> dict[str, Any]:
+def _parsed(stamp: str) -> datetime:
+    return datetime.fromisoformat(stamp).astimezone(UTC)
+
+
+def _state(
+    store: SessionStore, machine: str, running: bool, seen: str, runner_online: bool, now: datetime
+) -> str:
+    """``running``, ``asleep`` (it said it went to sleep and nothing came since), ``online``
+    (its runner asks, or it reported lately) or ``offline``."""
+    if running:
+        return "running"
+    slept = store.db.execute(
+        "SELECT state, ended_at FROM remote_sleeps WHERE machine = ? "
+        "ORDER BY created_at DESC, id DESC LIMIT 1",
+        (machine,),
+    ).fetchone()
+    if slept is not None and slept["state"] == "sleeping" and slept["ended_at"]:
+        # The runner's last poll may come in the seconds before the computer sleeps.
+        if _parsed(seen) < _parsed(slept["ended_at"]) + ASLEEP_GRACE:
+            return "asleep"
+    if runner_online or _parsed(seen) >= now - SEEN_WITHIN:
+        return "online"
+    return "offline"
+
+
+def _computer(
+    store: SessionStore, row: Any, now: datetime, wakeable: frozenset[str]
+) -> dict[str, Any]:
+    machine = row["machine"]
+    status = _stored(row)
+    status["warnings"] = warnings_of(status)
+    status["running"] = session_running(store, machine, now)
+    status["runner_version"] = row["runner_version"]
+    status["needs_update"] = needs_update(row["runner_version"], row["uploader_version"])
+    polled = row["last_poll_at"]
+    runner_online = bool(polled) and _parsed(polled) >= now - RUNNER_WITHIN
+    seen = max(stamp for stamp in (row["observed_at"], polled) if stamp)
+    status["last_seen_at"] = seen
+    status["runner_online"] = runner_online
+    status["state"] = _state(store, machine, status["running"], seen, runner_online, now)
+    # Wake and sleep (API §8.9): set up in WAKE_DEVICES for this machine, and the computer's
+    # own switch for sleep as its runner last said it (null: no runner, or one too old).
+    status["wake"] = machine in wakeable
+    status["sleep"] = row["sleep"] if row["sleep"] in SLEEP_SWITCH else None
+    return status
+
+
+def _rows(store: SessionStore, machine: str | None = None) -> list[Any]:
+    where, args = ("WHERE s.machine = ? ", (machine,)) if machine else ("", ())
+    return store.db.execute(
+        "SELECT s.*, r.runner_version, r.last_poll_at, r.sleep FROM machine_status s "  # noqa: S608
+        f"LEFT JOIN remote_machines r ON r.machine = s.machine {where}ORDER BY s.machine",
+        args,
+    ).fetchall()
+
+
+def computers(store: SessionStore, wakeable: frozenset[str] = frozenset()) -> dict[str, Any]:
     """``GET /sessions/computers``: every computer that ever reported, by name."""
     now = store.now()
     with store.lock:
-        rows = store.db.execute(
-            "SELECT s.*, r.runner_version FROM machine_status s "
-            "LEFT JOIN remote_machines r ON r.machine = s.machine ORDER BY s.machine"
-        ).fetchall()
-        found = []
-        for row in rows:
-            status = _stored(row)
-            status["warnings"] = warnings_of(status)
-            status["running"] = _running(store, row["machine"], now)
-            status["runner_version"] = row["runner_version"]
-            status["needs_update"] = needs_update(row["runner_version"], row["uploader_version"])
-            found.append(status)
+        found = [_computer(store, row, now, wakeable) for row in _rows(store)]
     return {
         "computers": found,
         "expected_versions": {"uploader": EXPECTED_UPLOADER, "runner": EXPECTED_RUNNER},
     }
+
+
+def computer(
+    store: SessionStore, machine: str, wakeable: frozenset[str] = frozenset()
+) -> dict[str, Any] | None:
+    """``GET /sessions/computers/{machine}``: one computer, None when it never reported."""
+    now = store.now()
+    with store.lock:
+        rows = _rows(store, machine)
+        return _computer(store, rows[0], now, wakeable) if rows else None
+
+
+def wakers_of(app: Any) -> Wakers | None:
+    """The computers the server may wake (WAKE_DEVICES, device_wake.py), as the agent's
+    tools hold them."""
+    wakers = getattr(app.state, "wakers", None)
+    return wakers if wakers else None
+
+
+def wakeable(app: Any) -> frozenset[str]:
+    """The machine names a WAKE_DEVICES entry wakes: its ``machine``, else its ``name``,
+    compared with the name the computer's uploader and runner are paired under."""
+    wakers = wakers_of(app)
+    return frozenset(wakers.machines) if wakers else frozenset()
 
 
 # --- The warnings' push --------------------------------------------------------------------
@@ -384,4 +473,44 @@ async def put_status(request: Request, device: UploaderDevice) -> Response:
 @router.get("/sessions/computers")
 async def get_computers(request: Request, _: AppDevice) -> Response:
     store = session_store(request)
-    return respond(request, await run_in_threadpool(computers, store))
+    found = await run_in_threadpool(computers, store, wakeable(request.app))
+    return respond(request, found)
+
+
+@router.get("/sessions/computers/{machine}")
+async def get_computer(machine: str, request: Request, _: AppDevice) -> Response:
+    store = session_store(request)
+    if not _MACHINE.fullmatch(machine):
+        raise not_found("No such computer.")
+    found = await run_in_threadpool(computer, store, machine, wakeable(request.app))
+    if found is None:
+        raise not_found("No such computer.")
+    return respond(request, {"computer": found})
+
+
+@router.post("/sessions/computers/{machine}/wake")
+async def wake_computer(machine: str, request: Request, _: AppDevice) -> Response:
+    """Wakes the computer the way ``wake_device`` does (device_wake.py) and says whether it
+    answered: ``awake``, ``sent`` (no address to tell) or ``silent``."""
+    session_store(request)
+    body = await read_json(request)
+    minutes = body.get("minutes", DEFAULT_MINUTES)
+    if isinstance(minutes, bool) or not isinstance(minutes, int):
+        raise invalid("minutes", f"minutes is a whole number from 1 to {MAX_MINUTES}.")
+    if not 1 <= minutes <= MAX_MINUTES:
+        raise invalid("minutes", f"minutes is a whole number from 1 to {MAX_MINUTES}.")
+    wakers = wakers_of(request.app)
+    waker = wakers.machines.get(machine) if wakers else None
+    if waker is None:
+        raise HubError(
+            409, "no_wake", f"{machine} is not set up for waking (WAKE_DEVICES, docs/wake.md)."
+        )
+    try:
+        outcome = await waker.wake(minutes)
+    except WakeRefused as error:
+        raise HubError(
+            502, "wake_refused", f"The computer's wake service refused: {error}"
+        ) from None
+    except WakeError as error:
+        raise HubError(502, "wake_failed", str(error)) from None
+    return respond(request, {"machine": machine, "outcome": outcome, "minutes": minutes})
