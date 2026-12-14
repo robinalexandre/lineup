@@ -29,16 +29,21 @@ from lineup_agent.automations import (
     AUTOMATION_ID,
     CAUSES,
     COMPLEXITIES,
+    DEFAULT_GRACE,
     DEFAULT_SESSION_MODE,
     EVENT_ID,
     MAX_AUTOMATIONS,
+    MAX_GRACE,
     NAME_LIMIT,
+    PRECHECK_LIMIT,
     PROMPT_LIMIT,
     RUNS_PER_HOUR,
     SESSION_MODES,
+    TEMPLATES,
     AutomationRunner,
     SpecError,
     checked_spec,
+    precheck_digest,
 )
 from lineup_agent.hub import (
     ROUTE,
@@ -110,7 +115,18 @@ def webhook_url(request: Request, automation_id: str) -> str:
 async def run_json(runner: AutomationRunner, run: dict[str, Any]) -> dict[str, Any]:
     shown = {
         key: run.get(key)
-        for key in ("id", "at", "cause", "tainted", "event", "status", "code", "detail", "mode")
+        for key in (
+            "id",
+            "at",
+            "cause",
+            "tainted",
+            "event",
+            "status",
+            "code",
+            "detail",
+            "mode",
+            "note",
+        )
     }
     shown["result"] = await runner.result(run)
     return shown
@@ -125,12 +141,16 @@ async def automation_json(
     elif trigger["kind"] == "schedule":
         trigger["next_at"] = runner.next_at(automation)
     runs = runner.store.runs(automation["id"])
+    target = dict(automation["target"])
+    if target.get("precheck"):
+        # What the computer's owner accepts there: this digest of the command.
+        target["precheck_digest"] = precheck_digest(target["precheck"])
     return {
         "id": automation["id"],
         "name": automation["name"],
         "prompt": automation["prompt"],
         "enabled": automation["enabled"],
-        "target": automation["target"],
+        "target": target,
         "trigger": trigger,
         "created_at": automation["created_at"],
         "updated_at": automation["updated_at"],
@@ -156,6 +176,12 @@ async def list_automations(request: Request, _me: AppDevice) -> Response:
             "automations": automations,
             **runner.available(),
             "timezone": request.app.state.settings.timezone,
+            "templates": list(TEMPLATES),
+            # What this hub adds to an automation (a client that finds none of these asks
+            # for nothing of them): the GitHub triggers with filters, a precheck, the
+            # continue-a-session target, a grace for missed runs, starter templates and each
+            # run's tokens, cost estimate and last reply.
+            "capabilities": ["triggers", "precheck", "continue", "grace", "templates", "outcome"],
             "session_modes": list(SESSION_MODES),
             "default_session_mode": DEFAULT_SESSION_MODE,
             "complexities": list(COMPLEXITIES),
@@ -165,6 +191,9 @@ async def list_automations(request: Request, _me: AppDevice) -> Response:
                 "name": NAME_LIMIT,
                 "prompt": PROMPT_LIMIT,
                 "runs_per_hour": RUNS_PER_HOUR,
+                "precheck": PRECHECK_LIMIT,
+                "grace_minutes": MAX_GRACE,
+                "default_grace_minutes": DEFAULT_GRACE,
             },
         },
     )

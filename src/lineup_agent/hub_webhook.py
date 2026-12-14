@@ -43,6 +43,11 @@ from lineup_agent.hub_cache import HubCache
 from lineup_agent.hub_features import gate
 from lineup_agent.hub_github_sync import WEBHOOK_EVENTS
 
+# The deliveries an automation may be waiting for, besides what the GitHub sync reads.
+AUTOMATION_EVENTS = frozenset(
+    {"issues", "pull_request", "pull_request_review", "issue_comment", "deployment_status"}
+)
+
 log = logging.getLogger(__name__)
 
 BODY_LIMIT = 5 * 1024 * 1024
@@ -305,7 +310,7 @@ async def github_webhook(request: Request) -> Response:
     event = request.headers.get("x-github-event", "").strip()
     sync = getattr(request.app.state, "hub_github_sync", None)
     automations = getattr(request.app.state, "hub_automations", None)
-    labeled = event == "issues" and automations is not None
+    labeled = event in AUTOMATION_EVENTS and automations is not None
     if event != "push" and not labeled and (sync is None or event not in WEBHOOK_EVENTS):
         hook.remember(delivery)
         return no_content()
@@ -316,10 +321,11 @@ async def github_webhook(request: Request) -> Response:
     if not isinstance(payload, dict):
         raise bad_request("The body must be a JSON object.")
     if labeled:
-        # An issue labelled on a followed repository: the automations waiting for that label
-        # get its facts only (automations.github_labeled), never its text.
+        # An issue, a pull request, a review, a comment or a deployment on a followed
+        # repository: the automations waiting for it get its facts only
+        # (automations.github_events), never its text.
         automations.on_github(event, payload)
-        if sync is None:
+        if sync is None or (event not in WEBHOOK_EVENTS and event != "issues"):
             hook.remember(delivery)
             return respond(request, {"queued": True}, 202)
     if event != "push":
