@@ -81,20 +81,89 @@ def test_a_branch_that_exists_is_used_as_it_is(paired, origin):
     assert again == first
 
 
-def test_a_pull_request_is_checked_out_on_its_head_branch(paired, origin, tmp_path):
+PR9 = {"number": 9, "host": "github", "fork": False}
+HEAD9 = "pr/9/fix/export-speed"
+
+
+@pytest.fixture
+def pull_request(origin):
     git(origin, "checkout", "-q", "-b", "contrib")
     tip = commit(origin, "pr.txt")
     git(origin, "push", "-q", "origin", "contrib:refs/pull/9/head")
     git(origin, "checkout", "-q", "elsewhere")
-    path = made(paired, branch="fix/export-speed", pr={"number": 9, "host": "github"})
-    assert git(path, "rev-parse", "HEAD") == tip
-    assert git(path, "rev-parse", "--abbrev-ref", "HEAD") == "fix/export-speed"
+    return tip
+
+
+def test_a_pull_request_is_checked_out_under_its_own_branch(paired, origin, pull_request):
+    path = made(paired, branch=HEAD9, pr=PR9)
+    assert git(path, "rev-parse", "HEAD") == pull_request
+    assert git(path, "rev-parse", "--abbrev-ref", "HEAD") == HEAD9
     assert (path / "pr.txt").is_file()
+
+
+def test_a_pull_request_never_takes_the_place_of_a_branch_of_the_repository(
+    paired, origin, pull_request
+):
+    git(origin, "branch", "fix/export-speed", "origin/main")
+    git(origin, "push", "-q", "origin", "fix/export-speed")
+    before = git(origin, "rev-parse", "origin/fix/export-speed")
+    path = made(paired, branch=HEAD9, pr=PR9)
+    assert git(path, "rev-parse", "HEAD") == pull_request
+    assert git(origin, "rev-parse", "refs/heads/fix/export-speed") == before
+    assert git(origin, "rev-parse", "origin/fix/export-speed") == before
+    with pytest.raises(RuntimeError, match=r"under pr/<number>/"):
+        made(paired, branch="fix/export-speed", pr={**PR9, "number": 10})
 
 
 def test_a_pull_request_that_cannot_be_fetched_is_refused_in_words(paired, origin):
     with pytest.raises(RuntimeError, match="could not fetch"):
-        made(paired, branch="fix/gone", pr={"number": 77, "host": "github"})
+        made(paired, branch="pr/77/fix/gone", pr={"number": 77, "host": "github"})
+
+
+@pytest.fixture
+def prepared(monkeypatch):
+    found = []
+    monkeypatch.setattr(sr, "prepare_worktree", lambda *a, **k: found.append(a[-1]))
+    return found
+
+
+def test_a_head_that_may_be_a_fork_gets_no_setup_copies_or_links(
+    paired, origin, pull_request, prepared
+):
+    added = []
+    for pr in ({"number": 9, "host": "github"}, {**PR9, "fork": True}):
+        sr.folder_for(
+            runner(paired),
+            command(branch=f"pr/9/x{len(added)}", pr=pr),
+            lambda *what: added.append(what),
+        )
+    assert prepared == [] and added == []
+
+
+def test_a_head_of_the_repository_itself_keeps_the_setup(paired, origin, pull_request, prepared):
+    added = []
+    sr.folder_for(runner(paired), command(branch=HEAD9, pr=PR9), lambda *what: added.append(what))
+    assert len(prepared) == 1 and len(added) == 1
+
+
+def test_a_fork_is_never_run_in_auto_mode_and_says_so(paired):
+    assert sr._sane(command(branch=HEAD9, pr=PR9, permission_mode="auto"))
+    assert sr._sane(command(branch=HEAD9, pr={**PR9, "fork": True}, permission_mode="default"))
+    assert not sr._sane(command(branch=HEAD9, pr={**PR9, "fork": True}, permission_mode="auto"))
+    assert not sr._sane(
+        command(branch=HEAD9, pr={"number": 9, "host": "github"}, permission_mode="auto")
+    )
+    assert not sr._sane(command(branch="fix/export-speed", pr=PR9))
+    told = []
+    found = runner(paired)
+    found.hub.call = lambda method, path, body=None, seconds=40.0: told.append(body) or {}
+    delivery = sr.Delivery(command(branch=HEAD9, pr={**PR9, "fork": True}), "run-1")
+    sr.tell_fork(found, delivery)
+    sr.tell_fork(found, sr.Delivery(command(branch=HEAD9, pr=PR9), "run-2"))
+    assert len(told) == 1
+    assert told[0]["event"] == "activity"
+    assert told[0]["items"][0]["text"] == sr.FORK_NOTICE
+    assert "not auto mode" in sr.FORK_NOTICE
 
 
 @pytest.mark.parametrize(

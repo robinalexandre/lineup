@@ -315,10 +315,26 @@ def valid_base(base: Any) -> bool:
 
 
 def valid_pr(pr: Any) -> bool:
-    if not isinstance(pr, dict) or set(pr) - {"number", "host"}:
+    if not isinstance(pr, dict) or set(pr) - {"number", "host", "fork"}:
         return False
     number = pr.get("number")
-    return type(number) is int and 0 < number < 10**9 and pr.get("host") in PR_HOSTS
+    return (
+        type(number) is int
+        and 0 < number < 10**9
+        and pr.get("host") in PR_HOSTS
+        and pr.get("fork") in (None, True, False)
+    )
+
+
+def pr_branch(pr: dict[str, Any]) -> str:
+    """Where a pull request's head lives here: ``pr/<number>/<head branch>``."""
+    return f"pr/{pr['number']}/"
+
+
+def pr_untrusted(pr: Any) -> bool:
+    """A head that may come from another repository: anything but a head said to be this
+    repository's own."""
+    return isinstance(pr, dict) and pr.get("fork") is not False
 
 
 def _fetch(repo: str, *refspec: str) -> bool:
@@ -383,6 +399,9 @@ def worktree_from(
         return worktree_for(repo, branch, made)
     if not valid_branch(branch) or _git(repo, "check-ref-format", "--branch", branch).returncode:
         raise RuntimeError("not a plain branch name")
+    if pr and not branch.startswith(pr_branch(pr)):
+        # Never a branch of the repository itself, local or on origin.
+        raise RuntimeError("a pull request is checked out under pr/<number>/")
     taken = [f"refs/heads/{branch}"] + ([] if pr else [f"refs/remotes/origin/{branch}"])
     if any(_git(repo, "show-ref", "--verify", "--quiet", ref).returncode == 0 for ref in taken):
         return worktree_for(repo, branch, made)
@@ -2233,6 +2252,10 @@ def folder_for(
 
         def made(path: str, new_branch: bool) -> None:
             remember_worktree(runner.files, repo, root, branch, path, new_branch)
+            if pr_untrusted(command.get("pr")):
+                # Code from a head that may be a fork: no copied files, no shared links, no
+                # setup script.
+                return
             share = AGENTS[agent].supports["shared_folders"]
             prepare_worktree(runner.files, config, repo, root, path, share=share)
             if added is not None:
@@ -2243,6 +2266,23 @@ def folder_for(
             raise RuntimeError("that branch's worktree is outside the folders allowed here")
     note_session(runner.files, folder, command["session_id"])
     return folder
+
+
+FORK_NOTICE = (
+    "Pull request head that may come from a fork: no setup script, copied files or shared "
+    "links, and every action asks first (not auto mode)."
+)
+
+
+def tell_fork(runner: Runner, delivery: Delivery) -> None:
+    """The first activity line of a session on a pull request head that may be a fork."""
+    if pr_untrusted(delivery.command.get("pr")):
+        tell(
+            runner,
+            delivery,
+            "activity",
+            items=[{"kind": "tool", "tool": "Lineup", "text": FORK_NOTICE}],
+        )
 
 
 def tell(
@@ -2762,6 +2802,7 @@ class Live:
                 cwd = self.cwd = folder_for(
                     self.runner, self.first.command, lambda *made: added.append(made)
                 )
+            tell_fork(self.runner, self.first)
             # Outside the lock (it may take minutes); the worktree counts as in use meanwhile.
             for repo, folder, path in added:
                 run_setup_script(
@@ -3093,6 +3134,7 @@ class CodexRun(Live):
                 cwd = self.cwd = folder_for(
                     self.runner, self.first.command, lambda *made: added.append(made), "codex"
                 )
+            tell_fork(self.runner, self.first)
             for repo, folder, path in added:
                 run_setup_script(
                     files, self.runner.config, repo, folder, path, lambda: bool(self.stops)
@@ -4499,6 +4541,12 @@ def _sane(command: Any) -> bool:
     if (base is not None and not valid_base(base)) or (pr is not None and not valid_pr(pr)):
         return False
     if (base is not None or pr is not None) and not branch:
+        return False
+    if pr is not None and (
+        not isinstance(branch, str)
+        or not branch.startswith(pr_branch(pr))
+        or (pr_untrusted(pr) and command.get("permission_mode") == "auto")
+    ):
         return False
     if command.get("kind") == "shell":
         # A shell command: its command and its time limit, nothing that would reach Claude.
