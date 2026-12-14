@@ -110,6 +110,9 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     public var agents: Int
     /// Those still working (§8.3 `agents_working`); `nil` from an older hub.
     public var agentsWorking: Int?
+    /// Where the session opens in the Claude app, once its runner opened it under Remote
+    /// Control (§8.3 `remote_control_url`); `nil` otherwise and from an older hub.
+    public var remoteControlURL: String?
     /// Tokens, estimated cost and edited lines (§8.3); `nil` from an older hub or when its
     /// computer did not count them.
     public var usage: SessionUsage?
@@ -132,8 +135,9 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         messages: Int = 0, prompts: Int = 0, prs: [SessionPR] = [], pr: SessionPR? = nil, prState: String? = nil,
         open: Bool = false, state: String? = nil, agents: Int = 0, usage: SessionUsage? = nil,
         live: SessionLive? = nil, lastReply: String? = nil, cwd: String? = nil, agent: String? = nil,
-        nativeID: String? = nil, agentsWorking: Int? = nil
+        nativeID: String? = nil, agentsWorking: Int? = nil, remoteControlURL: String? = nil
     ) {
+        self.remoteControlURL = remoteControlURL
         self.agentsWorking = agentsWorking
         self.agent = agent
         self.nativeID = nativeID
@@ -169,6 +173,7 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         case messages, prompts, prs, pr, open, state, agents, usage, live, cwd, agent
         case nativeID = "native_id"
         case agentsWorking = "agents_working"
+        case remoteControlURL = "remote_control_url"
         case prState = "pr_state"
         case lastPrompt = "last_prompt"
         case lastReply = "last_reply"
@@ -196,6 +201,15 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         isCodex
             ? SessionResumeCommand.line(sessionID: nativeID ?? id, cwd: cwd, agent: MachineAgent.codex)
             : SessionResumeCommand.line(sessionID: id, cwd: cwd)
+    }
+
+    /// The session's link in the Claude app: an https link on claude.ai, or nothing. The hub
+    /// checks it too; a link shown to open is checked where it is shown as well.
+    public var claudeAppURL: URL? {
+        guard let remoteControlURL, let url = URL(string: remoteControlURL), url.scheme?.lowercased() == "https",
+              url.host()?.lowercased() == "claude.ai", url.user == nil
+        else { return nil }
+        return url
     }
 
     /// The coding agent, Claude Code when the hub names none.

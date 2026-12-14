@@ -14362,6 +14362,64 @@
           }
         }
       }
+    },
+    "sessions.transcript.open_in_claude" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir dans l’app Claude"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in the Claude app"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir en la app de Claude"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Claude App 中打开"
+          }
+        }
+      }
+    },
+    "sessions.transcript.open_in_claude.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette session tourne aussi sous Remote Control : ouvre-la dans claude.ai ou l’app Claude."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This session also runs under Remote Control: open it in claude.ai or the Claude app."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta sesión también funciona con Remote Control: ábrela en claude.ai o en la app de Claude."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此会话也在 Remote Control 下运行：可在 claude.ai 或 Claude App 中打开。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

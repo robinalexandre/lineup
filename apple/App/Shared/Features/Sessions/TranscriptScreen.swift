@@ -893,6 +893,15 @@ struct TranscriptHeader: View {
             if !session.open {
                 Chip(session.machine, symbol: SessionsCopy.machineSymbol(session.machine))
             }
+            if let claude = session.claudeAppURL {
+                Link(destination: claude) {
+                    Chip(SessionsCopy.string("sessions.transcript.open_in_claude"), symbol: "arrow.up.forward.app", tone: .tint)
+                }
+                .buttonStyle(.plain)
+                .help(SessionsCopy.string("sessions.transcript.open_in_claude.hint"))
+                .accessibilityHint(Text(SessionsCopy.string("sessions.transcript.open_in_claude.hint")))
+                .accessibilityIdentifier("SessionOpenInClaude")
+            }
             let span = SessionsCopy.span(from: session.startedAt, to: session.lastAt, now: now)
             let duration = SessionsCopy.duration(from: session.startedAt, to: session.lastAt)
             if isNarrow, let span, let duration {

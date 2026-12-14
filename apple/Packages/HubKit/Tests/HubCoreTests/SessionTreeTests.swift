@@ -72,6 +72,19 @@ struct SessionTreeTests {
         #expect(SessionAgentNode.tree(loop).map(\.id) == ["x", "y"], "a cycle is listed flat, never lost")
     }
 
+    @Test func theClaudeAppLinkIsAnHTTPSLinkOnClaudeAIOrNothing() {
+        func link(_ raw: String?) -> String? {
+            SessionSummary(id: "a", machine: "mac", remoteControlURL: raw).claudeAppURL?.absoluteString
+        }
+        #expect(link("https://claude.ai/code/session_01Fake") == "https://claude.ai/code/session_01Fake")
+        #expect(link(nil) == nil)
+        #expect(link("http://claude.ai/code/x") == nil)
+        #expect(link("https://claude.ai.evil.example/code/x") == nil)
+        #expect(link("https://claude.ai@evil.example/code/x") == nil)
+        #expect(link("javascript:alert(1)") == nil)
+        #expect(link("not a link") == nil)
+    }
+
     @Test func anOlderHubSendsNoStateAndANewerOneAStateWeDoNotKnow() throws {
         let decoder = JSONDecoder()
         let old = try decoder.decode(SessionAgent.self, from: Data(#"{"stream":"agent-1","messages":2}"#.utf8))

@@ -1278,7 +1278,11 @@ searches and the five latest sessions. No result: "Aucun message ne contient
 **Transcript.** Header: title, repo, the worktree as its own chip ("worktree hub-app") when
 the session runs in one, branch (monospaced), computer, date range, duration, PR capsules;
 version, entrypoint, worktree and the session's folder on its computer (selectable) in the
-info popover. Reading column, 680 pt maximum on wide windows, text selectable everywhere. On
+info popover. A session its runner opened under Remote Control, on a hub that sends its link
+(`remote_control_url`), adds one tinted chip, "Ouvrir dans l’app Claude"
+(`arrow.up.forward.app`), a link to claude.ai that the system hands to the Claude app when
+it is installed; it is shown only for an `https` link on `claude.ai`, and never otherwise (no
+disabled state). Reading column, 680 pt maximum on wide windows, text selectable everywhere. On
 the Mac the transcript is the shell's detail column (§3.3), drawn once; a sub-agent is pushed
 on that column with Back to its session.
 

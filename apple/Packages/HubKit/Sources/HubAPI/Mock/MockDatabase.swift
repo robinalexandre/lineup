@@ -388,6 +388,8 @@ struct MockDatabase: Sendable {
         if let index = sessions.firstIndex(where: { $0.id == detail.session.id }) {
             sessions[index].agents = detail.agents.count
             sessions[index].agentsWorking = detail.agents.count(.working)
+            // The demo session also runs under Remote Control: its header links the Claude app.
+            sessions[index].remoteControlURL = "https://claude.ai/code/session_demo"
         }
         return (detail, sessions)
     }
