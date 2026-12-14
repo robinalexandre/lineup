@@ -1,0 +1,25 @@
+{
+  "version": "1.12.0",
+  "notes": {
+    "en": [
+      "Watches: \"Sites visited\" in a watch's menu shows each site its searches reached, when, and what it gave, even with no listing.",
+      "Watches: a site you named that no search has reached yet shows as not visited, so you see whether leboncoin or pap were used.",
+      "Browser: after you sign in to a site with your passwords, the assistant reads its pages right away instead of waiting on you."
+    ],
+    "fr": [
+      "Veilles : « Sites visités » dans le menu d’une veille montre chaque site consulté, quand, et ce qu’il a donné, même sans annonce.",
+      "Veilles : un site que tu as nommé et qu’aucune recherche n’a encore atteint s’affiche comme non visité, tu vois si leboncoin ou pap ont servi.",
+      "Navigateur : après ta connexion à un site avec tes mots de passe, l’assistant lit ses pages tout de suite au lieu de t’attendre."
+    ],
+    "es": [
+      "Búsquedas: «Sitios visitados» en el menú de una búsqueda muestra cada sitio consultado, cuándo y qué dio, aunque no haya anuncios.",
+      "Búsquedas: un sitio que nombraste y que ninguna búsqueda ha alcanzado aún aparece como no visitado, así ves si se usó leboncoin o pap.",
+      "Navegador: tras iniciar sesión en un sitio con tus contraseñas, el asistente lee sus páginas enseguida en lugar de esperarte."
+    ],
+    "zh-Hans": [
+      "关注：关注菜单中的“访问过的网站”显示搜索到达的每个网站、时间和结果，即使没有任何信息。",
+      "关注：你指定但尚未被搜索访问的网站显示为未访问，可看出是否用过 leboncoin 或 pap。",
+      "浏览器：用你的密码登录网站后，助手会立即读取其页面，不再等你。"
+    ]
+  }
+}
