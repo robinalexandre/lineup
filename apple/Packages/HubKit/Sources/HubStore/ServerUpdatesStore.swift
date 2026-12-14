@@ -28,6 +28,8 @@ public final class ServerUpdatesStore {
         case busy
         /// The server could not write the install request.
         case refused
+        /// Three tries already failed in the last 24 hours: it was read again for when.
+        case dailyLimit
         case error(APIError)
     }
 
@@ -109,6 +111,9 @@ public final class ServerUpdatesStore {
         guard let current = updates?.current, !current.isEmpty else { return false }
         return dailyOnlyVersion == current
     }
+
+    /// While the server's daily limit holds: when Install works again.
+    public var limitedUntil: Date? { updates?.limitedUntil(now: now()) }
 
     public var lastChecked: Date? {
         let seconds = defaults.double(forKey: Self.checkedKey)
@@ -192,7 +197,7 @@ public final class ServerUpdatesStore {
     /// Installs the release found. Every `409` is said by what it means and the state read again,
     /// so the screen shows what the server holds.
     public func install() async {
-        guard let latest = updates?.latest, updates?.canInstall == true else { return }
+        guard let latest = updates?.latest, updates?.canInstall == true, limitedUntil == nil else { return }
         proposal = nil
         problem = nil
         let before = updates?.status?.at
@@ -206,6 +211,7 @@ public final class ServerUpdatesStore {
             case .notSetUp: refusal = .notSetUp
             case .busy: refusal = .busy
             case .refused: refusal = .refused
+            case .dailyLimit: refusal = .dailyLimit
             case nil:
                 problem = error.isNotOnThisServer ? nil : .error(error)
                 if error.isNotOnThisServer { presence = .absent }
@@ -300,7 +306,9 @@ public final class ServerUpdatesStore {
     }
 
     private func propose() {
-        guard proposes, updates?.mode == .ask, let release = updates?.offer(declined: declined), proposal?.version != release.version else { return }
+        guard proposes, updates?.mode == .ask, let release = updates?.offer(declined: declined, now: now()),
+            proposal?.version != release.version
+        else { return }
         proposal = release
     }
 

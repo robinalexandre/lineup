@@ -197,18 +197,63 @@ def test_only_a_published_later_release_of_the_same_major_is_installed(tmp_path,
     assert server.commands == []
 
 
-def test_three_tries_a_day_at_most(tmp_path):
+def test_three_failed_tries_a_day_at_most_and_when_one_is_allowed_again(tmp_path):
     server = Server(tmp_path / "clone", healthy=("1.3.0",))
     updates = install(tmp_path, server)
-    assert [updates.install("1.4.0") for _ in range(4)] == [
-        "rolled_back",
-        "rolled_back",
-        "rolled_back",
-        "failed",
-    ]
-    assert status_of(tmp_path)["reason"] == "refused"
-    updates.clock.now += 86401
+    first = updates.clock.now
+    assert [updates.install("1.4.0") for _ in range(3)] == ["rolled_back"] * 3
+    before = len(server.commands)
+    assert updates.install("1.4.0") == "failed"
+    assert len(server.commands) == before
+    status = status_of(tmp_path)
+    assert status["reason"] == "daily_limit"
+    assert status["retry_at"] == drop.iso_time(first + 86400)
+    updates.clock.now = first + 86401
     assert updates.install("1.4.0") == "rolled_back"
+
+
+def test_a_successful_update_does_not_count(tmp_path):
+    server = Server(tmp_path / "clone", healthy=("1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0"))
+    updates = install(tmp_path, server, opener_of(*(f"v1.{n}.0" for n in range(3, 8))))
+    for version in ("1.4.0", "1.5.0", "1.6.0", "1.7.0"):
+        assert updates.install(version) == "done"
+    assert "retry_at" not in status_of(tmp_path)
+
+
+def test_a_download_that_fails_counts_and_a_refusal_does_not(tmp_path):
+    server = Server(tmp_path / "clone", fetch=False, healthy=("1.3.0",))
+    updates = install(tmp_path, server)
+    assert updates.install("9.9.9") == "failed"
+    assert [updates.install("1.4.0") for _ in range(3)] == ["failed"] * 3
+    assert status_of(tmp_path)["reason"] == "download"
+    updates.install("1.4.0")
+    assert status_of(tmp_path)["reason"] == "daily_limit"
+
+
+def test_a_try_that_never_said_how_it_ended_counts_as_failed(tmp_path):
+    tries = drop.Tries(tmp_path / "tries.json", lambda: 1_800_000_000.0)
+    for _ in range(3):
+        tries.add()
+    assert not tries.allowed()
+
+
+def test_an_older_tries_file_reads_its_times_as_successes(tmp_path):
+    server = Server(tmp_path / "clone", healthy=("1.3.0",))
+    updates = install(tmp_path, server)
+    now = updates.clock.now
+    (tmp_path / "status" / "tries.json").write_text(json.dumps([now - 60, now - 30, now - 10]))
+    assert updates.install("1.4.0") == "rolled_back"
+    kept = json.loads((tmp_path / "status" / "tries.json").read_text())
+    assert [entry["end"] for entry in kept] == ["done", "done", "done", "rolled_back"]
+
+
+def test_by_hand_the_daily_limit_does_not_hold(tmp_path):
+    server = Server(tmp_path / "clone", healthy=("1.3.0", "1.4.0"))
+    updates = install(tmp_path, server, opener_of("v1.4.0"))
+    now = updates.clock.now
+    failed = [{"at": now - n, "end": "failed"} for n in (30, 20, 10)]
+    (tmp_path / "status" / "tries.json").write_text(json.dumps(failed))
+    assert updates.latest() == "done"
 
 
 def test_the_agents_request_is_read_as_hostile_and_removed(tmp_path, monkeypatch):
@@ -449,6 +494,30 @@ def test_the_warden_hands_on_a_checked_release_only(tmp_path):
     # One waiting at a time.
     warden.ask("v1.4.0")
     assert "already waiting" in warden.logged[-1]
+
+
+def test_the_warden_counts_failed_tries_only_and_says_when_one_is_allowed_again(tmp_path):
+    clock = Clock()
+    warden = relay(tmp_path)
+    warden.clock = clock
+    warden.tries = drop.Tries(tmp_path / "queue" / "tries.json", clock)
+    queue = tmp_path / "queue"
+    first = clock.now
+    for end in ("done", "failed", "rolled_back", "broken"):
+        warden.ask("v1.4.0")
+        assert (queue / "request").exists()
+        (queue / "request").unlink()
+        said = drop.iso_time(clock.now + 5)
+        (queue / "status.json").write_text(
+            json.dumps({"state": end, "version": "1.4.0", "from": "1.3.0", "at": said})
+        )
+        warden.relay_status()
+        clock.now += 60
+    warden.ask("v1.4.0")
+    assert not (queue / "request").exists()
+    status = json.loads((tmp_path / "config" / "update.json").read_text())
+    assert status["state"] == "failed" and status["reason"] == "daily_limit"
+    assert status["retry_at"] == drop.iso_time(first + 60 + 86400)
 
 
 def test_the_warden_copies_the_updaters_status_for_the_agent(tmp_path):

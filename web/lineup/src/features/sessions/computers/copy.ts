@@ -31,7 +31,7 @@ const fr = {
   uploaderVersion: (version: string) => `Session uploader ${version}`,
   runnerVersion: (version: string) => `Runner ${version}`,
   needsUpdate: 'Mise à jour nécessaire',
-  updateHint: 'Mettez à jour clients/session_upload sur cet ordinateur.',
+  updateHint: 'Mets à jour clients/session_upload sur cet ordinateur.',
   gb: (n: string) => `${n}${NNB}Go`,
   tb: (n: string) => `${n}${NNB}To`,
 };

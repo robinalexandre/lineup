@@ -4118,7 +4118,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Touchez ou cliquez pour poser un repère, glissez pour tracer un cadre ou une flèche. Chaque repère a sa note."
+            "value" : "Touche ou clique pour poser un repère, glisse pour tracer un cadre ou une flèche. Chaque repère a sa note."
           }
         },
         "zh-Hans" : {
@@ -4988,7 +4988,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun ordinateur prêt. Activez le pilotage dans Réglages › Sessions, et lancez session_remote.py on sur l’ordinateur."
+            "value" : "Aucun ordinateur prêt. Active le pilotage dans Réglages › Sessions, et lance session_remote.py on sur l’ordinateur."
           }
         },
         "zh-Hans" : {
@@ -5713,7 +5713,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’ordinateur n’a pas autorisé le pilotage : lancez `session_remote.py on` dessus."
+            "value" : "L’ordinateur n’a pas autorisé le pilotage : lance `session_remote.py on` dessus."
           }
         },
         "zh-Hans" : {
@@ -5800,7 +5800,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce navigateur n’a pas de clé d’accès : pilotez les sessions depuis l’app iPhone ou Mac."
+            "value" : "Ce navigateur n’a pas de clé d’accès : pilote les sessions depuis l’app iPhone ou Mac."
           }
         },
         "zh-Hans" : {
@@ -5829,7 +5829,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cet ordinateur n’autorise aucun dépôt : ajoutez-en un avec `session_remote.py allow`."
+            "value" : "Cet ordinateur n’autorise aucun dépôt : ajoutes-en un avec `session_remote.py allow`."
           }
         },
         "zh-Hans" : {
@@ -5916,7 +5916,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le pilotage est désactivé pour cet ordinateur : activez-le dans Réglages › Sessions."
+            "value" : "Le pilotage est désactivé pour cet ordinateur : active-le dans Réglages › Sessions."
           }
         },
         "zh-Hans" : {
@@ -5945,7 +5945,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cet appareil a été appairé avec un code de navigateur : il ne peut pas piloter de session. Appairez l’app avec un code de confiance."
+            "value" : "Cet appareil a été appairé avec un code de navigateur : il ne peut pas piloter de session. Appaire l’app avec un code de confiance."
           }
         },
         "zh-Hans" : {
@@ -6148,7 +6148,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un lancement depuis l’app applique les réglages du dossier comme claude dans un terminal, sans question de confiance. Vos propres réglages (~/.claude) ne sont pas listés."
+            "value" : "Un lancement depuis l’app applique les réglages du dossier comme claude dans un terminal, sans question de confiance. Tes propres réglages (~/.claude) ne sont pas listés."
           }
         },
         "zh-Hans" : {
@@ -6612,7 +6612,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Envoyer un message à une session ou en démarrer une depuis l’app. L’ordinateur doit aussi l’autoriser de son côté : lancez `session_remote.py on` dessus, avec son runner appairé et en marche."
+            "value" : "Envoyer un message à une session ou en démarrer une depuis l’app. L’ordinateur doit aussi l’autoriser de son côté : lance `session_remote.py on` dessus, avec son runner appairé et en marche."
           }
         },
         "zh-Hans" : {
@@ -6728,7 +6728,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’ordinateur ne l’a pas autorisé : lancez `session_remote.py on` dessus."
+            "value" : "L’ordinateur ne l’a pas autorisé : lance `session_remote.py on` dessus."
           }
         },
         "zh-Hans" : {
@@ -6757,7 +6757,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun runner appairé : appairez `session_remote.py` sur cet ordinateur."
+            "value" : "Aucun runner appairé : appaire `session_remote.py` sur cet ordinateur."
           }
         },
         "zh-Hans" : {

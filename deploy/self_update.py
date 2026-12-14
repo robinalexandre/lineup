@@ -9,15 +9,19 @@ take: the agent (uid 10001) asked for a release by leaving ``update`` in its req
 The file is read as hostile (setup_drop.read_dropped: a regular file of the agent's uid, no
 link, small) and removed; it may hold ``v<MAJOR.MINOR.PATCH>`` and nothing else. Root then
 checks that version itself against the project's releases on GitHub (published, not a draft
-or a pre-release), newer than the one running and of the same major version, at most three
-tries a day. The agent chooses nothing else: not the repository, not a command, not a path.
+or a pre-release), newer than the one running and of the same major version, and refuses once
+three tries failed or were rolled back in the last 24 hours (a successful one does not count;
+by hand, ``latest``, the limit does not apply). The agent chooses nothing else: not the
+repository, not a command, not a path.
 
 The update: the release's tag fetched from the clone's own origin and checked out, then
 started by that release's own ``lineup start``, which pulls the release's images (or builds
 them, as the server chose: LINEUP_BUILD), and the agent must answer and say it is that
 release within ``--minutes``. Otherwise the commit that ran before is checked out and
 started again the same way (rolled back). Each step is written to status/update.json, which
-the agent reads (root's folder, the agent's group may read it).
+the agent reads (root's folder, the agent's group may read it): a fixed state, a fixed reason
+code when it did not end in ``done`` (``download``, ``unhealthy``, ``refused``,
+``daily_limit``) and, for ``daily_limit``, ``retry_at``, never text from outside.
 
 Overlay mode (``--apply-command``, docs/updates.md#a-private-overlay): for a server that runs the
 project's code through its own Compose files rather than a clone of this repository. The
@@ -52,10 +56,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from setup_drop import (  # noqa: E402
     RELEASE_TAG,
     REPOSITORY,
+    DailyLimit,
     Refused,
     Tries,
     check_release,
     code_version,
+    iso_time,
     published,
     read_dropped,
     version_of,
@@ -116,14 +122,23 @@ class Updater:
                 print(f"self_update:   {line}", file=sys.stderr)
         return done.returncode == 0
 
-    def say(self, state: str, version: str, previous: str, reason: str | None = None) -> None:
+    def say(
+        self,
+        state: str,
+        version: str,
+        previous: str,
+        reason: str | None = None,
+        retry_at: float | None = None,
+    ) -> None:
         status = {
             "state": state,
             "version": version,
             "from": previous,
             "reason": reason,
-            "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.clock())),
+            "at": iso_time(self.clock()),
         }
+        if retry_at is not None:
+            status["retry_at"] = iso_time(retry_at)
         write_root_file(
             self.status / STATUS_FILE, json.dumps(status) + "\n", 0o640, group=self.agent_gid
         )
@@ -132,8 +147,8 @@ class Updater:
     def checked(self, version: str, *, by_hand: bool = False) -> str:
         """The running version, once ``version`` may be installed; Refused otherwise."""
         current = self.current()[0]
-        if not by_hand and not self.tries.allowed():
-            raise Refused("three updates tried in a day already")
+        if not by_hand:
+            self.tries.check()
         check_release(version, current, self.opener)
         return current
 
@@ -196,12 +211,22 @@ class Updater:
     def _install(self, version: str, *, by_hand: bool = False) -> str:
         try:
             current = self.checked(version, by_hand=by_hand)
+        except DailyLimit as error:
+            print(f"self_update: refused: {error}", file=sys.stderr)
+            self.say("failed", version, self.current()[0], "daily_limit", retry_at=error.at)
+            return "failed"
         except Refused as error:
             print(f"self_update: refused: {error}", file=sys.stderr)
             self.say("failed", version, self.current()[0], "refused")
             return "failed"
-        if not by_hand:
-            self.tries.add()
+        if by_hand:
+            return self._apply(version, current)
+        started = self.tries.add()
+        outcome = self._apply(version, current)
+        self.tries.end(outcome, started)
+        return outcome
+
+    def _apply(self, version: str, current: str) -> str:
         if self.apply_command is not None:
             return self._install_overlay(version, current)
         tag = f"v{version}"

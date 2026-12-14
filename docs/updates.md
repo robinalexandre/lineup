@@ -22,6 +22,21 @@
    "Done: I'm now running Lineup 1.4.0", or that it went back to the version before, and why.
    Nothing you keep (conversations, memory, settings, the app's pairing) is touched.
 
+### When an update does not go through
+
+The chat, the app's Settings › Updates and its result line say why, in plain words:
+
+- **the download failed**: the release could not be fetched; nothing changed;
+- **the new version didn't answer in time**: the server went back to the version before;
+- **three updates already failed in the last 24 hours**: nothing was tried, and the message
+  says when it can be tried again ("tomorrow at 14:30"). Until then, the app's Install button
+  shows that time instead of failing. A successful update does not count: the limit is
+  there to stop a failing release, or a confused assistant, from trying again and again;
+- anything else: the server refused the request, or another update was running.
+
+An older server, or an older root side, gives no reason: the app then only says the update
+did not go through.
+
 A new major version (2.0) is never installed by itself: it is for a change your setup must
 follow by hand, which its release says.
 
@@ -62,7 +77,11 @@ a request holding the release's version and nothing else, which the server's own
   `lineup-update.path` when the request appears) reads the request as hostile (a plain file
   of the assistant's user, a few bytes, `v` and a version), checks the version against the
   project's published releases itself, later than the one running and of its major version,
-  three tries a day at most. It checks out that release's tag in `/opt/lineup`, builds and
+  and refuses once three tries failed or were rolled back in the last 24 hours (a rolling
+  window from the oldest of them; a successful update does not count, and `sudo lineup
+  update` by hand is never limited). The tries are kept in root's `tries.json` beside the
+  status, each with how it ended; a file from before this rule, which kept only times, is
+  read as successes. It checks out that release's tag in `/opt/lineup`, builds and
   starts it (`scripts/dc up -d --build`), and waits up to five minutes for the assistant to
   answer as that release. If it does not, it checks out the commit that ran before and
   starts it again. `sudo lineup update` does the same by hand, with the newest release.
@@ -74,7 +93,9 @@ a request holding the release's version and nothing else, which the server's own
 
 How it went is written in a status file the assistant reads after its restart
 (`/var/lib/lineup/update/status/update.json`, or `update.json` next to its settings on
-Hostinger), and told to you once.
+Hostinger), and told to you once. Only fixed words go in it: the state, the versions, a
+reason code (`download`, `unhealthy`, `daily_limit`, `refused`) and, for `daily_limit`, the
+time a try is allowed again (`retry_at`); never text from the request or from a command.
 
 ### A server installed before updates existed
 
@@ -165,7 +186,7 @@ ways were weighed:
 
 | Who is hostile | What it can do | What it cannot |
 |---|---|---|
-| The assistant, taken over | Ask for a published later release of its major version, three times a day; refuse to ask | Ask for another image, an older release, a command, a path; reach the updater |
+| The assistant, taken over | Ask for a published later release of its major version, until three tries failed in 24 hours; refuse to ask | Ask for another image, an older release, a command, a path; reach the updater |
 | The warden, taken over | Hand the updater a version | Hand it anything else than `v` and a version; reach Docker |
 | A release, bad | Fail its health check: the old containers come back | Stay: it must be healthy within five minutes |
 | The updater, taken over | Anything root can on the server: this is why its input and its calls are kept so narrow | Be reached: it has no network and no port |

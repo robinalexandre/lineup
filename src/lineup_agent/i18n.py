@@ -710,6 +710,8 @@ class Strings:
     update_reason_unhealthy: str
     update_reason_refused: str
     update_reason_busy: str
+    update_reason_daily_limit: str
+    update_retry_at: str  # {reason} {when}
     update_broken: str  # {version} {link}
     update_reason_unknown: str
     update_gone: str  # {version}
@@ -1856,6 +1858,8 @@ LANGUAGES: dict[str, Strings] = {
         update_reason_unhealthy="the new version didn't answer in time",
         update_reason_refused="the server refused the request",
         update_reason_busy="another update was running",
+        update_reason_daily_limit="three updates already failed in the last 24 hours",
+        update_retry_at="{reason}; it can be tried again {when}",
         update_broken="The update to {version} didn't work, and going back to the version "
         "before failed too: the server needs a look ({link}).",
         update_reason_unknown="an unexpected error",
@@ -3083,6 +3087,8 @@ LANGUAGES: dict[str, Strings] = {
         update_reason_unhealthy="la nouvelle version n'a pas répondu à temps",
         update_reason_refused="le serveur a refusé la demande",
         update_reason_busy="une autre mise à jour était en cours",
+        update_reason_daily_limit="trois mises à jour ont déjà échoué ces dernières 24 heures",
+        update_retry_at="{reason} ; tu pourras réessayer {when}",
         update_broken="La mise à jour vers la {version} n'a pas marché, et le retour à la "
         "version d'avant a échoué aussi : le serveur a besoin d'un coup d'œil ({link}).",
         update_reason_unknown="une erreur inattendue",
@@ -4291,6 +4297,8 @@ LANGUAGES: dict[str, Strings] = {
         update_reason_unhealthy="la nueva versión no ha respondido a tiempo",
         update_reason_refused="el servidor ha rechazado la petición",
         update_reason_busy="había otra actualización en curso",
+        update_reason_daily_limit="ya fallaron tres actualizaciones en las últimas 24 horas",
+        update_retry_at="{reason}; se podrá volver a intentar {when}",
         update_broken="La actualización a la {version} no ha funcionado, y la vuelta a la "
         "versión anterior también ha fallado: el servidor necesita que le eches un vistazo "
         "({link}).",
@@ -5397,6 +5405,8 @@ LANGUAGES: dict[str, Strings] = {
         update_reason_unhealthy="新版本没有及时响应",
         update_reason_refused="服务器拒绝了请求",
         update_reason_busy="另一个更新正在进行",
+        update_reason_daily_limit="过去 24 小时内已有三次更新失败",
+        update_retry_at="{reason}；{when}可以再试",
         update_broken=(
             "更新到 {version} 没有成功，回退到之前的版本也失败了：服务器需要检查一下（{link}）。"
         ),

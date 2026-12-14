@@ -82,6 +82,46 @@ describe('Réglages › Mises à jour', () => {
     expect(await screen.findByText('Ce serveur se met à jour à la main.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Installer' })).toBeNull();
     expect(screen.getByText(/est revenu à la version d’avant/)).toBeInTheDocument();
+    expect(screen.getByText(/La nouvelle version n’a pas répondu à temps\./)).toBeInTheDocument();
+  });
+
+  it('while the daily limit holds, says why and when Install works again', async () => {
+    const retry = new Date(Date.now() + 2 * 3600 * 1000);
+    retry.setSeconds(0, 0);
+    const retryAt = retry.toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const calls = open({
+      'GET /hub/v1/updates': {
+        body: updates({
+          retry_at: retryAt,
+          status: { state: 'failed', version: '1.4.0', from: '1.3.0', reason: 'daily_limit', retry_at: retryAt, at: 't' },
+        }),
+      },
+    });
+    // French times keep their parts together with no-break spaces: "11 h 20".
+    const time = `${retry.getHours()}\\sh${retry.getMinutes() ? `\\s${String(retry.getMinutes()).padStart(2, '0')}` : ''}`;
+    const button = await screen.findByRole('button', { name: new RegExp(`^Possible .+ à ${time}$`) });
+    expect(button).toBeDisabled();
+    expect(screen.getByText(new RegExp(`Trois mises à jour ont déjà échoué ces dernières 24 heures\\. Tu pourras réessayer .+ à ${time}\\.`))).toBeInTheDocument();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('says only that it failed when an older server gives no reason, and installs again', async () => {
+    open({
+      'GET /hub/v1/updates': {
+        body: updates({ status: { state: 'failed', version: '1.4.0', from: '1.3.0', reason: null, at: 't' } }),
+      },
+    });
+    expect(await screen.findByText('La mise à jour vers la 1.4.0 n’a pas pu se faire. Rien n’a changé.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Installer' })).toBeEnabled();
+  });
+
+  it('says the daily limit when the server refuses the install', async () => {
+    open({
+      'GET /hub/v1/updates': { body: updates() },
+      'POST /hub/v1/updates/install': { status: 409, body: { code: 'daily_limit', message: 'x' } },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Installer' }));
+    expect(await screen.findByText(/réessaie plus tard/)).toBeInTheDocument();
   });
 
   it('is hidden, and never asked for, on a server below API level 2', async () => {

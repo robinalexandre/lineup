@@ -662,7 +662,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le ressenti d’un tour non compté n’est pas enregistré. Augmentez « Tours faits » pour le garder."
+            "value" : "Le ressenti d’un tour non compté n’est pas enregistré. Augmente « Tours faits » pour le garder."
           }
         },
         "zh-Hans" : {

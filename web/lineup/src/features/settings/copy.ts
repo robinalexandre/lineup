@@ -436,6 +436,17 @@ const fr = {
     } as Record<string, (version: string) => string>,
     off: 'Ce hub ne gère pas encore ses mises à jour.',
     refused: 'Cette version n’est plus celle à installer, ou une installation est déjà en cours.',
+    reasons: {
+      download: 'Le téléchargement a échoué.',
+      unhealthy: 'La nouvelle version n’a pas répondu à temps.',
+      refused: 'Le serveur a refusé la demande.',
+      busy: 'Une autre mise à jour était en cours.',
+      daily_limit: 'Trois mises à jour avaient déjà échoué en 24 heures.',
+    } as Record<string, string>,
+    dailyLimit: (when: string) => `Trois mises à jour ont déjà échoué ces dernières 24 heures. Tu pourras réessayer ${when}.`,
+    dailyLimitNow: 'Trois mises à jour ont déjà échoué ces dernières 24 heures : réessaie plus tard.',
+    when: (day: string, time: string) => `${day} à ${time}`,
+    installFrom: (when: string) => `Possible ${when}`,
   },
 
   browserExits: {
@@ -948,6 +959,17 @@ const en: typeof fr = {
     },
     off: 'This hub doesn’t manage its updates yet.',
     refused: 'This version is no longer the one to install, or an install is already under way.',
+    reasons: {
+      download: 'The download failed.',
+      unhealthy: 'The new version didn’t answer in time.',
+      refused: 'The server refused the request.',
+      busy: 'Another update was running.',
+      daily_limit: 'Three updates had already failed within 24 hours.',
+    },
+    dailyLimit: (when: string) => `Three updates already failed in the last 24 hours. You can try again ${when}.`,
+    dailyLimitNow: 'Three updates already failed in the last 24 hours: try again later.',
+    when: (day: string, time: string) => `${day} at ${time}`,
+    installFrom: (when: string) => `Available ${when}`,
   },
 
   browserExits: {
@@ -1472,6 +1494,17 @@ const es: typeof fr = {
     },
     off: 'Este hub aún no gestiona sus actualizaciones.',
     refused: 'Esta versión ya no es la que hay que instalar, o ya hay una instalación en curso.',
+    reasons: {
+      download: 'La descarga falló.',
+      unhealthy: 'La nueva versión no respondió a tiempo.',
+      refused: 'El servidor rechazó la solicitud.',
+      busy: 'Había otra actualización en curso.',
+      daily_limit: 'Ya habían fallado tres actualizaciones en 24 horas.',
+    },
+    dailyLimit: (when: string) => `Ya fallaron tres actualizaciones en las últimas 24 horas. Podrás volver a intentarlo ${when}.`,
+    dailyLimitNow: 'Ya fallaron tres actualizaciones en las últimas 24 horas: vuelve a intentarlo más tarde.',
+    when: (day: string, time: string) => `${day} a las ${time}`,
+    installFrom: (when: string) => `Disponible ${when}`,
   },
 
   browserExits: {
@@ -1991,6 +2024,17 @@ const zh: typeof fr = {
     },
     off: '此 hub 尚不能管理自己的更新。',
     refused: '这个版本已不是要安装的版本，或已有安装正在进行。',
+    reasons: {
+      download: '下载失败。',
+      unhealthy: '新版本没有及时响应。',
+      refused: '服务器拒绝了请求。',
+      busy: '另一个更新正在进行。',
+      daily_limit: '24 小时内已有三次更新失败。',
+    },
+    dailyLimit: (when: string) => `过去 24 小时内已有三次更新失败。${when}可以再试。`,
+    dailyLimitNow: '过去 24 小时内已有三次更新失败：请稍后再试。',
+    when: (day: string, time: string) => `${day} ${time}`,
+    installFrom: (when: string) => `${when}可安装`,
   },
 
   browserExits: {

@@ -42,6 +42,31 @@ struct ServerUpdatesTests {
         #expect(!read.isInstalling)
     }
 
+    @Test("The daily limit decodes with when a try works again; a shape not known leaves only that field out")
+    func dailyLimit() throws {
+        let limited = Data(
+            #"""
+            {"mode": "ask", "current": "1.9.0", "latest": {"version": "1.10.0"}, "installable": true,
+             "retry_at": "2026-12-15T14:30:00Z",
+             "status": {"state": "failed", "version": "1.10.0", "from": "1.9.0", "reason": "daily_limit",
+                        "retry_at": "2026-12-15T14:30:00Z", "at": "2026-12-15T10:00:00Z"}}
+            """#.utf8)
+        let read = try HubJSON.decoder().decode(ServerUpdates.self, from: limited)
+        let retry = try #require(read.retryAt)
+        #expect(read.status?.reason == "daily_limit" && read.status?.retryDate == retry)
+        #expect(read.limitedUntil(now: retry.addingTimeInterval(-60)) == retry)
+        #expect(read.offer(declined: [], now: retry.addingTimeInterval(-60)) == nil)
+        #expect(read.limitedUntil(now: retry) == nil)
+        #expect(read.offer(declined: [], now: retry.addingTimeInterval(1))?.version == "1.10.0")
+
+        let odd = Data(
+            #"{"current": "1.9.0", "retry_at": 12, "status": {"state": "failed", "reason": "refused", "retry_at": 12, "at": "t"}}"#
+                .utf8)
+        let older = try HubJSON.decoder().decode(ServerUpdates.self, from: odd)
+        #expect(older.retryAt == nil && older.status?.reason == "refused" && older.status?.retryAt == nil)
+        #expect(older.status?.retryDate == nil)
+    }
+
     @Test("Install shows for a later release on a server that installs, with nothing under way")
     func canInstall() {
         let release = ServerRelease(version: "1.5.7")
@@ -93,7 +118,7 @@ struct ServerUpdatesTests {
 
     @Test("A 409 says why the install was refused, a 404 not_found says the server has no updates")
     func refusals() {
-        for code in ["not_latest", "not_set_up", "busy", "refused"] {
+        for code in ["not_latest", "not_set_up", "busy", "refused", "daily_limit"] {
             let error = APIError.from(status: 409, body: Data(#"{"code": "\#(code)", "detail": "x"}"#.utf8), retryAfter: nil)
             #expect(error.updateRefusal?.rawValue == code)
         }

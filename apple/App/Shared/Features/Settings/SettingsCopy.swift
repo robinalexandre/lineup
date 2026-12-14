@@ -45,6 +45,33 @@ enum SettingsCopy {
         }
     }
 
+    /// Why an install did not end in `done`, in plain words; nil when the server gave no reason
+    /// this app knows (an older server says none: the result line alone, as before).
+    static func updateReason(_ status: UpdateStatus, now: Date) -> String? {
+        guard status.state != .done, let reason = status.reason else { return nil }
+        switch reason {
+        case "daily_limit":
+            guard let retry = status.retryDate else { return string("settings.updates.problem.daily_limit") }
+            if retry <= now { return string("settings.updates.reason.daily_limit") }
+            return string("settings.updates.reason.daily_limit.until \(retryWhen(retry, now: now))")
+        case "download": return string("settings.updates.reason.download")
+        case "unhealthy": return string("settings.updates.reason.unhealthy")
+        case "refused": return string("settings.updates.reason.refused")
+        case "busy": return string("settings.updates.reason.busy")
+        default: return nil
+        }
+    }
+
+    /// "aujourd’hui à 15 h 30", "demain à 9 h 05": the daily limit ends within 24 hours.
+    static func retryWhen(_ date: Date, now: Date) -> String {
+        let calendar = Calendar.current
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        let time = Formatters.time(LocalTime(hour: parts.hour ?? 0, minute: parts.minute ?? 0))
+        return calendar.isDate(date, inSameDayAs: now)
+            ? string("settings.updates.when.today \(time)")
+            : string("settings.updates.when.tomorrow \(time)")
+    }
+
     static func launchScope(_ value: DeviceSettings.LaunchScope) -> String {
         switch value {
         case .all: CommonCopy.string("scope.all")

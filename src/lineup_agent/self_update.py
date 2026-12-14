@@ -27,6 +27,7 @@ with how to update it by hand.
 from __future__ import annotations
 
 import asyncio
+import calendar
 import json
 import logging
 import os
@@ -46,6 +47,7 @@ from fastapi import APIRouter, Request, Response
 from lineup_agent import release_notes
 from lineup_agent.hub import ROUTE, AppDevice, HubError, invalid, not_found, read_json, respond
 from lineup_agent.i18n import LANGUAGES, strings
+from lineup_agent.when import say_when
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +68,8 @@ FIRST_LOOK = 5 * 60
 # What the root side writes in its status, and the words it gives for a failure.
 STATES = ("fetching", "restarting", "checking", "done", "rolled_back", "failed", "broken")
 FINAL = ("done", "rolled_back", "failed", "broken")
-REASONS = ("download", "unhealthy", "refused", "busy")
+REASONS = ("download", "unhealthy", "refused", "busy", "daily_limit")
+_ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 # A request the root side never answered is forgotten after this long.
 REQUEST_TIMEOUT = 3 * 3600
 _VERSION = re.compile(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})")
@@ -184,12 +187,17 @@ class RootSide:
             return None
         version = data.get("version")
         previous = data.get("from")
-        reason = data.get("reason")
+        reason = data.get("reason") if data.get("reason") in REASONS else None
+        retry_at = data.get("retry_at")
+        # Only the daily limit carries a time: when a try is allowed again.
+        if reason != "daily_limit" or not isinstance(retry_at, str) or not _ISO.fullmatch(retry_at):
+            retry_at = None
         return {
             "state": data["state"],
             "version": version if parse_version(version) else None,
             "from": previous if parse_version(previous) else None,
-            "reason": reason if reason in REASONS else None,
+            "reason": reason,
+            "retry_at": retry_at,
             "at": str(data.get("at") or "")[:40],
         }
 
@@ -210,9 +218,10 @@ def _write_json(path: Path, content: Any) -> None:
 class Refused(Exception):
     """An install that cannot be asked for: ``code`` for the app, the message for the log."""
 
-    def __init__(self, code: str, detail: str) -> None:
+    def __init__(self, code: str, detail: str, retry_at: str | None = None) -> None:
         super().__init__(detail)
         self.code = code
+        self.retry_at = retry_at
 
 
 # A question to the main chats: (text, options) -> its id, or None when no chat took it.
@@ -309,8 +318,23 @@ class SelfUpdate:
     def options(self) -> list[str]:
         return [self.s.update_install, self.s.update_later]
 
-    def _reason(self, code: str | None) -> str:
-        return getattr(self.s, f"update_reason_{code}", None) or self.s.update_reason_unknown
+    def _reason(self, code: str | None, retry_at: str | None = None) -> str:
+        reason = getattr(self.s, f"update_reason_{code}", None) or self.s.update_reason_unknown
+        if code != "daily_limit" or not retry_at:
+            return reason
+        now = datetime.fromtimestamp(self.clock(), self.zone)
+        when = say_when(retry_at, self.zone, self.language, now=now)
+        return self.s.update_retry_at.format(reason=reason, when=when)
+
+    def retry_at(self) -> str | None:
+        """While the root side's daily limit holds: when a try is allowed again (ISO, UTC)."""
+        status = self.root.status()
+        if not status or status["reason"] != "daily_limit" or not status["retry_at"]:
+            return None
+        moment = datetime.strptime(status["retry_at"], "%Y-%m-%dT%H:%M:%SZ")
+        if calendar.timegm(moment.timetuple()) <= self.clock():
+            return None
+        return status["retry_at"]
 
     # --- Looking and proposing -----------------------------------------------------------
 
@@ -392,7 +416,8 @@ class SelfUpdate:
             except Refused as exc:
                 if exc.code == "not_latest":
                     return self.s.update_gone.format(version=version)
-                return self.s.update_failed.format(version=version, reason=self._reason(exc.code))
+                reason = self._reason(exc.code, exc.retry_at)
+                return self.s.update_failed.format(version=version, reason=reason)
         if self.s.update_later in selected:
             if version not in self.state["declined"]:
                 self.state["declined"].append(version)
@@ -410,6 +435,9 @@ class SelfUpdate:
             raise Refused("not_set_up", "this server is updated by hand")
         if self.busy():
             raise Refused("busy", "an update is already under way")
+        if retry_at := self.retry_at():
+            # The root side would refuse it again: asked for once it can take it.
+            raise Refused("daily_limit", f"the daily limit holds until {retry_at}", retry_at)
         try:
             self.root.request(version)
         except (OSError, ValueError) as exc:
@@ -427,7 +455,7 @@ class SelfUpdate:
             return self.s.update_done.format(version=version)
         if state == "broken":
             return self.s.update_broken.format(version=version, link=self._link())
-        reason = self._reason(status["reason"])
+        reason = self._reason(status["reason"], status["retry_at"])
         if state == "rolled_back":
             previous = status["from"] or self.current
             return self.s.update_rolled_back.format(
@@ -444,7 +472,8 @@ class SelfUpdate:
                 self.state["requested"] = None
                 self._save()
             return
-        if status["state"] != "done" and status["version"]:
+        # Refused by the daily limit, the release itself was never tried.
+        if status["state"] != "done" and status["version"] and status["reason"] != "daily_limit":
             if status["version"] not in self.state["failed"]:
                 self.state["failed"].append(status["version"])
         try:
@@ -488,6 +517,8 @@ class SelfUpdate:
             else None,
             "installable": self.root.installable,
             "installing": self.busy(),
+            # Install works again from then (the root side's daily limit), None when it works.
+            "retry_at": self.retry_at(),
             "status": status,
             "checked_at": _iso(self.state["checked_at"]) if self.state["checked_at"] else None,
         }

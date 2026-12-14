@@ -128,14 +128,27 @@ struct UpdatesForm: View {
                     )
                     .foregroundStyle(result.state == .done ? Color.hub.statusOkText : Color.hub.statusAttentionText)
                     .accessibilityIdentifier("updates.result")
+                    if let why = SettingsCopy.updateReason(result, now: .now) {
+                        Text(why)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("updates.result.reason")
+                    }
                 }
             }
             if updates.canInstall, let latest = updates.latest {
                 Section {
-                    Button(SettingsCopy.string("settings.updates.install \(latest.version)")) {
-                        Task { await store.install() }
+                    if let until = store.limitedUntil {
+                        // The server would refuse it: when it works again, instead of a failure.
+                        Button(SettingsCopy.string("settings.updates.install.from \(SettingsCopy.retryWhen(until, now: .now))")) {}
+                            .disabled(true)
+                            .accessibilityIdentifier("updates.install")
+                    } else {
+                        Button(SettingsCopy.string("settings.updates.install \(latest.version)")) {
+                            Task { await store.install() }
+                        }
+                        .accessibilityIdentifier("updates.install")
                     }
-                    .accessibilityIdentifier("updates.install")
                 } footer: {
                     SettingsFooter(SettingsCopy.string("settings.updates.install.footer"))
                 }
@@ -197,6 +210,7 @@ enum UpdatesCopy {
         case .notSetUp: SettingsCopy.string("settings.updates.by_hand")
         case .busy: SettingsCopy.string("settings.updates.problem.busy")
         case .refused: SettingsCopy.string("settings.updates.problem.refused")
+        case .dailyLimit: SettingsCopy.string("settings.updates.problem.daily_limit")
         case .error(let error): ErrorCopy.message(for: error.settingsErrorCase())
         }
     }

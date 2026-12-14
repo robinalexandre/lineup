@@ -170,9 +170,11 @@ final class AppModel {
         }
         timers.connect(audio: audio, speech: speech, haptics: haptics, toasts: toasts)
         serverUpdates.onFinish = { [toasts] status in
+            let said = SettingsCopy.updateResult(status)
+            let why = SettingsCopy.updateReason(status, now: .now)
             toasts.show(
                 ToastItem(
-                    SettingsCopy.updateResult(status), symbol: status.state == .done ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
+                    why.map { "\(said) \($0)" } ?? said, symbol: status.state == .done ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
                     actionTitle: nil, duration: 8))
         }
         // A write `Repository.mutate` took back says so in one line (DESIGN §4.5).
