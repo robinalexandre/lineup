@@ -96,7 +96,7 @@ describe('Models', () => {
     open({
       'POST /hub/v1/models/test': {
         status: 422,
-        body: { code: 'invalid', field: 'base_url', detail: 'own.example.com est le serveur lui-même : indiquez le nom du conteneur' },
+        body: { code: 'invalid', field: 'base_url', detail: 'own.example.com est le serveur lui-même : indique le nom du conteneur' },
       },
     });
     await screen.findByTestId('model-server');
@@ -132,7 +132,7 @@ describe('Models', () => {
     open({ 'PUT /hub/v1/models/server': { status: 409, body: { code: 'answering', detail: 'x' } } });
     const server = await screen.findByTestId('model-server');
     await userEvent.click(within(server).getByRole('button', { name: 'Désactiver' }));
-    await waitFor(() => expect(toastText()).toContain('choisissez d’abord un autre modèle'));
+    await waitFor(() => expect(toastText()).toContain('choisis d’abord un autre modèle'));
   });
 
   it('signs in a ChatGPT plan with the code the hub gives', async () => {
