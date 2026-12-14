@@ -4,7 +4,8 @@ import type { HubClient } from './client';
 import type { Instant } from './types';
 
 export type Platform = 'ios' | 'macos' | 'windows' | 'linux';
-export type DeviceKind = 'app' | 'uploader';
+/** `runner` from a hub with remote sessions (§8.4); a kind this app does not know reads as a computer's. */
+export type DeviceKind = 'app' | 'uploader' | 'runner' | (string & {});
 
 export interface Device {
   id: string;
@@ -57,6 +58,35 @@ export function pairDevice(client: HubClient, body: PairRequest): Promise<PairRe
 /** `GET /devices/me`. */
 export async function getMe(client: HubClient): Promise<Device> {
   return (await client.request<{ device: Device }>('/devices/me')).device;
+}
+
+export interface ComputerSetupRequest {
+  /** `^[a-z0-9][a-z0-9._-]{0,39}$`. */
+  machine: string;
+  /** Lineup drives its sessions too: a trusted iPhone or Mac app only (`403 untrusted_pairing` from a browser). */
+  drive?: boolean;
+  folder?: string;
+}
+
+export interface ComputerSetup {
+  /** Works once, until `expires_at`. */
+  code: string;
+  expires_at: Instant;
+  machine: string;
+  drive: boolean;
+  folder: string | null;
+  /** The line to paste in a terminal on the computer, written by the hub. */
+  command: string;
+  /** The same line without a code: it updates a computer already set up. */
+  update_command: string;
+}
+
+/**
+ * `POST /computers/setup` (feature `computers_setup`, §8.11): one code and the one command that sets a
+ * computer up. `409 needs_https` when the hub is not reached over HTTPS.
+ */
+export function setupComputer(client: HubClient, body: ComputerSetupRequest): Promise<ComputerSetup> {
+  return client.request<ComputerSetup>('/computers/setup', { method: 'POST', body, idempotencyKey: false });
 }
 
 /** `GET /devices`. */

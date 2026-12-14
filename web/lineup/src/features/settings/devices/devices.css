@@ -3,3 +3,58 @@
   flex-wrap: wrap;
   gap: var(--space-2, 8px);
 }
+
+/* The phones and apps: one row each, its Revoke at the end. */
+.devices__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.devices__connected {
+  justify-content: flex-start;
+  align-items: center;
+  gap: var(--space-s);
+  color: var(--status-ok-text);
+}
+
+/* A device's or a computer's name with what it does: Sends its sessions, Driven from Lineup. */
+.devices__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.devices__add .t-headline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--tint);
+}
+
+/* The command: it wraps rather than scrolling, its Copy beside it. */
+.devices__line {
+  align-items: center;
+}
+.devices__command {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: var(--space-s) var(--space-m);
+  border-radius: var(--radius-sm);
+  background: var(--fill-quaternary);
+  font-size: var(--text-footnote);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.devices__line .button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.devices__waiting {
+  justify-content: flex-start;
+  align-items: center;
+  color: var(--label-secondary);
+}

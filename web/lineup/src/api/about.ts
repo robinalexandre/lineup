@@ -74,6 +74,10 @@ export const FEATURES = [
   // Each computer's state, Wake and Sleep in Réglages › Appareils (§8.9): absent from a hub that
   // predates it; the computers then show without state or buttons.
   'computers_power',
+  // A computer added from Réglages › Appareils with one code and one command to paste there
+  // (POST /computers/setup, §8.11): absent from a hub that predates it; the app then offers no
+  // "Add a computer" (the computers it lists stay, grouped).
+  'computers_setup',
   // The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
   'sessions_last_reply',
   // Local usage analytics, kept on the user's server (§35): absent from a hub that predates it,

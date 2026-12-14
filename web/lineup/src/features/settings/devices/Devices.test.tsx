@@ -1,12 +1,14 @@
 /**
- * Réglages › Appareils (docs/hub-api.md §8.9): the computers the Sessions screen shows, each with its
- * page; Wake only for a computer set up in WAKE_DEVICES, Sleep only where the computer allowed it,
- * asked first and warned when a session runs; nothing of either from a hub without `computers_power`.
+ * Réglages › Appareils (docs/hub-api.md §2.3, §8.9, §8.11): the phones and apps, and each computer once
+ * with what it does and its page; Wake only for a computer set up in WAKE_DEVICES, Sleep only where
+ * the computer allowed it, asked first and warned when a session runs; nothing of either from a hub
+ * without `computers_power`; Add a computer with the hub's one command, on a hub with `computers_setup`.
  */
 
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Device } from '../../../api/devices';
 import type { ComputerStatus } from '../../../api/sessions';
 import { aboutStore } from '../../../shared/assistant';
 import { inEnglish } from '../../../test/english';
@@ -171,8 +173,168 @@ describe('Settings › Devices', () => {
     expect(screen.queryByRole('button', { name: 'Sleep' })).toBeNull();
   });
 
-  it('says so for a computer that never reported', async () => {
+  it('says so for a computer Lineup does not know', async () => {
     open('/settings/devices/pc', [mac]);
-    expect(await screen.findByText('This computer never reported.')).toBeInTheDocument();
+    expect(await screen.findByText('Lineup doesn’t know this computer.')).toBeInTheDocument();
+  });
+});
+
+function device(id: string, kind: string, extra: Partial<Device> = {}): Device {
+  return {
+    id,
+    name: id,
+    kind,
+    platform: 'macos',
+    machine: null,
+    app_version: null,
+    created_at: ago(60 * 24),
+    last_seen_at: ago(5),
+    revoked_at: null,
+    paired_by: 'agent',
+    ...extra,
+  };
+}
+
+const phone = device('d_phone', 'app', { name: 'Sam’s iPhone', platform: 'ios', is_me: false });
+const browser = device('d_web', 'app', { name: 'PC', platform: 'linux', client: 'web', is_me: true });
+const macSends = device('d_up_mac', 'uploader', { name: 'mac', machine: 'mac' });
+const macDrives = device('d_run_mac', 'runner', { name: 'mac runner', machine: 'mac' });
+const laptopSends = device('d_up_laptop', 'uploader', { name: 'laptop', machine: 'laptop', platform: 'windows' });
+
+describe('Settings › Devices, two blocks', () => {
+  beforeEach(() => {
+    aboutStore.set({ ...aboutStore.get(), features: [...FEATURES, 'computers_setup'] });
+  });
+
+  it('lists the phones and apps apart, this one first and never revoked from here', async () => {
+    open('/settings/devices', [mac], { 'GET /hub/v1/devices': { body: { devices: [phone, browser, macSends, macDrives] } } });
+    const apps = await screen.findByRole('list', { name: 'Phones and apps' });
+    const rows = within(apps).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('PC');
+    expect(rows[0]).toHaveTextContent('This device');
+    expect(rows[0]).toHaveTextContent('Browser · Linux');
+    expect(within(rows[0]!).queryByRole('button', { name: 'Revoke' })).toBeNull();
+    expect(rows[1]).toHaveTextContent('Sam’s iPhone');
+    expect(within(apps).queryByText('mac runner')).toBeNull();
+  });
+
+  it('revokes a phone once asked', async () => {
+    const { calls } = open('/settings/devices', [], {
+      'GET /hub/v1/devices': { body: { devices: [phone, browser] } },
+      'DELETE /hub/v1/devices/d_phone': { status: 204 },
+    });
+    const apps = await screen.findByRole('list', { name: 'Phones and apps' });
+    await userEvent.click(within(apps).getByRole('button', { name: 'Revoke' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Revoke Sam’s iPhone?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }));
+    await vi.waitFor(() => expect(calls.some((call) => call.method === 'DELETE' && call.path === '/hub/v1/devices/d_phone')).toBe(true));
+  });
+
+  it('shows each computer once, with what it does, then Add a computer and how to set one up', async () => {
+    open('/settings/devices', [mac], { 'GET /hub/v1/devices': { body: { devices: [browser, macSends, macDrives, laptopSends] } } });
+    const list = await screen.findByRole('navigation', { name: 'Computers' });
+    await within(list).findByText('laptop');
+    const links = within(list).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual([
+      expect.stringMatching(/^macSends its sessionsDriven from Lineup/),
+      expect.stringMatching(/^laptopSends its sessionsWindows/),
+      'Add a computer',
+    ]);
+    expect(links[2]).toHaveAttribute('href', expect.stringContaining('/settings/add-computer'));
+    expect(screen.getByText(/one command to paste in a terminal on that computer/)).toBeInTheDocument();
+    expect(screen.getByText(/“Set up this Mac” prepares it for you/)).toBeInTheDocument();
+  });
+
+  it('offers no Add a computer on a hub without it, and still groups', async () => {
+    aboutStore.set({ ...aboutStore.get(), features: FEATURES });
+    open('/settings/devices', [mac], { 'GET /hub/v1/devices': { body: { devices: [macSends, macDrives] } } });
+    const list = await screen.findByRole('navigation', { name: 'Computers' });
+    await within(list).findByText('Driven from Lineup');
+    expect(within(list).getAllByRole('link')).toHaveLength(1);
+    expect(screen.queryByText('Add a computer')).toBeNull();
+  });
+
+  it('is linked from Settings on a hub without the computers', async () => {
+    aboutStore.set({ ...aboutStore.get(), features: [] });
+    open('/settings', [], { 'GET /hub/v1/main-channels': { status: 404, body: { code: 'not_found', detail: '' } } });
+    expect(await screen.findByRole('link', { name: /Devices/ })).toHaveAttribute('href', expect.stringContaining('/settings/devices'));
+  });
+
+  it('says what runs on a computer, removes a part once asked, and sets it up again', async () => {
+    const { calls } = open('/settings/devices/mac', [mac], {
+      'GET /hub/v1/devices': { body: { devices: [macSends, macDrives] } },
+      'DELETE /hub/v1/devices/d_run_mac': { status: 204 },
+    });
+    const section = (await screen.findByRole('heading', { name: 'On this computer' })).closest('section')!;
+    await within(section).findByText(/^Yes · online/);
+    expect(within(section).getByText('Sends its sessions to Lineup')).toBeInTheDocument();
+    expect(within(section).getByText('Lets Lineup drive its sessions')).toBeInTheDocument();
+    await userEvent.click(within(section).getAllByRole('button', { name: 'Remove' })[1]!);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Stop driving from Lineup?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await vi.waitFor(() => expect(calls.some((call) => call.method === 'DELETE' && call.path === '/hub/v1/devices/d_run_mac')).toBe(true));
+    expect(calls.some((call) => call.path === '/hub/v1/devices/d_up_mac')).toBe(false);
+    expect(screen.getByRole('link', { name: 'Set up again' })).toHaveAttribute('href', expect.stringContaining('/settings/add-computer?machine=mac'));
+  });
+});
+
+describe('Add a computer', () => {
+  const setup = {
+    code: 'ABCDE-FGHJK',
+    expires_at: new Date(NOW.getTime() + 10 * 60_000).toISOString(),
+    machine: 'laptop',
+    drive: false,
+    folder: null,
+    command: 'curl -fsSL https://hub.example.com/hub/v1/computers/install.sh | sh -s -- ABCDE-FGHJK',
+    update_command: 'curl -fsSL https://hub.example.com/hub/v1/computers/install.sh | sh',
+  };
+
+  beforeEach(() => {
+    aboutStore.set({ ...aboutStore.get(), features: [...FEATURES, 'computers_setup'] });
+  });
+
+  it('shows the hub’s command for the name given, then the computer once it checks in', async () => {
+    let minted = false;
+    const { calls } = open('/settings/add-computer', [], {
+      'GET /hub/v1/devices': () => ({ body: { devices: minted ? [browser, { ...laptopSends, created_at: ago(0), last_seen_at: ago(0) }] : [browser] } }),
+      'POST /hub/v1/computers/setup': () => {
+        minted = true;
+        return { status: 201, body: setup };
+      },
+    });
+    expect(await screen.findByText(/add it from the iPhone or Mac app/)).toBeInTheDocument();
+    await userEvent.type(await screen.findByLabelText('Computer name'), 'Laptop');
+    await userEvent.click(screen.getByRole('button', { name: 'Get the command' }));
+    expect(calls.find((call) => call.path === '/hub/v1/computers/setup')?.body).toEqual({ machine: 'laptop' });
+    expect(await screen.findByText('laptop is connected')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Done' })).toHaveAttribute('href', expect.stringContaining('/settings/devices/laptop'));
+  });
+
+  it('shows the command, how long it works, and waits', async () => {
+    open('/settings/add-computer?machine=laptop', [], {
+      'GET /hub/v1/devices': { body: { devices: [browser] } },
+      'POST /hub/v1/computers/setup': { status: 201, body: setup },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Get the command' }));
+    expect(await screen.findByText(setup.command)).toBeInTheDocument();
+    expect(screen.getByText('On laptop, open a terminal, paste this command and press Return.')).toBeInTheDocument();
+    expect(screen.getByText('Works once, for 10:00')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for laptop…')).toHaveAttribute('role', 'status');
+  });
+
+  it('refuses a name the hub would refuse', async () => {
+    open('/settings/add-computer', []);
+    await userEvent.type(await screen.findByLabelText('Computer name'), '-mac');
+    expect(screen.getByRole('button', { name: 'Get the command' })).toBeDisabled();
+  });
+
+  it('says when the hub is not reached over HTTPS', async () => {
+    open('/settings/add-computer?machine=mac', [], {
+      'GET /hub/v1/devices': { body: { devices: [] } },
+      'POST /hub/v1/computers/setup': { status: 409, body: { code: 'needs_https', detail: 'HTTPS only.' } },
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Get the command' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Computers reach your server over HTTPS only');
   });
 });
