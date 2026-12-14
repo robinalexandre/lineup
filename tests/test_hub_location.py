@@ -17,6 +17,7 @@ from lineup_agent.hub_location import (
     zones_of,
 )
 from lineup_agent.hub_location_history import HistorySettings, LocationHistory
+from lineup_agent.places import spot_settings, zone_id
 from lineup_agent.tasks import TaskRunner
 from lineup_agent.tools import Tool, ToolError, ToolRegistry
 from lineup_agent.tools.assistant_reminders import zone_names, zone_trigger
@@ -48,13 +49,29 @@ def settings_with(**extra) -> Settings:
     return Settings(_env_file=None, **values)
 
 
+def spot_places(*spots: WindSpot | SurfSpot) -> list[dict]:
+    """Spots as the places store keeps them."""
+    return [
+        {
+            "id": zone_id(s.name),
+            "name": s.name,
+            "latitude": s.latitude,
+            "longitude": s.longitude,
+            "radius_m": 500,
+            "spot": spot_settings(s),
+        }
+        for s in spots
+    ]
+
+
+BEACH_SPOT = WindSpot(name="Beach", latitude=BEACH[0], longitude=BEACH[1])
+
+
 def test_zones_are_home_then_the_spots_then_the_named_places():
-    zones = zones_of(
-        settings_with(
-            location_zones=[LocationZone(name="Office", latitude=0.21, longitude=-0.05)],
-        )
-    )
-    assert [z["id"] for z in zones] == ["home", "beach", "office"]
+    office = LocationZone(name="Office", latitude=0.21, longitude=-0.05)
+    cove = {"id": "cove", "name": "Cove", "latitude": 0.1, "longitude": 0.1, "radius_m": 200}
+    zones = zones_of(settings_with(location_zones=[office]), None, [cove, *spot_places(BEACH_SPOT)])
+    assert [z["id"] for z in zones] == ["home", "beach", "office", "cove"]
     assert zones[0] == {
         "id": "home",
         "name": "Home",
@@ -66,8 +83,14 @@ def test_zones_are_home_then_the_spots_then_the_named_places():
         "editable": False,
     }
     assert zones[1]["radius_m"] == 500 and zones[2]["radius_m"] == 300
-    assert [z["source"] for z in zones] == ["home", "spot", "config"]
-    assert not zones_of(settings_with(home_latitude=None, wind_spots=[]))
+    assert [z["source"] for z in zones] == ["home", "spot", "config", "app"]
+    assert [z["editable"] for z in zones] == [False, True, False, True]
+    assert zones[1]["spot"]["kind"] == "wind" and "spot" not in zones[3]
+    assert not zones_of(settings_with(home_latitude=None))
+
+
+def test_the_spots_settings_are_ignored_by_the_zones():
+    assert [z["id"] for z in zones_of(settings_with())] == ["home"]
 
 
 def test_the_home_zone_is_named_in_the_language_unless_set():
@@ -78,7 +101,7 @@ def test_the_home_zone_is_named_in_the_language_unless_set():
 def test_surf_spots_are_zones_and_spots_out_of_season_are_not():
     gone = WindSpot(name="Old", latitude=1.0, longitude=1.0, active_until="2000-01-01")
     surf = SurfSpot(name="Reef", latitude=0.5, longitude=0.5, facing="W")
-    zones = zones_of(settings_with(wind_spots=[gone], surf_spots=[surf]))
+    zones = zones_of(settings_with(), None, spot_places(gone, surf))
     assert [z["id"] for z in zones] == ["home", "reef"]
 
 
@@ -319,7 +342,10 @@ def test_a_late_transition_is_kept_without_running_the_zone_tasks(located):
 
 
 def hub_location(tmp_path: Path) -> HubLocation:
-    return HubLocation(LocationStore(tmp_path / "location.json"), lambda: zones_of(settings_with()))
+    return HubLocation(
+        LocationStore(tmp_path / "location.json"),
+        lambda: zones_of(settings_with(), None, spot_places(BEACH_SPOT)),
+    )
 
 
 async def test_get_my_location_says_the_place_in_words(tmp_path, ctx):

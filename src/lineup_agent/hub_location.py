@@ -16,8 +16,8 @@ The app turning the sharing off deletes both (``DELETE /location``). A zone tran
 also wakes the scheduled tasks that wait for it (``on_zone:``, tasks.py).
 
 The app also adds its own places (``POST /location/zones``), kept in ``places.json`` of the
-hub's folder after the ones of the configuration, and changes or deletes them; the
-configuration's stay as they are. The tasks that wait for a zone are listed, written,
+hub's folder after the ones of the configuration, and changes or deletes them, the wind and
+surf spots too (a place with a ``spot``, places.py); the configuration's stay as they are. The tasks that wait for a zone are listed, written,
 changed and deleted from the app too (``/location/tasks``): files of the server's own tasks
 folder in the notes repository (``TASKS_STORE=github``), as schedule_task writes them.
 """
@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Request, Response
 
-from lineup_agent.config import HomeNow, LocationZone, Settings, home_now, in_season
+from lineup_agent.config import HomeNow, Settings, home_now
 from lineup_agent.hub import (
     ROUTE,
     AppDevice,
@@ -81,6 +81,22 @@ from lineup_agent.hub_notes import (
 from lineup_agent.hub_passkeys import check_positions, positions_refusal
 from lineup_agent.hub_store import Device
 from lineup_agent.i18n import strings
+from lineup_agent.places import (
+    PLACES_FILE as PLACES_FILE,
+)
+from lineup_agent.places import (
+    SPOT_KINDS,
+    PlaceStore,
+    free_id,
+    place_in_season,
+    place_store,
+    spot_kind,
+    spot_model,
+    zone_id,
+)
+from lineup_agent.places import (
+    SPOT_RADIUS_M as SPOT_RADIUS_M,
+)
 from lineup_agent.tools.assistant_notes import (
     RepoFile,
     front_matter,
@@ -101,7 +117,6 @@ MAX_ZONES = 20
 KEPT_TRANSITIONS = 20
 HOME_ZONE_ID = "home"
 HOME_RADIUS_M = 120
-SPOT_RADIUS_M = 500
 MIN_RADIUS_M = 100
 MAX_RADIUS_M = 5000
 NAME_LIMIT = 60
@@ -123,7 +138,6 @@ HISTORY_PAGE_MAX = 1000
 # Without a period, the history answers these last days (fewer when fewer are kept).
 HISTORY_DEFAULT_DAYS = 3
 LOCATION_FILE = "location.json"
-PLACES_FILE = "places.json"
 # Zone tasks started by hand, kept so they run to the end.
 _RUNS: set[asyncio.Task] = set()
 _DAY = re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
@@ -138,11 +152,6 @@ def now_iso() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
-def zone_id(name: str) -> str:
-    slug = "".join(c if c.isalnum() else "-" for c in name.strip().lower())
-    return "-".join(part for part in slug.split("-") if part) or "zone"
-
-
 def home_name(settings: Settings) -> str:
     """The home zone's name: LOCATION_HOME_NAME, else the word for home in LANGUAGE."""
     return settings.location_home_name.strip() or strings(settings.language).home_zone_name
@@ -152,8 +161,8 @@ def zones_of(
     settings: Settings, home: HomeNow | None = None, places: list[dict[str, Any]] | None = None
 ) -> list[dict[str, Any]]:
     """The zones the app watches: home first, then the wind and surf spots in season, the
-    places of LOCATION_ZONES and the app's own ``places``, at most MAX_ZONES, with distinct
-    ids. Only the app's own are ``editable``."""
+    places of LOCATION_ZONES and the app's other ``places``, at most MAX_ZONES, with distinct
+    ids. The spots and the app's places are ``editable``; a spot carries its ``spot``."""
     where = home_now(
         home
         if home is not None
@@ -178,37 +187,46 @@ def zones_of(
             }
         )
     today = datetime.now(UTC).date()
+    kept = places or []
     candidates: list[tuple[dict[str, Any], str]] = [
-        (
-            LocationZone(
-                name=s.name, latitude=s.latitude, longitude=s.longitude, radius_m=SPOT_RADIUS_M
-            ).model_dump(),
-            "spot",
-        )
-        for s in [*settings.wind_spots, *settings.surf_spots]
-        if in_season(s, today)
+        (place, "spot") for place in kept if spot_kind(place) and place_in_season(place, today)
     ]
     candidates.extend((zone.model_dump(), "config") for zone in settings.location_zones)
-    candidates.extend((place, "app") for place in places or [])
+    candidates.extend((place, "app") for place in kept if not spot_kind(place))
     seen = {z["id"] for z in zones}
     for zone, source in candidates:
         zid = zone.get("id") or zone_id(zone["name"])
         if zid in seen or len(zones) >= MAX_ZONES:
             continue
         seen.add(zid)
-        zones.append(
-            {
-                "id": zid,
-                "name": zone["name"],
-                "latitude": zone["latitude"],
-                "longitude": zone["longitude"],
-                "radius_m": zone["radius_m"],
-                "home": False,
-                "source": source,
-                "editable": source == "app",
-            }
-        )
+        zones.append({**zone_of(zone, source), "id": zid})
     return zones
+
+
+def zone_of(place: dict[str, Any], source: str) -> dict[str, Any]:
+    zone = {
+        "id": place.get("id"),
+        "name": place["name"],
+        "latitude": place["latitude"],
+        "longitude": place["longitude"],
+        "radius_m": place["radius_m"],
+        "home": False,
+        "source": source,
+        "editable": source in ("app", "spot"),
+    }
+    if source == "spot":
+        zone["spot"] = place["spot"]
+    return zone
+
+
+def spots_of(places: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every spot, in season or not, as the app edits them (GET /location/zones)."""
+    today = datetime.now(UTC).date()
+    return [
+        {**zone_of(place, "spot"), "in_season": place_in_season(place, today)}
+        for place in places
+        if spot_kind(place) and spot_model(place) is not None
+    ]
 
 
 def _save(file: Path, data: Any) -> None:
@@ -326,24 +344,6 @@ class LocationStore:
                 log.exception("Zone transition listener failed")
 
 
-class PlaceStore:
-    """The places the app added, in the order it added them."""
-
-    def __init__(self, file: Path) -> None:
-        self._file = file
-
-    def read(self) -> list[dict[str, Any]]:
-        try:
-            data = json.loads(self._file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return []
-        places = data.get("places") if isinstance(data, dict) else None
-        return [p for p in places if isinstance(p, dict)] if isinstance(places, list) else []
-
-    def write(self, places: list[dict[str, Any]]) -> None:
-        _save(self._file, {"places": places})
-
-
 class HubLocation:
     def __init__(
         self,
@@ -459,7 +459,13 @@ def fix_of(body: dict[str, Any], device: str) -> dict[str, Any]:
 
 @router.get("/location/zones")
 async def zones(request: Request, _me: AppDevice) -> Response:
-    return respond(request, {"zones": _location(request).zones(), "sources": list(SOURCES)})
+    """The zones, and every spot (in season or not): ``spots`` also tells an app that the
+    spots are edited here."""
+    location = _location(request)
+    answer: dict[str, Any] = {"zones": location.zones(), "sources": list(SOURCES)}
+    if location.places is not None:
+        answer["spots"] = spots_of(location.places.read())
+    return respond(request, answer)
 
 
 def _refused(route: str, error: HubError) -> HubError:
@@ -671,7 +677,7 @@ def open_location(
         app.state.hub_location = None
         return None
     folder = Path(settings.hub_path)
-    places = PlaceStore(folder / PLACES_FILE)
+    places = place_store(folder / PLACES_FILE)
     location = HubLocation(
         LocationStore(folder / LOCATION_FILE),
         lambda: zones_of(settings, home, places.read()),
@@ -711,29 +717,95 @@ def _name(body: dict[str, Any]) -> str:
     return name
 
 
-def place_form(body: dict[str, Any]) -> dict[str, Any]:
+def place_form(body: dict[str, Any], radius_m: int = HOME_RADIUS_M) -> dict[str, Any]:
     radius = _number(body, "radius_m", MIN_RADIUS_M, MAX_RADIUS_M, required=False)
     return {
         "name": _name(body),
         "latitude": _number(body, "latitude", -90, 90, required=True),
         "longitude": _number(body, "longitude", -180, 180, required=True),
-        "radius_m": round(radius if radius is not None else HOME_RADIUS_M),
+        "radius_m": round(radius if radius is not None else radius_m),
     }
+
+
+MAX_KNOTS = 80
+MAX_WAVE_M = 20
+COMPASS = (
+    "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+    "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
+)  # fmt: skip
+
+
+def _point(value: Any, key: str) -> str:
+    if not isinstance(value, str) or value.strip().upper() not in COMPASS:
+        raise invalid(key, f"{key} must be a compass point ({', '.join(COMPASS)}).")
+    return value.strip().upper()
+
+
+def _day(raw: dict[str, Any], key: str) -> str | None:
+    value = raw.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str) or not _DAY.match(value):
+        raise invalid(f"spot.{key}", f"spot.{key} must be a day, YYYY-MM-DD.")
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        raise invalid(f"spot.{key}", f"spot.{key} must be a day, YYYY-MM-DD.") from None
+    return value
+
+
+def spot_form(body: dict[str, Any], before: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The ``spot`` of a request, its sport settings; None when it has none (an older app
+    changing a spot's place leaves its settings as they were). ``before``: the spot's own,
+    whose kind stays and whose RideXP spot is kept."""
+    raw = body.get("spot")
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise invalid("spot", "spot must be an object.")
+    kind = raw.get("kind", (before or {}).get("kind"))
+    if kind not in SPOT_KINDS:
+        raise invalid("spot.kind", f"spot.kind must be one of {', '.join(SPOT_KINDS)}.")
+    if before is not None and kind != before.get("kind"):
+        raise invalid("spot.kind", "A spot keeps its kind.")
+    form: dict[str, Any] = {"kind": kind}
+    if kind == "wind":
+        directions = raw.get("directions") or []
+        if not isinstance(directions, list):
+            raise invalid("spot.directions", "spot.directions must be a list of compass points.")
+        form["directions"] = list(dict.fromkeys(_point(d, "spot.directions") for d in directions))
+        low = _number(raw, "min_knots", 0, MAX_KNOTS, required=False)
+        high = _number(raw, "max_knots", 0, MAX_KNOTS, required=False)
+        form["min_knots"] = low if low is not None else 12
+        if high is not None and high <= form["min_knots"]:
+            raise invalid("spot.max_knots", "spot.max_knots must be above spot.min_knots.")
+        form["max_knots"] = high
+    else:
+        form["facing"] = _point(raw.get("facing"), "spot.facing")
+        low = _number(raw, "min_wave_m", 0, MAX_WAVE_M, required=False)
+        high = _number(raw, "max_wave_m", 0, MAX_WAVE_M, required=False)
+        form["min_wave_m"] = low if low is not None else 0.5
+        form["max_wave_m"] = high if high is not None else 2.5
+        if form["max_wave_m"] <= form["min_wave_m"]:
+            raise invalid("spot.max_wave_m", "spot.max_wave_m must be above spot.min_wave_m.")
+    start, end = _day(raw, "active_from"), _day(raw, "active_until")
+    if start and end and end < start:
+        raise invalid("spot.active_until", "spot.active_until must not come before active_from.")
+    form["active_from"], form["active_until"] = start, end
+    form["ridexp_id"] = (before or {}).get("ridexp_id")
+    return form
 
 
 def _named_alike(zones: list[dict[str, Any]], name: str, but: str | None = None) -> bool:
     return any(
-        z["id"] != but and (z["name"].casefold() == name.casefold() or z["id"] == zone_id(name))
+        z.get("id") != but
+        and (str(z.get("name", "")).casefold() == name.casefold() or z.get("id") == zone_id(name))
         for z in zones
     )
 
 
 def _free_id(name: str, taken: set[str]) -> str:
-    base = zone_id(name)
-    zid, n = base, 2
-    while zid in taken:
-        zid, n = f"{base}-{n}", n + 1
-    return zid
+    return free_id(name, taken)
 
 
 def _zone(location: HubLocation, zid: str) -> dict[str, Any]:
@@ -743,51 +815,72 @@ def _zone(location: HubLocation, zid: str) -> dict[str, Any]:
     return zone
 
 
+def _zone_or_spot(location: HubLocation, zid: str) -> dict[str, Any]:
+    """The zone, or a spot out of season, which is no zone but still a place."""
+    zone = next((z for z in location.zones() if z["id"] == zid), None)
+    if zone is not None:
+        return zone
+    spot = next((s for s in spots_of(_places(location).read()) if s["id"] == zid), None)
+    if spot is None:
+        raise not_found("No such zone.")
+    return spot
+
+
 @router.post("/location/zones")
 async def add_zone(request: Request, me: AppDevice) -> Response:
+    """A place, or a spot with ``spot``."""
     location = _location(request)
     places = _places(location)
     body = await read_json(request)
 
     async def create() -> tuple[int, Any]:
-        form = place_form(body)
+        spot = spot_form(body, None)
+        form = place_form(body, SPOT_RADIUS_M if spot else HOME_RADIUS_M)
         zones = location.zones()
-        if len(zones) >= MAX_ZONES:
-            raise HubError(409, "too_many", f"iOS watches {MAX_ZONES} places at most.")
-        if _named_alike(zones, form["name"]):
-            raise HubError(409, "name_taken", "A place already has this name.")
         kept = places.read()
-        place = {"id": _free_id(form["name"], {p["id"] for p in kept}), **form}
+        place = {"id": _free_id(form["name"], {str(p.get("id")) for p in kept}), **form}
+        if spot is not None:
+            place["spot"] = spot
+        if len(zones) >= MAX_ZONES and place_in_season(place, datetime.now(UTC).date()):
+            raise HubError(409, "too_many", f"iOS watches {MAX_ZONES} places at most.")
+        if _named_alike([*zones, *kept], form["name"]):
+            raise HubError(409, "name_taken", "A place already has this name.")
         places.write([*kept, place])
-        return 201, {"zone": _zone(location, place["id"])}
+        if spot is not None:
+            log.info("Spot %s added (%s), by %s", place["id"], spot["kind"], me.id)
+        return 201, {"zone": _zone_or_spot(location, place["id"])}
 
     return await idempotent(request, me.id, create, body)
 
 
 @router.put("/location/zones/{zid}")
 async def update_zone(zid: str, request: Request, me: AppDevice) -> Response:
-    """An app place: its name, position and radius. The tasks waiting for it follow a new
-    name."""
+    """An app place or a spot: its name, position and radius, and a spot's ``spot``. The
+    tasks waiting for it follow a new name."""
     location = _location(request)
     places = _places(location)
-    form = place_form(await read_json(request))
+    body = await read_json(request)
     kept = places.read()
     place = next((p for p in kept if p.get("id") == zid), None)
     if place is None:
         _zone(location, zid)
         raise HubError(409, "read_only", "This place comes from the hub's configuration.")
-    if _named_alike(location.zones(), form["name"], but=zid):
+    form = place_form(body, place.get("radius_m") or HOME_RADIUS_M)
+    spot = spot_form(body, place["spot"] if spot_kind(place) else None)
+    if _named_alike([*location.zones(), *kept], form["name"], but=zid):
         raise HubError(409, "name_taken", "A place already has this name.")
     old = place["name"]
-    places.write([{**p, **form} if p.get("id") == zid else p for p in kept])
+    changed = {**place, **form, **({"spot": spot} if spot is not None else {})}
+    places.write([changed if p.get("id") == zid else p for p in kept])
     if old != form["name"]:
         await _follow_zone(request, old, form["name"])
-    return respond(request, {"zone": _zone(location, zid)})
+    return respond(request, {"zone": _zone_or_spot(location, zid)})
 
 
 @router.delete("/location/zones/{zid}")
 async def delete_zone(zid: str, request: Request, me: AppDevice) -> Response:
-    """An app place, and the tasks waiting for it; one gone already answers 204 too."""
+    """An app place or a spot, and the tasks waiting for it; one gone already answers 204
+    too."""
     location = _location(request)
     places = _places(location)
     kept = places.read()

@@ -116,6 +116,32 @@
   width: 140px;
   font-variant-numeric: tabular-nums;
 }
+.places-spot {
+  width: 100%;
+  padding: var(--space-s) var(--space-m);
+}
+/* A wind spot's good directions: the 16 compass points, four to a row. */
+.places-compass {
+  margin: 0;
+  border: 0;
+  padding: 0 0 var(--space-s);
+}
+.places-compass__points {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-xs);
+  padding: 0 var(--space-m);
+}
+.places-compass__point {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: 32px;
+  font-variant-numeric: tabular-nums;
+}
+.places-compass__point input {
+  accent-color: var(--tint);
+}
 .places-radius__value {
   font-variant-numeric: tabular-nums;
 }

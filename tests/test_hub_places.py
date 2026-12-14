@@ -51,6 +51,8 @@ async def hub(tmp_path: Path, monkeypatch):
         app.state.hub_space = SpaceSettings(tmp_path / "settings.json", "Europe/Paris")
         places = PlaceStore(tmp_path / "hub" / "places.json")
         settings = settings_with()
+        # The beach of settings_with, copied in as a server of an older release had it.
+        places.migrate_spots(settings.wind_spots, settings.surf_spots)
         app.state.hub_location = HubLocation(
             LocationStore(tmp_path / "hub" / "location.json"),
             lambda: zones_of(settings, None, places.read()),
@@ -82,7 +84,7 @@ async def test_the_app_adds_a_place_after_the_configured_ones(hub):
     zones = (await hub.get("/location/zones")).json()["zones"]
     assert [(z["id"], z["source"], z["editable"]) for z in zones] == [
         ("home", "home", False),
-        ("beach", "spot", False),
+        ("beach", "spot", True),
         ("the-cove", "app", True),
     ]
 
@@ -105,8 +107,102 @@ async def test_ios_limit_holds_new_places_back(hub):
     assert_error(await hub.call("POST", "/location/zones", COVE), 409, "too_many")
 
 
+KITE = {
+    "name": "Kite Point",
+    "latitude": 0.4,
+    "longitude": 0.1,
+    "spot": {"kind": "wind", "directions": ["w", "SW"], "min_knots": 14, "max_knots": 30},
+}
+
+
+async def test_the_app_adds_a_wind_spot_and_lists_every_spot(hub):
+    added = await hub.call("POST", "/location/zones", KITE)
+    assert added.status_code == 201, added.text
+    zone = added.json()["zone"]
+    assert (zone["id"], zone["source"], zone["editable"], zone["radius_m"]) == (
+        "kite-point",
+        "spot",
+        True,
+        500,
+    )
+    assert zone["spot"] == {
+        "kind": "wind",
+        "directions": ["W", "SW"],
+        "min_knots": 14,
+        "max_knots": 30,
+        "active_from": None,
+        "active_until": None,
+        "ridexp_id": None,
+    }
+    listed = (await hub.get("/location/zones")).json()
+    assert [z["id"] for z in listed["zones"]] == ["home", "beach", "kite-point"]
+    assert [(s["id"], s["in_season"]) for s in listed["spots"]] == [
+        ("beach", True),
+        ("kite-point", True),
+    ]
+    tools_spots = hub.app.state.hub_location.places.spots("wind")
+    assert [s.name for s in tools_spots] == ["Beach", "Kite Point"]
+
+
+async def test_a_spot_out_of_season_is_no_zone_but_is_still_edited(hub):
+    reef = {
+        "name": "Reef",
+        "latitude": 0.6,
+        "longitude": 0.6,
+        "spot": {"kind": "surf", "facing": "w", "active_until": "2001-01-01"},
+    }
+    added = await hub.call("POST", "/location/zones", reef)
+    assert added.status_code == 201, added.text
+    assert added.json()["zone"]["in_season"] is False
+    listed = (await hub.get("/location/zones")).json()
+    assert "reef" not in [z["id"] for z in listed["zones"]]
+    assert [s["id"] for s in listed["spots"]] == ["beach", "reef"]
+
+    season = {**reef, "spot": {"facing": "SW", "min_wave_m": 1, "max_wave_m": 3}}
+    changed = await hub.call("PUT", "/location/zones/reef", season)
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["zone"]["source"] == "spot"  # in season again: a zone
+    assert changed.json()["zone"]["spot"]["facing"] == "SW"
+    assert (await hub.call("DELETE", "/location/zones/reef")).status_code == 204
+    assert [s["id"] for s in (await hub.get("/location/zones")).json()["spots"]] == ["beach"]
+
+
+async def test_an_older_app_moves_a_spot_and_keeps_its_settings(hub):
+    places = hub.app.state.hub_location.places
+    [beach] = places.read()
+    places.write([{**beach, "spot": {**beach["spot"], "ridexp_id": "42", "min_knots": 16}}])
+    moved = {"name": "Beach", "latitude": 0.33, "longitude": 0.05, "radius_m": 700}
+    answer = await hub.call("PUT", "/location/zones/beach", moved)
+    assert answer.status_code == 200, answer.text
+    [kept] = places.read()
+    assert (kept["latitude"], kept["radius_m"]) == (0.33, 700)
+    assert kept["spot"]["min_knots"] == 16 and kept["spot"]["ridexp_id"] == "42"
+    # The app's form keeps the RideXP spot it does not show.
+    again = await hub.call("PUT", "/location/zones/beach", {**moved, "spot": {"min_knots": 10}})
+    assert again.json()["zone"]["spot"]["ridexp_id"] == "42"
+
+
+async def test_a_spot_is_checked(hub):
+    for spot, field in (
+        ({"kind": "kite"}, "spot.kind"),
+        ({"kind": "surf"}, "spot.facing"),
+        ({"kind": "wind", "directions": ["WEST"]}, "spot.directions"),
+        ({"kind": "wind", "min_knots": 20, "max_knots": 15}, "spot.max_knots"),
+        ({"kind": "surf", "facing": "W", "min_wave_m": 2, "max_wave_m": 1}, "spot.max_wave_m"),
+        ({"kind": "wind", "active_from": "2027-13-01"}, "spot.active_from"),
+        (
+            {"kind": "wind", "active_from": "2027-05-01", "active_until": "2027-04-01"},
+            "spot.active_until",
+        ),
+    ):
+        body = {**KITE, "spot": spot}
+        assert_error(await hub.call("POST", "/location/zones", body), 422, "invalid", field)
+    surf = {"name": "Beach", "latitude": 0.3, "longitude": 0.0, "spot": {"kind": "surf"}}
+    assert_error(await hub.call("PUT", "/location/zones/beach", surf), 422, "invalid", "spot.kind")
+
+
 async def test_configured_places_are_read_only(hub):
-    assert_error(await hub.call("PUT", "/location/zones/beach", COVE), 409, "read_only")
+    assert_error(await hub.call("PUT", "/location/zones/home", COVE), 409, "read_only")
     assert_error(await hub.call("DELETE", "/location/zones/home"), 409, "read_only")
     assert_error(await hub.call("PUT", "/location/zones/nowhere", COVE), 404, "not_found")
 

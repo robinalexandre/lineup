@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **What it does** | Looks at the forecast the way each of your activities needs it (wind per spot, waves per beach, a dry window for a ride or a hike), reads the wind measured now near your spots, and tells you when a good window is coming. |
-| **What you need** | Your home location; spots for wind sports and surf. No account: Open-Meteo. A free id for Météo-France's stations; a chat channel or `NTFY_URL` for alerts. |
-| **Settings** | `OUTDOOR_ACTIVITIES`, `WIND_SPOTS`, `SURF_SPOTS`, `LIVE_WIND_SOURCES`, `ACTIVITY_ALERTS`, optionally `RIDEXP_ENABLED`; the wizard's `outdoor` item. All of them: [settings.md](settings.md#outdoor). |
+| **What you need** | Your home location; spots for wind sports and surf, added in the Lineup app. No account: Open-Meteo. A free id for Météo-France's stations; a chat channel or `NTFY_URL` for alerts. |
+| **Settings** | `OUTDOOR_ACTIVITIES`, `LIVE_WIND_SOURCES`, `ACTIVITY_ALERTS`, optionally `RIDEXP_ENABLED`; the wizard's `outdoor` item. `WIND_SPOTS` and `SURF_SPOTS` are deprecated ([Spots](#spots)). All of them: [settings.md](settings.md#outdoor). |
 | **Check it works** | `get_outdoor_forecast` (or `get_wind_forecast`, `get_surf_forecast`) is in the startup log's tools; ask "is it a good day for a ride?". |
 | **Verified** | Run against the real service: forecasts (Open-Meteo), beacons (OpenWindMap) and Météo-France stations, and RideXP, in an earlier form of this code. Not run: the airport-report reader, which is new ([below](#what-could-not-be-checked)). |
 
@@ -21,8 +21,8 @@ account or a key.
 
 | Activity | Judged | On | Tool |
 |---|---|---|---|
-| surf | per beach (`SURF_SPOTS`) | wave height within the beach's range, period of 8 s or more, wind not onshore; tide times given | `get_surf_forecast` |
-| wingfoil, kitesurf, windsurf, sailing | per spot (`WIND_SPOTS`) | wind at least the spot's minimum, from one of its directions; gusts given | `get_wind_forecast` |
+| surf | per beach (a surf spot) | wave height within the beach's range, period of 8 s or more, wind not onshore; tide times given | `get_surf_forecast` |
+| wingfoil, kitesurf, windsurf, sailing | per spot (a wind spot) | wind at least the spot's minimum, from one of its directions; gusts given | `get_wind_forecast` |
 | cycling, running, hiking, skiing, climbing, golf, outdoors | at home or in a named place | the activity's own limits on rain, wind, temperature and visibility; UV and snowfall when they matter | `get_outdoor_forecast` |
 
 Only daylight hours count. A wind sport without a spot falls back to the general weather.
@@ -31,22 +31,28 @@ The limits of each activity are in `activities.py`; adding one is a few lines th
 
 ## Spots
 
-A spot is yours: a name, where it is, and what makes it work. JSON on one line in `.env`:
+A spot is yours: a name, where it is, and what makes it work. It is a place like the others,
+added, moved, changed and removed in the Lineup app (web and iPhone), Settings › Places ›
+Add a wind spot / Add a surf spot; the hub keeps it in `places.json` of its folder
+([hub-api.md §15](hub-api.md#15-where-the-user-is)). The forecasts, the measured wind and
+the alerts use a spot changed there from the next request or check.
 
-```
-WIND_SPOTS=[{"name":"North Beach","latitude":0.0,"longitude":0.0,"directions":["W","SW","NW"],"min_knots":13}]
-SURF_SPOTS=[{"name":"South Bay","latitude":0.0,"longitude":0.0,"facing":"W","min_wave_m":0.5,"max_wave_m":2.5}]
-```
-
-- `directions`: the compass points the spot works with (`N`, `NNE`, `NE`... 16 points);
-  empty or absent means any. `min_knots`: the least wind worth going for (12 by default).
-- `facing`: the compass point the beach looks at, towards the sea; wind from behind it is
-  offshore. `min_wave_m`, `max_wave_m`: the waves you want.
-- `active_from`, `active_until` (dates, `2027-06-01`): a spot you are only near part of
-  the year, or from the day you move. Outside those days it is left out of "how is it
-  this weekend?", and still answers when you name it.
+- Wind: the compass points the spot works with (`N`, `NNE`, `NE`... 16 points; none means
+  any), the least wind worth going for (12 knots by default) and, if you like, the most:
+  an alert leaves out what blows harder.
+- Surf: the compass point the beach looks at, towards the sea (wind from behind it is
+  offshore), and the smallest and biggest waves you want.
+- A season (first and last day): a spot you are only near part of the year, or from the
+  day you move. Outside those days it is left out of "how is it this weekend?" and of the
+  places the phone watches, and still answers when you name it.
 - A spot is found by part of its name ("the pier" for "The Pier, North Beach") when only
   one spot holds those words.
+
+**`WIND_SPOTS` and `SURF_SPOTS` are deprecated.** A server updated from a release that read
+them copies the spots they hold into the places once, at startup, and logs it; from then
+on the settings are ignored, and a spot changed or removed in the app stays so. Without
+the Lineup app (`HUB_ENABLED` and `LOCATION_ENABLED` off), the spots copied that way are
+the only ones: they can no longer be changed.
 
 `WIND_MODEL` picks the Open-Meteo model for the wind: `best_match` works everywhere, a
 regional model can be sharper near a coast (`icon_seamless`, `gfs_seamless`,
@@ -67,13 +73,12 @@ default; to use it for your wind and surf spots:
 
 ```
 RIDEXP_ENABLED=true
-WIND_SPOTS=[{"name":"North Beach","latitude":0.0,"longitude":0.0,"directions":["W"],"ridexp_id":"123456789"}]
 ```
 
-- Each spot reads its nearest RideXP spot, or the one in its `ridexp_id` (the id at the
-  end of the spot's page address on ridexp.net). RideXP's spots are where its users ride:
-  look on its map that one is close to yours, and set `ridexp_id` when the nearest isn't
-  the right one. The agent does not check the distance.
+- Each spot reads its nearest RideXP spot, or the one in the `ridexp_id` it was copied
+  with from `WIND_SPOTS`/`SURF_SPOTS` (the id at the end of the spot's page address on
+  ridexp.net; the app keeps it and does not show it). RideXP's spots are where its users
+  ride: look on its map that one is close to yours. The agent does not check the distance.
 - `get_wind_forecast` and `get_surf_forecast` then give each spot its source: RideXP, its
   models and the spot's page, or Open-Meteo. A surf spot also says where its tides came
   from: the harbour's tide table, or the model estimate.
@@ -176,8 +181,9 @@ Without either, there are no alerts and the agent does not offer them.
   ACTIVITY_ALERTS_QUIET_END=8
   ```
 
-  An activity that cannot be judged (surf without a beach, a wind sport without a spot)
-  gets no alert, and the log says why.
+  Surf and wind sports get their alert even before their first spot: it finds nothing
+  until you add one in the app. A weather activity without a home gets none, and the log
+  says why.
 
 **Turning one down.** Say it, in the chat or in your next request: "not today" pauses the alert
 until tomorrow, "stop with the surf alerts" turns it off for good (an alert from `.env`

@@ -10908,6 +10908,240 @@
         }
       }
     },
+    "settings.places.add.wind" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add a wind spot" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Añadir un spot de viento" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter un spot de vent" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "添加风力运动点" } }
+      }
+    },
+    "settings.places.add.surf" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add a surf spot" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Añadir un spot de surf" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter un spot de surf" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "添加冲浪点" } }
+      }
+    },
+    "settings.places.footer.spots" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "iOS watches 20 places at most. Home and the places from the hub’s configuration can’t be changed here; you can add tasks to them." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "iOS vigila 20 lugares como máximo. Casa y los lugares de la configuración del hub no se cambian aquí; puedes añadirles tareas." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "iOS surveille 20 lieux au plus. Maison et les lieux de la configuration du hub ne se changent pas ici ; tu peux leur ajouter des tâches." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "iOS 最多监测 20 个地点。“家”和 hub 配置中的地点无法在此更改；但可以为它们添加任务。" } }
+      }
+    },
+    "settings.places.out_of_season" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Spots out of season" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Spots fuera de temporada" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Spots hors saison" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "非当季的运动点" } }
+      }
+    },
+    "settings.places.out_of_season.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The iPhone doesn’t watch them outside their season; you edit them here." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El iPhone no los vigila fuera de su temporada; los editas aquí." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "L’iPhone ne les surveille pas en dehors de leur saison ; tu les modifies ici." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "不在季节内时，iPhone 不会监测它们；可以在这里编辑。" } }
+      }
+    },
+    "settings.places.origin.surf %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "A surf spot, %lld m radius." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Un spot de surf, radio de %lld m." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Un spot de surf, rayon de %lld m." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "一个冲浪点，半径 %lld 米。" } }
+      }
+    },
+    "settings.places.spot.new.wind" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "New wind spot" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Nuevo spot de viento" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Nouveau spot de vent" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "新的风力运动点" } }
+      }
+    },
+    "settings.places.spot.new.surf" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "New surf spot" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Nuevo spot de surf" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Nouveau spot de surf" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "新的冲浪点" } }
+      }
+    },
+    "settings.places.spot.edit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Edit the spot" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Editar el spot" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Modifier le spot" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "编辑运动点" } }
+      }
+    },
+    "settings.places.spot.delete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Delete the spot" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Eliminar el spot" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Supprimer le spot" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "删除运动点" } }
+      }
+    },
+    "settings.places.spot.points" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "N,NNE,NE,ENE,E,ESE,SE,SSE,S,SSW,SW,WSW,W,WNW,NW,NNW" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "N,NNE,NE,ENE,E,ESE,SE,SSE,S,SSO,SO,OSO,O,ONO,NO,NNO" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "N,NNE,NE,ENE,E,ESE,SE,SSE,S,SSO,SO,OSO,O,ONO,NO,NNO" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "北,北东北,东北,东东北,东,东东南,东南,南东南,南,南西南,西南,西西南,西,西西北,西北,北西北" } }
+      }
+    },
+    "settings.places.spot.directions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Directions that work" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Direcciones que funcionan" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Directions qui marchent" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "适合的风向" } }
+      }
+    },
+    "settings.places.spot.directions.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "None picked: any direction." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ninguna elegida: cualquier dirección." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucune choisie : toutes les directions." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "不选：任何风向都可以。" } }
+      }
+    },
+    "settings.places.spot.min_knots %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Minimum wind: %lld knots" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Viento mínimo: %lld nudos" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Vent minimum : %lld nœuds" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "最小风速：%lld 节" } }
+      }
+    },
+    "settings.places.spot.max" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "A maximum wind" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Un viento máximo" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Un vent maximum" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "设置最大风速" } }
+      }
+    },
+    "settings.places.spot.max_knots %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Maximum wind: %lld knots" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Viento máximo: %lld nudos" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Vent maximum : %lld nœuds" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "最大风速：%lld 节" } }
+      }
+    },
+    "settings.places.spot.wind.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Above the maximum, the alerts stay quiet." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Por encima del máximo, las alertas callan." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Au-dessus du maximum, les alertes se taisent." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "超过最大风速时，提醒不会发送。" } }
+      }
+    },
+    "settings.places.spot.facing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The beach faces" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La playa mira hacia" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "La plage regarde vers" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "海滩朝向" } }
+      }
+    },
+    "settings.places.spot.min_wave %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Smallest waves: %@ m" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Olas mínimas: %@ m" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Vagues minimum : %@ m" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "最小浪高：%@ 米" } }
+      }
+    },
+    "settings.places.spot.max_wave %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Biggest waves: %@ m" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Olas máximas: %@ m" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Vagues maximum : %@ m" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "最大浪高：%@ 米" } }
+      }
+    },
+    "settings.places.spot.surf.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Towards the sea: wind from behind the beach is offshore." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Hacia el mar: el viento que viene de detrás de la playa es terral." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Côté mer : un vent qui vient de derrière la plage est un vent de terre." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "朝向大海：从海滩后方吹来的风是离岸风。" } }
+      }
+    },
+    "settings.places.spot.season" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "A season" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Una temporada" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une saison" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "设定季节" } }
+      }
+    },
+    "settings.places.spot.from" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Starts" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Empieza" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Début" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "开始" } }
+      }
+    },
+    "settings.places.spot.until" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ends" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Termina" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Fin" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "结束" } }
+      }
+    },
+    "settings.places.spot.season.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Out of season, the iPhone doesn’t watch the spot and the forecasts leave it out unless you name it." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Fuera de temporada, el iPhone no vigila el spot y las previsiones lo dejan fuera salvo si lo nombras." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Hors saison, l’iPhone ne surveille pas le spot et les prévisions le laissent de côté, sauf si tu le nommes." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "不在季节内时，iPhone 不会监测这个运动点，预报也会略过它，除非你点名。" } }
+      }
+    },
+    "settings.places.spot.invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Check the spot: the maximum above the minimum, the season’s end after its start." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Revisa el spot: el máximo por encima del mínimo, el fin de temporada después del inicio." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Vérifie le spot : le maximum au-dessus du minimum, la fin de saison après son début." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "检查运动点：最大值要高于最小值，季节结束要晚于开始。" } }
+      }
+    },
     "settings.places.radius" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -535,7 +535,7 @@ For people who code; off by default.
 
 | Feature | Gives you | Needs | Page |
 |---|---|---|---|
-| Activities | the forecast the way each activity needs it: wind per spot, surf per beach, a dry window for a ride, a run, a hike | your home location; spots for wind sports and surf | [outdoor.md](outdoor.md) |
+| Activities | the forecast the way each activity needs it: wind per spot, surf per beach, a dry window for a ride, a run, a hike | your home location; spots for wind sports and surf, added in the Lineup app (Settings › Places) | [outdoor.md](outdoor.md) |
 | Wind measured now | readings from beacons, airports or official stations near your spots | a spot; a free id for Météo-France | [outdoor.md](outdoor.md#wind-measured-now) |
 | Alerts | a message when a good window is coming | a chat channel or `NTFY_URL` | [outdoor.md](outdoor.md#alerts) |
 

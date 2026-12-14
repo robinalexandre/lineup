@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: 484a9416bde9ae4b183450471e5c541c1bd732b9b0f5058565f8523b0095106b
+source-sha256: 269d1242f8b0df9fe8b46278b9e0eeb525ca6f8feb01638106a3b655ab52683f
 ---
 
 # L'installation, pas à pas
@@ -565,7 +565,7 @@ Pour qui code ; éteint par défaut.
 
 | Fonction | Ce que ça vous donne | Ce qu'il faut | Page |
 |---|---|---|---|
-| Activités | les prévisions comme chaque activité en a besoin : le vent par spot, le surf par plage, un créneau sec pour un tour à vélo, une course, une randonnée | l'emplacement de votre maison ; des spots pour les sports de vent et le surf | [outdoor.md](outdoor.md) |
+| Activités | les prévisions comme chaque activité en a besoin : le vent par spot, le surf par plage, un créneau sec pour un tour à vélo, une course, une randonnée | l'emplacement de votre maison ; des spots pour les sports de vent et le surf, ajoutés dans l'app Lineup (Réglages › Lieux) | [outdoor.md](outdoor.md) |
 | Le vent mesuré maintenant | les relevés des balises, des aéroports ou des stations officielles près de vos spots | un spot ; un identifiant gratuit pour Météo-France | [outdoor.md](outdoor.md#le-vent-mesuré-maintenant) |
 | Alertes | un message quand un bon créneau arrive | une discussion ou `NTFY_URL` | [outdoor.md](outdoor.md#alertes) |
 

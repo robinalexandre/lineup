@@ -245,6 +245,7 @@ from lineup_agent.notes_folder import FolderNotes, FolderReader
 from lineup_agent.notify import NotifyError, Ntfy
 from lineup_agent.password_fill import Filler
 from lineup_agent.pet_alerts import Ask, PetAlerts
+from lineup_agent.places import place_store, places_file
 from lineup_agent.plugins import Plugins, load_plugins, read_persona
 from lineup_agent.progress import Tracker
 from lineup_agent.projects import PlanStore
@@ -777,12 +778,9 @@ def build_registry(
     registry.extend(build_weather_tools(meteo, home=home_today, language=settings.language))
     # RideXP for the spots' wind, waves and tides when turned on, Open-Meteo otherwise.
     ridexp = RideXP(http, settings.timezone, settings.language) if settings.ridexp_enabled else None
-    registry.extend(
-        build_wind_tools(meteo, settings.wind_spots, model=settings.wind_model, ridexp=ridexp)
-    )
-    registry.extend(
-        build_surf_tools(meteo, settings.surf_spots, model=settings.wind_model, ridexp=ridexp)
-    )
+    # The spots are places kept in the app; WIND_SPOTS and SURF_SPOTS are copied in once.
+    places = place_store(places_file(settings))
+    places.migrate_spots(settings.wind_spots, settings.surf_spots)
     activities = [CATALOG[key] for key in settings.outdoor_activities]
     registry.extend(
         build_outdoor_tools(meteo, activities, home=home_today, language=settings.language)
@@ -796,16 +794,24 @@ def build_registry(
     )
     if plugins is not None:
         live_sources += plugins.live_sources
-    spots = [*settings.wind_spots, *settings.surf_spots]
-    registry.extend(
-        build_live_wind_tools(
-            spots,
-            live_sources,
-            timezone=settings.timezone,
-            radius_km=settings.live_wind_radius_km,
-            home=home_today,
-        )
-    )
+
+    def spot_tools() -> list[Tool]:
+        wind, surf = places.spots("wind"), places.spots("surf")
+        return [
+            *build_wind_tools(meteo, wind, model=settings.wind_model, ridexp=ridexp),
+            *build_surf_tools(meteo, surf, model=settings.wind_model, ridexp=ridexp),
+            *build_live_wind_tools(
+                [*wind, *surf],
+                live_sources,
+                timezone=settings.timezone,
+                radius_km=settings.live_wind_radius_km,
+                home=home_today,
+            ),
+        ]
+
+    # Built again when a spot changes in the app: the next request sees it.
+    registry.swap("spots", spot_tools())
+    places.observe(lambda: registry.swap("spots", spot_tools()))
     # Activity alerts: only when something can carry them to the user.
     registry.activity_alerts = None
     if alerts_reach(settings):
@@ -818,8 +824,8 @@ def build_registry(
             Path(settings.data_dir) / "activity-alerts.json",
             Conditions(
                 meteo,
-                wind_spots=settings.wind_spots,
-                surf_spots=settings.surf_spots,
+                wind_spots=lambda: places.spots("wind"),
+                surf_spots=lambda: places.spots("surf"),
                 model=settings.wind_model,
                 home=home_today,
                 live=live,
@@ -1658,7 +1664,7 @@ def build_connectors(
 
 
 def prompt_config(settings: Settings, plugins: Plugins | None = None) -> PromptConfig:
-    spots = [*settings.wind_spots, *settings.surf_spots]
+    spots = place_store(places_file(settings)).spots()
     return PromptConfig(
         assistant_name=settings.assistant_name,
         language=settings.language,

@@ -220,7 +220,7 @@ Weather anywhere, wind per spot, surf per beach, dry windows for a ride or a hik
 - **Wind sports per spot**: wingfoil, kitesurf, windsurf and sailing, the wind per spot and per hour. _Optional: your spots._ [More](outdoor.md#activities) <!-- tools: weather, outdoor; hub: outdoor -->
 - **Surf per beach**: waves, period and wind per beach, and the tides. _Optional: your beaches._ [More](outdoor.md#spots) <!-- tools: surf; hub: outdoor -->
 - **Land and mountain**: a dry window for cycling, running, hiking, climbing or golf; snow and UV for skiing. _Optional: your activities._ [More](outdoor.md#activities) <!-- tools: outdoor; hub: outdoor -->
-- **Spots in season**: a spot watched only in its months. _Optional: your spots._ [More](outdoor.md#spots)
+- **Spots you edit in the app**: wind and surf spots added, moved and changed in Places (directions, wind range, waves, season); a spot is watched only in its months. _Optional: the Lineup app._ [More](outdoor.md#spots)
 - **Wind measured now**: Pioupiou beacons, airport reports worldwide, official stations in France. _Optional: a spot, a free id for Météo-France._ [More](outdoor.md#wind-measured-now) <!-- tools: live_wind -->
 - **Alerts for a good window**: a message when the conditions you like are coming, once a day at most, quiet hours kept. _Optional: a chat or push._ [More](outdoor.md#alerts)
 - **"Tell me when it actually blows"**: the measured wind checked every ten minutes until it does. _Optional: a measured-wind source and a chat or push._ [More](outdoor.md#alerts)

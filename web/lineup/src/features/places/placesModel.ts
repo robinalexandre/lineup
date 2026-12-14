@@ -2,12 +2,16 @@
 
 import { isHubError } from '../../api/errors';
 import {
+  COMPASS,
   RADIUS,
   isEnabled,
   placeIds,
+  spotKind,
   zoneSource,
   type LocationZone,
   type PlaceForm,
+  type SpotKind,
+  type SpotSettings,
   type ZoneKind,
   type ZoneTask,
   type ZoneTaskForm,
@@ -76,7 +80,9 @@ export function zoneIcon(zone: LocationZone): IconName {
 }
 
 export function originText(zone: LocationZone): string {
-  return copy.origin[zoneSource(zone)](Math.round(zone.radius_m));
+  const radius = Math.round(zone.radius_m);
+  if (spotKind(zone) === 'surf') return copy.origin.surf(radius);
+  return copy.origin[zoneSource(zone)](radius);
 }
 
 export function whenText(kind: ZoneKind, places: string[]): string {
@@ -90,34 +96,103 @@ export function lostTasks(tasks: ZoneTask[], zones: LocationZone[]): ZoneTask[] 
   return tasks.filter((task) => !placeIds(task).some((id) => ids.has(id)));
 }
 
-/** A place being added or changed; the coordinates as typed. */
+/** A spot's settings being edited; the numbers and days as typed. */
+export interface SpotDraft {
+  kind: SpotKind;
+  directions: string[];
+  minKnots: string;
+  maxKnots: string;
+  facing: string;
+  minWave: string;
+  maxWave: string;
+  from: string;
+  until: string;
+}
+
+/** A place being added or changed; the coordinates as typed. `spot` for a spot only. */
 export interface PlaceDraft {
   zoneId: string | null;
   name: string;
   latitude: string;
   longitude: string;
   radius: number;
+  spot?: SpotDraft;
+}
+
+export const SPOT_RADIUS = 500;
+
+const text = (value: number | null | undefined, fallback = '') => (value === null || value === undefined ? fallback : String(value));
+
+export function spotDraftOf(kind: SpotKind, spot?: SpotSettings): SpotDraft {
+  return {
+    kind,
+    directions: spot?.directions ?? [],
+    minKnots: text(spot?.min_knots, '12'),
+    maxKnots: text(spot?.max_knots),
+    facing: spot?.facing ?? 'W',
+    minWave: text(spot?.min_wave_m, '0.5'),
+    maxWave: text(spot?.max_wave_m, '2.5'),
+    from: spot?.active_from ?? '',
+    until: spot?.active_until ?? '',
+  };
 }
 
 export function placeDraftOf(zone: LocationZone): PlaceDraft {
+  const kind = spotKind(zone);
   return {
     zoneId: zone.id,
     name: zone.name,
     latitude: String(zone.latitude),
     longitude: String(zone.longitude),
     radius: zone.radius_m,
+    ...(kind ? { spot: spotDraftOf(kind, zone.spot) } : {}),
   };
 }
 
-/** A new place starts where the first one is (home), else in Paris. */
-export function newPlaceDraft(near: LocationZone | undefined): PlaceDraft {
+/** A new place starts where the first one is (home), else in Paris; a spot with its kind. */
+export function newPlaceDraft(near: LocationZone | undefined, kind?: SpotKind): PlaceDraft {
   return {
     zoneId: null,
     name: '',
     latitude: String(near?.latitude ?? 48.8566),
     longitude: String(near?.longitude ?? 2.3522),
-    radius: RADIUS.initial,
+    radius: kind ? SPOT_RADIUS : RADIUS.initial,
+    ...(kind ? { spot: spotDraftOf(kind) } : {}),
   };
+}
+
+function amount(raw: string, low: number, high: number): number | null {
+  const trimmed = raw.trim().replace(',', '.');
+  if (trimmed === '') return null;
+  const value = Number(trimmed);
+  return Number.isFinite(value) && value >= low && value <= high ? value : null;
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The settings to send, or null while a value is out of range. */
+export function spotForm(draft: SpotDraft): SpotSettings | null {
+  const from = draft.from.trim() || null;
+  const until = draft.until.trim() || null;
+  if ((from && !DAY.test(from)) || (until && !DAY.test(until)) || (from && until && until < from)) return null;
+  const season = { active_from: from, active_until: until };
+  if (draft.kind === 'wind') {
+    const low = amount(draft.minKnots, 0, 80);
+    const high = draft.maxKnots.trim() === '' ? null : amount(draft.maxKnots, 0, 80);
+    if (low === null || (draft.maxKnots.trim() !== '' && (high === null || high <= low))) return null;
+    const directions = COMPASS.filter((point) => draft.directions.includes(point));
+    return { kind: 'wind', directions, min_knots: low, max_knots: high, ...season };
+  }
+  const low = amount(draft.minWave, 0, 20);
+  const high = amount(draft.maxWave, 0, 20);
+  if (low === null || high === null || high <= low || !(COMPASS as readonly string[]).includes(draft.facing)) return null;
+  return { kind: 'surf', facing: draft.facing, min_wave_m: low, max_wave_m: high, ...season };
+}
+
+/** The spots the hub lists but does not watch now, out of their season. */
+export function spotsOutOfSeason(spots: LocationZone[] | undefined, zones: LocationZone[]): LocationZone[] {
+  const watched = new Set(zones.map((zone) => zone.id));
+  return (spots ?? []).filter((spot) => !watched.has(spot.id));
 }
 
 function coordinate(text: string, limit: number): number | null {
@@ -133,7 +208,9 @@ export function placeForm(draft: PlaceDraft): PlaceForm | null {
   const latitude = coordinate(draft.latitude, 90);
   const longitude = coordinate(draft.longitude, 180);
   if (!name || latitude === null || longitude === null) return null;
-  return { name, latitude, longitude, radius_m: draft.radius };
+  if (!draft.spot) return { name, latitude, longitude, radius_m: draft.radius };
+  const spot = spotForm(draft.spot);
+  return spot ? { name, latitude, longitude, radius_m: draft.radius, spot } : null;
 }
 
 /** A zone task being added or changed. `until` is kept as it was: the form does not show it. */

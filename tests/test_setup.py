@@ -132,13 +132,6 @@ def test_setup_writes_env_without_printing_secrets(tmp_path):
         "wing, bike and juggling",  # activities
         "y",  # general outdoor weather for juggling
         "y",  # use these
-        "y",  # add a wind spot
-        "North Beach",
-        "0.0",
-        "0.0",
-        "w, sw",
-        "",  # min knots: default
-        "n",  # no more spots
         "openwindmap, 2",  # measured wind: the beacons and the airports
         "wingfoil, 2",  # alerts: the wind sport and cycling
         "100",  # how early: too far, asked again
@@ -165,10 +158,7 @@ def test_setup_writes_env_without_printing_secrets(tmp_path):
     assert env["BRIEF_SECTIONS"] == "calendar,weather,activities"
     assert env["WEATHER_DETAIL"] == "detailed"
     assert env["OUTDOOR_ACTIVITIES"] == "wingfoil,cycling,outdoors"
-    assert json.loads(env["WIND_SPOTS"]) == [
-        {"name": "North Beach", "latitude": 0.0, "longitude": 0.0,
-         "directions": ["W", "SW"], "min_knots": 12.0}
-    ]  # fmt: skip
+    assert "WIND_SPOTS" not in env  # the spots are added in the app
     assert env["CALDAV_PASSWORD"] == "caldav-pass"
     assert env["PAPER_SIZE"] == "letter" and env["CODE_EXECUTION_ENABLED"] == "true"
     assert env["GENERATION_GEMINI_API_KEY"] == "gen-secret"
@@ -1151,19 +1141,21 @@ def test_alerts_are_offered_only_with_a_push_and_for_what_can_be_judged():
     # No push: nothing could carry an alert, so nothing is asked.
     env = {"OUTDOOR_ACTIVITIES": "surf,cycling", "HOME_LATITUDE": "0.0"}
     setup.ask_activity_alerts(silent, env)
-    # A push, but surf without a beach and no home for the weather: nothing to offer.
+    # A push, but no home for the weather: only surf, judged at the beaches of the app.
     env = {"OUTDOOR_ACTIVITIES": "surf,cycling", "NTFY_URL": "https://ntfy.example.com/t"}
-    setup.ask_activity_alerts(silent, env)
-    assert "ACTIVITY_ALERTS" not in env
+    printed = []
+    read, queue = scripted(["cycling", ""])  # cycling is not on offer: asked again
+    setup.ask_activity_alerts(setup.Prompter(read, None, printed.append), env)
+    assert queue == [] and "ACTIVITY_ALERTS" not in env
+    assert not any("cycling:" in line for line in printed)
 
     env["HOME_LATITUDE"] = "0.0"
     printed = []
-    read, queue = scripted(["surf", "1", "", "", ""])  # surf is not on offer: asked again
+    read, queue = scripted(["2, 1", "", "", ""])
     setup.ask_activity_alerts(setup.Prompter(read, None, printed.append), env)
     assert queue == []
-    assert env["ACTIVITY_ALERTS"] == "cycling" and env["ACTIVITY_ALERTS_LEAD_HOURS"] == "24"
-    assert "  1. cycling: rain, wind speed, gusts and direction, temperature" in printed
-    assert not any("surf:" in line for line in printed)
+    assert env["ACTIVITY_ALERTS"] == "cycling,surf" and env["ACTIVITY_ALERTS_LEAD_HOURS"] == "24"
+    assert "  2. cycling: rain, wind speed, gusts and direction, temperature" in printed
 
     # Declined: no setting at all.
     env = {"OUTDOOR_ACTIVITIES": "cycling", "NTFY_URL": "x", "HOME_LATITUDE": "0.0"}
@@ -1191,9 +1183,8 @@ def test_the_night_dreams_are_asked_only_with_a_way_to_reach_the_user():
     assert env == {"NTFY_URL": "x", "DREAMS_ENABLED": "true"}
 
 
-def test_measured_wind_is_asked_with_a_spot_and_meteo_france_wants_its_id():
-    spot = ["y", "South Bay", "0.0", "0.0", "w", "", "", "n"]
-    read, queue = scripted(["surf", "y", *spot, "metar, meteofrance"])
+def test_measured_wind_is_asked_for_a_spot_sport_and_meteo_france_wants_its_id():
+    read, queue = scripted(["surf", "y", "metar, meteofrance"])
     secret, _ = scripted(["mf-app-id"])
     env = {}
     setup.ask_activities(setup.Prompter(read, secret, lambda _line: None), env)
@@ -1202,7 +1193,7 @@ def test_measured_wind_is_asked_with_a_spot_and_meteo_france_wants_its_id():
     assert env["METEOFRANCE_APPLICATION_ID"] == "mf-app-id"
     assert "METEOFRANCE_APPLICATION_ID" in setup.SECRET_KEYS
 
-    # No spot: the measured wind is not asked about.
+    # No wind sport nor surf: the measured wind is not asked about.
     read, queue = scripted(["cycling", "y"])
     env = {}
     setup.ask_activities(setup.Prompter(read, secret, lambda _line: None), env)

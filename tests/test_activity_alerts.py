@@ -11,6 +11,7 @@ from lineup_agent.activity_alerts import (
     build_activity_alert_tools,
 )
 from lineup_agent.config import SurfSpot, WindSpot
+from lineup_agent.places import PlaceStore
 from lineup_agent.tools import ToolError, ToolRegistry
 from lineup_agent.tools.weather import (
     FORECAST_URL,
@@ -171,6 +172,37 @@ async def test_any_spot_means_those_in_season_and_a_threshold_of_the_alert_wins(
     assert await alerts.check(sent) == []
     request = sky.last
     assert request.url.params["latitude"] == "0.0"  # the lake is next year's spot
+
+
+async def test_a_spot_changed_in_the_app_counts_from_the_next_check(
+    tmp_path, sky, clock, monkeypatch
+):
+    places = PlaceStore(tmp_path / "places.json")
+    places.migrate_spots([BEACH], [])
+    async with httpx.AsyncClient() as http:
+        meteo = OpenMeteo(http, "UTC")
+        monkeypatch.setattr(meteo, "now_hour", lambda: clock.now.strftime("%Y-%m-%dT%H:00"))
+        conditions = Conditions(
+            meteo,
+            wind_spots=lambda: places.spots("wind"),
+            surf_spots=lambda: places.spots("surf"),
+            model="best_match",
+            home=lambda: (0.0, 0.0),
+        )
+        alerts, sent = ActivityAlerts(tmp_path / "a.json", conditions, "UTC", clock=clock), Sent()
+        alerts.add("wingfoil", lead_hours=12)
+        for hour in range(10, 14):
+            sky.wind_knots[(0, hour)] = 30
+        # The app sets a maximum the forecast blows past: nothing to tell.
+        [beach] = places.read()
+        too_strong = {**beach["spot"], "max_knots": 25}
+        places.write([{**beach, "spot": too_strong}])
+        assert await alerts.check(sent) == []
+        # Raised in the app: the next check finds the window.
+        places.write([{**beach, "spot": {**too_strong, "max_knots": 35}}])
+        clock.now += timedelta(hours=1)
+        assert await alerts.check(sent) == [1]
+        assert "North Beach, today 10:00–14:00: 30 kn W" in sent[0]
 
 
 async def test_surf_is_judged_per_beach_and_fair_windows_can_be_skipped(make, sky, clock):
@@ -351,7 +383,7 @@ async def test_an_alert_keeps_its_own_hours_and_may_take_any_direction(make, clo
 
 async def test_what_can_never_fire_is_refused(make):
     alerts = make(home=None, surf=())
-    with pytest.raises(ToolError, match="SURF_SPOTS"):
+    with pytest.raises(ToolError, match="No surf spot yet"):
         alerts.add("surf")
     with pytest.raises(ToolError, match="Unknown spot"):
         alerts.add("wingfoil", spot="River")
@@ -373,9 +405,11 @@ async def test_what_can_never_fire_is_refused(make):
 async def test_the_settings_alerts_are_created_once_and_stay_off_when_turned_off(make, tmp_path):
     alerts = make(surf=())
     alerts.lead_hours = 12
-    alerts.seed(["wingfoil", "surf", "cycling"])  # no surf spot: that one is left out
+    # No surf spot yet: its alert waits for one added in the app.
+    alerts.seed(["wingfoil", "surf", "cycling"])
     assert [(a.activity, a.lead_hours, a.from_settings) for a in alerts.alerts] == [
         ("wingfoil", 12, True),
+        ("surf", 12, True),
         ("cycling", 12, True),
     ]
     asked = alerts.add("cycling", place="Hilltown", latitude=5.0, longitude=6.0)

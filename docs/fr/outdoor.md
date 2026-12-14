@@ -1,6 +1,6 @@
 ---
 source: docs/outdoor.md
-source-sha256: 647654ceceab2cad9facc676b98addb9bf1073f867e111884784a673e92e8ad0
+source-sha256: 52bc252d9cf7c8faccfeb987ff9d9ad8b82df56e277c467107cb28503a3f3784
 ---
 
 # Activités de plein air
@@ -8,8 +8,8 @@ source-sha256: 647654ceceab2cad9facc676b98addb9bf1073f867e111884784a673e92e8ad0
 | | |
 |---|---|
 | **Ce que ça fait** | Lit les prévisions comme chacune de vos activités en a besoin (le vent par spot, les vagues par plage, un créneau sec pour un tour à vélo ou une randonnée), lit le vent mesuré en ce moment près de vos spots, et vous prévient quand un bon créneau arrive. |
-| **Ce qu'il vous faut** | L'emplacement de votre maison ; des spots pour les sports de vent et le surf. Aucun compte : Open-Meteo. Un identifiant gratuit pour les stations de Météo-France ; un canal de discussion ou `NTFY_URL` pour les alertes. |
-| **Réglages** | `OUTDOOR_ACTIVITIES`, `WIND_SPOTS`, `SURF_SPOTS`, `LIVE_WIND_SOURCES`, `ACTIVITY_ALERTS`, en option `RIDEXP_ENABLED` ; l'élément `outdoor` de l'assistant de configuration. Tous les réglages : [settings.md](../settings.md#outdoor). |
+| **Ce qu'il vous faut** | L'emplacement de votre maison ; des spots pour les sports de vent et le surf, ajoutés dans l'app Lineup. Aucun compte : Open-Meteo. Un identifiant gratuit pour les stations de Météo-France ; un canal de discussion ou `NTFY_URL` pour les alertes. |
+| **Réglages** | `OUTDOOR_ACTIVITIES`, `LIVE_WIND_SOURCES`, `ACTIVITY_ALERTS`, en option `RIDEXP_ENABLED` ; l'élément `outdoor` de l'assistant de configuration. `WIND_SPOTS` et `SURF_SPOTS` sont dépréciés ([Spots](#spots)). Tous les réglages : [settings.md](../settings.md#outdoor). |
 | **Vérifier que ça marche** | `get_outdoor_forecast` (ou `get_wind_forecast`, `get_surf_forecast`) figure parmi les outils dans le journal de démarrage ; demandez « c'est un bon jour pour un tour à vélo ? ». |
 | **Vérifié** | A tourné face aux vrais services : les prévisions (Open-Meteo), les balises (OpenWindMap) et les stations de Météo-France, ainsi que RideXP, dans une version antérieure de ce code. N'a pas tourné : le lecteur des bulletins d'aéroport, qui est nouveau ([plus bas](#ce-qui-na-pas-pu-être-vérifié)). |
 
@@ -27,8 +27,8 @@ remplit à partir de texte libre (« je fais du vélo et je sors beaucoup » don
 
 | Activité | Jugée | Sur | Outil |
 |---|---|---|---|
-| surf (`surf`) | par plage (`SURF_SPOTS`) | une hauteur de vagues dans la fourchette de la plage, une période de 8 s ou plus, un vent qui ne souffle pas de la mer ; les heures de marée données | `get_surf_forecast` |
-| wingfoil (`wingfoil`), kitesurf (`kitesurf`), planche à voile (`windsurf`), voile (`sailing`) | par spot (`WIND_SPOTS`) | un vent au moins égal au minimum du spot, venant d'une de ses directions ; les rafales données | `get_wind_forecast` |
+| surf (`surf`) | par plage (un spot de surf) | une hauteur de vagues dans la fourchette de la plage, une période de 8 s ou plus, un vent qui ne souffle pas de la mer ; les heures de marée données | `get_surf_forecast` |
+| wingfoil (`wingfoil`), kitesurf (`kitesurf`), planche à voile (`windsurf`), voile (`sailing`) | par spot (un spot de vent) | un vent au moins égal au minimum du spot, venant d'une de ses directions ; les rafales données | `get_wind_forecast` |
 | vélo (`cycling`), course à pied (`running`), randonnée (`hiking`), ski (`skiing`), escalade (`climbing`), golf (`golf`), sorties en plein air (`outdoors`) | à la maison ou dans un lieu nommé | les limites propres à l'activité pour la pluie, le vent, la température et la visibilité ; les UV et les chutes de neige quand elles comptent | `get_outdoor_forecast` |
 
 Seules les heures de jour comptent. Un sport de vent sans spot se rabat sur la météo
@@ -37,25 +37,31 @@ quelques lignes là-dedans (voir [AGENTS.md](../../AGENTS.md)).
 
 ## Spots
 
-Un spot est à vous : un nom, son emplacement, et ce qui le fait marcher. En JSON, sur une
-seule ligne dans `.env` :
+Un spot est à vous : un nom, son emplacement, et ce qui le fait marcher. C'est un lieu comme
+les autres, ajouté, déplacé, modifié et supprimé dans l'app Lineup (web et iPhone), Réglages
+› Lieux › Ajouter un spot de vent / Ajouter un spot de surf ; le hub le garde dans
+`places.json` de son dossier ([hub-api.md §15](../hub-api.md#15-where-the-user-is)). Les
+prévisions, le vent mesuré et les alertes prennent un spot modifié là dès la requête ou la
+vérification suivante.
 
-```
-WIND_SPOTS=[{"name":"North Beach","latitude":0.0,"longitude":0.0,"directions":["W","SW","NW"],"min_knots":13}]
-SURF_SPOTS=[{"name":"South Bay","latitude":0.0,"longitude":0.0,"facing":"W","min_wave_m":0.5,"max_wave_m":2.5}]
-```
-
-- `directions` : les points cardinaux avec lesquels le spot marche (`N`, `NNE`, `NE`... 16
-  points) ; vide ou absent, c'est toutes les directions. `min_knots` : le vent minimum qui vaut le déplacement (12 par défaut).
-- `facing` : le point cardinal vers lequel regarde la plage, côté mer ; un vent qui vient de
-  derrière est un vent de terre (offshore). `min_wave_m`, `max_wave_m` : les vagues que vous
-  voulez.
-- `active_from`, `active_until` (des dates, `2027-06-01`) : un spot dont vous n'êtes proche
-  qu'une partie de l'année, ou à partir du jour où vous déménagez. En dehors de ces jours, il
-  est laissé de côté pour « ça donne quoi ce week-end ? », et répond quand même si vous le
-  nommez.
+- Vent : les points cardinaux avec lesquels le spot marche (`N`, `NNE`, `NE`... 16 points ;
+  aucun, c'est toutes les directions), le vent minimum qui vaut le déplacement (12 nœuds par
+  défaut) et, si vous voulez, le maximum : une alerte laisse de côté ce qui souffle plus fort.
+- Surf : le point cardinal vers lequel regarde la plage, côté mer (un vent qui vient de
+  derrière est un vent de terre, offshore), et les plus petites et plus grandes vagues que
+  vous voulez.
+- Une saison (premier et dernier jour) : un spot dont vous n'êtes proche qu'une partie de
+  l'année, ou à partir du jour où vous déménagez. En dehors de ces jours, il est laissé de
+  côté pour « ça donne quoi ce week-end ? » et des lieux que le téléphone surveille, et
+  répond quand même si vous le nommez.
 - Un spot se trouve par une partie de son nom (« la jetée » pour « La Jetée, North Beach »)
   quand un seul spot contient ces mots.
+
+**`WIND_SPOTS` et `SURF_SPOTS` sont dépréciés.** Un serveur mis à jour depuis une version qui
+les lisait copie une fois, au démarrage, les spots qu'ils contiennent dans les lieux, et le
+note dans le journal ; ensuite ces réglages sont ignorés, et un spot modifié ou supprimé dans
+l'app le reste. Sans l'app Lineup (`HUB_ENABLED` et `LOCATION_ENABLED` éteints), les spots
+copiés ainsi sont les seuls : ils ne peuvent plus être modifiés.
 
 `WIND_MODEL` choisit le modèle d'Open-Meteo pour le vent : `best_match` marche partout, un
 modèle régional peut être plus fin près d'une côte (`icon_seamless`, `gfs_seamless`,
@@ -78,14 +84,13 @@ spots de vent et de surf :
 
 ```
 RIDEXP_ENABLED=true
-WIND_SPOTS=[{"name":"North Beach","latitude":0.0,"longitude":0.0,"directions":["W"],"ridexp_id":"123456789"}]
 ```
 
-- Chaque spot lit le spot RideXP le plus proche, ou celui de son `ridexp_id` (l'identifiant
-  à la fin de l'adresse de la page du spot sur ridexp.net). Les spots de RideXP sont là où
-  ses utilisateurs naviguent : vérifiez sur sa carte qu'il y en a un près du vôtre, et
-  renseignez `ridexp_id` quand le plus proche n'est pas le bon. L'agent ne vérifie pas la
-  distance.
+- Chaque spot lit le spot RideXP le plus proche, ou celui du `ridexp_id` avec lequel il a
+  été copié depuis `WIND_SPOTS`/`SURF_SPOTS` (l'identifiant à la fin de l'adresse de la page
+  du spot sur ridexp.net ; l'app le garde sans l'afficher). Les spots de RideXP sont là où
+  ses utilisateurs naviguent : vérifiez sur sa carte qu'il y en a un près du vôtre. L'agent
+  ne vérifie pas la distance.
 - `get_wind_forecast` et `get_surf_forecast` donnent alors à chaque spot sa source : RideXP,
   ses modèles et la page du spot, ou Open-Meteo. Un spot de surf dit aussi d'où viennent ses
   marées : l'annuaire des marées du port, ou l'estimation du modèle.
@@ -201,8 +206,9 @@ pas.
   ACTIVITY_ALERTS_QUIET_END=8
   ```
 
-  Une activité qui ne peut pas être jugée (le surf sans plage, un sport de vent sans spot)
-  n'a pas d'alerte, et le journal dit pourquoi.
+  Le surf et les sports de vent ont leur alerte même avant leur premier spot : elle ne
+  trouve rien tant que vous n'en avez pas ajouté un dans l'app. Une activité météo sans
+  maison n'en a pas, et le journal dit pourquoi.
 
 **En refuser une.** Dites-le, dans la discussion ou dans votre prochaine demande : « pas
 aujourd'hui » met l'alerte en pause jusqu'à demain, « arrête les alertes surf » la coupe pour

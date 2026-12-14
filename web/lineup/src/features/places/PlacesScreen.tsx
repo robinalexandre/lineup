@@ -52,6 +52,7 @@ import {
   originText,
   placeDraftOf,
   placesErrorText,
+  spotsOutOfSeason,
   taskDraftOf,
   whenText,
   zoneIcon,
@@ -76,6 +77,9 @@ export function PlacesScreen() {
   const [lowering, setLowering] = useState<number | null>(null);
 
   const zones = zonesQuery.data?.zones ?? [];
+  // Listed only by a hub that edits the spots; an older one keeps them read-only.
+  const spots = zonesQuery.data?.spots;
+  const resting = spotsOutOfSeason(spots, zones);
   const tasks = tasksQuery.data?.tasks ?? [];
   const loaded = zonesQuery.data !== undefined;
   const problem = zonesQuery.error
@@ -207,10 +211,28 @@ export function PlacesScreen() {
         </ZoneSection>
       ))}
 
+      {resting.length > 0 ? (
+        <FormSection title={copy.outOfSeason} footer={copy.outOfSeasonFooter}>
+          {resting.map((spot) => (
+            <button
+              key={spot.id}
+              type="button"
+              className="places-task__text places-task__open places-spot"
+              data-testid={`spot-${spot.id}`}
+              aria-label={copy.editPlace(spot.name)}
+              onClick={() => setPlaceDraft(placeDraftOf(spot))}
+            >
+              <span className="places-task__title t-body">{spot.name}</span>
+              <span className="t-footnote t-secondary">{originText(spot)}</span>
+            </button>
+          ))}
+        </FormSection>
+      ) : null}
+
       {lost.length > 0 ? <FormSection title={copy.lost}>{lost.map((task) => taskRow(task, 'lost'))}</FormSection> : null}
 
       {loaded ? (
-        <FormSection footer={copy.footer}>
+        <FormSection footer={spots ? copy.footerSpots : copy.footer}>
           <button
             type="button"
             className="places-action"
@@ -220,6 +242,18 @@ export function PlacesScreen() {
             <Icon name="places" size={16} />
             {copy.add}
           </button>
+          {spots ? (
+            <>
+              <button type="button" className="places-action" onClick={() => setPlaceDraft(newPlaceDraft(zones[0], 'wind'))}>
+                <Icon name="wind" size={16} />
+                {copy.addWind}
+              </button>
+              <button type="button" className="places-action" onClick={() => setPlaceDraft(newPlaceDraft(zones[0], 'surf'))}>
+                <Icon name="wind" size={16} />
+                {copy.addSurf}
+              </button>
+            </>
+          ) : null}
         </FormSection>
       ) : null}
 

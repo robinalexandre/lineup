@@ -145,6 +145,10 @@ class Window:
         return int(self.end[:2]) - int(self.start[:2])
 
 
+def _above(knots: float | None, highest: float | None) -> bool:
+    return highest is not None and knots is not None and knots > highest
+
+
 class Conditions:
     """What the forecasts (and the anemometers) say for an alert, as windows."""
 
@@ -152,20 +156,29 @@ class Conditions:
         self,
         meteo: OpenMeteo,
         *,
-        wind_spots: list[WindSpot],
-        surf_spots: list[SurfSpot],
+        wind_spots: list[WindSpot] | Callable[[], list[WindSpot]],
+        surf_spots: list[SurfSpot] | Callable[[], list[SurfSpot]],
         model: str,
         home: HomeNow,
         live: Reporter | None = None,
         ridexp: RideXP | None = None,
     ) -> None:
         self.meteo = meteo
-        self.wind_spots = wind_spots
-        self.surf_spots = surf_spots
+        # Callables read the places at each check, so a spot changed in the app counts.
+        self._wind = wind_spots if callable(wind_spots) else (lambda: wind_spots)
+        self._surf = surf_spots if callable(surf_spots) else (lambda: surf_spots)
         self._model = model
         self.home = home
         self.live = live
         self._ridexp = ridexp
+
+    @property
+    def wind_spots(self) -> list[WindSpot]:
+        return self._wind()
+
+    @property
+    def surf_spots(self) -> list[SurfSpot]:
+        return self._surf()
 
     def spots(self, alert: ActivityAlert) -> list[Any]:
         kind = CATALOG[alert.activity].kind
@@ -180,8 +193,11 @@ class Conditions:
         activity = CATALOG[alert.activity]
         days = alert.lead_hours // 24 + 2
         if activity.kind == "wind":
+            spots = self.spots(alert)
+            # A spot's maximum leaves out the windows that blow harder.
+            highest = {s.name: s.max_knots for s in spots}
             reports = await wind_report(
-                self.meteo, self.spots(alert), days=days, model=self._model, ridexp=self._ridexp
+                self.meteo, spots, days=days, model=self._model, ridexp=self._ridexp
             )
             return [
                 Window(
@@ -199,6 +215,7 @@ class Conditions:
                 for report in reports
                 for day in report["days"]
                 for w in day.get("rideable_windows", [])
+                if not _above(w["avg_knots"], highest.get(report["name"]))
             ]
         if activity.kind == "surf":
             reports = await surf_report(
@@ -252,6 +269,8 @@ class Conditions:
             for reading in report.get("readings") or []:
                 gusts = reading.get("gust_knots")
                 if (reading.get("avg_knots") or 0) < spot.min_knots:
+                    continue
+                if _above(reading.get("avg_knots"), getattr(spot, "max_knots", None)):
                     continue
                 if alert.gust_knots is not None and (gusts or 0) < alert.gust_knots:
                     continue
@@ -317,9 +336,12 @@ class ActivityAlerts:
         """Why an alert for this activity could never fire; None when it can."""
         c = self.conditions
         if activity.kind == "wind" and not c.wind_spots:
-            return "No wind spot is configured (WIND_SPOTS): wind sports are judged per spot."
+            return (
+                "No wind spot yet: wind sports are judged per spot, added in the Lineup app's "
+                "Places."
+            )
         if activity.kind == "surf" and not c.surf_spots:
-            return "No surf spot is configured (SURF_SPOTS): surf is judged per beach."
+            return "No surf spot yet: surf is judged per beach, added in the Lineup app's Places."
         if when == "now" and activity.kind != "wind":
             return 'when "now" watches the measured wind: wind sports only.'
         if when == "now" and c.live is None:
@@ -334,7 +356,10 @@ class ActivityAlerts:
         for key in activities:
             if any(a.from_settings and a.activity == key for a in self.alerts):
                 continue
-            problem = self.can_watch(CATALOG[key])
+            # Wind and surf spots may be added in the app later: their alerts wait for them.
+            problem = (
+                None if CATALOG[key].kind in ("wind", "surf") else self.can_watch(CATALOG[key])
+            )
             if CATALOG[key].kind == "weather" and self.conditions.home() is None:
                 problem = "The home location is not configured (HOME_LATITUDE, HOME_LONGITUDE)."
             if problem:

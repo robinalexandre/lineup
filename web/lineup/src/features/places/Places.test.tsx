@@ -165,6 +165,100 @@ describe('Lieux', () => {
     expect(post.headers.get('Idempotency-Key')).toBeTruthy();
   });
 
+  it('on an older hub, keeps the spots read-only and offers no spot to add', async () => {
+    open();
+    await screen.findByRole('heading', { name: 'Le Lac' });
+    expect(within(region('Le Lac')).queryByRole('button', { name: /Modifier/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ajouter un spot de vent' })).toBeNull();
+    expect(screen.queryByText('Spots hors saison')).toBeNull();
+  });
+
+  describe('on a hub that edits the spots', () => {
+    const wind = { kind: 'wind', directions: ['W'], min_knots: 12, max_knots: null, active_from: null, active_until: null, ridexp_id: '42' };
+    const lake: LocationZone = { ...fixtures.locationZones.zones[1]!, editable: true, spot: wind };
+    const bay: LocationZone = {
+      id: 'la-baie',
+      name: 'La Baie',
+      latitude: 47.0,
+      longitude: -2.0,
+      radius_m: 500,
+      home: false,
+      source: 'spot',
+      editable: true,
+      in_season: false,
+      spot: { kind: 'surf', facing: 'W', min_wave_m: 0.5, max_wave_m: 2.5, active_from: '2027-06-01', active_until: '2027-09-30' },
+    };
+    const zonesWithSpots = () => {
+      const zones = clone(fixtures.locationZones.zones);
+      zones[1] = lake;
+      return { zones, spots: [{ ...lake, in_season: true }, bay] };
+    };
+
+    it('edits a wind spot’s directions and range', async () => {
+      const { calls } = open({
+        'GET /hub/v1/location/zones': { body: zonesWithSpots() },
+        'PUT /hub/v1/location/zones/le-lac': (init) => ({ body: { zone: { ...lake, ...JSON.parse(String(init.body)) } } }),
+      });
+      await screen.findByRole('heading', { name: 'Le Lac' });
+      await userEvent.click(within(region('Le Lac')).getByRole('button', { name: /Modifier/ }));
+      const dialog = screen.getByRole('dialog', { name: 'Modifier le spot' });
+      const spot = within(dialog).getByTestId('spot-settings');
+      expect(within(spot).getByRole('checkbox', { name: 'O' })).toBeChecked();
+      await userEvent.click(within(spot).getByRole('checkbox', { name: 'SO' }));
+      await userEvent.type(within(spot).getByRole('spinbutton', { name: 'Vent maximum (nœuds)' }), '8');
+      // A maximum under the minimum: said, and not sent.
+      expect(within(dialog).getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
+      expect(within(spot).getByRole('alert').textContent).toBe(
+        `Vérifie le spot${NNBSP}: le maximum au-dessus du minimum, la fin de saison après son début.`,
+      );
+      await userEvent.clear(within(spot).getByRole('spinbutton', { name: 'Vent maximum (nœuds)' }));
+      await userEvent.type(within(spot).getByRole('spinbutton', { name: 'Vent maximum (nœuds)' }), '30');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(writes(calls)).toEqual([
+        [
+          'PUT',
+          '/hub/v1/location/zones/le-lac',
+          {
+            name: 'Le Lac',
+            latitude: 45.8992,
+            longitude: 6.1294,
+            radius_m: 500,
+            spot: { kind: 'wind', directions: ['SW', 'W'], min_knots: 12, max_knots: 30, active_from: null, active_until: null },
+          },
+        ],
+      ]);
+    });
+
+    it('lists the spots out of season, and adds a surf spot', async () => {
+      const { calls } = open({
+        'GET /hub/v1/location/zones': { body: zonesWithSpots() },
+        'POST /hub/v1/location/zones': (init) => ({ status: 201, body: { zone: { ...bay, id: 'la-plage', ...JSON.parse(String(init.body)) } } }),
+      });
+      const resting = await screen.findByTestId('spot-la-baie');
+      expect(resting.textContent).toMatch(/La BaieUn spot de surf, rayon de 500\sm\./);
+      expect(screen.getByText('Spots hors saison')).toBeInTheDocument();
+      await userEvent.click(resting);
+      expect(within(screen.getByRole('dialog', { name: 'Modifier le spot' })).getByRole('combobox', { name: 'La plage regarde vers' })).toHaveValue('W');
+      await userEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Ajouter un spot de surf' }));
+      const dialog = screen.getByRole('dialog', { name: 'Nouveau spot de surf' });
+      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Nom' }), 'La Plage');
+      await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'La plage regarde vers' }), 'SW');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const post = calls.find((call) => call.method === 'POST')!;
+      expect(post.body).toEqual({
+        name: 'La Plage',
+        latitude: 48.8566,
+        longitude: 2.3522,
+        radius_m: 500,
+        spot: { kind: 'surf', facing: 'SW', min_wave_m: 0.5, max_wave_m: 2.5, active_from: null, active_until: null },
+      });
+    });
+  });
+
   it('says why a place was refused, and keeps the form open', async () => {
     open({ 'POST /hub/v1/location/zones': { status: 409, body: { detail: 'Taken.', code: 'name_taken' } } });
     await userEvent.click(await screen.findByRole('button', { name: 'Ajouter un lieu' }));
