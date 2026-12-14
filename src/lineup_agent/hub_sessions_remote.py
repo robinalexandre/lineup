@@ -42,7 +42,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from lineup_agent import hub_needs_you, hub_pr_files, hub_session_prs
+from lineup_agent import hub_needs_you, hub_session_prs
 from lineup_agent.automations import TargetRefused
 from lineup_agent.hub import (
     _MACHINE,
@@ -66,6 +66,7 @@ from lineup_agent.hub_computers import (
 )
 from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_push import Event
+from lineup_agent.hub_session_changes import runner_diff as _diff
 from lineup_agent.hub_sessions import (
     CODING_AGENTS,
     MAX_DONE_MEANS,
@@ -242,11 +243,6 @@ RACE_TEST = re.compile(
     r"\b(tests?|pytest|vitest|jest|mocha|rspec|phpunit|ctest|tox|nox|nextest|unittest)\b",
     re.IGNORECASE,
 )
-# A run's diff as its runner reports it: files in the shape of a PR's (§7.1).
-DIFF_FILES = 300
-DIFF_PATCH = 200_000
-DIFF_STATUSES = ("added", "removed", "modified", "renamed")
-_BASE = re.compile(r"[0-9a-f]{7,64}")
 
 # Putting a computer to sleep (API §8.9, "Wake and sleep"): a request waits this long for its
 # runner (a computer that comes back later must not fall asleep under the user's hands), and
@@ -3010,60 +3006,6 @@ async def runner_event(command_id: str, request: Request, device: RunnerDevice) 
         diff,
     )
     return respond(request, found)
-
-
-def _diff(value: Any) -> dict[str, Any]:
-    """A race run's diff as its runner reports it (runner 1.6), redacted here again and cut
-    into the hunks of a PR's files (§7.1), so the apps show both alike."""
-    if not isinstance(value, dict):
-        raise invalid("diff", "diff is an object.")
-    base = value.get("base")
-    if base is not None and (not isinstance(base, str) or not _BASE.fullmatch(base)):
-        raise invalid("diff.base", "base is the commit the run started from.")
-    raw = value.get("files")
-    if not isinstance(raw, list) or len(raw) > DIFF_FILES:
-        raise invalid("diff.files", f"files lists at most {DIFF_FILES} files.")
-    files, budget, additions, deletions = [], hub_pr_files.LINES_TOTAL, 0, 0
-    for index, item in enumerate(raw):
-        where = f"diff.files[{index}]"
-        if not isinstance(item, dict) or not isinstance(item.get("path"), str):
-            raise invalid(where, 'Each file is {"path", "status", "additions", "deletions"}.')
-        counts = [item.get("additions", 0), item.get("deletions", 0)]
-        if not all(type(n) is int and 0 <= n <= 10**7 for n in counts):
-            raise invalid(where, "additions and deletions are line counts.")
-        patch = item.get("patch")
-        if patch is not None and not isinstance(patch, str):
-            raise invalid(where, "patch is the file's unified diff, or absent.")
-        previous = item.get("previous_path")
-        shown, used = hub_pr_files.file_of(
-            {
-                "filename": clean_line(item["path"], hub_pr_files.PATH_CHARS),
-                "previous_filename": (
-                    clean_line(previous, hub_pr_files.PATH_CHARS)
-                    if isinstance(previous, str)
-                    else None
-                ),
-                "status": item.get("status") if item.get("status") in DIFF_STATUSES else "modified",
-                "additions": counts[0],
-                "deletions": counts[1],
-                "patch": clean_text(patch, DIFF_PATCH) if patch else None,
-            },
-            min(hub_pr_files.LINES_PER_FILE, budget),
-        )
-        if shown is None:
-            continue
-        budget -= used
-        additions += counts[0]
-        deletions += counts[1]
-        files.append(shown)
-    return {
-        "base": base,
-        "additions": additions,
-        "deletions": deletions,
-        "changed_files": len(files),
-        "truncated": value.get("truncated") is True,
-        "files": files,
-    }
 
 
 def _activity_json(row: Any) -> dict[str, Any]:

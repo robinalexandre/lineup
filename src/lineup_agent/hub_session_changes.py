@@ -24,43 +24,46 @@ import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from lineup_agent import hub_pr_notes, hub_session_drafts
+from lineup_agent import hub_pr_files, hub_pr_notes, hub_session_drafts
 from lineup_agent.hub import (
     ROUTE,
     HubError,
+    hub_store,
     idempotent,
     invalid,
     no_content,
     not_found,
     read_json,
+    require_device,
     respond,
 )
 from lineup_agent.hub_computers import is_older
 from lineup_agent.hub_passkeys import positions_refusal
-from lineup_agent.hub_sessions import clean_line
-from lineup_agent.hub_sessions_remote import (
-    _BASE,
-    _SESSION,
-    ONLINE_WITHIN,
-    AppDevice,
-    RunnerDevice,
-    _diff,
-    _runner_machine,
-    _runners,
-    image_type,
-    remote_queue,
-)
-from lineup_agent.hub_store import iso
+from lineup_agent.hub_sessions import clean_line, clean_text, session_store
+from lineup_agent.hub_store import Device, iso
 from lineup_agent.i18n import strings
 
 log = logging.getLogger(__name__)
 
+# This module never imports hub_sessions_remote.py, the only one that queues for a computer:
+# it reads the sessions' and the runners' rows, and hands that module the diff's checks.
 router = APIRouter(prefix=ROUTE, include_in_schema=False)
+AppDevice = Annotated[Device, Depends(require_device("app"))]
+RunnerDevice = Annotated[Device, Depends(require_device("runner"))]
+
+# A run's diff as its runner reports it: files in the shape of a PR's (§7.1).
+DIFF_FILES = 300
+DIFF_PATCH = 200_000
+DIFF_STATUSES = ("added", "removed", "modified", "renamed")
+BASE = re.compile(r"[0-9a-f]{7,64}")
+_SESSION = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+# A runner that asked within this long is online (hub_sessions_remote.ONLINE_WITHIN).
+ONLINE_WITHIN = timedelta(seconds=90)
 
 CHANGES_DIR = "session-changes"
 NOTES_FILE = "session-change-notes.json"
@@ -83,6 +86,90 @@ _REQUEST_ID = re.compile(r"ch_[0-9a-f]{16}")
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def image_type(data: bytes) -> str | None:
+    """The image type its first bytes say."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def runner_diff(value: Any) -> dict[str, Any]:
+    """A diff as a runner reports it (a race run's, runner 1.6; a session's changes, 1.10),
+    redacted here again and cut into the hunks of a PR's files (§7.1), so the apps show all
+    alike."""
+    if not isinstance(value, dict):
+        raise invalid("diff", "diff is an object.")
+    base = value.get("base")
+    if base is not None and (not isinstance(base, str) or not BASE.fullmatch(base)):
+        raise invalid("diff.base", "base is the commit the run started from.")
+    raw = value.get("files")
+    if not isinstance(raw, list) or len(raw) > DIFF_FILES:
+        raise invalid("diff.files", f"files lists at most {DIFF_FILES} files.")
+    files, budget, additions, deletions = [], hub_pr_files.LINES_TOTAL, 0, 0
+    for index, item in enumerate(raw):
+        where = f"diff.files[{index}]"
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+            raise invalid(where, 'Each file is {"path", "status", "additions", "deletions"}.')
+        counts = [item.get("additions", 0), item.get("deletions", 0)]
+        if not all(type(n) is int and 0 <= n <= 10**7 for n in counts):
+            raise invalid(where, "additions and deletions are line counts.")
+        patch = item.get("patch")
+        if patch is not None and not isinstance(patch, str):
+            raise invalid(where, "patch is the file's unified diff, or absent.")
+        previous = item.get("previous_path")
+        shown, used = hub_pr_files.file_of(
+            {
+                "filename": clean_line(item["path"], hub_pr_files.PATH_CHARS),
+                "previous_filename": (
+                    clean_line(previous, hub_pr_files.PATH_CHARS)
+                    if isinstance(previous, str)
+                    else None
+                ),
+                "status": item.get("status") if item.get("status") in DIFF_STATUSES else "modified",
+                "additions": counts[0],
+                "deletions": counts[1],
+                "patch": clean_text(patch, DIFF_PATCH) if patch else None,
+            },
+            min(hub_pr_files.LINES_PER_FILE, budget),
+        )
+        if shown is None:
+            continue
+        budget -= used
+        additions += counts[0]
+        deletions += counts[1]
+        files.append(shown)
+    return {
+        "base": base,
+        "additions": additions,
+        "deletions": deletions,
+        "changed_files": len(files),
+        "truncated": value.get("truncated") is True,
+        "files": files,
+    }
+
+
+def _runners(request: Request) -> set[str]:
+    """The computers with a live runner token."""
+    return {
+        device.machine
+        for device in hub_store(request).devices()
+        if device.kind == "runner" and device.revoked_at is None and device.machine
+    }
+
+
+def _runner_machine(body: dict[str, Any], device: Device) -> str:
+    machine = body.get("machine")
+    if not device.machine or not isinstance(machine, str) or machine != device.machine:
+        raise invalid("machine", f"This runner works for {device.machine}.")
+    return machine
 
 
 def _image(value: Any) -> dict[str, Any] | None:
@@ -118,7 +205,7 @@ def changes_of(value: Any) -> dict[str, Any]:
     commits = {}
     for key in ("base", "head"):
         commit = value.get(key)
-        if commit is not None and (not isinstance(commit, str) or not _BASE.fullmatch(commit)):
+        if commit is not None and (not isinstance(commit, str) or not BASE.fullmatch(commit)):
             raise invalid(f"changes.{key}", f"{key} is a commit.")
         commits[key] = commit
     found: dict[str, Any] = {
@@ -135,7 +222,7 @@ def changes_of(value: Any) -> dict[str, Any]:
         raw = value.get(name) or {"files": []}
         if not isinstance(raw, dict):
             raise invalid(f"changes.{name}", f"{name} is {{files, truncated}}.")
-        shaped = _diff({"base": commits["base"], **raw})
+        shaped = runner_diff({"base": commits["base"], **raw})
         shaped.pop("base", None)
         sent = {
             item["path"]: item
@@ -317,7 +404,7 @@ def _session(request: Request, session_id: str) -> tuple[str, Any]:
     """The session's computer and its runner's row; 404 for an unknown session."""
     if not _SESSION.fullmatch(session_id):
         raise not_found("No such session.")
-    store = remote_queue(request).store
+    store = session_store(request)
     with store.lock:
         row = store.db.execute("SELECT machine FROM sessions WHERE id = ?", (session_id,))
         found = row.fetchone()
