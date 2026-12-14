@@ -180,7 +180,13 @@ function GroupCard({ group, now }: { group: WatchGroup; now: Date }) {
 }
 
 function OfferRow({ offer, now }: { offer: WatchOffer; now: Date }) {
-  const facts = [offer.site, offer.place, offer.condition === 'used' ? copy.offer.used : offer.condition === 'new' ? copy.offer.newItem : '']
+  const away = typeof offer.distance_km === 'number' ? copy.offer.distance(new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(offer.distance_km)) : '';
+  const facts = [
+    offer.site,
+    offer.place,
+    away,
+    offer.condition === 'used' ? copy.offer.used : offer.condition === 'new' ? copy.offer.newItem : '',
+  ]
     .filter(Boolean)
     .join(' · ');
   return (
@@ -190,6 +196,7 @@ function OfferRow({ offer, now }: { offer: WatchOffer; now: Date }) {
           {offer.title}
           {offer.new ? <span className="capsule watch-offer__tag">{copy.offer.newTag}</span> : null}
           {offer.available === false ? <span className="capsule watch-offer__tag">{copy.offer.soldOut}</span> : null}
+          {offer.place_unknown === true ? <span className="capsule watch-offer__tag">{copy.offer.placeUnknown}</span> : null}
           {offer.flagged ? (
             <span className="capsule watch-offer__tag watch-offer__flag">
               <Icon name="warning" size={11} />

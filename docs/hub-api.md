@@ -4972,7 +4972,7 @@ fires; nothing on these routes buys, contacts or acts on a site.
 
 | Method + path | Request | Response |
 |---|---|---|
-| `GET /watches` | | `{"watches": [Summary], "sites": [Site], "limits": Limits}` in the order they were made |
+| `GET /watches` | | `{"watches": [Summary], "sites": [Site], "limits": Limits, "places": [Place]}` in the order they were made |
 | `POST /watches` | `Input`; `Idempotency-Key` | `201 {"watch": Detail}`. Its first look runs within a minute. `400 invalid` with `field` for a value out of bounds (below), `409 too_many` at 30 watches |
 | `GET /watches/{id}` | | `{"watch": Detail}`; `404` for no such watch |
 | `PATCH /watches/{id}` | part of `Input`, and/or `{"paused": bool}` | `{"watch": Detail}`. Fields left out stay. A new `query`, `criteria` or `sites` looks again within a minute and judges the offers kept against the new criteria. Paused: nothing runs or is told, everything is kept |
@@ -4986,7 +4986,10 @@ Input = {
   "kind": "object" | "property" | "car" | "trip" | "hotel" | "other",  // default "other"
   "criteria": {                                // every key optional
     "max_price": 1800, "currency": "EUR",      // ISO 4217
-    "place": "Lyon", "radius_km": 30,          // 1 to 1000
+    "place": "Lyon", "radius_km": 30,          // the place's label, 80 at most; 1 to 1000 km
+    "latitude": 45.764, "longitude": 4.8357,   // its point, both or neither
+    "area": "69002 Lyon",                      // its town and postcode, for the searches
+    "place_id": "home",                        // the user's Place it is, or ""
     "date_from": "2027-04-03", "date_to": "2027-04-17",  // trips and stays
     "condition": "any" | "new" | "used"
   },
@@ -5023,6 +5026,8 @@ Offer = {
   "id": "o_70e356cc28", "site": "annonces.example.com", "title": "...",
   "price": 1120.0 | null, "currency": "EUR" | "", "url": "https://…",
   "place": "Annecy" | "", "listed": "2026-12-01" | "", "available": true | false | null,
+  "distance_km": 3.2 | null,  // from the watch's point, when both are known
+  "place_unknown": false,    // the watch has a point, the offer gives no place found
   "condition": "new" | "used" | "", "first_seen": instant, "last_seen": instant,
   "new": true,               // first seen since the user last opened the watch
   "flagged": false,
@@ -5033,7 +5038,24 @@ Site = {"key": "leboncoin", "label": "leboncoin", "kinds": ["object", "car", "pr
         "status": "ready" | "needs_setup" | "needs_computer"}
 Limits = {"watches": 30, "sites": 8, "every": [...], "search_every_min": "3 hours",
           "calls_per_run": 8, "calls_per_month": 200}
+Place = {"id": "home", "name": "Home", "latitude": 48.8584, "longitude": 2.2945,
+         "home": true}       // the user's places (§15's zones): the map's shortcuts
 ```
+
+- **The place.** An app finds `places` in `GET /watches` before it shows the map:
+  an older server has none and keeps the place as words (send `place` and `radius_km` only
+  then). The map sends `place` (a label), `latitude`, `longitude`, `radius_km`, and `area`
+  and `place_id` when it knows them. An older app sends `place` alone: a label that names
+  one of the user's places ("near home", "à côté de mon domicile", a place's name) takes
+  its point, and a `PATCH` whose `place` is the label already kept keeps the point. A
+  watch saved as words keeps them on disk until it is edited; each run still finds its
+  point the same way, or looks the town up (`NOMINATIM_URL`). The searches get `area` (else the label when
+  it names none of the user's places), never "near home". An offer farther than
+  `radius_km` is left out of `groups`; one whose place is unknown stays, with
+  `place_unknown: true`.
+- **Never an offer:** a site's results or category page ("Parkings, 3461 annonces", an
+  address under `/recherche/` or with a search's words), unless it is the product page the
+  user named.
 
 - **Status.** `needs_computer`: the sites asked refuse servers and no browser on the user's
   computer is set up (`WATCHES_COMPUTER`, the private bridge), or it was off. A site's own

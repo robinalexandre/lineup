@@ -6,12 +6,13 @@
 | **What you need** | Nothing more for product pages and feeds. A web search (`WEB_SEARCH_ENABLED`) for "any site" and for sites named by their domain. Lineup's screen: the hub ([hub.md](hub.md)). A computer of yours with the private bridge for the sites that refuse servers ([private-bridge.md](private-bridge.md)). |
 | **Settings** | `WATCHES_ENABLED=true`; optional `WATCHES_CALLS_PER_RUN`, `WATCHES_CALLS_PER_MONTH`, `WATCHES_EBAY_CLIENT_ID`, `WATCHES_COMPUTER`. All of them: [settings.md](settings.md#watches). |
 | **Check it works** | In the chat: "watch flights Paris–Tokyo under 700 € in April". It answers that the watch is made; within a minute its first look runs, and Lineup's Watches screen lists it with its best price. |
-| **Verified** | The test suite only: pages, feeds, searches, eBay's API and the model are fakes. Never run against a real site, eBay's real API or the private bridge from this repository. |
+| **Verified** | The test suite only: pages, feeds, searches, eBay's API, Nominatim and the model are fakes. Never run against a real site, eBay's real API, Nominatim or the private bridge from this repository. |
 
 ## What a watch is
 
 - **What you look for**: words ("Canyon Grizl gravel bike size M"), and optional criteria: a
-  top price and its currency, a place and a radius, dates (trips and stays), new or used.
+  top price and its currency, a place and a radius ([below](#the-place)), dates (trips and
+  stays), new or used.
 - **Where**: the sites you name, or any site.
   - A **product page**'s address: its price and stock, read from the data shops publish for
     search engines (JSON-LD `Product`/`Offer`, `og:price`). Several pages of the same
@@ -54,6 +55,31 @@ run says what it found and the best price. Messages wait for the end of the quie
 - **Pages the code can't read** (no structured data) go to the model (`WATCHES_MODEL`), one
   page per call, with no tool. Its answer is checked by the code: a link must be the page's
   own or one the page lists, a price a number.
+- **One ad or one product per offer**: a site's results or category page ("Parkings,
+  3461 annonces", an address under `/recherche/` or holding a search's words) is never an
+  offer, unless it is the product page you named.
+
+## The place
+
+In Lineup on Apple devices, a watch's place is picked on a map, as in Settings › Places:
+search an address or move the map under the pin, set the radius; your places (home, the
+places you watch) are shortcuts. Lineup on the web offers the same shortcuts, or the point's
+coordinates as its Places screen does. The watch keeps the point, the radius, a label, and
+the town and postcode when the app knows them.
+
+- **The searches** get the town and postcode (a booking site its own place field), never
+  words like "near home".
+- **Too far**: an offer whose place is known and farther than the radius is left out. Its
+  place comes from the site's own data (a point), else its town is looked up on
+  OpenStreetMap's Nominatim (`NOMINATIM_URL`, 10 towns per run at most, cached): only the
+  town's words are sent, never your position. An offer without a place is kept and shown
+  **place unknown**.
+- **In words** (the chat, an older app, a watch made before): a place that names one of your
+  places ("near home", "à côté de mon domicile", "near the office") takes its point; another
+  town is looked up the same way. The point's town and postcode for the searches come from
+  `LOCATION_PLACE_NAMES` ([location.md](location.md)) when it is on.
+- No site's own location filter is used yet: the place reaches a site through its search's
+  words.
 
 ## Sites that refuse servers
 

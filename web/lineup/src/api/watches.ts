@@ -48,9 +48,25 @@ export interface WatchCriteria {
   currency: string;
   place: string;
   radius_km: number | null;
+  /** The place's point; absent from an older hub, null for a place kept as words. */
+  latitude?: number | null;
+  longitude?: number | null;
+  /** Its town and postcode, for the searches. */
+  area?: string;
+  /** The user's place it is (a `WatchPlace` id), or "". */
+  place_id?: string;
   date_from: string;
   date_to: string;
   condition: string;
+}
+
+/** One of the user's places, a shortcut of the watch's place (`GET /watches`'s `places`). */
+export interface WatchPlace {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  home: boolean;
 }
 
 export interface WatchAlerts {
@@ -82,6 +98,10 @@ export interface WatchOffer {
   currency: string;
   url: string;
   place: string;
+  /** From the watch's point, when both are known (absent from an older hub). */
+  distance_km?: number | null;
+  /** The watch has a point and the offer gives no place the hub could find. */
+  place_unknown?: boolean;
   listed: string;
   available: boolean | null;
   condition: string;
@@ -131,6 +151,8 @@ export interface WatchList {
   watches: WatchSummary[];
   sites: CatalogSite[];
   limits: WatchLimits;
+  /** Absent from an older hub: it keeps the place as words only, and the form shows no point. */
+  places?: WatchPlace[];
 }
 
 /** What the app sends to make a watch, or a part of it to change one. */
@@ -143,6 +165,10 @@ export interface WatchInput {
     currency?: string;
     place?: string;
     radius_km?: number | null;
+    latitude?: number;
+    longitude?: number;
+    area?: string;
+    place_id?: string;
     date_from?: string;
     date_to?: string;
     condition?: Condition;

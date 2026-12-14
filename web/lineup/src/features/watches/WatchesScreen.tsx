@@ -212,6 +212,7 @@ export function WatchesScreen() {
         <WatchEditorDialog
           watch={prompt.kind === 'edit' ? prompt.watch : null}
           catalog={catalog}
+          places={list.data?.places ?? null}
           onClose={() => setPrompt(null)}
           onSave={save}
         />

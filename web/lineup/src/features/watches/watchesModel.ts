@@ -11,6 +11,7 @@ import {
   type WatchEvery,
   type WatchInput,
   type WatchKind,
+  type WatchPlace,
 } from '../../api/watches';
 import { locale } from '../../shared/i18n';
 import { watchesCopy as copy } from './copy';
@@ -104,7 +105,18 @@ export interface WatchDraft {
   kind: WatchKind;
   maxPrice: string;
   currency: string;
+  /**
+   * Where, on a hub that keeps a point: '' nowhere in particular, 'words' the place kept as
+   * typed (a watch made before), 'point' a point by its coordinates, `place:<id>` one of the
+   * user's places.
+   */
+  placeChoice: string;
+  /** The place's label (its words on an older hub). */
   place: string;
+  latitude: string;
+  longitude: string;
+  /** The town and postcode the hub keeps for the point, dropped when the point moves. */
+  area: string;
   radius: string;
   from: string;
   to: string;
@@ -128,7 +140,11 @@ export function emptyDraft(currency = 'EUR'): WatchDraft {
     kind: 'object',
     maxPrice: '',
     currency,
+    placeChoice: '',
     place: '',
+    latitude: '',
+    longitude: '',
+    area: '',
     radius: '',
     from: '',
     to: '',
@@ -147,16 +163,29 @@ export function emptyDraft(currency = 'EUR'): WatchDraft {
 
 const text = (value: number | null | undefined) => (value === null || value === undefined ? '' : String(value));
 
-export function draftOf(watch: WatchDetail, catalog: CatalogSite[]): WatchDraft {
+/** The place's choice of a watch as the hub keeps it. */
+function placeChoiceOf(criteria: WatchDetail['criteria'], places: WatchPlace[]): string {
+  const point = typeof criteria.latitude === 'number' && typeof criteria.longitude === 'number';
+  if (point && criteria.place_id && places.some((place) => place.id === criteria.place_id)) return `place:${criteria.place_id}`;
+  if (point) return 'point';
+  return criteria.place ? 'words' : '';
+}
+
+export function draftOf(watch: WatchDetail, catalog: CatalogSite[], places: WatchPlace[] = []): WatchDraft {
   const keys = new Set(catalog.map((site) => site.key));
   const sources = watch.sites.map((site) => site.source);
+  const c = watch.criteria;
   return {
     query: watch.query,
     name: watch.name === watch.query ? '' : watch.name,
     kind: (WATCH_KINDS as readonly string[]).includes(watch.kind) ? (watch.kind as WatchKind) : 'other',
     maxPrice: text(watch.criteria.max_price),
     currency: watch.criteria.currency,
-    place: watch.criteria.place,
+    placeChoice: placeChoiceOf(c, places),
+    place: c.place,
+    latitude: typeof c.latitude === 'number' ? String(c.latitude) : '',
+    longitude: typeof c.longitude === 'number' ? String(c.longitude) : '',
+    area: typeof c.area === 'string' ? c.area : '',
     radius: text(watch.criteria.radius_km),
     from: watch.criteria.date_from,
     to: watch.criteria.date_to,
@@ -196,13 +225,47 @@ export function sourceKind(value: string, catalog: CatalogSite[]): 'any' | 'cata
   return DOMAIN.test(lowered.replace(/^www\./, '').replace(/\/$/, '')) ? 'site' : null;
 }
 
+function degrees(value: string, limit: number): number | null {
+  const trimmed = value.trim().replace(',', '.');
+  const number = Number(trimmed);
+  return trimmed !== '' && Number.isFinite(number) && Math.abs(number) <= limit ? number : null;
+}
+
+/**
+ * The place's part of the criteria. `places` is null on an older hub, which keeps the place as
+ * words: the label alone goes then. A watch kept as words sends its words, which the hub reads
+ * ("near home" takes the home's point).
+ */
+export function placeOf(draft: WatchDraft, places: WatchPlace[] | null): WatchInput['criteria'] | { error: string } {
+  const choice = places === null ? 'words' : draft.placeChoice;
+  if (choice.startsWith('place:')) {
+    const place = places?.find((p) => `place:${p.id}` === choice);
+    if (place) return { place: place.name, latitude: place.latitude, longitude: place.longitude, place_id: place.id };
+    return { place: '' };
+  }
+  if (choice === 'point') {
+    const latitude = degrees(draft.latitude, 90);
+    const longitude = degrees(draft.longitude, 180);
+    if (latitude === null || longitude === null) return { error: copy.form.error.coordinates };
+    const label = draft.place.trim() || `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+    return { place: label, latitude, longitude, ...(draft.area ? { area: draft.area } : {}) };
+  }
+  return { place: choice === 'words' ? draft.place.trim() : '' };
+}
+
 /** The body the hub takes, or the first problem in words. */
-export function inputOf(draft: WatchDraft, catalog: CatalogSite[]): { input: WatchInput } | { error: string } {
+export function inputOf(
+  draft: WatchDraft,
+  catalog: CatalogSite[],
+  places: WatchPlace[] | null = null,
+): { input: WatchInput } | { error: string } {
   const query = draft.query.trim();
   if (!query) return { error: copy.form.error.query };
   const numbers = [draft.maxPrice, draft.radius, draft.drop, draft.below].map(positive);
   if (numbers.some((n) => n === undefined)) return { error: copy.form.error.number };
   const [maxPrice = null, radius = null, drop = null, below = null] = numbers as (number | null)[];
+  const where = placeOf(draft, places);
+  if ('error' in where) return { error: where.error as string };
   if (draft.from && draft.to && draft.to < draft.from) return { error: copy.form.error.dates };
   const others = draft.other
     .split(/\n+/)
@@ -225,7 +288,7 @@ export function inputOf(draft: WatchDraft, catalog: CatalogSite[]): { input: Wat
       criteria: {
         max_price: maxPrice,
         currency: draft.currency.trim().toUpperCase(),
-        place: draft.place.trim(),
+        ...where,
         radius_km: radius === null ? null : Math.round(radius),
         date_from: draft.from,
         date_to: draft.to,

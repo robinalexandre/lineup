@@ -91,7 +91,7 @@ struct WatchesListScreen: View {
         .refreshable { await load() }
         .sheet(isPresented: $creating) {
             NavigationStack {
-                WatchFormView(watch: nil, sites: page?.sites ?? []) { made in
+                WatchFormView(watch: nil, sites: page?.sites ?? [], places: page?.places) { made in
                     changes.changed()
                     model.router.open(.watches(.detail(id: made.id)))
                 }
@@ -170,6 +170,8 @@ struct WatchDetailScreen: View {
     @Environment(\.openURL) private var openURL
     @State private var watch: WatchDetail?
     @State private var sites: [WatchCatalogSite] = []
+    /// The user's places for the form's map; nil from an older hub.
+    @State private var places: [WatchPlace]?
     @State private var error: APIError?
     @State private var editing = false
     @State private var deleting = false
@@ -223,7 +225,7 @@ struct WatchDetailScreen: View {
         .sheet(isPresented: $editing) {
             if let watch {
                 NavigationStack {
-                    WatchFormView(watch: watch, sites: sites) { saved in
+                    WatchFormView(watch: watch, sites: sites, places: places) { saved in
                         self.watch = saved
                         WatchesChanges.shared.changed()
                     }
@@ -383,7 +385,10 @@ struct WatchDetailScreen: View {
         } catch {
             if case .notFound = error, watch != nil { gone = true } else { self.error = error }
         }
-        if sites.isEmpty, let page = try? await client.send(Routes.Watches.list()) { sites = page.sites }
+        if sites.isEmpty, let page = try? await client.send(Routes.Watches.list()) {
+            sites = page.sites
+            places = page.places
+        }
     }
 
     /// Opened: none of its offers is new any more, for the list's count. The offers on screen
@@ -466,10 +471,15 @@ private struct WatchOfferRow: View {
                         .background(Capsule().fill(Color.hub.tint.opacity(0.16)))
                         .foregroundStyle(Color.hub.tint)
                 }
-                Text(verbatim: ([offer.site, offer.place].filter { !$0.isEmpty }).joined(separator: " · "))
+                Text(verbatim: ([offer.site, offer.place, WatchesCopy.distance(offer.distanceKm)].filter { !$0.isEmpty }).joined(separator: " · "))
                     .font(.hub.rowContext)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                if offer.placeUnknown {
+                    Text(WatchesCopy.string("watches.offer.place_unknown"))
+                        .font(.hub.rowContext)
+                        .foregroundStyle(Color.hub.statusPendingText)
+                }
                 if offer.available == false {
                     Text(WatchesCopy.string("watches.offer.sold_out"))
                         .font(.hub.rowContext)
