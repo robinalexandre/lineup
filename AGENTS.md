@@ -211,7 +211,8 @@ src/lineup_agent/
   hub_prs.py        pr-watch's rules as pure functions (waiting, attention, acks, ids);
                     hub_dev.py serves GET /dev and the writes to pr-watch's files,
                     hub_github.py the GitHub refresh and host actions, hub_github_sync.py
-                    the server's own GitHub poll, hub_webhook.py GitHub's signed webhook
+                    the server's own GitHub poll, hub_webhook.py GitHub's signed webhook,
+                    hub_related.py what a PR, a run and an issue are related to
                     (docs/dev-activity.md)
   redaction.py      the one secret redaction for free text kept or sent (sessions, notes);
                     clients/session_upload carries a byte-for-byte copy

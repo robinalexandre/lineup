@@ -149,6 +149,7 @@ struct RunDetailView: View {
                     }
                 }
             }
+            DevRelatedSection(items: run.related, page: .run)
             facts(run)
             steps(run)
             if run.host.isWork {

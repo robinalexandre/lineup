@@ -1603,7 +1603,18 @@ PR = {
   "host_actions": false,
   "updated": "2026-11-26T09:25:00Z",
   "checked": "2026-11-26T14:28:00Z",
-  "sessions": [SessionLink]
+  "sessions": [SessionLink],
+  "related": [Related]
+}
+
+Related = {
+  "kind": "pr" | "review" | "issue" | "run" | "deployment" | "branch",
+  "id": "acme-widgets-9" | null,
+  "host": "github" | "gitlab" | "ado",
+  "repo": "widgets", "number": 9 | null, "title": "…" | null,
+  "state": "open" | "merged" | "closed" | "waiting" | "<a run's status>" | null,
+  "url": "https://github.com/acme/widgets/issues/9" | null,
+  "relation": "closes" | "mentions" | null
 }
 
 SessionLink = {
@@ -1659,6 +1670,22 @@ SessionLink = {
   kept to one line of plain text, control and format characters out, cut to its limit;
   `description` keeps its line breaks. What pr-watch would not read is left out rather
   than served.
+- `related` (on a PR, a `RecentPR`, a `Build` and an `Issue`; an older server sends none:
+  show nothing): what the item is related to, at most 12, built from what the server already
+  holds, never by asking a host when the app opens a page (`hub_related.py`). A PR: the issues
+  its description closes or mentions (`Closes #12`, `owner/repo#12`, a link to an issue of the
+  same host; on Azure DevOps `#12` is a work item), the issues whose timeline names it, its
+  latest runs (same repository and branch, or named by the host, at most 3) and the deployment
+  waiting for a review on its branch (§7.5, from the last listing of the past 30 minutes). A
+  run: its PR (named by GitHub, by a `refs/pull/N` or `refs/merge-requests/N` ref, or a PR of
+  the same repository and branch), else its `branch` (or tag). An issue: the PRs that close or
+  mention it, from their descriptions and, on GitHub, from its timeline's cross-references,
+  read by the poll only when the issue changed. `id` is set when this answer lists the item
+  under the `kind`'s page (`pr`: `prs` or `recent`; `review`, `run`, `issue`; `deployment`:
+  `GET /dev/deployments`): open it in the app; otherwise only `url` opens it, on its host.
+  `relation`: `closes` or `mentions`, between a PR and an issue. Sorted issues first, then PRs
+  (open ones first), runs, the deployment and the branch. An item of a space the `scope`
+  leaves out is left out.
 
 ```json
 Change = {
@@ -1676,16 +1703,18 @@ Build = {
   "status": "queued" | "running" | "succeeded" | "partially succeeded" | "failed" | "canceled",
   "requested_by": "Sam", "trigger": "manual" | "push", "commit": "fix: …",
   "queued": instant | null, "started": instant | null, "ended": instant | null,
-  "stale": false, "ack": {…} | null, "attention": true, "tone": "attention", "has_steps": true
+  "stale": false, "ack": {…} | null, "attention": true, "tone": "attention", "has_steps": true,
+  "related": [Related]
 }
 
 Issue = {
   "id": "acme-widgets-9", "space": "perso", "url": "…", "owner": "acme", "repo": "widgets", "number": 9,
   "title": "…", "author": "…", "state": "open" | "closed", "reason": "completed" | "not planned" | "",
-  "labels": ["bug"], "comments": 3, "changes": [Change], "unread": 1, "updated": instant, "closed": instant | null
+  "labels": ["bug"], "comments": 3, "changes": [Change], "unread": 1, "updated": instant, "closed": instant | null,
+  "related": [Related]
 }
 
-RecentPR = {"id", "space", "host", "url", "repo", "number", "title", "status", "target", "reviewed", "ended": instant, "sessions": [SessionLink]}
+RecentPR = {"id", "space", "host", "url", "repo", "number", "title", "status", "target", "reviewed", "ended": instant, "sessions": [SessionLink], "related": [Related]}
 ```
 
 `GET /dev/builds/{id}` adds the run's steps:

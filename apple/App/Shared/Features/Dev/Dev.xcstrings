@@ -6794,6 +6794,141 @@
         }
       }
     },
+    "dev.related.branch %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Branche %@" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Branch %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Rama %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "分支 %@" } }
+      }
+    },
+    "dev.related.closed_by_this" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "fermée par cette PR" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "closed by this PR" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "cerrada por esta PR" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "由此 PR 关闭" } }
+      }
+    },
+    "dev.related.closes_it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "la ferme" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "closes it" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "la cierra" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "关闭此 issue" } }
+      }
+    },
+    "dev.related.deployment" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Déploiement en attente de revue" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Deployment waiting for review" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Despliegue pendiente de revisión" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "等待审核的部署" } }
+      }
+    },
+    "dev.related.issue %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Issue #%lld" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Issue #%lld" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Issue #%lld" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Issue #%lld" } }
+      }
+    },
+    "dev.related.mentioned" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "mentionnée" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "mentioned" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "mencionada" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "被提及" } }
+      }
+    },
+    "dev.related.mentions_it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "la mentionne" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "mentions it" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "la menciona" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "提及此 issue" } }
+      }
+    },
+    "dev.related.open_on %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir %1$@ sur %2$@" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open %1$@ on %2$@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir %1$@ en %2$@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在 %2$@ 上打开 %1$@" } }
+      }
+    },
+    "dev.related.pr %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "PR #%lld" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "PR #%lld" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "PR #%lld" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "PR #%lld" } }
+      }
+    },
+    "dev.related.section" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Éléments liés" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Related" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Relacionados" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "相关项" } }
+      }
+    },
+    "dev.related.state.closed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "fermée" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "closed" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "cerrada" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已关闭" } }
+      }
+    },
+    "dev.related.state.merged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "fusionnée" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "merged" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "fusionada" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已合并" } }
+      }
+    },
+    "dev.related.state.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "ouverte" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "open" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "abierta" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "打开" } }
+      }
+    },
+    "dev.related.state.waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "en attente" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "waiting" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "pendiente" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "等待中" } }
+      }
+    },
+    "dev.related.work_item %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Élément de travail #%lld" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Work item #%lld" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Elemento de trabajo #%lld" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "工作项 #%lld" } }
+      }
+    },
     "dev.repo.label %@" : {
       "extractionState" : "manual",
       "localizations" : {
