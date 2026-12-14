@@ -1,6 +1,6 @@
 ---
 source: docs/web.md
-source-sha256: c07e0e0085f20fcb8ba129c8a9b726a8977fd3bdcbfcf991d479fa6bc24d3dbf
+source-sha256: 6284bb62f45afb8e9e1262b5d7ce28a8b8b50a977372bc01dc7093278c54d323
 ---
 
 # Le web : recherche, pages, enquêtes
@@ -65,7 +65,9 @@ Il suit lui-même les redirections, cinq au plus, lit 10 Mo au plus et abandonne
 Il ne se connecte nulle part et n'exécute pas de JavaScript (le navigateur à distance, en
 option, fait les deux : [browser.md](../browser.md)) : une page construite dans le navigateur
 peut revenir vide (l'agent cherche alors le fichier de données que nomment les scripts de
-la page).
+la page). Une page qu'une protection anti-robots refuse (DataDome, le défi de Cloudflare,
+HUMAN, Akamai) passe au navigateur à distance et à ses sorties quand vous l'avez
+([browser.md](../browser.md#when-a-site-is-blocked)).
 
 **Seulement des adresses publiques.** L'agent tourne dans votre réseau, à côté de Home
 Assistant et de votre box. Il n'ouvre donc que du `http` et du `https` sur les ports

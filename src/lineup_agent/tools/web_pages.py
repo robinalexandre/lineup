@@ -17,6 +17,7 @@ import ipaddress
 import re
 import socket
 import unicodedata
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import Any
@@ -24,6 +25,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 import httpx
 
+from lineup_agent.bot_walls import BODY_CHARS, Wall, detect
 from lineup_agent.conversations import Attachment
 from lineup_agent.i18n import strings
 from lineup_agent.tools.base import (
@@ -378,10 +380,17 @@ class Fetched:
     mimetype: str
     content: bytes = field(repr=False)
     encoding: str = "utf-8"
+    headers: Mapping[str, str] = field(default_factory=dict, repr=False)
 
     @property
     def text(self) -> str:
         return self.content.decode(self.encoding, errors="replace")
+
+    def wall(self) -> Wall | None:
+        """The bot protection that answered instead of the site (bot_walls), or None."""
+        textual = self.status >= 400 or self.mimetype.startswith(("text/", "application/xhtml"))
+        start = self.content[:BODY_CHARS].decode(self.encoding, errors="replace") if textual else ""
+        return detect(self.status, self.headers, start)
 
 
 def is_trusted(host: str, domains: list[str]) -> bool:
@@ -447,11 +456,35 @@ def trusted_domains(country: str | None, extra: list[str] | None = None) -> list
 
 
 class WebPages:
-    def __init__(self, trusted_domains: list[str]) -> None:
+    def __init__(
+        self, trusted_domains: list[str], browser: Callable[[], Any] | None = None
+    ) -> None:
         # Its own client: no proxy from the environment, and redirects followed by hand so
         # every hop is checked.
         self._http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
         self._trusted = [d.lower().strip(".") for d in trusted_domains]
+        # The remote browser, or None, read at each blocked page (it is built after us).
+        self._browser = browser
+
+    async def turned_away(self, url: str, ctx: ToolContext, wall: Wall) -> Any:
+        """A bot protection answered instead of the site: the page goes to the remote
+        browser and its exits (RemoteBrowser.read_blocked decides whether it may), else the
+        model is told the browser is the way through. Nothing of the wall's page was read."""
+        browser = self._browser() if self._browser else None
+        hand_over = getattr(browser, "read_blocked", None)
+        refused = (
+            f"{_host(url)} is behind {wall.name}'s bot protection, which turned the page "
+            "reader away."
+        )
+        if hand_over is None:
+            raise ToolError(
+                f"{refused} The remote browser (a real Chrome, docs/browser.md) is the way "
+                "through such sites, and it isn't set up on this server: tell the user."
+            )
+        result = await hand_over(url, ctx, wall)
+        if result is None:
+            raise ToolError(f"{refused} The remote browser may get through (browser_open).")
+        return result
 
     async def fetch(self, url: str, ctx: ToolContext) -> Fetched:
         # One deadline for every hop and the whole body: a slow drip can't hold the turn.
@@ -564,6 +597,7 @@ class WebPages:
                         mimetype.strip().lower(),
                         bytes(body),
                         resp.encoding or "utf-8",
+                        {k.lower(): v for k, v in resp.headers.items()},
                     )
             except httpx.HTTPError as exc:
                 raise ToolError(f"The site didn't answer: {exc}") from exc
@@ -583,6 +617,9 @@ def build_web_page_tools(pages: WebPages | None, *, language: str = "en") -> lis
             raise ToolError("url is required.")
         ctx.keep_in(url, "address")
         got = await pages.fetch(url, ctx)
+        if (wall := got.wall()) is not None:
+            # The address the model asked for, not where the wall's redirects led.
+            return await pages.turned_away(url, ctx, wall)
         # An error page's text never reaches the model: nothing of the site was read.
         if got.status >= 400:
             raise ToolError(f"The site answered HTTP {got.status}.")

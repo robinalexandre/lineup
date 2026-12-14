@@ -56,7 +56,9 @@ five, reads at most 10 MB and gives up after 45 seconds.
 
 It doesn't log in anywhere and doesn't run JavaScript (the optional remote browser does
 both: [browser.md](browser.md)): a page built in the browser may
-come back empty (the agent then looks for the data file the page's scripts name).
+come back empty (the agent then looks for the data file the page's scripts name). A page a
+bot protection turns away (DataDome, Cloudflare's challenge, HUMAN, Akamai) goes to the remote
+browser and its exits when you have it ([browser.md](browser.md#when-a-site-is-blocked)).
 
 **Only public addresses.** The agent runs inside your network, next to Home Assistant and
 your router. So it only opens `http` and `https` on the standard ports, only names that

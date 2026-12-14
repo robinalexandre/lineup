@@ -86,6 +86,8 @@ src/lineup_agent/
                     job_reports.py rewrites what a coder said into the user's report
   github_limits.py  GitHub's rate limits, shared by every client of the server's token
   browser_signals.py  what a bot check sees of the remote browser (scripts/browser-signals.sh)
+  bot_walls.py      DataDome, Cloudflare, HUMAN and Akamai told from a site's own refusal: a
+                    walled page read hands over to the remote browser and its exits
   coder_approvals.py  Claude Code's permission prompts in the coder, asked to the user
   coder_sessions.py   every Claude Code session of the coder (coder/sessions.py reads
                     their transcripts): listed, answered, their news told to the user

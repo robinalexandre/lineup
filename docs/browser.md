@@ -676,12 +676,26 @@ the app like a site you added.
   by itself. A site moves only when you asked for it yourself, or named it before anything
   private was read: a page's link alone never routes a site through your home. A site a plugin
   paces, and a window abroad, are left as they are.
+- **The page reader hands over.** When a bot protection turns the plain page reader
+  ([web.md](web.md)) away, the page is opened in the remote browser instead, with the same
+  fallback, limits and guards: only for a page you asked for or named, never for a link a
+  page put forward. Without the remote browser, the reader says the site is blocked and that
+  the remote browser is the way through. A plain `403` with no sign of a bot protection stays
+  the site's own answer.
+- **The walls it recognizes**, by their answer: DataDome (its challenge page or frame from
+  `captcha-delivery.com`, or its `x-datadome` / `x-dd-b` header or `datadome` cookie on a
+  refusal), Cloudflare's challenge, HUMAN (PerimeterX) and Akamai's bot manager
+  (`src/lineup_agent/bot_walls.py`).
+- **DataDome remembers an address**, and each blocked try makes it worse: a DataDome block
+  moves to the next exit at once, without waiting on that page or trying that exit again. A
+  block the reader met already counts for the server's own connection (the direct exit), so
+  the browser starts with your other exits. DataDome's device check, which a real browser
+  passes by itself after a few seconds, is not a block.
 - **Its own switch**, on by default: Features, "Try another exit when a site is blocked"
-  (`BROWSER_EXIT_FALLBACK`). Each try waits for the proxy to read its lists again (a few
-  seconds per exit). Only the remote browser goes through the exits: the plain page reader
-  does not.
-- **Verified** against fake exits and a fake blocking site in the tests only; not run yet
-  against a real site.
+  (`BROWSER_EXIT_FALLBACK`); off, the reader hands nothing over either. Each try waits for the
+  proxy to read its lists again (a few seconds per exit).
+- **Verified** against fake exits, a fake blocking site and recorded DataDome, Cloudflare,
+  PerimeterX and Akamai answers in the tests only; not run yet against a real site.
 
 ## If it doesn't start
 

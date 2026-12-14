@@ -76,6 +76,7 @@ from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
+from lineup_agent.bot_walls import REFUSALS, Wall, detect
 from lineup_agent.conversations import Attachment
 from lineup_agent.i18n import strings
 from lineup_agent.office import EXCEL, POWERPOINT, WORD
@@ -807,6 +808,9 @@ class RemoteBrowser:
         # The other exits a blocked site tries (browser_exits.ExitFallback), set by
         # main.serve_browser_exits; None: a blocked site stays blocked.
         self.exit_fallback: Any = None
+        # A page the plain reader's wall turned away, read here instead (set by
+        # build_browser_tools; tools/web_pages.WebPages.turned_away calls it).
+        self.read_blocked: Any = None
 
     def pace_for(self, host: str) -> SitePace | None:
         host = host.lower().rstrip(".")
@@ -1378,7 +1382,31 @@ def _walled(snap: dict[str, Any], response: Any) -> bool:
     """Whether the site turned the browser away where it went out: a block page, a robot
     check, or a refusal (403, 429)."""
     status = getattr(response, "status", None)
-    return _blocked(snap) or bool(_robot_check(snap)) or status in (403, 429)
+    headers = getattr(response, "headers", None) or {}
+    return (
+        _blocked(snap)
+        or bool(_robot_check(snap))
+        or status in (403, 429)
+        or detect(status, headers) is not None
+    )
+
+
+async def _answer_wall(response: Any) -> Wall | None:
+    """The bot protection that refused the page, read from the answer itself (its headers,
+    cookies and body), or None. Only a refusal is read: a page that opened has nothing to
+    tell here."""
+    status = getattr(response, "status", None)
+    if response is None or status not in REFUSALS:
+        return None
+    try:
+        headers = await response.all_headers()  # Set-Cookie included, unlike .headers
+    except Exception:  # noqa: BLE001 - the plain headers then
+        headers = getattr(response, "headers", None) or {}
+    try:
+        body = await response.text()
+    except Exception:  # noqa: BLE001 - no body to read: the headers alone decide
+        body = ""
+    return detect(status, headers, body)
 
 
 async def _pause(low: float, high: float) -> None:
@@ -1696,6 +1724,12 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             except Exception as exc:  # noqa: BLE001 - that exit failed: the next one is tried
                 log.info("Exit %s for %s: %s", exit_id, plan.domain, type(exc).__name__)
                 continue
+            wall = await _answer_wall(response)
+            if wall is not None and wall.burns_exit:
+                # DataDome refused this exit's address: the next exit at once, without
+                # waiting on a page that won't change; the model sees none of it.
+                log.info("Exit %s for %s: DataDome block", exit_id, plan.domain)
+                continue
             try:
                 read(ctx, page.url)
                 await browser.check_landing(page)
@@ -1866,7 +1900,9 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
         )
         return snap
 
-    async def browser_open(args: dict[str, Any], ctx: ToolContext) -> Any:
+    async def browser_open(args: dict[str, Any], ctx: ToolContext, *, burnt: str = "") -> Any:
+        """burnt: the reader's wall that already refused the server's own address for this
+        page (read_blocked), so that exit is not tried again: never set by the model."""
         await browser.note_open_tabs(ctx)
         url = str(args.get("url") or "").strip()
         host = (urlsplit(url).hostname or "").lower().rstrip(".")
@@ -1918,6 +1954,18 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             )
             before = browser.finished_downloads()
             read(ctx, url)
+            if burnt and movable and abroad is None:
+                # The server's own address is the direct exit's: straight to the others.
+                turned = {
+                    "url": url,
+                    "blocked": (
+                        f"{burnt}'s bot protection refused this server's own connection for "
+                        "the page reader, and no other exit got the page. Tell the user; "
+                        "they can pass the site's check in the remote browser through its "
+                        "login link (request_login) before asking again."
+                    ),
+                }
+                return await other_exits(ctx, url, host, page, turned)
             try:
                 async with paced(host):
                     response = await page.goto(url, wait_until="domcontentloaded", timeout=30_000)
@@ -2314,6 +2362,29 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             file = ctx.conversation.keep_file(Attachment(name, "image/png", data, "web"))
             ctx.downloads[file.filename] = host
             return file
+
+    async def read_blocked(url: str, ctx: ToolContext, wall: Wall) -> Any | None:
+        """A page whose wall turned the plain reader away, opened here with the exits'
+        fallback (docs/browser.md, "When a site is blocked"), or None when it may not be: the
+        fallback off, or a page the user didn't ask for nor name before anything private or
+        hostile was read (may_move). The reader had made this same visit itself, so nothing
+        a page said brings the browser here. A DataDome block already burnt the server's
+        own address, the direct exit's: a site going out there tries the others at once."""
+        host = (urlsplit(url).hostname or "").lower().rstrip(".")
+        fallback = browser.exit_fallback
+        if fallback is None or not fallback.enabled or not may_move(ctx, host):
+            return None
+        direct = not (browser.via_home(host) or browser.via_vpn(host))
+        burnt = wall.name if wall.burns_exit and direct else ""
+        result = await browser_open({"url": url, "reload": True}, ctx, burnt=burnt)
+        if isinstance(result, dict):
+            result["handed_over"] = (
+                f"{wall.name}'s bot protection turned the page reader away, so the page was "
+                "opened in the remote browser."
+            )
+        return result
+
+    browser.read_blocked = read_blocked
 
     element_schema = {
         "type": "string",
