@@ -1437,3 +1437,16 @@ a.meta-chip--tint:hover {
 .plan-step.is-in_progress .plan-step__text {
   font-weight: 600;
 }
+.session-row__manage {
+  flex: none;
+  align-self: flex-start;
+  padding-top: var(--space-xs);
+}
+@media (hover: hover) {
+  .session-row__manage:not(:focus-within) .button {
+    opacity: 0;
+  }
+  .session-row:hover .session-row__manage .button {
+    opacity: 1;
+  }
+}

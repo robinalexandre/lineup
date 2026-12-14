@@ -6,6 +6,9 @@
  */
 
 import { Link } from 'react-router';
+import { offersSessionManage } from '../../api/sessions';
+import { manageCopy } from './manageCopy';
+import { SessionMenu } from './SessionManage';
 import type { SessionSummary } from '../../api/overview';
 import { StatusGlyph } from '../../design/components';
 import { compactAge, parseInstant } from '../../shared/format';
@@ -61,6 +64,9 @@ export function SessionRow({
         <span className="row__main">
           <span className="row__title-line">
             <span className={`row__title${untitled ? ' t-secondary' : ''}`}>{sessionTitle(session)}</span>
+            {session.pinned ? <Glyph name="pinned" size={12} label={manageCopy.pinnedBadge} /> : null}
+            {session.archived ? <span className="capsule">{manageCopy.archivedBadge}</span> : null}
+            {session.has_note ? <Glyph name="info" size={12} label={manageCopy.hasNote} /> : null}
             {/* Claude Code is the default and stays unmarked; any other agent says its name. */}
             {session.agent && session.agent !== 'claude' ? (
               <span className="capsule session-row__agent" title={remoteCopy.agent.badge(agentName(session.agent))}>
@@ -85,6 +91,7 @@ export function SessionRow({
               </span>
             ) : null}
             {waits ? <span className="session-row__live tone-text--pending">{waits}</span> : null}
+            {session.done_means ? <span className="session-row__prompt">{manageCopy.doneMeans(session.done_means)}</span> : null}
             {agents ? (
               <span className="session-row__agents">
                 <Glyph name="branch" size={12} />
@@ -120,6 +127,11 @@ export function SessionRow({
         </span>
         <span className="row__meta">{at ? <span className="row__trailing t-caption">{compactAge(at, now)}</span> : null}</span>
       </Link>
+      {offersSessionManage() ? (
+        <span className="session-row__manage">
+          <SessionMenu session={session} />
+        </span>
+      ) : null}
       {session.prs.length > 0 ? (
         <span className="row__accessory session-row__prs">
           {session.prs.slice(0, 3).map((pr) => {

@@ -625,12 +625,14 @@ export interface ListFilter {
   repo: string | null;
   machine: string | null;
   period: Period;
+  /** Only the archived sessions (feature `sessions_manage`). */
+  archived?: boolean;
 }
 
 export const DEFAULT_FILTER: ListFilter = { kind: 'interactive', repo: null, machine: null, period: 'all' };
 
 export function isDefaultFilter(filter: ListFilter): boolean {
-  return filter.kind === 'interactive' && !filter.repo && !filter.machine && filter.period === 'all';
+  return filter.kind === 'interactive' && !filter.repo && !filter.machine && filter.period === 'all' && !filter.archived;
 }
 
 export function listEndpointFilter(filter: ListFilter, now: Date): SessionsFilter {
@@ -640,6 +642,7 @@ export function listEndpointFilter(filter: ListFilter, now: Date): SessionsFilte
     repo: filter.repo,
     machine: filter.machine,
     from: days ? addDays(localDay(now), -(days - 1)) : null,
+    archived: filter.archived ? 'only' : undefined,
   };
 }
 
@@ -652,6 +655,7 @@ export function filterFromParams(params: URLSearchParams): ListFilter {
     repo: params.get('repo') || null,
     machine: params.get('machine') || null,
     period: period === 'week' || period === 'month' ? period : 'all',
+    ...(params.get('archived') === '1' ? { archived: true } : {}),
   };
 }
 
@@ -661,6 +665,7 @@ export function filterParams(filter: ListFilter): Record<string, string> {
   if (filter.repo) params.repo = filter.repo;
   if (filter.machine) params.machine = filter.machine;
   if (filter.period !== 'all') params.period = filter.period;
+  if (filter.archived) params.archived = '1';
   return params;
 }
 
