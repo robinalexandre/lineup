@@ -953,29 +953,92 @@ def check_release(version: str, current: str, opener=urllib.request.urlopen) -> 
         raise Refused(f"{version} is not a published release")
 
 
+class DailyLimit(Refused):
+    """UPDATES_A_DAY tries failed in the last 24 hours: ``at`` is when one may be tried again."""
+
+    def __init__(self, at: float) -> None:
+        super().__init__(f"{UPDATES_A_DAY} updates failed in a day already")
+        self.at = at
+
+
+def iso_time(timestamp: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(timestamp))
+
+
 class Tries:
-    """The updates tried in the last day, kept in root's own file: UPDATES_A_DAY at most."""
+    """The updates tried in the last 24 hours, kept in root's own file with how each ended:
+    UPDATES_A_DAY failed ones at most, a rolling window. A success does not count: updates only
+    go to a newer release, so they are bounded by themselves; the limit stops failure loops.
+
+    An entry is ``{"at", "end"}`` (``end``: done, failed, rolled_back, broken, or started while
+    it runs; one left started, its updater stopped in the middle, counts as failed). An older
+    file's entries, bare times that say nothing of their end, are read as successes."""
+
+    DONE = "done"
+    STARTED = "started"
 
     def __init__(self, path: Path, clock=time.time) -> None:
         self.path, self.clock = path, clock
 
-    def recent(self) -> list[float]:
+    def recent(self) -> list[dict]:
         try:
             kept = json.loads(self.path.read_text())
         except (OSError, ValueError):
             kept = []
         day = self.clock() - 86400
-        return (
-            [t for t in kept if isinstance(t, int | float) and t > day]
-            if isinstance(kept, list)
-            else []
-        )
+        found = []
+        for entry in kept if isinstance(kept, list) else []:
+            if isinstance(entry, int | float) and not isinstance(entry, bool):
+                entry = {"at": entry, "end": self.DONE}
+            if not isinstance(entry, dict):
+                continue
+            at, end = entry.get("at"), entry.get("end")
+            if isinstance(at, int | float) and not isinstance(at, bool) and at > day:
+                found.append(
+                    {"at": float(at), "end": end if isinstance(end, str) else self.STARTED}
+                )
+        return found
+
+    def failed(self) -> list[float]:
+        return sorted(e["at"] for e in self.recent() if e["end"] != self.DONE)
 
     def allowed(self) -> bool:
-        return len(self.recent()) < UPDATES_A_DAY
+        return len(self.failed()) < UPDATES_A_DAY
 
-    def add(self) -> None:
-        write_root_file(self.path, json.dumps([*self.recent(), self.clock()]) + "\n", 0o600)
+    def retry_at(self) -> float:
+        """When the oldest failure that holds the limit leaves the window."""
+        failed = self.failed()
+        if len(failed) < UPDATES_A_DAY:
+            return self.clock()
+        return failed[-UPDATES_A_DAY] + 86400
+
+    def check(self) -> None:
+        if not self.allowed():
+            raise DailyLimit(self.retry_at())
+
+    def add(self) -> float:
+        """A try that starts now, counted as failed until ``end`` says otherwise."""
+        at = self.clock()
+        self._write([*self.recent(), {"at": at, "end": self.STARTED}])
+        return at
+
+    def end(self, end: str, at: float | None = None, said: str | None = None) -> None:
+        """How the try started at ``at`` (else the latest one still running, started before
+        the status that says so was written at ``said``) ended."""
+        entries = self.recent()
+        running = [
+            e
+            for e in entries
+            if e["end"] == self.STARTED
+            and at in (None, e["at"])
+            and (said is None or iso_time(e["at"]) <= said)
+        ]
+        if running:
+            running[-1]["end"] = end
+            self._write(entries)
+
+    def _write(self, entries: list[dict]) -> None:
+        write_root_file(self.path, json.dumps(entries) + "\n", 0o600)
 
 
 class UpdateRelay:
@@ -1017,9 +1080,26 @@ class UpdateRelay:
                 raise Refused("update: not v<MAJOR.MINOR.PATCH>")
             if os.path.lexists(self.queue / "request"):
                 raise Refused("an update is already waiting")
-            if not self.tries.allowed():
-                raise Refused(f"{UPDATES_A_DAY} updates tried in a day already")
+            self.tries.check()
             check_release(text[1:], code_version(self.code), self.opener)
+        except DailyLimit as error:
+            # The updater never sees this one: the agent reads why, and when, from here.
+            self.log(f"refused the agent's update: {error}")
+            status = {
+                "state": "failed",
+                "version": text[1:],
+                "from": code_version(self.code),
+                "reason": "daily_limit",
+                "retry_at": iso_time(error.at),
+                "at": iso_time(self.clock()),
+            }
+            write_root_file(
+                self.config / "update.json",
+                json.dumps(status) + "\n",
+                0o640,
+                group=self.agent_gid,
+            )
+            return
         except Refused as error:
             self.log(f"refused the agent's update: {error}")
             return
@@ -1046,6 +1126,8 @@ class UpdateRelay:
             self.config / "update.json", json.dumps(kept) + "\n", 0o640, group=self.agent_gid
         )
         self._relayed = data
+        if kept["state"] in ("done", "failed", "rolled_back", "broken"):
+            self.tries.end(kept["state"], said=str(kept["at"] or ""))
 
 
 def read_address(path: Path) -> str:

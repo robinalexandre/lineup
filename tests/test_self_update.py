@@ -286,6 +286,88 @@ async def test_a_broken_update_says_the_server_needs_a_look(tmp_path):
     assert "needs a look" in chats.told[0] and "lineup-agent.tech/docs/updates/" in chats.told[0]
 
 
+def say_limit(tmp_path: Path, retry_at: float | str, at: str = "t1") -> None:
+    (tmp_path / "status").mkdir(exist_ok=True)
+    when = retry_at if isinstance(retry_at, str) else _iso(retry_at)
+    status = {
+        "state": "failed",
+        "version": "1.4.0",
+        "from": "1.3.0",
+        "reason": "daily_limit",
+        "retry_at": when,
+        "at": at,
+    }
+    (tmp_path / "status" / "update.json").write_text(json.dumps(status))
+
+
+def _iso(timestamp: float) -> str:
+    return datetime.fromtimestamp(timestamp, ZoneInfo("UTC")).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@respx.mock
+async def test_the_daily_limit_is_told_with_when_a_try_works_again(tmp_path):
+    github(respx.mock, "v1.4.0")
+    chats = Chats()
+    async with httpx.AsyncClient() as http:
+        update = updates(tmp_path, http, chats)
+        await update.check()
+        await update.answer("q1", [strings("fr").update_install])
+        (tmp_path / "request" / "update").unlink()
+        say_limit(tmp_path, NOON + 5 * 3600 + 30 * 60)
+        await update.follow()
+    s = strings("fr")
+    reason = s.update_retry_at.format(
+        reason=s.update_reason_daily_limit, when="aujourd'hui à 15 h 30"
+    )
+    assert chats.told[-1] == s.update_failed.format(version="1.4.0", reason=reason)
+    # Never tried, so not a failed release: auto mode may install it later.
+    assert update.state["failed"] == []
+
+
+@respx.mock
+async def test_while_the_daily_limit_holds_install_says_when_and_asks_nothing(tmp_path):
+    github(respx.mock, "v1.4.0")
+    chats = Chats()
+    async with httpx.AsyncClient() as http:
+        update = updates(tmp_path, http, chats, language="en")
+        await update.check()
+        say_limit(tmp_path, NOON + 3600)
+        assert update.as_json("en")["retry_at"] == _iso(NOON + 3600)
+        assert update.as_json("en")["status"]["retry_at"] == _iso(NOON + 3600)
+        said = await update.answer("q1", [strings("en").update_install])
+        assert "it can be tried again today at 11:00" in said
+        assert not (tmp_path / "request" / "update").exists()
+        update.clock.now = NOON + 3601
+        assert update.as_json("en")["retry_at"] is None
+        assert await update.answer("q1", [strings("en").update_install]) == strings(
+            "en"
+        ).update_installing.format(version="1.4.0")
+
+
+@pytest.mark.parametrize(
+    ("reason", "retry_at"),
+    [("refused", "2026-12-07T11:00:00Z"), ("daily_limit", "soon"), ("daily_limit", None)],
+)
+def test_a_retry_time_comes_only_with_the_daily_limit_and_as_a_time(tmp_path, reason, retry_at):
+    (tmp_path / "status").mkdir()
+    status = {"state": "failed", "version": "1.4.0", "reason": reason, "at": "t1"}
+    if retry_at:
+        status["retry_at"] = retry_at
+    (tmp_path / "status" / "update.json").write_text(json.dumps(status))
+    read = RootSide(None, tmp_path / "status" / "update.json").status()
+    assert read["reason"] == reason and read["retry_at"] is None
+
+
+async def test_an_older_updater_without_a_reason_is_told_as_before(tmp_path):
+    chats = Chats()
+    update = updates(tmp_path, httpx.AsyncClient(), chats, language="en")
+    say_status(tmp_path, "failed")
+    await update.follow()
+    s = strings("en")
+    assert chats.told == [s.update_failed.format(version="1.4.0", reason=s.update_reason_unknown)]
+    assert update.as_json("en")["retry_at"] is None
+
+
 async def test_a_status_it_cannot_read_is_ignored(tmp_path):
     chats = Chats()
     update = updates(tmp_path, httpx.AsyncClient(), chats)
@@ -395,6 +477,19 @@ def test_the_app_installs_only_the_release_found(client):
     assert Path(get_settings().self_update_requests, "update").read_text() == "v1.4.0\n"
     busy = client.post("/hub/v1/updates/install", json={"version": "1.4.0"})
     assert busy.status_code == 409 and busy.json()["code"] == "busy"
+
+
+def test_the_app_is_told_when_install_works_again(client):
+    update = client.app.state.self_update
+    update.current = "1.3.0"
+    update.state["latest"] = {"version": "1.4.0", "published_at": "", "notes": NOTES["notes"]}
+    later = datetime.now(ZoneInfo("UTC")).timestamp() + 3600
+    say_limit(Path(get_settings().self_update_status).parent.parent, later)
+    got = client.get("/hub/v1/updates").json()
+    assert got["retry_at"] == _iso(later) and got["status"]["reason"] == "daily_limit"
+    refused = client.post("/hub/v1/updates/install", json={"version": "1.4.0"})
+    assert refused.status_code == 409 and refused.json()["code"] == "daily_limit"
+    assert not Path(get_settings().self_update_requests, "update").exists()
 
 
 def test_the_routes_need_a_paired_app(client):

@@ -16,7 +16,10 @@ export interface UpdateStatus {
   state: string;
   version: string | null;
   from: string | null;
+  /** `download`, `unhealthy`, `daily_limit`, `refused`, `busy`, or null (an older server); another one a later hub adds. */
   reason: string | null;
+  /** With `daily_limit`: when a try is allowed again. Absent on an older server. */
+  retry_at?: string | null;
   at: string;
 }
 
@@ -29,6 +32,8 @@ export interface Updates {
   /** False: the server is updated by hand. */
   installable: boolean;
   installing: boolean;
+  /** While the server's daily limit holds: when Install works again. Absent on an older server. */
+  retry_at?: string | null;
   status: UpdateStatus | null;
   checked_at: string | null;
 }

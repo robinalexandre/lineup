@@ -60,20 +60,46 @@ public struct UpdateStatus: Codable, Hashable, Sendable {
     public var state: State
     public var version: String?
     public var from: String?
-    /// `download`, `unhealthy`, `refused` or `busy` when the install did not end in `done`.
+    /// `download`, `unhealthy`, `daily_limit`, `refused` or `busy` when the install did not end
+    /// in `done`; nil from an older server, and a value a later one adds is kept as it came.
     public var reason: String?
+    /// With `daily_limit`: when a try is allowed again. Absent on an older server.
+    public var retryAt: String?
     public var at: String?
 
-    public init(state: State, version: String? = nil, from: String? = nil, reason: String? = nil, at: String? = nil) {
+    public init(
+        state: State, version: String? = nil, from: String? = nil, reason: String? = nil, retryAt: String? = nil,
+        at: String? = nil
+    ) {
         self.state = state
         self.version = version
         self.from = from
         self.reason = reason
+        self.retryAt = retryAt
         self.at = at
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case state, version, from, reason, at
+        case retryAt = "retry_at"
+    }
+
+    /// A field of a shape this app does not know is left out, never the whole status.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        state = try values.decode(State.self, forKey: .state)
+        version = try? values.decodeIfPresent(String.self, forKey: .version)
+        from = try? values.decodeIfPresent(String.self, forKey: .from)
+        reason = try? values.decodeIfPresent(String.self, forKey: .reason)
+        retryAt = try? values.decodeIfPresent(String.self, forKey: .retryAt)
+        at = try? values.decodeIfPresent(String.self, forKey: .at)
     }
 
     /// When the server's root side wrote it; nil when the server left it empty or unreadable.
     public var date: Date? { at.flatMap(Instant.parse) }
+
+    /// With `daily_limit`: when a try is allowed again; nil otherwise or unreadable.
+    public var retryDate: Date? { reason == "daily_limit" ? retryAt.flatMap(Instant.parse) : nil }
 
     /// Written less than `window` ago, or ahead of this device's clock. Without a date, never.
     public func isRecent(now: Date, window: TimeInterval) -> Bool {
@@ -92,12 +118,15 @@ public struct ServerUpdates: Codable, Hashable, Sendable {
     public var installable: Bool
     /// An install asked for and not finished yet.
     public var installing: Bool
+    /// While the server's daily limit holds: when Install works again. Absent on an older server.
+    public var retryAt: Date?
     public var status: UpdateStatus?
     public var checkedAt: Date?
 
     public init(
         mode: UpdateMode = .ask, defaultMode: UpdateMode = .ask, current: String, latest: ServerRelease? = nil,
-        installable: Bool = true, installing: Bool = false, status: UpdateStatus? = nil, checkedAt: Date? = nil
+        installable: Bool = true, installing: Bool = false, retryAt: Date? = nil, status: UpdateStatus? = nil,
+        checkedAt: Date? = nil
     ) {
         self.mode = mode
         self.defaultMode = defaultMode
@@ -105,6 +134,7 @@ public struct ServerUpdates: Codable, Hashable, Sendable {
         self.latest = latest
         self.installable = installable
         self.installing = installing
+        self.retryAt = retryAt
         self.status = status
         self.checkedAt = checkedAt
     }
@@ -112,6 +142,7 @@ public struct ServerUpdates: Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case mode, current, latest, installable, installing, status
         case defaultMode = "default_mode"
+        case retryAt = "retry_at"
         case checkedAt = "checked_at"
     }
 
@@ -124,6 +155,7 @@ public struct ServerUpdates: Codable, Hashable, Sendable {
         latest = try? values.decodeIfPresent(ServerRelease.self, forKey: .latest)
         installable = (try? values.decodeIfPresent(Bool.self, forKey: .installable)) ?? false
         installing = (try? values.decodeIfPresent(Bool.self, forKey: .installing)) ?? false
+        retryAt = try? values.decodeIfPresent(Date.self, forKey: .retryAt)
         status = try? values.decodeIfPresent(UpdateStatus.self, forKey: .status)
         checkedAt = try? values.decodeIfPresent(Date.self, forKey: .checkedAt)
     }
@@ -140,9 +172,15 @@ public struct ServerUpdates: Codable, Hashable, Sendable {
         return ServerVersion.isNewer(latest.version, than: current)
     }
 
-    /// The release to propose on its own (the banner): installable, not already declined.
-    public func offer(declined: Set<String>) -> ServerRelease? {
-        guard canInstall, let latest, !declined.contains(latest.version) else { return nil }
+    /// While the server's daily limit holds at `now`: when Install works again.
+    public func limitedUntil(now: Date) -> Date? {
+        guard let retryAt, retryAt > now else { return nil }
+        return retryAt
+    }
+
+    /// The release to propose on its own (the banner): installable now, not already declined.
+    public func offer(declined: Set<String>, now: Date = Date()) -> ServerRelease? {
+        guard canInstall, limitedUntil(now: now) == nil, let latest, !declined.contains(latest.version) else { return nil }
         return latest
     }
 
@@ -209,4 +247,6 @@ public enum UpdateInstallRefusal: String, Sendable, Hashable {
     case busy
     /// The server could not write the request.
     case refused
+    /// Three tries already failed in the last 24 hours: `retry_at` in `GET /updates` says until when.
+    case dailyLimit = "daily_limit"
 }

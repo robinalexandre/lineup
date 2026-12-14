@@ -4845,15 +4845,26 @@ Updates = {
   } | null,
   "installable": true,                  // false: this server is updated by hand
   "installing": false,                  // an install asked for, not finished yet
+  "retry_at": instant | null,           // Install works again from then (the daily limit)
   "status": {"state": "done" | "rolled_back" | "failed" | "broken" | "fetching" |
              "restarting" | "checking", "version": "1.4.0", "from": "1.3.0",
-             "reason": "download" | "unhealthy" | "refused" | "busy" | null, "at": "..."} | null,
+             "reason": "download" | "unhealthy" | "refused" | "busy" | "daily_limit" | null,
+             "retry_at": instant | null,  // with daily_limit only
+             "at": "..."} | null,
   "checked_at": instant | null
 }
 ```
 
+- `status.reason` says why a try did not end in `done`: `download` (the release could not be
+  fetched), `unhealthy` (the new version did not answer in time, the server went back to the
+  one before), `daily_limit` (three tries already failed in the last 24 hours: nothing was
+  tried, `retry_at` says when one may be), `refused` or `busy` (another refusal). `null`, or
+  a value an app does not know: an older server, or a later reason; say only that it failed.
+  `retry_at` (top level; an older server leaves it out) is set while the daily limit holds:
+  the app shows when Install works again instead of offering it.
 - `POST /updates/install` installs only `latest.version`: another version answers `409
-  not_latest`; a server updated by hand `409 not_set_up`; an install under way `409 busy`.
+  not_latest`; a server updated by hand `409 not_set_up`; an install under way `409 busy`;
+  while the daily limit holds `409 daily_limit`.
 - `POST /updates/check` looks at the published releases now instead of waiting for the daily
   look (9:00 to 20:00), whatever the mode, and answers like `GET /updates`. A server looks at
   most once every 15 minutes: within that time, or when GitHub does not answer, it returns

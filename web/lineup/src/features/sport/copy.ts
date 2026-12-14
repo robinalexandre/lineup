@@ -270,7 +270,7 @@ const fr = {
     toRate: 'À noter',
     toRateFooter: 'Un toucher suffit. Ce qui reste sans note part tel quel.',
     toRateRow: (name: string, round: number) => `${name} · Tour ${round}`,
-    uncounted: `Le ressenti d’un tour non compté n’est pas enregistré. Augmentez «${NB}Tours faits${NB}» pour le garder.`,
+    uncounted: `Le ressenti d’un tour non compté n’est pas enregistré. Augmente «${NB}Tours faits${NB}» pour le garder.`,
     unsent: `Pas encore envoyée${NN}: la séance reste gardée dans ce navigateur jusqu’à l’envoi.`,
   },
 };

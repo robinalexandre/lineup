@@ -1,6 +1,6 @@
 ---
 source: docs/updates.md
-source-sha256: 6de1163cc0a0762c84f7dda267cf1be25ed70878627e5c68a2b218421b45ea47
+source-sha256: 8b42ac47f9e09b1f8bf63f9db13e062189d888010d6990dbee498d9ff0d0c66c
 ---
 
 # Mises à jour : votre serveur se met à jour, quand vous le dites
@@ -30,6 +30,24 @@ source-sha256: 6de1163cc0a0762c84f7dda267cf1be25ed70878627e5c68a2b218421b45ea47
    « C'est fait : je tourne maintenant avec Lineup 1.4.0 », ou qu'il est revenu à la version
    d'avant, et pourquoi. Rien de ce que vous gardez (discussions, mémoire, réglages,
    association de l'app) n'est touché.
+
+### Quand une mise à jour ne passe pas
+
+La discussion, les Réglages › Mises à jour de l'app et sa ligne de résultat disent pourquoi,
+en mots simples :
+
+- **le téléchargement a échoué** : la version n'a pas pu être récupérée ; rien n'a changé ;
+- **la nouvelle version n'a pas répondu à temps** : le serveur est revenu à la version
+  d'avant ;
+- **trois mises à jour ont déjà échoué ces dernières 24 heures** : rien n'a été tenté, et le
+  message dit quand on pourra réessayer (« demain à 14 h 30 »). D'ici là, le bouton
+  Installer de l'app affiche cette heure au lieu d'échouer. Une mise à jour réussie ne
+  compte pas : la limite sert à empêcher une version qui échoue, ou un assistant qui
+  s'embrouille, de réessayer encore et encore ;
+- autre chose : le serveur a refusé la demande, ou une autre mise à jour était en cours.
+
+Un serveur plus ancien, ou une partie root plus ancienne, ne donne pas de raison : l'app dit
+alors seulement que la mise à jour n'a pas abouti.
 
 Une nouvelle version majeure (2.0) ne s'installe jamais toute seule : elle sert à un
 changement que votre installation doit suivre à la main, que sa version publiée explique.
@@ -75,7 +93,12 @@ qui a les droits prend en charge :
   par `lineup-update.path` quand la demande apparaît) lit la demande comme hostile (un
   simple fichier de l'utilisateur de l'assistant, quelques octets, `v` et un numéro), vérifie
   lui-même le numéro sur la liste des versions publiées du projet, plus récent que celui qui
-  tourne et de la même version majeure, trois essais par jour au plus. Il prend le tag de
+  tourne et de la même version majeure, et refuse dès que trois essais ont échoué ou ont été
+  annulés ces dernières 24 heures (une fenêtre glissante depuis le plus ancien d'entre eux ;
+  une mise à jour réussie ne compte pas, et `sudo lineup update` à la main n'est jamais
+  limité). Les essais sont gardés dans le `tries.json` de root à côté de l'état, chacun avec
+  sa fin ; un fichier d'avant cette règle, qui ne gardait que des heures, est lu comme des
+  réussites. Il prend le tag de
   cette version dans `/opt/lineup`, la démarre avec ses images, et attend jusqu'à cinq
   minutes que l'assistant réponde en tant que cette version. Sinon, il reprend le commit
   d'avant et le redémarre. `sudo lineup update` fait la même chose à la main, avec la
@@ -88,7 +111,10 @@ qui a les droits prend en charge :
 
 Le résultat est écrit dans un fichier d'état que l'assistant lit après son redémarrage
 (`/var/lib/lineup/update/status/update.json`, ou `update.json` à côté de ses réglages chez
-Hostinger), et vous est dit une fois.
+Hostinger), et vous est dit une fois. Il ne contient que des mots fixes : l'état, les
+versions, un code de raison (`download`, `unhealthy`, `daily_limit`, `refused`) et, pour
+`daily_limit`, l'heure à laquelle un essai sera de nouveau permis (`retry_at`) ; jamais du
+texte venu de la demande ou d'une commande.
 
 ### Un serveur installé avant les mises à jour
 
@@ -184,7 +210,7 @@ Docker sait faire. Deux façons ont été pesées :
 
 | Qui est hostile | Ce qu'il peut faire | Ce qu'il ne peut pas faire |
 |---|---|---|
-| L'assistant, piraté | Demander une version publiée plus récente de sa version majeure, trois fois par jour ; ne rien demander | Demander une autre image, une version plus ancienne, une commande, un chemin ; atteindre l'updater |
+| L'assistant, piraté | Demander une version publiée plus récente de sa version majeure, jusqu'à trois essais échoués en 24 heures ; ne rien demander | Demander une autre image, une version plus ancienne, une commande, un chemin ; atteindre l'updater |
 | Le warden, piraté | Donner un numéro de version à l'updater | Lui donner autre chose que `v` et un numéro ; atteindre Docker |
 | Une version défaillante | Échouer à sa vérification : les anciens conteneurs reviennent | Rester : elle doit être en bonne santé dans les cinq minutes |
 | L'updater, piraté | Tout ce que root peut faire sur le serveur : c'est pourquoi son entrée et ses appels sont si étroits | Être atteint : il n'a ni réseau ni port |

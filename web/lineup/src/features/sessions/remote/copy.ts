@@ -128,7 +128,7 @@ const fr = {
     title: (name: string) => `Annoter ${name}`,
     tools: 'Outil',
     tool: { pin: 'Repère', box: 'Cadre', arrow: 'Flèche' },
-    hint: 'Touchez ou cliquez pour poser un repère, glissez pour tracer un cadre ou une flèche. Chaque repère a sa note.',
+    hint: 'Touche ou clique pour poser un repère, glisse pour tracer un cadre ou une flèche. Chaque repère a sa note.',
     canvas: 'Image à annoter',
     notes: 'Notes',
     note: (n: number) => `Note ${n}`,
