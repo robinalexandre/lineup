@@ -2940,7 +2940,7 @@ Base   = {"kind": "default"} | {"kind": "branch", "ref": "release/1.2" | "origin
   MCP servers, `auto` becomes `default` for the start and every later `send` (§8.4), and Codex is
   refused (`422 agent_unsupported`, `agent`).
 - `422 agent_unsupported` (`base` or `source`) when the computer's runner does not say
-  `start_source` in its agents' `supports` (runner 1.10); `422` (`source`, `source.*`, `base`,
+  `start_source` in its agents' `supports` (runner 1.12); `422` (`source`, `source.*`, `base`,
   `branch`) for anything not a plain value.
 - The runner's command carries `base` and `pr` (`{"number", "host", "fork"}`) next to `branch`.
 
@@ -3275,7 +3275,7 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "awake": "on" | "off" | null}],             // kept awake while a session runs, its
                                                             // own switch (null: no runner, or one
                                                             // older than 1.10)
- "expected_versions": {"uploader": "1.7", "runner": "1.11"}}
+ "expected_versions": {"uploader": "1.7", "runner": "1.12"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its

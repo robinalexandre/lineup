@@ -1011,7 +1011,7 @@ which opens New session pre-filled; "Create another" keeps the sheet open after 
 - **The link.** The session keeps its source (`source` on the session: kind, number, address,
   title) and the app shows it; the pull request opened on its branch is linked as any other
   (§8.3). A pull request source's own pull request is its `source` address.
-- **Older runners.** A base or a pull request needs `start_source` (runner 1.10); an older
+- **Older runners.** A base or a pull request needs `start_source` (runner 1.12); an older
   runner's computer refuses the start with a sentence saying to update it, instead of ignoring
   the base. An issue alone needs nothing more than before.
 

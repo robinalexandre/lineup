@@ -24,7 +24,7 @@ export interface AgentSupports {
   images: boolean;
   send_now: boolean;
   shell: boolean;
-  /** A new branch from a chosen base, or a pull request's head (runner 1.10); absent before. */
+  /** A new branch from a chosen base, or a pull request's head (runner 1.12); absent before. */
   start_source?: boolean;
 }
 

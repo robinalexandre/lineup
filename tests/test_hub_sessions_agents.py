@@ -122,7 +122,7 @@ def test_each_computer_lists_the_agents_its_runner_found(client, app_token, runn
     poll(client, runner, agents=agents())
     (mac,) = get(client, app_token, "/sessions/remote")["machines"]
     assert [a["id"] for a in mac["agents"]] == ["claude", "codex"]
-    # Runner 1.9's auto mode and Remote Control, 1.10's start source: false for a runner that
+    # Runner 1.9's auto mode and Remote Control, 1.12's start source: false for a runner that
     # does not say them.
     later = {"auto": False, "remote_control": False, "start_source": False}
     assert mac["agents"][1]["supports"] == {**CODEX, **later}

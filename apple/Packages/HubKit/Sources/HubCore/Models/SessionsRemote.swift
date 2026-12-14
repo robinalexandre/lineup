@@ -46,7 +46,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     public var images: Bool
     public var sendNow: Bool
     public var shell: Bool
-    /// Runner 1.10: starts a new branch from a base, and checks out a pull request's head.
+    /// Runner 1.12: starts a new branch from a base, and checks out a pull request's head.
     public var startSource: Bool
 
     public static let everything = AgentSupports(

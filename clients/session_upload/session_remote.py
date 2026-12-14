@@ -43,7 +43,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.11"
+VERSION = "1.12"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -3487,7 +3487,7 @@ SUPPORTS = (
     # Runner 1.9: the "auto" permission mode, and the session shown in the agent's own app.
     "auto",
     "remote_control",
-    # Runner 1.10: a new branch from a chosen base, and a pull request's head branch.
+    # Runner 1.12: a new branch from a chosen base, and a pull request's head branch.
     "start_source",
 )
 

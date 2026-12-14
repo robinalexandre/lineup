@@ -50,7 +50,7 @@ def agents(start_source: bool) -> list[dict]:
 @pytest.fixture
 def ready(client, app_token, runner):
     switch(client, app_token)
-    poll(client, runner, version="1.10", agents=agents(True))
+    poll(client, runner, version="1.12", agents=agents(True))
 
 
 def started(client, app_token, runner, **extra):
@@ -166,7 +166,7 @@ def test_later_messages_to_a_fork_session_never_run_in_auto_mode(client, app_tok
 def test_codex_never_starts_on_a_head_that_may_be_a_fork(client, app_token, runner):
     switch(client, app_token)
     codex = [{"id": "codex", "installed": True, "supports": agents(True)[0]["supports"]}]
-    poll(client, runner, version="1.10", agents=codex)
+    poll(client, runner, version="1.12", agents=codex)
     refused = start(client, app_token, text="", source=PR, agent="codex")
     assert refused.status_code == 422
     assert "Claude Code only" in refused.text

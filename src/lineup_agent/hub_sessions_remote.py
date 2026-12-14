@@ -219,7 +219,7 @@ AGENT_SUPPORTS = (
     # Runner 1.9: takes the "auto" mode; shows its sessions in the agent's own app too.
     "auto",
     "remote_control",
-    # Runner 1.10: a new branch from a chosen base, and a pull request's head branch.
+    # Runner 1.12: a new branch from a chosen base, and a pull request's head branch.
     "start_source",
 )
 # What an older runner never says and so never has.
@@ -268,6 +268,7 @@ MAX_TEMPLATE = 2_000
 DEFAULT_TEMPLATE = (
     "Work on {{issue_kind}} #{{issue_number}} ({{issue_url}}). Its title:{{issue_title}}"
 )
+_BASE = re.compile(r"[0-9a-f]{7,64}")
 _TEMPLATE_FIELD = re.compile(r"\{\{\s*(issue_url|issue_title|issue_number|issue_kind)\s*\}\}")
 
 
