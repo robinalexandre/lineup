@@ -48,6 +48,7 @@ extension SessionsStore {
 /// wrap, so all four stay in view. They never truncate.
 struct SessionsFilterBar: View {
     let control: SessionsFilterControl
+    @Environment(HubCapabilities.self) private var capabilities
 
     var body: some View {
         #if os(macOS)
@@ -72,6 +73,9 @@ struct SessionsFilterBar: View {
     private var chips: some View {
         FilterChip(SessionsCopy.string("sessions.filter.interactive"), isOn: control.kindBinding(.interactive))
         FilterChip(SessionsCopy.string("sessions.filter.automation"), isOn: control.kindBinding(.automation))
+        if capabilities.managesSessions {
+            FilterChip(SessionsCopy.string("sessions.manage.filter.archived"), isOn: control.binding(\.archivedOnly))
+        }
         divider
         SessionsMenuChip(
             title: filter.repo ?? SessionsCopy.string("sessions.filter.repo"),

@@ -422,16 +422,18 @@ struct SessionFilter: Hashable, Sendable {
     var repo: String?
     var machine: String?
     var period: Period = .all
+    /// Only the archived sessions (`sessions_manage`); the list leaves them out otherwise.
+    var archivedOnly = false
 
     var isDefault: Bool { self == SessionFilter() }
 
     /// Anything narrower than "interactive sessions, all of them".
-    var narrowsBeyondKind: Bool { repo != nil || machine != nil || period != .all }
+    var narrowsBeyondKind: Bool { repo != nil || machine != nil || period != .all || archivedOnly }
 
     func endpointFilter(today: LocalDay = HubClock.today(in: .current)) -> Routes.Sessions.Filter {
         Routes.Sessions.Filter(
             kind: kind, repo: repo, machine: machine,
-            from: period.days.map { today.adding(days: -($0 - 1)).description })
+            from: period.days.map { today.adding(days: -($0 - 1)).description }, archivedOnly: archivedOnly)
     }
 }
 

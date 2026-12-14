@@ -375,7 +375,20 @@ struct SessionsList: View {
     /// the oldest session is not the last row.
     @ViewBuilder
     private func rows(_ page: SessionsPage) -> some View {
-        let tree = SessionTree(page.sessions, status: remote.workStatus(of:))
+        // An archived session leaves the list at once; the pinned ones open it (`sessions_manage`).
+        let archivedOnly = store.filter.archivedOnly
+        let shown = page.sessions.filter { $0.isArchived == archivedOnly }
+        let pinned = archivedOnly ? [] : shown.filter(\.isPinned)
+        let tree = SessionTree(archivedOnly ? shown : shown.filter { !$0.isPinned }, status: remote.workStatus(of:))
+        if !pinned.isEmpty {
+            Section {
+                ForEach(pinned) { session in
+                    SessionLinkRow(session: session)
+                }
+            } header: {
+                Text(SessionsCopy.string("sessions.manage.pinned.header"))
+            }
+        }
         ForEach(tree.computers) { computer in
             Section {
                 ForEach(computer.repos) { repo in
@@ -613,19 +626,48 @@ struct SessionActionsModifier: ViewModifier {
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.openURL) private var openURL
+    @Environment(HubCapabilities.self) private var capabilities
+    @Environment(SessionManageStore.self) private var manage
+    @State private var editing = false
+    @State private var deleting = false
 
     func body(content: Content) -> some View {
-        content.itemActions(leading: leading, trailing: trailing)
+        content
+            .itemActions(leading: leading, trailing: trailing)
+            .sheet(isPresented: $editing) { SessionDetailsSheet(session: session) }
+            .confirmationDialog(
+                SessionsCopy.string("sessions.manage.delete.title"), isPresented: $deleting, titleVisibility: .visible
+            ) {
+                Button(SessionsCopy.string("sessions.manage.delete.confirm"), role: .destructive) {
+                    let session = session
+                    Task { await manage.delete(session) }
+                }
+            } message: {
+                Text(SessionsCopy.string("sessions.manage.delete.message"))
+            }
     }
 
     private var leading: [ItemAction] {
-        guard let command = ResumeCommand.command(for: session.id, cwd: session.cwd) else { return [] }
-        return [
-            ItemAction(SessionsCopy.string("sessions.session.action.copy_resume"), symbol: "terminal", role: .primary) {
-                SessionsClipboard.copy(command)
-                toasts.show(ToastItem(SessionsCopy.string("sessions.session.toast.resume_copied"), symbol: "terminal", duration: 2.5))
-            }
-        ]
+        var actions: [ItemAction] = []
+        if capabilities.managesSessions {
+            let pinned = session.isPinned
+            actions.append(
+                ItemAction(
+                    SessionsCopy.string(pinned ? "sessions.manage.unpin" : "sessions.manage.pin"),
+                    symbol: pinned ? "pin.slash" : "pin"
+                ) {
+                    let session = session
+                    Task { await manage.pin(session, !pinned) }
+                })
+        }
+        if let command = ResumeCommand.command(for: session.id, cwd: session.cwd) {
+            actions.append(
+                ItemAction(SessionsCopy.string("sessions.session.action.copy_resume"), symbol: "terminal", role: .primary) {
+                    SessionsClipboard.copy(command)
+                    toasts.show(ToastItem(SessionsCopy.string("sessions.session.toast.resume_copied"), symbol: "terminal", duration: 2.5))
+                })
+        }
+        return actions
     }
 
     private var trailing: [ItemAction] {
@@ -634,6 +676,23 @@ struct SessionActionsModifier: ViewModifier {
                 router.open(.dev(.delegate(.init(kind: .session, id: session.id), mode: .continue)))
             }
         ]
+        if capabilities.managesSessions {
+            let archived = session.isArchived
+            actions.insert(
+                ItemAction(
+                    SessionsCopy.string(archived ? "sessions.manage.restore" : "sessions.manage.archive"),
+                    symbol: archived ? "tray.and.arrow.up" : "archivebox"
+                ) {
+                    let session = session
+                    Task { await manage.archive(session, !archived) }
+                }, at: 0)
+            actions.append(
+                ItemAction(SessionsCopy.string("sessions.manage.details"), symbol: "pencil", swipes: false) { editing = true })
+            actions.append(
+                ItemAction(SessionsCopy.string("sessions.manage.delete"), symbol: "trash", role: .destructive) {
+                    deleting = true
+                })
+        }
         for pr in session.prs {
             guard let url = pr.url.flatMap(URL.init(string:)) else { continue }
             actions.append(ItemAction(SessionsCopy.string("sessions.session.action.open_pr \(SessionsCopy.prLabel(pr))"), symbol: "arrow.triangle.pull") {

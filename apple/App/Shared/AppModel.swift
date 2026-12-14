@@ -72,6 +72,8 @@ final class AppModel {
     let sessionsRemote: SessionsRemoteStore
     /// A PR linked to a session, or unlinked, by hand (§8.8).
     let prLinks: PrLinksStore
+    /// Rename, pin, archive, note and delete a session (§8.3).
+    let sessionManage: SessionManageStore
     let guides: GuidesStore
     let logs: LogsStore
     let meals: MealsStore
@@ -142,6 +144,7 @@ final class AppModel {
         }
         capabilities.servesEverything = mode.isMock
         prLinks = PrLinksStore(repository: repository, sessions: sessions, dev: dev)
+        sessionManage = SessionManageStore(repository: repository, sessions: sessions)
         sessionsRemote = SessionsRemoteStore(repository: repository)
         sessionsRemote.isOffered = { capabilities.offers(HubFeature.sessions) && capabilities.offers(HubFeature.sessionsRemote) }
         sessionsRemote.onAbsent = { capabilities.record(.sessionsRemote, served: false) }
@@ -665,6 +668,7 @@ extension View {
             .environment(model.sessions)
             .environment(model.sessionsRemote)
             .environment(model.prLinks)
+            .environment(model.sessionManage)
             .environment(model.guides)
             .environment(model.logs)
             .environment(model.meals)
