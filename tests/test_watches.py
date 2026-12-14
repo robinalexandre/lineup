@@ -836,6 +836,23 @@ def test_runs_follow_the_watch_s_rhythm(clock):
     assert set(EVERY) == {"hour", "3 hours", "6 hours", "12 hours", "day", "3 days", "week"}
 
 
+def test_a_daily_watch_looked_at_in_the_morning_still_runs_that_evening(make, clock):
+    paris = ZoneInfo("Europe/Paris")
+    evening = datetime(2026, 12, 9, 18, 0, tzinfo=UTC)  # 19:00 in Paris
+    watch = {"every": "day", "at": "19:00"}
+    assert next_run(watch, NOW, paris) == evening
+    assert next_run(watch, evening, paris) == evening + timedelta(days=1)
+    late = datetime(2026, 12, 10, 1, 0, tzinfo=UTC)  # 02:00, the evening's run held back
+    assert next_run(watch, late, paris) == evening + timedelta(days=1)
+    store, _ = make()
+    watch = watch_of(store, every="day", at="19:00")
+    watch["next_run"] = "2026-12-09T18:00:00Z"
+    store.update(watch, spec_from({"alerts": {"below": 900}}, before=spec_of(watch)))
+    assert watch["next_run"] == "2026-12-09T18:00:00Z"
+    store.update(watch, spec_from({"at": "21:00"}, before=spec_of(watch)))
+    assert watch["next_run"] == "2026-12-09T20:00:00Z"
+
+
 def test_the_store_survives_a_restart_and_a_damaged_file(tmp_path, clock):
     store = WatchStore(tmp_path / "w.json", "UTC", clock=clock)
     watch_of(store)
