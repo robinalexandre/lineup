@@ -240,6 +240,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A PR linked to a session, or unlinked, by hand (§8.8). Only with `sessions`; an older hub
     /// serves neither route and `prs` carries no `manual` mark.
     case sessionsPrLinksManual = "sessions_pr_links_manual"
+    /// Rename, pin, archive, note and delete a session, and its "done means" line (§8.3). Only
+    /// with `sessions`; an older hub has no `PATCH` or `DELETE /sessions/{id}`.
+    case sessionsManage = "sessions_manage"
     /// Each computer's battery, CPU, memory, free disk and uptime, with when it was last seen
     /// (§8.9). Only with `sessions`; an older hub has no route for it.
     case computersStatus = "computers_status"

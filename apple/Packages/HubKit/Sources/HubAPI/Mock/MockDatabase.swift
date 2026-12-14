@@ -22,6 +22,8 @@ struct MockDatabase: Sendable {
     var sessions: [SessionSummary] = []
     var facets: SessionFacets
     var sessionDetail: SessionDetail?
+    /// The Markdown note of each session the app wrote one for (`sessions_manage`).
+    var sessionNotes: [String: String] = [:]
     var sessionMessages: MessagesPage?
     /// Talking to a session from the app (§8.4): the computers, the queue, the prompts, the rights.
     var sessionsRemote = MockSessionsRemote()

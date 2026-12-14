@@ -3015,8 +3015,8 @@ def _managed(body: dict[str, Any]) -> dict[str, Any]:
         if title is not None and (not isinstance(title, str) or len(title) > TITLE_LIMIT * 4):
             raise invalid("title", f"title is a name of at most {TITLE_LIMIT} characters, or null.")
         shown = clean_line(title_text(title), TITLE_LIMIT) if title else ""
-        if title is not None and not shown:
-            raise invalid("title", "title is a name, or null to take the rename back.")
+        if title and not shown:
+            raise invalid("title", "title is a name, or null or empty to take the rename back.")
         changes["title"] = shown or None
     for key in ("pinned", "archived"):
         if key in body:

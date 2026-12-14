@@ -568,11 +568,14 @@ public enum Routes {
             /// Local days, `YYYY-MM-DD`.
             public var from: String?
             public var to: String?
+            /// Only the archived sessions (feature `sessions_manage`); the hub leaves them out of the list by default.
+            public var archivedOnly = false
 
             public init(
                 kind: SessionKindFilter = .interactive, repo: String? = nil, machine: String? = nil,
-                branch: String? = nil, from: String? = nil, to: String? = nil
+                branch: String? = nil, from: String? = nil, to: String? = nil, archivedOnly: Bool = false
             ) {
+                self.archivedOnly = archivedOnly
                 self.kind = kind
                 self.repo = repo
                 self.machine = machine
@@ -588,6 +591,7 @@ public enum Routes {
                 if let branch { items.append(QueryItem("branch", branch)) }
                 if let from { items.append(QueryItem("from", from)) }
                 if let to { items.append(QueryItem("to", to)) }
+                if archivedOnly { items.append(QueryItem("archived", "only")) }
                 return items
             }
         }
@@ -666,6 +670,16 @@ public enum Routes {
             let place = repo.split(separator: "/", omittingEmptySubsequences: false).map { segment(String($0)) }
             return "/sessions/\(segment(id))/pr-links/\(place.joined(separator: "/"))/\(number)"
         }
+
+        /// Feature `sessions_manage` (§8.3): renames, pins, archives or annotates a session on the hub. A
+        /// rename and a delete need a trusted app (`403 untrusted_pairing`, `no_passkey`, `passkey_required`).
+        /// Idempotent, so no key; the answer is the session's detail.
+        public static func manage(_ id: String, _ changes: SessionChanges) -> Endpoint<SessionDetail> {
+            .send(.patch, "/sessions/\(segment(id))", body: changes)
+        }
+
+        /// Forgets the session on the hub only: its transcript on the computer is untouched.
+        public static func delete(_ id: String) -> Endpoint<NoContent> { .send(.delete, "/sessions/\(segment(id))") }
 
         /// Feature `sessions_usage`: each computer's Claude plan windows (§8.6); `404` on an older hub.
         public static func usage() -> Endpoint<PlanUsage> { .get("/sessions/usage") }
