@@ -189,20 +189,33 @@ public struct WatchSummary: Codable, Hashable, Identifiable, Sendable {
 public struct WatchCriteria: Codable, Hashable, Sendable {
     public var maxPrice: Double?
     public var currency: String
+    /// The place's label (its only words on an older hub).
     public var place: String
     public var radiusKm: Int?
+    /// The place's point, picked on a map or one of the user's places; nil for a place kept as words.
+    public var latitude: Double?
+    public var longitude: Double?
+    /// The point's town and postcode, for the searches.
+    public var area: String
+    /// The user's place it is (a `WatchPlace` id), or "".
+    public var placeID: String
     public var dateFrom: String
     public var dateTo: String
     public var condition: WatchCondition
 
     public init(
-        maxPrice: Double? = nil, currency: String = "", place: String = "", radiusKm: Int? = nil, dateFrom: String = "",
-        dateTo: String = "", condition: WatchCondition = .any
+        maxPrice: Double? = nil, currency: String = "", place: String = "", radiusKm: Int? = nil, latitude: Double? = nil,
+        longitude: Double? = nil, area: String = "", placeID: String = "", dateFrom: String = "", dateTo: String = "",
+        condition: WatchCondition = .any
     ) {
         self.maxPrice = maxPrice
         self.currency = currency
         self.place = place
         self.radiusKm = radiusKm
+        self.latitude = latitude
+        self.longitude = longitude
+        self.area = area
+        self.placeID = placeID
         self.dateFrom = dateFrom
         self.dateTo = dateTo
         self.condition = condition
@@ -214,28 +227,78 @@ public struct WatchCriteria: Codable, Hashable, Sendable {
         currency = c.lenient(String.self, .currency) ?? ""
         place = c.lenient(String.self, .place) ?? ""
         radiusKm = c.lenient(Int.self, .radiusKm) ?? c.lenient(Double.self, .radiusKm).map { Int($0) }
+        let lat = c.lenient(Double.self, .latitude)
+        let lon = c.lenient(Double.self, .longitude)
+        // Both or neither: half a point is no place.
+        latitude = lon == nil ? nil : lat
+        longitude = lat == nil ? nil : lon
+        area = c.lenient(String.self, .area) ?? ""
+        placeID = c.lenient(String.self, .placeID) ?? ""
         dateFrom = c.lenient(String.self, .dateFrom) ?? ""
         dateTo = c.lenient(String.self, .dateTo) ?? ""
         condition = c.lenient(WatchCondition.self, .condition) ?? .any
     }
 
+    /// The point goes only with both halves; without one, the place is its words (what an older
+    /// app sends, and an older hub reads).
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(maxPrice, forKey: .maxPrice)
         try c.encode(currency, forKey: .currency)
         try c.encode(place, forKey: .place)
         try c.encodeIfPresent(radiusKm, forKey: .radiusKm)
+        if let latitude, let longitude {
+            try c.encode(latitude, forKey: .latitude)
+            try c.encode(longitude, forKey: .longitude)
+            try c.encode(area, forKey: .area)
+            try c.encode(placeID, forKey: .placeID)
+        }
         try c.encode(dateFrom, forKey: .dateFrom)
         try c.encode(dateTo, forKey: .dateTo)
         try c.encode(condition, forKey: .condition)
     }
 
+    /// Whether the place has its point.
+    public var hasPoint: Bool { latitude != nil && longitude != nil }
+
     enum CodingKeys: String, CodingKey {
-        case currency, place, condition
+        case currency, place, condition, latitude, longitude, area
         case maxPrice = "max_price"
         case radiusKm = "radius_km"
+        case placeID = "place_id"
         case dateFrom = "date_from"
         case dateTo = "date_to"
+    }
+}
+
+/// One of the user's places (home, the places the app watches): a shortcut of a watch's place.
+public struct WatchPlace: Codable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var name: String
+    public var latitude: Double
+    public var longitude: Double
+    public var isHome: Bool
+
+    public init(id: String, name: String, latitude: Double, longitude: Double, isHome: Bool = false) {
+        self.id = id
+        self.name = name
+        self.latitude = latitude
+        self.longitude = longitude
+        self.isHome = isHome
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = c.lenient(String.self, .name) ?? id
+        latitude = try c.decode(Double.self, forKey: .latitude)
+        longitude = try c.decode(Double.self, forKey: .longitude)
+        isHome = c.lenient(Bool.self, .isHome) ?? false
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, latitude, longitude
+        case isHome = "home"
     }
 }
 
@@ -335,6 +398,10 @@ public struct WatchOffer: Codable, Hashable, Identifiable, Sendable {
     public var currency: String
     public var url: URL?
     public var place: String
+    /// From the watch's point, when both are known.
+    public var distanceKm: Double?
+    /// The watch has a point and the offer gives no place the hub could find: kept, and said so.
+    public var placeUnknown: Bool
     public var listed: String
     public var available: Bool?
     public var condition: String
@@ -347,9 +414,11 @@ public struct WatchOffer: Codable, Hashable, Identifiable, Sendable {
 
     public init(
         id: String, site: String, title: String, price: Double? = nil, currency: String = "", url: URL? = nil, place: String = "",
-        listed: String = "", available: Bool? = nil, condition: String = "", firstSeen: Date? = nil, lastSeen: Date? = nil,
-        isNew: Bool = false, flagged: Bool = false, history: [WatchPricePoint] = []
+        distanceKm: Double? = nil, placeUnknown: Bool = false, listed: String = "", available: Bool? = nil, condition: String = "",
+        firstSeen: Date? = nil, lastSeen: Date? = nil, isNew: Bool = false, flagged: Bool = false, history: [WatchPricePoint] = []
     ) {
+        self.distanceKm = distanceKm
+        self.placeUnknown = placeUnknown
         self.id = id
         self.site = site
         self.title = title
@@ -377,6 +446,8 @@ public struct WatchOffer: Codable, Hashable, Identifiable, Sendable {
         // Only a web address opens: anything else is no link at all.
         url = c.lenient(String.self, .url).flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
         place = c.lenient(String.self, .place) ?? ""
+        distanceKm = c.lenient(Double.self, .distanceKm)
+        placeUnknown = c.lenient(Bool.self, .placeUnknown) ?? false
         listed = c.lenient(String.self, .listed) ?? ""
         available = c.lenient(Bool.self, .available)
         condition = c.lenient(String.self, .condition) ?? ""
@@ -389,6 +460,8 @@ public struct WatchOffer: Codable, Hashable, Identifiable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, site, title, price, currency, url, place, listed, available, condition, flagged, history
+        case distanceKm = "distance_km"
+        case placeUnknown = "place_unknown"
         case firstSeen = "first_seen"
         case lastSeen = "last_seen"
         case isNew = "new"
@@ -575,11 +648,17 @@ public struct WatchesPage: Codable, Hashable, Sendable {
     public var watches: [WatchSummary]
     public var sites: [WatchCatalogSite]
     public var limits: WatchLimits
+    /// The user's places, the shortcuts of a watch's place; nil from an older hub, which keeps the
+    /// place as words: the form shows no map then.
+    public var places: [WatchPlace]?
 
-    public init(watches: [WatchSummary] = [], sites: [WatchCatalogSite] = [], limits: WatchLimits = WatchLimits()) {
+    public init(
+        watches: [WatchSummary] = [], sites: [WatchCatalogSite] = [], limits: WatchLimits = WatchLimits(), places: [WatchPlace]? = nil
+    ) {
         self.watches = watches
         self.sites = sites
         self.limits = limits
+        self.places = places
     }
 
     public init(from decoder: any Decoder) throws {
@@ -587,10 +666,11 @@ public struct WatchesPage: Codable, Hashable, Sendable {
         watches = c.lenientList(WatchSummary.self, .watches)
         sites = c.lenientList(WatchCatalogSite.self, .sites)
         limits = c.lenient(WatchLimits.self, .limits) ?? WatchLimits()
+        places = c.contains(.places) ? c.lenientList(WatchPlace.self, .places) : nil
     }
 
     enum CodingKeys: String, CodingKey {
-        case watches, sites, limits
+        case watches, sites, limits, places
     }
 }
 

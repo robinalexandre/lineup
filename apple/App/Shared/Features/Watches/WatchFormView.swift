@@ -8,6 +8,9 @@ import SwiftUI
 struct WatchFormView: View {
     let watch: WatchDetail?
     let sites: [WatchCatalogSite]
+    /// The user's places: the hub keeps a point, and the place is picked on a map. Nil from an
+    /// older hub, which keeps it as words.
+    let places: [WatchPlace]?
     let saved: (WatchDetail) -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -19,6 +22,8 @@ struct WatchFormView: View {
     @State private var currency = ""
     @State private var place = ""
     @State private var radius = ""
+    /// The place picked on the map; nil for none, or for a place kept as words (`place`).
+    @State private var spot: WatchPlaceDraft?
     @State private var usesDates = false
     @State private var dateFrom = HubClock.now
     @State private var dateTo = HubClock.now.addingTimeInterval(7 * 86_400)
@@ -36,9 +41,10 @@ struct WatchFormView: View {
     /// One key per form, kept across a retry so the hub makes the watch once.
     @State private var key = UUID().uuidString.lowercased()
 
-    init(watch: WatchDetail?, sites: [WatchCatalogSite], saved: @escaping (WatchDetail) -> Void) {
+    init(watch: WatchDetail?, sites: [WatchCatalogSite], places: [WatchPlace]? = nil, saved: @escaping (WatchDetail) -> Void) {
         self.watch = watch
         self.sites = sites
+        self.places = places
         self.saved = saved
         guard let watch else {
             _currency = State(initialValue: Locale.hub.currency?.identifier ?? "")
@@ -52,6 +58,7 @@ struct WatchFormView: View {
         _currency = State(initialValue: criteria.currency)
         _place = State(initialValue: criteria.place)
         _radius = State(initialValue: criteria.radiusKm.map(String.init) ?? "")
+        _spot = State(initialValue: WatchPlaceDraft(criteria))
         _usesDates = State(initialValue: !criteria.dateFrom.isEmpty)
         if let from = LocalDay(criteria.dateFrom)?.noon(in: .current) { _dateFrom = State(initialValue: from) }
         if let to = LocalDay(criteria.dateTo)?.noon(in: .current) { _dateTo = State(initialValue: to) }
@@ -93,12 +100,22 @@ struct WatchFormView: View {
                         .textInputAutocapitalization(.characters)
                         #endif
                 }
-                TextField(WatchesCopy.string("watches.form.place"), text: $place)
-                if !place.isEmpty {
-                    TextField(WatchesCopy.string("watches.form.radius"), text: $radius)
-                        #if os(iOS)
-                        .keyboardType(.numberPad)
-                        #endif
+                if let places {
+                    NavigationLink {
+                        WatchPlacePicker(spot: $spot, places: places)
+                    } label: {
+                        LabeledContent(WatchesCopy.string("watches.form.place")) {
+                            Text(verbatim: spotLabel).lineLimit(1)
+                        }
+                    }
+                } else {
+                    TextField(WatchesCopy.string("watches.form.place"), text: $place)
+                    if !place.isEmpty {
+                        TextField(WatchesCopy.string("watches.form.radius"), text: $radius)
+                            #if os(iOS)
+                            .keyboardType(.numberPad)
+                            #endif
+                    }
                 }
                 Picker(WatchesCopy.string("watches.form.condition"), selection: $condition) {
                     ForEach(WatchCondition.offered, id: \.self) { Text(WatchesCopy.condition($0)).tag($0) }
@@ -210,12 +227,28 @@ struct WatchFormView: View {
 
     // MARK: Saving
 
+    /// The place in the form's row: the one picked, else the words kept, else "Anywhere".
+    private var spotLabel: String {
+        guard let spot else { return WatchesCopy.placeLabel(place) }
+        let label = spot.label.isEmpty ? spot.area : spot.label
+        return "\(WatchesCopy.placeLabel(label)) · \(WatchesCopy.distanceValue(spot.radiusKm))"
+    }
+
     private var input: WatchInput {
-        let criteria = WatchCriteria(
+        var criteria = WatchCriteria(
             maxPrice: Self.parse(maxPrice), currency: currency.trimmingCharacters(in: .whitespaces).uppercased(),
             place: place.trimmingCharacters(in: .whitespaces), radiusKm: place.isEmpty ? nil : Self.parse(radius).map { Int($0) },
             dateFrom: usesDates ? LocalDay(dateFrom, in: .current).description : "", dateTo: usesDates ? LocalDay(dateTo, in: .current).description : "",
             condition: condition)
+        if places != nil, let spot {
+            let label = spot.label.trimmingCharacters(in: .whitespaces)
+            criteria.place = label.isEmpty ? (spot.area.isEmpty ? String(format: "%.4f, %.4f", spot.latitude, spot.longitude) : spot.area) : label
+            criteria.radiusKm = Int(spot.radiusKm)
+            criteria.latitude = spot.latitude
+            criteria.longitude = spot.longitude
+            criteria.area = spot.area
+            criteria.placeID = spot.placeID
+        }
         let alerts = WatchAlerts(new: alertNew, dropPercent: Self.parse(drop), below: Self.parse(below), backInStock: backInStock)
         let time = at.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "en_GB")))
         return WatchInput(

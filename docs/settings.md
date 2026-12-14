@@ -211,7 +211,7 @@ All *(Compose)*; [setup.md, step 4](setup.md#4-reaching-the-agent).
 | `CALDAV_WRITE`, `CALDAV_DEFAULT_CALENDAR` | `false`, the server's | Let the agent add events, and to which calendar. |
 | `CARDDAV_URL`, `CARDDAV_USERNAME`, `CARDDAV_PASSWORD` | unset, CalDAV's | Contacts' birthdays in the agenda. |
 | `TRAVEL_ENABLED`, `TRAVEL_MARGIN_MINUTES` | `true`, `10` | When to leave for an appointment (needs home). |
-| `NOMINATIM_URL`, `OSRM_URL` | OpenStreetMap's public servers | The geocoder and the router behind travel times, if you run your own. |
+| `NOMINATIM_URL`, `OSRM_URL` | OpenStreetMap's public servers | The geocoder and the router behind travel times (the geocoder also finds the towns of watches' offers), if you run your own. |
 
 ### Files and documents
 

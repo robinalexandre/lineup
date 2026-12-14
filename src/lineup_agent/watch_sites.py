@@ -27,17 +27,19 @@ The last three spend calls (a search, a model reading a page) out of the run's
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import html
 import json
 import logging
 import re
+import time
 import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import TYPE_CHECKING, Any, Protocol
-from urllib.parse import quote_plus, urljoin, urlsplit
+from urllib.parse import parse_qsl, quote_plus, urljoin, urlsplit
 from xml.etree.ElementTree import ParseError
 
 import httpx
@@ -100,6 +102,9 @@ class Found:
     gtin: str = ""
     condition: str = ""  # "new", "used" or ""
     flagged: bool = False  # its words speak to an assistant: data, shown with a warning
+    # Where it is, when the source publishes a point or the code found its town's.
+    latitude: float | None = None
+    longitude: float | None = None
 
 
 @dataclass
@@ -148,6 +153,8 @@ class WatchQuery:
     kind: str = "other"
     max_price: float | None = None
     currency: str = ""
+    # The place in words a search understands (a town and its postcode): never a phrase
+    # like "near home", which watches.query_of leaves out.
     place: str = ""
     radius_km: int | None = None
     date_from: str = ""
@@ -333,6 +340,32 @@ def _place(obj: dict[str, Any]) -> str:
     return ""
 
 
+def _degrees(value: Any, limit: float) -> float | None:
+    try:
+        number = float(str(value).strip())
+    except ValueError:
+        return None
+    return number if -limit <= number <= limit else None
+
+
+def _geo(obj: dict[str, Any]) -> tuple[float | None, float | None]:
+    """The point a listing publishes (schema.org ``GeoCoordinates``), on the item or its
+    place."""
+    spots = [obj]
+    for key in ("address", "itemLocation", "availableAtOrFrom", "location", "contentLocation"):
+        found = _first(obj.get(key))
+        if isinstance(found, dict):
+            spots.append(found)
+    for spot in spots:
+        geo = _first(spot.get("geo"))
+        if isinstance(geo, dict):
+            lat = _degrees(geo.get("latitude"), 90)
+            lon = _degrees(geo.get("longitude"), 180)
+            if lat is not None and lon is not None:
+                return lat, lon
+    return None, None
+
+
 def _offer_bits(offer: dict[str, Any]) -> tuple[float | None, str, bool | None]:
     price = amount(offer.get("price") if offer.get("price") is not None else offer.get("lowPrice"))
     if price is None and isinstance(offer.get("priceSpecification"), dict):
@@ -387,6 +420,9 @@ def structured_offers(page: Page, site: str) -> list[Found]:
             if (url, price) in seen:
                 continue
             seen.add((url, price))
+            latitude, longitude = _geo(obj)
+            if latitude is None:
+                latitude, longitude = _geo(offer)
             found.append(
                 Found(
                     site=site,
@@ -407,6 +443,8 @@ def structured_offers(page: Page, site: str) -> list[Found]:
                         40,
                     ),  # fmt: skip
                     condition=_condition(offer.get("itemCondition") or obj.get("itemCondition")),
+                    latitude=latitude,
+                    longitude=longitude,
                 )
             )
             if len(found) >= MAX_OFFERS_PER_PAGE:
@@ -441,6 +479,35 @@ def _same_site(a: str, b: str) -> bool:
     return a == b or a.endswith(f".{b}") or b.endswith(f".{a}")
 
 
+# A site's results or category page read as if it were one ad ("Parkings 3461 annonces",
+# "1 200 results"): its title counts what it lists, or its address is a search or a
+# category. An offer is one ad or one product.
+_COUNTED = (
+    r"annonces?|offres?|r[ée]sultats?|results?|listings?|ads|adverts?|anuncios?|ofertas?|"
+    r"resultados?|angebote|anzeigen|ergebnisse"
+)
+_COUNT_TITLE = re.compile(
+    rf"(?<![\w.,])(?:\d{{1,3}}(?:[\s  .,']\d{{3}})+|\d{{2,}})\+?\s*(?:{_COUNTED})\b"
+    r"|\d{2,}\s*(?:条|个)(?:结果|房源|信息|商品)",
+    re.IGNORECASE,
+)
+_LISTING_SEGMENTS = frozenset(
+    "recherche search catalog catalogue category categories categorie list liste listing "
+    "listings results resultats buscar busqueda suche browse".split()
+)
+_SEARCH_PARAMS = frozenset("q query search search_text keywords text k ss".split())
+
+
+def is_listing(title: str, url: str) -> bool:
+    """A site's list of ads or products rather than one of them."""
+    if _COUNT_TITLE.search(title or ""):
+        return True
+    parts = urlsplit(url or "")
+    if _LISTING_SEGMENTS & set(parts.path.lower().split("/")):
+        return True
+    return any(k.lower() in _SEARCH_PARAMS for k, _ in parse_qsl(parts.query))
+
+
 def flag(found: Found) -> Found:
     """Words aimed at an assistant in what a site wrote: kept as data, marked."""
     found.flagged = speaks_to_assistant([found.title, found.place, found.listed])
@@ -465,6 +532,8 @@ Answer with JSON only, no other words:
 when the offer has no link of its own.
 - place, listed: "" when the page doesn't say. available: false only when the page says \
 sold out, unavailable or out of stock; null when it doesn't say.
+- A page that lists many offers (a site's search results, a category) is never an offer \
+itself: list the ads or products it shows, each at its own link, or none.
 - Only offers that match the search; at most 20; {"offers": []} when none does."""
 
 
@@ -1071,3 +1140,70 @@ def source_of(value: str) -> tuple[str, str] | None:
 def normal_text(text: str) -> str:
     folded = unicodedata.normalize("NFKD", text)
     return "".join(c for c in folded if not unicodedata.combining(c)).lower()
+
+
+NOMINATIM_SEARCH = "https://nominatim.openstreetmap.org/search"
+GEOCODE_INTERVAL_S = 1.0
+GEOCODE_CACHE = 512
+
+# A place's words to a point, or None.
+Locate = Callable[[str], Awaitable[tuple[float, float] | None]]
+
+
+class Geocoder:
+    """A place's words to a point with a Nominatim server (NOMINATIM_URL): an offer's town, a
+    watch's city typed as words. Only those words leave, never the user's position; one
+    request a second at most (the public server's policy), every answer cached, a miss too."""
+
+    def __init__(
+        self,
+        http: httpx.AsyncClient,
+        *,
+        url: str = NOMINATIM_SEARCH,
+        user_agent: str = "",
+        country: str = "",
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._http, self._url, self._clock = http, url, clock
+        self._user_agent = user_agent.strip() or "lineup/0.1 (self-hosted assistant)"
+        self._country = (country or "").strip().lower()
+        self._cache: dict[str, tuple[float, float] | None] = {}
+        self._lock = asyncio.Lock()
+        self._last: float | None = None
+
+    async def __call__(self, words: str) -> tuple[float, float] | None:
+        key = " ".join(normal_text(words).split())[:MAX_PLACE_CHARS]
+        if not key:
+            return None
+        if key in self._cache:
+            return self._cache[key]
+        async with self._lock:
+            if (
+                self._last is not None
+                and (wait := GEOCODE_INTERVAL_S - (self._clock() - self._last)) > 0
+            ):
+                await asyncio.sleep(wait)
+            self._last = self._clock()
+            params = {"q": words[:MAX_PLACE_CHARS], "format": "jsonv2", "limit": "1"}
+            if self._country:
+                params["countrycodes"] = self._country
+            try:
+                resp = await self._http.get(
+                    self._url,
+                    params=params,
+                    headers={"User-Agent": self._user_agent, "Accept": "application/json"},
+                    timeout=10,
+                )
+                resp.raise_for_status()
+                rows = resp.json()
+            except (httpx.HTTPError, ValueError) as exc:
+                log.warning("Watch geocoding failed: %s", type(exc).__name__)
+                return None  # not cached: the next run asks again
+        point = None
+        if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+            lat, lon = _degrees(rows[0].get("lat"), 90), _degrees(rows[0].get("lon"), 180)
+            point = (lat, lon) if lat is not None and lon is not None else None
+        if len(self._cache) >= GEOCODE_CACHE:
+            self._cache.pop(next(iter(self._cache)))
+        self._cache[key] = point
+        return point

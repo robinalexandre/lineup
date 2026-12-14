@@ -1,7 +1,15 @@
 /** A watch's form: what to look for, its criteria, where, how often and when to tell. */
 
-import { useId, useState } from 'react';
-import { CONDITIONS, WATCH_EVERY, WATCH_KINDS, type CatalogSite, type WatchDetail, type WatchInput } from '../../api/watches';
+import { useId, useState, type ChangeEvent } from 'react';
+import {
+  CONDITIONS,
+  WATCH_EVERY,
+  WATCH_KINDS,
+  type CatalogSite,
+  type WatchDetail,
+  type WatchInput,
+  type WatchPlace,
+} from '../../api/watches';
 import { Dialog } from '../../design/Dialog';
 import { commonCopy } from '../../shared/copy';
 import { AssistantProblem, SwitchRow } from '../settings/AssistantParts';
@@ -11,25 +19,41 @@ import { draftOf, emptyDraft, inputOf, type WatchDraft } from './watchesModel';
 export function WatchEditorDialog({
   watch,
   catalog,
+  places = null,
   onClose,
   onSave,
 }: {
   watch: WatchDetail | null;
   catalog: CatalogSite[];
+  /** The user's places, the place's shortcuts; null on an older hub that keeps the place as words. */
+  places?: WatchPlace[] | null;
   onClose: () => void;
   /** The failure in words, or null once saved. */
   onSave: (input: WatchInput) => Promise<string | null>;
 }) {
   const ids = useId();
-  const [draft, setDraft] = useState<WatchDraft>(() => (watch ? draftOf(watch, catalog) : emptyDraft()));
+  const [draft, setDraft] = useState<WatchDraft>(() => (watch ? draftOf(watch, catalog, places ?? []) : emptyDraft()));
+  // A watch kept as words keeps that choice on offer, so the user can go back to it.
+  const [keptWords] = useState(() => draft.placeChoice === 'words');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const named = catalog.filter((site) => site.key !== 'any');
   const update = (change: Partial<WatchDraft>) => setDraft((current) => ({ ...current, ...change }));
   const daily = draft.every === 'day' || draft.every === '3 days' || draft.every === 'week';
 
+  const choosePlace = (choice: string) => {
+    const shortcut = places?.find((place) => `place:${place.id}` === draft.placeChoice) ?? places?.[0];
+    const startPoint = choice === 'point' && !draft.latitude && shortcut;
+    update({
+      placeChoice: choice,
+      area: '',
+      radius: choice && !draft.radius ? '5' : draft.radius,
+      ...(startPoint ? { latitude: String(shortcut.latitude), longitude: String(shortcut.longitude) } : {}),
+    });
+  };
+
   const submit = async () => {
-    const checked = inputOf(draft, catalog);
+    const checked = inputOf(draft, catalog, places);
     if ('error' in checked) {
       setProblem(checked.error);
       return;
@@ -126,8 +150,55 @@ export function WatchEditorDialog({
           <div className="form-card">
             {row(copy.form.maxPrice, 'maxPrice', { inputMode: 'decimal' })}
             {row(copy.form.currency, 'currency', { maxLength: 3 })}
-            {row(copy.form.place, 'place', { maxLength: 80 })}
-            {row(copy.form.radius, 'radius', { inputMode: 'numeric' })}
+            {places === null ? (
+              <>
+                {row(copy.form.place, 'place', { maxLength: 80 })}
+                {row(copy.form.radius, 'radius', { inputMode: 'numeric' })}
+              </>
+            ) : (
+              <>
+                <div className="form-row">
+                  <label htmlFor={`${ids}-placeChoice`}>{copy.form.place}</label>
+                  <select
+                    id={`${ids}-placeChoice`}
+                    className="assistant__select"
+                    value={draft.placeChoice}
+                    onChange={(event) => choosePlace(event.target.value)}
+                  >
+                    <option value="">{copy.form.placeNone}</option>
+                    {places.map((place) => (
+                      <option key={place.id} value={`place:${place.id}`}>
+                        {place.name}
+                      </option>
+                    ))}
+                    {keptWords ? <option value="words">{copy.form.placeWords(draft.place)}</option> : null}
+                    <option value="point">{copy.form.placePoint}</option>
+                  </select>
+                </div>
+                {draft.placeChoice === 'point' ? (
+                  <>
+                    {row(copy.form.placeLabel, 'place', { maxLength: 80 })}
+                    {row(copy.form.latitude, 'latitude', {
+                      type: 'number',
+                      inputMode: 'decimal',
+                      step: 'any',
+                      min: -90,
+                      max: 90,
+                      onChange: (event: ChangeEvent<HTMLInputElement>) => update({ latitude: event.target.value, area: '' }),
+                    })}
+                    {row(copy.form.longitude, 'longitude', {
+                      type: 'number',
+                      inputMode: 'decimal',
+                      step: 'any',
+                      min: -180,
+                      max: 180,
+                      onChange: (event: ChangeEvent<HTMLInputElement>) => update({ longitude: event.target.value, area: '' }),
+                    })}
+                  </>
+                ) : null}
+                {draft.placeChoice ? row(copy.form.radius, 'radius', { inputMode: 'numeric' }) : null}
+              </>
+            )}
             {row(copy.form.from, 'from', { type: 'date' })}
             {row(copy.form.to, 'to', { type: 'date' })}
             <div className="form-row">
@@ -146,6 +217,7 @@ export function WatchEditorDialog({
               </select>
             </div>
           </div>
+          {places !== null && draft.placeChoice ? <p className="form-footnote t-footnote t-secondary">{copy.form.placeFooter}</p> : null}
         </section>
 
         <section className="form-section" aria-labelledby={`${ids}-sites`}>

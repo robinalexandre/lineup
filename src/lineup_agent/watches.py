@@ -38,6 +38,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 from lineup_agent.chat_session import plain as chat_plain
+from lineup_agent.hub_location_history import distance_m
 from lineup_agent.hub_prs import plain as hub_plain
 from lineup_agent.i18n import strings
 from lineup_agent.tools.base import Tool, ToolContext, ToolError, describe_whole
@@ -56,11 +57,13 @@ from lineup_agent.watch_sites import (
     Feed,
     Found,
     ListingPage,
+    Locate,
     ProductPage,
     Reader,
     SiteResult,
     SiteSearch,
     WatchQuery,
+    is_listing,
     normal_text,
     source_of,
 )
@@ -113,6 +116,19 @@ CURRENCY_SIGNS = {"EUR": "€", "USD": "$", "GBP": "£", "JPY": "¥", "INR": "�
 
 Clock = Callable[[], datetime]
 Send = Callable[[str], Awaitable[Any]]
+# The user's places (hub_location.zones_of: home, the watched places), each with an id, a
+# name, a latitude, a longitude and ``home``.
+Places = Callable[[], list[dict[str, Any]]]
+# A point's town and postcode, for a search ("75011 Paris"); "" when unknown.
+AreaOf = Callable[[float, float], Awaitable[str]]
+# Words that mean the user's home in a place typed as text ("near home", "à côté de mon
+# domicile"), in the app's languages.
+HOME_WORDS = (
+    "home", "my place", "domicile", "maison", "chez moi", "casa", "hogar", "mi piso",
+    "家", "住处", "住所",
+)  # fmt: skip
+# Offers' towns looked up per run at most (a geocoder's request each, cached).
+MAX_LOCATE = 10
 
 
 def iso(moment: datetime) -> str:
@@ -218,8 +234,11 @@ def _one_line(value: Any, field: str, limit: int) -> str:
     return text
 
 
-def spec_from(body: dict[str, Any], before: Spec | None = None) -> Spec:
-    """A watch's definition from what was sent; fields left out keep ``before``'s. A
+def spec_from(
+    body: dict[str, Any], before: Spec | None = None, places: list[dict[str, Any]] | None = None
+) -> Spec:
+    """A watch's definition from what was sent; fields left out keep ``before``'s. A place
+    sent as words that names one of the user's ``places`` ("near home") takes its point. A
     ValueError names what is wrong."""
     base = before or Spec("", "", "other", {}, ["any"], "day", "09:00", {"new": True})
     query = _one_line(body.get("query", base.query), "query", MAX_QUERY_CHARS)
@@ -232,7 +251,7 @@ def spec_from(body: dict[str, Any], before: Spec | None = None) -> Spec:
     given = body.get("criteria", base.criteria)
     if not isinstance(given, dict):
         raise ValueError("criteria is an object.")
-    criteria = _criteria(given)
+    criteria = _criteria(given, base.criteria, places or [])
     sources = body.get("sites", base.sources)
     if not isinstance(sources, list) or not sources or len(sources) > MAX_SOURCES:
         raise ValueError(f'sites is a list of 1 to {MAX_SOURCES} sites, or ["any"].')
@@ -258,7 +277,9 @@ def spec_from(body: dict[str, Any], before: Spec | None = None) -> Spec:
     return Spec(name, query, kind, criteria, kept, every, at, _alerts(alerts))
 
 
-def _criteria(given: dict[str, Any]) -> dict[str, Any]:
+def _criteria(
+    given: dict[str, Any], before: dict[str, Any], places: list[dict[str, Any]]
+) -> dict[str, Any]:
     currency = _one_line(given.get("currency"), "currency", 3).upper()
     if currency and not re.fullmatch(r"[A-Z]{3}", currency):
         raise ValueError("currency is an ISO 4217 code (EUR, USD...).")
@@ -266,11 +287,14 @@ def _criteria(given: dict[str, Any]) -> dict[str, Any]:
     if condition not in CONDITIONS:
         raise ValueError(f"condition is one of: {', '.join(CONDITIONS)}.")
     radius = _number(given.get("radius_km"), "radius_km", low=1, high=1000)
+    place = _one_line(given.get("place"), "place", 80)
+    point = _point(given, before, place, places)
     criteria = {
         "max_price": _number(given.get("max_price"), "max_price"),
         "currency": currency,
-        "place": _one_line(given.get("place"), "place", 80),
+        "place": place,
         "radius_km": int(radius) if radius is not None else None,
+        **point,
         "date_from": _date(given.get("date_from"), "date_from"),
         "date_to": _date(given.get("date_to"), "date_to"),
         "condition": condition,
@@ -282,6 +306,75 @@ def _criteria(given: dict[str, Any]) -> dict[str, Any]:
     ):
         raise ValueError("date_to comes before date_from.")
     return criteria
+
+
+def _point(
+    given: dict[str, Any], before: dict[str, Any], place: str, places: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The place's point (picked on a map, or one of the user's places), its town and
+    postcode for searches (``area``) and the user's place it is (``place_id``)."""
+    latitude = _number(given.get("latitude"), "latitude", low=-90, high=90)
+    longitude = _number(given.get("longitude"), "longitude", low=-180, high=180)
+    if (latitude is None) != (longitude is None):
+        raise ValueError("latitude and longitude go together.")
+    area = _one_line(given.get("area"), "area", 80)
+    place_id = _one_line(given.get("place_id"), "place_id", 80)
+    if latitude is None and place and place == before.get("place"):
+        if before.get("latitude") is not None:
+            # An older app sends the place as words: the point picked before stays.
+            latitude, longitude = before["latitude"], before["longitude"]
+            area = area or before.get("area") or ""
+            place_id = place_id or before.get("place_id") or ""
+    if latitude is None and (place or place_id):
+        zone = next((z for z in places if place_id and z.get("id") == place_id), None)
+        zone = zone or resolve_place(place, places)
+        if zone is not None:
+            latitude, longitude, place_id = zone["latitude"], zone["longitude"], zone["id"]
+    if latitude is None:
+        place_id = ""
+    return {"latitude": latitude, "longitude": longitude, "area": area, "place_id": place_id}
+
+
+def _says(words: str, phrase: str) -> bool:
+    if not phrase.isascii():
+        return phrase in words
+    return re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", words) is not None
+
+
+def resolve_place(text: str, places: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The user's place a place typed as words names: one of theirs by its name ("Work",
+    "near the Office"), or home ("near home", "à côté de mon domicile"); None otherwise."""
+    words = " ".join(normal_text(text or "").split())
+    if not words:
+        return None
+    for zone in sorted(places, key=lambda z: -len(str(z.get("name") or ""))):
+        name = " ".join(normal_text(str(zone.get("name") or "")).split())
+        if name and (words == name or (len(name) >= 3 and _says(words, name))):
+            return zone
+    if names_home(words):
+        return next((z for z in places if z.get("home")), None)
+    return None
+
+
+def names_home(text: str) -> bool:
+    words = " ".join(normal_text(text or "").split())
+    return any(_says(words, normal_text(w)) for w in HOME_WORDS)
+
+
+def located(criteria: dict[str, Any], places: list[dict[str, Any]]) -> dict[str, Any]:
+    """A watch's criteria with its place's point, for a watch saved before places had one
+    (its place stays words on disk until it is edited)."""
+    if criteria.get("latitude") is not None or not criteria.get("place"):
+        return criteria
+    zone = resolve_place(criteria["place"], places)
+    if zone is None:
+        return criteria
+    return {
+        **criteria,
+        "latitude": zone["latitude"],
+        "longitude": zone["longitude"],
+        "place_id": zone["id"],
+    }
 
 
 def _alerts(given: dict[str, Any]) -> dict[str, Any]:
@@ -311,6 +404,8 @@ class WatchStore:
         self.clock = clock
         self.watches: list[dict[str, Any]] = []
         self.on_changed: list[Callable[[], None]] = []
+        # The user's places a watch's place may name (main.build_watches sets them).
+        self.places: Places = list
         try:
             data = json.loads(file.read_text(encoding="utf-8"))
             self.watches = [w for w in data if isinstance(w, dict) and _ID.match(str(w.get("id")))]
@@ -377,8 +472,9 @@ class WatchStore:
         if changed:
             # What it looks for changed: a fresh look now, the offers it holds re-judged.
             watch["next_run"] = iso(self.clock())
+            criteria = located(watch["criteria"], self.places())
             for offer in watch["offers"]:
-                offer["match"] = matches(offer, watch["criteria"])
+                judge(offer, criteria)
         else:
             watch["next_run"] = iso(next_run(watch, self.clock(), self.tz))
         self.save()
@@ -422,14 +518,18 @@ def spec_of(watch: dict[str, Any]) -> Spec:
     )  # fmt: skip
 
 
-def query_of(watch: dict[str, Any]) -> WatchQuery:
-    c = watch["criteria"]
+def query_of(watch: dict[str, Any], criteria: dict[str, Any] | None = None) -> WatchQuery:
+    """What the sources are asked. The place goes into a search as its town and postcode;
+    its label only when it names none of the user's places ("near home" says nothing to a
+    site)."""
+    c = criteria or watch["criteria"]
+    named = bool(c.get("place_id")) or names_home(c.get("place") or "")
     return WatchQuery(
         query=watch["query"],
         kind=watch["kind"],
         max_price=c.get("max_price"),
         currency=c.get("currency") or "",
-        place=c.get("place") or "",
+        place=c.get("area") or ("" if named else c.get("place") or ""),
         radius_km=c.get("radius_km"),
         date_from=c.get("date_from") or "",
         date_to=c.get("date_to") or "",
@@ -452,8 +552,37 @@ def next_run(watch: dict[str, Any], after: datetime, tz: ZoneInfo) -> datetime:
     return candidate.astimezone(UTC)
 
 
+def distance_km(offer: dict[str, Any], criteria: dict[str, Any]) -> float | None:
+    """How far the offer is from the watch's place, when both have a point."""
+    here = (criteria.get("latitude"), criteria.get("longitude"))
+    there = (offer.get("latitude"), offer.get("longitude"))
+    if None in here or None in there:
+        return None
+    return round(distance_m(here, there) / 1000, 1)  # type: ignore[arg-type]
+
+
+def listing(offer: dict[str, Any]) -> bool:
+    """A site's list of ads kept as if it were one (before the code knew better); a page
+    the user named is theirs to judge."""
+    if (source_of(str(offer.get("source") or "")) or ("", ""))[0] == "page":
+        return False
+    return is_listing(offer.get("title") or "", offer.get("url") or "")
+
+
+def judge(offer: dict[str, Any], criteria: dict[str, Any]) -> None:
+    """Whether the offer matches, and its distance: ``place_unknown`` when the watch has a
+    place and the offer gives none the code could find (kept, and said so)."""
+    offer["distance_km"] = distance_km(offer, criteria)
+    offer["place_unknown"] = criteria.get("latitude") is not None and offer["distance_km"] is None
+    offer["match"] = matches(offer, criteria)
+
+
 def matches(offer: dict[str, Any], criteria: dict[str, Any]) -> bool:
-    if offer.get("gone"):
+    if offer.get("gone") or listing(offer):
+        return False
+    radius = criteria.get("radius_km")
+    away = distance_km(offer, criteria)
+    if radius and away is not None and away > radius:
         return False
     top = criteria.get("max_price")
     currency = criteria.get("currency") or ""
@@ -475,10 +604,15 @@ class Event:
 
 
 def merge(
-    watch: dict[str, Any], results: dict[str, SiteResult], now: datetime
+    watch: dict[str, Any],
+    results: dict[str, SiteResult],
+    now: datetime,
+    criteria: dict[str, Any] | None = None,
 ) -> tuple[list[Event], list[dict[str, Any]]]:
     """The run's offers merged into the watch: one offer per link, grouped across sites
-    when they are the same thing. The events the rules may tell, and the offers first seen."""
+    when they are the same thing. A site's list of ads is no offer. The events the rules
+    may tell, and the offers first seen. ``criteria``: the watch's, its place located."""
+    criteria = criteria or watch["criteria"]
     at = iso(now)
     by_key = {o["key"]: o for o in watch["offers"]}
     events: list[Event] = []
@@ -487,9 +621,12 @@ def merge(
     for source, result in results.items():
         if result.status != OK:
             continue
+        named_page = (source_of(source) or ("", ""))[0] == "page"
         for found in result.offers:
             # A link is only ever a web address: never a script, a file or an app's scheme.
             if not found.url.startswith(("https://", "http://")) or len(found.url) > 600:
+                continue
+            if not named_page and is_listing(found.title, found.url):
                 continue
             if found.price is not None:
                 found.price = round(float(found.price), 2)
@@ -518,7 +655,7 @@ def merge(
             offer["gone"] = False
         elif offer.get("source") in listed_ok:
             offer["gone"] = True
-        offer["match"] = matches(offer, watch["criteria"])
+        judge(offer, criteria)
     _prune(watch, now)
     return events, fresh
 
@@ -539,6 +676,8 @@ def _new_offer(found: Found, key: str, at: str, source: str) -> dict[str, Any]:
         "gtin": found.gtin,
         "condition": found.condition,
         "flagged": found.flagged,
+        "latitude": found.latitude,
+        "longitude": found.longitude,
         "first_seen": at,
         "last_seen": at,
         "gone": False,
@@ -554,6 +693,8 @@ def _update_offer(offer: dict[str, Any], found: Found, at: str, events: list[Eve
     for name in ("place", "listed", "gtin", "condition", "currency"):
         if getattr(found, name) and not offer.get(name):
             offer[name] = getattr(found, name)
+    if found.latitude is not None and offer.get("latitude") is None:
+        offer["latitude"], offer["longitude"] = found.latitude, found.longitude
     if found.available is not None:
         offer["available"] = found.available
     if found.price is not None and found.price != old_price:
@@ -704,9 +845,13 @@ class WatchRunner:
         calls_per_run: int = 8,
         calls_per_month: int = 200,
         quiet: tuple[int, int] = (22, 8),
+        locate: Locate | None = None,
+        area_of: AreaOf | None = None,
     ) -> None:
         self.store = store
         self.sources = sources
+        self.locate = locate
+        self.area_of = area_of
         self._s = strings(language)
         self.calls_per_run = calls_per_run
         self.calls_per_month = calls_per_month
@@ -730,7 +875,8 @@ class WatchRunner:
         tell (none when nothing changed)."""
         now = self.store.clock()
         budget = self.budget_for(watch, now)
-        query = query_of(watch)
+        criteria = await self.place_of(watch)
+        query = query_of(watch, criteria)
         results: dict[str, SiteResult] = {}
         self._running.add(watch["id"])
         try:
@@ -750,8 +896,9 @@ class WatchRunner:
             self._running.discard(watch["id"])
         if self.store.get(watch["id"]) is None:
             return []  # deleted while it ran
+        await self._locate_offers(results, criteria)
         first = not watch.get("runs")
-        events, fresh = merge(watch, results, now)
+        events, fresh = merge(watch, results, now, criteria)
         watch["spent"]["calls"] += budget.spent
         watch["site_status"] = {
             source: {"status": r.status, "note": r.note, "count": len(r.offers), "at": iso(now)}
@@ -771,6 +918,57 @@ class WatchRunner:
         lines = self._first_lines(watch) if first else self._lines(watch, events, fresh, best)
         self.store.save()
         return lines
+
+    async def place_of(self, watch: dict[str, Any]) -> dict[str, Any]:
+        """The watch's criteria with its place's point and its words for a search: one of
+        the user's places, a town typed as words found by the geocoder, the town and
+        postcode of the point picked."""
+        criteria = located(watch["criteria"], self.store.places())
+        place = criteria.get("place") or ""
+        # "Near home" without a home known is no town to look up.
+        if criteria.get("latitude") is None and place and not names_home(place) and self.locate:
+            point = await self._safely(self.locate(place))
+            if point is not None:
+                criteria = {
+                    **criteria,
+                    "latitude": point[0],
+                    "longitude": point[1],
+                    "area": criteria.get("area") or place,
+                }
+        lat, lon = criteria.get("latitude"), criteria.get("longitude")
+        if lat is not None and lon is not None and not criteria.get("area") and self.area_of:
+            if words := await self._safely(self.area_of(lat, lon)):
+                criteria = {**criteria, "area": words}
+        return criteria
+
+    async def _locate_offers(
+        self, results: dict[str, SiteResult], criteria: dict[str, Any]
+    ) -> None:
+        """Each offer's town found on the map, when the watch has a place: a few per run."""
+        if self.locate is None or criteria.get("latitude") is None:
+            return
+        asked: dict[str, tuple[float, float] | None] = {}
+        for result in results.values():
+            for found in result.offers:
+                if found.latitude is not None or not found.place:
+                    continue
+                if is_listing(found.title, found.url):
+                    continue
+                key = " ".join(normal_text(found.place).split())
+                if key not in asked:
+                    if len(asked) >= MAX_LOCATE:
+                        continue
+                    asked[key] = await self._safely(self.locate(found.place))
+                if point := asked[key]:
+                    found.latitude, found.longitude = point
+
+    @staticmethod
+    async def _safely(call: Awaitable[Any]) -> Any:
+        try:
+            return await call
+        except Exception as exc:
+            log.warning("Watch place lookup failed: %s", type(exc).__name__)
+            return None
 
     def _lines(
         self,
@@ -913,6 +1111,8 @@ def offer_json(offer: dict[str, Any], seen_at: str) -> dict[str, Any]:
         "currency": offer["currency"],
         "url": offer["url"],
         "place": offer["place"],
+        "distance_km": offer.get("distance_km"),
+        "place_unknown": bool(offer.get("place_unknown")),
         "listed": offer["listed"],
         "available": offer["available"],
         "condition": offer["condition"],
@@ -1014,20 +1214,33 @@ def build_watch_tools(
     sites = ", ".join(["any", *CATALOG])
 
     async def create_watch(args: dict[str, Any], _: ToolContext) -> dict[str, Any]:
+        places = store.places()
         try:
-            spec = spec_from(_body(args))
+            spec = spec_from(_body(args), places=places)
             watch = store.add(spec)
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
-        return {
+        made: dict[str, Any] = {
             "created": summary_json(watch),
             "note": "The first look runs within a minute; the user hears only of what the "
             "rules catch, and sees every offer in Lineup's Watches.",
         }
+        criteria = watch["criteria"]
+        if criteria["place"]:
+            zone = next((z for z in places if z.get("id") == criteria["place_id"]), None)
+            made["place"] = (
+                f"One of the user's places: {zone['name']}, within "
+                f"{criteria['radius_km'] or '?'} km; offers farther away are left out."
+                if zone
+                else "Kept as words: it names none of the user's places. The code looks "
+                "the town up on the map when it can; the user can pick it on the map in "
+                "Lineup."
+            )
+        return made
 
     async def vet_create(args: dict[str, Any], _: ToolContext) -> None:
         try:
-            spec_from(_body(args))
+            spec_from(_body(args), places=store.places())
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
 
@@ -1099,8 +1312,16 @@ def build_watch_tools(
                     "kind": {"type": "string", "enum": list(KINDS)},
                     "max_price": {"type": "number"},
                     "currency": {"type": "string", "description": "ISO 4217, e.g. EUR."},
-                    "place": {"type": "string", "description": "A city or area."},
-                    "radius_km": {"type": "integer"},
+                    "place": {
+                        "type": "string",
+                        "description": (
+                            "Where: a town or area, or one of the user's places by its name "
+                            '("near home", "near work", a watched place\'s name), which the '
+                            "code turns into its point on the map. Offers farther than "
+                            "radius_km from it are left out."
+                        ),
+                    },
+                    "radius_km": {"type": "integer", "description": "1 to 1000."},
                     "date_from": {"type": "string", "description": "YYYY-MM-DD (trips, stays)."},
                     "date_to": {"type": "string", "description": "YYYY-MM-DD."},
                     "condition": {"type": "string", "enum": list(CONDITIONS)},

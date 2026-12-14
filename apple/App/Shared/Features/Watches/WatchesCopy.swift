@@ -160,6 +160,22 @@ enum WatchesCopy {
         return lines
     }
 
+    /// "3.2 km away" from the watch's place; "" when the hub gave no distance.
+    static func distance(_ km: Double?) -> String {
+        guard let km else { return "" }
+        return string("watches.offer.distance \(km.formatted(.number.locale(.hub).precision(.fractionLength(0...1))))")
+    }
+
+    /// The radius around a watch's place: "5 km".
+    static func distanceValue(_ km: Double) -> String {
+        string("watches.place.radius.value \(Int(km))")
+    }
+
+    /// A watch's place in the form: its label, else "Anywhere".
+    static func placeLabel(_ label: String) -> String {
+        label.isEmpty ? string("watches.place.none") : label
+    }
+
     /// "3 Apr" from "2027-04-03"; the text as it is when it is no day.
     static func day(_ text: String) -> String {
         guard !text.isEmpty else { return "…" }

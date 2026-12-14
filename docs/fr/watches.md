@@ -1,6 +1,6 @@
 ---
 source: docs/watches.md
-source-sha256: 11710e52877d08195a162b213db5a5cb69bd8100508694221d24221eecc77716
+source-sha256: 382d3c1f594768e81c0b02ce26851616b7cd76eaa3a6ac0189ca15dc6a298edb
 ---
 
 # Veilles
@@ -11,13 +11,13 @@ source-sha256: 11710e52877d08195a162b213db5a5cb69bd8100508694221d24221eecc77716
 | **Ce qu'il vous faut** | Rien de plus pour les pages produit et les flux. Une recherche web (`WEB_SEARCH_ENABLED`) pour « n'importe quel site » et pour les sites donnés par leur domaine. L'écran de Lineup : le hub ([hub.md](hub.md)). Un de vos ordinateurs avec le pont privé pour les sites qui refusent les serveurs ([private-bridge.md](../private-bridge.md)). |
 | **Réglages** | `WATCHES_ENABLED=true` ; en option `WATCHES_CALLS_PER_RUN`, `WATCHES_CALLS_PER_MONTH`, `WATCHES_EBAY_CLIENT_ID`, `WATCHES_COMPUTER`. Tous les réglages : [settings.md](../settings.md#watches). |
 | **Vérifier que ça marche** | Dans la discussion : « surveille les vols Paris–Tokyo à moins de 700 € en avril ». Il répond que la veille est créée ; dans la minute, son premier passage tourne, et l'écran Veilles de Lineup l'affiche avec son meilleur prix. |
-| **Vérifié** | Par la suite de tests seulement : les pages, les flux, les recherches, l'API d'eBay et le modèle sont simulés. Jamais essayé depuis ce dépôt sur un vrai site, la vraie API d'eBay ou le pont privé. |
+| **Vérifié** | Par la suite de tests seulement : les pages, les flux, les recherches, l'API d'eBay, Nominatim et le modèle sont simulés. Jamais essayé depuis ce dépôt sur un vrai site, la vraie API d'eBay, Nominatim ou le pont privé. |
 
 ## Ce qu'est une veille
 
 - **Ce que vous cherchez** : des mots (« vélo gravel Canyon Grizl taille M »), et des
-  critères en option : un prix maximum et sa devise, un lieu et un rayon, des dates (voyages
-  et séjours), neuf ou d'occasion.
+  critères en option : un prix maximum et sa devise, un lieu et un rayon ([plus bas](#le-lieu)),
+  des dates (voyages et séjours), neuf ou d'occasion.
 - **Où** : les sites que vous nommez, ou n'importe quel site.
   - L'adresse d'une **page produit** : son prix et son stock, lus dans les données que les
     boutiques publient pour les moteurs de recherche (JSON-LD `Product`/`Offer`,
@@ -66,6 +66,33 @@ plus tard.
 - **Les pages que le code ne sait pas lire** (sans données structurées) vont au modèle
   (`WATCHES_MODEL`), une page par appel, sans aucun outil. Le code vérifie sa réponse : un
   lien doit être celui de la page ou un lien qu'elle contient, un prix un nombre.
+- **Une annonce ou un produit par offre** : la page de résultats ou de catégorie d'un site
+  (« Parkings, 3461 annonces », une adresse sous `/recherche/` ou qui porte les mots d'une
+  recherche) n'est jamais une offre, sauf si c'est la page produit que vous avez donnée.
+
+## Le lieu
+
+Dans Lineup sur les appareils Apple, le lieu d'une veille se choisit sur une carte, comme
+dans Réglages › Lieux : cherchez une adresse ou déplacez la carte sous l'épingle, réglez le
+rayon ; vos lieux (le domicile, les lieux que vous suivez) servent de raccourcis. Lineup sur
+le web propose les mêmes raccourcis, ou les coordonnées du point comme son écran Lieux. La
+veille garde le point, le rayon, un nom, et la ville et le code postal quand l'app les
+connaît.
+
+- **Les recherches** reçoivent la ville et le code postal (un site de réservation, son propre
+  champ de lieu), jamais des mots comme « à côté de chez moi ».
+- **Trop loin** : une offre dont le lieu est connu et plus loin que le rayon est écartée. Son
+  lieu vient des données du site (un point), sinon sa ville est cherchée sur Nominatim
+  d'OpenStreetMap (`NOMINATIM_URL`, 10 villes par passage au plus, gardées en cache) : seuls
+  les mots de la ville partent, jamais votre position. Une offre sans lieu est gardée et
+  affichée **lieu inconnu**.
+- **En mots** (la discussion, une app plus ancienne, une veille créée avant) : un lieu qui
+  nomme un de vos lieux (« near home », « à côté de mon domicile », « près du bureau ») prend
+  son point ; une autre ville est cherchée de la même façon. La ville et le code postal du
+  point pour les recherches viennent de `LOCATION_PLACE_NAMES` ([location.md](location.md))
+  quand il est activé.
+- Aucun filtre de lieu propre à un site n'est encore utilisé : le lieu atteint un site par
+  les mots de sa recherche.
 
 ## Les sites qui refusent les serveurs
 

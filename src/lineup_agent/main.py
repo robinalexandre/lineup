@@ -152,7 +152,7 @@ from lineup_agent.hub_health import router as hub_health_router
 from lineup_agent.hub_kb import open_kb
 from lineup_agent.hub_kb import router as hub_kb_router
 from lineup_agent.hub_locate import PhoneLocator
-from lineup_agent.hub_location import HubLocation, home_name, open_location
+from lineup_agent.hub_location import HubLocation, home_name, open_location, zones_of
 from lineup_agent.hub_location import router as hub_location_router
 from lineup_agent.hub_lost_phone import LostPhoneWatch
 from lineup_agent.hub_mail import router as hub_mail_router
@@ -397,7 +397,7 @@ from lineup_agent.tools.memory_notes import (
 from lineup_agent.tools.memory_notes import default_folder as default_notes_folder
 from lineup_agent.tools.pdf_forms import build_pdf_form_tools
 from lineup_agent.tools.pdf_pages import build_pdf_page_tools
-from lineup_agent.tools.place_names import PlaceNamer
+from lineup_agent.tools.place_names import NEIGHBOURHOOD_M, PlaceNamer
 from lineup_agent.tools.proposals import build_proposal_tools
 from lineup_agent.tools.qonto import build_qonto_tools
 from lineup_agent.tools.repos import Repositories, build_repository_tools
@@ -444,7 +444,14 @@ from lineup_agent.transcription import available as voice_available
 from lineup_agent.usage_analytics import DB_FILE as USAGE_DB
 from lineup_agent.usage_analytics import UsageStore
 from lineup_agent.vaults import build_vaults
-from lineup_agent.watch_sites import Ebay, Page, Reader, SearchUrls, ebay_marketplace
+from lineup_agent.watch_sites import (
+    Ebay,
+    Geocoder,
+    Page,
+    Reader,
+    SearchUrls,
+    ebay_marketplace,
+)
 from lineup_agent.watches import Sources, WatchRunner, WatchStore, build_watch_tools
 from lineup_agent.whatsapp import Waha, WhatsAppChannel
 from lineup_agent.whatsapp_watchdog import STATE_FILE as WATCHDOG_FILE
@@ -1210,7 +1217,7 @@ def build_registry(
     )
     # Searches and prices followed across sites (docs/watches.md); the hub serves the same
     # watches (hub_watches.py).
-    registry.watches = build_watches(settings, http, llm, registry.connectors)
+    registry.watches = build_watches(settings, http, llm, registry.connectors, location)
     registry.extend(
         build_watch_tools(
             registry.watches.store if registry.watches else None,
@@ -1294,9 +1301,12 @@ def build_watches(
     http: httpx.AsyncClient | None,
     llm: LLMClient,
     connectors: list[Connector] | None = None,
+    location: HubLocation | None = None,
 ) -> WatchRunner | None:
     """The watches (docs/watches.md): their store, the sources they read and the runner
-    lifespan starts; the hub serves the same watches (hub_watches.py)."""
+    lifespan starts; the hub serves the same watches (hub_watches.py). A watch's place may
+    name one of the user's places (home, the watched places: ``location``'s zones, else
+    home from the settings)."""
     if not settings.watches_enabled or http is None:
         return None
     pages = WebPages(trusted_domains(settings.home_country, settings.web_trusted_domains))
@@ -1345,6 +1355,15 @@ def build_watches(
             ebay_marketplace(settings.watches_ebay_marketplace, settings.home_country),
         )
     store = WatchStore(Path(settings.data_dir) / "watches.json", settings.timezone)
+    store.places = location.zones if location is not None else (lambda: zones_of(settings))
+    namer = location.namer if location is not None else None
+    area_of = None
+    if namer is not None:
+        # LOCATION_PLACE_NAMES on: the point's town and postcode, for the sites' searches.
+        async def area_of(latitude: float, longitude: float) -> str:
+            words = await namer.name(latitude, longitude, NEIGHBOURHOOD_M) or {}
+            return " ".join(w for w in (words.get("postcode"), words.get("town")) if w)
+
     return WatchRunner(
         store,
         Sources(reader, ebay),
@@ -1352,6 +1371,13 @@ def build_watches(
         calls_per_run=settings.watches_calls_per_run,
         calls_per_month=settings.watches_calls_per_month,
         quiet=(settings.watches_quiet_start, settings.watches_quiet_end),
+        locate=Geocoder(
+            http,
+            url=settings.nominatim_url,
+            user_agent=settings.nominatim_user_agent,
+            country=settings.home_country or "",
+        ),
+        area_of=area_of,
     )
 
 
@@ -3667,7 +3693,13 @@ def live_switches(
             turned_on = settings.model_copy(update={"watches_enabled": True})
             llm = getattr(registry, "llm", None) or NoApi()
             http = getattr(app.state, "http", None)
-            runner = build_watches(turned_on, http, llm, getattr(registry, "connectors", None))
+            runner = build_watches(
+                turned_on,
+                http,
+                llm,
+                getattr(registry, "connectors", None),
+                getattr(app.state, "hub_location", None),
+            )
             serve_watches(app, runner)
             if runner is not None:
                 app.state.hub_features.add("watches")

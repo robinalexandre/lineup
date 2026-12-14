@@ -63,7 +63,10 @@ def _field_of(message: str) -> str:
     for name in ("query", "name", "kind", "criteria", "sites", "every", "at", "alerts"):
         if message.startswith(name) or f" {name} " in f" {message} ":
             return name
-    for name in ("currency", "condition", "radius_km", "max_price", "date_from", "date_to"):
+    for name in (
+        "currency", "condition", "radius_km", "max_price", "date_from", "date_to", "latitude",
+        "longitude", "area", "place_id", "place",
+    ):  # fmt: skip
         if name in message:
             return f"criteria.{name}"
     for name in ("drop_percent", "below"):
@@ -88,6 +91,18 @@ async def list_watches(request: Request, _me: AppDevice) -> Response:
                 "calls_per_run": runner.calls_per_run,
                 "calls_per_month": runner.calls_per_month,
             },
+            # The user's places, the shortcuts of the place's map; its presence tells an
+            # app that a watch keeps a point (criteria.latitude, longitude).
+            "places": [
+                {
+                    "id": z["id"],
+                    "name": z["name"],
+                    "latitude": z["latitude"],
+                    "longitude": z["longitude"],
+                    "home": bool(z.get("home")),
+                }
+                for z in runner.store.places()
+            ],
         },
     )
 
@@ -99,7 +114,7 @@ async def create_watch(request: Request, me: AppDevice) -> Response:
 
     async def create() -> tuple[int, object]:
         try:
-            watch = runner.store.add(spec_from(body))
+            watch = runner.store.add(spec_from(body, places=runner.store.places()))
         except ValueError as exc:
             if "at most" in str(exc) and "watches" in str(exc):
                 raise HubError(409, "too_many", str(exc)) from exc
@@ -127,7 +142,9 @@ async def change_watch(watch_id: str, request: Request, me: AppDevice) -> Respon
         raise invalid("paused", "paused must be true or false.")
     if body:
         try:
-            runner.store.update(watch, spec_from(body, spec_of(watch)))
+            runner.store.update(
+                watch, spec_from(body, spec_of(watch), places=runner.store.places())
+            )
         except ValueError as exc:
             raise invalid(_field_of(str(exc)), str(exc)) from exc
     if paused is not None and paused != watch["paused"]:
