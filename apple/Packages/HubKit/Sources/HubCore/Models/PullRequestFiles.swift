@@ -134,12 +134,14 @@ public struct PullRequestFile: Codable, Hashable, Sendable, Identifiable {
     /// Its later hunks or lines were left out.
     public var truncated: Bool
     public var hunks: [DiffHunk]
+    /// A session's changed image file (§8.11): its two sides. GitHub's files never carry one.
+    public var image: DiffImage?
 
     public var id: String { path }
 
     public init(
         path: String, previousPath: String? = nil, status: FileChangeStatus = .modified, additions: Int = 0,
-        deletions: Int = 0, noPatch: Bool = false, truncated: Bool = false, hunks: [DiffHunk] = []
+        deletions: Int = 0, noPatch: Bool = false, truncated: Bool = false, hunks: [DiffHunk] = [], image: DiffImage? = nil
     ) {
         self.path = path
         self.previousPath = previousPath
@@ -149,10 +151,11 @@ public struct PullRequestFile: Codable, Hashable, Sendable, Identifiable {
         self.noPatch = noPatch
         self.truncated = truncated
         self.hunks = hunks
+        self.image = image
     }
 
     enum CodingKeys: String, CodingKey {
-        case path, status, additions, deletions, truncated, hunks
+        case path, status, additions, deletions, truncated, hunks, image
         case previousPath = "previous_path"
         case noPatch = "no_patch"
     }
@@ -167,6 +170,7 @@ public struct PullRequestFile: Codable, Hashable, Sendable, Identifiable {
         noPatch = (try? values.decodeIfPresent(Bool.self, forKey: .noPatch)) ?? false
         truncated = (try? values.decodeIfPresent(Bool.self, forKey: .truncated)) ?? false
         hunks = ((try? values.decodeIfPresent([Lenient<DiffHunk>].self, forKey: .hunks)) ?? []).compactMap(\.value)
+        image = try? values.decodeIfPresent(DiffImage.self, forKey: .image)
     }
 }
 

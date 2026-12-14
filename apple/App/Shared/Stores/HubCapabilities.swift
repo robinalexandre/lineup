@@ -117,6 +117,12 @@ final class HubCapabilities {
         servesEverything || (about?.racesAgents ?? false) && offers(HubFeature.sessions)
     }
 
+    /// "Modifications" on a session: what it changed on its computer, with notes sent back to
+    /// it (hub-api.md §8.11): the hub lists `sessions_changes`. An older hub shows none of it.
+    var readsSessionChanges: Bool {
+        servesEverything || (about?.readsSessionChanges ?? false) && offers(HubFeature.sessions)
+    }
+
     /// The demo lists no features and serves them all (`AppModel` sets it).
     @ObservationIgnored var servesEverything = false
 
@@ -328,6 +334,7 @@ extension Route {
         case .handoffs: [.handoffs]
         case .tasks: [.tasks]
         case .sessions(.automations), .sessions(.automation): [.sessions, .automations]
+        case .sessions(.changes): [.sessions, .sessionsChanges]
         case .sessions: [.sessions]
         case .sport, .runner, .guide: [.guides]
         case .recipes(.addMeal): [.guides, .meals]

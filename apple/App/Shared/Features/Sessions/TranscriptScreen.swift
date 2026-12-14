@@ -171,7 +171,8 @@ private struct TranscriptContent: View {
     }
 
     private var transcript: some View {
-        ScrollViewReader { proxy in
+        let edits = showsChanges ? TurnEdits.files(in: model.messages) : [:]
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     header
@@ -179,7 +180,7 @@ private struct TranscriptContent: View {
                         .id(Self.headerID)
                     if model.hasEarlier { edge(.top) }
                     ForEach(model.messages.withPrevious, id: \.element.index) { row in
-                        block(row.element, previous: row.previous)
+                        block(row.element, previous: row.previous, edited: edits[row.element.index])
                             .id(row.element.index)
                     }
                     if model.hasLater { edge(.bottom) }
@@ -326,24 +327,37 @@ private struct TranscriptContent: View {
 
     // MARK: Blocks
 
+    /// "Modifications": the session's changes on its computer (hub-api.md §8.11), from its own
+    /// transcript, on a hub that reads them.
+    private var showsChanges: Bool { capabilities.readsSessionChanges && !target.isAgent }
+
+    private func openChanges(_ path: String?) {
+        router.open(.sessions(.changes(id: target.sessionID, path: path)))
+    }
+
     @ViewBuilder
-    private func block(_ message: Message, previous: Message?) -> some View {
+    private func block(_ message: Message, previous: Message?, edited: [String]? = nil) -> some View {
         let isMatch = model.currentMatch == message.index
         let isHighlighted = model.highlighted == message.index
-        messageView(message)
-            .padding(.top, topSpacing(for: message, previous: previous))
-            .background {
-                if isMatch || isHighlighted {
-                    RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                        .fill(Color.hub.tint.opacity(isMatch ? 0.16 : 0.12))
-                        .padding(.horizontal, -Spacing.s)
-                        .padding(.top, topSpacing(for: message, previous: previous) - Spacing.s)
-                        .padding(.bottom, -Spacing.s)
-                        .transition(.opacity)
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            messageView(message)
+                .padding(.top, topSpacing(for: message, previous: previous))
+                .background {
+                    if isMatch || isHighlighted {
+                        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                            .fill(Color.hub.tint.opacity(isMatch ? 0.16 : 0.12))
+                            .padding(.horizontal, -Spacing.s)
+                            .padding(.top, topSpacing(for: message, previous: previous) - Spacing.s)
+                            .padding(.bottom, -Spacing.s)
+                            .transition(.opacity)
+                    }
                 }
+                .animation(HubMotion.adapted(.easeOut(duration: 0.6), reduceMotion: reduceMotion), value: isHighlighted)
+                .contextMenu { contextMenu(for: message) }
+            if let edited, !edited.isEmpty {
+                TurnChangesCard(files: edited, open: openChanges)
             }
-            .animation(HubMotion.adapted(.easeOut(duration: 0.6), reduceMotion: reduceMotion), value: isHighlighted)
-            .contextMenu { contextMenu(for: message) }
+        }
     }
 
     @ViewBuilder
@@ -546,6 +560,15 @@ private struct TranscriptContent: View {
             }
             .keyboardShortcut("f", modifiers: .command)
             .help(SessionsCopy.string("sessions.transcript.find"))
+            if showsChanges {
+                Button {
+                    openChanges(nil)
+                } label: {
+                    Label(SessionsCopy.string("sessions.changes.title"), systemImage: "plus.forwardslash.minus")
+                }
+                .keyboardShortcut("d", modifiers: [.command, .option])
+                .help(SessionsCopy.string("sessions.changes.title"))
+            }
             Menu {
                 actionsMenu
             } label: {

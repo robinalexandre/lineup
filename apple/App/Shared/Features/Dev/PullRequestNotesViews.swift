@@ -280,12 +280,14 @@ struct DiffNoteCard: View {
         case .draft(let draft):
             if let failure = draft.failure {
                 VStack(alignment: .leading, spacing: Spacing.s) {
-                    Text(DevStore.noteFailure(failure) ?? ErrorCopy.message(for: DevErrors.errorCase(failure, dataFrom: nil)))
+                    Text(
+                        DevStore.noteFailure(failure) ?? SessionChangesStore.noteFailure(failure)
+                            ?? ErrorCopy.message(for: DevErrors.errorCase(failure, dataFrom: nil)))
                         .font(.footnote)
                         .foregroundStyle(Color.hub.statusAttentionText)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: Spacing.s) {
-                        if DevStore.isHeadMoved(failure) {
+                        if DevStore.isHeadMoved(failure) || SessionChangesStore.isChangesMoved(failure) {
                             Button(DevCopy.string("dev.files.reload"), systemImage: "arrow.clockwise", action: actions.reloadFiles)
                         } else {
                             Button(CommonCopy.retry, systemImage: "arrow.clockwise") { actions.retry(draft) }

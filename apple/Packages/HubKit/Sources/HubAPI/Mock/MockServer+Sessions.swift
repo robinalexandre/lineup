@@ -12,6 +12,7 @@ extension MockServer {
         if ["PATCH", "DELETE"].contains(request.method), parts.count == 1 {
             return try manageRoute(request, id: parts[0])
         }
+        if parts.count >= 2, parts[1] == "changes" { return try sessionChangesRoute(request, parts: parts) }
         guard request.method == "GET" else { throw .forbidden }
         let id = parts.first ?? ""
         if parts.count == 2, parts[1] == "rights" { return try sessionRightsRoute(id) }
