@@ -107,6 +107,30 @@ extension MockServer {
     }
 }
 
+extension MockServer {
+    /// `GET /sessions/alerts` and `PUT /sessions/alerts/{device_id}` (§11.3): each device's rules
+    /// for the pushes of sessions; the switches sent change, the others stay.
+    func sessionAlertsRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
+        switch (request.method, parts.count) {
+        case ("GET", 1):
+            return .json(SessionAlertsList(devices: db.sessionAlerts))
+        case ("PUT", 2):
+            guard let index = db.sessionAlerts.firstIndex(where: { $0.id == parts[1] }) else { throw .notFound }
+            let update = try request.decode(SessionAlertsUpdate.self)
+            var rules = db.sessionAlerts[index].rules
+            rules.needsYou = update.needsYou ?? rules.needsYou
+            rules.done = update.done ?? rules.done
+            rules.failed = update.failed ?? rules.failed
+            rules.onlyAway = update.onlyAway ?? rules.onlyAway
+            rules.skipViewed = update.skipViewed ?? rules.skipViewed
+            db.sessionAlerts[index].rules = rules
+            return .json(SessionAlertAnswer(device: db.sessionAlerts[index]))
+        default:
+            throw .notFound
+        }
+    }
+}
+
 extension MockDatabase {
     /// The demo's waiting prompt: the open session asks to run its tests (§8.4), so Today's
     /// "Needs you" and the session's own card show it, and answering it clears both.

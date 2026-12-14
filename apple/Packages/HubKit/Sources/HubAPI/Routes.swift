@@ -707,6 +707,15 @@ public enum Routes {
         public static func lastSleep(_ machine: String) -> Endpoint<SleepAnswer> {
             .get("/sessions/computers/\(segment(machine))/sleep")
         }
+
+        /// Feature `sessions_alerts` (§11.3): the devices that get pushes, each with its rules for
+        /// the pushes of sessions; `404` or `503` on a hub without them.
+        public static func alerts() -> Endpoint<SessionAlertsList> { .get("/sessions/alerts") }
+
+        /// Changes the rules named, on one device; the others stay.
+        public static func updateAlerts(_ device: String, _ update: SessionAlertsUpdate) -> Endpoint<SessionAlertAnswer> {
+            .send(.put, "/sessions/alerts/\(segment(device))", body: update)
+        }
     }
 
     // MARK: Talking to a session from the app (§8.4)

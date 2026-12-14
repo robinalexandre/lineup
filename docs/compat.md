@@ -170,6 +170,17 @@ calls them, an older hub does not list the name so a newer app sends nothing and
 summary, and a hub that has it switched off answers `404`, which the app reads as "off" and
 stops sending (never retried in a loop).
 
+The push when a session ends and each device's delivery rules (`sessions_alerts`, listed with
+`sessions` while pushes are on, [hub-api.md §11.3](hub-api.md#113-what-triggers-a-push)) are
+two new routes and three new push kinds, `session.done`, `session.failed` and
+`session.stopped`, which an older app shows as any other alert (its `PushKind` falls back on
+`unknown`; the tap opens the Sessions list). Their sound categories default on; their real
+switches are the rules the new routes keep per device, so an older app, which has none, gets
+every kind with the defaults (the user can change them from a newer app). A newer app on an
+older hub finds no `sessions_alerts` and hides the section. The `presence` an uploader or a
+runner adds to its report is an optional field an older hub ignores; an older uploader or
+runner sends none and "only when I'm away" then holds nothing back.
+
 The start of Claude's latest reply on each row of the sessions list (`sessions_last_reply`,
 [hub-api.md §8.3](hub-api.md#83-list-read-search)) is one optional field, `last_reply`, which
 an older app skips; an app that finds the field absent (an older hub) draws no such line.

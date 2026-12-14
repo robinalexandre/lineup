@@ -94,6 +94,9 @@ CATEGORIES: dict[str, bool] = {
     "chat_reply": True,
     "chat_proposal": True,
     "session_prompt": True,
+    "session_done": True,
+    "session_failed": True,
+    "session_stopped": True,
     "channel_down": True,
 }
 LEVELS = {
@@ -113,6 +116,9 @@ LEVELS = {
     "chat.reply": "active",
     "chat.proposal": "time-sensitive",
     "session.prompt": "time-sensitive",
+    "session.done": "active",
+    "session.failed": "active",
+    "session.stopped": "passive",
     "channel.down": "active",
 }
 # The state (apple/DESIGN.md §4.2) whose word leads each kind's title, so a push reads like
@@ -135,6 +141,9 @@ STATES = {
     "chat.reply": "done",
     "chat.proposal": "needs_you",
     "session.prompt": "needs_you",
+    "session.done": "done",
+    "session.failed": "failed",
+    "session.stopped": "idle",
     "channel.down": "needs_you",
 }
 # A handoff's run, by its note's status; queued, scheduled and canceled ones are idle.
@@ -627,6 +636,9 @@ class Event:
     machine: str | None = None
     # The §4.2 state when it is not the kind's own (``STATES``): a PR's red CI, a closed PR.
     state: str = ""
+    # The session the event is about (a prompt's, a run's end, a terminal session's wait),
+    # for each device's "not for the session I'm looking at".
+    session_id: str | None = None
 
     @property
     def family(self) -> str:
@@ -1122,6 +1134,76 @@ class PushRules:
         return self.sounds.get(category, "default")
 
 
+# --- Delivery rules of the session pushes, per device (API §11.3) -------------------------
+
+SESSION_ALERTS = "session_alerts"
+# The kinds that end a run, each sent once per turn: the push of the run's outcome.
+END_KINDS = frozenset({"session.done", "session.failed", "session.stopped"})
+# A computer whose keyboard and mouse were untouched this long counts as away.
+AWAY_IDLE_SECONDS = 300
+# How long a computer's report of being at it or away holds.
+PRESENCE_TTL = 600.0
+MAX_IDLE_SECONDS = 10 * 366 * 86400
+# How long an app that read or polled a session is taken to be looking at it.
+VIEWING_WINDOW = 30.0
+_ALERT_FLAGS = ("needs_you", "done", "failed", "only_away", "skip_viewed")
+
+
+def away_from(value: Any) -> bool | None:
+    """Whether a computer's ``presence`` report ({"idle_seconds", "locked"}) says the user is
+    away: locked, or idle for ``AWAY_IDLE_SECONDS``. None for a report that says neither."""
+    report = _dict(value)
+    idle, locked = report.get("idle_seconds"), report.get("locked")
+    idle = idle if isinstance(idle, int) and not isinstance(idle, bool) else None
+    if idle is not None and not 0 <= idle <= MAX_IDLE_SECONDS:
+        idle = None
+    locked = locked if isinstance(locked, bool) else None
+    if idle is None and locked is None:
+        return None
+    return bool(locked) or (idle is not None and idle >= AWAY_IDLE_SECONDS)
+
+
+@dataclass(frozen=True)
+class SessionAlerts:
+    """What one device chose for the pushes of sessions: a switch for what needs the user, a
+    run that finished and one that failed or was stopped, "only when I'm away from the
+    computer" and "not for the session I'm looking at". Kept by the hub per device, so the
+    apps edit any device's."""
+
+    needs_you: bool = True
+    done: bool = True
+    failed: bool = True
+    only_away: bool = False
+    skip_viewed: bool = True
+
+    @classmethod
+    def parse(cls, stored: Any) -> SessionAlerts:
+        found = {
+            k: v for k, v in _dict(stored).items() if k in _ALERT_FLAGS and isinstance(v, bool)
+        }
+        return cls(**found)
+
+    def as_json(self) -> dict[str, bool]:
+        return {key: getattr(self, key) for key in _ALERT_FLAGS}
+
+    def wants(self, kind: str) -> bool:
+        """The switch of this kind of push; a run stopped follows the failed one."""
+        if kind in ("session.failed", "session.stopped"):
+            return self.failed
+        if kind == "session.done":
+            return self.done
+        return self.needs_you
+
+
+def session_alerts_of(raw: str | None) -> dict[str, SessionAlerts]:
+    """Every device's rules, as kept (``SESSION_ALERTS``); anything unreadable is left out."""
+    try:
+        stored = json.loads(raw) if raw else {}
+    except ValueError:
+        stored = {}
+    return {key: SessionAlerts.parse(value) for key, value in _dict(stored).items()}
+
+
 # --- Device preferences and payloads -----------------------------------------------------
 
 
@@ -1375,6 +1457,10 @@ class PushCenter:
         self.followed: Any = None
         # The unread rows of Today, for the devices whose badge counts them (main.py).
         self.unread: UnreadCounts | None = None
+        # When each app last read or polled a session, and whether a computer's user is away
+        # (its last report and when), both for the delivery rules of the session pushes.
+        self._viewing: dict[tuple[str, str], float] = {}
+        self._presence: dict[str, tuple[bool, float]] = {}
         if self.enabled and cache is not None:
             cache.subscribe(self.on_changes)
 
@@ -1385,6 +1471,56 @@ class PushCenter:
     def rules(self) -> PushRules:
         """The user's mutes and sounds, as last set from any device."""
         return PushRules.of(self.store.state(PUSH_RULES))
+
+    def session_alerts(self) -> dict[str, SessionAlerts]:
+        """The delivery rules of the session pushes, per device id."""
+        return session_alerts_of(self.store.state(SESSION_ALERTS))
+
+    def set_session_alerts(self, device_id: str, alerts: SessionAlerts) -> None:
+        kept = {key: value.as_json() for key, value in self.session_alerts().items()}
+        kept[device_id] = alerts.as_json()
+        self.store.set_state(SESSION_ALERTS, json.dumps(kept, sort_keys=True))
+
+    def note_viewing(self, device_id: str, session_id: str) -> bool:
+        """An app reads or polls the session now. Answers whether it was not looking at it
+        already, so the first read alone clears the session's delivered notifications."""
+        now = time.monotonic()
+        first = not self.viewed(session_id, device_id)
+        self._viewing[(device_id, session_id)] = now
+        if len(self._viewing) > 1000:
+            cutoff = now - VIEWING_WINDOW
+            self._viewing = {k: v for k, v in self._viewing.items() if v >= cutoff}
+        return first
+
+    def viewed(self, session_id: str, device_id: str | None = None) -> bool:
+        """An app (this device's, or any when ``device_id`` is None) looked at the session in
+        the last ``VIEWING_WINDOW`` seconds."""
+        cutoff = time.monotonic() - VIEWING_WINDOW
+        return any(
+            seen >= cutoff and session == session_id and device_id in (None, device)
+            for (device, session), seen in self._viewing.items()
+        )
+
+    def note_presence(self, machine: str, report: Any) -> None:
+        """A computer's report of its user's presence (idle time, locked screen)."""
+        away = away_from(report)
+        if away is not None:
+            self._presence[machine.lower()] = (away, time.monotonic())
+
+    def away(self, machine: str | None) -> bool | None:
+        """Whether the user is away from this computer by its latest report; None when it
+        reported none lately (the push is then not held back)."""
+        found = self._presence.get((machine or "").lower())
+        if found is None or time.monotonic() - found[1] > PRESENCE_TTL:
+            return None
+        return found[0]
+
+    def read_session(self, device_id: str, session_id: str) -> None:
+        """A device read the session: what was delivered about it leaves the other devices'
+        Notification Center (a silent push), and the app is taken to look at it."""
+        if self.note_viewing(device_id, session_id):
+            cleared = self.store.clear_notifications([("session", session_id)])
+            self.refresh_devices({"overview"} if cleared else (), cleared)
 
     def _now_local(self) -> datetime:
         return self._clock().astimezone(self.zone)
@@ -1599,12 +1735,20 @@ class PushCenter:
         ):
             log.info("Hub push %s skipped: sent already", event.kind)
             return None
+        if event.kind in END_KINDS and event.session_id and self.viewed(event.session_id):
+            log.info("Hub push %s skipped: an app shows the session", event.kind)
+            return None
+        alerts = self.session_alerts() if event.family == "session" else {}
         wanted = []
         for target in self.store.push_targets():
             prefs = Prefs.of(target.prefs)
             if not prefs.categories.get(event.category, False):
                 continue
             if event.skip_machine and (target.machine or APP_AUTHOR) == event.skip_machine:
+                continue
+            if event.family == "session" and not self._session_wanted(
+                event, target, alerts.get(target.device_id, SessionAlerts())
+            ):
                 continue
             wanted.append((target, prefs))
         if not wanted:
@@ -1640,6 +1784,20 @@ class PushCenter:
             self._queue.put_nowait((target.device_id, push, unread))
         log.info("Hub push %s queued for %d devices", event.kind, len(wanted))
         return notification.id
+
+    def _session_wanted(self, event: Event, target: PushTarget, alerts: SessionAlerts) -> bool:
+        """The device's own rules for a session push: its switch for the kind, "only when
+        I'm away" (the session's computer reported its user idle or locked; no report, no
+        hold-back), and "not for the session I'm looking at"."""
+        if not alerts.wants(event.kind):
+            return False
+        if alerts.only_away and self.away(event.machine) is False:
+            return False
+        return not (
+            alerts.skip_viewed
+            and event.session_id
+            and self.viewed(event.session_id, target.device_id)
+        )
 
     def _unread_badge(self, target: PushTarget, prefs: Prefs) -> UnreadBadge | None:
         """Set when the device's badge counts the unread rows of Today, read as the push

@@ -219,7 +219,8 @@ Device = {
   memory and disk, §8.9) and `computers_power` (each computer's state, woken and put to sleep
   from Settings › Devices, §8.9) and `computers_setup` (a computer added from the app in one
   line, §8.11) and `sessions_last_reply` (the start of Claude's latest reply on
-  each session, §8.3) and `sessions_shell` (a `!` command run in a session's folder, each
+  each session, §8.3) and `sessions_alerts` (a push when a run or a terminal session ends, and
+  each device's delivery rules, §11.3, with `HUB_PUSH` on) and `sessions_shell` (a `!` command run in a session's folder, each
   computer turning it on itself, §8.4) and `sessions_quick_commands` (saved quick commands per
   repo for that `!` mode, §8.4) and `sessions_agents` (each session's coding agent, and new
   sessions with Codex where a computer has it, §8.4) and `sessions_manage` (a session renamed,
@@ -2640,6 +2641,10 @@ Prompt = {
   while a session is shown. Those reads with the session's id (or a command of it) tell the
   hub an app is looking at it: a prompt that waited 20 seconds with no such read in the
   last 30 sends one push (`session.prompt`, §11.3), never a second for the same prompt.
+  The same reads keep the push of the end of a turn back (`session.done`, `session.failed`,
+  `session.stopped`, §11.3, feature `sessions_alerts`), and the runner may add `presence`
+  (`{"idle_seconds"?, "locked"?}`, from a runner that sends it) to the `done`, `failed` and
+  `canceled` events, for "only when I'm away from the computer".
 - **Risk.** The runner flags a prompt `high` when what it would run is hard to undo or
   reaches past the computer: a recursive delete, `find -delete`, a force push, a remote
   branch deleted, `reset --hard`, `git clean -f`, `branch -D`, `checkout -- .`, a push to
@@ -3161,7 +3166,8 @@ SessionLive = {
 {"machine": "mac",
  "events": [{"session_id": "3f2a…uuid", "state": "working" | "needs_you" | "done" | "failed" | "idle",
              "reason"?: "permission", "tool"?: "Bash", "repo"?: "widgets",
-             "at": "2026-12-12T09:00:01.250Z"}]}
+             "at": "2026-12-12T09:00:01.250Z"}],
+ "presence"?: {"idle_seconds"?: 12, "locked"?: false}}  // with a done or failed only (§11.3)
 ```
 
 Answers `{"machine": "mac", "stored": 1, "changed": 1}`.
@@ -3184,6 +3190,11 @@ Answers `{"machine": "mac", "stored": 1, "changed": 1}`.
 - **A push** (`session.prompt`, §11.3) when a wait still holds `HUB_SESSIONS_LIVE_PUSH_SECONDS`
   after it began (60 by default; `0` never): once per wait, `url` `hub://sessions/<session
   id>`, its space by the rule set as for a prompt (§8.4), under the user's mutes (§5.1).
+  A turn that ends (`done`, `failed`) pushes the same way (`session.done`, `session.failed`,
+  once per turn) when the state still holds after that delay: typing the next prompt first
+  cancels it. Each device's rules apply (§11.3, feature `sessions_alerts`).
+- **Presence**: a `done` or `failed` event may carry the computer's `presence` (a newer
+  uploader sends it), which the rule "only when I'm away from the computer" reads (§11.3).
 - **Today**: `GET /overview?needs_you=1&live=1` adds each wait to `attention` as a row the app
   cannot answer (§5.1).
 
@@ -3240,8 +3251,14 @@ without failing the poll:
  "memory": {"total": 17179869184, "available": 6442450944} | null,
  "disk": {"total": 494384795648, "free": 210000000000} | null,
  "uptime_seconds": 86400 | null,
- "uploader_version"?: "1.6"}   // the uploader's own version (uploader 1.6 and later)
+ "uploader_version"?: "1.6",    // the uploader's own version (uploader 1.6 and later)
+ "presence"?: {"idle_seconds"?: 12, "locked"?: false}}  // whether the user is at it (§11.3)
 ```
+
+`presence` (feature `sessions_alerts`, from an uploader that sends it) is read by the push center only,
+for the rules of §11.3: seconds since the last key or mouse event (macOS `HIDIdleTime`, Linux
+`loginctl`'s `IdleHint`) and whether the screen is locked, each left out when the computer
+cannot tell (Windows sends none). It is kept in memory for 10 minutes, never stored.
 
 Answers `{"machine": "mac", "stored": true}`; a report older than the one kept is not stored
 (`stored: false`). `null` or a missing figure is unknown: a computer without a battery sends
@@ -3854,7 +3871,9 @@ sent.
 - `apns_token` (hex) and `environment` are required; every other field takes the default
   shown. `badge_unread: true` says the app's badge counts the unread rows of Today
   (§5.1): every push carrying a badge then sends that number; an app that leaves it out
-  keeps the count below (§11.2). An unknown category is ignored, a known one must be a boolean (`422`, `field:
+  keeps the count below (§11.2). The categories `session_done`, `session_failed` and
+  `session_stopped` (default true) exist for the sound of each kind (§5.1); the device's
+  switches for them are its rules of §11.3, not these. An unknown category is ignored, a known one must be a boolean (`422`, `field:
   "categories"`). When the server names its app (`HUB_APNS_BUNDLE_ID`), another
   `bundle_id` is `422`.
 - A token another device row still holds (the app reinstalled and paired again) moves to
@@ -3936,9 +3955,39 @@ sent.
 | Actions wait for the user's go in the app's chat, same condition (§20.7) | `chat.proposal` | time-sensitive |
 | A session's permission prompt, question or plan has waited 20 s and no app asked about that session within 30 s (§8.4); once per prompt, `url` `hub://sessions/<session id>`. Its space comes from the rule set applied to the session's own fields (machine, repository, folder, title) and the prompt's words; Pro when the rule cannot judge | `session.prompt` | time-sensitive |
 | A terminal session has waited for the user `HUB_SESSIONS_LIVE_PUSH_SECONDS` (§8.7); once per wait, its id the session's, "answer in the terminal" in its body, its space as above | `session.prompt` | time-sensitive |
+| A turn of a session started or continued from the app ends (§8.4): the runner reports `done`, `failed` or `canceled` (a stop). Once per command (`occurrence` `run:<command id>`), its `id` the session's, `url` `hub://sessions/<session id>`, its space as above; the body is the session's title, a failure's reason after it. Nothing when another message of the session waits or runs (a newer one took over), for a `!` command, or while an app shows the session (read or polled it in the last 30 s) | `session.done`, `session.failed`, `session.stopped` | active, active, passive |
+| A terminal session's turn ends (§8.7): its hooks report `done` or `failed`. Once per turn, sent `HUB_SESSIONS_LIVE_PUSH_SECONDS` after it if the session did not work again meanwhile (a user at the keyboard types the next prompt); the same id, `url`, space and rules as above | `session.done`, `session.failed` | active |
 | WhatsApp needs the user (§5.1, kind `channel`): its session stays down after the server's restarts, asks for its QR code or failed; once per incident, a server restart included, its id `whatsapp`, its space the chat's, `url` `hub://today`. Its notification clears when WhatsApp works again | `channel.down` | active |
 
 - The first read of the copy is a baseline, not news.
+- **Delivery rules of the session pushes, per device** (`GET`, `PUT /sessions/alerts`, feature
+  `sessions_alerts`, listed with `HUB_PUSH` on). Each device that registered for pushes
+  (§11.1) has five switches, kept by the hub (not in its registration, so any paired app
+  edits any device's, and a device that registers again keeps them):
+  `needs_you` (the prompts, questions, plans and waits of `session.prompt`, and the computers'
+  warnings that share the kind; default true), `done` (`session.done`; true), `failed`
+  (`session.failed` and `session.stopped`, a stop being the other way a run ends short; true),
+  `only_away` (false) and `skip_viewed` (true).
+  - `GET /sessions/alerts` → `{"devices": [{"id", "name", "platform", "machine", "is_me",
+    "needs_you", "done", "failed", "only_away", "skip_viewed"}]}`: the paired apps with a
+    push token, a revoked one left out. `503 disabled` with pushes off.
+  - `PUT /sessions/alerts/{device_id}`, a body with any of the five switches (booleans, `422`
+    with the `field` otherwise; `404` for a device without a push registration), the others
+    kept → `{"device": {…}}`.
+  - `only_away` holds a session push back while the session's computer reports its user at
+    it: its runner's or uploader's `presence` (`{"idle_seconds"?, "locked"?}`, sent with the
+    end of a run (§8.4), with a terminal turn's `done` or `failed` (§8.7) and with the
+    computer's status (§8.9)) says the screen is unlocked and the last key or mouse event
+    was under 5 minutes ago. A report older than 10 minutes, or none (an older runner, a
+    computer that cannot tell, Windows), holds nothing back.
+  - `skip_viewed` sends nothing to a device that read or polled the session in the last 30
+    seconds (`GET /sessions/{id}` and its messages, the session's commands, prompts and
+    activity), for every session push.
+  - Whatever the rules, a turn that ends while any app shows the session sends no push, and
+    a muted repository or computer (§5.1) stays silent, as for a prompt.
+- **Reading clears.** `GET /sessions/{id}`, and answering one of its prompts, take the
+  delivered notifications of that session (its ended turns and terminal waits, a prompt's)
+  away from the other devices: a silent refresh whose `cleared` lists them (§11.2).
 - **Muted** (§5.1): an event about a muted repository (a PR's, a review's, a run's, an
   issue's, a deployment's, a session prompt's) or a muted computer (a session prompt's, a
   handoff's run or author) sends no alert; the silent refreshes and the badge still count
@@ -3961,7 +4010,8 @@ sent.
   state (`hub_push.STATES`): needs you for `pr.attention`, `pr.comment`,
   `review.requested`, `deploy.waiting`, `handoff.new`, `handoff.needs_you`, `reminder.due`,
   `chat.proposal`, `session.prompt`, `channel.down`; done for `pr.ready`, `pr.final`, `handoff.done`,
-  `chat.reply`; failed for `run.failed`. `issue.updated` and `meal.estimated` are
+  `chat.reply`, `session.done`; failed for `run.failed`, `session.failed`; idle for
+  `session.stopped`. `issue.updated` and `meal.estimated` are
   informational, no work state: their titles get no word. An item
   says otherwise where its row does: a PR with a red CI is failed, a PR closed or abandoned
   idle, a run note that failed failed, a new run note its run's state, a chat question
@@ -4090,6 +4140,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `PUT /sessions/usage` (feature `sessions_usage`) | `uploader` | §8.6 |
 | `GET /sessions/usage` (feature `sessions_usage`) | `app` | §8.6 |
 | `POST /sessions/live` (feature `sessions_live_state`) | `uploader` | §8.7 |
+| `GET /sessions/alerts`, `PUT /sessions/alerts/{device_id}` (feature `sessions_alerts`) | `app` | §11.3 |
 | `PUT /sessions/status` (feature `computers_status`) | `uploader` | §8.9 |
 | `GET /sessions/computers` (feature `computers_status`) | `app` | §8.9 |
 | `GET /sessions/computers/{machine}`, `POST /sessions/computers/{machine}/wake`, `POST`, `GET /sessions/computers/{machine}/sleep` (feature `computers_power`) | `app` (sleep: a trusted app) | §8.9 |

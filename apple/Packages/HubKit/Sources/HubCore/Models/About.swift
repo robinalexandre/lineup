@@ -267,6 +267,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     case computersSetup = "computers_setup"
     /// The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
     case sessionsLastReply = "sessions_last_reply"
+    /// A push when a run or a terminal session ends, and each device's delivery rules for the
+    /// pushes of sessions (§11.3). An older hub lists neither.
+    case sessionsAlerts = "sessions_alerts"
     /// Local usage analytics: screens and actions used, kept on this hub only (§35). The app
     /// sends nothing unless the hub lists it (`HubCapabilities.listsUsageAnalytics`).
     case usageAnalytics = "usage_analytics"

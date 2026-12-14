@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -22,9 +23,18 @@ from starlette.concurrency import run_in_threadpool
 
 from lineup_agent import hub_needs_you
 from lineup_agent.config import get_settings
-from lineup_agent.hub import ROUTE, invalid, read_json, require_device, respond
+from lineup_agent.hub import (
+    ROUTE,
+    AppDevice,
+    HubError,
+    invalid,
+    not_found,
+    read_json,
+    require_device,
+    respond,
+)
 from lineup_agent.hub_overview import HANDOFF_WAITING, _item
-from lineup_agent.hub_push import Event
+from lineup_agent.hub_push import Event, PushCenter, SessionAlerts
 from lineup_agent.hub_sessions import (
     _INGEST_SESSION_ID,
     EARLIEST_INSTANT,
@@ -218,16 +228,42 @@ def wait_event(app: Any, store: SessionStore, session_id: str, live: dict[str, A
         occurrence=f"terminal:{live['since']}",
         repo=facts["repo"] or None,
         machine=live["machine"],
+        session_id=session_id,
     )
 
 
-def _due(store: SessionStore, session_id: str, since: str) -> dict[str, Any] | None:
-    """The wait, when it still holds since ``since`` and was not pushed; marked pushed."""
+def end_event(app: Any, store: SessionStore, session_id: str, live: dict[str, Any]) -> Event:
+    """The push of a terminal session's turn that ended, finished or failed."""
+    s = strings(get_settings().language or "en")
+    facts = _wait_facts(store, session_id, live)
+    failed = live["state"] == "failed"
+    title = (s.hub_push_session_failed if failed else s.hub_push_session_done).format(
+        machine=live["machine"]
+    )
+    body = clean_line(facts["title"] or facts["repo"], 140)
+    return Event(
+        kind="session.failed" if failed else "session.done",
+        item_id=session_id,
+        space=_space(app, {**facts, "title": title, "body": body}),
+        title=title,
+        body=body,
+        thread="sessions",
+        url=f"hub://sessions/{session_id}",
+        occurrence=f"terminal-end:{live['since']}",
+        repo=facts["repo"] or None,
+        machine=live["machine"],
+        session_id=session_id,
+    )
+
+
+def _due(
+    store: SessionStore, session_id: str, since: str, state: str = "needs_you"
+) -> dict[str, Any] | None:
+    """The state, when it still holds since ``since`` and was not pushed; marked pushed."""
     with store.lock, store.db:
         row = store.db.execute(
-            "SELECT pushed_at FROM session_live WHERE session_id = ? AND state = 'needs_you' "
-            "AND since = ?",
-            (session_id, since),
+            "SELECT pushed_at FROM session_live WHERE session_id = ? AND state = ? AND since = ?",
+            (session_id, state, since),
         ).fetchone()
         if row is None or row["pushed_at"]:
             return None
@@ -238,10 +274,13 @@ def _due(store: SessionStore, session_id: str, since: str) -> dict[str, Any] | N
     return store.live_of([session_id]).get(session_id)
 
 
-def push_later(app: Any, store: SessionStore, session_id: str, since: str) -> None:
-    """In HUB_SESSIONS_LIVE_PUSH_SECONDS, one push for this wait if it still holds: a user
-    at the keyboard answers before. Nothing when pushes are off or the delay is 0; a
-    restart of the server forgets the wait's push (the row stays in Today)."""
+def push_later(
+    app: Any, store: SessionStore, session_id: str, since: str, state: str = "needs_you"
+) -> None:
+    """In HUB_SESSIONS_LIVE_PUSH_SECONDS, one push for this wait, or for this turn's end
+    (``done``, ``failed``), if it still holds: a user at the keyboard answers, or types the
+    next prompt, before. Nothing when pushes are off or the delay is 0; a restart of the
+    server forgets the push (a wait's row stays in Today)."""
     center = getattr(app.state, "hub_push", None)
     delay = get_settings().hub_sessions_live_push_seconds
     if center is None or not getattr(center, "enabled", False) or delay <= 0:
@@ -249,9 +288,10 @@ def push_later(app: Any, store: SessionStore, session_id: str, since: str) -> No
 
     async def later() -> None:
         await asyncio.sleep(delay)
-        live = await run_in_threadpool(_due, store, session_id, since)
+        live = await run_in_threadpool(_due, store, session_id, since, state)
         if live is not None:
-            event = await run_in_threadpool(wait_event, app, store, session_id, live)
+            build = wait_event if state == "needs_you" else end_event
+            event = await run_in_threadpool(build, app, store, session_id, live)
             center.notify(event)
 
     task = asyncio.get_running_loop().create_task(later())
@@ -263,8 +303,8 @@ def _told(app: Any, store: SessionStore, changes: list[dict]) -> None:
     """Every device reads its sessions again (and Today when a wait came or went); a wait
     that ended takes its notification away everywhere."""
     for change in changes:
-        if change["state"] == "needs_you":
-            push_later(app, store, change["session_id"], change["at"])
+        if change["state"] in ("needs_you", "done", "failed"):
+            push_later(app, store, change["session_id"], change["at"], change["state"])
     center = getattr(app.state, "hub_push", None)
     if center is None or not getattr(center, "enabled", False) or not changes:
         return
@@ -280,8 +320,69 @@ async def post_live(request: Request, device: UploaderDevice) -> Response:
     body = await read_json(request, LIVE_BODY)
     machine, events = parse_events(body, device, store.now())
     changes = await run_in_threadpool(store_events, store, machine, events)
+    center = getattr(request.app.state, "hub_push", None)
+    if center is not None and getattr(center, "enabled", False):
+        center.note_presence(machine, body.get("presence"))
     _told(request.app, store, changes)
     return respond(request, {"machine": machine, "stored": len(events), "changed": len(changes)})
+
+
+# --- The delivery rules of each device (API §11.3) ------------------------------------------
+
+
+def _alert_center(request: Request) -> PushCenter:
+    center = getattr(request.app.state, "hub_push", None)
+    if center is None or not getattr(center, "enabled", False):
+        raise HubError(503, "disabled", "Push notifications are not set up on this server.")
+    return center
+
+
+def _alert_row(device: Device, alerts: SessionAlerts, me: str) -> dict[str, Any]:
+    return {
+        "id": device.id,
+        "name": device.name,
+        "platform": device.platform,
+        "machine": device.machine,
+        "is_me": device.id == me,
+        **alerts.as_json(),
+    }
+
+
+@router.get("/sessions/alerts")
+async def get_alerts(request: Request, me: AppDevice) -> Response:
+    """The devices that registered for pushes, each with what it chose for the pushes of
+    sessions: a switch for what needs the user, a run that finished, one that failed or
+    stopped, "only when I'm away from the computer" and "not for the session I'm looking at"."""
+    center = _alert_center(request)
+    kept = center.session_alerts()
+    rows = [
+        _alert_row(device, kept.get(device.id, SessionAlerts()), me.id)
+        for device in center.store.devices()
+        if device.kind == "app" and device.revoked_at is None and device.push_environment
+    ]
+    return respond(request, {"devices": rows})
+
+
+@router.put("/sessions/alerts/{device_id}")
+async def put_alerts(device_id: str, request: Request, me: AppDevice) -> Response:
+    """Changes what the body names of one device's rules, keeps the rest: any paired app
+    sets any device's, as it changes what is sent to a phone, never what runs."""
+    center = _alert_center(request)
+    body = await read_json(request)
+    device = next((d for d in center.store.devices() if d.id == device_id), None)
+    if device is None or device.kind != "app" or device.revoked_at is not None:
+        raise not_found("No such device.")
+    changes: dict[str, bool] = {}
+    for key, value in body.items():
+        if key not in SessionAlerts.__dataclass_fields__:
+            raise invalid(key, f"{key} is not a rule of session pushes.")
+        if not isinstance(value, bool):
+            raise invalid(key, f"{key} is true or false.")
+        changes[key] = value
+    alerts = replace(center.session_alerts().get(device_id, SessionAlerts()), **changes)
+    center.set_session_alerts(device_id, alerts)
+    log.info("Hub: session push rules of %s set by %s", device_id, me.id)
+    return respond(request, {"device": _alert_row(device, alerts, me.id)})
 
 
 # --- Today's "Needs you" ---------------------------------------------------------------------

@@ -450,6 +450,9 @@ async def note_status(app: Any, store: SessionStore, machine: str, body: dict[st
     stored = await run_in_threadpool(store_status, store, machine, status)
     if stored["begin"]:
         push_alerts(app, machine, status, stored)
+    center = getattr(app.state, "hub_push", None)
+    if stored["stored"] and center is not None and getattr(center, "enabled", False):
+        center.note_presence(machine, body.get("presence"))
     return stored["stored"]
 
 

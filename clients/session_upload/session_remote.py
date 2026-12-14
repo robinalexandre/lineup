@@ -2499,6 +2499,8 @@ def tell(
     body: dict[str, Any] = {"run_id": delivery.run_id, "event": name, **extra}
     if detail:
         body["detail"] = su.clean_line(detail, 500)
+    if name in ("done", "failed", "canceled") and (presence := su.computer_presence()):
+        body["presence"] = presence
     try:
         answer = runner.hub.call(
             "POST", f"/sessions/remote/runner/commands/{delivery.id}/events", body

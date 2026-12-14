@@ -36,6 +36,11 @@ struct MockDatabase: Sendable {
     var needsYouSeen: [String: String] = [:]
     var needsYouSettings = NeedsYouSettings(
         sounds: Dictionary(uniqueKeysWithValues: PushCategory.allCases.map { ($0.rawValue, NotificationSound.default) }))
+    /// The devices that get pushes and their rules for the pushes of sessions (§11.3).
+    var sessionAlerts: [SessionAlertDevice] = [
+        SessionAlertDevice(id: "d_phone", name: "iPhone", platform: "ios", isMe: true),
+        SessionAlertDevice(id: "d_mac", name: "MacBook", platform: "macos", machine: "mac"),
+    ]
     var guides: [Guide] = []
     /// Guides deleted from the app, by id, until restored (the server keeps them 30 days).
     var trash: [String: Guide] = [:]

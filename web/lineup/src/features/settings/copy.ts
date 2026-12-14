@@ -389,6 +389,20 @@ const fr = {
     off: 'Ce hub ne garde pas encore ces réglages.',
   },
 
+  sessionAlerts: {
+    title: 'Notifications des sessions',
+    footer:
+      'Chaque appareil règle ses propres notifications, quand une session a besoin de toi, termine, échoue ou est arrêtée. « Seulement quand je suis loin de l’ordinateur » suit ce que l’ordinateur de la session signale (inactif ou verrouillé). Sans signal, la notification part.',
+    none: 'Aucun appareil ne reçoit encore de notifications.',
+    needsYou: 'Une session a besoin de toi',
+    done: 'Une session a terminé',
+    failed: 'Une session a échoué ou a été arrêtée',
+    onlyAway: 'Seulement quand je suis loin de l’ordinateur',
+    skipViewed: 'Pas pour la session que je regarde',
+    label: 'Réglages des notifications de sessions',
+    off: 'Ce hub ne garde pas encore ces réglages.',
+  },
+
   mainChannels: {
     title: 'Discussion principale',
     get footer() {
@@ -892,6 +906,20 @@ const en: typeof fr = {
       deploy_waiting: 'Deployment to review',
     },
     label: 'Needs you settings',
+    off: 'This hub doesn’t keep these settings yet.',
+  },
+
+  sessionAlerts: {
+    title: 'Session notifications',
+    footer:
+      'Each device chooses its own: tell me when a session needs me, finishes, fails or is stopped. “Only when I’m away from the computer” follows what the session’s computer reports (idle or locked); with no report, the notification is sent.',
+    none: 'No device gets notifications yet.',
+    needsYou: 'A session needs you',
+    done: 'A session finished',
+    failed: 'A session failed or was stopped',
+    onlyAway: 'Only when I’m away from the computer',
+    skipViewed: 'Not for the session I’m looking at',
+    label: 'Session notification settings',
     off: 'This hub doesn’t keep these settings yet.',
   },
 
@@ -1430,6 +1458,20 @@ const es: typeof fr = {
     off: 'Este hub aún no guarda estos ajustes.',
   },
 
+  sessionAlerts: {
+    title: 'Notificaciones de las sesiones',
+    footer:
+      'Cada dispositivo elige lo suyo: avisar cuando una sesión te necesita, termina, falla o se detiene. «Solo cuando estoy lejos del ordenador» sigue lo que informa el ordenador de la sesión (inactivo o bloqueado); sin informe, el aviso se envía.',
+    none: 'Ningún dispositivo recibe notificaciones todavía.',
+    needsYou: 'Una sesión te necesita',
+    done: 'Una sesión ha terminado',
+    failed: 'Una sesión ha fallado o se ha detenido',
+    onlyAway: 'Solo cuando estoy lejos del ordenador',
+    skipViewed: 'No para la sesión que estoy mirando',
+    label: 'Ajustes de las notificaciones de sesiones',
+    off: 'Este hub aún no guarda estos ajustes.',
+  },
+
   mainChannels: {
     title: 'Chat principal',
     get footer() {
@@ -1961,6 +2003,20 @@ const zh: typeof fr = {
     off: '此 hub 尚不保存这些设置。',
   },
 
+  sessionAlerts: {
+    title: '会话通知',
+    footer:
+      '每台设备各自选择：会话需要你、完成、失败或被停止时是否通知。“离开电脑时”以会话所在电脑上报的空闲或锁屏为准；没有上报时照常发送。',
+    none: '还没有设备开启通知。',
+    needsYou: '会话需要你',
+    done: '会话已完成',
+    failed: '会话失败或被停止',
+    onlyAway: '仅在我离开电脑时',
+    skipViewed: '不通知我正在看的会话',
+    label: '会话通知设置',
+    off: '此 hub 尚不保存这些设置。',
+  },
+
   mainChannels: {
     title: '主聊天',
     get footer() {
@@ -2150,6 +2206,12 @@ export const featureOffCopy = localized({ fr: fr.featureOff, en: en.featureOff, 
 export const approvalsCopy = localized({ fr: fr.approvals, en: en.approvals, es: es.approvals, zh: zh.approvals });
 export const mailSendCopy = localized({ fr: fr.mailSend, en: en.mailSend, es: es.mailSend, zh: zh.mailSend });
 export const needsYouCopy = localized({ fr: fr.needsYou, en: en.needsYou, es: es.needsYou, zh: zh.needsYou });
+export const sessionAlertsCopy = localized({
+  fr: fr.sessionAlerts,
+  en: en.sessionAlerts,
+  es: es.sessionAlerts,
+  zh: zh.sessionAlerts,
+});
 export const mainChannelsCopy = localized({
   fr: fr.mainChannels,
   en: en.mainChannels,

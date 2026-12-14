@@ -22,11 +22,17 @@ struct NotificationSettings: View {
     private static let everydayAll: [PushCategory] = [.chatReply, .chatProposal, .reminderDue, .mealEstimated]
     @Environment(HubCapabilities.self) private var capabilities
 
+    /// The hub keeps this device's rules for the pushes of sessions (hub-api.md §11.3): its own
+    /// section then holds the switch for what needs the user, in place of the one category.
+    private var hasSessionRules: Bool {
+        capabilities.offers(HubFeature.sessionsAlerts) && model.overview.sessionAlerts != nil
+    }
+
     /// The deployments' switch only while the hub lists them; a session's prompts only while
-    /// the hub lets the app talk to sessions.
+    /// the hub lets the app talk to sessions (and has no rules of its own for them).
     private var pro: [PushCategory] {
         Self.proAll.filter { $0 != .deployWaiting || capabilities.reviewsDeployments }
-            + (capabilities.offers(HubFeature.sessionsRemote) ? [.sessionPrompt] : [])
+            + (capabilities.offers(HubFeature.sessionsRemote) && !hasSessionRules ? [.sessionPrompt] : [])
     }
 
     /// The chat's switches only while the hub serves the chat.
@@ -46,6 +52,10 @@ struct NotificationSettings: View {
                 }
             } header: {
                 Label(CommonCopy.string("scope.pro"), systemImage: "briefcase.fill")
+            }
+
+            if let rules = model.overview.sessionAlerts?.rules, hasSessionRules {
+                sessionRulesSection(rules)
             }
 
             Section {
@@ -93,9 +103,56 @@ struct NotificationSettings: View {
             await readAuthorization()
         }
         .task { await model.overview.loadNeedsYouSettings() }
+        .task {
+            if capabilities.offers(HubFeature.sessionsAlerts) { await model.overview.loadSessionAlerts() }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await readAuthorization() } }
         }
+    }
+
+    // MARK: Sessions (hub-api.md §11.3): this device's rules
+
+    /// A switch per kind (needs you, done, failed or stopped), "only when I'm away from the
+    /// computer" and "not for the session I'm looking at", kept by the hub for this device. The
+    /// needs-you switch is also the category's, so a device that had turned prompts off stays off.
+    private func sessionRulesSection(_ rules: SessionAlertRules) -> some View {
+        let prompts = settings.category(.sessionPrompt)
+        return Section {
+            sessionSwitch("settings.notifications.sessions.needs_you", isOn: Binding {
+                rules.needsYou && prompts.wrappedValue
+            } set: { on in
+                prompts.wrappedValue = on
+                Task { await setRules(SessionAlertsUpdate(needsYou: on), "settings.notifications.sessions.needs_you") }
+            })
+            sessionSwitch("settings.notifications.sessions.done", isOn: ruleBinding(\.done, rules) { SessionAlertsUpdate(done: $0) })
+            sessionSwitch("settings.notifications.sessions.failed", isOn: ruleBinding(\.failed, rules) { SessionAlertsUpdate(failed: $0) })
+            sessionSwitch("settings.notifications.sessions.only_away", isOn: ruleBinding(\.onlyAway, rules) { SessionAlertsUpdate(onlyAway: $0) })
+            sessionSwitch(
+                "settings.notifications.sessions.skip_viewed", isOn: ruleBinding(\.skipViewed, rules) { SessionAlertsUpdate(skipViewed: $0) })
+        } header: {
+            Text(SettingsCopy.string("settings.notifications.sessions.header"))
+        } footer: {
+            SettingsFooter(SettingsCopy.string("settings.notifications.sessions.footer"))
+        }
+    }
+
+    private func sessionSwitch(_ key: String.LocalizationValue, isOn: Binding<Bool>) -> some View {
+        Toggle(SettingsCopy.string(key), isOn: isOn)
+    }
+
+    private func ruleBinding(
+        _ keyPath: KeyPath<SessionAlertRules, Bool>, _ rules: SessionAlertRules, _ update: @escaping (Bool) -> SessionAlertsUpdate
+    ) -> Binding<Bool> {
+        Binding {
+            rules[keyPath: keyPath]
+        } set: { on in
+            Task { await setRules(update(on), "settings.notifications.sessions.header") }
+        }
+    }
+
+    private func setRules(_ update: SessionAlertsUpdate, _ label: String.LocalizationValue) async {
+        await model.overview.setSessionAlerts(update, label: SettingsCopy.string(label))
     }
 
     // MARK: "Needs you" (hub-api.md §5.1): what every device shares

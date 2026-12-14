@@ -123,6 +123,11 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
     /// needs the card: the command, the risk and the rules "always" would add are read before
     /// any allow, and only a trusted app may answer, so the notification only opens the session.
     case sessionPrompt = "session.prompt"
+    /// A turn of a session ended (§11.3): finished, failed or stopped. The notification opens the
+    /// session, where the reply, the diff or the error is read.
+    case sessionDone = "session.done"
+    case sessionFailed = "session.failed"
+    case sessionStopped = "session.stopped"
     /// Local: a kitchen timer reached its end.
     case timerDone = "timer.done"
     /// Local: the next step of a workout while the app is in the background.
@@ -150,7 +155,7 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
         case .reminderDueRepeating: [.doneForToday, .inAnHour, .tomorrow]
         case .timerDone: [.stopTimer, .addMinute]
         case .chatReply: [.reply, .open]
-        case .chatProposal, .sessionPrompt: [.open]
+        case .chatProposal, .sessionPrompt, .sessionDone, .sessionFailed, .sessionStopped: [.open]
         }
     }
 
@@ -179,6 +184,7 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
         case .workoutStep: .guides
         case .chatReply, .chatProposal: .chat
         case .sessionPrompt: .sessionsRemote
+        case .sessionDone, .sessionFailed, .sessionStopped: .sessionsAlerts
         case .timerDone: nil
         }
     }
@@ -233,6 +239,7 @@ extension PushKind {
         case .reminderDue: "reminder"
         case .reviewRequested: "review"
         case .mealEstimated: "meals"
+        case .sessionDone, .sessionFailed, .sessionStopped: "sessions"
         case .chatReply, .chatProposal, .sessionPrompt, .unknown: nil
         }
     }
