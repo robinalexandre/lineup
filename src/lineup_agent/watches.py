@@ -43,13 +43,17 @@ from lineup_agent.hub_prs import plain as hub_plain
 from lineup_agent.i18n import strings
 from lineup_agent.tools.base import Tool, ToolContext, ToolError, describe_whole
 from lineup_agent.watch_sites import (
+    BLOCKED,
     BUDGET,
     CATALOG,
     FAILED,
     NEEDS_COMPUTER,
     NEEDS_SETUP,
     OK,
+    READ,
     READY,
+    SKIPPED_BUDGET,
+    SKIPPED_QUIET,
     Adapter,
     AnySite,
     Budget,
@@ -62,10 +66,14 @@ from lineup_agent.watch_sites import (
     Reader,
     SiteResult,
     SiteSearch,
+    Visit,
     WatchQuery,
     is_listing,
     normal_text,
+    outcome_of,
     radius_words,
+    same_site,
+    site_of,
     source_of,
 )
 
@@ -96,6 +104,10 @@ MIN_RADIUS_M = 100
 MAX_RADIUS_M = 1_000_000
 MAX_LINES = 5
 GONE_KEEP_DAYS = 30
+# The sites the runs reached: the latest visits per host, for a while, the latest hosts.
+MAX_VISITS_PER_HOST = 5
+VISIT_KEEP_DAYS = 30
+MAX_VISITED_HOSTS = 40
 # Two offers of different links are the same thing when their titles share this much.
 SAME_TITLE = 0.75
 SAME_PRICE = 0.10
@@ -965,6 +977,14 @@ class WatchRunner:
                 except Exception as exc:
                     log.warning("Watch %s, %s: %s", watch["id"], source, exc)
                     results[source] = SiteResult(status=FAILED, note=type(exc).__name__)
+                result = results[source]
+                host = named_host(source)
+                # An adapter that says nothing of the sites it reached (an API, a site
+                # needing the computer) reached the one the source names.
+                if not result.visits and host and result.status != NEEDS_SETUP:
+                    count = len(result.offers) if result.status == OK else 0
+                    outcome = outcome_of(result.status)
+                    result.visits.append(Visit(host, adapter.how, outcome, count))
                 for found in results[source].offers:
                     found.site = found.site or source
         finally:
@@ -979,6 +999,7 @@ class WatchRunner:
             source: {"status": r.status, "note": r.note, "count": len(r.offers), "at": iso(now)}
             for source, r in results.items()
         }
+        record_visits(watch, results, now)
         watch["status"] = _status(results, budget, watch["spent"]["calls"] >= self.calls_per_month)
         watch["runs"] = watch.get("runs", 0) + 1
         watch["last_run"] = iso(now)
@@ -1183,6 +1204,98 @@ def _status(results: dict[str, SiteResult], budget: Budget, month_spent: bool) -
     return "ok"
 
 
+# --- The sites the runs reached ---------------------------------------------------------
+
+# Within one run, the outcome that says most of a site reached several times.
+_OUTCOME_RANK = (READ, BLOCKED, NEEDS_COMPUTER, SKIPPED_BUDGET, SKIPPED_QUIET, FAILED)
+
+
+def named_host(source: str) -> str:
+    """The host a source names ("" for any site)."""
+    found = source_of(source)
+    if found is None:
+        return ""
+    kind, value = found
+    if kind == "catalog":
+        return CATALOG[value].host
+    if kind == "site":
+        return value
+    return site_of(value) if kind in ("page", "feed") else ""
+
+
+def source_name(source: str) -> str:
+    """A source as a visit names it: ``any``, a catalog key, else a host, never an address
+    (a product page's or a feed's may hold a search)."""
+    found = source_of(source)
+    if found is None:
+        return ""
+    kind, value = found
+    return value if kind in ("any", "catalog", "site") else site_of(value)
+
+
+def _rank(outcome: str) -> int:
+    return _OUTCOME_RANK.index(outcome) if outcome in _OUTCOME_RANK else len(_OUTCOME_RANK)
+
+
+def record_visits(watch: dict[str, Any], results: dict[str, SiteResult], now: datetime) -> None:
+    """Each host a run reached, once per source: kept newest first, a few per host, for
+    VISIT_KEEP_DAYS, the MAX_VISITED_HOSTS reached last."""
+    at = iso(now)
+    fresh: dict[tuple[str, str], dict[str, Any]] = {}
+    for source, result in results.items():
+        name = source_name(source)
+        for visit in result.visits:
+            if not visit.host:
+                continue
+            entry = fresh.get((visit.host, name))
+            if entry is None:
+                fresh[(visit.host, name)] = {
+                    "at": at, "source": name, "how": visit.how,
+                    "outcome": visit.outcome, "count": visit.count,
+                }  # fmt: skip
+                continue
+            entry["count"] += visit.count
+            if _rank(visit.outcome) < _rank(entry["outcome"]):
+                entry["outcome"], entry["how"] = visit.outcome, visit.how
+    hosts: dict[str, list[dict[str, Any]]] = {
+        h: list(v) for h, v in (watch.get("visited") or {}).items() if isinstance(v, list)
+    }
+    for (host, _), entry in fresh.items():
+        hosts[host] = [entry, *hosts.get(host, [])]
+    limit = iso(now - timedelta(days=VISIT_KEEP_DAYS))
+    kept = {}
+    for host, visits in hosts.items():
+        recent = [v for v in visits if isinstance(v, dict) and str(v.get("at")) >= limit]
+        if recent:
+            kept[host] = recent[:MAX_VISITS_PER_HOST]
+    latest = sorted(kept, key=lambda h: kept[h][0]["at"], reverse=True)[:MAX_VISITED_HOSTS]
+    watch["visited"] = {h: kept[h] for h in latest}
+
+
+def _host_label(host: str) -> str:
+    return next((s.label for s in CATALOG.values() if same_site(host, s.host)), host)
+
+
+def visited_json(watch: dict[str, Any]) -> list[dict[str, Any]]:
+    """The sites the runs reached, the latest first, each with its visits newest first; then
+    the sites the watch names that no run reached yet (no visits)."""
+    named = [h for h in (named_host(s) for s in watch["sources"]) if h]
+    out = [
+        {
+            "host": host,
+            "label": _host_label(host),
+            "named": any(same_site(host, n) for n in named),
+            "visits": [dict(v) for v in visits],
+        }
+        for host, visits in (watch.get("visited") or {}).items()
+    ]
+    out.sort(key=lambda s: s["visits"][0]["at"], reverse=True)
+    for host in named:
+        if not any(same_site(host, s["host"]) for s in out):
+            out.append({"host": host, "label": _host_label(host), "named": True, "visits": []})
+    return out
+
+
 # --- What the hub and the tools show ---------------------------------------------------
 
 
@@ -1285,6 +1398,7 @@ def detail_json(watch: dict[str, Any], sources: Sources | None = None) -> dict[s
         "spent": {"month": watch["spent"]["month"], "calls": watch["spent"]["calls"]},
         "created": watch["created"],
         "hidden": hidden_json(watch, seen),
+        "visited": visited_json(watch),
     }
 
 

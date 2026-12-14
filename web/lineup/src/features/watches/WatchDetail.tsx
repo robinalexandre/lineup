@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { PricePoint, WatchDetail, WatchGroup, WatchOffer } from '../../api/watches';
 import { Banner } from '../../design/components';
 import { Icon, type IconName } from '../../design/Icon';
+import { Menu } from '../../design/Menu';
 import { agoAge, clock, parseInstant, relativeDay, shortDate } from '../../shared/format';
 import { locale } from '../../shared/i18n';
 import { watchesCopy as copy } from './copy';
@@ -19,6 +20,7 @@ export function WatchDetailPane({
   onPause,
   onDelete,
   onHide,
+  onSitesVisited,
 }: {
   watch: WatchDetail;
   now: Date;
@@ -29,6 +31,8 @@ export function WatchDetailPane({
   onDelete: () => void;
   /** Hides a listing, or shows it again; absent where the server can't (no `watches_hide`). */
   onHide?: (offer: WatchOffer, hidden: boolean) => void;
+  /** Opens Sites visited; absent where the server lists none (no `watches_visited`). */
+  onSitesVisited?: () => void;
 }) {
   const hidden = watch.hidden ?? [];
   const currency = watch.best?.currency ?? watch.criteria.currency;
@@ -87,6 +91,7 @@ export function WatchDetailPane({
             <Icon name="trash" size={14} />
             {copy.action.delete}
           </button>
+          {onSitesVisited ? <Menu label={copy.action.more} items={[{ label: copy.action.sitesVisited, icon: 'list', onSelect: onSitesVisited }]} /> : null}
         </div>
       </header>
 

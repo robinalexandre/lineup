@@ -135,6 +135,26 @@ enum WatchesCopy {
         }
     }
 
+    /// What came of one visit to a site, in plain words; an outcome a newer hub adds reads as "Visited".
+    static func visitOutcome(_ visit: WatchVisit) -> String {
+        switch visit.outcome {
+        case .read: visit.count == 0 ? string("watches.visited.read.none") : string("watches.visited.read \(visit.count)")
+        case .blocked: string("watches.visited.blocked")
+        case .failed: string("watches.visited.failed")
+        case .budget: string("watches.visited.budget")
+        case .quietHours: string("watches.visited.quiet_hours")
+        case .needsComputer: string("watches.visited.needs_computer")
+        case .unknown: string("watches.visited.unknown")
+        }
+    }
+
+    /// How a site was reached and from which of the watch's sources: "Web search, from Any site".
+    static func visitVia(_ visit: WatchVisit) -> String {
+        let source = visit.source == "any" ? string("watches.site.any") : visit.source
+        guard let way = how(visit.how) else { return source }
+        return source.isEmpty ? way : string("watches.visited.via \(way) \(source)")
+    }
+
     /// "Up to 1 800 € · used · Lyon, 30 km · 3 Apr → 17 Apr".
     static func criteria(_ criteria: WatchCriteria) -> [String] {
         var lines: [String] = []

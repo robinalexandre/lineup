@@ -76,6 +76,24 @@ the chat (`hide_watch_offer`).
   it after 30 days, like any gone offer.
 - An older Lineup app doesn't offer Hide and simply doesn't see the hidden listings.
 
+## Sites visited
+
+**Sites visited** in a watch's menu (the "…" menu) lists the sites its runs actually reached,
+even those that gave nothing, so you can check whether leboncoin or pap.fr were used. Each
+site shows its name, the last visit and what came of it: listings read (0 included), blocked
+by a bot check, failed, skipped (the cost cap), or not read because it needs your computer.
+A site the watch names that no run reached yet shows **not visited yet**.
+
+- **Every site reached.** For `any`, every page the web search returned, grouped by site;
+  pages past the four a search may lead to show as skipped for the cost cap. A site named by
+  its domain shows even when its search found nothing there (read, no listings).
+- **Sites only**: the site's name (its host), never an address or the search's words.
+- **Kept in the watch**: the last 5 visits of each site, for 30 days, the 40 sites reached
+  last.
+- Runs go on during the quiet hours (only messages wait), so no visit says "skipped for the
+  quiet hours" today; the apps know the words for when one does.
+- An older Lineup app, or a server older than this, shows no Sites visited.
+
 ## The place
 
 In Lineup on Apple devices, a watch's place is picked on a map, as in Settings › Places:

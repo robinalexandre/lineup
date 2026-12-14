@@ -7,6 +7,7 @@ import {
   type CatalogSite,
   type Condition,
   type PricePoint,
+  type SiteVisit,
   type WatchDetail,
   type WatchEvery,
   type WatchInput,
@@ -94,6 +95,31 @@ export function everyLabel(every: string, at: string): string {
 
 export function siteLabel(source: string, label: string): string {
   return source === 'any' ? copy.anySite : label;
+}
+
+/** What came of one visit, in plain words; an outcome a newer hub adds reads as a neutral "Visited". */
+export function visitOutcome(visit: Pick<SiteVisit, 'outcome' | 'count'>): string {
+  const words = copy.visited.outcome;
+  switch (visit.outcome) {
+    case 'read':
+      return words.read(typeof visit.count === 'number' ? visit.count : 0);
+    case 'blocked':
+    case 'failed':
+    case 'budget':
+    case 'quiet_hours':
+    case 'needs_computer':
+      return words[visit.outcome];
+    default:
+      return words.unknown;
+  }
+}
+
+/** How a site was reached, and from which of the watch's sources: "Web search, from Any site". */
+export function visitVia(visit: Pick<SiteVisit, 'how' | 'source'>): string {
+  const how = copy.how[visit.how];
+  const source = visit.source === 'any' ? copy.anySite : visit.source;
+  if (!how) return source;
+  return source ? copy.visited.via(how, source) : how;
 }
 
 /** The points of a sparkline, priced ones only, as an SVG path in a `width` × `height` box. */

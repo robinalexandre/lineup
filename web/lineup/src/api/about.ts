@@ -85,6 +85,9 @@ export const FEATURES = [
   // One listing of a watch hidden for good, and Hidden listings to bring it back (§26): absent
   // from a hub that predates it, and the watch then offers no Hide.
   'watches_hide',
+  // The sites a watch's runs reached, in its "…" menu (§26): absent from a hub that predates it,
+  // and the watch then offers no Sites visited.
+  'watches_visited',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

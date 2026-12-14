@@ -1,6 +1,6 @@
 ---
 source: docs/watches.md
-source-sha256: f94e19303a41cd25b05bec6a0a891d01c927aebf8f96a9f9ec2cfdebc02a30ca
+source-sha256: 6f200731718662432cb8ab57cf08a1363f90ed00ee26b402d0d70040a6d3ec32
 ---
 
 # Veilles
@@ -87,6 +87,28 @@ taille, une arnaque) peut être masquée de sa veille : **Masquer** sur l'annonc
   avec elle au bout de 30 jours, comme toute offre disparue.
 - Une version plus ancienne de Lineup ne propose pas Masquer et ne voit simplement pas les
   annonces masquées.
+
+## Sites visités
+
+**Sites visités**, dans le menu d'une veille (le menu « … »), liste les sites que ses passages
+ont vraiment atteints, même ceux qui n'ont rien donné : vous voyez si leboncoin ou pap.fr ont
+servi. Chaque site montre son nom, la dernière visite et ce qu'elle a donné : des annonces
+lues (0 compris), bloqué par une vérification anti-robot, échec, sauté (le plafond de coût),
+ou pas lu parce qu'il faut votre ordinateur. Un site que la veille nomme et qu'aucun passage
+n'a encore atteint montre **pas encore visité**.
+
+- **Tous les sites atteints.** Pour `any`, chaque page que la recherche web a renvoyée,
+  regroupée par site ; les pages au-delà des quatre qu'une recherche peut ouvrir s'affichent
+  sautées pour le plafond de coût. Un site nommé par son domaine s'affiche même quand sa
+  recherche n'y a rien trouvé (lu, aucune annonce).
+- **Les sites seulement** : le nom du site (son hôte), jamais une adresse ni les mots de la
+  recherche.
+- **Gardés dans la veille** : les 5 dernières visites de chaque site, pendant 30 jours, les
+  40 sites atteints en dernier.
+- Les passages continuent pendant les heures calmes (seuls les messages attendent) : aucune
+  visite ne dit « sautée pendant les heures calmes » aujourd'hui ; les applis ont déjà les mots
+  pour le jour où une le dira.
+- Une version plus ancienne de Lineup, ou un serveur plus ancien, n'affiche pas Sites visités.
 
 ## Le lieu
 

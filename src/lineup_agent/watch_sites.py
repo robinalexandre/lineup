@@ -69,6 +69,9 @@ EXTRACT_TOKENS = 1500
 # What a status says to the apps (docs/hub-api.md, Watches).
 READY, NEEDS_SETUP, NEEDS_COMPUTER = "ready", "needs_setup", "needs_computer"
 OK, FAILED, BUDGET = "ok", "failed", "budget_reached"
+# What came of one site a run reached (a Visit's outcome, docs/hub-api.md, Watches).
+READ, BLOCKED, SKIPPED_BUDGET, SKIPPED_QUIET = "read", "blocked", "budget", "quiet_hours"
+_OUTCOMES = {OK: READ, FAILED: FAILED, BUDGET: SKIPPED_BUDGET, NEEDS_COMPUTER: NEEDS_COMPUTER}
 
 # A bot check's own words or addresses, on a page a server got instead of the site.
 _BOT_CHECK = re.compile(
@@ -108,10 +111,34 @@ class Found:
 
 
 @dataclass
+class Visit:
+    """One site a source reached in a run, by its host only (never an address)."""
+
+    host: str
+    how: str  # "page", "search", "computer", "feed", "api"
+    outcome: str  # READ, BLOCKED, FAILED, SKIPPED_BUDGET, SKIPPED_QUIET, NEEDS_COMPUTER
+    count: int = 0  # the listings read there
+
+
+@dataclass
 class SiteResult:
     offers: list[Found] = field(default_factory=list)
     status: str = OK
     note: str = ""
+    visits: list[Visit] = field(default_factory=list)
+
+
+def outcome_of(status: str) -> str:
+    return _OUTCOMES.get(status, FAILED)
+
+
+def visited(result: SiteResult, host: str, how: str, outcome: str = "") -> SiteResult:
+    """The result, with the site it reached recorded."""
+    if host:
+        outcome = outcome or outcome_of(result.status)
+        count = len(result.offers) if outcome == READ else 0
+        result.visits.append(Visit(host, how, outcome, count))
+    return result
 
 
 class Budget:
@@ -679,7 +706,7 @@ def site_of(url: str) -> str:
     return (urlsplit(url).hostname or "").lower().removeprefix("www.")
 
 
-def _same_site(a: str, b: str) -> bool:
+def same_site(a: str, b: str) -> bool:
     return a == b or a.endswith(f".{b}") or b.endswith(f".{a}")
 
 
@@ -922,23 +949,31 @@ class Reader:
         return await model_offers(self.llm, self.model, page, watch, site), OK
 
     async def read(
-        self, url: str, watch: WatchQuery, budget: Budget, site: str, *, own: bool = False
+        self,
+        url: str,
+        watch: WatchQuery,
+        budget: Budget,
+        site: str,
+        *,
+        own: bool = False,
+        how: str = "page",
     ) -> SiteResult:
         """One page: from the server, else (a bot check) on the user's computer, but only
         for an address the user gave themselves (``own``): one a search or a page found
         never reaches the user's own browser."""
+        host = site_of(url)
         try:
             page = await self.fetch(url)
         except ToolError as exc:
-            return SiteResult(status=FAILED, note=str(exc)[:200])
+            return visited(SiteResult(status=FAILED, note=str(exc)[:200]), host, how)
         if blocked(page):
             if not own:
-                return SiteResult(status=NEEDS_COMPUTER)
+                return visited(SiteResult(status=NEEDS_COMPUTER), host, how, BLOCKED)
             return await self.on_computer(url, watch, budget, site_of(url))
         if page.status >= 400:
-            return SiteResult(status=FAILED, note=f"HTTP {page.status}")
+            return visited(SiteResult(status=FAILED, note=f"HTTP {page.status}"), host, how)
         offers, status = await self.offers_on(page, watch, budget, site)
-        return SiteResult([flag(o) for o in offers], status)
+        return visited(SiteResult([flag(o) for o in offers], status), host, how)
 
     async def on_computer(
         self, url: str, watch: WatchQuery, budget: Budget, site: str
@@ -946,9 +981,10 @@ class Reader:
         """A page opened in the browser on the user's computer, which is logged in to their
         accounts and sits on their home network: only a public address on ``site``, and
         its text kept only when the browser stayed on that site."""
+        host = site_of(url)
         if self.browse is None:
-            return SiteResult(status=NEEDS_COMPUTER)
-        if not _same_site(site_of(url), site):
+            return visited(SiteResult(status=NEEDS_COMPUTER), host, "computer")
+        if not same_site(host, site):
             return SiteResult(status=FAILED, note="not the site asked")
         try:
             await self.check(url)
@@ -957,17 +993,19 @@ class Reader:
         try:
             text = await self.browse(url)
         except Exception as exc:  # the computer is off, asleep, or refused the site
-            return SiteResult(status=NEEDS_COMPUTER, note=str(exc)[:200])
+            result = SiteResult(status=NEEDS_COMPUTER, note=str(exc)[:200])
+            return visited(result, host, "computer")
+        left = SiteResult(status=FAILED, note="the browser left the site")
         landed = landed_on(text)
-        if landed is None or not _same_site(site_of(landed), site):
-            return SiteResult(status=FAILED, note="the browser left the site")
+        if landed is None or not same_site(site_of(landed), site):
+            return visited(left, host, "computer")
         try:
             await self.check(landed)
         except ToolError:
-            return SiteResult(status=FAILED, note="the browser left the site")
+            return visited(left, host, "computer")
         page = Page(landed, 200, "text/plain", text)
         offers, status = await self.offers_on(page, watch, budget, site)
-        return SiteResult([flag(o) for o in offers], status)
+        return visited(SiteResult([flag(o) for o in offers], status), host, "computer")
 
 
 _LANDED = re.compile(r"^[\s>*-]*Page URL:\s*(\S+)", re.MULTILINE | re.IGNORECASE)
@@ -1066,15 +1104,17 @@ class Feed:
         return READY
 
     async def collect(self, watch: WatchQuery, budget: Budget) -> SiteResult:
+        host = site_of(self._url)
         try:
             page = await self._reader.fetch(self._url)
         except ToolError as exc:
-            return SiteResult(status=FAILED, note=str(exc)[:200])
+            return visited(SiteResult(status=FAILED, note=str(exc)[:200]), host, "feed")
         if blocked(page):
-            return SiteResult(status=NEEDS_COMPUTER)
+            return visited(SiteResult(status=NEEDS_COMPUTER), host, "feed", BLOCKED)
         if page.status >= 400:
-            return SiteResult(status=FAILED, note=f"HTTP {page.status}")
-        return SiteResult([flag(o) for o in feed_offers(page.text, site_of(self._url))])
+            return visited(SiteResult(status=FAILED, note=f"HTTP {page.status}"), host, "feed")
+        result = SiteResult([flag(o) for o in feed_offers(page.text, host)])
+        return visited(result, host, "feed")
 
 
 def _local(tag: str) -> str:
@@ -1179,20 +1219,28 @@ async def _search_and_read(
 ) -> SiteResult:
     if reader.search is None:
         return SiteResult(status=NEEDS_SETUP)
+    # A named site skipped or its search failed is said of the site; "any" reached none.
+    named = host or ""
     if not budget.take():
-        return SiteResult(status=BUDGET)
+        return visited(SiteResult(status=BUDGET), named, "search")
     try:
         urls = await reader.search(query)
     except (ToolError, httpx.HTTPError) as exc:
-        return SiteResult(status=FAILED, note=str(exc)[:200])
+        return visited(SiteResult(status=FAILED, note=str(exc)[:200]), named, "search")
     if host is not None:
-        urls = [u for u in urls if _same_site(site_of(u), host)]
+        urls = [u for u in urls if same_site(site_of(u), host)]
     result = SiteResult()
     statuses = []
     for url in urls[:MAX_PAGES_PER_SEARCH]:
-        part = await reader.read(url, watch, budget, site_of(url))
+        part = await reader.read(url, watch, budget, site_of(url), how="search")
         result.offers += part.offers
+        result.visits += part.visits
         statuses.append(part.status)
+    # Pages past the cap were found, not read: said as skipped for the cost cap.
+    for url in urls[MAX_PAGES_PER_SEARCH:]:
+        visited(result, site_of(url), "search", SKIPPED_BUDGET)
+    if not urls:
+        visited(result, named, "search", READ)
     if not result.offers and statuses:
         # Nothing read: why, from the pages (a bot check everywhere, the budget...).
         for status in (BUDGET, NEEDS_COMPUTER, FAILED):

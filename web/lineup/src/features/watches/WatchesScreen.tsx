@@ -13,6 +13,7 @@ import {
   createWatch,
   deleteWatch,
   keepsRadiusMetres,
+  listsSitesVisited,
   markWatchSeen,
   offersHide,
   setOfferHidden,
@@ -38,6 +39,7 @@ import { useToast } from '../../shared/toast';
 import { AssistantProblem, assistantErrorText } from '../settings/AssistantParts';
 import { watchesCopy as copy } from './copy';
 import { WatchDetailPane } from './WatchDetail';
+import { SitesVisitedDialog } from './SitesVisited';
 import { WatchEditorDialog } from './WatchEditorDialog';
 import { changeText, money, statusLine, withHidden } from './watchesModel';
 import './watches.css';
@@ -50,7 +52,7 @@ const KIND_ICONS: Record<string, IconName> = {
   hotel: 'house',
 };
 
-type Prompt = { kind: 'new' } | { kind: 'edit'; watch: WatchDetail } | { kind: 'delete'; watch: WatchSummary } | null;
+type Prompt = { kind: 'new' } | { kind: 'edit'; watch: WatchDetail } | { kind: 'delete'; watch: WatchSummary } | { kind: 'visited' } | null;
 
 export function WatchesScreen() {
   const { id } = useParams();
@@ -216,6 +218,7 @@ export function WatchesScreen() {
       onPause={(paused) => void setPaused(selected, paused)}
       onDelete={() => setPrompt({ kind: 'delete', watch: selected })}
       {...(offersHide() ? { onHide: (offer: WatchOffer, hidden: boolean) => void setHidden(selected, offer, hidden) } : {})}
+      {...(listsSitesVisited() ? { onSitesVisited: () => setPrompt({ kind: 'visited' }) } : {})}
     />
   ) : id && single.error ? (
     <AssistantProblem text={assistantErrorText(single.error, copy.off)} onRetry={() => void single.refetch()} />
@@ -243,6 +246,9 @@ export function WatchesScreen() {
           onClose={() => setPrompt(null)}
           onSave={save}
         />
+      ) : null}
+      {prompt?.kind === 'visited' && selected ? (
+        <SitesVisitedDialog sites={selected.visited ?? []} now={now} onClose={() => setPrompt(null)} />
       ) : null}
       {prompt?.kind === 'delete' ? (
         <ConfirmDialog

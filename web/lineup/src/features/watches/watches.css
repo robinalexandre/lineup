@@ -211,6 +211,38 @@
   outline-offset: 2px;
 }
 
+/* Sites visited: one block per site, the last visit's outcome first. */
+.watch-visited {
+  list-style: none;
+  margin: var(--space-m) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-m);
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.watch-visited__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-s);
+}
+.watch-visited__outcome {
+  margin-top: 2px;
+}
+.watch-visited--blocked,
+.watch-visited--failed,
+.watch-visited--budget,
+.watch-visited--quiet_hours,
+.watch-visited--needs_computer {
+  color: var(--status-pending-text);
+}
+.watch-visited__earlier {
+  list-style: none;
+  margin: var(--space-xs) 0 0;
+  padding: 0;
+}
+
 /* The form is long: it keeps to the window and scrolls inside, whatever other dialog styles load. */
 .dialog-backdrop:has(.watch-form) {
   place-items: start center;

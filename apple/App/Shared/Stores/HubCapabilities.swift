@@ -175,6 +175,9 @@ final class HubCapabilities {
     /// hub offers neither.
     var hidesWatchOffers: Bool { (about?.hidesWatchOffers ?? false) && offers(HubFeature.watches) }
 
+    /// Sites visited in a watch's menu (hub-api.md §26, `watches_visited`). An older hub lists none.
+    var listsWatchSitesVisited: Bool { (about?.listsWatchSitesVisited ?? false) && offers(HubFeature.watches) }
+
     /// Terminal sessions' live state and their "Needs you" rows (hub-api.md §8.3 `live`).
     var listsLiveSessions: Bool { about?.listsLiveSessions ?? false }
 

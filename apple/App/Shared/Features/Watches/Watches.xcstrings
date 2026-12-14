@@ -3740,6 +3740,171 @@
           }
         }
       }
+    },
+    "watches.visited.blocked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Blocked by a bot check" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Bloqueado por una verificación antibots" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Bloqué par une vérification anti-robot" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "被机器人验证拦截" } }
+      }
+    },
+    "watches.visited.budget" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Skipped, cost cap reached" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Omitido, tope de coste alcanzado" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sauté, plafond de coût atteint" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已跳过，达到费用上限" } }
+      }
+    },
+    "watches.visited.earlier" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Earlier visits" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Visitas anteriores" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Visites précédentes" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "之前的访问" } }
+      }
+    },
+    "watches.visited.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No site visited yet. They show after the next run." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ningún sitio visitado todavía. Aparecerán tras la próxima búsqueda." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun site visité pour l’instant. Ils s’afficheront après le prochain passage." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "还没有访问过任何网站。下次运行后会显示在这里。" } }
+      }
+    },
+    "watches.visited.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Failed, no answer" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Falló, sin respuesta" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Échec, pas de réponse" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "失败，无响应" } }
+      }
+    },
+    "watches.visited.intro" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The sites this watch actually reached, even those that gave nothing. The site’s name only, never the address." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Los sitios a los que este seguimiento llegó de verdad, incluso los que no dieron nada. Solo el nombre del sitio, nunca la dirección." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les sites que cette veille a vraiment atteints, même ceux qui n’ont rien donné. Seulement le nom du site, jamais l’adresse." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这个关注实际访问过的网站，包括没有结果的网站。只显示网站名称，从不显示网址。" } }
+      }
+    },
+    "watches.visited.last %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Last visit %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Última visita %@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Dernière visite %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "上次访问：%@" } }
+      }
+    },
+    "watches.visited.named" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Named in the watch" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Indicado en el seguimiento" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Nommé dans la veille" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "关注中指定的网站" } }
+      }
+    },
+    "watches.visited.needs_computer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Not read, needs your computer" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No leído, necesita tu ordenador" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pas lu, il faut ton ordinateur" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未读取，需要你的电脑" } }
+      }
+    },
+    "watches.visited.not_yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Not visited yet" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Aún no visitado" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pas encore visité" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "尚未访问" } }
+      }
+    },
+    "watches.visited.quiet_hours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Skipped during quiet hours" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Omitido en horas de silencio" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sauté pendant les heures calmes" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已跳过，处于免打扰时段" } }
+      }
+    },
+    "watches.visited.read %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld listing read" } },
+              "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld listings read" } }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld anuncio leído" } },
+              "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld anuncios leídos" } }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : { "stringUnit" : { "state" : "translated", "value" : "%lld annonce lue" } },
+              "other" : { "stringUnit" : { "state" : "translated", "value" : "%lld annonces lues" } }
+            }
+          }
+        },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已读取 %lld 条报价" } }
+      }
+    },
+    "watches.visited.read.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Read, no listings" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Leído, ningún anuncio" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Lu, aucune annonce" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已读取，没有报价" } }
+      }
+    },
+    "watches.visited.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sites visited" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sitios visitados" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sites visités" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "访问过的网站" } }
+      }
+    },
+    "watches.visited.unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Visited" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Visitado" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Visité" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已访问" } }
+      }
+    },
+    "watches.visited.via %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%1$@, from %2$@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "%1$@, desde %2$@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "%1$@, depuis %2$@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%1$@，来自 %2$@" } }
+      }
     }
   },
   "version" : "1.0"
