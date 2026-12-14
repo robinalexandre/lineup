@@ -749,19 +749,32 @@ async def test_real_second_layer_hides_a_login_copied_into_a_span_or_a_shadow_ro
     assert await real.locator(f"#p[{MASK}]").count() == 1
 
 
+async def test_real_a_clean_frame_from_another_origin_lets_the_hold_go(real):
+    """A signed-in page's frame from another origin (an analytics frame) is swept like the
+    page's own: clean, the hold goes; showing the password, it stays."""
+    from lineup_agent.password_fill import login_held, login_stuck
+
+    await real.focus("#u")  # the login page, with a frame from another origin
+    await Filler(FakeBrowser(real)).fill(SHOP, Secret(USER), Secret(PASSWORD))
+    other = next(f for f in real.frames if "frame.example.org" in f.url)
+    await other.evaluate("v => { document.body.append(v) }", PASSWORD)
+    await real.evaluate("document.getElementById('p').value = ''")
+    await real.evaluate("history.pushState({}, '', '/step-1')")
+    assert await login_held(real) is True and login_stuck(real)
+
+    await other.evaluate("document.body.lastChild.remove()")
+    await real.evaluate("history.pushState({}, '', '/step-2')")
+    assert await login_held(real) is False
+
+
 async def test_real_frames_and_closed_shadow_roots_keep_the_hold(real):
-    """Every frame of the page is swept too; one from another origin, or a closed shadow
-    root, can't be, so the user goes on in the viewer."""
+    """Every frame of the page is swept too; one showing the password, or a closed shadow
+    root that can't be swept, keeps the hold, and the user goes on in the viewer."""
     from lineup_agent.password_fill import login_held, login_stuck
 
     async def moved():
         await real.evaluate("history.pushState({}, '', '/step-' + Math.random())")
         return await login_held(real) is True and login_stuck(real)
-
-    await real.focus("#u")  # the login page, with a frame from another origin
-    await Filler(FakeBrowser(real)).fill(SHOP, Secret(USER), Secret(PASSWORD))
-    await real.evaluate("document.getElementById('p').value = ''")
-    assert await moved()
 
     await real.goto(f"{SHOP}/shown")
     await real.focus("#u")

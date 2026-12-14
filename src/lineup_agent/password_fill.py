@@ -406,21 +406,21 @@ async def login_held(page: Any) -> bool:
 
 
 async def _release_verdict(page: Any, prints: list[dict[str, Any]]) -> str:
-    """'clean' only when the main frame and every frame of the page were swept clean; a
-    frame from another origin or a closed shadow root, which no sweep can read, is
-    'unreadable'."""
+    """'clean' only when the main frame and every frame of the page were swept clean,
+    whatever its origin: the browser runs the sweep in a frame of another origin too, as
+    the analytics frames most signed-in pages carry. A frame the sweep can't run in, or a
+    closed shadow root, is 'unreadable'."""
     verdict = await page.evaluate(CLEAN_JS, prints)
     if verdict != "clean":
         return str(verdict)
     main = getattr(page, "main_frame", None)
-    origin = origin_of(str(page.url))
     for frame in getattr(page, "frames", None) or ():
         if frame is main:
             continue
-        url = str(frame.url or "")
-        if not url.startswith("about:") and origin_of(url) != origin:
+        try:
+            verdict = await frame.evaluate(CLEAN_JS, prints)
+        except Exception:  # noqa: BLE001 - detached or crashed: not swept
             return "unreadable"
-        verdict = await frame.evaluate(CLEAN_JS, prints)
         if verdict != "clean":
             return str(verdict)
     return "unreadable" if await _closed_shadow_root(page) else "clean"
