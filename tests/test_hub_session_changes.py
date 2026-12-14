@@ -78,7 +78,7 @@ def send_report(client, runner, body):
 @pytest.fixture
 def reported(client, app_token, uploader, runner):
     a_session(client, uploader)
-    poll(client, runner, version="1.10")
+    poll(client, runner, version="1.11")
     answer = send_report(client, runner, report())
     assert answer.status_code == 200, answer.text
     return get(client, app_token, f"/sessions/{SID}/changes")
@@ -112,16 +112,16 @@ def test_a_runner_reports_only_its_own_sessions(client, app_token, uploader, run
 
 def test_an_app_asks_and_the_request_rides_the_poll(client, app_token, uploader, runner):
     a_session(client, uploader)
-    poll(client, runner, version="1.10")
+    poll(client, runner, version="1.11")
     asked = client.post(
         f"{BASE}/sessions/{SID}/changes/refresh", json={"wait": 0}, headers=bearer(app_token)
     )
     assert asked.status_code == 200, asked.text
     request = asked.json()["request"]
     assert request["state"] == "queued"
-    found = poll(client, runner, version="1.10")
+    found = poll(client, runner, version="1.11")
     assert found["changes"] == [{"id": request["id"], "session_id": SID}]
-    assert poll(client, runner, version="1.10")["changes"] == [], "handed over once"
+    assert poll(client, runner, version="1.11")["changes"] == [], "handed over once"
     send_report(client, runner, report(request=request["id"]))
     view = get(client, app_token, f"/sessions/{SID}/changes")
     assert view["request"]["state"] == "done" and view["changes"] is not None
@@ -129,11 +129,11 @@ def test_an_app_asks_and_the_request_rides_the_poll(client, app_token, uploader,
 
 def test_a_runner_that_cannot_read_says_why(client, app_token, uploader, runner):
     a_session(client, uploader)
-    poll(client, runner, version="1.10")
+    poll(client, runner, version="1.11")
     asked = client.post(
         f"{BASE}/sessions/{SID}/changes/refresh", json={"wait": 0}, headers=bearer(app_token)
     ).json()["request"]
-    poll(client, runner, version="1.10")
+    poll(client, runner, version="1.11")
     body = {"machine": "mac", "session_id": SID, "request": asked["id"], "error": "not_git"}
     assert send_report(client, runner, body).json() == {"kept": False}
     view = get(client, app_token, f"/sessions/{SID}/changes")

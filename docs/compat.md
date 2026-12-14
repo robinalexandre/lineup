@@ -225,10 +225,10 @@ removes it by the hub's answer as for any other, after its own look that nothing
 A session's changes (`sessions_changes`, [hub-api.md §8.12](hub-api.md#812-a-sessions-changes-and-notes-on-them))
 are new routes, a new runner route and a new optional field on the runner's poll answer
 (`changes`, the requests waiting). An app shows "Changes" only on a hub that lists the
-feature; an older hub answers `404` on the routes. A runner older than 1.10 ignores
+feature; an older hub answers `404` on the routes. A runner older than 1.11 ignores
 `changes` in the poll answer: the hub reports it as `runner: "needs_update"`, refuses a
 refresh with `409 runner_too_old` and the apps say the computer needs an update. A runner
-1.10 sends changes only to a hub whose poll answer lists `changes` (even empty), so an older
+1.11 sends changes only to a hub whose poll answer lists `changes` (even empty), so an older
 hub never receives the new route's calls.
 
 The worktree clean-up's preview and archive script are optional fields only

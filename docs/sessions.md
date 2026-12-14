@@ -962,7 +962,7 @@ its folder, shown as a pull request's files are, before any pull request exists 
   open the view or tap Refresh. A session open in a terminal is read on Refresh only. The
   folder is the last one the session's transcript names (a session that entered a worktree is
   read there), and it must be inside a folder the computer offers.
-- **Read only, and the race diff's limits.** The runner (1.10) runs git with fixed arguments
+- **Read only, and the race diff's limits.** The runner (1.11) runs git with fixed arguments
   and no shell, and never writes, stages or fetches. At most 300 files and 150 000
   characters of patches over both lists, six images of 300 KB a side; each patch redacted on
   the computer and again on the hub. An older runner shows nothing new: the view says the

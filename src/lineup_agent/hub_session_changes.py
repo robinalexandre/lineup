@@ -1,6 +1,6 @@
 """A session's changes, for the apps' Changes view (docs/hub-api.md §8.12, feature
 ``sessions_changes``): what a session changed in its folder since its base, committed and
-not, as its computer's runner reads it (runner 1.10) at the end of each message and when an
+not, as its computer's runner reads it (runner 1.11) at the end of each message and when an
 app asks; and the user's notes on those lines, kept here per session and sent to the session
 as one message on the user's tap, as review notes on a PR are (hub_pr_notes.py).
 
@@ -68,7 +68,7 @@ ONLINE_WITHIN = timedelta(seconds=90)
 CHANGES_DIR = "session-changes"
 NOTES_FILE = "session-change-notes.json"
 # The first runner that reads a session's changes.
-CHANGES_RUNNER = "1.10"
+CHANGES_RUNNER = "1.11"
 LISTS = ("committed", "uncommitted")
 ERRORS = ("not_found", "not_allowed", "not_git")
 # A report: two lists of patches (150 000 characters at most) and a few images.
@@ -102,7 +102,7 @@ def image_type(data: bytes) -> str | None:
 
 
 def runner_diff(value: Any) -> dict[str, Any]:
-    """A diff as a runner reports it (a race run's, runner 1.6; a session's changes, 1.10),
+    """A diff as a runner reports it (a race run's, runner 1.6; a session's changes, 1.11),
     redacted here again and cut into the hunks of a PR's files (§7.1), so the apps show all
     alike."""
     if not isinstance(value, dict):
@@ -419,7 +419,7 @@ def _session(request: Request, session_id: str) -> tuple[str, Any]:
 
 
 def runner_state(request: Request, machine: str, row: Any) -> str:
-    """``ready``, ``needs_update`` (older than 1.10), ``offline`` or ``none`` (no runner)."""
+    """``ready``, ``needs_update`` (older than 1.11), ``offline`` or ``none`` (no runner)."""
     if machine not in _runners(request) or row is None:
         return "none"
     if row["runner_version"] and is_older(row["runner_version"], CHANGES_RUNNER):

@@ -3240,7 +3240,7 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "awake": "on" | "off" | null}],             // kept awake while a session runs, its
                                                             // own switch (null: no runner, or one
                                                             // older than 1.10)
- "expected_versions": {"uploader": "1.7", "runner": "1.10"}}
+ "expected_versions": {"uploader": "1.7", "runner": "1.11"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
@@ -3448,7 +3448,7 @@ set up. The app knows the computer arrived when a live `uploader` with that `mac
 
 Feature `sessions_changes` in `GET /about` (listed with `sessions_remote`; an older server lists
 none and answers `404` on these routes: hide "Changes"). What a session changed in its folder,
-read on its computer by its runner (1.10): the commits since the base (`committed`) and what is
+read on its computer by its runner (1.11): the commits since the base (`committed`) and what is
 not committed yet (`uncommitted`: staged and unstaged edits, and new files git does not ignore;
 an ignored `.env` never), each list in §7.1's file shape. The user pins notes on lines or ranges,
 kept here per session, and "Send notes…" sends the unresolved ones to the session as **one**
@@ -3490,7 +3490,7 @@ ChangeNote = Note (§7.6) + {"list": "committed" | "uncommitted"}
 
 | Method + path | Request | Response |
 |---|---|---|
-| `GET /sessions/{id}/changes` | | `{"changes": Changes \| null, "request": ChangeRequest \| null, "runner": "ready" \| "needs_update" \| "offline" \| "none", "notes": [ChangeNote], "unresolved": 2}`. `changes` is the latest the runner sent (`null` before the first); `runner` says whether a refresh can be asked now (`needs_update`: older than 1.10, the app says the computer needs an update). `404` for an unknown session |
+| `GET /sessions/{id}/changes` | | `{"changes": Changes \| null, "request": ChangeRequest \| null, "runner": "ready" \| "needs_update" \| "offline" \| "none", "notes": [ChangeNote], "unresolved": 2}`. `changes` is the latest the runner sent (`null` before the first); `runner` says whether a refresh can be asked now (`needs_update`: older than 1.11, the app says the computer needs an update). `404` for an unknown session |
 | `POST /sessions/{id}/changes/refresh` | `{"wait"?: 0-20 (default 20)}` | The same as `GET`, once the runner answered or `wait` ran out (`request.state` says which). `409 runner_too_old`, `409 runner_offline` (no runner, or it has not asked lately) |
 | `POST /sessions/{id}/changes/notes` | `{"list", "path", "side"?: "RIGHT" (default) \| "LEFT", "start_line", "end_line", "changes": Changes id, "text"}`, `Idempotency-Key` | `201 {"note": ChangeNote}`. `409 changes_moved` when `changes` is no longer the latest; `404` for lines not shown in a row in that list's file |
 | `PUT /sessions/{id}/changes/notes/{note_id}` | `{"text"?, "resolved"?: bool}` | `{"note": ChangeNote}` |
@@ -3498,7 +3498,7 @@ ChangeNote = Note (§7.6) + {"list": "committed" | "uncommitted"}
 | `POST /sessions/{id}/changes/notes/draft` | | `{"session_id", "text", "notes": [note id], "can_send": bool, "refusal": code \| null}`: the message "Send notes…" shows for the user to confirm, then sends with `POST /sessions/remote/send` (§8.4: a trusted app only, `can_send` false elsewhere). `409 nothing_to_send` with no unresolved note |
 | `POST /sessions/{id}/changes/notes/sent` | `{"ids": [note id]}` (1-100), the draft's `notes`, after the send | `{"notes": [ChangeNote], "unresolved"}`. Sends nothing |
 
-- **When it is read.** At the end of each message a runner ran for the session (runner 1.10,
+- **When it is read.** At the end of each message a runner ran for the session (runner 1.11,
   with a server that lists `changes` in its poll answer), and when an app asks
   (`refresh`): the request rides the runner's next poll, whatever the computer's switches,
   since it only reads. A session open in a terminal is read on request only.

@@ -193,7 +193,7 @@ public struct ChangeRequest: Codable, Hashable, Sendable, Identifiable {
 /// Whether the session's computer can read its changes now.
 public enum ChangeRunner: String, LenientEnum {
     case ready
-    /// The runner is older than 1.10: the computer needs an update.
+    /// The runner is older than 1.11: the computer needs an update.
     case needsUpdate = "needs_update"
     case offline
     case none

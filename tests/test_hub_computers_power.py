@@ -6,7 +6,7 @@ import pytest
 
 from lineup_agent.config import WakeDevice
 from lineup_agent.device_wake import DEFAULT_MINUTES, WakeError, build_wakers
-from lineup_agent.hub_computers import wakeable
+from lineup_agent.hub_computers import EXPECTED_RUNNER, wakeable
 from tests.test_hub_computers import open_session, status
 from tests.test_hub_needs_you import app_token as _app_token
 from tests.test_hub_needs_you import client as _client
@@ -127,7 +127,7 @@ def test_an_odd_awake_switch_is_refused(client, runner):
 def test_a_runner_before_awake_shows_needs_update(client, app_token, runner):
     poll(client, runner, status=status(), version="1.9")
     assert "runner" in computer(client, app_token)["needs_update"]
-    poll(client, runner, version="1.10")
+    poll(client, runner, version=EXPECTED_RUNNER)
     assert computer(client, app_token)["needs_update"] == []
 
 
