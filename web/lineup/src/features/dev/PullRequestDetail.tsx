@@ -53,6 +53,7 @@ import {
 import { BatchSection } from './PrBatch';
 import { ConversationSection, stateEntries, useConversation } from './PrConversation';
 import { offersSessionLinks, PrSessionsSection } from './PrSessions';
+import { RelatedSection } from './Related';
 import { useDev } from './useDev';
 
 const DESCRIPTION_LINES = 40;
@@ -235,6 +236,8 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
 
       {offersSessionLinks() ? <PrSessionsSection pr={pr} /> : null}
 
+      <RelatedSection items={pr.related} page="pr" />
+
       <ConversationSection pr={pr} offline={offline} />
 
       {offersPrFiles() && pr.host === 'github' ? (
@@ -396,6 +399,7 @@ export function RecentPRDetail({ pr }: { pr: RecentPR }) {
       <StateCard status={isMerged(pr.status) ? 'ready' : 'quiet'} sentence={`${statusWordOf(pr.status)}.`}>
         {ended ? <StateLine icon="clock">{agoAge(ended, now)}</StateLine> : null}
       </StateCard>
+      <RelatedSection items={pr.related} page="pr" />
       <DetailSection title={devCopy.detail.infos}>
         <InfoRows
           rows={[

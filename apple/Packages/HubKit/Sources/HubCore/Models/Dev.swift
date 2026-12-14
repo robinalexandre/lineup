@@ -243,6 +243,8 @@ public struct PullRequest: Codable, Hashable, Sendable, Identifiable, SpaceScope
     public var checked: Date?
     /// The coding sessions working on it, newest first (§7.1); `nil` from an older hub.
     public var sessions: [PRSession]?
+    /// Its issues, runs and waiting deployment (§7.1); `nil` from an older hub.
+    public var related: [RelatedItem]?
 
     public init(
         id: String, space: Space = .pro, host: DevHost = .github, url: String = "", repo: String, number: Int,
@@ -294,7 +296,7 @@ public struct PullRequest: Codable, Hashable, Sendable, Identifiable, SpaceScope
     enum CodingKeys: String, CodingKey {
         case id, space, host, url, repo, number, title, description, status, source, target, after
         case conflicts, waiting, ci, checks, votes, changes, unread, note, auto, reviewed, parked, ack
-        case attention, tone, updated, checked, sessions
+        case attention, tone, updated, checked, sessions, related
         case waitingCode = "waiting_code"
         case waitingFor = "waiting_for"
         case ciState = "ci_state"
@@ -313,6 +315,75 @@ public struct PullRequest: Codable, Hashable, Sendable, Identifiable, SpaceScope
     public var failedChecks: [Check] { checks.filter { $0.state == .failed || $0.state == .broken } }
     public var approvals: Int {
         votes.filter { $0.vote == .approved || $0.vote == .approvedWithSuggestions }.count
+    }
+}
+
+public enum RelatedKind: String, LenientEnum, CaseIterable {
+    case pr
+    case review
+    case issue
+    case run
+    case deployment
+    case branch
+    case unknown
+
+    public static let unknownValue = RelatedKind.unknown
+}
+
+/// What a PR, a run or an issue is related to (§7.1, `related`): `id` is set when the hub lists
+/// it, so it opens in the app; `url` opens it on its host.
+public struct RelatedItem: Codable, Hashable, Sendable, Identifiable {
+    public var kind: RelatedKind
+    public var itemId: String?
+    public var host: DevHost
+    public var repo: String
+    public var number: Int?
+    public var title: String?
+    /// `open`, `merged`, `closed`, `waiting`, or a run's status.
+    public var state: String?
+    public var url: String?
+    /// `closes` or `mentions`, between a PR and an issue.
+    public var relation: String?
+
+    public var id: String { "\(kind.rawValue):\(itemId ?? url ?? title ?? "")" }
+
+    public init(
+        kind: RelatedKind, itemId: String? = nil, host: DevHost = .github, repo: String = "", number: Int? = nil,
+        title: String? = nil, state: String? = nil, url: String? = nil, relation: String? = nil
+    ) {
+        self.kind = kind
+        self.itemId = itemId
+        self.host = host
+        self.repo = repo
+        self.number = number
+        self.title = title
+        self.state = state
+        self.url = url
+        self.relation = relation
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case kind, host, repo, number, title, state, url, relation
+        case itemId = "id"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = (try? c.decodeIfPresent(RelatedKind.self, forKey: .kind)) ?? .unknown
+        itemId = try? c.decodeIfPresent(String.self, forKey: .itemId)
+        host = (try? c.decodeIfPresent(DevHost.self, forKey: .host)) ?? .unknown
+        repo = (try? c.decodeIfPresent(String.self, forKey: .repo)) ?? ""
+        number = try? c.decodeIfPresent(Int.self, forKey: .number)
+        title = try? c.decodeIfPresent(String.self, forKey: .title)
+        state = try? c.decodeIfPresent(String.self, forKey: .state)
+        url = try? c.decodeIfPresent(String.self, forKey: .url)
+        relation = try? c.decodeIfPresent(String.self, forKey: .relation)
+    }
+
+    /// The host's own link, only an https one.
+    public var hostURL: URL? {
+        guard let url, url.hasPrefix("https://") else { return nil }
+        return URL(string: url)
     }
 }
 
@@ -429,6 +500,8 @@ public struct Build: Codable, Hashable, Sendable, Identifiable, SpaceScoped {
     public var attention: Bool
     public var tone: Tone
     public var hasSteps: Bool
+    /// Its pull request, or its branch (§7.1); `nil` from an older hub.
+    public var related: [RelatedItem]?
 
     public init(
         id: String, space: Space = .pro, host: DevHost = .github, url: String = "", repo: String,
@@ -461,7 +534,7 @@ public struct Build: Codable, Hashable, Sendable, Identifiable, SpaceScoped {
 
     enum CodingKeys: String, CodingKey {
         case id, space, host, url, repo, pipeline, number, branch, status, trigger, commit
-        case queued, started, ended, stale, ack, attention, tone
+        case queued, started, ended, stale, ack, attention, tone, related
         case requestedBy = "requested_by"
         case hasSteps = "has_steps"
     }
@@ -739,6 +812,8 @@ public struct TrackedIssue: Codable, Hashable, Sendable, Identifiable, SpaceScop
     public var unread: Int
     public var updated: Date?
     public var closed: Date?
+    /// The pull requests that close or mention it (§7.1); `nil` from an older hub.
+    public var related: [RelatedItem]?
 
     public init(
         id: String, space: Space = .pro, url: String = "", owner: String, repo: String, number: Int, title: String,
@@ -765,7 +840,7 @@ public struct TrackedIssue: Codable, Hashable, Sendable, Identifiable, SpaceScop
 
     enum CodingKeys: String, CodingKey {
         case id, space, url, owner, repo, number, title, author, state, reason, labels, comments
-        case changes, unread, updated, closed
+        case changes, unread, updated, closed, related
     }
 
     /// `acme/widgets#9`
@@ -791,6 +866,7 @@ extension TrackedIssue {
         unread = try c.decodeIfPresent(Int.self, forKey: .unread) ?? 0
         updated = try c.decodeIfPresent(Date.self, forKey: .updated)
         closed = try c.decodeIfPresent(Date.self, forKey: .closed)
+        related = try? c.decodeIfPresent([RelatedItem].self, forKey: .related)
     }
 }
 
@@ -809,6 +885,7 @@ public struct RecentPR: Codable, Hashable, Sendable, Identifiable, SpaceScoped {
     public var ended: Date?
     /// The coding sessions that worked on it (§7.1); `nil` from an older hub.
     public var sessions: [PRSession]?
+    public var related: [RelatedItem]?
 
     public init(
         id: String, space: Space = .pro, host: DevHost = .github, url: String = "", repo: String, number: Int,

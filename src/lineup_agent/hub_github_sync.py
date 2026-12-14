@@ -102,6 +102,8 @@ READY_WAIT = 5.0
 # The answers kept with their ETag, to ask again conditionally.
 ETAGS_KEPT = 4000
 ISSUE_DAYS = 30
+# The PRs an issue's timeline names that are kept on its row (``linked``).
+LINKED = 10
 # The lists found by a search, one of them a run at most (``GitHubSync._searches``).
 SEARCHES = ("prs", "reviews", "issues")
 # How often a PR (or a repo's runs) is read again anyway while its repo's webhook speaks.
@@ -712,7 +714,7 @@ class GitHubSync:
             parts = await asyncio.gather(
                 self._new_prs(me, config, now, candidates=targets.candidates),
                 self._reviews(config) if "reviews" in searched else none(),
-                self._issues(me, config, now) if "issues" in searched else none(),
+                self._issues(me, config, now, before["issues"]) if "issues" in searched else none(),
                 self._builds(me, config, now, before["builds"], only=targets.builds)
                 if targets.builds
                 else none(),
@@ -723,7 +725,7 @@ class GitHubSync:
             parts = await asyncio.gather(
                 self._new_prs(me, config, now) if "prs" in lists else none(),
                 self._reviews(config) if "reviews" in lists else none(),
-                self._issues(me, config, now) if "issues" in lists else none(),
+                self._issues(me, config, now, before["issues"]) if "issues" in lists else none(),
                 self._builds(me, config, now, before["builds"], quiet=quiet),
             )
         else:
@@ -1185,10 +1187,17 @@ class GitHubSync:
 
     # --- Issues ----------------------------------------------------------------------------
 
-    async def _issues(self, me: str, config: dict[str, Any], now: datetime) -> Found:
+    async def _issues(
+        self,
+        me: str,
+        config: dict[str, Any],
+        now: datetime,
+        last: list[dict[str, Any]] | None = None,
+    ) -> Found:
         """The issues the user follows, as pr-watch's ``github_followed_issues`` finds them:
         those they subscribed to (open, or closed in the last 7 days) and those involving
-        them, active lately; an issue seen before carries the comments posted since."""
+        them, active lately; an issue seen before carries the comments posted since, and
+        each the PRs its timeline names (``linked``), read again only when it changed."""
         if config.get("issues", True) is False:
             return Found(rows=[])
         days = config.get("issueDays", ISSUE_DAYS)
@@ -1246,8 +1255,59 @@ class GitHubSync:
                 break
             except (HostDown, HostRefused) as exc:
                 errors.append(f"{row['repo']} #{row['number']}: {exc}")
+        known = {
+            row["url"]: row
+            for row in last or []
+            if isinstance(row, dict) and isinstance(row.get("linked"), list)
+        }
+        for row in rows:
+            was = known.get(row["url"])
+            if was is not None and was.get("at") == row["at"]:
+                row["linked"] = was["linked"]
+                continue
+            if limited:
+                if was is not None:
+                    row["linked"] = was["linked"]
+                continue
+            try:
+                row["linked"] = await self._linked(row)
+            except RateLimited as exc:
+                errors.append(f"issues: {exc}")
+                limited = True
+                if was is not None:
+                    row["linked"] = was["linked"]
+            except (HostDown, HostRefused) as exc:
+                errors.append(f"{row['repo']} #{row['number']}: {exc}")
+                if was is not None:
+                    row["linked"] = was["linked"]
         rows.sort(key=lambda row: row["at"], reverse=True)
         return Found(rows=rows, errors=errors, limited=limited)
+
+    async def _linked(self, row: dict[str, Any]) -> list[dict[str, Any]]:
+        """The PRs an issue's timeline names (cross-referenced), newest first: one
+        conditional read, asked only when the issue changed."""
+        found = await self.host.read(
+            f"repos/{row['owner']}/{row['repo']}/issues/{row['number']}/timeline?per_page={PAGE}"
+        )
+        linked: dict[str, dict[str, Any]] = {}
+        for event in _dicts(found):
+            source = event.get("source") if event.get("event") == "cross-referenced" else None
+            issue = source.get("issue") if isinstance(source, dict) else None
+            pull = issue.get("pull_request") if isinstance(issue, dict) else None
+            url = issue.get("html_url") if isinstance(issue, dict) else None
+            if not isinstance(pull, dict) or not isinstance(url, str):
+                continue
+            if hub_prs.GITHUB_URL.fullmatch(url) is None:
+                continue
+            number = issue.get("number")
+            state = "merged" if pull.get("merged_at") else str(issue.get("state") or "open")
+            linked[url] = {
+                "url": url,
+                "number": number if isinstance(number, int) else 0,
+                "title": hub_prs.plain(issue.get("title") or "", 200),
+                "state": state if state in ("open", "closed", "merged") else "open",
+            }
+        return list(reversed(linked.values()))[:LINKED]
 
     async def _new_comments(self, row: dict[str, Any], before: Any, me: str) -> None:
         if not isinstance(before, dict):
@@ -1461,8 +1521,10 @@ def _run_row(run: dict[str, Any], repo: str) -> dict[str, Any] | None:
         str(run.get("conclusion") or ""), "failed"
     )
     commit = (run.get("head_commit") or {}).get("message") or run.get("display_title") or ""
+    named = [pr.get("number") for pr in _dicts(run.get("pull_requests"))]
     return {
         "url": url,
+        "prs": [n for n in named if isinstance(n, int) and not isinstance(n, bool) and n > 0],
         "repo": _run_place(url).partition("/")[2] or repo,
         "pipeline": str(run.get("name") or run.get("path") or "workflow"),
         "number": str(run.get("id") or ""),

@@ -47,6 +47,7 @@ import {
   runWord,
   triggerWord,
 } from './model';
+import { RelatedSection } from './Related';
 import { useDev } from './useDev';
 
 // --- Review request ---------------------------------------------------------------------------
@@ -179,6 +180,7 @@ export function RunDetail({ run }: { run: Build }) {
           </StateLine>
         ) : null}
       </StateCard>
+      <RelatedSection items={run.related} page="run" />
       <DetailSection title={devCopy.detail.infos}>
         <InfoRows
           rows={[
@@ -338,6 +340,7 @@ export function IssueDetail({ issue }: { issue: Issue }) {
           <ChangeRows lines={shown.map((change) => changeLine(change, [], true))} />
         </DetailSection>
       ) : null}
+      <RelatedSection items={issue.related} page="issue" />
       <DetailSection title={devCopy.detail.infos}>
         <InfoRows
           rows={[

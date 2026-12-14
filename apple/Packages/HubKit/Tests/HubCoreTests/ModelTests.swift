@@ -506,6 +506,41 @@ import Testing
     #expect(activity.prs.dropFirst().allSatisfy { $0.sessions == nil })
 }
 
+@Test func devItemsCarryTheirRelatedItems() throws {
+    var json = try JSONSerialization.jsonObject(with: Fixtures.data("dev")) as! [String: Any]
+    var prs = json["prs"] as! [[String: Any]]
+    prs[0]["related"] = [
+        ["kind": "issue", "id": "acme-widgets-9", "host": "github", "repo": "widgets", "number": 9,
+         "title": "Crash", "state": "open", "url": "https://github.com/acme/widgets/issues/9", "relation": "closes"],
+        ["kind": "work_item", "id": NSNull(), "host": "ado", "repo": "web", "number": "x",
+         "title": NSNull(), "state": NSNull(), "url": "http://example.com/9", "relation": NSNull()],
+    ]
+    json["prs"] = prs
+    var builds = json["builds"] as! [[String: Any]]
+    builds[0]["related"] = [["kind": "branch", "id": NSNull(), "host": "github", "repo": "widgets",
+                             "number": NSNull(), "title": "main", "state": NSNull(),
+                             "url": "https://github.com/acme/widgets/tree/main", "relation": NSNull()]]
+    json["builds"] = builds
+    var issues = json["issues"] as! [[String: Any]]
+    issues[0]["related"] = [["kind": "pr", "id": NSNull(), "host": "github", "repo": "widgets", "number": 300,
+                             "title": "old try", "state": "merged",
+                             "url": "https://github.com/acme/widgets/pull/300", "relation": "mentions"]]
+    json["issues"] = issues
+    let activity = try HubJSON.decode(DevActivity.self, from: JSONSerialization.data(withJSONObject: json))
+    let related = try #require(activity.prs[0].related)
+    #expect(related[0] == RelatedItem(
+        kind: .issue, itemId: "acme-widgets-9", repo: "widgets", number: 9, title: "Crash", state: "open",
+        url: "https://github.com/acme/widgets/issues/9", relation: "closes"))
+    // An unknown kind and odd fields are kept as unknown, never failing the answer; no http link.
+    #expect(related[1].kind == .unknown && related[1].number == nil && related[1].hostURL == nil)
+    #expect(activity.builds[0].related?.first?.kind == .branch)
+    #expect(activity.builds[0].related?.first?.hostURL?.absoluteString == "https://github.com/acme/widgets/tree/main")
+    #expect(activity.issues[0].related?.first?.state == "merged")
+    // An older hub sends none.
+    #expect(activity.prs.dropFirst().allSatisfy { $0.related == nil })
+    #expect(activity.recent.allSatisfy { $0.related == nil })
+}
+
 @Test func searchSnippetsHideTheirMarks() throws {
     let search = try Fixtures.decode(SessionSearch.self, from: "sessions-search")
     #expect(search.totalSessions == search.results.count)

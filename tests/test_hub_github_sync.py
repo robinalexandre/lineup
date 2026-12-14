@@ -139,6 +139,7 @@ class SyncHost(FakeHost):
         self.issue_search: list[dict] = []
         self.events: list[dict] = []
         self.runs: dict[tuple[str, str], list[dict]] = {}
+        self.timelines: dict[int, list[dict]] = {}
         self.not_modified = 0
         # The next answers: (status, headers, message), one per request.
         self.limits: list[tuple[int, dict[str, str], str]] = []
@@ -183,6 +184,9 @@ class SyncHost(FakeHost):
             self.calls.append(("GET", path, None))
             return httpx.Response(200, json=self.events)
         parts = path.split("/")
+        if parts[0] == "repos" and parts[3] == "issues" and parts[5:] == ["timeline"]:
+            self.calls.append(("GET", path, None))
+            return httpx.Response(200, json=self.timelines.get(int(parts[4]), []))
         if parts[0] == "repos" and parts[3:5] == ["actions", "runs"] and len(parts) == 5:
             self.calls.append(("GET", path, None))
             runs = self.runs.get((parts[1], parts[2]), [])
@@ -406,6 +410,65 @@ async def test_review_requests_issues_and_runs_come_from_the_server(tmp_path):
     again.load()
     assert again.section["reviews"] == wired.sync.section["reviews"]
     await wired.http.aclose()
+
+
+def _cross_reference(number: int, title: str, state: str, merged: bool = False) -> dict:
+    return {
+        "event": "cross-referenced",
+        "source": {
+            "issue": {
+                "number": number,
+                "title": title,
+                "state": state,
+                "html_url": f"https://github.com/acme/widgets/pull/{number}",
+                "pull_request": {"merged_at": "2026-11-20T10:00:00Z" if merged else None},
+            }
+        },
+    }
+
+
+async def test_an_issue_and_a_run_carry_the_prs_github_names(wired):
+    wired.host.subscribed = [
+        {
+            **_item(ISSUE_URL, "jane", "bug: it breaks"),
+            "state": "open",
+            "labels": [],
+            "comments": 0,
+            "updated_at": "2026-11-26T13:30:00Z",
+        }
+    ]
+    wired.host.timelines[9] = [
+        _cross_reference(300, "fix: an older try", "closed", merged=True),
+        {"event": "labeled", "label": {"name": "bug"}},
+        {"event": "cross-referenced", "source": {"issue": {"html_url": ISSUE_URL}}},
+        _cross_reference(412, "fix: the importer", "open"),
+    ]
+    wired.host.runs[("acme", "widgets")] = [
+        _run(904, "workflow_dispatch", None, head_branch="fix/x", pull_requests=[{"number": 7}])
+    ]
+    await wired.github.refresh("poll")
+    row = wired.sync.section["issues"][0]
+    assert [(p["number"], p["state"]) for p in row["linked"]] == [(412, "open"), (300, "merged")]
+    view = wired.view()
+    issue = view.issues[0]
+    assert [(r["kind"], r["number"], r["state"]) for r in issue["related"]] == [
+        ("pr", 412, "open"),
+        ("pr", 300, "merged"),
+    ]
+    # PR 412 is tracked: it opens in the app and lists the issue back.
+    assert issue["related"][0]["id"] is not None
+    pr = next(p for p in view.prs if p["number"] == 412)
+    assert ("issue", 9) in [(r["kind"], r["number"]) for r in pr["related"]]
+    built = next(b for b in view.builds if b["number"] == "904")
+    assert [(r["kind"], r["number"]) for r in built["related"]] == [("pr", 7)]
+    # Unchanged, the issue's timeline is not asked again.
+    timeline = "repos/acme/widgets/issues/9/timeline"
+    assert wired.host.got().count(timeline) == 1
+    wired.clock.now += timedelta(minutes=10)
+    wired.sync._searched.clear()
+    await wired.github.refresh("poll")
+    assert wired.host.got().count(timeline) == 1
+    assert wired.sync.section["issues"][0]["linked"] == row["linked"]
 
 
 async def test_a_dismissed_issue_is_not_listed(tmp_path):

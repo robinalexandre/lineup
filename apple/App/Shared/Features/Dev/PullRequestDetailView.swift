@@ -65,6 +65,7 @@ struct PullRequestDetailView: View {
             if PullRequestBatchSection.offers(pr, news: changes) { PullRequestBatchSection(pr: pr, news: changes) }
             if showsFiles(pr) { filesRow(pr) }
             if HubCapabilities.linkingPullRequestsByHand { PullRequestSessionsSection(pr: pr) }
+            DevRelatedSection(items: pr.related, page: .pullRequest)
             if showsConversation(pr) { PullRequestConversationSection(pr: pr) }
             if !pr.votes.isEmpty { votes(pr) }
             description(pr)
@@ -790,6 +791,7 @@ struct RecentPRDetail: View {
                     StateLine(symbol: "clock", text: RelativeAge().ago(ended))
                 }
             }
+            DevRelatedSection(items: pr.related, page: .pullRequest)
             DetailSection(DevCopy.string("dev.detail.infos")) {
                 VStack(alignment: .leading, spacing: Spacing.m) {
                     InfoRow(label: DevCopy.string("dev.info.target"), value: pr.target, monospaced: true)

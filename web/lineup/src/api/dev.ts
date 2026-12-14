@@ -105,6 +105,21 @@ export interface PullRequest {
   checked: Instant | null;
   /** The coding sessions working on it, newest first (§7.1); absent on an older server. */
   sessions?: SessionLink[];
+  /** Its issues, runs and waiting deployment (§7.1); absent on an older server. */
+  related?: RelatedItem[];
+}
+
+/** What a PR, a run or an issue is related to (§7.1): `id` set when the hub lists it, opened in the app. */
+export interface RelatedItem {
+  kind: 'pr' | 'review' | 'issue' | 'run' | 'deployment' | 'branch' | (string & {});
+  id: string | null;
+  host: Host;
+  repo: string;
+  number: number | null;
+  title: string | null;
+  state: string | null;
+  url: string | null;
+  relation: 'closes' | 'mentions' | (string & {}) | null;
 }
 
 /** A coding session as a PR row names it (§7.1). */
@@ -162,6 +177,8 @@ export interface Build {
   attention: boolean;
   tone: Tone;
   has_steps: boolean;
+  /** Its pull request, or its branch (§7.1); absent on an older server. */
+  related?: RelatedItem[];
 }
 
 export type StepState = 'succeeded' | 'issues' | 'failed' | 'canceled' | 'skipped' | 'running' | 'queued' | (string & {});
@@ -201,6 +218,8 @@ export interface Issue {
   unread: number;
   updated: Instant | null;
   closed: Instant | null;
+  /** The pull requests that close or mention it (§7.1); absent on an older server. */
+  related?: RelatedItem[];
 }
 
 export interface RecentPR {
@@ -216,6 +235,7 @@ export interface RecentPR {
   reviewed: boolean;
   ended: Instant | null;
   sessions?: SessionLink[];
+  related?: RelatedItem[];
 }
 
 export interface DevActivity {

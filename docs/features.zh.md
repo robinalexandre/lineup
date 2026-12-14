@@ -327,6 +327,7 @@ iPhone、iPad 和 Mac 版已上架 App Store，网页版也可以用：「今天
 - **一次把多项内容发给会话，并支持自动合并**: 勾选拉取请求里失败的检查、审查评论和冲突，在你点按后合成一条带编号的消息发给它的会话，每项都作为数据引用；可开启或关闭 GitHub 的自动合并（只针对你看到的那次提交），审查讨论串按最新在前显示。目前只用录制的 GitHub 应答测试过。 _可选: GitHub 上的开发动态，以及一个能在 App 里对话的会话来接收消息；自动合并需要服务器的 GitHub 操作权限._ [了解更多](dev-activity.md#several-items-at-once-and-auto-merge)
 - **拉取请求的讨论**: 它的评论和审查讨论串，和 GitHub 上一样；可以回复、评论某一行、添加表情回应、标为可审查或改回草稿、关闭或重新打开，如果期间有人推送了代码，每项操作都会被拒绝。目前只用录制的 GitHub 应答测试过。 _可选: GitHub 上的开发动态，并允许操作._ [了解更多](dev-activity.md#host-actions)
 - **等你批准的部署**: 一次在部署前等待审批人的 GitHub Actions 运行，当 GitHub 表示你有权审批时，可以在 App 里附上评论批准或拒绝，并会推送一次提醒。目前只用录制的 GitHub 应答测试过。 _可选: GitHub 上的开发动态，并允许操作._ [了解更多](dev-activity.md#host-actions)
+- **相关项**: CI 运行显示它的拉取请求（或分支），拉取请求显示它关闭或提及的议题、它的运行和等待审核的部署，议题显示关闭或提及它的拉取请求；点一下在 App 里打开，再点一下在托管平台上打开。目前只用录制的 GitHub、GitLab 和 Azure DevOps 应答测试过。 _可选: 开发动态._ [了解更多](dev-activity.md#related-items)
 - **关注的仓库**: 你在 GitHub、GitLab 或 Azure DevOps 上挑选仓库，并为每个仓库选择关注它的拉取请求、运行、议题、安全监测或编程任务；在 App 里暂停、添加或移除，用代码或在 App 里输入的令牌登录，除非你允许操作，否则只读。 _可选: 开发动态._ [了解更多](dev-activity.md#followed-repositories)
 - **GitHub 几秒就到，GitLab 和 Azure DevOps 也支持**: GitHub 的 Webhook 让 App 在几秒内跟上；GitLab 和 Azure DevOps 由服务器用令牌读取，Azure DevOps 也可以根据你的电脑写下的内容显示。 _可选: 开发动态._ [了解更多](dev-activity.md#webhooks)
 - **自动运行的交接**: 在 App 里写的一条笔记，会在没人守着的情况下在你的某台电脑上运行，由 hub 的密钥签名，并回报结果。 _可选: 交接签名，以及你电脑上的交接运行程序._ [了解更多](hub.md#handoffs-that-run-by-themselves) <!-- hub: handoff_signing -->

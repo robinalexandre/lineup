@@ -147,6 +147,29 @@ Others' runs show who may review them. With pushes on, a deployment you may revi
 once ([hub-api.md §7.5](hub-api.md#75-deployments-waiting-for-a-review-github-only)). GitHub
 only; verified against recorded GitHub answers only.
 
+## Related items
+
+A pull request, a CI run and an issue show what they are related to, in a "Related" section of
+their page. One tap opens an item the app lists on its own page; another opens it on GitHub,
+GitLab or Azure DevOps. An item the app does not list (an issue of another repository, a PR
+nobody follows) opens on its host.
+
+- **A CI run**: its pull request, with its number, title and state. A run with no PR (on the
+  default branch, a tag, started by hand) shows its branch or tag.
+- **A pull request**: the issues it closes or mentions (`Closes #12`, `acme/api#3`, an issue's
+  link; on Azure DevOps `#12` is a work item), its latest runs, and the deployment waiting for
+  a review on its branch.
+- **An issue**: the pull requests that close or mention it, open ones first, with their state.
+
+Nothing is asked of a host when you open a page: the server builds the links from what it
+already read: a PR's description, a run's branch (and a `refs/pull/12` or
+`refs/merge-requests/12` ref), and the PRs GitHub names on a run. On GitHub, a followed
+issue's timeline is read too, once each time the issue changes, for the PRs that mention it.
+GitLab issues get their merge requests from the descriptions of the merge requests the server
+reads; GitLab's own "related merge requests" and a GitHub project board's status are not read.
+Verified against recorded GitHub, GitLab and Azure DevOps answers only
+([hub-api.md §7.1](hub-api.md#71-read), `related`).
+
 ## The sessions working on a PR
 
 With coding sessions on too ([sessions.md](sessions.md#a-session-and-its-pull-requests)),

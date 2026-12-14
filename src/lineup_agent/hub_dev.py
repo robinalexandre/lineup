@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, FastAPI, Request, Response
 
-from lineup_agent import hub_prs, hub_session_prs
+from lineup_agent import hub_prs, hub_related, hub_session_prs
 from lineup_agent.hub import (
     ROUTE,
     AppDevice,
@@ -464,10 +464,26 @@ class DevView:
     # The coding sessions working on each PR, by its id (hub_session_prs), and their space.
     sessions: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     sessions_space: str | None = None
+    # The space of every item a ``related`` entry may open, by its id (hub_related).
+    related_spaces: dict[str, str] = field(default_factory=dict)
 
     def as_json(self, scope: str = "all") -> dict[str, Any]:
+        def shown(item: dict[str, Any]) -> dict[str, Any]:
+            if "related" not in item:
+                return item
+            related = [
+                entry
+                for entry in item["related"]
+                if entry["id"] is None
+                or (
+                    (space := self.related_spaces.get(entry["id"])) is not None
+                    and in_scope(space, scope)  # type: ignore[arg-type]
+                )
+            ]
+            return {**item, "related": related}
+
         def kept(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-            return [item for item in items if in_scope(item["space"], scope)]  # type: ignore[arg-type]
+            return [shown(item) for item in items if in_scope(item["space"], scope)]  # type: ignore[arg-type]
 
         def named(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             # A space the scope leaves out shows none of its sessions on the PRs it keeps.
@@ -684,18 +700,83 @@ def dev_view_now(request: Request, ctx: Context | None = None) -> DevView:
     ]
     for pr in (*prs, *recent):
         pr["sessions"] = linked.get(pr["id"], [])
+    reviews = [review_json(row, ctx) for row in status["reviews"]]
+    builds = [build_json(row, ctx) for row in status["builds"]]
+    issues = [issue_json(row, ctx) for row in status["issues"]]
+    deployments = waiting_deployments(request, ctx)
+    hub_related.attach(
+        hub_related.Known(
+            prs=prs,
+            recent=recent,
+            reviews=reviews,
+            builds=builds,
+            issues=issues,
+            texts=_pr_texts(watch, status),
+            run_prs={
+                hub_prs.build_id(row["url"]): _numbers(row.get("prs")) for row in status["builds"]
+            },
+            issue_links={
+                hub_prs.place_id(row["url"]): [
+                    link for link in row.get("linked") or [] if isinstance(link, dict)
+                ]
+                for row in status["issues"]
+                if isinstance(row.get("linked"), list)
+            },
+            deployments=deployments,
+        )
+    )
+    spaces = {
+        item["id"]: item["space"]
+        for item in (*prs, *recent, *reviews, *builds, *issues, *deployments)
+    }
     return DevView(
         watch=watch,
         status=status,
         prs=prs,
-        reviews=[review_json(row, ctx) for row in status["reviews"]],
-        builds=[build_json(row, ctx) for row in status["builds"]],
-        issues=[issue_json(row, ctx) for row in status["issues"]],
+        reviews=reviews,
+        builds=builds,
+        issues=issues,
         recent=recent,
         sources=with_server_github(host_sources(watch, snapshot, ctx.now), request),
         sessions=linked,
         sessions_space=sessions.space() if sessions is not None else None,
+        related_spaces=spaces,
     )
+
+
+# How old a listing of the waiting deployments may be to name one on a PR (no GitHub call).
+DEPLOYMENTS_SEEN = timedelta(minutes=30)
+
+
+def waiting_deployments(request: Request, ctx: Context) -> list[dict[str, Any]]:
+    """The deployments waiting for a review as last listed (hub_deployments), with their
+    space; none when nothing listed them lately."""
+    deployments = getattr(request.app.state, "hub_deployments", None)
+    listing = deployments.last(DEPLOYMENTS_SEEN) if deployments is not None else None
+    if listing is None:
+        return []
+    return [
+        {**item, "space": ctx.space("build", {"url": item["url"], "repo": item["repo"]})}
+        for item in listing.deployments
+    ]
+
+
+def _numbers(value: Any) -> list[int]:
+    if not isinstance(value, list):
+        return []
+    return [n for n in value if isinstance(n, int) and not isinstance(n, bool) and n > 0]
+
+
+def _pr_texts(watch: hub_prs.Watch, status: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    """Each PR's description and source branch, an ended one's from its ``done/`` record."""
+    texts = {
+        row["id"]: (str(row.get("description") or ""), str(row.get("source") or ""))
+        for row in status["prs"]
+    }
+    for name, entry in watch.done.items():
+        seen = entry.get("seen") if isinstance(entry.get("seen"), dict) else {}
+        texts.setdefault(name, (str(seen.get("description") or ""), str(seen.get("source") or "")))
+    return texts
 
 
 def present_pr(request: Request, path: str) -> dict[str, Any]:
@@ -708,9 +789,13 @@ def present_pr(request: Request, path: str) -> dict[str, Any]:
 def present_build(request: Request, row: dict[str, Any]) -> dict[str, Any]:
     """A run after a rerun (hub_github): the row it wrote, as ``GET /dev`` shows a run."""
     ctx = context_of(request)
-    acks = dev_view_now(request, ctx).watch.acks
-    ack = hub_prs.ack_of(row["url"], hub_prs.build_alert(row), acks, ctx.today)
-    return build_json({**row, "ack": ack}, ctx)
+    view = dev_view_now(request, ctx)
+    ack = hub_prs.ack_of(row["url"], hub_prs.build_alert(row), view.watch.acks, ctx.today)
+    found = build_json({**row, "ack": ack}, ctx)
+    listed = next((b for b in view.builds if b["id"] == found["id"]), None)
+    if listed is not None:
+        found["related"] = listed["related"]
+    return found
 
 
 # --- Writes to the notes repository (API §7.2) --------------------------------------------------

@@ -142,6 +142,7 @@ struct IssueDetailView: View {
                     CardRows(items: changes.map { ChangeLine($0, issue: true) }) { ChangeRow(line: $0) }
                 }
             }
+            DevRelatedSection(items: issue.related, page: .issue)
             DetailSection(DevCopy.string("dev.detail.infos")) {
                 VStack(alignment: .leading, spacing: Spacing.m) {
                     InfoRow(label: DevCopy.string("dev.info.repo"), value: issue.devRepoPath, monospaced: true)
