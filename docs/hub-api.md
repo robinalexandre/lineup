@@ -222,7 +222,8 @@ Device = {
   each session, §8.3) and `sessions_shell` (a `!` command run in a session's folder, each
   computer turning it on itself, §8.4) and `sessions_quick_commands` (saved quick commands per
   repo for that `!` mode, §8.4) and `sessions_agents` (each session's coding agent, and new
-  sessions with Codex where a computer has it, §8.4) and `sessions_race` (one prompt raced by
+  sessions with Codex where a computer has it, §8.4) and `sessions_manage` (a session renamed,
+  pinned, archived, annotated and deleted from the hub, §8.3) and `sessions_race` (one prompt raced by
   several agents or models, compared, one kept, §8.10) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
@@ -2324,6 +2325,37 @@ prompts.
 | `GET /sessions/{id}` | | `{"session": SessionSummary, "outline": [{"index": 0, "ts", "text": "≤140 chars"}], "agents": [SessionAgent], "plan": SessionPlan \| null}`. `outline` lists the prompts; `plan` (feature `sessions_plan`, absent on an older server) is Claude's plan, below; `agents` are its sub-agents, below |
 | `GET /sessions/{id}/messages` | `stream=main` (default), and one of `after=<index>`, `before=<index>`, `around=<index>`; `limit` (default 100, maximum 500) | `{"messages": [Message], "first_index", "last_index", "total"}` |
 | `GET /sessions/search` | `q` (required, 1-200 chars), `in=all\|titles\|messages`, `kind`, `repo`, `machine`, `branch`, `from`, `to`, `limit` (sessions, default 20), `cursor` | Below |
+| `PATCH /sessions/{id}` (feature `sessions_manage`) | body: any of `title`, `pinned`, `archived`, `note`, `done_means`; no `Idempotency-Key` (it sets values) | `{"session", "note", "outline", "agents", "plan"}` as `GET /sessions/{id}`. `422` for a field it does not know, a title of only invisible characters, a non-boolean flag, or text past its limit. A `title` needs a trusted device (as a message does): `403` otherwise |
+| `DELETE /sessions/{id}` (feature `sessions_manage`) | | `204`; one deleted already answers `204` too. A trusted device only (`403` otherwise) |
+
+**Keeping a session (feature `sessions_manage`).** The hub keeps what the user says about a
+session, and never writes it into the agent's transcript:
+
+- `title` is a rename (1 to 120 characters; `null` or `""` takes it back). It wins over the
+  uploader's custom title, the AI title and the first prompt, and the summary shows it as
+  `title_source: "custom"`. A runner of Claude Code writes it into the transcript on its
+  computer as Claude's own `/rename` does (a `custom-title` line), when its poll answer
+  carries it in `renames: [{"session_id", "title"}]` (only while the computer's own switch is
+  on) and it says what it wrote in `renamed: {session_id: title}` on its next poll; until
+  then the hub sends it again. A Codex session, or a computer with no runner, keeps the
+  title on the hub alone. A rename of a device that is not trusted is refused, so nothing
+  untrusted reaches an agent's title.
+- `pinned` puts the session on the top of the list: the first page of `GET /sessions` opens
+  with every pinned session (newest pin first) and no later page repeats them.
+- `archived` hides it from `GET /sessions` (`archived=exclude`, the default there; also
+  `include`, and `only` to list the archived ones). `GET /sessions/search` finds archived
+  sessions too (`archived=include` is its default). A new message in the session, from its
+  computer or from the app (§8.4), brings it back to the list.
+- `note` is Markdown (at most 20000 characters, redacted like any text the hub keeps); the
+  summaries carry only `has_note`, `GET /sessions/{id}` and `PATCH` the text as `note`.
+  `done_means` is one line (at most 300 characters) shown on the session; a session started
+  from the app (`POST /sessions/remote/start`, which takes `done_means` too) sends it to the
+  agent after the first message as `Done means: …`.
+- Each summary carries `pinned`, `archived`, `done_means` (`null`) and `has_note`; an older
+  server sends none of them.
+- `DELETE` removes the hub's copy of the session and everything the hub keeps for it; the
+  transcript on the computer is untouched. The hub remembers the id, so the uploader's later
+  batches for it are answered as stored and never bring it back. The apps confirm first and say so.
 
 ```json
 SessionAgent = {
@@ -2549,7 +2581,7 @@ Prompt = {
 | `GET /sessions/remote` | | `{"machines": [RemoteMachine], "queue_hours": {"default": 48, "max": 168}, "prompt_minutes": 30, "permission_modes": ["default", "acceptEdits", "plan", "auto"], "default_permission_mode": "auto"}`: every computer that sent sessions, has a runner or a switch, by name. `default_permission_mode` (absent before the auto mode) is the mode the apps' pickers start on; an app that finds none starts on `default` and never offers a mode the list leaves out |
 | `PUT /sessions/remote/machines/{machine}` | `{"enabled": bool}` | `{"machine": RemoteMachine}`. Allowed before a runner is paired |
 | `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan" \| "auto" (the agent's auto mode: its own reviewer decides each call; queued as `default` for an agent whose runner does not report `supports.auto`), "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
-| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" (feature `sessions_agents`), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
+| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" (feature `sessions_agents`), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
 | `GET /sessions/remote/commands?session_id=&machine=&active=true\|false&limit=` | `limit` 1-200 (default 50) | `{"commands": [Command]}`, newest first; `active=true` keeps `queued` and `running` |
 | `GET /sessions/remote/commands/{id}` | | `{"command": Command}` |
 | `POST /sessions/remote/commands/{id}/cancel` | | `{"command": Command}`: a queued one is `canceled`; a running one gets `stop_requested` and ends `canceled` once its computer stopped it; `409 finished` otherwise |
@@ -3939,6 +3971,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/ingest`, `PUT /sessions/open` | `uploader` | §8.2 |
 | `GET /sessions`, `GET /sessions/facets`, `GET /sessions/search`, `GET /sessions/{id}`, `GET /sessions/{id}/messages` | `app` | §8.3 |
 | `PUT`/`DELETE /sessions/{id}/pr-links/{owner}/{name}/{number}`, `PUT`/`DELETE /sessions/{id}/pr-links/{pr_id}` (feature `sessions_pr_links_manual`) | `app` | §8.8 |
+| `PATCH /sessions/{id}`, `DELETE /sessions/{id}` (feature `sessions_manage`; a `title` and a delete need a trusted device) | `app` | §8.3 |
 | `PUT /sessions/usage` (feature `sessions_usage`) | `uploader` | §8.6 |
 | `GET /sessions/usage` (feature `sessions_usage`) | `app` | §8.6 |
 | `POST /sessions/live` (feature `sessions_live_state`) | `uploader` | §8.7 |
