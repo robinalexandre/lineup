@@ -13,7 +13,7 @@ struct SessionsRootView: View {
         case .transcript(let id, let message):
             TranscriptScreen(target: .session(id, message: message))
         case .agent(let session, let agent):
-            TranscriptScreen(target: TranscriptTarget(sessionID: session, stream: agent))
+            AgentTranscriptRoute(target: TranscriptTarget(sessionID: session, stream: agent))
         case .outline(let id):
             TranscriptOutlineRoute(sessionID: id)
         case .newSession:
@@ -29,6 +29,18 @@ struct SessionsRootView: View {
         case .races:
             RacesListScreen()
         }
+    }
+}
+
+/// A sub-agent by its route, opened at the message a search hit left for it (the route itself
+/// carries none).
+private struct AgentTranscriptRoute: View {
+    let target: TranscriptTarget
+    @Environment(SessionsStore.self) private var store
+
+    var body: some View {
+        let anchored = store.selection(for: SessionsMacSelection.agentKey(target)) ?? target
+        TranscriptScreen(target: anchored).id(anchored)
     }
 }
 

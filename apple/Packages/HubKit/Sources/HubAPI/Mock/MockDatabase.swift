@@ -283,6 +283,7 @@ struct MockDatabase: Sendable {
         passedJob = load("dev-check-job-passed", as: CheckJob.self)
         sessions = Self.withUsage(load("sessions", as: SessionsPage.self)?.sessions ?? [])
         sessionDetail = load("session", as: SessionDetail.self)
+        (sessionDetail, sessions) = Self.withDemoAgents(sessionDetail, sessions, now: clock.now)
         sessionMessages = load("session-messages", as: MessagesPage.self)
         sessionsRemote = .demo(machines: Set(sessions.map(\.machine)).sorted())
         automations = .demo(now: clock.now)
@@ -366,6 +367,31 @@ struct MockDatabase: Sendable {
 
     /// Builds a model from a dictionary, through the same decoder as an answer. The mock lives
     /// outside `HubCore`, so this is how it creates values whose memberwise init is internal.
+    /// The demo session's sub-agents as a small tree in every state: the one of the fixtures
+    /// (done), one still working that launched another, and one that failed.
+    private static func withDemoAgents(
+        _ sessionDetail: SessionDetail?, _ listed: [SessionSummary], now: Date
+    ) -> (SessionDetail?, [SessionSummary]) {
+        guard var detail = sessionDetail, let first = detail.agents.first else { return (sessionDetail, listed) }
+        var sessions = listed
+        let start = first.lastAt ?? now
+        detail.agents += [
+            SessionAgent(
+                stream: "agent-b2d4", type: "general-purpose", description: "Run the importer tests", launchedAtIndex: 11,
+                messages: 3, state: .working, startedAt: start.addingTimeInterval(120), lastAt: start.addingTimeInterval(300),
+                activity: "Bash: pytest tests/test_importer.py"),
+            SessionAgent(
+                stream: "agent-c9e1", type: "Explore", description: "Read the failing fixture", messages: 3, state: .failed,
+                parent: "agent-b2d4", startedAt: start.addingTimeInterval(180), lastAt: start.addingTimeInterval(240),
+                activity: "Read: tests/fixtures/statement.csv"),
+        ]
+        if let index = sessions.firstIndex(where: { $0.id == detail.session.id }) {
+            sessions[index].agents = detail.agents.count
+            sessions[index].agentsWorking = detail.agents.count(.working)
+        }
+        return (detail, sessions)
+    }
+
     static func make<T: Decodable>(_ type: T.Type, _ object: [String: Any?]) -> T? {
         let cleaned = object.mapValues { $0 ?? NSNull() }
         guard let data = try? JSONSerialization.data(withJSONObject: cleaned) else { return nil }

@@ -30,19 +30,27 @@ final class SessionsSnapshots: XCTestCase {
 
         model.router.showDetail(TranscriptTarget.session(importer).route)
         try snapshot(SessionsScreen(), model: model, named: "sessions-transcript")
-        try snapshot(
-            SessionsScreen(agent: TranscriptTarget(sessionID: importer, stream: "agent-a7c1", agentTitle: "Check the other importers")),
-            model: model, named: "sessions-agent")
+        defer { SessionsLaunch.preset = [:] }
+        SessionsLaunch.preset = ["SessionsAgents": "1"]
+        try snapshot(SessionsScreen(), model: model, named: "sessions-agents-tree")
+        SessionsLaunch.preset = [:]
         let plan = try XCTUnwrap(store.detail(importer).value?.plan)
         try snapshot(
             VStack(spacing: 0) { SessionPlanStrip(plan: plan, expanded: true); Spacer() },
             model: model, named: "sessions-plan-steps")
 
 
-        model.router.showDetail(TranscriptTarget.session(importer, message: 2).route)
-        try snapshot(SessionsScreen(initialQuery: "importer"), model: model, named: "sessions-search")
-        try snapshot(SessionsScreen(initialQuery: "repo:widgets"), model: model, named: "sessions-search-tokens")
-        model.router.showDetail(nil)
+        // The results alone, each search in a window of its own model: a list pushed on the list
+        // column closes the item beside it, and a router whose list and detail both change
+        // under windows already drawn made SwiftUI's split view trap in this host.
+        for (query, name) in [("importer", "sessions-search"), ("repo:widgets", "sessions-search-tokens")] {
+            let searching = AppModel.preview()
+            await searching.sessions.refresh()
+            await searching.sessions.refreshFacets()
+            _ = try? await searching.sessions.search(SessionSearchQuery(query), includeAutomations: false)
+            _ = try? await searching.sessions.sessions(matching: SessionSearchQuery(query), includeAutomations: false)
+            try snapshot(SessionsScreen(initialQuery: query), model: searching, named: name)
+        }
 
         await store.apply(SessionFilter(machine: "nowhere"))
         try snapshot(SessionsScreen(), model: model, named: "sessions-filtered-empty")
@@ -227,11 +235,10 @@ final class SessionsSnapshots: XCTestCase {
         let agent = TranscriptTarget(sessionID: importer, stream: hit.stream, message: hit.index)
         await prime(agent, in: store)
 
-        let selection = SessionsMacSelection(agent)
-        XCTAssertEqual(selection.detail, .session(importer))
-        XCTAssertEqual(selection.agent, agent)
-        model.router.showDetail(selection.detail?.route)
-        try snapshot(SessionsScreen(agent: selection.agent), model: model, named: "sessions-agent-hit", settle: 1.6)
+        store.select(agent, for: SessionsMacSelection.agentKey(agent))
+        model.router.showDetail(agent.route)
+        XCTAssertEqual(TranscriptTarget(route: model.router.detail)?.sessionID, importer, "its session's row stays selected")
+        try snapshot(SessionsScreen(), model: model, named: "sessions-agent-hit", settle: 1.6)
     }
 
     /// A transcript opened mid-way on pages of four: the skeleton rows at both ends.
@@ -243,7 +250,7 @@ final class SessionsSnapshots: XCTestCase {
         let target = TranscriptTarget.session(importer, message: 9)
         await prime(target, in: paged)
         model.router.showDetail(target.route)
-        try snapshot(SessionsScreen().environment(paged), model: model, named: "transcript-paged")
+        try snapshot(SessionsScreen(), model: model, named: "transcript-paged", store: paged)
     }
 
     /// A session row in each of the five states of the shared vocabulary (DESIGN §4.2), with
@@ -351,6 +358,28 @@ final class SessionsSnapshots: XCTestCase {
     private func prime(_ target: TranscriptTarget, in store: SessionsStore) async {
         let transcript = TranscriptModel(target: target)
         await transcript.load(using: store)
+    }
+
+    /// Sessions in the real window, as the app shows it: the list in the list column and, when
+    /// the router holds one, the transcript in the shell's detail column, once.
+    private func snapshot(
+        _ screen: SessionsScreen, model: AppModel, named name: String, settle: TimeInterval = 1.2, store: SessionsStore? = nil
+    ) throws {
+        let router = model.router
+        let detail = router.detail
+        router.sidebar = .sessions
+        router.contentPath = screen.initialQuery.map { [.sessions(.search(query: $0))] } ?? []
+        router.showDetail(detail)
+        let shell = RootSplitView().shellPresentations()
+        let root = store.map { AnyView(shell.environment($0).lineupEnvironment(model)) } ?? AnyView(shell.lineupEnvironment(model))
+        for scheme in [ColorScheme.light, .dark] {
+            let data = try XCTUnwrap(
+                MacSnapshot.png(of: root.environment(\.controlActiveState, .key), colorScheme: scheme, settle: max(settle, 2)), name)
+            let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.png")
+            attachment.name = "\(name)-mac-\(scheme == .dark ? "dark" : "light").png"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
     }
 
     private func snapshot(_ view: some View, model: AppModel, named name: String, settle: TimeInterval = 1.2) throws {
@@ -797,9 +826,10 @@ final class SessionsLogicTests: XCTestCase {
 
     func testMacSelectionOfAMainStreamTarget() {
         let hit = TranscriptTarget.session(importer, message: 6)
-        XCTAssertEqual(SessionsMacSelection(hit).detail, hit)
-        XCTAssertNil(SessionsMacSelection(hit).agent)
-        XCTAssertNil(SessionsMacSelection(nil).detail)
+        XCTAssertEqual(TranscriptTarget(route: hit.route), hit)
+        let agent = TranscriptTarget(sessionID: importer, stream: "agent-a7c1", message: 2)
+        XCTAssertEqual(TranscriptTarget(route: agent.route)?.message, nil, "a sub-agent's route carries no message")
+        XCTAssertEqual(SessionsMacSelection.agentKey(agent), "agent:\(importer)/agent-a7c1")
     }
 
     func testSelectionsArePerScreen() async {

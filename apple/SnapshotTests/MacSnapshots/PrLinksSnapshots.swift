@@ -51,7 +51,9 @@ final class PrLinksSnapshots: XCTestCase {
         XCTAssertEqual(model.dev.pullRequest(other)?.sessions?.first?.id, importer)
 
         model.router.showDetail(TranscriptTarget.session(importer).route)
-        try snapshot(SessionsScreen(), model: model, named: "sessions-prlinks-session")
+        try snapshot(
+            NavigationStack { TranscriptScreen(target: .session(importer)) }, model: model, named: "sessions-prlinks-session",
+            size: CGSize(width: 920, height: 760))
         try snapshot(
             NavigationStack { PullRequestDetailView(id: other) }.navigationDestination(for: Route.self) { RouteView(route: $0) },
             model: model, named: "sessions-prlinks-pr")

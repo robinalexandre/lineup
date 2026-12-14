@@ -27,14 +27,10 @@ private struct TranscriptContent: View {
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
     @State private var linkingPR = false
-    @Environment(\.openTranscript) private var openTranscript
-    @Environment(\.agentBack) private var agentBack
-    @Environment(\.closeTranscript) private var closeTranscript
-    @Environment(\.sessionsRequests) private var requests
-    @Environment(\.sessionsHostsActions) private var hostsActions
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.paneContext) private var panes
 
     @State private var model: TranscriptModel
     @State private var scrolledID: Int?
@@ -105,6 +101,13 @@ private struct TranscriptContent: View {
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
+                if !target.isAgent, let agents = detail?.agents, !agents.isEmpty {
+                    SessionAgentsStrip(agents: agents, expanded: SessionsLaunch.agents) { agent in
+                        open(TranscriptTarget(sessionID: target.sessionID, stream: agent.stream, agentTitle: agent.description))
+                    }
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
                 if let plan = shownPlan {
                     SessionPlanStrip(plan: plan)
                 }
@@ -124,7 +127,10 @@ private struct TranscriptContent: View {
                         #endif
                     })
             }
+            #if os(iOS)
             .navigationDestination(item: $pushedAgent) { TranscriptScreen(target: $0) }
+            .toolbar(hidesTabBar ? .hidden : .automatic, for: .tabBar)
+            #endif
             .sheet(isPresented: $linkingPR) {
                 if let session {
                     NavigationStack { LinkPullRequestSheet(session: session) }
@@ -139,10 +145,7 @@ private struct TranscriptContent: View {
                     store.keep(position: id, for: target)
                 }
             }
-            .onChange(of: requests.find) { _, _ in openFind() }
-            .onChange(of: requests.refresh) { _, _ in Task { await refreshTranscript() } }
-            .modifier(TranscriptSectionActions(
-                isPublished: !hostsActions, find: { openFind() }, refresh: { await refreshTranscript() }))
+            .menuBarActions(\.sectionActions, SectionActions(find: { openFind() }, refresh: { await refreshTranscript() }))
             .menuBarActions(\.itemActions, itemActions)
     }
 
@@ -273,11 +276,25 @@ private struct TranscriptContent: View {
     private func leaveMissingSession() async {
         toasts.show(ToastItem(ErrorCopy.message(for: .notFound), symbol: ErrorCopy.symbol(for: .notFound), duration: 4))
         await store.forget(target.sessionID)
-        if let closeTranscript {
-            closeTranscript()
+        if isDetailRoot {
+            router.showDetail(nil)
         } else {
             dismiss()
         }
+    }
+
+    #if os(iOS)
+    /// A session one can write to, pushed over its list on a phone: the composer takes the
+    /// place of the tab bar, as in a messaging app, so the transcript keeps the height. Beside
+    /// its list (two panes) the tab bar stays.
+    private var hidesTabBar: Bool {
+        !target.isAgent && session != nil && remote.isAvailable && !panes.isDetailPane
+    }
+    #endif
+
+    /// On the Mac, this transcript is the detail column's own item, with nothing to pop to.
+    private var isDetailRoot: Bool {
+        router.layout == .columns && router.detailPath.isEmpty && router.detail == target.route
     }
 
     // MARK: Header
@@ -299,11 +316,11 @@ private struct TranscriptContent: View {
         Task { await prLinks.unlink(PullRequestRef(pr), from: session) }
     }
 
-    /// From a sub-agent back to its session: the detail column's own back on the Mac, a pop
-    /// where the sub-agent was pushed.
+    /// From a sub-agent back to its session: a pop where the sub-agent was pushed; its session
+    /// in its place when the sub-agent is the Mac detail column's own item (a search hit).
     private var back: (() -> Void)? {
         guard target.isAgent else { return nil }
-        if let agentBack { return { agentBack() } }
+        if isDetailRoot { return { router.showDetail(TranscriptTarget.session(target.sessionID).route) } }
         return { dismiss() }
     }
 
@@ -346,7 +363,7 @@ private struct TranscriptContent: View {
                         onShownUnfolded: { model.noteShownUnfolded(message.index) })
                 }
                 if let launched {
-                    AgentLink(agent: launched, messages: detail?.agents.first { $0.stream == launched.stream }?.messages) {
+                    AgentLink(agent: launched, known: detail?.agents.first { $0.stream == launched.stream }) {
                         open(TranscriptTarget(sessionID: target.sessionID, stream: launched.stream, agentTitle: launched.description))
                     }
                 }
@@ -500,10 +517,10 @@ private struct TranscriptContent: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if target.isAgent, let agentBack {
+        if target.isAgent, isDetailRoot, let back {
             ToolbarItem(placement: .navigation) {
                 Button {
-                    agentBack()
+                    back()
                 } label: {
                     Label(SessionsCopy.string("sessions.transcript.agent.back"), systemImage: "chevron.backward")
                 }
@@ -523,9 +540,12 @@ private struct TranscriptContent: View {
             Button {
                 showsFind ? closeFind() : openFind()
             } label: {
-                Label(SessionsCopy.string("sessions.transcript.find"), systemImage: "magnifyingglass")
+                // Not the plain magnifying glass: on the Mac the window's toolbar already holds
+                // the shell's search beside it.
+                Label(SessionsCopy.string("sessions.transcript.find"), systemImage: "text.magnifyingglass")
             }
             .keyboardShortcut("f", modifiers: .command)
+            .help(SessionsCopy.string("sessions.transcript.find"))
             Menu {
                 actionsMenu
             } label: {
@@ -694,11 +714,13 @@ private struct TranscriptContent: View {
     }
 
     private func open(_ agent: TranscriptTarget) {
-        if let openTranscript {
-            openTranscript(agent)
-        } else {
-            pushedAgent = agent
-        }
+        // The Mac detail column's stack holds routes: an item pushed beside them crashed it
+        // (`AnyNavigationPath.comparisonTypeMismatch`), so the sub-agent goes through the router.
+        #if os(macOS)
+        router.push(agent.route)
+        #else
+        pushedAgent = agent
+        #endif
     }
 
     /// Find covers the whole stream: the rest of it is read as the bar opens.
@@ -722,22 +744,6 @@ private struct TranscriptContent: View {
     private func copyResume(_ command: String) {
         SessionsClipboard.copy(command)
         toasts.show(ToastItem(SessionsCopy.string("sessions.session.toast.resume_copied"), symbol: "terminal", duration: 2.5))
-    }
-}
-
-/// ⌘F and ⌘R of a transcript shown on its own (a deep link); inside Sessions the screen
-/// publishes them for the list and the transcript together.
-private struct TranscriptSectionActions: ViewModifier {
-    let isPublished: Bool
-    let find: @MainActor () -> Void
-    let refresh: @MainActor () async -> Void
-
-    func body(content: Content) -> some View {
-        if isPublished {
-            content.menuBarActions(\.sectionActions, SectionActions(find: find, refresh: refresh))
-        } else {
-            content
-        }
     }
 }
 
@@ -852,8 +858,11 @@ struct TranscriptHeader: View {
 
     private func agentChips(_ session: SessionSummary, now: Date) -> some View {
         FlowLayout(spacing: Spacing.s, lineSpacing: Spacing.s) {
-            if let place = session.place {
-                Chip(place, symbol: "folder", monospaced: true)
+            if let repo = session.repo {
+                Chip(repo, symbol: "folder", monospaced: true)
+            }
+            if let worktree = session.worktree, !worktree.isEmpty {
+                Chip(SessionsCopy.string("sessions.tree.worktree \(worktree)"), symbol: SessionsCopy.worktreeSymbol, monospaced: true)
             }
             if let branch = session.branch, !branch.isEmpty {
                 Chip(branch, symbol: "arrow.triangle.branch", monospaced: true, truncation: .middle)
@@ -872,8 +881,11 @@ struct TranscriptHeader: View {
             if session.open {
                 Chip(SessionsCopy.string("sessions.transcript.open_on \(session.machine)"), symbol: "circle.fill", tone: .status(.ready))
             }
-            if let place = session.place {
-                Chip(place, symbol: "folder", monospaced: true)
+            if let repo = session.repo {
+                Chip(repo, symbol: "folder", monospaced: true)
+            }
+            if let worktree = session.worktree, !worktree.isEmpty {
+                Chip(SessionsCopy.string("sessions.tree.worktree \(worktree)"), symbol: SessionsCopy.worktreeSymbol, monospaced: true)
             }
             if let branch = session.branch, !branch.isEmpty {
                 Chip(branch, symbol: "arrow.triangle.branch", monospaced: true, truncation: .middle)
@@ -962,6 +974,16 @@ private struct TranscriptInfo: View {
             row("sessions.transcript.info.version", session.version.map { "\(MachineAgent.name(of: session.agent)) \($0)" })
             row("sessions.transcript.info.entrypoint", SessionsCopy.entrypoint(session.entrypoint))
             row("sessions.transcript.info.kind", SessionsCopy.named("sessions.transcript.info.kind.\(session.kind.rawValue)"))
+            row("sessions.transcript.info.worktree", session.worktree)
+            if let cwd = session.cwd, !cwd.isEmpty {
+                GridRow(alignment: .firstTextBaseline) {
+                    Text(SessionsCopy.string("sessions.transcript.info.folder")).foregroundStyle(.secondary)
+                    Text(cwd)
+                        .font(.hub.ref(.caption))
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             GridRow(alignment: .firstTextBaseline) {
                 Text(SessionsCopy.named("sessions.transcript.info.counts")).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: Spacing.xxs) {

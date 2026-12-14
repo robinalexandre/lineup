@@ -237,6 +237,13 @@ that column until it opens an item; the item then shows beside it, the list narr
 360 pt and the item taking the rest. No column ever stands empty ("Rien de sélectionné"
 never takes half the window). Savoir always fills the column: it holds its own Liste,
 Carte and fiche (§7.12.3).
+**The shell owns the split.** A feature's list screen draws its list and nothing else: it
+opens an item through the router (`PaneLink`, or the list column's selection) and the shell
+draws that item, once, in the detail column. A feature never lays a list and a detail side by
+side itself on the Mac, and never draws "Rien de sélectionné": inside the 360 pt list column
+that showed the item twice (a squeezed copy beside the real one, each adding its buttons to
+the toolbar) and left half the window empty with nothing open. Sessions did both until #561.
+`MacLayoutSnapshots.testPlacesWithAnItemOpen` keeps one item per kind of place in view.
 Unified toolbar: `ScopePicker`, refresh, search field, `plus` menu, inspector toggle.
 
 ```
@@ -1208,15 +1215,27 @@ version shown). Toasts "Se lance sur Mac à sa prochaine synchro", "Se lancera s
 
 ### 6.7 Sessions
 
-**List.** On iPhone, grouped by status: **À toi** (needs you, and failed: a cut session waits
-to be picked up again), **En cours** (working), **Au repos** (idle and done), each shown only
-when it has a session, each keeping the list's order (newest first). On the Mac and the web,
-grouped by day ("Aujourd'hui", "Hier", "lundi 23 novembre"). Search field always visible.
+**List.** A tree, the same on iPhone, Mac and web (after Orca's sidebar, MIT, stablyai/orca):
+**computer** (section header: its symbol, its name, "3 sessions"), then **repository** (a
+folder and the name in monospace; "Hors dépôt" for sessions run outside one), then **worktree
+or branch** (a small status glyph, the most urgent state of its sessions; the branch in
+monospace; a chip "worktree hub-app" when the checkout is a worktree), then its sessions,
+newest first, indented under it. At every level the group that holds a session needing you or
+failed comes first, then one that works, then the rest, ties by the latest activity; the
+order is `SessionTree` (HubCore) and `groupByPlace` (web). The headers are not rows: they
+are never selected and VoiceOver reads them as headings ("Branche fix/x, À toi"). The next
+page is read when the end of the list comes in view. Search results stay a flat list of
+sessions with their hits. Search field always visible.
 
 - Row: the session's status glyph (§4.2: what its computer reports, sharpened by a remote
   prompt waiting or a message from the app running), title (the hub's pick, docs/sessions.md
   "The session's title": a readable `/rename`, else a readable AI title or agent name, else
-  the first prompt), context "`lineup@hub-app` · `feat/hub/native-app` · mac", age. Third
+  the first prompt), age. The context line holds only the state in words ("Attend ton accord
+  · Bash") since the headers already say the repository, the branch and the computer; a row
+  outside the tree (search, the latest five) keeps "`lineup@hub-app` ·
+  `feat/hub/native-app` · mac". A session that launched sub-agents says so on one line:
+  "3 sous-agents · 1 en cours", with the running glyph while one works (the count of working
+  ones needs a hub that sends `agents_working`; an older one shows "3 sous-agents"). Third
   line (secondary, one line): the last prompt; under it, while the hub lists
   `sessions_last_reply`, the start of Claude's latest reply (`arrow.turn.down.right`, one
   line, redacted and cut by the hub; nothing from an older hub; "Dernière réponse : …" in the
@@ -1256,9 +1275,12 @@ Tap opens the transcript at the message, highlighted once for 2 s. Empty query: 
 searches and the five latest sessions. No result: "Aucun message ne contient
 « importer »." with "Chercher aussi dans les automatisations".
 
-**Transcript.** Header: title, repo, branch (monospaced), computer, date range,
-duration, PR capsules; version and entrypoint in the info popover. Reading column, 680
-pt maximum on wide windows, text selectable everywhere.
+**Transcript.** Header: title, repo, the worktree as its own chip ("worktree hub-app") when
+the session runs in one, branch (monospaced), computer, date range, duration, PR capsules;
+version, entrypoint, worktree and the session's folder on its computer (selectable) in the
+info popover. Reading column, 680 pt maximum on wide windows, text selectable everywhere. On
+the Mac the transcript is the shell's detail column (§3.3), drawn once; a sub-agent is pushed
+on that column with Back to its session.
 
 | Element | Rendering |
 |---|---|
@@ -1266,7 +1288,7 @@ pt maximum on wide windows, text selectable everywhere.
 | Reply | Plain body text, markdown rendered natively, code blocks in SF Mono on a tertiary fill with horizontal scroll and a copy button. No bubble |
 | Tools (`ToolSummaryLine`) | One collapsed line per turn: `wrench.and.screwdriver` "14 outils · Bash 6 · Edit 4 · Read 4". Unfolds to name, short label and an ok / erreur mark. Once per transcript: "Les sorties d'outils ne sont pas conservées." |
 | Other answers | Labelled inset rows: "Question", "Choix", "Plan", "Fichier envoyé", "Notification" |
-| Sub-agent | Folded under the launching turn: "Agent : <description>" pushes its own transcript |
+| Sub-agent | A card under the launching turn: its status glyph (the branch symbol from a hub that sends no state), "Agent : <description>", type and message count, what it does now while it works (monospaced, one line); pushes its own transcript |
 | Markers | Divider "Contexte compacté"; caption "Tour de 4 min 12"; away summary as an italic caption |
 | Redaction | A gray capsule "secret masqué" |
 
@@ -1286,6 +1308,19 @@ pt maximum on wide windows, text selectable everywhere.
   reads each step with its state ("Terminée", "En cours", "À faire"). The web app shows the
   same strip above its transcript. Nothing for a session that never made a plan: no empty
   state, since nothing the user does fills it.
+- **Sous-agents** (#561, a session that launched some; main stream only): a strip pinned
+  above the transcript under the plan's, same build (`bar` material, 44 pt): the glyph of the
+  group (working while one works, failed when one failed, done once all are), "Sous-agents",
+  then "1 en cours · 2 terminés · 1 en échec" ("3 sous-agents" from a hub that sends no
+  state), and a chevron. Tapped, it opens in place the tree of who launched whom, a sub-agent
+  indented under the one that launched it (`arrow.turn.down.right`): each row a 44 pt button
+  with its `StatusGlyph`, what it was asked (two lines), "Explore · 12 messages", and its
+  latest tool call in monospace while it works or after it failed ("Bash: pytest
+  tests/test_importer.py"); it opens that sub-agent's transcript. A sub-agent whose session
+  ended before it answered reads "Interrompu avec la session", idle glyph. VoiceOver: "Ouvrir
+  le sous-agent <description>", its state as the value. At most about 260 pt, scrolling past
+  that. Nothing for a session without sub-agents (no empty state: nothing the user does fills
+  it). The states come from `GET /sessions/{id}` (`agents[].state`, hub-api.md §8.3).
 - **Fixing the PR links by hand** (#441, only while the hub lists `sessions_pr_links_manual`;
   the session's own transcript, not a sub-agent's): the actions menu adds "Lier une PR…" and,
   for each linked PR, "Délier <repo #n>" (also in the PR capsule's context menu and as its
@@ -1305,22 +1340,30 @@ pt maximum on wide windows, text selectable everywhere.
 of what follows. Each computer is turned on in Réglages › Sessions (§9) and on the computer
 itself (`session_remote.py on`).
 
+- **iPhone, one pane**: a session one can write to hides the tab bar while its transcript is
+  pushed over the list, as a messaging app does: the composer sits at the bottom edge and the
+  transcript keeps the height; Back brings the tab bar with the list. Beside its list (two
+  panes on the open Duo) and for a sub-agent's transcript, the tab bar stays.
 - **Foot of the transcript** (main stream only, on the `bar` material, 680 pt column): the
   cards of what the session waits on, then "En direct", then the messages sent from the app,
   all in a scroll area of at most about a third of the screen, then the composer. Read
   again every 4 s while shown, and the transcript's tail with it while a message runs, so the
   reply appears by itself.
 - **En direct** (a running glyph and "En direct", while a message of the session waits or
-  runs): the last six tool lines (`wrench.and.screwdriver`, monospaced, "Running Bash: npm
-  test"), the reply as it streams (its last 600 characters), "Tour terminé" or why it failed.
+  runs): the last six tool lines on the Mac, three on iPhone (`wrench.and.screwdriver`,
+  monospaced, "Running Bash: npm test"), each its own row of one line, cut in the middle, so
+  a long command never runs into the line under it; the reply as it streams in the footnote
+  size (its last 600 characters on the Mac, 240 on iPhone), "Tour terminé" or why it failed.
   A long poll of `GET /sessions/remote/activity` while the transcript is shown, ended when it
   leaves; a hub that answers `404` shows none of it, nor images, nor "Envoyer maintenant".
 - **Images and "Envoyer maintenant"** (a hub that answered the live activity, a runner 1.1 or
   later): `paperclip` beside the mode opens "Photos" or "Fichiers"; up to four thumbnails
   above the field, each removable; a HEIC photo, or one over 3.75 Mo, goes as a JPEG that
-  fits, else "Image refusée…". While a turn runs, "Envoyer maintenant" (`bolt.fill`, bordered)
-  under the field with "Arrête le tour en cours et envoie ceci tout de suite." A message row
-  says "Images : 2" and "Interrompt le tour".
+  fits, else "Image refusée…". While a turn runs and something is typed, "Envoyer maintenant"
+  is an icon button (`bolt.fill`, 44 pt) in the composer's toolbar, left of Send, with "Arrête
+  le tour en cours et envoie ceci tout de suite." as its help and VoiceOver hint; with an
+  empty field it is not there (never a large dimmed button). A message row says "Images : 2"
+  and "Interrompt le tour".
 - **Annoter l'image** (same gate): a `pencil.circle` at the foot of each thumbnail (filled once
   marked up) opens a sheet, a full sheet with a minimum size on the Mac. A segmented control
   "Repère | Cadre | Flèche", undo (`arrow.uturn.backward`) and clear (`trash`) above the image,
@@ -1390,7 +1433,9 @@ itself (`session_remote.py on`).
   and not sent is kept per session in `local.json` (`session_drafts`), 0.8 s after the last
   key, and comes back in the box; sending or emptying the box removes it.
 - **Messages sent**: the running and waiting ones, then the last one ended (for 15 min),
-  each with its status glyph and state: "En attente de l'ordinateur", "En attente : la
+  each on one line: its status glyph, its state, the message's text after it (secondary, cut
+  at the tail) and "Annuler" on the trailing edge. What a running message does now is not
+  repeated under it while "En direct" shows it. The states: "En attente de l'ordinateur", "En attente : la
   session est ouverte dans un terminal" (`held: open_in_terminal`), "En attente : un autre
   message tourne" (`busy`), "En cours", "Arrêt demandé", "Terminé", "Échec" (with the hub's
   detail), "Annulé", "Expiré : jamais envoyé"; "Annuler" on a waiting or running one.

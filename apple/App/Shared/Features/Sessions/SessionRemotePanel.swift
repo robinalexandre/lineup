@@ -342,20 +342,24 @@ struct SessionRemotePanel: View {
                     .font(.hub.kicker)
                 Spacer(minLength: 0)
             }
-            ForEach(feed.tools()) { item in
-                Label {
+            // Each tool line is its own row, one line high, so a long command never runs into
+            // the line under it; a narrow screen keeps the latest three.
+            ForEach(feed.tools().suffix(Self.liveToolLines)) { item in
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+                    Image(systemName: "wrench.and.screwdriver")
+                        .imageScale(.small)
+                        .accessibilityHidden(true)
                     Text(SessionsCopy.redacted(item.text ?? item.tool ?? ""))
                         .lineLimit(1)
                         .truncationMode(.middle)
-                } icon: {
-                    Image(systemName: "wrench.and.screwdriver")
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .font(.hub.footnote.monospaced())
+                .font(.hub.ref(.caption))
                 .foregroundStyle(.secondary)
             }
             if let reply = feed.reply?.text {
-                Text(SessionsCopy.redacted(Self.tail(reply)))
-                    .font(.hub.body)
+                Text(SessionsCopy.redacted(Self.tail(reply, limit: Self.liveReplyLimit)))
+                    .font(.hub.footnote)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -380,6 +384,14 @@ struct SessionRemotePanel: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("SessionLiveActivity")
     }
+
+    #if os(macOS)
+        static let liveToolLines = 6
+        static let liveReplyLimit = 600
+    #else
+        static let liveToolLines = 3
+        static let liveReplyLimit = 240
+    #endif
 
     /// The end of a long reply: what is being written now.
     static func tail(_ text: String, limit: Int = 600) -> String {
@@ -425,24 +437,26 @@ struct SessionRemotePanel: View {
                     annotated: Set(markups.keys))
             }
             composerRow
-            if offersSendNow {
-                HStack(spacing: Spacing.s) {
-                    Text(SessionsRemoteCopy.string("sessions.remote.composer.send_now.footer"))
-                        .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: Spacing.s)
-                    Button {
-                        sendDraft(now: true)
-                    } label: {
-                        Label(SessionsRemoteCopy.string("sessions.remote.composer.send_now"), systemImage: "bolt.fill")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(!canSend)
-                    .help(SessionsRemoteCopy.string("sessions.remote.composer.send_now.footer"))
-                    .accessibilityIdentifier("SessionComposerSendNow")
-                }
+        }
+    }
+
+    /// "Envoyer maintenant", in the composer's toolbar beside Send, only while a turn runs and
+    /// something is typed: never a large dimmed button under an empty field.
+    @ViewBuilder
+    private var sendNowButton: some View {
+        if offersSendNow, canSend {
+            Button {
+                sendDraft(now: true)
+            } label: {
+                Label(SessionsRemoteCopy.string("sessions.remote.composer.send_now"), systemImage: "bolt.fill")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
             }
+            .buttonStyle(.borderless)
+            .help(SessionsRemoteCopy.string("sessions.remote.composer.send_now.footer"))
+            .accessibilityHint(Text(SessionsRemoteCopy.string("sessions.remote.composer.send_now.footer")))
+            .accessibilityIdentifier("SessionComposerSendNow")
+            .transition(.opacity)
         }
     }
 
@@ -499,6 +513,8 @@ struct SessionRemotePanel: View {
             if offersShell { shellToggle }
 
             Spacer(minLength: Spacing.s)
+
+            sendNowButton
 
             Button {
                 sendDraft()
@@ -817,19 +833,35 @@ struct SessionRemotePanel: View {
         }
     }
 
+    /// A message's detail under its state: why it failed, or what it runs now when the live
+    /// lines above do not already say it.
+    private func shownDetail(of command: RemoteCommand) -> String? {
+        guard !command.isShell, let detail = command.detail, !detail.isEmpty else { return nil }
+        if command.state == .failed { return detail }
+        return command.state == .running && !showsLive ? detail : nil
+    }
+
     private func commandRow(_ command: RemoteCommand) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
             StatusGlyph(SessionsRemoteCopy.tone(of: command))
             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text(SessionsRemoteCopy.state(of: command))
-                    .font(.hub.rowContext.weight(.medium))
-                if command.isShell {
-                    shellLines(command)
-                } else if let text = command.text, !text.isEmpty {
-                    Text(SessionsCopy.redacted(text))
-                        .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                // The state and the message share one line: the transcript keeps the room.
+                if !command.isShell, let text = command.text, !text.isEmpty {
+                    HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+                        Text(SessionsRemoteCopy.state(of: command))
+                            .font(.hub.rowContext.weight(.medium))
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                        Text(SessionsCopy.redacted(text))
+                            .font(.hub.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                } else {
+                    Text(SessionsRemoteCopy.state(of: command))
+                        .font(.hub.rowContext.weight(.medium))
+                    if command.isShell { shellLines(command) }
                 }
                 if !command.attachments.isEmpty || command.now {
                     HStack(spacing: Spacing.s) {
@@ -845,14 +877,15 @@ struct SessionRemotePanel: View {
                     .font(.hub.footnote)
                     .foregroundStyle(.secondary)
                 }
-                if !command.isShell, let detail = command.detail, !detail.isEmpty, command.state == .failed || command.state == .running {
+                if let detail = shownDetail(of: command) {
                     Text(SessionsCopy.redacted(detail))
                         .font(.hub.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            Spacer(minLength: Spacing.s)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if command.state.isActive, !command.stopRequested, !command.isShownOnly {
                 Button(SessionsRemoteCopy.string("sessions.remote.command.cancel"), role: .destructive) {
                     cancel(command)

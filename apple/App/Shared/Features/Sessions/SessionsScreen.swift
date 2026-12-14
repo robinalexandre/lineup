@@ -4,18 +4,15 @@ import HubDesign
 import HubStore
 import SwiftUI
 
-/// Sessions: the list with its filters and search, and the transcript beside it when there is
-/// room (DESIGN §6.7, §19.4). On iPhone the transcript is pushed on the shell's path, which
-/// shows it beside the list when there are two panes; on the Mac they are
-/// the list and detail columns of DESIGN §3.3. The selection is the router's detail on the Mac;
-/// on iPhone it waits in the store, per screen, for the router's pane selection.
+/// Sessions: the list with its filters and search (DESIGN §6.7, §19.4). The transcript is never
+/// drawn here: on iPhone it is pushed on the shell's path, which shows it beside the list when
+/// there are two panes; on the Mac it is the shell's detail column (DESIGN §3.3), so the window
+/// shows one list and one transcript. The selection is the router's detail on the Mac; on
+/// iPhone it waits in the store, per screen, for the router's pane selection.
 struct SessionsScreen: View {
     var initialQuery: String?
     @State private var query = ""
     @State private var scope: SessionSearchQuery.Scope = .all
-    /// On the Mac, the sub-agent shown in place of its session; the session's row stays selected.
-    @State private var agent: TranscriptTarget?
-    @State private var requests = TranscriptRequests()
     @FocusState private var searchFocused: Bool
 
     @Environment(SessionsStore.self) private var store
@@ -25,11 +22,9 @@ struct SessionsScreen: View {
     @Environment(\.paneContext) private var tabPanes
     #endif
 
-    init(initialQuery: String? = nil, agent: TranscriptTarget? = nil) {
+    init(initialQuery: String? = nil) {
         self.initialQuery = initialQuery
         _query = State(initialValue: initialQuery ?? SessionsLaunch.query ?? "")
-        let launched = SessionsLaunch.applied ? nil : SessionsLaunch.selection
-        _agent = State(initialValue: agent ?? launched.flatMap { $0.isAgent ? $0 : nil })
     }
 
     /// The list and a search route each keep their own open transcript.
@@ -45,16 +40,15 @@ struct SessionsScreen: View {
     }
 
     /// On the Mac the list highlights the session's row whatever message or sub-agent the detail
-    /// shows; choosing a row (or another row) leaves the sub-agent that was shown. A search hit
-    /// inside a sub-agent selects its session and shows the sub-agent over it, at the message.
+    /// shows. A search hit inside a sub-agent shows the sub-agent in the detail column, at the
+    /// message, its session's row selected.
     private var selection: Binding<TranscriptTarget?> {
         #if os(macOS)
         Binding {
             detailTarget.map { .session($0.sessionID) }
         } set: { target in
-            let route = SessionsMacSelection(target)
-            agent = route.agent
-            router.showDetail(route.detail?.route)
+            if let target, target.isAgent { store.select(target, for: SessionsMacSelection.agentKey(target)) }
+            router.showDetail(target?.route)
         }
         #else
         // The shell's panes hold the path: a chosen session is pushed on it (the detail pane
@@ -66,21 +60,21 @@ struct SessionsScreen: View {
         #endif
     }
 
-    private var shownTranscript: TranscriptTarget? {
-        #if os(macOS)
-        agent ?? detailTarget
-        #else
-        detailTarget
-        #endif
-    }
-
     var body: some View {
         panes
-            .environment(\.sessionsRequests, requests)
-            .environment(\.sessionsHostsActions, true)
-            .environment(\.closeTranscript, CloseTranscriptAction { close() })
-            .menuBarActions(\.sectionActions, SectionActions(find: { find() }, refresh: { await refresh() }))
+            .modifier(SectionActionsWhen(isPublished: publishesActions, find: { searchFocused = true }, refresh: { await refresh() }))
             .onAppear(perform: applyLaunch)
+    }
+
+    /// ⌘F and ⌘R belong to the open transcript on the Mac, which publishes its own from the
+    /// detail column; the list has them while nothing is open (DESIGN §3.4). On iPhone the
+    /// pushed transcript covers the list and publishes its own.
+    private var publishesActions: Bool {
+        #if os(macOS)
+        detailTarget == nil
+        #else
+        true
+        #endif
     }
 
     @ViewBuilder
@@ -89,34 +83,15 @@ struct SessionsScreen: View {
         browser
             .environment(\.paneContext, listContext)
         #else
-        HStack(spacing: 0) {
-            browser
-                .frame(minWidth: SessionsMetrics.listMinWidth, idealWidth: SessionsMetrics.listIdealWidth, maxWidth: SessionsMetrics.listMaxWidth)
-            Divider().ignoresSafeArea()
-            Group {
-                if let agent {
-                    TranscriptScreen(target: agent)
-                        .id(agent)
-                        .environment(\.agentBack, AgentBackAction { self.agent = nil })
-                } else if let target = detailTarget {
-                    TranscriptScreen(target: target)
-                        .id(target)
-                } else {
-                    EmptyState.nothingSelected
+        browser
+            .background {
+                if detailTarget == nil {
+                    Button(SessionsCopy.string("sessions.search.prompt")) { searchFocused = true }
+                        .keyboardShortcut("f", modifiers: .command)
+                        .opacity(0)
+                        .accessibilityHidden(true)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.hubBackground)
-            .environment(\.openTranscript, OpenTranscriptAction { agent = $0 })
-        }
-        .background {
-            if shownTranscript == nil {
-                Button(SessionsCopy.string("sessions.search.prompt")) { searchFocused = true }
-                    .keyboardShortcut("f", modifiers: .command)
-                    .opacity(0)
-                    .accessibilityHidden(true)
-            }
-        }
         #endif
     }
 
@@ -139,59 +114,39 @@ struct SessionsScreen: View {
         SessionsBrowser(query: $query, scope: $scope, selection: selection, searchFocused: $searchFocused)
     }
 
-    /// ⌘F finds in the open transcript, else goes to the list's search field (DESIGN §3.4).
-    private func find() {
-        if shownTranscript != nil {
-            requests.find += 1
-        } else {
-            searchFocused = true
-        }
-    }
-
     private func refresh() async {
-        if shownTranscript != nil { requests.refresh += 1 }
         await store.refresh()
         await store.refreshFacets()
         await store.refreshPlanUsage()
     }
 
-    private func close() {
-        agent = nil
-        selection.wrappedValue = nil
-    }
-
     private func applyLaunch() {
         guard !SessionsLaunch.applied, let target = SessionsLaunch.selection else { return }
         SessionsLaunch.applied = true
-        #if os(macOS)
-        router.showDetail(SessionsMacSelection(target).detail?.route)
-        #else
         selection.wrappedValue = target
-        #endif
     }
 }
 
-/// What a Mac selection puts in the router's detail and in the screen's sub-agent state: a
-/// sub-agent target keeps its stream and message in `agent`, its session goes to the router.
-struct SessionsMacSelection: Equatable {
-    var detail: TranscriptTarget?
-    var agent: TranscriptTarget?
+/// A search hit inside a sub-agent on the Mac: the detail column shows the sub-agent, and the
+/// message of the hit, which a route does not carry, waits in the store under this key.
+enum SessionsMacSelection {
+    static func agentKey(_ target: TranscriptTarget) -> String { "agent:\(target.sessionID)/\(target.stream)" }
+}
 
-    init(_ target: TranscriptTarget?) {
-        if let target, target.isAgent {
-            detail = .session(target.sessionID)
-            agent = target
+/// ⌘F and ⌘R of a screen, published only while it holds them: two screens side by side on the
+/// Mac never both publish.
+struct SectionActionsWhen: ViewModifier {
+    let isPublished: Bool
+    let find: @MainActor () -> Void
+    let refresh: @MainActor () async -> Void
+
+    func body(content: Content) -> some View {
+        if isPublished {
+            content.menuBarActions(\.sectionActions, SectionActions(find: find, refresh: refresh))
         } else {
-            detail = target
-            agent = nil
+            content
         }
     }
-}
-
-/// Counters the screen bumps so the transcript it shows runs ⌘F or ⌘R.
-struct TranscriptRequests: Equatable {
-    var find = 0
-    var refresh = 0
 }
 
 /// The list column: filters, day groups, footer, and search over it.
@@ -226,8 +181,9 @@ struct SessionsBrowser: View {
                         Button {
                             router.open(.sessions(.newSession))
                         } label: {
-                            Label(SessionsRemoteCopy.string("sessions.remote.new.title"), systemImage: "plus")
+                            Label(SessionsRemoteCopy.string("sessions.remote.new.title"), systemImage: SessionsMetrics.newSessionSymbol)
                         }
+                        .help(SessionsRemoteCopy.string("sessions.remote.new.title"))
                         .keyboardShortcut("n", modifiers: [.command, .shift])
                         .accessibilityIdentifier("NewSession")
                     }
@@ -414,48 +370,36 @@ struct SessionsList: View {
         .sessionsPlainRow()
     }
 
-    /// iPhone: Needs you, Working, Idle, each in the list's order (DESIGN §6.7). Mac: by day.
+    /// Computer, then repository, then worktree or branch, what needs a hand first at every
+    /// level (DESIGN §6.7). The next page is read when the list's end comes in view: in a tree
+    /// the oldest session is not the last row.
     @ViewBuilder
     private func rows(_ page: SessionsPage) -> some View {
-        let lastID = page.sessions.last?.id
-        #if os(iOS)
-        ForEach(StatusGroup.group(page.sessions, by: remote.workStatus(of:))) { group in
+        let tree = SessionTree(page.sessions, status: remote.workStatus(of:))
+        ForEach(tree.computers) { computer in
             Section {
-                ForEach(group.items) { session in row(session, lastID: lastID, page: page) }
+                ForEach(computer.repos) { repo in
+                    SessionRepoHeader(repo: repo)
+                    ForEach(repo.branches) { branch in
+                        SessionBranchHeader(branch: branch)
+                        ForEach(branch.sessions) { session in
+                            SessionLinkRow(session: session, placed: true)
+                                .listRowInsets(SessionsMetrics.treeRowInsets)
+                        }
+                    }
+                }
             } header: {
-                Text(group.group.title)
-                    .hubSectionHeaderStyle()
-                    .accessibilityAddTraits(.isHeader)
+                SessionComputerHeader(computer: computer)
             }
         }
-        #else
-        let today = HubClock.today(in: .current)
-        ForEach(SessionDays.group(page.sessions)) { group in
-            Section {
-                ForEach(group.sessions) { session in row(session, lastID: lastID, page: page) }
-            } header: {
-                Text(Formatters.dayTitle(group.day, today: today))
-                    .hubSectionHeaderStyle()
-                    .accessibilityAddTraits(.isHeader)
-            }
-        }
-        #endif
         if page.nextCursor != nil {
             if store.loadMoreFailed {
                 SessionsRetryRow { Task { await store.loadMore() } }
             } else {
                 SessionsSkeletonRows(count: 2)
+                    .onAppear { Task { await store.loadMore() } }
             }
         }
-    }
-
-    private func row(_ session: SessionSummary, lastID: String?, page: SessionsPage) -> some View {
-        SessionLinkRow(session: session)
-            .onAppear {
-                if session.id == lastID, page.nextCursor != nil, !store.loadMoreFailed {
-                    Task { await store.loadMore() }
-                }
-            }
     }
 
     private func footer(_ page: SessionsPage) -> some View {
@@ -511,8 +455,11 @@ struct SessionsSelectableList<Content: View>: View {
             .scrollContentBackground(.hidden)
             .background(Color.hubBackground)
         #else
+        // The tree's repository and branch headers are short lines, not 44 pt rows; a session
+        // row keeps its own minimum height.
         List { content }
             .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 28)
         #endif
     }
 }
@@ -537,6 +484,7 @@ struct SessionListLink<Label: View>: View {
 struct SessionLinkRow: View {
     let session: SessionSummary
     var showsLastPrompt = true
+    var placed = false
 
     @Environment(\.openURL) private var openURL
     @Environment(SessionsRemoteStore.self) private var remote
@@ -552,13 +500,13 @@ struct SessionLinkRow: View {
         #if os(macOS)
         SessionListLink(target: .session(session.id)) {
             SessionRow(
-                session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt,
+                session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt, placed: placed,
                 tightestWindow: store.tightestWindow, openPR: open)
         }
         #else
         SessionListLink(target: .session(session.id)) {
             SessionRow(
-                session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt,
+                session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt, placed: placed,
                 tightestWindow: store.tightestWindow)
         }
         .overlayPreferenceValue(SessionPRBounds.self) { anchors in
@@ -696,50 +644,24 @@ struct SessionActionsModifier: ViewModifier {
     }
 }
 
-extension EnvironmentValues {
-    /// On the Mac a sub-agent shows in the detail column in place of its session; elsewhere it
-    /// is pushed.
-    @Entry var openTranscript: OpenTranscriptAction?
-    /// Back from a sub-agent to its session, in the Mac's detail column.
-    @Entry var agentBack: AgentBackAction?
-    /// Clears the selection when the open transcript no longer exists.
-    @Entry var closeTranscript: CloseTranscriptAction?
-    @Entry var sessionsRequests = TranscriptRequests()
-    /// The Sessions screen publishes ⌘F and ⌘R for the list and its transcript together.
-    @Entry var sessionsHostsActions = false
-}
-
-/// The closures are fixed for the life of the screen that sets them, so any two compare equal.
-struct OpenTranscriptAction: Equatable {
-    let perform: @MainActor (TranscriptTarget) -> Void
-
-    @MainActor func callAsFunction(_ target: TranscriptTarget) { perform(target) }
-
-    static func == (lhs: OpenTranscriptAction, rhs: OpenTranscriptAction) -> Bool { true }
-}
-
-struct AgentBackAction: Equatable {
-    let perform: @MainActor () -> Void
-
-    @MainActor func callAsFunction() { perform() }
-
-    static func == (lhs: AgentBackAction, rhs: AgentBackAction) -> Bool { true }
-}
-
-struct CloseTranscriptAction: Equatable {
-    let perform: @MainActor () -> Void
-
-    @MainActor func callAsFunction() { perform() }
-
-    static func == (lhs: CloseTranscriptAction, rhs: CloseTranscriptAction) -> Bool { true }
-}
-
 /// Sizes of Sessions that `HubDesign` has no token for (listed in the item's report).
 enum SessionsMetrics {
     /// The Mac list column (DESIGN §3.3 gives the list 320 to 380 pt).
     static let listMinWidth: CGFloat = 320
     static let listIdealWidth: CGFloat = 360
     static let listMaxWidth: CGFloat = 380
+    /// The Mac toolbar already holds the shell's compose `plus`: a second one beside it read as
+    /// a repeated group.
+    #if os(macOS)
+    static let newSessionSymbol = "plus.bubble"
+    #else
+    static let newSessionSymbol = "plus"
+    #endif
+    /// A session under its branch in the list's tree: indented one step past the branch's mark.
+    static let treeIndent: CGFloat = 20
+    static var treeRowInsets: EdgeInsets {
+        EdgeInsets(top: 0, leading: Spacing.screenMargin + treeIndent, bottom: 0, trailing: Spacing.screenMargin)
+    }
     /// `FilterChip`'s padding, which `HubDesign` keeps inside the component.
     static let chipVerticalPadding: CGFloat = 7
     static let chipHorizontalPadding: CGFloat = 12
@@ -789,6 +711,8 @@ enum SessionsLaunch {
     @MainActor static var outline: Bool { flag("SessionsOutline") }
     @MainActor static var toolsUnfolded: Bool { flag("SessionsTools") }
     @MainActor static var info: Bool { flag("SessionsInfo") }
+    /// `-SessionsAgents 1`: the sub-agents strip starts unfolded.
+    @MainActor static var agents: Bool { flag("SessionsAgents") }
 
     @MainActor static var find: String? {
         if let text = preset["SessionsFind"], !text.isEmpty { return text }

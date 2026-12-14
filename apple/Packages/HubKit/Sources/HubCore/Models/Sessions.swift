@@ -108,6 +108,8 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     public var state: String?
     /// Sub-agents launched in it.
     public var agents: Int
+    /// Those still working (§8.3 `agents_working`); `nil` from an older hub.
+    public var agentsWorking: Int?
     /// Tokens, estimated cost and edited lines (§8.3); `nil` from an older hub or when its
     /// computer did not count them.
     public var usage: SessionUsage?
@@ -130,8 +132,9 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         messages: Int = 0, prompts: Int = 0, prs: [SessionPR] = [], pr: SessionPR? = nil, prState: String? = nil,
         open: Bool = false, state: String? = nil, agents: Int = 0, usage: SessionUsage? = nil,
         live: SessionLive? = nil, lastReply: String? = nil, cwd: String? = nil, agent: String? = nil,
-        nativeID: String? = nil
+        nativeID: String? = nil, agentsWorking: Int? = nil
     ) {
+        self.agentsWorking = agentsWorking
         self.agent = agent
         self.nativeID = nativeID
         self.cwd = cwd
@@ -165,6 +168,7 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         case id, space, kind, machine, repo, worktree, branch, title, entrypoint, version
         case messages, prompts, prs, pr, open, state, agents, usage, live, cwd, agent
         case nativeID = "native_id"
+        case agentsWorking = "agents_working"
         case prState = "pr_state"
         case lastPrompt = "last_prompt"
         case lastReply = "last_reply"
@@ -900,24 +904,110 @@ public struct SessionAgent: Codable, Hashable, Sendable, Identifiable {
     /// The index of the main-stream message that launched it.
     public var launchedAtIndex: Int?
     public var messages: Int
+    /// Where it stands, read by the hub from the call that launched it (§8.3 `SessionAgent`);
+    /// `nil` from an older hub, or when that call was never uploaded.
+    public var state: SessionAgentState?
+    /// The sub-agent that launched it; `nil` when the session itself did, and from an older hub.
+    public var parent: String?
+    public var startedAt: Date?
+    public var lastAt: Date?
+    /// Its latest tool call in words ("Bash: Run the tests").
+    public var activity: String?
 
     public init(
         stream: String, type: String? = nil, description: String? = nil, launchedAtIndex: Int? = nil,
-        messages: Int = 0
+        messages: Int = 0, state: SessionAgentState? = nil, parent: String? = nil, startedAt: Date? = nil,
+        lastAt: Date? = nil, activity: String? = nil
     ) {
         self.stream = stream
         self.type = type
         self.description = description
         self.launchedAtIndex = launchedAtIndex
         self.messages = messages
+        self.state = state
+        self.parent = parent
+        self.startedAt = startedAt
+        self.lastAt = lastAt
+        self.activity = activity
     }
 
     enum CodingKeys: String, CodingKey {
-        case stream, type, description, messages
+        case stream, type, description, messages, state, parent, activity
         case launchedAtIndex = "launched_at_index"
+        case startedAt = "started_at"
+        case lastAt = "last_at"
     }
 
     public var id: String { stream }
+
+    /// The state in the shared vocabulary: a sub-agent that stopped with its session, or whose
+    /// state the hub does not say, is idle.
+    public var workStatus: WorkStatus {
+        switch state {
+        case .working: .working
+        case .done: .done
+        case .failed: .failed
+        case .stopped, .unknown, nil: .idle
+        }
+    }
+}
+
+/// Where a sub-agent stands (§8.3 `SessionAgent.state`).
+public enum SessionAgentState: String, LenientEnum, CaseIterable {
+    case working
+    case done
+    case failed
+    /// Its session ended before it answered.
+    case stopped
+    case unknown
+
+    public static let unknownValue = SessionAgentState.unknown
+}
+
+/// A sub-agent with the sub-agents it launched, for the tree a session shows.
+public struct SessionAgentNode: Hashable, Sendable, Identifiable {
+    public var agent: SessionAgent
+    public var children: [SessionAgentNode]
+    public var depth: Int
+
+    public var id: String { agent.stream }
+
+    /// The tree of `agents`, in the hub's order. A sub-agent whose parent is not listed (an
+    /// older hub, a stream not uploaded yet) sits at the root; a cycle is cut there too.
+    public static func tree(_ agents: [SessionAgent]) -> [SessionAgentNode] {
+        let known = Set(agents.map(\.stream))
+        func nodes(under parent: String?, depth: Int, seen: Set<String>) -> [SessionAgentNode] {
+            agents.filter { agent in
+                let its = agent.parent.flatMap { known.contains($0) && $0 != agent.stream ? $0 : nil }
+                return its == parent && !seen.contains(agent.stream)
+            }.map { agent in
+                SessionAgentNode(
+                    agent: agent, children: nodes(under: agent.stream, depth: depth + 1, seen: seen.union([agent.stream])),
+                    depth: depth)
+            }
+        }
+        let rooted = nodes(under: nil, depth: 0, seen: [])
+        let placed = Set(rooted.flatMap(\.flattened).map(\.agent.stream))
+        let orphans = agents.filter { !placed.contains($0.stream) }.map { SessionAgentNode(agent: $0, children: [], depth: 0) }
+        return rooted + orphans
+    }
+
+    /// The node, then its descendants, depth first: the rows of the tree in order.
+    public var flattened: [SessionAgentNode] { [self] + children.flatMap(\.flattened) }
+}
+
+extension [SessionAgent] {
+    /// How many sub-agents stand in each state, for "1 en cours · 2 terminés".
+    public func count(_ status: WorkStatus) -> Int { count { $0.workStatus == status } }
+
+    /// The glyph of the whole group: working while one works, failed when one failed, done once
+    /// all are, else idle.
+    public var overallStatus: WorkStatus {
+        if contains(where: { $0.workStatus == .working }) { return .working }
+        if contains(where: { $0.workStatus == .failed }) { return .failed }
+        if !isEmpty, allSatisfy({ $0.workStatus == .done }) { return .done }
+        return .idle
+    }
 }
 
 /// `GET /sessions/{id}`
