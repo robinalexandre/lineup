@@ -296,6 +296,106 @@ def worktree_for(repo: str, branch: str, made: Callable[[str, bool], None] | Non
     return target
 
 
+COMMIT = re.compile(r"[0-9a-f]{7,64}")
+BASE_KINDS = ("default", "branch", "commit")
+PR_HOSTS = {"github": "refs/pull/{}/head", "gitlab": "refs/merge-requests/{}/head"}
+
+
+def valid_base(base: Any) -> bool:
+    """``{"kind": "default"}``, ``{"kind": "branch", "ref": <plain branch, or origin/<branch>>}``
+    or ``{"kind": "commit", "ref": <hex id>}``: nothing git would take as an option."""
+    if not isinstance(base, dict) or set(base) - {"kind", "ref"}:
+        return False
+    kind, ref = base.get("kind"), base.get("ref")
+    if kind == "default":
+        return ref is None
+    if kind == "branch":
+        return isinstance(ref, str) and valid_branch(ref)
+    return kind == "commit" and isinstance(ref, str) and bool(COMMIT.fullmatch(ref))
+
+
+def valid_pr(pr: Any) -> bool:
+    if not isinstance(pr, dict) or set(pr) - {"number", "host"}:
+        return False
+    number = pr.get("number")
+    return type(number) is int and 0 < number < 10**9 and pr.get("host") in PR_HOSTS
+
+
+def _fetch(repo: str, *refspec: str) -> bool:
+    try:
+        return _git(repo, "fetch", "--quiet", "origin", *refspec).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def _resolved(repo: str, ref: str) -> str | None:
+    found = _git(repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+    return found.stdout.strip() if found.returncode == 0 and found.stdout.strip() else None
+
+
+def start_point(repo: str, base: dict[str, Any]) -> str:
+    """The commit a new branch starts from. The default branch and a named branch are
+    refreshed from ``origin`` first (best effort: an offline computer starts from what it
+    has); a commit must already be known here."""
+    kind, ref = base["kind"], base.get("ref")
+    if kind == "commit":
+        found = _resolved(repo, ref)
+        if found is None:
+            raise RuntimeError("that commit is not known on this computer")
+        return found
+    if kind == "default":
+        head = _git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+        name = head.stdout.strip().removeprefix("origin/") if head.returncode == 0 else ""
+        names = [name] if name and valid_branch(name) else ["main", "master"]
+    else:
+        names = [ref.removeprefix("origin/")]
+    for name in names:
+        _fetch(repo, f"refs/heads/{name}:refs/remotes/origin/{name}")
+        found = _resolved(repo, f"refs/remotes/origin/{name}") or _resolved(
+            repo, f"refs/heads/{name}"
+        )
+        if found:
+            return found
+    raise RuntimeError("that base is not a branch of this repository")
+
+
+def pr_head_commit(repo: str, pr: dict[str, Any]) -> str:
+    """The commit a pull request's head branch is at, fetched from ``origin``."""
+    if not _fetch(repo, PR_HOSTS[pr["host"]].format(pr["number"])):
+        raise RuntimeError("git could not fetch that pull request")
+    found = _resolved(repo, "FETCH_HEAD")
+    if found is None:
+        raise RuntimeError("git could not fetch that pull request")
+    return found
+
+
+def worktree_from(
+    repo: str,
+    branch: str,
+    base: dict[str, Any] | None,
+    pr: dict[str, Any] | None,
+    made: Callable[[str, bool], None] | None = None,
+) -> str:
+    """``worktree_for``, but a branch that does not exist yet starts from the base asked for,
+    or from the head of the pull request (its head branch, checked out in its own worktree).
+    A branch that exists, or has a worktree, is used as it is."""
+    if base is None and pr is None:
+        return worktree_for(repo, branch, made)
+    if not valid_branch(branch) or _git(repo, "check-ref-format", "--branch", branch).returncode:
+        raise RuntimeError("not a plain branch name")
+    taken = [f"refs/heads/{branch}"] + ([] if pr else [f"refs/remotes/origin/{branch}"])
+    if any(_git(repo, "show-ref", "--verify", "--quiet", ref).returncode == 0 for ref in taken):
+        return worktree_for(repo, branch, made)
+    start = pr_head_commit(repo, pr) if pr else start_point(repo, base or {"kind": "default"})
+    target = worktree_path(repo, branch)
+    added = _git(repo, "worktree", "add", "--no-track", "-b", branch, target, start)
+    if added.returncode:
+        raise RuntimeError("git could not add a worktree: " + added.stderr.strip()[:200])
+    if made is not None:
+        made(target, True)
+    return target
+
+
 def open_in_a_terminal(paths: Any, session_id: str, own: set[int]) -> bool:
     """The session runs in a process this runner did not start (a terminal, an IDE)."""
     for record in paths.registry.glob("*.json"):
@@ -2138,7 +2238,7 @@ def folder_for(
             if added is not None:
                 added(repo, root, path)
 
-        folder = worktree_for(folder, branch, made)
+        folder = worktree_from(folder, branch, command.get("base"), command.get("pr"), made)
         if not allowed(config, folder):
             raise RuntimeError("that branch's worktree is outside the folders allowed here")
     note_session(runner.files, folder, command["session_id"])
@@ -3300,6 +3400,8 @@ SUPPORTS = (
     # Runner 1.9: the "auto" permission mode, and the session shown in the agent's own app.
     "auto",
     "remote_control",
+    # Runner 1.10: a new branch from a chosen base, and a pull request's head branch.
+    "start_source",
 )
 
 
@@ -3362,6 +3464,7 @@ class Codex:
         "live": True,
         "plan": True,
         "auto": True,
+        "start_source": True,
     }
 
     def supports_here(self, files: Files) -> dict[str, bool]:
@@ -4391,6 +4494,11 @@ def _sane(command: Any) -> bool:
     if model is not None and not (isinstance(model, str) and MODEL.fullmatch(model)):
         return False
     if command.get("diff") not in (None, True, False):
+        return False
+    base, pr = command.get("base"), command.get("pr")
+    if (base is not None and not valid_base(base)) or (pr is not None and not valid_pr(pr)):
+        return False
+    if (base is not None or pr is not None) and not branch:
         return False
     if command.get("kind") == "shell":
         # A shell command: its command and its time limit, nothing that would reach Claude.

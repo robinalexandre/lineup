@@ -3455,6 +3455,7 @@ def start_hub(
             "sessions_agents",
             "sessions_race",
             "sessions_changes",
+            "sessions_from_issue",
             "sessions_usage",
             "sessions_live_state",
             "sessions_plan",

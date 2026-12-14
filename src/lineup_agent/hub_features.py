@@ -645,6 +645,7 @@ FEATURES: tuple[Feature, ...] = (
         # each session's coding agent, and new sessions with Codex (``agent``, per computer);
         # one prompt raced by several agents and models, compared, one kept (§8.10);
         # each session's changes and the notes on them (hub_session_changes.py, §8.12).
+        # a session started from an issue or a pull request, on a base chosen in the app.
         also=(
             "sessions_remote",
             "sessions_shell",
@@ -652,6 +653,7 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_agents",
             "sessions_race",
             "sessions_changes",
+            "sessions_from_issue",
             "dev_to_session",
             "dev_batch_send",
             "sessions_usage",

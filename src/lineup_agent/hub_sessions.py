@@ -1198,6 +1198,18 @@ _SCHEMA = (
         deleted_at TEXT NOT NULL
     );
     """,
+    # A session started from an issue or a pull request, on a chosen base (hub_sessions_remote.py,
+    # API §8.4 "Starting from an issue"): what it was started from, the base and the pull
+    # request a command carries, and each repo's prompt template for issue starts.
+    """
+    ALTER TABLE sessions ADD COLUMN source TEXT;
+    ALTER TABLE remote_commands ADD COLUMN base TEXT;
+    ALTER TABLE remote_commands ADD COLUMN pr TEXT;
+    CREATE TABLE issue_templates (
+        repo TEXT PRIMARY KEY,
+        template TEXT NOT NULL
+    );
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word
@@ -1217,8 +1229,8 @@ _SUMMARY_COLUMNS = (
     "s.id, s.kind, s.machine, s.repo, s.worktree, s.branch, s.custom_title, s.ai_title, "
     "s.agent_title, s.first_prompt, s.last_prompt, s.sent_last_prompt, s.entrypoint, s.version, "
     "s.started_at, s.last_at, s.messages, s.prompts, s.prs, s.agents, s.cwd, s.agent, "
-    "s.native_id, s.remote_control_url, s.hub_title, s.pinned_at, s.archived_at, s.done_means, "
-    "(s.note IS NOT NULL AND s.note != '') AS has_note"
+    "s.native_id, s.remote_control_url, s.source, s.hub_title, s.pinned_at, s.archived_at, "
+    "s.done_means, (s.note IS NOT NULL AND s.note != '') AS has_note"
 )
 
 MAX_NOTE = 20000
@@ -1333,6 +1345,9 @@ def _summary(
         "archived": row["archived_at"] is not None,
         "done_means": row["done_means"],
         "has_note": bool(row["has_note"]),
+        # The issue or pull request it was started from (feature ``sessions_from_issue``);
+        # its pull request, once one is opened on its branch, is in ``prs``.
+        "source": json.loads(row["source"]) if row["source"] else None,
     }
 
 
