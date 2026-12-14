@@ -38,6 +38,15 @@ struct AutomationFormView: View {
     @State private var triggerRepo = ""
     @State private var check = ""
     @State private var label = ""
+    @State private var githubEvent: AutomationGithubEvent = .prOpened
+    @State private var githubRepo = ""
+    @State private var githubBranch = ""
+    @State private var githubLabel = ""
+    @State private var githubMine = false
+    @State private var grace = ""
+    @State private var precheck = ""
+    @State private var sessionID = ""
+    @State private var pickedTemplate = ""
 
     @State private var error: APIError?
     @State private var saving = false
@@ -50,6 +59,8 @@ struct AutomationFormView: View {
         self.automation = automation
         self.page = page
         self.saved = saved
+        _grace = State(initialValue: String(page.limits.defaultGraceMinutes))
+        _githubEvent = State(initialValue: AutomationGithubEvent.allCases.first(where: { page.offers($0) }) ?? .prOpened)
         if automation == nil {
             _mode = State(initialValue: page.startingSessionMode)
             if !page.offers(.session), page.offers(.job) { _targetKind = State(initialValue: .job) }
@@ -62,11 +73,16 @@ struct AutomationFormView: View {
         _name = State(initialValue: automation.name)
         _prompt = State(initialValue: automation.prompt)
         _targetKind = State(initialValue: automation.target.kind)
+        _precheck = State(initialValue: automation.precheck ?? "")
+        if let minutes = automation.graceMinutes { _grace = State(initialValue: String(minutes)) }
         switch automation.target {
         case .session(let machine, let repo, let branch, let mode):
             _machine = State(initialValue: machine)
             _folder = State(initialValue: repo)
             _branch = State(initialValue: branch ?? "")
+            _mode = State(initialValue: mode)
+        case .continueSession(let id, let mode):
+            _sessionID = State(initialValue: id)
             _mode = State(initialValue: mode)
         case .job(let repo, let complexity):
             _jobRepo = State(initialValue: repo)
@@ -97,6 +113,12 @@ struct AutomationFormView: View {
         case .issueLabeled(let repo, let label):
             _triggerRepo = State(initialValue: repo)
             _label = State(initialValue: label)
+        case .github(let event, let repo, let branch, let label, let mine):
+            _githubEvent = State(initialValue: event)
+            _githubRepo = State(initialValue: repo ?? "")
+            _githubBranch = State(initialValue: branch ?? "")
+            _githubLabel = State(initialValue: label ?? "")
+            _githubMine = State(initialValue: mine)
         case .webhook, .unknown: break
         }
     }
@@ -124,6 +146,14 @@ struct AutomationFormView: View {
                     SettingsNotice(symbol: "exclamationmark.circle.fill", tone: .hub.statusAttention, text: problem)
                 }
             }
+            if automation == nil, page.has("templates"), !page.templates.isEmpty {
+                Section {
+                    Picker(AutomationsMoreCopy.string(.template), selection: templateBinding) {
+                        Text(AutomationsMoreCopy.string(.templateNone)).tag("")
+                        ForEach(page.templates) { Text(AutomationsMoreCopy.templateName($0)).tag($0.id) }
+                    }
+                }
+            }
             Section {
                 TextField(AutomationsCopy.string("automations.form.name"), text: $name, prompt: Text(verbatim: "Nightly dependency bump"))
                     .accessibilityIdentifier("AutomationName")
@@ -145,7 +175,9 @@ struct AutomationFormView: View {
                 if automation == nil {
                     Label(AutomationsCopy.string("automations.form.created_off"), systemImage: "power")
                 }
-                if triggerKind == .checkFailed || triggerKind == .issueLabeled || triggerKind == .webhook {
+                if triggerKind == .checkFailed || triggerKind == .issueLabeled || triggerKind == .webhook
+                    || triggerKind == .github
+                {
                     Label(AutomationsCopy.string("automations.form.event_asks"), systemImage: "hand.raised")
                 }
             }
@@ -196,13 +228,14 @@ struct AutomationFormView: View {
                 if targetKind == .unknown {
                     Text(AutomationsCopy.targetKind(.unknown)).tag(AutomationTargetKind.unknown)
                 }
-                ForEach(AutomationTargetKind.offered, id: \.self) { kind in
+                ForEach(targetKinds, id: \.self) { kind in
                     Text(AutomationsCopy.targetKind(kind)).tag(kind)
                         .disabled(!page.offers(kind) && automation?.target.kind != kind)
                 }
             }
             switch targetKind {
             case .session: sessionFields
+            case .continueSession: continueFields
             case .job: jobFields
             case .unknown: EmptyView()
             }
@@ -210,7 +243,7 @@ struct AutomationFormView: View {
         } header: {
             Text(AutomationsCopy.string("automations.form.target.header"))
         } footer: {
-            let off = AutomationTargetKind.offered.filter { !page.offers($0) }
+            let off = targetKinds.filter { !page.offers($0) }
             if !off.isEmpty {
                 SettingsFooter(off.map(AutomationsCopy.targetOff).joined(separator: " "))
             } else if targetKind == .unknown {
@@ -253,7 +286,41 @@ struct AutomationFormView: View {
             Picker(AutomationsCopy.string("automations.form.mode"), selection: $mode) {
                 ForEach(modes, id: \.self) { Text(AutomationsCopy.mode($0)).tag($0) }
             }
+            if page.has("precheck") {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    TextField(
+                        AutomationsMoreCopy.string(.precheck), text: $precheck, prompt: Text(verbatim: "git diff --quiet"),
+                        axis: .vertical
+                    )
+                    .font(.hub.rowContext.monospaced())
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    Text(AutomationsMoreCopy.string(.precheckHelp))
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                    if let digest = automation?.precheckDigest, automation?.precheck == trimmedPrecheck {
+                        Text(AutomationsMoreCopy.string(.precheckAccept, folder, digest))
+                            .font(.hub.footnote.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
         }
+    }
+
+    @ViewBuilder private var continueFields: some View {
+        TextField(AutomationsMoreCopy.string(.sessionID), text: $sessionID, prompt: Text(verbatim: "3f2a9c1e-…"))
+            .font(.hub.rowContext.monospaced())
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+        Picker(AutomationsCopy.string("automations.form.mode"), selection: $mode) {
+            ForEach(modes, id: \.self) { Text(AutomationsCopy.mode($0)).tag($0) }
+        }
+        Text(AutomationsMoreCopy.string(.sessionIDHelp)).font(.hub.footnote).foregroundStyle(.secondary)
     }
 
     @ViewBuilder private var jobFields: some View {
@@ -275,13 +342,14 @@ struct AutomationFormView: View {
                 if triggerKind == .unknown {
                     Text(AutomationsCopy.triggerKind(.unknown)).tag(AutomationTriggerKind.unknown)
                 }
-                ForEach(AutomationTriggerKind.offered, id: \.self) { kind in
+                ForEach(triggerKinds, id: \.self) { kind in
                     Text(AutomationsCopy.triggerKind(kind)).tag(kind)
                         .disabled(!page.offers(kind) && automation?.trigger.kind != kind)
                 }
             }
             switch triggerKind {
             case .schedule: scheduleFields
+            case .github: githubFields
             case .checkFailed:
                 repoField
                 TextField(AutomationsCopy.string("automations.form.check"), text: $check, prompt: Text(verbatim: "test"))
@@ -331,6 +399,74 @@ struct AutomationFormView: View {
         } else {
             DatePicker(AutomationsCopy.string("automations.form.time"), selection: $time, displayedComponents: .hourAndMinute)
         }
+        if page.has("grace") {
+            TextField(AutomationsMoreCopy.string(.grace), text: $grace)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+            Text(AutomationsMoreCopy.string(.graceHelp, page.limits.defaultGraceMinutes, page.limits.graceMinutes))
+                .font(.hub.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var githubFields: some View {
+        Picker(AutomationsMoreCopy.string(.event), selection: $githubEvent) {
+            ForEach(AutomationGithubEvent.allCases, id: \.self) { event in
+                Text(AutomationsMoreCopy.event(event)).tag(event)
+                    .disabled(!page.offers(event) && githubEvent != event)
+            }
+        }
+        githubFilter(.filterRepo, text: $githubRepo, prompt: "owner/name")
+        githubFilter(.filterBranch, text: $githubBranch, prompt: "main")
+        githubFilter(.filterLabel, text: $githubLabel, prompt: "agent")
+        Toggle(AutomationsMoreCopy.string(.filterMine), isOn: $githubMine)
+        Text(AutomationsMoreCopy.string(.filtersHelp)).font(.hub.footnote).foregroundStyle(.secondary)
+    }
+
+    private func githubFilter(_ key: AutomationsMoreCopy.Key, text: Binding<String>, prompt: String) -> some View {
+        TextField(AutomationsMoreCopy.string(key), text: text, prompt: Text(verbatim: prompt))
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+    }
+
+    /// What the target and trigger pickers offer: what the hub adds only when it says it has it.
+    private var targetKinds: [AutomationTargetKind] {
+        AutomationTargetKind.offered.filter { $0 != .continueSession || page.has("continue") || targetKind == $0 }
+    }
+
+    private var triggerKinds: [AutomationTriggerKind] {
+        AutomationTriggerKind.offered.filter { $0 != .github || page.has("triggers") || triggerKind == $0 }
+    }
+
+    /// Picking a template fills the name, the prompt and the schedule; the target stays the user's to pick.
+    private var templateBinding: Binding<String> {
+        Binding(
+            get: { pickedTemplate },
+            set: { id in
+                pickedTemplate = id
+                guard let template = page.templates.first(where: { $0.id == id }) else { return }
+                name = AutomationsMoreCopy.templateName(template)
+                prompt = template.prompt
+                triggerKind = .schedule
+                switch AutomationSchedule(cron: template.cron) {
+                case .daily(let hour, let minute):
+                    preset = .daily
+                    time = Self.clock(hour: hour, minute: minute)
+                case .weekdays(let hour, let minute):
+                    preset = .weekdays
+                    time = Self.clock(hour: hour, minute: minute)
+                case .weekly(let day, let hour, let minute):
+                    preset = .weekly
+                    weekday = day
+                    time = Self.clock(hour: hour, minute: minute)
+                case .hourly, .custom:
+                    preset = .custom
+                    cron = template.cron
+                }
+            })
     }
 
     private var repoField: some View {
@@ -343,10 +479,11 @@ struct AutomationFormView: View {
 
     private var triggerFooter: String {
         var lines: [String] = []
-        let off = AutomationTriggerKind.offered.filter { !page.offers($0) }
+        let off = triggerKinds.filter { !page.offers($0) }
         if off.contains(.schedule) { lines.append(AutomationsCopy.triggerOff(.schedule)) }
         if off.contains(where: { $0 != .schedule }) { lines.append(AutomationsCopy.triggerOff(.checkFailed)) }
         switch triggerKind {
+        case .github: lines.append(AutomationsMoreCopy.string(.githubHelp))
         case .schedule:
             if let zone = page.timezone { lines.append(AutomationsCopy.string("automations.form.schedule.footer \(zone)")) }
             lines.append(AutomationsCopy.string("automations.form.schedule.limit \(page.limits.runsPerHour)"))
@@ -410,6 +547,10 @@ struct AutomationFormView: View {
         case .session:
             guard !machine.isEmpty, !folder.isEmpty, branchIsValid else { return nil }
             return .session(machine: machine, repo: folder, branch: trimmedBranch.isEmpty ? nil : trimmedBranch, mode: mode)
+        case .continueSession:
+            let id = sessionID.trimmingCharacters(in: .whitespaces)
+            guard !id.isEmpty, !id.contains(where: \.isWhitespace) else { return nil }
+            return .continueSession(sessionID: id, mode: mode)
         case .job:
             let repo = jobRepo.trimmingCharacters(in: .whitespaces)
             guard Self.looksLikeRepo(repo) else { return nil }
@@ -417,6 +558,27 @@ struct AutomationFormView: View {
         case .unknown:
             return nil
         }
+    }
+
+    private var trimmedPrecheck: String? {
+        let text = precheck.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    /// Whether the precheck is sent: a session target on a hub that has it.
+    private var sendsPrecheck: Bool { targetKind == .session && page.has("precheck") }
+
+    private var graceValue: Int? {
+        guard page.has("grace"), triggerKind == .schedule else { return nil }
+        guard let minutes = Int(grace.trimmingCharacters(in: .whitespaces)), (0...page.limits.graceMinutes).contains(minutes)
+        else { return nil }
+        return minutes
+    }
+
+    /// A grace typed that is not a whole number of minutes in range blocks saving.
+    private var graceIsValid: Bool {
+        guard page.has("grace"), triggerKind == .schedule else { return true }
+        return graceValue != nil
     }
 
     private var trigger: AutomationTrigger? {
@@ -435,6 +597,16 @@ struct AutomationFormView: View {
             return .issueLabeled(repo: repo, label: name)
         case .webhook:
             return .webhook(url: nil)
+        case .github:
+            let repo = githubRepo.trimmingCharacters(in: .whitespaces)
+            let branch = githubBranch.trimmingCharacters(in: .whitespaces)
+            let label = githubLabel.trimmingCharacters(in: .whitespaces)
+            guard repo.isEmpty || Self.looksLikeRepo(repo), branch.isEmpty || RemoteStart.isPlainBranch(branch) else {
+                return nil
+            }
+            return .github(
+                event: githubEvent, repo: repo.isEmpty ? nil : repo, branch: branch.isEmpty ? nil : branch,
+                label: label.isEmpty ? nil : label, authorMe: githubMine)
         case .unknown:
             return nil
         }
@@ -448,7 +620,8 @@ struct AutomationFormView: View {
         if trimmedName.count > page.limits.name || trimmedPrompt.count > page.limits.prompt { return false }
         let targetOK = target != nil || (targetKind == .unknown && automation != nil)
         let triggerOK = trigger != nil || (triggerKind == .unknown && automation != nil)
-        guard targetOK, triggerOK else { return false }
+        guard targetOK, triggerOK, graceIsValid else { return false }
+        if sendsPrecheck, (trimmedPrecheck?.count ?? 0) > page.limits.precheck { return false }
         if automation == nil { return page.offers(targetKind) && page.offers(triggerKind) }
         return true
     }
@@ -457,13 +630,21 @@ struct AutomationFormView: View {
     /// added and left alone is never sent back.
     private var input: AutomationInput {
         guard let automation else {
-            return AutomationInput(name: trimmedName, prompt: trimmedPrompt, target: target, trigger: trigger)
+            return AutomationInput(
+                name: trimmedName, prompt: trimmedPrompt, target: target, trigger: trigger,
+                precheck: sendsPrecheck ? trimmedPrecheck : nil, graceMinutes: graceValue)
         }
         var input = AutomationInput()
         if trimmedName != automation.name { input.name = trimmedName }
         if trimmedPrompt != automation.prompt { input.prompt = trimmedPrompt }
-        if let target, target != automation.target { input.target = target }
-        if let trigger, trigger != Self.asSent(automation.trigger) { input.trigger = trigger }
+        if let target, target != automation.target || (sendsPrecheck && trimmedPrecheck != automation.precheck) {
+            input.target = target
+            input.precheck = sendsPrecheck ? trimmedPrecheck : nil
+        }
+        if let trigger, trigger != Self.asSent(automation.trigger) || (graceValue != nil && graceValue != automation.graceMinutes) {
+            input.trigger = trigger
+            input.graceMinutes = graceValue
+        }
         return input
     }
 

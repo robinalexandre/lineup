@@ -132,8 +132,24 @@ struct AutomationDetailScreen: View {
             if case .session(_, _, _, let mode) = automation.target {
                 LabeledContent(AutomationsCopy.string("automations.form.mode"), value: AutomationsCopy.mode(mode))
             }
+            if case .continueSession(_, let mode) = automation.target {
+                LabeledContent(AutomationsCopy.string("automations.form.mode"), value: AutomationsCopy.mode(mode))
+            }
             if case .job(_, let complexity) = automation.target {
                 LabeledContent(AutomationsCopy.string("automations.form.complexity"), value: AutomationsCopy.complexity(complexity))
+            }
+            if let precheck = automation.precheck {
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    Text(AutomationsMoreCopy.string(.precheckIn)).font(.hub.rowTitle)
+                    Text(verbatim: precheck).font(.hub.rowContext.monospaced()).textSelection(.enabled)
+                    if let digest = automation.precheckDigest, case .session(_, let repo, _, _) = automation.target {
+                        Text(AutomationsMoreCopy.string(.precheckAccept, repo, digest))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if case .schedule = automation.trigger, let grace = AutomationsCopy.grace(automation.graceMinutes) {
+                Text(grace).foregroundStyle(.secondary)
             }
             LabeledContent {
                 Text(AutomationsCopy.trigger(automation.trigger)).multilineTextAlignment(.trailing)
@@ -367,6 +383,24 @@ struct AutomationRunRow: View {
                         .font(.footnote)
                         .foregroundStyle(run.status == .refused ? Color.hub.statusAttentionText : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+                if let extra = run.note {
+                    Text(extra).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if let usage = run.result.usage {
+                    Text(AutomationsMoreCopy.usage(usage))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHint(AutomationsMoreCopy.string(.usageHelp))
+                }
+                if let reply = run.result.lastReply {
+                    DisclosureGroup(AutomationsMoreCopy.string(.lastReply)) {
+                        Text(reply)
+                            .font(.footnote)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .font(.footnote)
                 }
                 actions
             }
