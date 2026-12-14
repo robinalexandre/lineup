@@ -519,6 +519,7 @@ class WatchStore:
         changed = (spec.query, spec.criteria, spec.sources) != (
             watch["query"], watch["criteria"], watch["sources"],
         )  # fmt: skip
+        rhythm = (watch["every"], watch["at"])
         self._apply(watch, spec)
         if changed:
             # What it looks for changed: a fresh look now, the offers it holds re-judged.
@@ -526,7 +527,7 @@ class WatchStore:
             criteria = located(watch["criteria"], self.places())
             for offer in watch["offers"]:
                 judge(offer, criteria)
-        else:
+        elif (spec.every, spec.at) != rhythm:
             watch["next_run"] = iso(next_run(watch, self.clock(), self.tz))
         self.save()
         return watch
@@ -608,11 +609,12 @@ def next_run(watch: dict[str, Any], after: datetime, tz: ZoneInfo) -> datetime:
     if hours < 24:
         return after + timedelta(hours=hours)
     hour, minute = (int(p) for p in watch["at"].split(":"))
-    # The first time of day after most of the period went by: a run late or early by a few
-    # hours keeps its rhythm.
-    earliest = (after + timedelta(hours=hours - 12)).astimezone(tz)
+    # The first time of day once all but the last day of the period went by: a daily watch
+    # looked at in the morning (made, edited) still runs at its time that evening, and a
+    # run late by a few hours keeps its rhythm.
+    earliest = (after + timedelta(hours=hours - 24)).astimezone(tz)
     candidate = datetime.combine(earliest.date(), time(hour, minute), tz)
-    if candidate < earliest:
+    if candidate <= earliest:
         candidate = datetime.combine(earliest.date() + timedelta(days=1), time(hour, minute), tz)
     return candidate.astimezone(UTC)
 
