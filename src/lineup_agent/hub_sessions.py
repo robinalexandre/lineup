@@ -39,6 +39,7 @@ from lineup_agent.hub import (
     respond,
 )
 from lineup_agent.hub import visible as _visible
+from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_store import Device, iso
 from lineup_agent.redaction import bounded, holds_secret, redact
 from lineup_agent.session_plan import plan_counts, read_plan
@@ -3039,9 +3040,11 @@ def _managed(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def _require_trusted(request: Request, device: Device) -> None:
-    from lineup_agent.hub_sessions_remote import check_trusted  # noqa: PLC0415 - import cycle
-
-    check_trusted(request, device)
+    """The bar a message to a session needs (hub_sessions_remote.check_trusted): a trusted
+    native app, or a browser with a live passkey check."""
+    refusal = positions_refusal(request, device)
+    if refusal is not None:
+        raise HubError(403, refusal.code, refusal.detail)
 
 
 @router.patch("/sessions/{session_id}")
