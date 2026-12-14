@@ -199,6 +199,37 @@ async def test_a_site_the_user_named_still_moves_after_a_web_search(exits, ctx):
     assert exits.fake.ways == ["direct", "vpn"]
 
 
+@pytest.mark.parametrize(
+    ("url", "domain"),
+    [
+        ("https://shop.example.co.uk/", "shop.example.co.uk"),
+        ("https://www.shop.example.co.uk/", "shop.example.co.uk"),
+        ("https://foo.github.io/", "foo.github.io"),
+        ("https://www.github.io/", "www.github.io"),
+    ],
+)
+async def test_the_rule_is_for_the_blocked_host_never_a_shared_suffix(exits, ctx, url, domain):
+    exits.fake.blocked_through = {"direct"}
+
+    await tools(exits)["browser_open"].handler({"url": url, "reload": True}, ctx)
+
+    assert exits.store.get()["rules"] == [{"domain": domain, "exit": "vpn", "by": "assistant"}]
+    assert exits.vpn_sites == [domain]
+
+
+async def test_a_logged_in_site_the_rule_would_cover_keeps_the_vpn_away(exits, ctx):
+    # The rule for www.shop.example is written for shop.example, which covers the account.
+    exits.sites = ["account.shop.example"]
+    exits.fake.blocked_through = {"direct"}
+
+    await open_shop(exits, ctx)
+
+    assert exits.fake.ways == ["direct", "home"] and exits.vpn.connected == []
+    assert exits.store.get()["rules"] == [
+        {"domain": "shop.example", "exit": "home", "by": "assistant"}
+    ]
+
+
 def test_the_move_is_told_once_under_the_reply_in_the_users_language():
     action = {"type": EXIT_ACTION, "site": "shop.example", "exit": "home"}
     conv = Conversation(id="t", turn=1)

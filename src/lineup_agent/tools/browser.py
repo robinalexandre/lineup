@@ -1464,6 +1464,17 @@ def _site_base(host: str) -> str:
     return base
 
 
+def _rule_domain(host: str) -> str:
+    """The domain an automatic exit rule is written for: the blocked host itself, or its bare
+    twin when the host is it with "www." (a rule covers subdomains). Never a computed parent,
+    which under a shared suffix (co.uk, github.io) would cover other people's sites."""
+    host = host.lower().rstrip(".")
+    bare = host.removeprefix("www.")
+    if bare != host and "." in bare and bare not in SHARED_PARENTS:
+        return bare
+    return host
+
+
 def _same_site(a: str, b: str) -> bool:
     a, b = a.lower().rstrip("."), b.lower().rstrip(".")
     if a == b:
@@ -1660,8 +1671,12 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
         none, the site goes back the way it went, and the page says what was tried. Under
         the lock."""
         fallback = browser.exit_fallback
-        account = is_trusted(host, browser.site_domains())
-        plan = fallback.plan(host, _site_base(host), account=account)
+        plan = fallback.plan(host, _rule_domain(host), account=False)
+        if plan is not None:
+            # Every logged-in site the rule would cover, not the host alone.
+            covered = [s for s in browser.sites if is_trusted(s, [plan.domain])]
+            account = bool(covered) or is_trusted(host, browser.site_domains())
+            plan = fallback.plan(host, _rule_domain(host), account=account)
         if plan is None:
             return snap
 
