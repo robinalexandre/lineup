@@ -19,6 +19,14 @@ export const sessionsRoutes: RouteObject[] = [
     ),
   },
   {
+    path: PAGES.sessionChanges,
+    element: (
+      <Offered feature="sessions_changes">
+        <SessionsScreen changes />
+      </Offered>
+    ),
+  },
+  {
     path: PAGES.sessionRace,
     element: (
       <Offered feature="sessions_race">

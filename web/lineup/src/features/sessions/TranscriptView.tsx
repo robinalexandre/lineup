@@ -81,6 +81,10 @@ import { usageCopy } from './usage/copy';
 import { compactCount, costText, quotaPartial, shareText, usageLine } from './usage/model';
 import { useTightestWindow } from './usage/queries';
 import { VirtualList, type RowKey, type VirtualListHandle } from './VirtualList';
+import { changesCopy } from './changes/copy';
+import { offersSessionChanges } from '../../api/sessionChanges';
+import { turnFiles } from './changes/turnFiles';
+import { TurnFilesCard } from './changes/TurnFilesCard';
 
 const EMPTY_STATE: TranscriptState = {
   phase: 'loading',
@@ -425,6 +429,10 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
 
   const context: BlockContext = { inAgent: isAgent, needle: findOpen && needle ? needle : undefined, onCopy: onCopyCode };
 
+  // A sub-agent's edits land in the session's folder too; its changes are the session's.
+  const showsChanges = !isAgent && offersSessionChanges();
+  const changedByTurn = useMemo(() => (showsChanges ? turnFiles(messages) : null), [showsChanges, messages]);
+
   const toggle = (set: ReadonlySet<number>, index: number) => {
     const next = new Set(set);
     if (next.has(index)) next.delete(index);
@@ -473,7 +481,13 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
     } else if (item.kind === 'question' || item.kind === 'plan') {
       body = <LabelledAnswer message={item} context={context} unfolded={unfolded} onToggleFold={onToggleFold} />;
     } else if (item.role === 'marker' || item.kind === 'compact' || item.kind === 'turn' || item.kind === 'away') {
-      body = <Marker message={item} needle={context.needle} />;
+      const changed = item.kind === 'turn' ? changedByTurn?.get(item.index) : undefined;
+      body = (
+        <>
+          <Marker message={item} needle={context.needle} />
+          {changed ? <TurnFilesCard sessionId={sessionId} files={changed} /> : null}
+        </>
+      );
     } else if (item.text) {
       body =
         item.kind === 'text' ? (
@@ -649,6 +663,17 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
             />
           ) : null}
           <ToolButton icon="search" label={sessionsCopy.find.open} pressed={findOpen} onClick={() => (findOpen ? closeFind() : openFind())} shortcut="Ctrl F" />
+          {showsChanges ? (
+            <Link
+              to={paths.sessionChanges(sessionId)}
+              className="button transcript__changes"
+              aria-label={changesCopy.openLabel}
+              title={changesCopy.openLabel}
+            >
+              <Glyph name="branch" size={14} />
+              <span className="transcript__label">{changesCopy.open}</span>
+            </Link>
+          ) : null}
           {command ? (
             <button
               type="button"

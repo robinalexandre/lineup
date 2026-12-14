@@ -29,6 +29,7 @@ import { ScopePickerRow, SearchHome, SearchResultsPane, SessionsListPane } from 
 import { SessionsRemoteBar } from './remote/entry';
 import { RightsView } from './remote/RightsView';
 import { TranscriptView } from './TranscriptView';
+import { ChangesView } from './changes/ChangesView';
 import { ComputersStrip } from './computers/ComputersStrip';
 import { PlanUsageStrip } from './usage/PlanUsageStrip';
 import { RacesStrip } from './race/RacesStrip';
@@ -43,7 +44,7 @@ function messageOf(value: string | null): number | null {
   return Number(value);
 }
 
-export function SessionsScreen({ rights = false }: { rights?: boolean } = {}) {
+export function SessionsScreen({ rights = false, changes = false }: { rights?: boolean; changes?: boolean } = {}) {
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
   const now = useNow(60_000);
@@ -181,6 +182,8 @@ export function SessionsScreen({ rights = false }: { rights?: boolean } = {}) {
 
   const detail = id && rights ? (
     <RightsView key={`${id}/rights`} sessionId={id} />
+  ) : id && changes ? (
+    <ChangesView key={`${id}/changes`} sessionId={id} file={params.get('file')} />
   ) : id ? (
     <TranscriptView key={`${id}/${stream}`} sessionId={id} stream={stream} message={message} keep={params} findSignal={findSignal} />
   ) : (

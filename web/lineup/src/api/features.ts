@@ -18,6 +18,7 @@ export function hubFeatureName(feature: Feature): string {
     feature === 'sessions_quick_commands' ||
     feature === 'sessions_agents' ||
     feature === 'sessions_race' ||
+    feature === 'sessions_changes' ||
     feature === 'sessions_usage' ||
     feature === 'sessions_live_state' ||
     feature === 'computers_status'

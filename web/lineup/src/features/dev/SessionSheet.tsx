@@ -6,7 +6,7 @@
  */
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { newIdempotencyKey } from '../../api/client';
 import { hub } from '../../api/hub';
 import { markNotesSent, notesKey } from '../../api/prNotes';
@@ -15,6 +15,7 @@ import {
   sendToSession,
   serverCode,
   startSession,
+  type FeedbackTopic,
   type QueuedCommand,
   type SessionDraft,
   type SessionDraftRequest,
@@ -58,6 +59,64 @@ function targetLine(draft: SessionDraft): string {
 
 export function SessionSheet({ request, onClose }: { request: SessionDraftRequest; onClose: () => void }) {
   const queryClient = useQueryClient();
+  const { about, topic, check, comment, hunk, question, subject, items } = request;
+  const itemsKey = items ? JSON.stringify(items) : '';
+  const hunkPath = hunk?.path;
+  const hunkIndex = hunk?.index;
+  const hunkHead = hunk?.head;
+  const load = useCallback(
+    () =>
+      draftSessionMessage(hub, {
+        about: { kind: about.kind, id: about.id },
+        topic,
+        ...(check !== undefined ? { check } : {}),
+        ...(comment !== undefined ? { comment } : {}),
+        ...(hunkPath !== undefined && hunkIndex !== undefined && hunkHead !== undefined
+          ? { hunk: { path: hunkPath, index: hunkIndex, head: hunkHead } }
+          : {}),
+        ...(question ? { question } : {}),
+        ...(itemsKey ? { items: JSON.parse(itemsKey) as NonNullable<typeof items> } : {}),
+      }),
+    [about.kind, about.id, topic, check, comment, hunkPath, hunkIndex, hunkHead, question, itemsKey],
+  );
+  const onSent = (draft: SessionDraft) => {
+    if (topic === 'notes' && draft.notes?.length) {
+      // The notes stay until resolved: this only says when they last went.
+      void markNotesSent(hub, about.id, draft.notes)
+        .catch(() => undefined)
+        .finally(() => void queryClient.invalidateQueries({ queryKey: notesKey(about.id) }));
+    }
+  };
+  return (
+    <DraftSheet
+      load={load}
+      topic={topic}
+      subject={subject ?? (hunk ? devCopy.files.hunkSubject(hunk.path) : (devCopy.toSession.topic[topic] ?? devCopy.toSession.title))}
+      onSent={onSent}
+      onClose={onClose}
+    />
+  );
+}
+
+/**
+ * The sheet itself, for any draft: loads it, shows where it goes and its text, and sends it only
+ * on the tap (a session's changes notes use it too, docs/hub-api.md §8.11).
+ */
+export function DraftSheet({
+  load,
+  topic,
+  subject,
+  onSent,
+  onClose,
+}: {
+  /** Stable while the same draft is wanted: a new function asks the hub again. */
+  load: () => Promise<SessionDraft>;
+  topic: FeedbackTopic;
+  subject: string;
+  onSent: (draft: SessionDraft) => void;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -65,26 +124,11 @@ export function SessionSheet({ request, onClose }: { request: SessionDraftReques
   const [attempt, setAttempt] = useState(0);
   const key = useRef(newIdempotencyKey());
   const textId = useId();
-  const { about, topic, check, comment, hunk, question, subject, items } = request;
-  const itemsKey = items ? JSON.stringify(items) : '';
-  const hunkPath = hunk?.path;
-  const hunkIndex = hunk?.index;
-  const hunkHead = hunk?.head;
 
   useEffect(() => {
     let live = true;
     setPhase({ kind: 'loading' });
-    draftSessionMessage(hub, {
-      about: { kind: about.kind, id: about.id },
-      topic,
-      ...(check !== undefined ? { check } : {}),
-      ...(comment !== undefined ? { comment } : {}),
-      ...(hunkPath !== undefined && hunkIndex !== undefined && hunkHead !== undefined
-        ? { hunk: { path: hunkPath, index: hunkIndex, head: hunkHead } }
-        : {}),
-      ...(question ? { question } : {}),
-      ...(itemsKey ? { items: JSON.parse(itemsKey) as NonNullable<typeof items> } : {}),
-    }).then(
+    load().then(
       (draft) => {
         if (!live) return;
         setText(draft.text);
@@ -97,7 +141,7 @@ export function SessionSheet({ request, onClose }: { request: SessionDraftReques
     return () => {
       live = false;
     };
-  }, [about.kind, about.id, topic, check, comment, hunkPath, hunkIndex, hunkHead, question, itemsKey, attempt]);
+  }, [load, attempt]);
 
   const draft = phase.kind === 'ready' ? phase.draft : null;
   const target = draft?.session ?? draft?.start ?? null;
@@ -113,12 +157,7 @@ export function SessionSheet({ request, onClose }: { request: SessionDraftReques
         ? await sendToSession(hub, draft.session.id, text, key.current, mode)
         : await startSession(hub, draft.start!, text, key.current, mode);
       void queryClient.invalidateQueries({ queryKey: ['sessions'] });
-      if (topic === 'notes' && draft.notes?.length) {
-        // The notes stay until resolved: this only says when they last went.
-        void markNotesSent(hub, about.id, draft.notes)
-          .catch(() => undefined)
-          .finally(() => void queryClient.invalidateQueries({ queryKey: notesKey(about.id) }));
-      }
+      onSent(draft);
       setPhase({ kind: 'sent', command: answer.command });
     } catch (error) {
       setSendError(sendFailure(error));
@@ -145,9 +184,7 @@ export function SessionSheet({ request, onClose }: { request: SessionDraftReques
 
   return (
     <Modal title={devCopy.toSession.title} onCancel={onClose} wide footer={footer}>
-      <p className="dev-sheet__subject">
-        {subject ?? (hunk ? devCopy.files.hunkSubject(hunk.path) : (devCopy.toSession.topic[topic] ?? devCopy.toSession.title))}
-      </p>
+      <p className="dev-sheet__subject">{subject}</p>
       {phase.kind === 'loading' ? (
         <div aria-busy="true" aria-label={devCopy.toSession.preparing}>
           <p className="t-section-header">{devCopy.toSession.preparing}</p>

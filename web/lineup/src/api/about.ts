@@ -55,6 +55,9 @@ export const FEATURES = [
   // One prompt raced by several agents or models, compared side by side, one kept (§8.10):
   // absent before, and New session starts one session only.
   'sessions_race',
+  // A session's changes in its folder, and the user's notes on their lines (§8.11): absent
+  // before, and the session screen offers no "Changes".
+  'sessions_changes',
   // Today's one "Needs you" inbox (§5.1): the sessions' prompts in À traiter, what was opened
   // read on every device, the mutes and sounds. Absent from a hub that predates it.
   'needs_you',
