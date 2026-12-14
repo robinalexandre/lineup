@@ -15,6 +15,7 @@ from test_hub_sessions_remote import (
     get,
     poll,
     runner,
+    send,
     start,
     switch,
     uploader,
@@ -149,6 +150,26 @@ def test_a_head_from_another_repository_never_runs_in_auto_mode(client, app_toke
     assert claimed["pr"]["fork"] is True
     listed = get(client, app_token, "/sessions")["sessions"]
     assert listed[0]["source"]["fork"] is True
+
+
+def test_later_messages_to_a_fork_session_never_run_in_auto_mode(client, app_token, runner, ready):
+    forked, _ = started(client, app_token, runner, text="", source=PR, permission_mode="auto")
+    answer = send(client, app_token, session_id=forked["session_id"], permission_mode="auto")
+    assert answer.status_code == 201, answer.text
+    assert answer.json()["command"]["permission_mode"] == "default"
+    same = {**PR, "head_repo": "acme/widgets", "base_repo": "acme/widgets"}
+    trusted, _ = started(client, app_token, runner, text="", source=same, permission_mode="auto")
+    answer = send(client, app_token, session_id=trusted["session_id"], permission_mode="auto")
+    assert answer.json()["command"]["permission_mode"] == "auto"
+
+
+def test_codex_never_starts_on_a_head_that_may_be_a_fork(client, app_token, runner):
+    switch(client, app_token)
+    codex = [{"id": "codex", "installed": True, "supports": agents(True)[0]["supports"]}]
+    poll(client, runner, version="1.10", agents=codex)
+    refused = start(client, app_token, text="", source=PR, agent="codex")
+    assert refused.status_code == 422
+    assert "Claude Code only" in refused.text
 
 
 def test_a_head_the_app_does_not_vouch_for_is_a_fork(client, app_token, runner, ready):

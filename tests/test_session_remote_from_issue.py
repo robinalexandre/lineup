@@ -189,6 +189,51 @@ def test_a_command_with_an_odd_base_or_pull_request_is_never_run(change):
     assert not sr._sane(command(**{**good, **change}))
 
 
+def test_claude_in_a_fork_ignores_the_projects_own_config(tmp_path):
+    fork = sr.claude_args("claude", command(), tmp_path / "s.json", untrusted=True)
+    assert ["--setting-sources", "user"] == fork[fork.index("--setting-sources") :][:2]
+    assert "--strict-mcp-config" in fork
+    assert fork[fork.index("--mcp-config") + 1] == '{"mcpServers":{}}'
+    assert str(tmp_path / "s.json") == fork[fork.index("--settings") + 1]
+    plain = sr.claude_args("claude", command(), tmp_path / "s.json")
+    assert not {"--setting-sources", "--strict-mcp-config", "--mcp-config"} & set(plain)
+    with pytest.raises(RuntimeError, match="never runs in auto mode"):
+        sr.claude_args(
+            "claude", command(permission_mode="auto"), tmp_path / "s.json", untrusted=True
+        )
+
+
+def test_codex_refuses_a_head_that_may_be_a_fork(paired, origin, pull_request):
+    assert sr.AGENTS["codex"].refusal(command(branch=HEAD9, pr={**PR9, "fork": True}))
+    assert sr.AGENTS["codex"].refusal(command(branch=HEAD9, pr=PR9)) is None
+    path = made(paired, branch=HEAD9, pr={**PR9, "fork": True})
+    assert sr.untrusted_run(paired, command(kind="send"), str(path))
+
+
+def test_the_fork_status_stays_with_the_worktree_for_later_messages(
+    paired, origin, pull_request, prepared
+):
+    path = made(paired, branch=HEAD9, pr={"number": 9, "host": "github"})
+    entry = sr.made_worktrees(paired)[sr.worktree_id(str(path))]
+    assert entry["fork"] is True
+    # A later send names no pull request and no branch: the worktree still says fork.
+    assert sr.untrusted_run(paired, command(kind="send"), str(path))
+    # A start on the same branch without its pull request is still the untrusted flow.
+    assert sr.untrusted_run(paired, command(branch=HEAD9), None)
+    again = made(paired, branch=HEAD9)
+    assert again == path and prepared == []
+    # An ordinary worktree is not.
+    plain = made(paired, branch="feat/plain", base={"kind": "default"})
+    assert not sr.untrusted_run(paired, command(kind="send"), str(plain))
+    assert len(prepared) == 1
+
+
+def test_a_pr_branch_made_without_its_pull_request_gets_no_setup(paired, origin, prepared):
+    path = made(paired, branch="pr/4/odd", base={"kind": "default"})
+    assert prepared == []
+    assert sr.made_worktrees(paired)[sr.worktree_id(str(path))]["fork"] is True
+
+
 def test_the_runner_says_it_starts_from_a_source():
     assert "start_source" in sr.SUPPORTS
     assert sr.ClaudeCode.supports["start_source"] is True

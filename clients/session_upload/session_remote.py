@@ -337,6 +337,25 @@ def pr_untrusted(pr: Any) -> bool:
     return isinstance(pr, dict) and pr.get("fork") is not False
 
 
+UNTRUSTED_AUTO = "Code from a pull request head that may be a fork never runs in auto mode."
+UNTRUSTED_CODEX = (
+    "Codex cannot ignore a repository's own configuration: a pull request head that may be "
+    "a fork runs with Claude Code only."
+)
+
+
+def untrusted_run(files: Files, command: dict[str, Any], cwd: str | None) -> bool:
+    """Whether a command runs on code that may come from a fork: a pull request start that
+    is not vouched for, a worktree recorded as one (so every later message keeps the rule
+    even when it names no pull request), or any ``pr/`` branch."""
+    entry = made_worktrees(files).get(worktree_id(cwd)) if cwd else None
+    if entry and entry.get("fork"):
+        return True
+    if command.get("pr") is not None:
+        return pr_untrusted(command["pr"])
+    return str(command.get("branch") or "").startswith("pr/")
+
+
 def _fetch(repo: str, *refspec: str) -> bool:
     try:
         return _git(repo, "fetch", "--quiet", "origin", *refspec).returncode == 0
@@ -505,9 +524,16 @@ def _save_worktrees(files: Files, made: dict[str, dict[str, Any]]) -> None:
 
 
 def remember_worktree(
-    files: Files, repo: str, folder: str, branch: str, path: str, new_branch: bool
+    files: Files,
+    repo: str,
+    folder: str,
+    branch: str,
+    path: str,
+    new_branch: bool,
+    fork: bool = False,
 ) -> None:
-    """A worktree this runner just added, and whether it made its branch too."""
+    """A worktree this runner just added, whether it made its branch too, and whether it
+    holds a pull request head that may come from a fork (kept for every later message)."""
     with _worktrees_lock:
         made = made_worktrees(files)
         made[worktree_id(path)] = {
@@ -518,6 +544,7 @@ def remember_worktree(
             "made_branch": new_branch,
             "made_at": su.iso(time.time()),
             "sessions": [],
+            **({"fork": True} if fork else {}),
         }
         # The commit it started from: a race's diff is everything since (worktree_diff).
         base = _git(path, "rev-parse", "HEAD")
@@ -1949,6 +1976,7 @@ def claude_args(
     settings_file: Path,
     resume: bool | None = None,
     shared: bool = False,
+    untrusted: bool = False,
 ) -> list[str]:
     """The command line: fixed flags and checked values only. The user's messages go on
     stdin as stream-json lines, never here, so nothing they type is read as an option or
@@ -1968,7 +1996,15 @@ def claude_args(
     # ExitPlanMode. The run's PermissionRequest hook answers every prompt first (and denies
     # on any failure), so nothing waits on this stdin for an answer.
     args += ["--permission-prompt-tool", "stdio"]
+    if untrusted and mode == "auto":
+        raise RuntimeError(UNTRUSTED_AUTO)
     args += ["--permission-mode", mode, "--settings", str(settings_file)]
+    if untrusted:
+        # Code that may come from a fork: its own .claude/settings*.json (allow rules, hooks),
+        # .mcp.json and servers are never read, so the run's PermissionRequest hook stays the
+        # only way to an allow.
+        args += ["--setting-sources", "user", "--strict-mcp-config", "--mcp-config"]
+        args += ['{"mcpServers":{}}']
     args += model_args("claude", command)
     args += ["--resume", session_id] if resume else ["--session-id", session_id]
     if shared:
@@ -2249,10 +2285,12 @@ def folder_for(
         raise RuntimeError("this folder is gone")
     branch = command.get("branch")
     if branch:
+        pr = command.get("pr")
+        fork = pr_untrusted(pr) if pr is not None else str(branch).startswith("pr/")
 
         def made(path: str, new_branch: bool) -> None:
-            remember_worktree(runner.files, repo, root, branch, path, new_branch)
-            if pr_untrusted(command.get("pr")):
+            remember_worktree(runner.files, repo, root, branch, path, new_branch, fork)
+            if fork:
                 # Code from a head that may be a fork: no copied files, no shared links, no
                 # setup script.
                 return
@@ -2823,7 +2861,12 @@ class Live:
                 self.runner.paths, self.session_id
             )
             args = claude_args(
-                self.runner.claude, self.first.command, settings_file, resume, shared
+                self.runner.claude,
+                self.first.command,
+                settings_file,
+                resume,
+                shared,
+                untrusted_run(files, self.first.command, cwd),
             )
             # The rights the session gets from its folder, for the app's page about them.
             self.rights = rights_of(cwd, self.runner.config, self.mode, settings, shared)
@@ -3135,6 +3178,8 @@ class CodexRun(Live):
                     self.runner, self.first.command, lambda *made: added.append(made), "codex"
                 )
             tell_fork(self.runner, self.first)
+            if untrusted_run(files, self.first.command, cwd):
+                raise RuntimeError(UNTRUSTED_CODEX)
             for repo, folder, path in added:
                 run_setup_script(
                     files, self.runner.config, repo, folder, path, lambda: bool(self.stops)
@@ -3548,6 +3593,8 @@ class Codex:
             return "Shell commands from Lineup run in Claude Code sessions only."
         if command.get("attachments"):
             return "Codex sessions take text only from Lineup."
+        if pr_untrusted(command.get("pr")):
+            return UNTRUSTED_CODEX
         return None
 
     def run(self, runner: Runner, delivery: Delivery) -> CodexRun:

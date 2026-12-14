@@ -995,11 +995,16 @@ class RemoteQueue:
     ) -> dict[str, Any]:
         def work() -> dict[str, Any]:
             row = self.store.db.execute(
-                "SELECT machine, agent FROM sessions WHERE id = ?", (session_id,)
+                "SELECT machine, agent, source FROM sessions WHERE id = ?", (session_id,)
             ).fetchone()
             if row is None:
                 raise Refused(404, "not_found", "No such session.")
             machine, agent = row["machine"], row["agent"] or CODING_AGENTS[0]
+            sent_mode = mode
+            if mode == "auto" and row["source"] and json.loads(row["source"]).get("fork"):
+                # Code from a head that may be a fork: the rule of its start holds for every
+                # later message (the runner refuses auto there too).
+                sent_mode = "default"
             machine_row = self._ready(machine, runners)
             supports = _agent_ready(machine_row, machine, agent, bool(images))
             # "Send now" interrupts a turn only where the agent can; elsewhere it waits.
@@ -1015,7 +1020,7 @@ class RemoteQueue:
                 None,
                 None,
                 text,
-                mode,
+                sent_mode,
                 hours,
                 by,
                 images,
@@ -1144,6 +1149,14 @@ class RemoteQueue:
                 if source["kind"] == "issue":
                     template = self._issue_template(repo)
                 first_text = first_message(source, template, text)
+                if pr is not None and pr["fork"] and agent != CODING_AGENTS[0]:
+                    raise Refused(
+                        422,
+                        "agent_unsupported",
+                        "Codex cannot ignore a repository's own configuration: a pull request "
+                        "head that may be a fork runs with Claude Code only.",
+                        "agent",
+                    )
                 if pr is not None and pr["fork"] and first_mode == "auto":
                     # Code from another repository never runs with the agent's reviewer
                     # deciding alone.
