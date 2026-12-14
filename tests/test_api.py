@@ -315,6 +315,7 @@ def test_registry_only_has_configured_tools(monkeypatch, tmp_path):
         "pause_watch",
         "resume_watch",
         "delete_watch",
+        "hide_watch_offer",
         "start_job",
         "ask_job",
         "list_jobs",

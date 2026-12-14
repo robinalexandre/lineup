@@ -43,6 +43,7 @@ ALL_TOOLS = {
     "pause_watch",
     "resume_watch",
     "delete_watch",
+    "hide_watch_offer",
     "start_job",
     "ask_job",
     "list_jobs",

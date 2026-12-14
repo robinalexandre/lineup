@@ -13,12 +13,15 @@ import {
   createWatch,
   deleteWatch,
   markWatchSeen,
+  offersHide,
+  setOfferHidden,
   updateWatch,
   watchesQuery,
   watchQuery,
   type CatalogSite,
   type WatchDetail,
   type WatchInput,
+  type WatchOffer,
   type WatchSummary,
 } from '../../api/watches';
 import { newIdempotencyKey } from '../../api/client';
@@ -35,7 +38,7 @@ import { AssistantProblem, assistantErrorText } from '../settings/AssistantParts
 import { watchesCopy as copy } from './copy';
 import { WatchDetailPane } from './WatchDetail';
 import { WatchEditorDialog } from './WatchEditorDialog';
-import { changeText, money, statusLine } from './watchesModel';
+import { changeText, money, statusLine, withHidden } from './watchesModel';
 import './watches.css';
 
 const KIND_ICONS: Record<string, IconName> = {
@@ -96,6 +99,27 @@ export function WatchesScreen() {
       toast.show({ text: paused ? copy.toast.paused : copy.toast.resumed });
       await refresh();
     }
+  };
+
+  /** Hide and Show again take effect at once, with Undo; a refusal puts the listing back. */
+  const setHidden = async (watch: WatchDetail, offer: WatchOffer, hidden: boolean, undoable = true) => {
+    type Single = { watch: WatchDetail };
+    const result = await optimistic(
+      offer.flagged ? copy.offer.flaggedTag : offer.title,
+      {
+        key: watchQuery(hub, watch.id).queryKey,
+        apply: (data: Single) => ({ watch: withHidden(data.watch, offer, hidden) }),
+        send: () => setOfferHidden(hub, watch.id, offer.id, hidden),
+        settle: (_data: Single, answer: Single) => ({ watch: answer.watch }),
+      },
+      { reason: (error) => assistantErrorText(error, copy.off) },
+    );
+    if (!result.ok) return;
+    toast.show({
+      text: hidden ? copy.toast.hidden : copy.toast.shown,
+      ...(undoable ? { action: { label: copy.toast.undo, onClick: () => void setHidden(watch, offer, !hidden, false) } } : {}),
+    });
+    await refresh();
   };
 
   const remove = async (watch: WatchSummary) => {
@@ -190,6 +214,7 @@ export function WatchesScreen() {
       onEdit={() => setPrompt({ kind: 'edit', watch: selected })}
       onPause={(paused) => void setPaused(selected, paused)}
       onDelete={() => setPrompt({ kind: 'delete', watch: selected })}
+      {...(offersHide() ? { onHide: (offer: WatchOffer, hidden: boolean) => void setHidden(selected, offer, hidden) } : {})}
     />
   ) : id && single.error ? (
     <AssistantProblem text={assistantErrorText(single.error, copy.off)} onRetry={() => void single.refetch()} />

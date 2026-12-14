@@ -11,6 +11,7 @@ import {
   type WatchEvery,
   type WatchInput,
   type WatchKind,
+  type WatchOffer,
   type WatchPlace,
 } from '../../api/watches';
 import { locale } from '../../shared/i18n';
@@ -29,6 +30,20 @@ const EVERY_HOURS: Record<WatchEvery, number> = {
 };
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * The watch as it shows right after Hide (the listing out of its group, first in Hidden listings)
+ * or Show again (out of Hidden listings; the server's answer puts it back in its group).
+ */
+export function withHidden(watch: WatchDetail, offer: WatchOffer, hidden: boolean, at = new Date()): WatchDetail {
+  const others = (watch.hidden ?? []).filter((o) => o.id !== offer.id);
+  if (!hidden) return { ...watch, hidden: others, hidden_count: others.length };
+  const groups = watch.groups
+    .map((group) => ({ ...group, offers: group.offers.filter((o) => o.id !== offer.id) }))
+    .filter((group) => group.offers.length > 0);
+  const list = [{ ...offer, new: false, hidden_at: at.toISOString() }, ...others];
+  return { ...watch, groups, offer_count: groups.length, hidden: list, hidden_count: list.length };
+}
 
 /** "1 450 €", "$642", "529" without a currency; an unknown code is written after the number. */
 export function money(price: number | null | undefined, currency: string): string {

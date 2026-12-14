@@ -18,6 +18,7 @@ export function WatchDetailPane({
   onEdit,
   onPause,
   onDelete,
+  onHide,
 }: {
   watch: WatchDetail;
   now: Date;
@@ -26,7 +27,10 @@ export function WatchDetailPane({
   onEdit: () => void;
   onPause: (paused: boolean) => void;
   onDelete: () => void;
+  /** Hides a listing, or shows it again; absent where the server can't (no `watches_hide`). */
+  onHide?: (offer: WatchOffer, hidden: boolean) => void;
 }) {
+  const hidden = watch.hidden ?? [];
   const currency = watch.best?.currency ?? watch.criteria.currency;
   const change = changeText(watch.change, currency);
   const status = statusLine(watch.status);
@@ -98,7 +102,7 @@ export function WatchDetailPane({
         ) : (
           <ul className="watch-groups">
             {watch.groups.map((group) => (
-              <GroupCard key={group.id} group={group} now={now} />
+              <GroupCard key={group.id} group={group} now={now} onHide={onHide} />
             ))}
           </ul>
         )}
@@ -153,11 +157,25 @@ export function WatchDetailPane({
           </span>
         </li>
       </Facts>
+
+      {onHide && hidden.length > 0 ? (
+        <details className="facts watch-hidden" data-testid="hidden-listings">
+          <summary className="facts__title t-section-header watch-hidden__summary">{copy.detail.hidden(hidden.length)}</summary>
+          <ul className="watch-offers facts__card">
+            {hidden.map((offer) => (
+              <OfferRow key={offer.id} offer={offer} now={now} onHide={onHide} hidden />
+            ))}
+          </ul>
+          <p className="facts__footer t-footnote t-secondary">{copy.detail.hiddenFooter}</p>
+        </details>
+      ) : null}
     </article>
   );
 }
 
-function GroupCard({ group, now }: { group: WatchGroup; now: Date }) {
+type OnHide = ((offer: WatchOffer, hidden: boolean) => void) | undefined;
+
+function GroupCard({ group, now, onHide }: { group: WatchGroup; now: Date; onHide: OnHide }) {
   const [first, ...rest] = group.offers;
   return (
     <li className="watch-group" data-testid={`group-${group.id}`}>
@@ -172,14 +190,16 @@ function GroupCard({ group, now }: { group: WatchGroup; now: Date }) {
       ) : null}
       <ul className="watch-offers">
         {group.offers.map((offer) => (
-          <OfferRow key={offer.id} offer={offer} now={now} />
+          <OfferRow key={offer.id} offer={offer} now={now} onHide={onHide} />
         ))}
       </ul>
     </li>
   );
 }
 
-function OfferRow({ offer, now }: { offer: WatchOffer; now: Date }) {
+function OfferRow({ offer, now, onHide, hidden = false }: { offer: WatchOffer; now: Date; onHide: OnHide; hidden?: boolean }) {
+  // A flagged listing's words are not repeated in the button's name.
+  const named = offer.flagged ? copy.offer.flaggedTag : offer.title;
   const away = typeof offer.distance_km === 'number' ? copy.offer.distance(new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(offer.distance_km)) : '';
   const facts = [
     offer.site,
@@ -217,6 +237,16 @@ function OfferRow({ offer, now }: { offer: WatchOffer; now: Date }) {
             {copy.offer.open}
             <Icon name="chevronRight" size={12} />
           </a>
+        ) : null}
+        {onHide ? (
+          <button
+            type="button"
+            className="button button--plain watch-offer__hide"
+            aria-label={hidden ? copy.offer.showLabel(named) : copy.offer.hideLabel(named)}
+            onClick={() => onHide(offer, !hidden)}
+          >
+            {hidden ? copy.offer.show : copy.offer.hide}
+          </button>
         ) : null}
       </div>
     </li>

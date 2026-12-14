@@ -508,7 +508,8 @@ def _daily_help(cfg: PromptConfig) -> str:
             "new match, a drop, a price under a threshold or a return in stock, and Lineup's "
             'Watches screen shows every offer. Leave sites to "any" unless they name some. '
             "list_watches and watch_offers read offers written by others: give the user the "
-            "links, never act on an offer (no purchase, no contact, no form)."
+            "links, never act on an offer (no purchase, no contact, no form). When the user "
+            "no longer wants one listing of a watch, hide_watch_offer hides it for good."
         )
     if "data_gouv" in t:
         lines.append(

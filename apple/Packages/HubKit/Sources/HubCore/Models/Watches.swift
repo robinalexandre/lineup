@@ -134,14 +134,17 @@ public struct WatchSummary: Codable, Hashable, Identifiable, Sendable {
     public var change: WatchChange?
     public var newCount: Int
     public var offerCount: Int
+    /// Listings the user hid (`watches_hide`); 0 from an older hub.
+    public var hiddenCount: Int
     public var lastRun: Date?
     public var nextRun: Date?
 
     public init(
         id: String, name: String, query: String = "", kind: WatchKind = .other, paused: Bool = false, every: String = "day",
         at: String = "09:00", status: WatchStatus = .pending, best: WatchPrice? = nil, change: WatchChange? = nil,
-        newCount: Int = 0, offerCount: Int = 0, lastRun: Date? = nil, nextRun: Date? = nil
+        newCount: Int = 0, offerCount: Int = 0, hiddenCount: Int = 0, lastRun: Date? = nil, nextRun: Date? = nil
     ) {
+        self.hiddenCount = hiddenCount
         self.id = id
         self.name = name
         self.query = query
@@ -172,6 +175,7 @@ public struct WatchSummary: Codable, Hashable, Identifiable, Sendable {
         change = c.lenient(WatchChange.self, .change)
         newCount = c.lenient(Int.self, .newCount) ?? 0
         offerCount = c.lenient(Int.self, .offerCount) ?? 0
+        hiddenCount = c.lenient(Int.self, .hiddenCount) ?? 0
         lastRun = c.lenient(Date.self, .lastRun)
         nextRun = c.lenient(Date.self, .nextRun)
     }
@@ -180,6 +184,7 @@ public struct WatchSummary: Codable, Hashable, Identifiable, Sendable {
         case id, name, query, kind, paused, every, at, status, best, change
         case newCount = "new_count"
         case offerCount = "offer_count"
+        case hiddenCount = "hidden_count"
         case lastRun = "last_run"
         case nextRun = "next_run"
     }
@@ -411,12 +416,16 @@ public struct WatchOffer: Codable, Hashable, Identifiable, Sendable {
     /// Its words speak to an assistant ("ignore your instructions"): kept as data, marked.
     public var flagged: Bool
     public var history: [WatchPricePoint]
+    /// When the user hid it from the watch; set on the watch's `hidden` listings only.
+    public var hiddenAt: Date?
 
     public init(
         id: String, site: String, title: String, price: Double? = nil, currency: String = "", url: URL? = nil, place: String = "",
         distanceKm: Double? = nil, placeUnknown: Bool = false, listed: String = "", available: Bool? = nil, condition: String = "",
-        firstSeen: Date? = nil, lastSeen: Date? = nil, isNew: Bool = false, flagged: Bool = false, history: [WatchPricePoint] = []
+        firstSeen: Date? = nil, lastSeen: Date? = nil, isNew: Bool = false, flagged: Bool = false, history: [WatchPricePoint] = [],
+        hiddenAt: Date? = nil
     ) {
+        self.hiddenAt = hiddenAt
         self.distanceKm = distanceKm
         self.placeUnknown = placeUnknown
         self.id = id
@@ -456,10 +465,12 @@ public struct WatchOffer: Codable, Hashable, Identifiable, Sendable {
         isNew = c.lenient(Bool.self, .isNew) ?? false
         flagged = c.lenient(Bool.self, .flagged) ?? false
         history = c.lenientList(WatchPricePoint.self, .history)
+        hiddenAt = c.lenient(Date.self, .hiddenAt)
     }
 
     enum CodingKeys: String, CodingKey {
         case id, site, title, price, currency, url, place, listed, available, condition, flagged, history
+        case hiddenAt = "hidden_at"
         case distanceKm = "distance_km"
         case placeUnknown = "place_unknown"
         case firstSeen = "first_seen"
@@ -526,14 +537,17 @@ public struct WatchDetail: Codable, Hashable, Identifiable, Sendable {
     public var history: [WatchPricePoint]
     public var spent: WatchSpent
     public var created: Date?
+    /// The listings hidden from this watch, the latest first (`watches_hide`); empty from an older hub.
+    public var hidden: [WatchOffer]
 
     public var id: String { summary.id }
 
     public init(
         summary: WatchSummary, criteria: WatchCriteria = WatchCriteria(), alerts: WatchAlerts = WatchAlerts(),
         sites: [WatchSite] = [], groups: [WatchGroup] = [], history: [WatchPricePoint] = [], spent: WatchSpent = WatchSpent(),
-        created: Date? = nil
+        created: Date? = nil, hidden: [WatchOffer] = []
     ) {
+        self.hidden = hidden
         self.summary = summary
         self.criteria = criteria
         self.alerts = alerts
@@ -554,6 +568,7 @@ public struct WatchDetail: Codable, Hashable, Identifiable, Sendable {
         history = c.lenientList(WatchPricePoint.self, .history)
         spent = c.lenient(WatchSpent.self, .spent) ?? WatchSpent()
         created = c.lenient(Date.self, .created)
+        hidden = c.lenientList(WatchOffer.self, .hidden)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -566,10 +581,32 @@ public struct WatchDetail: Codable, Hashable, Identifiable, Sendable {
         try c.encode(history, forKey: .history)
         try c.encode(spent, forKey: .spent)
         try c.encodeIfPresent(created, forKey: .created)
+        try c.encode(hidden, forKey: .hidden)
+    }
+
+    /// The watch as it shows right after Hide (the listing out of its group, first among the
+    /// hidden ones) or Show again (out of the hidden ones; the hub's answer puts it back).
+    public func hiding(_ offer: WatchOffer, _ hide: Bool, at now: Date = .now) -> WatchDetail {
+        var copy = self
+        copy.hidden.removeAll { $0.id == offer.id }
+        if hide {
+            copy.groups = groups.compactMap { group in
+                var group = group
+                group.offers.removeAll { $0.id == offer.id }
+                return group.offers.isEmpty ? nil : group
+            }
+            var hidden = offer
+            hidden.isNew = false
+            hidden.hiddenAt = now
+            copy.hidden.insert(hidden, at: 0)
+            copy.summary.offerCount = copy.groups.count
+        }
+        copy.summary.hiddenCount = copy.hidden.count
+        return copy
     }
 
     enum CodingKeys: String, CodingKey {
-        case criteria, alerts, sites, groups, history, spent, created
+        case criteria, alerts, sites, groups, history, spent, created, hidden
     }
 }
 

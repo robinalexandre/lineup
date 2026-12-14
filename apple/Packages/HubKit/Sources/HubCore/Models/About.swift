@@ -65,6 +65,14 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.needsYou.rawValue) == true
     }
 
+    /// The hub hides one listing of a watch for good and brings it back (hub-api.md §26): it
+    /// lists `watches_hide` with `watches`. An older hub, or one that lists no features, offers
+    /// no Hide.
+    public var hidesWatchOffers: Bool {
+        guard let features else { return false }
+        return [HubFeature.watchesHide, .watches].allSatisfy { features.contains($0.rawValue) }
+    }
+
     /// The hub tells where terminal sessions stand (hub-api.md §8.3 `live`) and lists those
     /// waiting in their terminal in "Needs you" when asked (`live=1`, §5.1).
     public var listsLiveSessions: Bool {
@@ -151,6 +159,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     case mailAutomations = "mail_automations"
     /// The Watches screen: searches and prices followed across sites (§26).
     case watches
+    /// One listing of a watch hidden for good, and Hidden listings to bring it back (§26). Listed
+    /// with `watches`; checked with `HubAbout.hidesWatchOffers`.
+    case watchesHide = "watches_hide"
     /// Emails the assistant drafted, sent on the user's tap on each one: the per-mailbox switch,
     /// the sends, the few seconds to cancel (Réglages › Assistant › Envoi des mails).
     case mailSend = "mail_send"

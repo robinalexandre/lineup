@@ -59,6 +59,23 @@ run says what it found and the best price. Messages wait for the end of the quie
   3461 annonces", an address under `/recherche/` or holding a search's words) is never an
   offer, unless it is the product page you named.
 
+## Hiding a listing
+
+A listing you have seen and don't want (sold elsewhere, the wrong size, a scam) can be
+hidden from its watch: **Hide** on the listing in Lineup (a swipe or the context menu on
+Apple devices, a button on the web), with **Undo** right after, or "hide that listing" in
+the chat (`hide_watch_offer`).
+
+- **For good, for that watch.** It is kept by its address (tracking parameters dropped), so
+  a later run that finds it again keeps it hidden. It never alerts again, and it is left out
+  of the counts, the best price, the price history and the new listings.
+- **One listing only.** The other listings of its group (the same thing on another site)
+  stay; a new listing of that group is news again.
+- **Brought back** from **Hidden listings (n)** at the bottom of the watch.
+- **Kept as long as the listing is**: a hidden listing its source no longer shows goes with
+  it after 30 days, like any gone offer.
+- An older Lineup app doesn't offer Hide and simply doesn't see the hidden listings.
+
 ## The place
 
 In Lineup on Apple devices, a watch's place is picked on a map, as in Settings › Places:
@@ -136,3 +153,5 @@ next month. Lineup shows the calls spent this month on each watch.
 - `list_watches`, `watch_offers`: what is watched, the best prices and their change, a
   watch's offers by group with their links.
 - `pause_watch` (any time), `resume_watch`, `delete_watch` (on your request only).
+- `hide_watch_offer`: hides one listing of a watch, or shows it again; it waits for your go
+  after a read, like any write.

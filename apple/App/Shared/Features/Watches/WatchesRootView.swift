@@ -177,6 +177,9 @@ struct WatchDetailScreen: View {
     @State private var deleting = false
     @State private var working = false
     @State private var gone = false
+    @State private var showsHidden = false
+
+    private var hides: Bool { model.capabilities.hidesWatchOffers }
 
     var body: some View {
         Form {
@@ -202,11 +205,16 @@ struct WatchDetailScreen: View {
                     }
                 } else {
                     ForEach(Array(watch.groups.enumerated()), id: \.element.id) { index, group in
-                        WatchGroupSection(group: group, isFirst: index == 0, open: { openURL($0) })
+                        WatchGroupSection(
+                            group: group, isFirst: index == 0, open: { openURL($0) },
+                            hide: hides ? { setHidden($0, true) } : nil)
                     }
                 }
                 sitesSection(watch)
                 rulesSection(watch)
+                if hides && !watch.hidden.isEmpty {
+                    hiddenSection(watch)
+                }
             } else if error == nil {
                 Section { ProgressView().frame(maxWidth: .infinity) }
             }
@@ -342,6 +350,21 @@ struct WatchDetailScreen: View {
         .font(.hub.rowContext)
     }
 
+    /// The listings the user hid, folded at the bottom; each one can come back.
+    private func hiddenSection(_ watch: WatchDetail) -> some View {
+        Section {
+            DisclosureGroup(isExpanded: $showsHidden) {
+                ForEach(watch.hidden) { offer in
+                    WatchOfferRow(offer: offer, open: { openURL($0) }, hidden: true) { setHidden($0, false) }
+                }
+            } label: {
+                Text(WatchesCopy.string("watches.hidden.title \(watch.hidden.count)"))
+            }
+        } footer: {
+            SettingsFooter(WatchesCopy.string("watches.hidden.footer"))
+        }
+    }
+
     @ToolbarContentBuilder
     private func toolbar(_ watch: WatchDetail) -> some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
@@ -410,6 +433,35 @@ struct WatchDetailScreen: View {
         if !outcome.isRolledBack { WatchesChanges.shared.changed() }
     }
 
+    /// Hide and Show again show at once; the write waits behind the toast, so Annuler just puts
+    /// the listing back. A refusal reloads the watch and says why.
+    private func setHidden(_ offer: WatchOffer, _ hide: Bool) {
+        guard let before = watch else { return }
+        withAnimation { watch = before.hiding(offer, hide) }
+        model.toasts.show(
+            ToastItem(
+                WatchesCopy.string(hide ? "watches.offer.hidden.toast" : "watches.offer.shown.toast"),
+                symbol: hide ? "eye.slash" : "eye", symbolColor: .hub.statusOk,
+                action: { withAnimation { watch = before } },
+                onExpire: { Task { @MainActor in await commitHidden(offer, hide) } }))
+    }
+
+    private func commitHidden(_ offer: WatchOffer, _ hide: Bool) async {
+        do throws(APIError) {
+            watch = try await client.send(Routes.Watches.setOfferHidden(id, offer: offer.id, hide)).watch
+            WatchesChanges.shared.changed()
+        } catch {
+            await load()
+            // Never over a live undo toast: showing one would send that toast's write early.
+            if model.toasts.current == nil {
+                model.toasts.show(
+                    ToastItem(
+                        ErrorCopy.rollback(offer.flagged ? WatchesCopy.string("watches.offer.hide") : offer.title, reason: ErrorCopy.message(for: error.settingsErrorCase())),
+                        symbol: "exclamationmark.triangle.fill", symbolColor: .hub.statusAttention))
+            }
+        }
+    }
+
     private func delete() async {
         working = true
         defer { working = false }
@@ -431,11 +483,13 @@ private struct WatchGroupSection: View {
     let group: WatchGroup
     let isFirst: Bool
     let open: (URL) -> Void
+    /// Hides one listing; nil where the hub can't.
+    let hide: ((WatchOffer) -> Void)?
 
     var body: some View {
         Section {
             ForEach(group.offers) { offer in
-                WatchOfferRow(offer: offer, open: open)
+                WatchOfferRow(offer: offer, open: open, hide: hide)
             }
         } header: {
             if isFirst {
@@ -452,6 +506,10 @@ private struct WatchGroupSection: View {
 private struct WatchOfferRow: View {
     let offer: WatchOffer
     let open: (URL) -> Void
+    /// Among the hidden listings: the action shows it again.
+    var hidden = false
+    /// Hide, or Show again when `hidden`; nil where the hub can't.
+    var hide: ((WatchOffer) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -511,7 +569,23 @@ private struct WatchOfferRow: View {
                 Button(WatchesCopy.string("watches.offer.open"), systemImage: "safari") { open(url) }
                 Button(CommonCopy.copy, systemImage: "doc.on.doc") { Clipboard.copy(url.absoluteString) }
             }
+            if let hide {
+                Divider()
+                hideButton(hide)
+            }
         }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if let hide {
+                hideButton(hide).tint(hidden ? Color.hub.tint : .gray)
+            }
+        }
+    }
+
+    private func hideButton(_ hide: @escaping (WatchOffer) -> Void) -> some View {
+        Button(
+            WatchesCopy.string(hidden ? "watches.offer.show" : "watches.offer.hide"),
+            systemImage: hidden ? "eye" : "eye.slash"
+        ) { hide(offer) }
     }
 }
 
