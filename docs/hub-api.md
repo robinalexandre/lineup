@@ -5891,8 +5891,15 @@ coding session on one of their computers or to a coding job (`hub_automations.py
   started. A run started by an event also gets that event's facts, as data under a line that
   says they are not instructions: `kind`, `repo` (`owner/name`), `number` (a PR or an issue),
   `check` or `label` (a name of letters, digits and `. : / ( ) [ ] # + @ -` only, else left
-  out; a name the trigger sets is given in the trigger's spelling), `branch`. Nothing else of
-  an event is read: never an issue's or a PR's text, never a webhook's body.
+  out; a name the trigger sets is given in the trigger's spelling), `branch`, and for the
+  GitHub events `author` (a login), `labels` (names, as above), `environment` and `result`
+  (`approved`, `changes_requested`, `success`, `failure`, `error`). Nothing else of an event
+  is read: never an issue's or a PR's text, never a webhook's body; the `@logins` a text
+  names are read only to tell whether it names the user.
+- **Capabilities.** `capabilities` in `GET /automations` lists what this hub adds, each
+  additive: `triggers` (the GitHub events below), `precheck`, `continue`, `grace`,
+  `templates`, `outcome`. A client that finds none of them asks for none of them; an older
+  client ignores the new fields.
 - **Tainted runs.** A run started by an event (`cause` `event` or `webhook`) has `tainted:
   true`: a session target runs in `default` mode even when the automation says
   `acceptEdits` or `auto`, so whatever Claude Code does not already allow asks in the app (and is
@@ -5907,7 +5914,7 @@ coding session on one of their computers or to a coding job (`hub_automations.py
 
 | Method + path | Request | Response |
 |---|---|---|
-| `GET /automations` | | `{"automations": [Automation], "targets": {"session": bool, "job": bool}, "triggers": {"schedule": bool, "check_failed": bool, "issue_labeled": bool, "webhook": true}, "timezone", "session_modes", "default_session_mode" (`"auto"`; absent on an older server: start on `"default"`), "complexities", "causes", "limits": {"automations", "name", "prompt", "runs_per_hour"}}`. A target or trigger `false` cannot run here now (no runner, no coding jobs, no task scheduler, the dev activity off): offer it disabled, with why |
+| `GET /automations` | | `{"automations": [Automation], "targets": {"session": bool, "job": bool}, "triggers": {"schedule": bool, "check_failed": bool, "issue_labeled": bool, "webhook": true, "pr_opened": bool, … one key per GitHub event}, "timezone", "session_modes", "default_session_mode" (`"auto"`; absent on an older server: start on `"default"`), "complexities", "causes", "capabilities": [...], "templates": [{"id", "name", "prompt", "trigger"}] (four starting points: `dependency_bump`, `flaky_sweep`, `pr_review`, `release_notes`; the client adds the target), "limits": {"automations", "name", "prompt", "runs_per_hour", "precheck", "grace_minutes", "default_grace_minutes"}}` (`targets` has `continue` too). A target or trigger `false` cannot run here now (no runner, no coding jobs, no task scheduler, the dev activity off): offer it disabled, with why |
 | `POST /automations` | `{"name", "prompt", "target", "trigger"}` (trusted); `Idempotency-Key` | `201 {"automation": Automation, "webhook_secret"?}`: the secret only here, once, for a `webhook` trigger; `422` with its `field`; `409 too_many` past `limits.automations` |
 | `GET /automations/{id}` | | `{"automation": Automation, "runs": [Run]}` (newest first, the last 20); `404` |
 | `GET /automations/{id}/runs` | | `{"runs": [Run]}` |
@@ -5923,28 +5930,59 @@ Automation = {
   "id": "au_0123456789ab", "name": "Nightly dependency bump", "prompt": "Bump the ...",
   "enabled": false,
   "target": {"kind": "session", "machine": "mac", "repo": "widgets", "branch": "chore/deps" | null,
-             "mode": "default" | "acceptEdits" | "plan" | "auto"} // none given: "default"
+             "mode": "default" | "acceptEdits" | "plan" | "auto", // none given: "default"
+             "precheck"?: "git diff --quiet origin/main", "precheck_digest"?: "3f9a0c1e5b7d2a44"}
+          | {"kind": "continue", "session_id": "uuid", "mode": "default" | "acceptEdits" | "plan" | "auto"}
           | {"kind": "job", "repo": "me/widgets", "complexity": "simple" | "normal" | "complex"},
-  "trigger": {"kind": "schedule", "cron": "0 3 * * *", "next_at": "2026-12-13T02:00:00Z" | null}
+  "trigger": {"kind": "schedule", "cron": "0 3 * * *", "grace_minutes": 15, "next_at": "2026-12-13T02:00:00Z" | null}
            | {"kind": "check_failed", "repo": "me/widgets", "check": "test" | null}
            | {"kind": "issue_labeled", "repo": "me/widgets", "label": "agent"}
+           | {"kind": "pr_opened" | "pr_ready" | "pr_merged" | "pr_closed" | "pr_conflicted" |
+                       "check_passed" | "review_submitted" | "review_requested" | "issue_opened" |
+                       "issue_assigned" | "issue_mentioned" | "deployment_finished",
+              "repo": "me/widgets" | null, "branch": "main" | null, "label": "agent" | null,
+              "author_me": false}
            | {"kind": "webhook", "url": "https://agent.example.com/hub/v1/automations/au_…/webhook"},
   "created_at": "...", "updated_at": "...", "enabled_at": "..." | null,
   "last_run": Run | null
 }
 Run = {
   "id": "ar_0123456789ab", "at": "...", "cause": "schedule" | "event" | "webhook" | "manual",
-  "tainted": bool, "event": {"kind", "repo"?, "number"?, "check"?, "label"?, "branch"?} | null,
+  "tainted": bool, "event": {"kind", "repo"?, "number"?, "check"?, "label"?, "branch"?,
+                             "author"?, "labels"?, "environment"?, "result"?} | null,
   "status": "started" | "refused" | "skipped", "code"?: "remote_off" | "no_runner" |
   "computer_off" | "invalid" | "job_refused" | "job_failed" | "rate_limited" | "still_running" | …,
-  "detail"?: "...", "mode"?: "default",
+  "detail"?: "...", "mode"?: "default", "note"?: "...",  // note: the run went without its precheck
   "result": {"state": "queued" | "running" | "done" | "failed" | "canceled" | "expired"   // a session
+                    | "skipped_precheck" | "precheck_not_accepted"                         // its computer's precheck
                     | "running" | "idle" | "done" | "failed" | "stopped"                   // a job
                     | "refused" | "skipped" | "unknown",
              "session_id"?: "uuid", "held"?: "open_in_terminal" | "busy" | null, "detail"?,
+             "usage"?: Usage /* §8.3 usage: tokens, cost_usd (an estimate), models */,
+             "last_reply"?: "the last 600 characters of the agent's last reply",
              "job"?: "a3f1", "pull_request"?: "https://github.com/…" | null}
 }
 ```
+
+- **GitHub events.** `pr_opened`, `pr_ready` (ready for review), `pr_merged`, `pr_closed`,
+  `pr_conflicted`, `check_passed` (the required checks all green), `review_submitted`
+  (approved or changes requested), `review_requested` (of the user), `issue_opened`,
+  `issue_assigned` (to the user), `issue_mentioned` (the user is `@`-named), `deployment_finished`.
+  They come from the dev activity's copy of pr-watch's files and from GitHub's webhook
+  (§10.2); the same event from both runs once. `repo` and `branch` narrow them (`branch` is
+  the pull request's head or the deployment's ref), `label` needs the label on the issue or
+  pull request, `author_me` the user as author. A filter its source cannot answer is not met.
+- **Precheck.** A session target's `precheck` is a command (at most `limits.precheck`
+  characters) that its computer runs with `sh -c` in the folder before a start whose `cause`
+  is not `manual`, once its `precheck_digest` was accepted there (`session_remote.py precheck
+  NAME --accept DIGEST`): a non-zero exit ends the command `canceled` with a detail that starts
+  `skipped_precheck`, shown as `result.state` `skipped_precheck` (`precheck_not_accepted` when
+  not accepted yet; `detail` says why). A runner older than 1.10 starts without it and the run's
+  `note` says so. `PATCH` and `POST` set it from a trusted device only, as the rest.
+- **Grace.** A schedule's `grace_minutes` (default `limits.default_grace_minutes`, 0 to
+  `limits.grace_minutes`) is how late a missed time may still start.
+- **Continue.** A `continue` target sends the prompt into `session_id` as a message
+  (§8.4's `send`): the same switches, runner and `mode` rules (an event run still asks).
 
 - `cron` is five fields (minute hour day month weekday, names like `mon` and `jan` allowed,
   `*/15`, ranges and lists) or `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`, in the

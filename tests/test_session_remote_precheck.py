@@ -20,7 +20,7 @@ hub, files, repo, paired, fake_claude = (
 
 
 def accept(files, check: str, **more) -> str:
-    digest = sr.precheck_digest(check)
+    digest = sr.precheck_full_digest(check)
     config = sr.load_config(files)
     config["precheck"] = {"widgets": {"accepted": [digest], **more}}
     sr.save_config(files, config)
@@ -29,7 +29,7 @@ def accept(files, check: str, **more) -> str:
 
 def test_both_sides_compute_the_same_digest():
     assert sr.precheck_digest("test -n x") == precheck_digest("test -n x")
-    assert sr.PRECHECK_DIGEST.fullmatch(sr.precheck_digest("a"))
+    assert sr.PRECHECK_DIGEST.fullmatch(sr.precheck_full_digest("a"))
 
 
 def test_a_command_not_accepted_here_never_runs(paired, repo):
@@ -99,16 +99,88 @@ def test_a_precheck_is_only_for_a_start(paired, hub):
     assert not sr._sane(command(precheck="x" * (sr.MAX_PRECHECK + 1)))
 
 
-def test_the_command_line_accepts_and_revokes_a_digest(paired, capsys):
-    digest = sr.precheck_digest("make check")
-    assert sr.main(["precheck", "widgets", "--accept", digest, "--timeout", "30"], paired) == 0
+def wait_here(paired, repo, check):
+    """The hub's command reaches this computer, not accepted yet."""
     config = sr.load_config(paired)
-    assert sr.precheck_settings(config, "widgets") == {"accepted": [digest], "timeout": 30}
-    assert sr.main(["precheck", "widgets", "--revoke", digest], paired) == 0
+    why = sr.run_precheck(paired, config, "widgets", str(repo), check)
+    assert why is not None and why.startswith("precheck_not_accepted")
+
+
+def test_a_digest_typed_from_elsewhere_accepts_nothing(paired, repo, capsys, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "y")
+    digest = sr.precheck_full_digest("make check")
+    assert sr.main(["precheck", "widgets", "--accept", digest[:16]], paired) == 2
     assert sr.precheck_settings(sr.load_config(paired), "widgets")["accepted"] == []
-    assert sr.main(["precheck", "widgets", "--accept", "nope"], paired) == 2
+    capsys.readouterr()
+
+
+def test_accepting_shows_the_whole_command_and_asks(paired, repo, capsys, monkeypatch):
+    check = "true && echo " + "x" * 200
+    wait_here(paired, repo, check)
+    full = sr.precheck_full_digest(check)
+    answers = iter(["n", "y"])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
+    assert sr.main(["precheck", "widgets", "--accept", full[:16]], paired) == 1
+    assert check in capsys.readouterr().out
+    assert sr.precheck_settings(sr.load_config(paired), "widgets")["accepted"] == []
+    assert sr.main(["precheck", "widgets", "--accept", full[:16], "--timeout", "30"], paired) == 0
+    config = sr.load_config(paired)
+    assert sr.precheck_settings(config, "widgets") == {"accepted": [full], "timeout": 30}
+    assert sr.run_precheck(paired, config, "widgets", str(repo), check) is None
+    assert sr.pending_prechecks(paired, "widgets") == {}
+    assert sr.main(["precheck", "widgets", "--revoke", full[:16]], paired) == 0
+    assert sr.precheck_settings(sr.load_config(paired), "widgets")["accepted"] == []
     assert sr.main(["precheck", "elsewhere"], paired) == 2
     capsys.readouterr()
+
+
+def test_a_pending_command_of_another_folder_cannot_be_accepted_here(
+    paired, repo, tmp_path, capsys, monkeypatch
+):
+    other = tmp_path / "dev" / "other"
+    other.mkdir()
+    assert sr.main(["allow", str(other)], paired) == 0
+    config = sr.load_config(paired)
+    sr.run_precheck(paired, config, "other", str(other), "make other")
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "y")
+    digest = sr.precheck_full_digest("make other")[:16]
+    assert sr.main(["precheck", "widgets", "--accept", digest], paired) == 2
+    capsys.readouterr()
+
+
+def test_the_accepted_digest_is_the_whole_sha256():
+    assert len(sr.precheck_full_digest("x")) == 64
+    config = {"precheck": {"widgets": {"accepted": [sr.precheck_digest("x")]}}}
+    assert sr.precheck_settings(config, "widgets")["accepted"] == []
+
+
+def test_a_redelivered_start_reuses_its_passing_verdict_and_never_skips_the_gate(
+    paired, hub, repo, fake_claude
+):
+    script, _record = fake_claude
+    check = "touch ran-again"
+    accept(paired, check)
+    delivery = sr.Delivery(command(precheck=check, attempt=2), "run-1")
+    found = runner(paired, script)
+    assert found._precheck_stops(delivery) is False
+    assert (repo / "ran-again").exists()
+    (repo / "ran-again").unlink()
+    # Passed already for this command id: reused, not run again.
+    assert found._precheck_stops(delivery) is False
+    assert not (repo / "ran-again").exists()
+    # No verdict recorded (a new id), on a redelivery: it runs, and fails closed.
+    other = sr.Delivery(command(precheck="test -f go", attempt=2), "run-2")
+    other.command["id"] = "rc_00000000000000b2"
+    accept(paired, "test -f go")
+    found = runner(paired, script)
+    assert found._precheck_stops(other) is True
+    assert [e["event"] for e in hub.events] == ["canceled"]
+    (repo / "go").write_text("")
+    assert found._precheck_stops(other) is False
+    # A verdict never carries over to another command text.
+    swapped = sr.Delivery(command(precheck="true", attempt=2), "run-3")
+    swapped.command["id"] = "rc_00000000000000b2"
+    assert found._precheck_stops(swapped) is True
 
 
 def test_a_folder_taken_back_forgets_its_accepted_commands(paired):
