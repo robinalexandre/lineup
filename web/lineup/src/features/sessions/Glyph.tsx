@@ -122,6 +122,7 @@ const PATHS = {
     </>
   ),
   arrowRight: <path d="M5 12h14M13 6l6 6-6 6" />,
+  bolt: <path d="M13 3 5.5 13.5H11L10 21l8-11h-5.5z" />,
 } satisfies Record<string, ReactElement>;
 
 export type GlyphName = keyof typeof PATHS;

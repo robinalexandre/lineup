@@ -38,6 +38,14 @@ export interface SessionAgent {
   description: string | null;
   launched_at_index: number | null;
   messages: number;
+  /** `working`, `done`, `failed` or `stopped`; null or absent on an older hub, read through `agentWorkStatus`. */
+  state?: string | null;
+  /** The stream of the sub-agent that launched it; null when the session itself did. */
+  parent?: string | null;
+  started_at?: Instant | null;
+  last_at?: Instant | null;
+  /** Its latest tool call in words ("Bash: npm test"). */
+  activity?: string | null;
 }
 
 export type PlanStepStatus = 'pending' | 'in_progress' | 'completed';

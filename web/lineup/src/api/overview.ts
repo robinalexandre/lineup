@@ -190,6 +190,8 @@ export interface SessionSummary {
    */
   live?: SessionLive | null;
   agents: number;
+  /** How many of its sub-agents still work; absent on an older hub. */
+  agents_working?: number | null;
   /** Tokens, estimated cost and edited lines (§8.3); null or absent when not counted. */
   usage?: SessionUsage | null;
   /** The coding agent (`sessions_agents`): `claude` or `codex`; absent on an older hub (Claude Code). */

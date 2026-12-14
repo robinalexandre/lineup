@@ -5,12 +5,14 @@
  */
 
 import type { ReactNode } from 'react';
-import type { Message, MessageAgent, ToolCall } from '../../api/sessions';
+import type { Message, MessageAgent, SessionAgent, ToolCall } from '../../api/sessions';
+import { StatusGlyph } from '../../design/components';
+import { commonCopy } from '../../shared/copy';
 import { clock, parseInstant } from '../../shared/format';
 import { sessionsCopy } from './copy';
 import { Glyph } from './Glyph';
 import { Markdown, MarkedText } from './Markdown';
-import { formatDuration, shortToolName, toolSummary } from './model';
+import { agentWorkStatus, formatDuration, shortToolName, toolSummary } from './model';
 
 /** A message longer than this folds until "Afficher la suite". */
 export const FOLD_CHARS = 2400;
@@ -199,21 +201,36 @@ export function ToolsLine({
   );
 }
 
-/** A sub-agent launched in this turn: "Agent : <description>", which opens its own transcript. */
-export function AgentLink({ agent, messages, onOpen }: { agent: MessageAgent; messages?: number; onOpen: () => void }) {
+/**
+ * A sub-agent launched in this turn, as a card: "Agent : <description>" with its state, type,
+ * message count and latest activity; it opens the sub-agent's own transcript. `detail` is the
+ * session's entry for it, absent while the session's detail is not read yet.
+ */
+export function AgentLink({ agent, detail, onOpen }: { agent: MessageAgent; detail?: SessionAgent; onOpen: () => void }) {
+  const copy = sessionsCopy.agent;
+  const state = agentWorkStatus(detail?.state);
+  const activity = typeof detail?.activity === 'string' ? detail.activity.trim() : '';
   return (
-    <button type="button" className="agent-link" onClick={onOpen} title={sessionsCopy.agent.hint}>
-      <span className="agent-link__icon">
-        <Glyph name="branch" size={16} />
-      </span>
+    <button type="button" className="agent-link" onClick={onOpen} title={copy.hint}>
+      <span className="agent-link__icon">{state ? <StatusGlyph work={state} decorative /> : <Glyph name="branch" size={16} />}</span>
       <span className="agent-link__main">
-        <span className="agent-link__title">{sessionsCopy.agent.title(agent.description ?? agent.type ?? agent.stream)}</span>
+        <span className="agent-link__title">{copy.title(agent.description ?? agent.type ?? agent.stream)}</span>
         <span className="agent-link__meta t-footnote t-secondary">
           {agent.type ? <span className="t-mono">{agent.type}</span> : null}
-          {messages !== undefined ? <span>{sessionsCopy.agent.messages(messages)}</span> : null}
+          {state ? <span>{commonCopy.work[state]}</span> : null}
+          {detail ? <span>{copy.messages(detail.messages)}</span> : null}
         </span>
+        {activity ? (
+          <span className="agent-link__activity t-mono" data-hub-content>
+            <span className="visually-hidden">{copy.activity} : </span>
+            {activity}
+          </span>
+        ) : null}
       </span>
-      <Glyph name="arrowRight" size={14} className="agent-link__chevron" />
+      <span className="agent-link__open t-footnote">
+        {copy.open}
+        <Glyph name="arrowRight" size={12} />
+      </span>
     </button>
   );
 }

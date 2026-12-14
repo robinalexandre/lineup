@@ -13,7 +13,8 @@ import { sessionsCopy } from './copy';
 import { remoteCopy } from './remote/copy';
 import { agentName } from './remote/model';
 import { useSessionWorkStatus } from './remote/queries';
-import { displayTitle, lastPromptLine, lastReplyLine, liveWaitLine, prLabel, safeUrl, sessionContext, sessionTitle } from './model';
+import { Glyph } from './Glyph';
+import { agentsLine, displayTitle, lastPromptLine, lastReplyLine, liveWaitLine, prLabel, safeUrl, sessionContext, sessionTitle } from './model';
 import { usageCopy } from './usage/copy';
 import { usageLine } from './usage/model';
 import { useTightestWindow } from './usage/queries';
@@ -25,7 +26,10 @@ export function SessionRow({
   now,
   selected = false,
   showsLastPrompt = true,
+  grouped = false,
 }: {
+  /** Under the list's computer, repo and branch headers: the context line does not repeat them. */
+  grouped?: boolean;
   session: SessionSummary;
   to: string;
   now: Date;
@@ -36,7 +40,8 @@ export function SessionRow({
   const prompt = showsLastPrompt ? lastPromptLine(session) : null;
   const reply = showsLastPrompt ? lastReplyLine(session) : null;
   const waits = liveWaitLine(session);
-  const context = sessionContext(session);
+  const context = sessionContext(session, !grouped);
+  const agents = agentsLine(session);
   const untitled = displayTitle(session) === null;
   const prs = Math.min(session.prs.length, 3);
   const status = useSessionWorkStatus(session);
@@ -63,27 +68,38 @@ export function SessionRow({
               </span>
             ) : null}
           </span>
-          <span className="session-row__context" style={prs > 0 ? { paddingRight: prs * 46 } : undefined}>
-            {context.map((part, index) => (
-              <span key={index}>
-                {index > 0 ? (
-                  <span className="row__sep" aria-hidden="true">
-                    ·
+          {/* The PR capsules sit over the end of the first line under the title, whichever it is. */}
+          <span className="session-row__lines" style={prs > 0 ? { ['--prs-room' as string]: `${prs * 46}px` } : undefined}>
+            {context.length > 0 ? (
+              <span className="session-row__context">
+                {context.map((part, index) => (
+                  <span key={index}>
+                    {index > 0 ? (
+                      <span className="row__sep" aria-hidden="true">
+                        ·
+                      </span>
+                    ) : null}
+                    <span className={part.mono ? 't-mono' : undefined}>{part.text}</span>
                   </span>
-                ) : null}
-                <span className={part.mono ? 't-mono' : undefined}>{part.text}</span>
+                ))}
               </span>
-            ))}
+            ) : null}
+            {waits ? <span className="session-row__live tone-text--pending">{waits}</span> : null}
+            {agents ? (
+              <span className="session-row__agents">
+                <Glyph name="branch" size={12} />
+                {agents}
+              </span>
+            ) : null}
+            {prompt ? <span className="session-row__prompt">{prompt}</span> : null}
+            {reply ? (
+              <span className="session-row__prompt">
+                <span className="visually-hidden">{sessionsCopy.row.lastReply} : </span>
+                <span aria-hidden="true">↳ </span>
+                {reply}
+              </span>
+            ) : null}
           </span>
-          {waits ? <span className="session-row__live tone-text--pending">{waits}</span> : null}
-          {prompt ? <span className="session-row__prompt">{prompt}</span> : null}
-          {reply ? (
-            <span className="session-row__prompt">
-              <span className="visually-hidden">{sessionsCopy.row.lastReply} : </span>
-              <span aria-hidden="true">↳ </span>
-              {reply}
-            </span>
-          ) : null}
           {usage ? (
             <span className="session-row__usage">
               {usage.quota.map((share) => (

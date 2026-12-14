@@ -46,30 +46,67 @@ function open(path: string, extra?: MockRoutes) {
 }
 
 describe('Sessions list', () => {
-  it('lists the sessions by day with their context, last prompt and PR capsules', async () => {
+  it('lists the sessions by computer, repo and branch, with their last prompt and PR capsules', async () => {
     open('/session');
-    const today = await screen.findByRole('region', { name: 'Aujourd’hui' });
-    const rows = within(today).getAllByRole('link');
-    expect(rows[0]).toHaveTextContent('shop-api');
-    const importer = within(today).getByRole('link', { name: /Fix the statement importer dates/ });
+    const mac = await screen.findByRole('region', { name: 'mac' });
+    expect(within(mac).getByText('5 sessions')).toBeInTheDocument();
+    expect(within(mac).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['widgets', 'lineup']);
+    // Under a repo, one node per worktree and branch, the latest first.
+    expect(
+      within(mac)
+        .getAllByRole('heading', { level: 4 })
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      'fix/importer/paris-dates',
+      'main',
+      'test/cart/e2e',
+      'feat/hub/native-appworktree hub-app',
+      'feat/reminders/offline',
+    ]);
+    const importer = within(mac).getByRole('link', { name: /Fix the statement importer dates/ });
     expect(importer).toHaveAttribute('href', `/lineup/session/${SESSION_ID}`);
-    expect(importer).toHaveTextContent(/widgets\s*·\s*fix\/importer\/paris-dates\s*·\s*mac/);
+    // The headers say the repo, the branch and the computer: the row does not repeat them.
+    expect(importer).not.toHaveTextContent('fix/importer/paris-dates');
+    expect(importer).toHaveTextContent('1 sous-agent');
     expect(importer).toHaveTextContent('Ouvre la PR.');
     expect(within(importer).getByRole('img', { name: 'Au repos' })).toBeInTheDocument();
     expect(importer).toHaveTextContent('ouverte en ce moment');
-    expect(within(today).getByRole('link', { name: 'Ouvrir la PR #412' })).toHaveAttribute(
+    expect(within(mac).getByRole('link', { name: 'Ouvrir la PR #412' })).toHaveAttribute(
       'href',
       'https://github.com/acme/widgets/pull/412',
     );
-    expect(screen.getByRole('region', { name: 'Hier' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Mardi 24 novembre' })).toBeInTheDocument();
+    const windows = screen.getByRole('region', { name: 'windows' });
+    expect(within(windows).getByText('2 sessions')).toBeInTheDocument();
+    expect(within(windows).getAllByRole('link')[0]).toHaveTextContent('shop-api');
     expect(await screen.findByText('Indexé depuis le 22 nov. · 8 sessions')).toBeInTheDocument();
     expect(screen.getByText(/^mac · il y a 5/)).toBeInTheDocument();
   });
 
+  it('puts the computer whose session needs the user first, and says how many sub-agents work', async () => {
+    const [first, second, ...rest] = sessionFixtures.sessions.sessions;
+    const live = { state: 'needs_you', reason: 'permission', tool: 'Bash', at: '2026-11-26T14:30:00Z', since: '2026-11-26T14:30:00Z' };
+    open('/session', {
+      'GET /hub/v1/sessions': {
+        body: {
+          ...sessionFixtures.sessions,
+          sessions: [{ ...first!, machine: 'tower', repo: null, branch: null }, { ...second!, agents: 3, agents_working: 1, live }, ...rest],
+        },
+      },
+    });
+    await screen.findByRole('region', { name: 'mac' });
+    expect(screen.getAllByRole('region').map((region) => region.getAttribute('aria-labelledby'))).toEqual(
+      expect.arrayContaining(['sessions-computer-0']),
+    );
+    expect(document.getElementById('sessions-computer-0')).toHaveTextContent('mac');
+    expect(screen.getByRole('link', { name: /Fix the statement importer dates/ })).toHaveTextContent('3 sous-agents · 1 en cours');
+    const tower = screen.getByRole('region', { name: 'tower' });
+    expect(within(tower).getByRole('heading', { level: 3 })).toHaveTextContent('Sans dépôt');
+    expect(within(tower).getByRole('heading', { level: 4 })).toHaveTextContent('Sans branche');
+  });
+
   it('filters by kind, repo and computer through the API', async () => {
     const { calls } = open('/session');
-    await screen.findByRole('region', { name: 'Aujourd’hui' });
+    await screen.findByRole('region', { name: 'mac' });
     await userEvent.click(screen.getByRole('button', { name: 'Automatisations' }));
     await waitFor(() => expect(calls.some((call) => call.path.includes('kind=automation'))).toBe(true));
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Ordinateur' }), 'windows');
@@ -188,11 +225,72 @@ describe('Transcript', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Fix the statement importer dates' })).toBeInTheDocument();
   });
 
-  it('lists the sub-agents and filters them', async () => {
+  it('shows the sub-agents in a strip above the transcript, flat and without states from an older hub', async () => {
     open(`/session/${SESSION_ID}`);
-    await userEvent.click(await screen.findByRole('button', { name: 'Sous-agents' }));
-    const panel = screen.getByRole('complementary', { name: 'Sous-agents' });
-    expect(within(panel).getByRole('button', { name: /Check the other importers/ })).toHaveTextContent('3 messages');
+    const strip = await screen.findByRole('region', { name: 'Sous-agents' });
+    const head = within(strip).getByRole('button', { expanded: false });
+    expect(head).toHaveTextContent('Sous-agents1 sous-agent');
+    await userEvent.click(head);
+    const node = within(strip).getByRole('button', { name: /Check the other importers/ });
+    expect(node).toHaveTextContent('Explore');
+    expect(node).toHaveTextContent('3 messages');
+    expect(strip.querySelector('[data-status]')).toBeNull();
+  });
+
+  it('draws the sub-agents as a tree with their state and latest activity, each opening its transcript', async () => {
+    const agents = [
+      { ...sessionFixtures.session.agents[0]!, state: 'done', parent: null, activity: 'Grep: parse_date', last_at: '2026-11-26T13:12:00Z' },
+      { stream: 'agent-b2', type: 'general-purpose', description: 'Run the importer tests', launched_at_index: 9, messages: 12, state: 'working', parent: null, activity: 'Bash: npm test -- importers' },
+      { stream: 'agent-c3', type: 'Explore', description: 'Read the fixtures', launched_at_index: null, messages: 4, state: 'later_state', parent: 'agent-b2', activity: null },
+      { stream: 'agent-d4', type: null, description: null, launched_at_index: null, messages: 0, state: null, parent: 'nowhere', extra: { new: true } },
+    ];
+    const { router } = open(`/session/${SESSION_ID}`, {
+      [`GET /hub/v1/sessions/${SESSION_ID}`]: { body: { ...sessionFixtures.session, agents } },
+    });
+    const strip = await screen.findByRole('region', { name: 'Sous-agents' });
+    const head = within(strip).getByRole('button', { expanded: false });
+    expect(head).toHaveTextContent('1 en cours · 1 terminé');
+    expect(head.querySelector('[data-status="working"]')).not.toBeNull();
+    await userEvent.click(head);
+    const nodes = within(strip).getAllByRole('listitem');
+    expect(nodes.map((node) => node.style.paddingInlineStart)).toEqual(['0px', '0px', '18px', '0px']);
+    expect(nodes[1]).toHaveTextContent('Bash: npm test -- importers');
+    expect(nodes[1]!.querySelector('[data-status="working"]')).not.toBeNull();
+    expect(nodes[2]!.querySelector('[data-status="idle"]')).not.toBeNull();
+    expect(nodes[3]!.querySelector('[data-status]')).toBeNull();
+    // The card in the transcript carries the same state and activity.
+    const card = screen.getByRole('button', { name: /Agent.: Check the other importers/ });
+    expect(card).toHaveTextContent('Terminé');
+    expect(card).toHaveTextContent('Grep: parse_date');
+    expect(card.querySelector('[data-status="done"]')).not.toBeNull();
+    await userEvent.click(within(nodes[0]!).getByRole('button'));
+    expect(router.state.location.search).toBe('?agent=agent-a7c1');
+  });
+
+  it('shows the branch, the worktree and the folder of the session', async () => {
+    const user = userEvent.setup();
+    open(`/session/${SESSION_ID}`, {
+      [`GET /hub/v1/sessions/${SESSION_ID}`]: {
+        body: {
+          ...sessionFixtures.session,
+          session: { ...sessionFixtures.session.session, worktree: 'paris-dates', cwd: '/Users/me/dev/widgets-paris-dates' },
+        },
+      },
+    });
+    await screen.findByText('Ouverte sur mac');
+    const header = document.querySelector('.transcript-header')!;
+    expect(within(header as HTMLElement).getByText('widgets')).toBeInTheDocument();
+    expect(within(header as HTMLElement).getByText('fix/importer/paris-dates')).toBeInTheDocument();
+    expect(within(header as HTMLElement).getByText('worktree paris-dates')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Infos de la session' }));
+    expect(screen.getByText('Dossier')).toBeInTheDocument();
+    expect(screen.getByText('/Users/me/dev/widgets-paris-dates')).toBeInTheDocument();
+  });
+
+  it('leads back to the list from the transcript’s toolbar', async () => {
+    open(`/session/${SESSION_ID}?kind=all`);
+    const back = await screen.findByRole('link', { name: 'Retour aux sessions' });
+    expect(back).toHaveAttribute('href', '/lineup/session?kind=all');
   });
 
   it('jumps to the message of a deep link and highlights it', async () => {
@@ -251,7 +349,7 @@ describe('Transcript', () => {
 
   it('goes back to the list when the session is gone', async () => {
     const { router } = open('/session/0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e');
-    expect(await screen.findByRole('region', { name: 'Aujourd’hui' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'mac' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/lineup/session');
     const toast = await screen.findByText(nb('Introuvable : cet élément a peut-être été fermé sur un ordinateur.'));
     expect(toast.closest('.toast')).not.toBeNull();

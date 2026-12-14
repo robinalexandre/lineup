@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { findRanges, parseBlocks, parseInline } from './Markdown';
+import type { SessionSummary } from '../../api/overview';
+import type { SessionAgent } from '../../api/sessions';
+import type { WorkStatus } from '../../shared/workStatus';
 import {
-  dayTitle,
+  agentsLine,
+  agentsSummary,
+  agentsSummaryLine,
+  agentTree,
+  agentWorkStatus,
   formatDuration,
-  groupByDay,
+  groupByPlace,
   highlightRuns,
   liveWaitLine,
   parseQuery,
@@ -79,16 +86,161 @@ describe('Sessions model', () => {
     expect(sessionContext({ ...job, state: null }).map((part) => part.text)).toHaveLength(3);
   });
 
-  it('groups sessions by day, newest first', () => {
-    const groups = groupByDay(sessionFixtures.sessions.sessions);
-    expect(groups.map((group) => dayTitle(group.day, NOW))).toEqual([
-      'Aujourd’hui',
-      'Hier',
-      'Mardi 24 novembre',
-      'Lundi 23 novembre',
-      'Dimanche 22 novembre',
-    ]);
-    expect(groups[0]!.sessions).toHaveLength(3);
+  it('leaves the place out of the context of a row under its group headers', () => {
+    const job = { ...sessionFixtures.sessions.sessions[2]!, machine: 'coder', state: 'waiting' as const };
+    expect(sessionContext(job, false).map((part) => part.text)).toEqual(['attend ta réponse']);
+    expect(sessionContext({ ...job, state: null }, false)).toEqual([]);
+  });
+
+  describe('the list as computer › repo › worktree or branch', () => {
+    const base = sessionFixtures.sessions.sessions[0]!;
+    const make = (id: string, over: Partial<SessionSummary>): SessionSummary => ({
+      ...base,
+      id,
+      machine: 'mac',
+      repo: 'widgets',
+      worktree: null,
+      branch: 'main',
+      state: null,
+      live: null,
+      pr_state: null,
+      last_at: '2026-11-26T10:00:00Z',
+      ...over,
+    });
+    const idle = () => 'idle' as const;
+
+    it('nests the sessions and counts each computer’s', () => {
+      const tree = groupByPlace(
+        [
+          make('a', { last_at: '2026-11-26T09:00:00Z' }),
+          make('b', { last_at: '2026-11-26T11:00:00Z' }),
+          make('c', { worktree: 'hub-app', branch: 'feat/x' }),
+          make('d', { repo: null, branch: null }),
+          make('e', { machine: 'windows', repo: 'shop-api' }),
+        ],
+        idle,
+      );
+      expect(tree.map((computer) => [computer.machine, computer.count])).toEqual([
+        ['mac', 4],
+        ['windows', 1],
+      ]);
+      const mac = tree[0]!;
+      expect(mac.repos.map((repo) => repo.repo)).toEqual(['widgets', null]);
+      const widgets = mac.repos[0]!;
+      expect(widgets.branches.map((branch) => [branch.branch, branch.worktree, branch.sessions.map((s) => s.id)])).toEqual([
+        ['main', null, ['b', 'a']],
+        ['feat/x', 'hub-app', ['c']],
+      ]);
+    });
+
+    it('keeps the same branch apart in two worktrees and in two computers', () => {
+      const tree = groupByPlace(
+        [make('a', { worktree: 'one' }), make('b', { worktree: 'two' }), make('c', { machine: 'windows' })],
+        idle,
+      );
+      expect(tree[0]!.repos[0]!.branches.map((branch) => branch.worktree)).toEqual(['one', 'two']);
+      expect(tree[1]!.repos[0]!.branches).toHaveLength(1);
+    });
+
+    it('puts the group holding the most urgent session first, ties by latest activity', () => {
+      const states: Record<string, WorkStatus> = { waits: 'needsYou', cut: 'failed', runs: 'working', ended: 'done' };
+      const tree = groupByPlace(
+        [
+          make('quiet', { machine: 'tower', last_at: '2026-11-26T13:00:00Z' }),
+          make('runs', { machine: 'mac', repo: 'widgets', branch: 'feat/a', last_at: '2026-11-25T08:00:00Z' }),
+          make('ended', { machine: 'mac', repo: 'widgets', branch: 'feat/b', last_at: '2026-11-26T12:00:00Z' }),
+          make('recent', { machine: 'mac', repo: 'lineup', last_at: '2026-11-26T12:30:00Z' }),
+          make('cut', { machine: 'windows', repo: 'shop-api', last_at: '2026-11-20T08:00:00Z' }),
+          make('waits', { machine: 'coder', repo: 'shop-api', last_at: '2026-11-21T08:00:00Z' }),
+        ],
+        (session) => states[session.id] ?? 'idle',
+      );
+      // Needs you and failed tie: the later one first; then working; then the rest.
+      expect(tree.map((computer) => computer.machine)).toEqual(['coder', 'windows', 'mac', 'tower']);
+      const mac = tree[2]!;
+      expect(mac.repos.map((repo) => repo.repo)).toEqual(['widgets', 'lineup']);
+      expect(mac.repos[0]!.branches.map((branch) => [branch.branch, branch.status])).toEqual([
+        ['feat/a', 'working'],
+        ['feat/b', 'done'],
+      ]);
+    });
+
+    it('gives a branch the most urgent state of its sessions', () => {
+      const states: Record<string, WorkStatus> = { a: 'working', b: 'failed', c: 'done' };
+      const [computer] = groupByPlace([make('a', {}), make('b', {}), make('c', {})], (session) => states[session.id]!);
+      expect(computer!.repos[0]!.branches[0]!.status).toBe('failed');
+    });
+  });
+
+  describe('sub-agents', () => {
+    const agent = (stream: string, over: Partial<SessionAgent> = {}): SessionAgent => ({
+      stream,
+      type: 'Explore',
+      description: stream,
+      launched_at_index: 0,
+      messages: 1,
+      ...over,
+    });
+
+    it('reads a state leniently: none from an older hub, idle for stopped or unknown', () => {
+      expect(agentWorkStatus('working')).toBe('working');
+      expect(agentWorkStatus('done')).toBe('done');
+      expect(agentWorkStatus('failed')).toBe('failed');
+      expect(agentWorkStatus('stopped')).toBe('idle');
+      expect(agentWorkStatus('later_state')).toBe('idle');
+      expect(agentWorkStatus(undefined)).toBeNull();
+      expect(agentWorkStatus(null)).toBeNull();
+      expect(agentWorkStatus(3)).toBeNull();
+    });
+
+    it('indents each sub-agent under the one that launched it', () => {
+      const rows = agentTree([
+        agent('a'),
+        agent('b', { parent: 'a' }),
+        agent('c', { parent: null }),
+        agent('d', { parent: 'b' }),
+        agent('e', { parent: 'a' }),
+      ]);
+      expect(rows.map((row) => [row.agent.stream, row.depth])).toEqual([
+        ['a', 0],
+        ['b', 1],
+        ['d', 2],
+        ['e', 1],
+        ['c', 0],
+      ]);
+    });
+
+    it('stays flat without parents, and survives an unknown parent, itself or a loop', () => {
+      expect(agentTree([agent('a'), agent('b')]).map((row) => row.depth)).toEqual([0, 0]);
+      const odd = agentTree([
+        agent('a', { parent: 'gone' }),
+        agent('b', { parent: 'b' }),
+        agent('c', { parent: 'd' }),
+        agent('d', { parent: 'c' }),
+        agent('e', { parent: 4 as unknown as string }),
+      ]);
+      expect(odd.map((row) => row.agent.stream).sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
+      expect(odd.find((row) => row.agent.stream === 'a')!.depth).toBe(0);
+    });
+
+    it('sums the strip’s line and picks the most active state', () => {
+      const summary = agentsSummary([agent('a', { state: 'working' }), agent('b', { state: 'done' }), agent('c', { state: 'done' })]);
+      expect(summary).toMatchObject({ total: 3, working: 1, done: 2, failed: 0, lead: 'working' });
+      expect(agentsSummaryLine(summary)).toBe('1 en cours · 2 terminés');
+      expect(agentsSummary([agent('a', { state: 'failed' }), agent('b', { state: 'done' })]).lead).toBe('failed');
+      expect(agentsSummary([agent('a', { state: 'stopped' })]).lead).toBe('idle');
+      const older = agentsSummary([agent('a'), agent('b')]);
+      expect(older.lead).toBeNull();
+      expect(agentsSummaryLine(older)).toBe('2 sous-agents');
+    });
+
+    it('writes a row’s sub-agents line, with those working when the hub says so', () => {
+      expect(agentsLine({ agents: 3, agents_working: 1 })).toBe('3 sous-agents · 1 en cours');
+      expect(agentsLine({ agents: 3 })).toBe('3 sous-agents');
+      expect(agentsLine({ agents: 1, agents_working: 0 })).toBe('1 sous-agent');
+      expect(agentsLine({ agents: 2, agents_working: 9 })).toBe('2 sous-agents · 2 en cours');
+      expect(agentsLine({ agents: 0, agents_working: 0 })).toBeNull();
+    });
   });
 
   it('writes spans and durations as the native app does', () => {

@@ -1,15 +1,16 @@
 /**
- * What the Sessions screens show, as pure functions: titles and context lines, day groups, the
+ * What the Sessions screens show, as pure functions: titles and context lines, the list's tree
+ * (computer, repo, worktree or branch), the sub-agents' tree and counts, the
  * resume command, spans and durations, search snippets and query tokens (the native
  * `SessionsCopy`, `SessionDays`, `ResumeCommand`, `SessionSearchQuery`).
  */
 
-import type { Message, MessageRole, SearchScope, SessionFacets, SessionsFilter, SessionKind, ToolCall } from '../../api/sessions';
+import type { Message, MessageRole, SearchScope, SessionAgent, SessionFacets, SessionsFilter, SessionKind, ToolCall } from '../../api/sessions';
+import type { WorkStatus } from '../../shared/workStatus';
 import type { SessionSummary } from '../../api/overview';
 import type { SessionsFreshness } from '../../api/types';
 import type { ContextPart } from '../../design/components';
 import { agoAge, clock, parseInstant, shortDate } from '../../shared/format';
-import { locale } from '../../shared/i18n';
 import { sessionsCopy } from './copy';
 
 // --- A session -----------------------------------------------------------------------------
@@ -33,13 +34,16 @@ export function sessionTitle(session: SessionSummary): string {
   return displayTitle(session) ?? sessionsCopy.untitled;
 }
 
-/** `lineup@hub-app · feat/hub/native-app · mac`. */
-export function sessionContext(session: SessionSummary): ContextPart[] {
+/**
+ * `lineup@hub-app · feat/hub/native-app · mac`; without `place` only where a coder session
+ * stands, for a row whose group headers already say the computer, repo and branch.
+ */
+export function sessionContext(session: SessionSummary, place = true): ContextPart[] {
   const parts: ContextPart[] = [];
-  const place = placeOf(session);
-  if (place) parts.push({ text: place, mono: true });
-  if (session.branch) parts.push({ text: session.branch, mono: true });
-  parts.push({ text: session.machine });
+  const where = place ? placeOf(session) : null;
+  if (where) parts.push({ text: where, mono: true });
+  if (place && session.branch) parts.push({ text: session.branch, mono: true });
+  if (place) parts.push({ text: session.machine });
   const state = session.state ? sessionsCopy.row.state[session.state] : undefined;
   if (state) parts.push({ text: state });
   return parts;
@@ -163,37 +167,203 @@ export function addDays(day: string, n: number): string {
   return localDay(date);
 }
 
-/** "Aujourd’hui", "Hier", "Mardi 24 novembre", with the year outside the current one. */
-export function dayTitle(day: string, now: Date): string {
-  const today = localDay(now);
-  if (day === today) return sessionsCopy.day.today;
-  if (day === addDays(today, -1)) return sessionsCopy.day.yesterday;
-  const date = dayDate(day);
-  const text = new Intl.DateTimeFormat(locale(), {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
-  }).format(date);
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
+// --- Computer › repo › worktree/branch -----------------------------------------------------
 
-export interface DayGroup {
-  day: string;
+export interface BranchNode {
+  key: string;
+  branch: string | null;
+  worktree: string | null;
+  /** The most urgent state of its sessions. */
+  status: WorkStatus;
   sessions: SessionSummary[];
 }
 
-/** Days of the list, newest first, from each session's last activity. */
-export function groupByDay(sessions: readonly SessionSummary[]): DayGroup[] {
-  const groups = new Map<string, SessionSummary[]>();
+export interface RepoNode {
+  key: string;
+  repo: string | null;
+  branches: BranchNode[];
+}
+
+export interface ComputerNode {
+  machine: string;
+  count: number;
+  repos: RepoNode[];
+}
+
+const URGENCY: Record<WorkStatus, number> = { needsYou: 0, failed: 0, working: 1, done: 2, idle: 2 };
+const MOST_URGENT: readonly WorkStatus[] = ['needsYou', 'failed', 'working', 'done', 'idle'];
+
+function activityOf(session: SessionSummary): number {
+  return (parseInstant(session.last_at) ?? parseInstant(session.started_at))?.getTime() ?? 0;
+}
+
+interface Ranked {
+  rank: number;
+  latest: number;
+}
+
+function byUrgency(a: Ranked, b: Ranked): number {
+  return a.rank !== b.rank ? a.rank - b.rank : b.latest - a.latest;
+}
+
+function ranked<T extends Ranked>(items: readonly T[]): Ranked {
+  return { rank: Math.min(...items.map((item) => item.rank)), latest: Math.max(...items.map((item) => item.latest)) };
+}
+
+/**
+ * The list as a tree: each computer, its repos, then one node per worktree and branch with its
+ * sessions, newest first. At every level the group holding the most urgent session comes first
+ * (needs you or failed, then working, then the rest), ties by latest activity.
+ */
+export function groupByPlace(sessions: readonly SessionSummary[], status: (session: SessionSummary) => WorkStatus): ComputerNode[] {
+  type Branch = BranchNode & Ranked;
+  type Repo = { key: string; repo: string | null; branches: Map<string, Branch> };
+  const computers = new Map<string, Map<string, Repo>>();
   for (const session of sessions) {
-    const at = parseInstant(session.last_at) ?? parseInstant(session.started_at) ?? new Date(0);
-    const day = localDay(at);
-    const group = groups.get(day);
-    if (group) group.push(session);
-    else groups.set(day, [session]);
+    const machine = session.machine || '';
+    const repos = computers.get(machine) ?? new Map<string, Repo>();
+    computers.set(machine, repos);
+    const repoName = session.repo || null;
+    const repoKey = `${machine}\u0000${repoName ?? ''}`;
+    const repo = repos.get(repoKey) ?? { key: repoKey, repo: repoName, branches: new Map<string, Branch>() };
+    repos.set(repoKey, repo);
+    const branchName = session.branch || null;
+    const worktree = session.worktree || null;
+    const branchKey = `${repoKey}\u0000${worktree ?? ''}\u0000${branchName ?? ''}`;
+    const state = status(session);
+    const node = repo.branches.get(branchKey);
+    if (node) {
+      node.sessions.push(session);
+      if (MOST_URGENT.indexOf(state) < MOST_URGENT.indexOf(node.status)) node.status = state;
+      node.rank = Math.min(node.rank, URGENCY[state]);
+      node.latest = Math.max(node.latest, activityOf(session));
+    } else {
+      repo.branches.set(branchKey, {
+        key: branchKey,
+        branch: branchName,
+        worktree,
+        status: state,
+        sessions: [session],
+        rank: URGENCY[state],
+        latest: activityOf(session),
+      });
+    }
   }
-  return [...groups.entries()].map(([day, list]) => ({ day, sessions: list })).sort((a, b) => (a.day < b.day ? 1 : -1));
+  return [...computers.entries()]
+    .map(([machine, repos]) => {
+      const repoNodes = [...repos.values()].map((repo) => {
+        const branches = [...repo.branches.values()].sort(byUrgency);
+        for (const branch of branches) branch.sessions.sort((a, b) => activityOf(b) - activityOf(a));
+        return { key: repo.key, repo: repo.repo, branches, ...ranked(branches) };
+      });
+      repoNodes.sort(byUrgency);
+      return {
+        machine,
+        count: repoNodes.reduce((sum, repo) => sum + repo.branches.reduce((n, branch) => n + branch.sessions.length, 0), 0),
+        ...ranked(repoNodes),
+        repos: repoNodes.map(({ key, repo, branches }) => ({
+          key,
+          repo,
+          branches: branches.map(({ key: branchKey, branch, worktree, status: state, sessions: list }) => ({
+            key: branchKey,
+            branch,
+            worktree,
+            status: state,
+            sessions: list,
+          })),
+        })),
+      };
+    })
+    .sort(byUrgency)
+    .map(({ machine, count, repos }) => ({ machine, count, repos }));
+}
+
+// --- Sub-agents ----------------------------------------------------------------------------
+
+/**
+ * A sub-agent's state in the shared vocabulary: null when the hub sent none (an older hub, so
+ * no glyph), idle for `stopped` and for a state this app does not know.
+ */
+export function agentWorkStatus(state: unknown): WorkStatus | null {
+  if (typeof state !== 'string' || !state) return null;
+  if (state === 'working' || state === 'done' || state === 'failed') return state;
+  return 'idle';
+}
+
+export interface AgentRow {
+  agent: SessionAgent;
+  depth: number;
+}
+
+/**
+ * The sub-agents as an indented list, each under the one that launched it. An agent whose
+ * `parent` is missing, unknown or part of a loop sits at the root, so an older hub gives a flat list.
+ */
+export function agentTree(agents: readonly SessionAgent[]): AgentRow[] {
+  const streams = new Set(agents.map((agent) => agent.stream));
+  const parentOf = (agent: SessionAgent): string | null =>
+    typeof agent.parent === 'string' && agent.parent !== agent.stream && streams.has(agent.parent) ? agent.parent : null;
+  const children = new Map<string | null, SessionAgent[]>();
+  for (const agent of agents) {
+    const parent = parentOf(agent);
+    children.set(parent, [...(children.get(parent) ?? []), agent]);
+  }
+  const rows: AgentRow[] = [];
+  const seen = new Set<string>();
+  const walk = (parent: string | null, depth: number) => {
+    for (const agent of children.get(parent) ?? []) {
+      if (seen.has(agent.stream)) continue;
+      seen.add(agent.stream);
+      rows.push({ agent, depth });
+      walk(agent.stream, depth + 1);
+    }
+  };
+  walk(null, 0);
+  for (const agent of agents) {
+    if (seen.has(agent.stream)) continue;
+    seen.add(agent.stream);
+    rows.push({ agent, depth: 0 });
+    walk(agent.stream, 1);
+  }
+  return rows;
+}
+
+export interface AgentsSummary {
+  total: number;
+  working: number;
+  done: number;
+  failed: number;
+  /** The most active one's state: working, else failed, else done, else idle; null with no state at all. */
+  lead: WorkStatus | null;
+}
+
+export function agentsSummary(agents: readonly SessionAgent[]): AgentsSummary {
+  const states = agents.map((agent) => agentWorkStatus(agent.state));
+  const count = (state: WorkStatus) => states.filter((value) => value === state).length;
+  const summary = { total: agents.length, working: count('working'), done: count('done'), failed: count('failed') };
+  const known = states.some((state) => state !== null);
+  const lead: WorkStatus | null = !known ? null : summary.working ? 'working' : summary.failed ? 'failed' : summary.done ? 'done' : 'idle';
+  return { ...summary, lead };
+}
+
+/** "1 en cours · 2 terminés", or "3 sous-agents" when the hub sent no state. */
+export function agentsSummaryLine(summary: AgentsSummary): string {
+  const copy = sessionsCopy.agent;
+  const parts = [
+    summary.working ? copy.working(summary.working) : null,
+    summary.failed ? copy.failed(summary.failed) : null,
+    summary.done ? copy.done(summary.done) : null,
+  ].filter((part): part is string => part !== null);
+  return parts.length > 0 ? parts.join(' · ') : copy.count(summary.total);
+}
+
+/** A row's "3 sous-agents · 1 en cours"; null for a session without sub-agents. */
+export function agentsLine(session: Pick<SessionSummary, 'agents' | 'agents_working'>): string | null {
+  const total = typeof session.agents === 'number' ? session.agents : 0;
+  if (total <= 0) return null;
+  const working = typeof session.agents_working === 'number' ? Math.min(session.agents_working, total) : 0;
+  const copy = sessionsCopy.agent;
+  return working > 0 ? `${copy.count(total)} · ${copy.working(working)}` : copy.count(total);
 }
 
 /** "Indexé depuis le 1er oct." (the French ordinal for the first of the month). */

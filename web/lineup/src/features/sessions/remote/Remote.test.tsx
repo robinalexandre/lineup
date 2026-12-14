@@ -372,7 +372,11 @@ describe('a hub and a runner with live activity, images and richer prompts', () 
     fireEvent.change(input, { target: { files: [png] } });
     expect(await screen.findByRole('img', { name: 'shot.png' })).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Message to the session' }), 'Stop, use pnpm');
-    await user.click(screen.getByRole('button', { name: 'Send now' }));
+    // A compact control in the composer's toolbar, beside Send: named, and explained by its title.
+    const now = screen.getByRole('button', { name: 'Send now' });
+    expect(now).toHaveAttribute('title', 'Stops the turn under way and sends this at once');
+    expect(now.closest('.remote-composer__box')).toContainElement(screen.getByRole('button', { name: 'Send' }));
+    await user.click(now);
     expect(await screen.findByText('Sent. mac runs it as soon as it can.')).toBeInTheDocument();
     expect(posted(calls, '/hub/v1/sessions/remote/send')[0]?.body).toEqual({
       session_id: SESSION_ID,
