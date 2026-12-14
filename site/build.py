@@ -273,11 +273,14 @@ def fragments(
     if values["LINEUP_SITE_BUY_ME_A_COFFEE"]:
         coffee = f"https://buymeacoffee.com/{values['LINEUP_SITE_BUY_ME_A_COFFEE']}"
         donate.append(link(coffee, text["support_coffee"], "button secondary"))
-    switch = " ".join(
-        f'<a href="/{other}/" hreflang="{other}" lang="{other}"'
-        + (' aria-current="page"' if other == lang else "")
-        + f">{html.escape(words[other]['lang_name'])}</a>"
-        for other in LANGUAGES
+    switch = docsite.lang_menu(
+        [
+            f'<a href="/{other}/" hreflang="{other}" lang="{other}"'
+            + (' aria-current="page"' if other == lang else "")
+            + f">{html.escape(words[other]['lang_name'])}</a>"
+            for other in LANGUAGES
+        ],
+        words[lang]["lang_name"],
     )
     alternates = "\n".join(
         f'<link rel="alternate" hreflang="{other}" href="{html.escape(base)}/{other}/">'
@@ -300,18 +303,21 @@ def fragments(
         "sponsors": (
             sponsor_block(text, sponsor_data) if values["LINEUP_SITE_GITHUB_SPONSORS"] else ""
         ),
-        "lang_switch": f'<span class="langs">{switch}</span>',
+        "lang_switch": switch,
         "alternates": alternates,
     }
 
 
 def feature_fragments(lang: str, words: dict, values: dict[str, str], page, md, links) -> dict:
     base = html.escape(values["LINEUP_SITE_URL"])
-    switch = " ".join(
-        f'<a href="/{other}/features/" hreflang="{other}" lang="{other}"'
-        + (' aria-current="page"' if other == lang else "")
-        + f">{html.escape(words[other]['lang_name'])}</a>"
-        for other in LANGUAGES
+    switch = docsite.lang_menu(
+        [
+            f'<a href="/{other}/features/" hreflang="{other}" lang="{other}"'
+            + (' aria-current="page"' if other == lang else "")
+            + f">{html.escape(words[other]['lang_name'])}</a>"
+            for other in LANGUAGES
+        ],
+        words[lang]["lang_name"],
     )
     alternates = "\n".join(
         f'<link rel="alternate" hreflang="{other}" href="{base}/{other}/features/">'
@@ -319,7 +325,7 @@ def feature_fragments(lang: str, words: dict, values: dict[str, str], page, md, 
     )
     return {
         "feature_categories": docsite.categories_html(page),
-        "feature_lang_switch": f'<span class="langs">{switch}</span>',
+        "feature_lang_switch": switch,
         "feature_alternates": alternates,
         "features": docsite.features_html(md, page, links, words[lang]),
     }
@@ -428,7 +434,16 @@ def build(
         features = render((SRC / "features.html").read_text(), text, raw)
         (out / lang / "features" / "index.html").write_text(features)
     build_docs(out, values, (SRC / "mark.svg").read_text().strip())
-    assets = ["site.css", "docs.css", "h.js", "docs.js", "features.js", "get.js", "copy.js"]
+    assets = [
+        "site.css",
+        "docs.css",
+        "h.js",
+        "docs.js",
+        "features.js",
+        "get.js",
+        "copy.js",
+        "langs.js",
+    ]
     if values["LINEUP_SITE_APP_STORE_ID"]:
         assets += [f"app-store-{lang}.svg" for lang in LANGUAGES]
     for asset in assets:

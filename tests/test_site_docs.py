@@ -489,7 +489,7 @@ def test_every_page_switches_to_its_twin(out):
     for name in docsite.doc_sources():
         en_url, fr_url = docsite.doc_url(name), docsite.doc_url(name, "fr")
         english = (out / en_url.strip("/") / "index.html").read_text()
-        switch = english[english.index('<span class="langs">') :]
+        switch = english[english.index('<details class="langs">') :]
         assert f'<a href="{en_url}" hreflang="en" lang="en" aria-current="page">English' in switch
         if name in TRANSLATED:
             assert f'<a href="{fr_url}" hreflang="fr" lang="fr">Français</a>' in switch
