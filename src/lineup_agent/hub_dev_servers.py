@@ -1,6 +1,6 @@
 """A session's dev servers, from the apps (docs/hub-api.md §8.15, feature ``sessions_dev_servers``):
 the local ports that programs started from the session's folder listen on, with the program's name,
-the address the app opens, and a stop from a trusted device (runner 1.16).
+the address the app opens, and a stop from a trusted device (runner 1.18).
 
 Nothing here is proxied: the hub never relays a preview. The runner reports only the ports of
 processes whose folder is a session's, only while its own switch (``ports allow``) is on, and
@@ -29,7 +29,7 @@ router = APIRouter(prefix=ROUTE, include_in_schema=False)
 AppDevice = Annotated[Device, Depends(require_device("app"))]
 RunnerDevice = Annotated[Device, Depends(require_device("runner"))]
 
-DEV_SERVERS_RUNNER = "1.16"
+DEV_SERVERS_RUNNER = "1.18"
 FRESH = timedelta(minutes=2)
 QUEUE_WAIT = timedelta(seconds=90)
 ANSWER_WAIT = timedelta(seconds=60)

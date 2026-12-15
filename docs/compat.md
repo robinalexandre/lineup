@@ -318,9 +318,9 @@ A session's dev servers (`sessions_dev_servers`, [hub-api.md §8.15](hub-api.md#
 adds routes, two runner routes, two optional fields on the runner's poll (`dev_servers`, its own
 switch, and `dev_host`) and one on the poll answer (`dev_server_requests`). An app shows a
 session's servers only on a hub that lists the feature; an older hub answers `404`. A runner
-older than 1.16 ignores `dev_server_requests` and never reports: the hub shows nothing and
-refuses a stop with `409 runner_too_old`. A runner 1.16 on an older hub gets no request. The
-hub's expected runner version rises to 1.16. Nothing the hub answers names a process or a
+older than 1.18 ignores `dev_server_requests` and never reports: the hub shows nothing and
+refuses a stop with `409 runner_too_old`. A runner 1.18 on an older hub gets no request. The
+hub's expected runner version rises to 1.18. Nothing the hub answers names a process or a
 path: a stop holds a session id and a port, the runner looks the process up again and ends it
 only when it still belongs to that session's folder and its own switch `ports allow` (off by
 default) is on. No preview goes through the hub: an app opens the address the user set on the

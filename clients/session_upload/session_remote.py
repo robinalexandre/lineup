@@ -44,7 +44,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.16"
+VERSION = "1.18"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -5447,7 +5447,7 @@ def clis_command(files: Files, config: dict[str, Any], state: str | None, auto: 
     return 0
 
 
-# --- A session's dev servers (runner 1.16) -------------------------------------------------
+# --- A session's dev servers (runner 1.18) -------------------------------------------------
 #
 # With this computer's own switch (``ports allow``, off by default) the runner looks, every 20
 # seconds or so, for the TCP ports that processes of this user listen on and whose working folder
@@ -6163,7 +6163,7 @@ class Runner:
         self.cli_busy: set[str] = set()
         self.cli_latest: dict[str, tuple[float, str | None]] = {}
         self.cli_auto_at = time.time()
-        # The dev servers (runner 1.16): the folder of each session this runner ran (the latest
+        # The dev servers (runner 1.18): the folder of each session this runner ran (the latest
         # ones), the path of a local address an agent printed, and when the ports were last read.
         self.dev_folders: dict[str, str] = {}
         self.dev_paths: dict[tuple[str, int], str] = {}
@@ -6211,7 +6211,7 @@ class Runner:
             "cli_update": "on" if clis_update_on(self.config) else "off",
             "cli_auto": "on" if clis_auto_on(self.config) else "off",
             # Whether it tells the app the ports a session's programs listen on (its own switch,
-            # `ports`), and the address the app opens them at (runner 1.16).
+            # `ports`), and the address the app opens them at (runner 1.18).
             "dev_servers": "on" if ports_on(self.config) else "off",
             # The coding agents found here and what each can do from the app: the hub starts
             # a session only with an agent its runner reports installed.

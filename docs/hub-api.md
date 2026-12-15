@@ -3338,7 +3338,7 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "awake": "on" | "off" | null}],             // kept awake while a session runs, its
                                                             // own switch (null: no runner, or one
                                                             // older than 1.10)
- "expected_versions": {"uploader": "1.7", "runner": "1.16"}}
+ "expected_versions": {"uploader": "1.7", "runner": "1.18"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
@@ -3781,7 +3781,7 @@ app words each check and says how to fix one that is not `ok`. `Request`: `{"id"
 ### 8.15 A session's dev servers
 
 Feature `sessions_dev_servers` in `GET /about` (an older server lists none and answers `404` on
-these routes), runner 1.16 and later. The runner tells the hub the local TCP ports that
+these routes), runner 1.18 and later. The runner tells the hub the local TCP ports that
 programs started from a session's folder listen on, with the program's name (`node`, never its
 arguments or path). The runner makes no request to the servers: it reads the ports from the
 system only. Nothing is reported for a computer whose runner has not turned it on

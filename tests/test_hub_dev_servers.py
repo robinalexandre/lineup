@@ -32,7 +32,7 @@ def report(client, runner, servers):
 
 
 def beat(client, runner, switch="on", host="mac.local"):
-    extra = {"dev_servers": switch, "version": "1.16"}
+    extra = {"dev_servers": switch, "version": "1.18"}
     if host:
         extra["dev_host"] = host
     return poll(client, runner, **extra)["dev_server_requests"]
@@ -155,7 +155,7 @@ def test_a_stop_for_a_port_that_was_not_reported_for_the_session_is_refused(
 
 
 def test_a_stop_is_refused_for_a_runner_that_is_too_old(client, app_token, runner):
-    poll(client, runner, dev_servers="on", version="1.16")
+    poll(client, runner, dev_servers="on", version="1.18")
     report(client, runner, [server()])
     poll(client, runner, dev_servers="on", version="1.15")
     refused = post(client, app_token, ROUTE + "/3000/stop", {"confirmed": True})

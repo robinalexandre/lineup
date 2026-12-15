@@ -1195,7 +1195,7 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   cargo from its marker files) and its setup script, each failing check saying how to fix it;
   "Show the connection log" reads the runner's last lines with paths, addresses and tokens
   masked.
-- **A session's dev servers** (feature `sessions_dev_servers`, runner 1.16,
+- **A session's dev servers** (feature `sessions_dev_servers`, runner 1.18,
   [hub-api.md §8.15](hub-api.md#815-a-sessions-dev-servers)): above a session's transcript, a
   strip lists the local ports that programs started from the session's folder listen on, with
   the program's name (the runner never makes a request to the server). It needs two things on the computer, set there and nowhere else:
