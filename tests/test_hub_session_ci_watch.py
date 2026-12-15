@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from lineup_agent import hub_dev, hub_session_ci_watch
+from lineup_agent import hub_dev, hub_session_ci_watch, hub_session_drafts
 from tests.test_hub import assert_error
 from tests.test_hub_check_job import TOKEN
 from tests.test_hub_github import ENTRY, PR_ID, RECORD
@@ -324,6 +324,38 @@ async def test_a_device_revoked_after_the_attempt_was_taken_sends_nothing(watche
         return taken
 
     store.reserve = then_revoke
+    await looking(watched, FAILING)
+    assert await queued(watched) == []
+    found = await state(watched)
+    assert found["watch"]["stopped"] == "not_trusted" and found["watch"]["attempts"] == 0
+
+
+def during_the_message(monkeypatch, act):
+    """Runs ``act`` inside the slow reading of the failed job's log."""
+    real = hub_session_drafts.ci_message
+
+    async def slow(*args, **kwargs):
+        text = await real(*args, **kwargs)
+        act()
+        return text
+
+    monkeypatch.setattr(hub_session_drafts, "ci_message", slow)
+
+
+async def test_a_switch_turned_off_while_the_message_is_written_sends_nothing(watched, monkeypatch):
+    await a_watched_pr(watched)
+    await switch(watched)
+    during_the_message(monkeypatch, lambda: watched.watcher.store.turn_off(SID, None))
+    await looking(watched, FAILING)
+    assert await queued(watched) == []
+    assert (await state(watched))["watch"]["attempts"] == 0
+
+
+async def test_a_device_revoked_while_the_message_is_written_sends_nothing(watched, monkeypatch):
+    await a_watched_pr(watched)
+    device, token = a_native_app(watched)
+    assert (await switch(watched, token=token)).status_code == 200
+    during_the_message(monkeypatch, lambda: watched.app.state.hub.revoke(device.id))
     await looking(watched, FAILING)
     assert await queued(watched) == []
     found = await state(watched)

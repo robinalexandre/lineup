@@ -550,6 +550,15 @@ class CiWatcher:
             for kind, data in news.get(pr["id"], []):
                 if kind != "check_failed":
                     continue
+                # The slow part first (it reads the log on the host): the switch and the
+                # device are looked at after it, right before the send.
+                try:
+                    text = await hub_session_drafts.ci_message(
+                        request, view, ctx, pr["id"], data["check"], language
+                    )
+                except (TargetRefused, HubError) as refused:
+                    log.info("the automatic fix of %s was not written: %s", session_id, refused)
+                    return Stop("send_refused", pr["id"])
                 taken, attempts = await run_in_threadpool(self.store.reserve, session_id, since)
                 if taken == "off":
                     return None
@@ -559,9 +568,6 @@ class CiWatcher:
                     await run_in_threadpool(self.store.release, session_id, since)
                     return Stop("not_trusted", pr["id"])
                 try:
-                    text = await hub_session_drafts.ci_message(
-                        request, view, ctx, pr["id"], data["check"], language
-                    )
                     lead = words(language)["auto"].format(n=attempts, max=watch["max_attempts"])
                     sent = await AutomationSessions(self.app).send(
                         session_id, f"{lead}\n\n{text}", MODE, watch["device_id"]
