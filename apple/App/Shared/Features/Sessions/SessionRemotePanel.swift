@@ -50,6 +50,11 @@ struct SessionRemotePanel: View {
     @State private var showsShellOff = false
     @FocusState private var shellFocused: Bool
     @State private var editsQuick = false
+    /// What the user picked for the next message; `nil` keeps what the session's last message ran
+    /// with, `""` is the agent's default.
+    @State private var modelPick: String?
+    @State private var effortPick: String?
+    @State private var showsCompact = false
 
     private struct ImageMarkup {
         var original: Data
@@ -216,6 +221,9 @@ struct SessionRemotePanel: View {
             shellMode = false
             shellCommand = ""
             showsShellOff = false
+            modelPick = nil
+            effortPick = nil
+            showsCompact = false
         }
         .sheet(isPresented: $confirmsShell) {
             ShellCommandSheet(
@@ -418,6 +426,119 @@ struct SessionRemotePanel: View {
         return notes
     }
 
+    // MARK: Model, effort and context
+
+    /// The newest message the hub knows (not one only shown here yet): what the session runs with.
+    private var lastRun: RemoteCommand? {
+        remote.commands(for: session.id).first { !$0.isShell && !$0.isShownOnly }
+    }
+
+    private var models: [String] { machine?.models(for: agent) ?? [] }
+    private var efforts: [String] { machine?.efforts(for: agent) ?? [] }
+    private var shownModel: String { modelPick ?? lastRun?.model ?? "" }
+    private var shownEffort: String { effortPick ?? lastRun?.effort ?? "" }
+
+    private var modelChoice: RemoteChoice { RemoteChoice(picked: shownModel, changed: shownModel != (lastRun?.model ?? "")) }
+    private var effortChoice: RemoteChoice { RemoteChoice(picked: shownEffort, changed: shownEffort != (lastRun?.effort ?? "")) }
+
+    private var context: ContextFill? { session.usage?.context }
+    private var offersCompact: Bool { agentSupports.compact && remote.canDrive(session) }
+
+    private func choiceMenu(
+        title: String, symbol: String, options: [String], selection: Binding<String>, identifier: String
+    ) -> some View {
+        let shown = selection.wrappedValue.isEmpty ? SessionsRemoteCopy.string("sessions.remote.composer.default") : selection.wrappedValue
+        return Menu {
+            Picker(title, selection: selection) {
+                Text(SessionsRemoteCopy.string("sessions.remote.composer.default")).tag("")
+                ForEach(options, id: \.self) { Text(verbatim: $0).tag($0) }
+            }
+        } label: {
+            Label(shown, systemImage: symbol)
+                .labelStyle(.iconOnly)
+                .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+        }
+        .menuIndicator(.hidden)
+        .buttonStyle(.borderless)
+        .fixedSize()
+        .accessibilityLabel(title)
+        .accessibilityValue(shown)
+        .help("\(title): \(shown)")
+        .accessibilityIdentifier(identifier)
+    }
+
+    @ViewBuilder
+    private var modelEffortMenus: some View {
+        if !models.isEmpty {
+            choiceMenu(
+                title: SessionsRemoteCopy.string("sessions.remote.composer.model"), symbol: "cpu", options: models,
+                selection: Binding(get: { shownModel }, set: { modelPick = $0 }), identifier: "SessionComposerModel")
+        }
+        if !efforts.isEmpty {
+            choiceMenu(
+                title: SessionsRemoteCopy.string("sessions.remote.composer.effort"), symbol: "brain", options: efforts,
+                selection: Binding(get: { shownEffort }, set: { effortPick = $0 }), identifier: "SessionComposerEffort")
+        }
+    }
+
+    /// A small ring of how full the context window is, tinted from 80%; a tap offers Compact.
+    @ViewBuilder
+    private var contextGauge: some View {
+        if let context {
+            let tint = context.isWarning ? Color.hub.statusPending : Color.hub.tint
+            let label = SessionsRemoteCopy.string("sessions.remote.composer.context \("\(context.percent)%")")
+            Button {
+                if offersCompact { showsCompact.toggle() }
+            } label: {
+                ZStack {
+                    Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 3)
+                    Circle()
+                        .trim(from: 0, to: Double(context.percent) / 100)
+                        .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 18, height: 18)
+                .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.borderless)
+            .disabled(!offersCompact)
+            .accessibilityLabel(label)
+            .help(label)
+            .accessibilityIdentifier("SessionContextGauge")
+            if offersCompact, context.isWarning || showsCompact {
+                Button(SessionsRemoteCopy.string("sessions.remote.composer.compact")) { compact() }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
+                    .accessibilityHint(SessionsRemoteCopy.string("sessions.remote.composer.compact.hint"))
+                    .help(SessionsRemoteCopy.string("sessions.remote.composer.compact.hint"))
+                    .accessibilityIdentifier("SessionComposerCompact")
+            }
+        }
+    }
+
+    /// `/compact` through the normal send path: shown at once, queued offline, refused with why.
+    private func compact() {
+        showsCompact = false
+        problem = nil
+        let message = RemoteSend(sessionID: session.id, text: "/compact", permissionMode: mode == "default" ? nil : mode)
+        let key = UUID().uuidString.lowercased()
+        Task {
+            let outcome = await remote.send(message, key: key, machine: session.machine, label: SessionsRemoteCopy.messageLabel("/compact"))
+            switch outcome {
+            case .sent:
+                await remote.refresh(session: session.id)
+            case .queued:
+                toasts.show(ToastItem(CommonCopy.pendingSend, symbol: "arrow.triangle.2.circlepath", duration: 3))
+            case .rolledBack(let error):
+                guard error != .cancelled else { return }
+                problem = SessionsRemoteCopy.message(for: error)
+                if error.sessionRemoteRefusal != nil { await remote.refreshOverview() }
+            }
+        }
+    }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             ForEach(agentNotes, id: \.self) { note in
@@ -509,8 +630,10 @@ struct SessionRemotePanel: View {
             .accessibilityValue(SessionsRemoteCopy.mode(mode))
             .help(SessionsRemoteCopy.mode(mode))
 
+            modelEffortMenus
             if takesImages { attachMenu }
             if offersShell { shellToggle }
+            contextGauge
 
             Spacer(minLength: Spacing.s)
 
@@ -841,6 +964,12 @@ struct SessionRemotePanel: View {
         return command.state == .running && !showsLive ? detail : nil
     }
 
+    /// "opus · high": the model and effort a message ran with, `nil` when it ran with defaults.
+    static func ranWith(_ command: RemoteCommand) -> String? {
+        let parts = [command.model, command.effort].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     private func commandRow(_ command: RemoteCommand) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
             StatusGlyph(SessionsRemoteCopy.tone(of: command))
@@ -876,6 +1005,12 @@ struct SessionRemotePanel: View {
                     }
                     .font(.hub.footnote)
                     .foregroundStyle(.secondary)
+                }
+                if !command.isShell, let ran = Self.ranWith(command) {
+                    Label(ran, systemImage: "cpu")
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("SessionCommandModel")
                 }
                 if let detail = shownDetail(of: command) {
                     Text(SessionsCopy.redacted(detail))
@@ -959,7 +1094,8 @@ struct SessionRemotePanel: View {
         let attachments = takesImages ? images.compactMap { RemoteImage(data: $0.data) } : []
         let message = RemoteSend(
             sessionID: session.id, text: String(text.prefix(20_000)), permissionMode: mode == "default" ? nil : mode,
-            attachments: attachments, now: now && offersSendNow)
+            attachments: attachments, now: now && offersSendNow,
+            model: models.isEmpty ? .unchanged : modelChoice, effort: efforts.isEmpty ? .unchanged : effortChoice)
         let typed = (draft: draft, images: images, markups: markups, key: draftKey)
         draft = ""
         images = []

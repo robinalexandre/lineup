@@ -225,9 +225,11 @@ AGENT_SUPPORTS = (
     "remote_control",
     # Runner 1.12: a new branch from a chosen base, and a pull request's head branch.
     "start_source",
+    # Runner 1.14: takes its context compacted with /compact.
+    "compact",
 )
 # What an older runner never says and so never has.
-LATER_SUPPORTS = ("auto", "remote_control", "start_source")
+LATER_SUPPORTS = ("auto", "remote_control", "start_source", "compact")
 AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex"}
 MAX_AGENTS = 10
 # A runner that names no agent (older than 1.5) runs Claude Code, which can do everything
@@ -241,6 +243,9 @@ CLAUDE_ONLY = (
 # The models a runner (1.6) offers per agent, by the names the agent's own --model takes.
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,79}")
 MAX_MODELS = 20
+# The reasoning efforts a runner (1.14) says an agent takes, and the one a request may name.
+EFFORT = re.compile(r"[a-z]{3,8}")
+MAX_EFFORTS = 6
 
 # Racing agents (API §8.10): one prompt to 2 to 4 runs, each in a worktree of its own.
 RACE_RUNS = (2, 4)
@@ -498,6 +503,30 @@ def _model_ready(row: Any, machine: str, agent: str, model: str | None, field: s
     if model not in (found.get("models") or []):
         name = AGENT_NAMES.get(agent, agent)
         raise Refused(422, "invalid", f"{machine} offers no model {model} for {name}.", field)
+
+
+def _effort_ready(row: Any, machine: str, agent: str, effort: str | None) -> None:
+    """An effort is one the computer's runner says the agent takes; None is its default."""
+    if effort is None:
+        return
+    found = next((a for a in agents_of(row) if a.get("id") == agent), None) or {}
+    if effort not in (found.get("efforts") or []):
+        name = AGENT_NAMES.get(agent, agent)
+        raise Refused(
+            422,
+            "agent_unsupported",
+            f"{name} on {machine} takes no effort {effort}: update the runner there if it is old.",
+            "effort",
+        )
+
+
+def _effort(body: dict[str, Any]) -> str | None:
+    value = body.get("effort")
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or not EFFORT.fullmatch(value):
+        raise invalid("effort", "effort is one of the names the computer offers for that agent.")
+    return value
 
 
 def _model(body: dict[str, Any], field: str = "model") -> str | None:
@@ -780,7 +809,12 @@ class RemoteQueue:
             # The coding agents a new session may start with there (feature sessions_agents).
             # With the models its runner offers for each (runner 1.6; [] the agent's default).
             "agents": [
-                {"id": a["id"], "supports": a["supports"], "models": a.get("models") or []}
+                {
+                    "id": a["id"],
+                    "supports": a["supports"],
+                    "models": a.get("models") or [],
+                    "efforts": a.get("efforts") or [],
+                }
                 for a in agents_of(row)
             ],
         }
@@ -997,7 +1031,11 @@ class RemoteQueue:
         runners: set[str],
         images: list[tuple[str, bytes]] | None = None,
         now: bool = False,
+        picked: dict[str, str | None] | None = None,
     ) -> dict[str, Any]:
+        """``picked``: the model and effort the app names for this message (None: the
+        agent's default); without it the session keeps what its last message used."""
+
         def work() -> dict[str, Any]:
             row = self.store.db.execute(
                 "SELECT machine, agent, source FROM sessions WHERE id = ?", (session_id,)
@@ -1014,10 +1052,12 @@ class RemoteQueue:
             supports = _agent_ready(machine_row, machine, agent, bool(images))
             # "Send now" interrupts a turn only where the agent can; elsewhere it waits.
             interrupt = now and bool(supports.get("send_now"))
-            # A race's run keeps the model it was started with.
-            raced = self.store.db.execute(
-                "SELECT model FROM remote_race_runs WHERE session_id = ?", (session_id,)
-            ).fetchone()
+            if picked is not None:
+                model, effort = picked.get("model"), picked.get("effort")
+                _model_ready(machine_row, machine, agent, model, "model")
+                _effort_ready(machine_row, machine, agent, effort)
+            else:
+                model, effort = self._kept_choice(session_id, machine_row, agent)
             return self._add(
                 machine,
                 "send",
@@ -1031,10 +1071,29 @@ class RemoteQueue:
                 images,
                 interrupt,
                 agent=agent,
-                model=raced["model"] if raced else None,
+                model=model,
+                effort=effort,
             )
 
         return self._locked(work)
+
+    def _kept_choice(
+        self, session_id: str, machine_row: Any, agent: str
+    ) -> tuple[str | None, str | None]:
+        """The model and effort the session's last message used (a race's run keeps the model
+        it started with), as long as the computer still offers them."""
+        last = self.store.db.execute(
+            "SELECT model, effort FROM remote_commands WHERE session_id = ? "
+            "AND kind IN ('start', 'send') ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            (session_id,),
+        ).fetchone()
+        found = next((a for a in agents_of(machine_row) if a.get("id") == agent), None) or {}
+        model = last["model"] if last else None
+        effort = last["effort"] if last else None
+        return (
+            model if model in (found.get("models") or []) else None,
+            effort if effort in (found.get("efforts") or []) else None,
+        )
 
     def shell(
         self,
@@ -1140,11 +1199,13 @@ class RemoteQueue:
         done_means: str | None = None,
         base: dict[str, str] | None = None,
         source: dict[str, Any] | None = None,
+        effort: str | None = None,
     ) -> dict[str, Any]:
         def work() -> dict[str, Any]:
             row = self._ready(machine, runners)
             supports = _agent_ready(row, machine, agent, bool(images))
             _model_ready(row, machine, agent, model, "model")
+            _effort_ready(row, machine, agent, effort)
             self._offered(row, machine, repo)
             pr = None
             first_branch, first_text, first_mode = branch, text, mode
@@ -1190,6 +1251,7 @@ class RemoteQueue:
                 base=base,
                 pr=pr,
                 source=source,
+                effort=effort,
             )
             if done_means:
                 # The agent reads it with the first message; the session shows it too.
@@ -1323,6 +1385,7 @@ class RemoteQueue:
         base: dict[str, str] | None = None,
         pr: dict[str, Any] | None = None,
         source: dict[str, Any] | None = None,
+        effort: str | None = None,
     ) -> dict[str, Any]:
         session_id = _session_uuid()
         self._placeholder(session_id, machine, repo, branch, text, agent, source)
@@ -1341,6 +1404,7 @@ class RemoteQueue:
             model=model,
             base=base,
             pr=pr,
+            effort=effort,
         )
 
     # --- Racing agents (API §8.10) -----------------------------------------------------
@@ -1618,6 +1682,7 @@ class RemoteQueue:
         model: str | None = None,
         base: dict[str, str] | None = None,
         pr: dict[str, Any] | None = None,
+        effort: str | None = None,
     ) -> dict[str, Any]:
         command_id, now = _new_id("rc"), self.now
         if mode == "auto":
@@ -1630,8 +1695,8 @@ class RemoteQueue:
         self.store.db.execute(
             "INSERT INTO remote_commands (id, machine, kind, session_id, repo, branch, text, "
             "permission_mode, state, created_at, created_by, expires_at, message_uuid, "
-            "send_now, attachments, timeout_seconds, agent, model, base, pr) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "send_now, attachments, timeout_seconds, agent, model, base, pr, effort) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 command_id,
                 machine,
@@ -1652,6 +1717,7 @@ class RemoteQueue:
                 model,
                 json.dumps(base) if base else None,
                 json.dumps(pr) if pr else None,
+                effort,
             ),
         )
         for index, (media_type, data) in enumerate(images):
@@ -1705,6 +1771,7 @@ class RemoteQueue:
             "timeout_seconds": row["timeout_seconds"],
             "agent": row["agent"] or CODING_AGENTS[0],
             "model": row["model"],
+            "effort": row["effort"],
         }
 
     def commands(
@@ -2534,6 +2601,8 @@ def _runner_command(
         found["timeout_seconds"] = row["timeout_seconds"] or SHELL_TIMEOUT
     if row["model"]:
         found["model"] = row["model"]
+    if row["effort"]:
+        found["effort"] = row["effort"]
     if row["base"]:
         found["base"] = json.loads(row["base"])
     if row["pr"]:
@@ -2645,6 +2714,14 @@ def _reported_agents(value: Any) -> list[dict[str, Any]] | None:
             "models": list(
                 dict.fromkeys(m for m in models if isinstance(m, str) and MODEL.fullmatch(m))
             )[:MAX_MODELS],
+            # The efforts it takes (runner 1.14): [] for a runner that says none.
+            "efforts": list(
+                dict.fromkeys(
+                    e
+                    for e in (item.get("efforts") if isinstance(item.get("efforts"), list) else [])
+                    if isinstance(e, str) and EFFORT.fullmatch(e)
+                )
+            )[:MAX_EFFORTS],
         }
     return list(found.values())
 
@@ -2914,10 +2991,25 @@ async def send_message(request: Request, device: AppDevice) -> Response:
         raise invalid("now", "now is true or false.")
     images = await run_in_threadpool(_attachments, body)
     queue = remote_queue(request)
+    # A model or an effort named (even null: the agent's default) applies from this message on.
+    picked = (
+        {"model": _model(body), "effort": _effort(body)}
+        if "model" in body or "effort" in body
+        else None
+    )
 
     async def create() -> tuple[int, Any]:
         command = await _call(
-            queue.send, session_id, text, mode, hours, device.id, _runners(request), images, now
+            queue.send,
+            session_id,
+            text,
+            mode,
+            hours,
+            device.id,
+            _runners(request),
+            images,
+            now,
+            picked,
         )
         return 201, {"command": command}
 
@@ -2940,7 +3032,7 @@ async def start_session(request: Request, device: AppDevice) -> Response:
     typed = body.get("text")
     text = _text(body) if source is None or typed not in (None, "") else ""
     mode, hours, agent = _mode(body), _hours(body), _agent(body)
-    model = _model(body)
+    model, effort = _model(body), _effort(body)
     done_means = body.get("done_means")
     if done_means is not None and not isinstance(done_means, str):
         raise invalid("done_means", "done_means is one line of text.")
@@ -2965,6 +3057,7 @@ async def start_session(request: Request, device: AppDevice) -> Response:
             done_means,
             base,
             source,
+            effort,
         )
         return 201, {"command": command}
 

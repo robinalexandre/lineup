@@ -326,12 +326,15 @@ public struct SessionUsage: Codable, Hashable, Sendable {
     /// The session's estimated share of each plan window, by kind (`five_hour`, `seven_day`);
     /// empty when no reading covers it (or the hub predates it): no share is shown, never 0.
     public var quota: [String: QuotaShare]
+    /// The prompt size of the last response against its window; `nil` when not reported.
+    public var context: ContextFill?
 
     public init(
         inputTokens: Int = 0, outputTokens: Int = 0, cacheReadTokens: Int = 0, cacheWriteTokens: Int = 0,
         costUSD: Double? = nil, unpriced: Bool = false, partial: Bool = false, models: [String] = [],
-        linesAdded: Int = 0, linesRemoved: Int = 0, quota: [String: QuotaShare] = [:]
+        linesAdded: Int = 0, linesRemoved: Int = 0, quota: [String: QuotaShare] = [:], context: ContextFill? = nil
     ) {
+        self.context = context
         self.inputTokens = inputTokens
         self.outputTokens = outputTokens
         self.cacheReadTokens = cacheReadTokens
@@ -346,7 +349,7 @@ public struct SessionUsage: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case unpriced, partial, models, quota
+        case unpriced, partial, models, quota, context
         case inputTokens = "input_tokens"
         case outputTokens = "output_tokens"
         case cacheReadTokens = "cache_read_tokens"
@@ -369,7 +372,8 @@ public struct SessionUsage: Codable, Hashable, Sendable {
             partial: (try? c.decodeIfPresent(Bool.self, forKey: .partial)) ?? false,
             models: (try? c.decodeIfPresent([String].self, forKey: .models)) ?? [],
             linesAdded: int(.linesAdded), linesRemoved: int(.linesRemoved),
-            quota: (try? c.decodeIfPresent([String: QuotaShare].self, forKey: .quota)) ?? [:])
+            quota: (try? c.decodeIfPresent([String: QuotaShare].self, forKey: .quota)) ?? [:],
+            context: (try? c.decodeIfPresent(ContextFill.self, forKey: .context)) ?? nil)
     }
 
     /// Whether the row has anything to show: a share, an API equivalent, or lines changed.
@@ -391,6 +395,36 @@ public struct SessionUsage: Codable, Hashable, Sendable {
 
     /// Some share leaves part of the session out.
     public var quotaPartial: Bool { quota.values.contains { $0.partial } }
+}
+
+/// How full a session's context window is (`usage.context`).
+public struct ContextFill: Codable, Hashable, Sendable {
+    public static let warnAtPercent = 80
+
+    public var tokens: Int
+    public var window: Int
+
+    public init(tokens: Int, window: Int) {
+        self.tokens = tokens
+        self.window = window
+    }
+
+    enum CodingKeys: String, CodingKey { case tokens, window }
+
+    /// A window that is not positive fails this one field only: the session's usage drops it.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tokens = max(0, try c.decode(Int.self, forKey: .tokens))
+        window = try c.decode(Int.self, forKey: .window)
+        guard window > 0 else {
+            throw DecodingError.dataCorruptedError(forKey: .window, in: c, debugDescription: "window must be positive")
+        }
+    }
+
+    /// 0 to 100, as a whole percentage.
+    public var percent: Int { min(100, Int((Double(tokens) / Double(window) * 100).rounded())) }
+
+    public var isWarning: Bool { percent >= Self.warnAtPercent }
 }
 
 /// A session's estimated share of one plan window (§8.3 `usage.quota`): percentage points

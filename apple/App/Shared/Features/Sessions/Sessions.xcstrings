@@ -4477,6 +4477,60 @@
         }
       }
     },
+    "sessions.remote.composer.compact" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Compact" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Compactar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Compacter" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "压缩" } }
+      }
+    },
+    "sessions.remote.composer.compact.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Summarises the conversation to free up context." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Resume la conversación para liberar contexto." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Résume la conversation pour libérer du contexte." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "总结对话以释放上下文。" } }
+      }
+    },
+    "sessions.remote.composer.context %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Context %@ full" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Contexto lleno al %@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Contexte rempli à %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "上下文已用 %@" } }
+      }
+    },
+    "sessions.remote.composer.default" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Default" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Predeterminado" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Par défaut" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "默认" } }
+      }
+    },
+    "sessions.remote.composer.effort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Effort" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Esfuerzo" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Effort" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "强度" } }
+      }
+    },
+    "sessions.remote.composer.model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Model" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Modelo" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Modèle" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "模型" } }
+      }
+    },
     "sessions.remote.composer.mode" : {
       "extractionState" : "manual",
       "localizations" : {

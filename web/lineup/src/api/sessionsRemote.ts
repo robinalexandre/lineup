@@ -26,6 +26,8 @@ export interface AgentSupports {
   shell: boolean;
   /** A new branch from a chosen base, or a pull request's head (runner 1.12); absent before. */
   start_source?: boolean;
+  /** The agent takes `/compact` (runner 1.14); absent before. */
+  compact?: boolean;
 }
 
 export interface MachineAgent {
@@ -33,6 +35,8 @@ export interface MachineAgent {
   supports: AgentSupports;
   /** The models its runner offers (feature `sessions_race`, runner 1.6); [] = the agent's default only. */
   models?: string[];
+  /** The reasoning efforts its runner says it takes (runner 1.14); absent or [] = none offered. */
+  efforts?: string[];
 }
 
 const EVERYTHING: AgentSupports = {
@@ -240,6 +244,8 @@ export interface RemoteCommand {
   timeout_seconds: number | null;
   /** The model asked for (feature `sessions_race`); null for the agent's default and on an older hub. */
   model?: string | null;
+  /** The effort asked for (runner 1.14); null for the agent's default and on an older hub. */
+  effort?: string | null;
 }
 
 /** A race's run diff (§8.10): the files in the shape of a PR's (§7.1). */
@@ -403,9 +409,11 @@ function readAgents(raw: unknown): MachineAgent[] {
           send_now: bool(s.send_now),
           shell: bool(s.shell),
           ...(s.start_source === undefined ? {} : { start_source: bool(s.start_source) }),
+          ...(s.compact === undefined ? {} : { compact: bool(s.compact) }),
         },
         // Absent from a hub or a runner older than races: the agent's default only.
         models: Array.isArray(a.models) ? a.models.filter((model): model is string => typeof model === 'string') : undefined,
+        efforts: Array.isArray(a.efforts) ? a.efforts.filter((effort): effort is string => typeof effort === 'string') : undefined,
       };
     })
     .filter((agent): agent is MachineAgent => agent !== null);
@@ -637,6 +645,7 @@ export function readCommand(raw: unknown): RemoteCommand | null {
     attempts: num(c.attempts, 1),
     timeout_seconds: positive(c.timeout_seconds),
     model: str(c.model),
+    effort: str(c.effort),
   };
 }
 
@@ -822,7 +831,17 @@ export async function setMachineEnabled(client: HubClient, machine: string, enab
 
 export async function sendToSession(
   client: HubClient,
-  body: { session_id: string; text: string; permission_mode?: PermissionMode; attachments?: ImageUpload[]; now?: boolean },
+  body: {
+    session_id: string;
+    text: string;
+    permission_mode?: PermissionMode;
+    attachments?: ImageUpload[];
+    now?: boolean;
+    /** Named only when the user changed it: one of the computer's `models` or null for the agent's default. */
+    model?: string | null;
+    /** Likewise one of its `efforts`, or null. Absent keys keep what the session's last message used. */
+    effort?: string | null;
+  },
   idempotencyKey: string,
 ): Promise<RemoteCommand> {
   return commandOf(await client.request<unknown>('/sessions/remote/send', { method: 'POST', body, idempotencyKey }));
@@ -886,6 +905,9 @@ export async function startSession(
     permission_mode?: PermissionMode;
     /** Sent only for another agent than Claude Code, and only to a hub with `sessions_agents`. */
     agent?: CodingAgent;
+    /** One of the computer's `models` / `efforts` for that agent; left out for the default. */
+    model?: string;
+    effort?: string;
     /** Only to a hub with `sessions_from_issue`. */
     source?: StartSourceInput;
     base?: StartBaseInput;

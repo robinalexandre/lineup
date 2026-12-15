@@ -24,6 +24,9 @@ struct NewSessionSheet: View {
     @State private var mode = "default"
     /// The hub's starting mode (`auto` on a hub that offers it) is applied once, never over a pick.
     @State private var modeApplied = false
+    /// Empty is the agent's default.
+    @State private var model = ""
+    @State private var effort = ""
     @State private var text = ""
     @State private var isStarting = false
     @State private var problem: String?
@@ -204,6 +207,7 @@ struct NewSessionSheet: View {
         }
         .task { if capabilities.startsFromIssue { await remote.refreshIssueTemplates() } }
         .onChange(of: machine) { _, _ in pickRepo() }
+        .onChange(of: agent) { _, _ in pickRepo() }
         .sheet(isPresented: $editingTemplate) {
             IssueTemplateSheet(repo: repo, template: remote.issueTemplate(for: repo))
         }
@@ -262,6 +266,20 @@ struct NewSessionSheet: View {
                     ForEach(remote.overview?.permissionModes ?? RemoteOverview.knownModes, id: \.self) { mode in
                         Text(SessionsRemoteCopy.mode(mode)).tag(mode)
                     }
+                }
+                if !racing, let models = chosen?.models(for: agent), !models.isEmpty {
+                    Picker(SessionsRemoteCopy.string("sessions.remote.composer.model"), selection: $model) {
+                        Text(SessionsRemoteCopy.string("sessions.remote.composer.default")).tag("")
+                        ForEach(models, id: \.self) { Text(verbatim: $0).tag($0) }
+                    }
+                    .accessibilityIdentifier("NewSessionModel")
+                }
+                if !racing, let efforts = chosen?.efforts(for: agent), !efforts.isEmpty {
+                    Picker(SessionsRemoteCopy.string("sessions.remote.composer.effort"), selection: $effort) {
+                        Text(SessionsRemoteCopy.string("sessions.remote.composer.default")).tag("")
+                        ForEach(efforts, id: \.self) { Text(verbatim: $0).tag($0) }
+                    }
+                    .accessibilityIdentifier("NewSessionEffort")
                 }
                 if forkNote {
                     Text(SessionsRemoteCopy.string("sessions.remote.new.fork.mode"))
@@ -485,6 +503,8 @@ struct NewSessionSheet: View {
         guard let chosen else { return }
         if !chosen.repos.contains(where: { $0.id == repo }) { repo = chosen.defaultRepo?.id ?? "" }
         if !agents.contains(where: { $0.id == agent }) { agent = agents.first?.id ?? MachineAgent.claude }
+        if !chosen.models(for: agent).contains(model) { model = "" }
+        if !chosen.efforts(for: agent).contains(effort) { effort = "" }
         for index in raceRuns.indices {
             if !agents.contains(where: { $0.id == raceRuns[index].agent }) { raceRuns[index].agent = agents.first?.id ?? MachineAgent.claude }
             if !chosen.models(for: raceRuns[index].agent).contains(raceRuns[index].model) { raceRuns[index].model = "" }
@@ -504,7 +524,7 @@ struct NewSessionSheet: View {
             machine: machine, repo: repo.isEmpty ? nil : repo,
             branch: fromSource?.kind == .pr || trimmedBranch.isEmpty ? nil : trimmedBranch,
             text: String(trimmedText.prefix(20_000)), permissionMode: mode == "default" ? nil : mode, agent: agent,
-            source: fromSource, base: offersSource && !isPullRequest ? base : nil)
+            source: fromSource, base: offersSource && !isPullRequest ? base : nil, model: model, effort: effort)
         Task {
             defer { isStarting = false }
             do throws(APIError) {

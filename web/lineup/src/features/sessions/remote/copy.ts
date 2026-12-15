@@ -101,6 +101,19 @@ const fr = {
     auto: 'Automatique, vérifié par l’agent',
   } as Record<string, string>,
 
+  pick: {
+    model: 'Modèle',
+    defaultModel: 'Modèle par défaut',
+    effort: 'Effort',
+    defaultEffort: 'Effort par défaut',
+    efforts: { low: 'Faible', medium: 'Moyen', high: 'Élevé' } as Record<string, string>,
+    applies: 'S’applique dès le prochain message.',
+    gauge: (percent: number) => `Contexte utilisé${NNB}: ${percent}${NNB}%`,
+    near: 'Le contexte est presque plein.',
+    compact: 'Compacter',
+    compactHelp: 'Envoie /compact pour libérer du contexte.',
+  },
+
   composer: {
     label: 'Message à la session',
     placeholder: (machine: string) => `Écrire à la session sur ${machine}…`,
@@ -403,6 +416,19 @@ const en: typeof fr = {
     plan: 'Plan first',
     auto: 'Automatic, checked by the agent',
   } as Record<string, string>,
+
+  pick: {
+    model: 'Model',
+    defaultModel: 'Default model',
+    effort: 'Effort',
+    defaultEffort: 'Default effort',
+    efforts: { low: 'Low', medium: 'Medium', high: 'High' } as Record<string, string>,
+    applies: 'Applies from the next message.',
+    gauge: (percent: number) => `Context used: ${percent}%`,
+    near: 'The context is nearly full.',
+    compact: 'Compact',
+    compactHelp: 'Sends /compact to free up context.',
+  },
 
   composer: {
     label: 'Message to the session',
@@ -708,6 +734,19 @@ const es: typeof fr = {
     auto: 'Automático, revisado por el agente',
   } as Record<string, string>,
 
+  pick: {
+    model: 'Modelo',
+    defaultModel: 'Modelo por defecto',
+    effort: 'Esfuerzo',
+    defaultEffort: 'Esfuerzo por defecto',
+    efforts: { low: 'Bajo', medium: 'Medio', high: 'Alto' } as Record<string, string>,
+    applies: 'Se aplica desde el próximo mensaje.',
+    gauge: (percent: number) => `Contexto usado: ${percent} %`,
+    near: 'El contexto está casi lleno.',
+    compact: 'Compactar',
+    compactHelp: 'Envía /compact para liberar contexto.',
+  },
+
   composer: {
     label: 'Mensaje a la sesión',
     placeholder: (machine: string) => `Escribir a la sesión en ${machine}…`,
@@ -1010,6 +1049,19 @@ const zh: typeof fr = {
     plan: '先做计划',
     auto: '自动，由智能体把关',
   } as Record<string, string>,
+
+  pick: {
+    model: '模型',
+    defaultModel: '默认模型',
+    effort: '推理强度',
+    defaultEffort: '默认强度',
+    efforts: { low: '低', medium: '中', high: '高' } as Record<string, string>,
+    applies: '从下一条消息起生效。',
+    gauge: (percent: number) => `已用上下文：${percent}%`,
+    near: '上下文快满了。',
+    compact: '压缩',
+    compactHelp: '发送 /compact 以释放上下文。',
+  },
 
   composer: {
     label: '发给会话的消息',

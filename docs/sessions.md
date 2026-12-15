@@ -993,6 +993,31 @@ Not seen working yet: a race on a real computer and a real hub. The runner's dif
 the tests against real git repositories on macOS, the hub against simulated runners, and the
 apps against their mocks.
 
+### Model, effort and context
+
+New session and the message box offer a **model** and a **reasoning effort** for the session,
+taken from what each computer's runner reports for the session's agent (runner 1.14): the
+models are the computer's own list (see "Models" above; the CLIs cannot list their models),
+the efforts are `low`, `medium` and `high`. An agent that reports none (an older runner, or
+Codex without models) shows no picker.
+
+- **From the next message.** A pick is sent with the message and applies from it on; the
+  session keeps it for the messages after, until you change it. A running process is not
+  changed under a turn: the new model or effort starts a new process once the last one has
+  nothing left. The message shows the model and effort it ran with.
+- **Fixed flags only.** The runner checks the model against the computer's list and the
+  effort against a fixed list per agent, and passes them as fixed arguments, never through a
+  shell: `--model` and `--effort` for Claude Code, `-m` and `-c model_reasoning_effort=…`
+  for Codex.
+- **The context gauge** shows how much of the window the session's last response used (its
+  prompt: input, cache reads and writes) against 200 000 tokens, or 1 000 000 once the
+  session went past the first (a transcript does not say which window it runs with). From
+  80% it warns, and "Compact" sends `/compact` to the session, for an agent whose runner says
+  it takes it (Claude Code, runner 1.14); Codex shows the gauge without it.
+
+Not seen working yet on a real computer: the pickers were run against simulated runners and
+the apps against their mocks.
+
 ### A session's changes, and notes on them
 
 Each session whose computer has a runner gets a **Changes** view: what the session changed in

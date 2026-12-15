@@ -123,8 +123,8 @@ def test_each_computer_lists_the_agents_its_runner_found(client, app_token, runn
     (mac,) = get(client, app_token, "/sessions/remote")["machines"]
     assert [a["id"] for a in mac["agents"]] == ["claude", "codex"]
     # Runner 1.9's auto mode and Remote Control, 1.12's start source: false for a runner that
-    # does not say them.
-    later = {"auto": False, "remote_control": False, "start_source": False}
+    # does not say them, and 1.14's compact.
+    later = {"auto": False, "remote_control": False, "start_source": False, "compact": False}
     assert mac["agents"][1]["supports"] == {**CODEX, **later}
     poll(client, runner, agents=agents(codex=False))
     (mac,) = get(client, app_token, "/sessions/remote")["machines"]
@@ -132,7 +132,9 @@ def test_each_computer_lists_the_agents_its_runner_found(client, app_token, runn
     # An older runner names none: Claude Code alone, as before.
     poll(client, runner)
     (mac,) = get(client, app_token, "/sessions/remote")["machines"]
-    assert mac["agents"] == [{"id": "claude", "supports": {**EVERYTHING, **later}, "models": []}]
+    assert mac["agents"] == [
+        {"id": "claude", "supports": {**EVERYTHING, **later}, "models": [], "efforts": []}
+    ]
 
 
 def test_a_codex_session_starts_only_where_codex_is_installed(client, app_token, runner):
