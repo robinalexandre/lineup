@@ -31,6 +31,14 @@ struct ComputerSetupTests {
         #expect(body["machine"] as? String == "laptop" && body["drive"] as? Bool == true && body["folder"] as? String == "~/dev")
     }
 
+    @Test("A new code lets Lineup drive the sessions by default, with the folder typed there")
+    func drivesByDefault() {
+        #expect(ComputerSetup.drivesByDefault)
+        #expect(ComputerSetup.folder("  ~/dev \n", drive: ComputerSetup.drivesByDefault) == "~/dev")
+        #expect(ComputerSetup.folder("   ", drive: true) == nil)
+        #expect(ComputerSetup.folder("~/dev", drive: false) == nil)
+    }
+
     @Test("A computer's name follows the hub's rule; one is made from a Mac's name")
     func names() {
         #expect(ComputerSetup.isValidMachine("mac") && ComputerSetup.isValidMachine("work-laptop.2"))
