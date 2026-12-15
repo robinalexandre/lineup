@@ -295,10 +295,21 @@ struct PresentedRoute: View {
             }
             .modifier(CoverSheets(model: model))
         } else {
-            NavigationStack {
-                RouteView(route: route)
-                    .routeDestinations()
-            }
+            sheetStack
+        }
+    }
+
+    /// A sheet never pushes a `Route` on its own stack (`Router.push` lands in the tab or the
+    /// detail column). On the Mac a `Route` destination on the stack makes the `dismiss` of
+    /// everything in the sheet pop that stack instead of closing the sheet, so Annuler and Esc
+    /// did nothing; the iPhone keeps its destinations.
+    @ViewBuilder private var sheetStack: some View {
+        NavigationStack {
+            #if os(iOS)
+            RouteView(route: route).routeDestinations()
+            #else
+            RouteView(route: route)
+            #endif
         }
     }
 }
