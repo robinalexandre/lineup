@@ -1113,6 +1113,17 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   The disk space freed is shown, and a branch the runner made whose commits no remote has stays
   and is listed with "Delete branch". Its own switch on the computer, `session_remote.py manage
   on|off` (on by default), allows manual removal; `cleanup` keeps deciding the automatic one.
+- **Agents on a computer's page** (feature `computers_clis`, runner 1.15,
+  [hub-api.md §8.14](hub-api.md#814-a-computers-agent-programs)): Settings > Devices > the
+  computer lists Claude Code and Codex as its runner found them: version, latest published
+  version, signed in or not (yes or no only) and what each can do from the app. "Update" (a
+  trusted app only) runs the agent's own update command (`claude update`; Codex documents none)
+  when the computer's switch `session_remote.py clis allow` is on (off by default; `--auto`
+  adds a daily update), and never while a session of that runner runs. "Run checks" tests git,
+  free disk space, the agents' sign-in, the tools each allowed folder needs (node, pnpm, uv,
+  cargo from its marker files) and its setup script, each failing check saying how to fix it;
+  "Show the connection log" reads the runner's last lines with paths, addresses and tokens
+  masked.
 - **Under a session's transcript,** when its computer is ready (open or closed: a closed
   session is resumed): a box to write to the session, with its mode (ask before acting,
   accept edits, plan first). A computer asleep or offline still takes the message, which

@@ -44,7 +44,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.14"
+VERSION = "1.15"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -4396,6 +4396,283 @@ def sleep_exec(argv: list[str]) -> tuple[int, str]:
     return done.returncode, (done.stderr or done.stdout or "").strip()
 
 
+# --- The agents' command-line programs, their state and updates (runner 1.15) -----------------
+#
+# The app asks for what each agent's program says about itself, for checks of the computer and
+# for its connection log, and, from a trusted device and only with this computer's own switch
+# (``clis allow``, off by default), for the program's own documented self-update command. The
+# runner runs only the fixed commands below, with no shell and a time limit, and tells the hub
+# yes or no for "signed in": never a token, an account, or a path.
+
+CLI_ID = re.compile(r"cl_[0-9a-f]{16}")
+CLI_KINDS = ("scan", "doctor", "log", "update")
+CLI_PROBE_SECONDS = 15
+CLI_UPDATE_SECONDS = 300
+CLI_LATEST_SECONDS = 3600.0
+AUTO_UPDATE_EVERY = 24 * 3600.0
+MIN_FREE_BYTES = 2 * 1024**3
+LOG_LINES = 60
+LOG_LINE = 200
+# Per agent: how to read its version, whether it is signed in, its own self-update command (None
+# when it documents none) and the package its latest release is read from.
+CLI_COMMANDS: dict[str, dict[str, Any]] = {
+    "claude": {
+        "version": ["--version"],
+        "auth": ["auth", "status"],
+        "update": ["update"],
+        "package": "@anthropic-ai/claude-code",
+    },
+    "codex": {
+        "version": ["--version"],
+        "auth": ["login", "status"],
+        "update": None,
+        "package": "@openai/codex",
+    },
+}
+# What each marker file of a folder asks of the computer.
+MARKER_TOOLS = (
+    ("package.json", "node"),
+    ("pnpm-lock.yaml", "pnpm"),
+    ("yarn.lock", "yarn"),
+    ("bun.lock", "bun"),
+    ("bun.lockb", "bun"),
+    ("uv.lock", "uv"),
+    ("Cargo.toml", "cargo"),
+    ("go.mod", "go"),
+)
+_VERSION_TEXT = re.compile(r"\d+(?:\.\d+){1,3}")
+_REDACT = (
+    (re.compile(r"[A-Za-z]:\\[^\s'\"]*"), "<path>"),
+    (re.compile(r"(?<![\w.])/[^\s'\"]+"), "<path>"),
+    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "<email>"),
+    (re.compile(r"[A-Za-z0-9_-]{24,}"), "<secret>"),
+)
+
+
+def clis_update_on(config: dict[str, Any]) -> bool:
+    """This computer's own switch for updating an agent's program from the app: off unless
+    allowed here."""
+    clis = config.get("clis")
+    return isinstance(clis, dict) and clis.get("update") is True
+
+
+def clis_auto_on(config: dict[str, Any]) -> bool:
+    clis = config.get("clis")
+    return clis_update_on(config) and clis.get("auto") is True
+
+
+def cli_exec(argv: list[str], seconds: float) -> tuple[int, str]:
+    """The one place a program of this section runs (a fixed argv, no shell), so a test can
+    answer in its stead. 124 is a command that outlived its limit, 127 one that did not start."""
+    try:
+        done = subprocess.run(  # noqa: S603 (a fixed command of CLI_COMMANDS or git, npm)
+            argv,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=seconds,
+            check=False,
+            env=run_env(os.environ),
+            **spawn_options(),
+        )
+    except subprocess.TimeoutExpired:
+        return 124, ""
+    except (OSError, ValueError) as error:
+        return 127, str(error)
+    return done.returncode, (done.stdout or "") + (done.stderr or "")
+
+
+def version_in(text: str) -> str | None:
+    found = _VERSION_TEXT.search(text)
+    return found.group(0) if found else None
+
+
+def newer(latest: str, version: str) -> bool:
+    def key(text: str) -> tuple[int, ...]:
+        return tuple(int(p) for p in text.split("."))
+
+    return key(latest) > key(version)
+
+
+def signed_in(agent: str, program: str) -> bool | None:
+    """Whether the agent's program says it is signed in: yes or no, None when it cannot tell."""
+    code, text = cli_exec([program, *CLI_COMMANDS[agent]["auth"]], CLI_PROBE_SECONDS)
+    if code in (124, 127):
+        return None
+    if agent == "claude":
+        with contextlib.suppress(ValueError):
+            state = json.loads(text)
+            if isinstance(state, dict) and isinstance(state.get("loggedIn"), bool):
+                return state["loggedIn"]
+    return code == 0
+
+
+def latest_release(runner: Runner, agent: str) -> str | None:
+    """The latest published version of the agent's package, read at most hourly and only when
+    ``npm`` is here; None otherwise."""
+    cached = runner.cli_latest.get(agent)
+    if cached is not None and time.time() - cached[0] < CLI_LATEST_SECONDS:
+        return cached[1]
+    npm = shutil.which("npm")
+    latest = None
+    if npm:
+        code, text = cli_exec([npm, "view", CLI_COMMANDS[agent]["package"], "version"], 20)
+        latest = version_in(text) if code == 0 else None
+    runner.cli_latest[agent] = (time.time(), latest)
+    return latest
+
+
+def scan_clis(runner: Runner) -> list[dict[str, Any]]:
+    """Each known agent's program as found here: installed, version, latest, signed in (yes or
+    no) and what it can do from the app."""
+    found = []
+    for agent in AGENTS.values():
+        program = runner.program(agent.id)
+        item: dict[str, Any] = {
+            "id": agent.id,
+            "installed": installed(program),
+            "version": None,
+            "latest": None,
+            "outdated": None,
+            "signed_in": None,
+            "can_update": CLI_COMMANDS[agent.id]["update"] is not None,
+            "supports": agent.supports_here(runner.files),
+        }
+        if item["installed"]:
+            code, text = cli_exec([program, *CLI_COMMANDS[agent.id]["version"]], CLI_PROBE_SECONDS)
+            item["version"] = version_in(text) if code == 0 else None
+            item["signed_in"] = signed_in(agent.id, program)
+            item["latest"] = latest_release(runner, agent.id)
+            if item["version"] and item["latest"]:
+                item["outdated"] = newer(item["latest"], item["version"])
+        found.append(item)
+    return found
+
+
+def _check(check: str, status: str, subject: str | None = None, value: int | None = None) -> dict:
+    return {"id": check, "status": status, "subject": subject, "value": value}
+
+
+def doctor_checks(runner: Runner, clis: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The computer's checks, each ``ok``, ``warn`` or ``fail``; the app says what to do for
+    each one that is not ok."""
+    checks = [_check("git", "ok" if shutil.which("git") else "fail")]
+    try:
+        free = shutil.disk_usage(runner.files.home).free
+        checks.append(_check("disk", "ok" if free >= MIN_FREE_BYTES else "warn", None, free >> 20))
+    except OSError:
+        checks.append(_check("disk", "warn"))
+    for item in clis:
+        if item["installed"]:
+            ok = item["signed_in"] is True
+            checks.append(_check("agent_signed_in", "ok" if ok else "fail", item["id"]))
+    for repo, folder in sorted(runner.config["repos"].items()):
+        needed = []
+        for marker, tool in MARKER_TOOLS:
+            if os.path.exists(os.path.join(folder, marker)) and tool not in needed:
+                needed.append(tool)
+        for tool in needed:
+            checks.append(_check("tool", "ok" if shutil.which(tool) else "fail", f"{repo}:{tool}"))
+        scripted = worktree_settings(runner.config, repo)["script"] is not None
+        checks.append(_check("setup_script", "ok" if scripted else "warn", repo))
+    return checks
+
+
+def redacted(text: str) -> str:
+    for pattern, mark in _REDACT:
+        text = pattern.sub(mark, text)
+    return su.safe_text(text)[:LOG_LINE]
+
+
+def connection_log(files: Files) -> list[str]:
+    """The last lines of this runner's log with paths, addresses and long tokens masked."""
+    try:
+        with files.log.open("rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, fh.tell() - 32_000))
+            lines = fh.read().decode("utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    return [redacted(line) for line in lines[-LOG_LINES:]]
+
+
+def update_cli(runner: Runner, agent: str) -> dict[str, Any]:
+    """The agent's own self-update command, only with this computer's switch on, and not while
+    a session of this runner runs."""
+    spec = CLI_COMMANDS.get(agent)
+    program = runner.program(agent) if spec else ""
+    if spec is None or spec["update"] is None:
+        return {"result": "refused", "code": "unsupported"}
+    if not clis_update_on(runner.config):
+        return {"result": "refused", "code": "update_off"}
+    if not installed(program):
+        return {"result": "refused", "code": "not_installed"}
+    if runner.running():
+        return {"result": "refused", "code": "busy"}
+    log(runner.files, f"updating {agent}")
+    code, _ = cli_exec([program, *spec["update"]], CLI_UPDATE_SECONDS)
+    runner.cli_latest.pop(agent, None)
+    clis = scan_clis(runner)
+    if code == 0:
+        return {"result": "done", "clis": clis}
+    log(runner.files, f"update of {agent} failed: exit {code}")
+    why = {124: "timeout", 127: "error"}.get(code, "failed")
+    return {"result": "failed", "code": why, "detail": f"exit {code}", "clis": clis}
+
+
+def answer_cli(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
+    """One app request, done and answered; a failure is said in words, never raised."""
+    kind, target = request.get("kind"), request.get("target")
+    try:
+        if kind == "scan":
+            return {"result": "done", "clis": scan_clis(runner)}
+        if kind == "doctor":
+            clis = scan_clis(runner)
+            return {"result": "done", "clis": clis, "checks": doctor_checks(runner, clis)}
+        if kind == "log":
+            return {"result": "done", "log": connection_log(runner.files)}
+        if kind == "update" and isinstance(target, str):
+            return update_cli(runner, target)
+    except (OSError, subprocess.SubprocessError) as error:
+        return {"result": "failed", "code": "error", "detail": str(error)[:200]}
+    return {"result": "failed", "code": "invalid", "detail": "A request of an unknown shape."}
+
+
+def send_cli(runner: Runner, request: dict[str, Any]) -> None:
+    found = answer_cli(runner, request)
+    try:
+        runner.hub.call(
+            "POST", f"/sessions/remote/runner/cli-requests/{request['id']}", found, seconds=60
+        )
+    except (su.HubError, su.Unreachable) as error:
+        log(runner.files, f"{request['id']}: not told to the hub: {error}")
+
+
+def auto_update_clis(runner: Runner) -> None:
+    """With ``clis allow --auto``: once a day, an installed agent behind its latest release is
+    updated by its own command. The outcome goes to the log."""
+    for item in scan_clis(runner):
+        if item["installed"] and item["outdated"] is True and item["can_update"]:
+            outcome = update_cli(runner, item["id"])
+            log(runner.files, f"auto-update of {item['id']}: {outcome['result']}")
+
+
+def clis_command(files: Files, config: dict[str, Any], state: str | None, auto: bool) -> int:
+    """``clis allow [--auto]|deny``: this computer's own switch for updating the agents'
+    programs from the app, changed here only and said to the hub."""
+    if state is None:
+        now = "allowed" if clis_update_on(config) else "denied"
+        extra = " (and automatically)" if clis_auto_on(config) else ""
+        print(f"Agent updates from Lineup: {now}{extra} on this computer.")
+        return 0
+    config["clis"] = {"update": state == "allow", "auto": state == "allow" and auto}
+    save_config(files, config)
+    told = tell_hub(files)
+    shown = "allowed" if state == "allow" else "denied"
+    print(f"Agent updates from Lineup: {shown} on this computer ({told}).")
+    return 0
+
+
 # --- Staying awake while a session runs -----------------------------------------------------
 
 
@@ -4879,6 +5156,13 @@ class Runner:
         self.manage_lock = threading.Lock()
         self.manage_one = threading.Lock()
         self.managing: set[str] = set()
+        # The agents' programs (runner 1.15): the requests being done, the latest release read
+        # per agent and when, and when the daily automatic update last ran.
+        self.cli_lock = threading.Lock()
+        self.cli_one = threading.Lock()
+        self.cli_busy: set[str] = set()
+        self.cli_latest: dict[str, tuple[float, str | None]] = {}
+        self.cli_auto_at = time.time()
 
     def upload(self) -> None:
         """The reply on its way: the uploader sends what the transcript gained."""
@@ -4916,6 +5200,10 @@ class Runner:
             "sleep": "on" if sleep_on(self.config) else "off",
             # Whether it keeps itself awake while a run goes on (its own switch, `awake`).
             "awake": "on" if awake_on(self.config) else "off",
+            # Whether the app may update the agents' programs (its own switch, `clis`), and
+            # whether this computer does it by itself (runner 1.15).
+            "cli_update": "on" if clis_update_on(self.config) else "off",
+            "cli_auto": "on" if clis_auto_on(self.config) else "off",
             # The coding agents found here and what each can do from the app: the hub starts
             # a session only with an agent its runner reports installed.
             "agents": self.agents(),
@@ -4992,6 +5280,8 @@ class Runner:
             self.sleep(request)
         self.changes_requested(answer.get("changes"))
         self.worktrees_requested(answer.get("worktree_requests"))
+        self.clis_requested(answer.get("cli_requests"))
+        self.auto_update()
         for command in answer.get("commands") or []:
             if not _sane(command):
                 log(self.files, f"skipped a command of an unknown shape: {command.get('id')}")
@@ -5115,6 +5405,40 @@ class Runner:
                         continue
                     self.managing.add(request["id"])
                 threading.Thread(target=self._manage, args=(request,), daemon=True).start()
+
+    def clis_requested(self, requests: Any) -> None:
+        """The app's requests about the agents' programs (feature computers_clis): each done in
+        a thread of its own, one at a time, never holding the poll."""
+        for request in requests if isinstance(requests, list) else []:
+            if (
+                isinstance(request, dict)
+                and CLI_ID.fullmatch(str(request.get("id")))
+                and request.get("kind") in CLI_KINDS
+            ):
+                with self.cli_lock:
+                    if request["id"] in self.cli_busy:
+                        continue
+                    self.cli_busy.add(request["id"])
+                threading.Thread(target=self._cli, args=(request,), daemon=True).start()
+
+    def _cli(self, request: dict[str, Any]) -> None:
+        try:
+            with self.cli_one:
+                send_cli(self, request)
+        finally:
+            with self.cli_lock:
+                self.cli_busy.discard(request["id"])
+
+    def auto_update(self) -> None:
+        if not clis_auto_on(self.config) or time.time() - self.cli_auto_at < AUTO_UPDATE_EVERY:
+            return
+        self.cli_auto_at = time.time()
+
+        def work() -> None:
+            with self.cli_one:
+                auto_update_clis(self)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _manage(self, request: dict[str, Any]) -> None:
         try:
@@ -6199,6 +6523,18 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     sl.add_argument("state", nargs="?", choices=("allow", "deny"))
+    cs = commands.add_parser(
+        "clis",
+        help="let the app update the agents' programs on this computer (allow, deny)",
+        description=(
+            "Agent updates from Lineup: a trusted app's Update button (Settings > Devices > "
+            "this computer) runs the agent's own update command (claude update). Off by "
+            "default; kept in remote.json, which the hub never writes. --auto also updates a "
+            "program behind its latest release, once a day."
+        ),
+    )
+    cs.add_argument("state", nargs="?", choices=("allow", "deny"))
+    cs.add_argument("--auto", action="store_true", help="with allow: update by itself, daily")
     cl = commands.add_parser(
         "cleanup",
         help="remove the worktrees whose pull requests ended, or only preview it (on, off)",
@@ -6446,6 +6782,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return shell_command(files, config, args.state)
     if args.command == "sleep":
         return sleep_switch_command(files, config, args.state)
+    if args.command == "clis":
+        return clis_command(files, config, args.state, args.auto)
     if args.command == "awake":
         return awake_command_switch(files, config, args.state)
     if args.command == "cleanup":
@@ -6818,6 +7156,7 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         "  Agents            " + (", ".join(found) or "none found"),
         f"  Shell commands    {'on' if shell_on(config) else 'off · run shell on to allow'}",
         f"  Sleep from app    {'allowed' if sleep_on(config) else 'denied · run sleep allow'}",
+        f"  Agent updates     {'allowed' if clis_update_on(config) else 'denied · run clis allow'}",
         f"  Kept awake        {'on' if awake_on(config) else 'off · run awake on'}",
         f"  Worktree clean-up {'on' if cleanup_on(config) else 'off · preview only'}",
         f"  Manual removal    {'on' if manage_on(config) else 'off · run manage on'}",

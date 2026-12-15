@@ -73,6 +73,8 @@ final class AppModel {
     /// A session's changes on its computer and the notes on them (§8.12).
     let sessionChanges: SessionChangesStore
     let worktrees: WorktreesStore
+    /// A computer's agent programs, checks and log (§8.14).
+    let agentClis: AgentClisStore
     /// A PR linked to a session, or unlinked, by hand (§8.8).
     let prLinks: PrLinksStore
     /// Rename, pin, archive, note and delete a session (§8.3).
@@ -156,6 +158,7 @@ final class AppModel {
         sessionsRemote.onAbsent = { capabilities.record(.sessionsRemote, served: false) }
         sessionChanges = SessionChangesStore(repository: repository)
         worktrees = WorktreesStore(repository: repository)
+        agentClis = AgentClisStore(repository: repository)
         guides = GuidesStore(repository: repository)
         logs = LogsStore(repository: repository)
         meals = MealsStore(repository: repository)
@@ -677,6 +680,7 @@ extension View {
             .environment(model.sessionsRemote)
             .environment(model.sessionChanges)
             .environment(model.worktrees)
+            .environment(model.agentClis)
             .environment(model.prLinks)
             .environment(model.sessionManage)
             .environment(model.guides)

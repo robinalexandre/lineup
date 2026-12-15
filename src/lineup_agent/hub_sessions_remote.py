@@ -44,7 +44,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from lineup_agent import hub_needs_you, hub_session_prs, hub_worktree_manage
+from lineup_agent import hub_agent_clis, hub_needs_you, hub_session_prs, hub_worktree_manage
 from lineup_agent.automations import PRECHECK_CODES, REPLY_TAIL, TargetRefused
 from lineup_agent.hub import (
     _MACHINE,
@@ -3427,12 +3427,17 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
         manage = hub_worktree_manage.requests_of(request)
         manage.noted(machine, body.get("manage"))
         found["worktree_requests"] = manage.for_runner(machine)
+        # The apps' requests about the computer's agents (hub_agent_clis.py, §8.14).
+        clis = hub_agent_clis.requests_of(request)
+        clis.noted(machine, body.get("cli_update"), body.get("cli_auto"))
+        found["cli_requests"] = clis.for_runner(machine)
         asked = (
             found["commands"]
             or found["stop"]
             or found.get("sleep")
             or found.get("changes")
             or found["worktree_requests"]
+            or found["cli_requests"]
         )
         if asked or loop.time() >= deadline:
             return respond(request, found)

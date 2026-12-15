@@ -92,6 +92,9 @@ export const FEATURES = [
   // (POST /computers/setup, §8.11): absent from a hub that predates it; the app then offers no
   // "Add a computer" (the computers it lists stay, grouped).
   'computers_setup',
+  // A computer's agent programs with their version, sign-in and update, its checks and its
+  // connection log (§8.14): absent before, and the computer's page shows none of it.
+  'computers_clis',
   // The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
   'sessions_last_reply',
   // A push when a run or a terminal session ends, and each device's delivery rules (§11.3).

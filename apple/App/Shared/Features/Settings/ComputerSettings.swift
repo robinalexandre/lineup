@@ -210,6 +210,7 @@ struct ComputerSettings: View {
     let machine: String
     @Environment(AppModel.self) private var model
     @Environment(DevicesStore.self) private var devices
+    @Environment(HubCapabilities.self) private var capabilities
     @State private var waking = false
     @State private var sleeping = false
     @State private var asking = false
@@ -226,6 +227,9 @@ struct ComputerSettings: View {
                 if store.offersComputerPower(), computer.wake || computer.sleep == "on" {
                     power(computer)
                 }
+            }
+            if entry?.driven == true, capabilities.readsAgentClis {
+                AgentClisSections(machine: machine)
             }
             if let entry, entry.status != nil || !entry.uploaders.isEmpty || !entry.runners.isEmpty {
                 ComputerPartsSection(entry: entry, app: row?.app, canSetUp: store.offersComputerSetup())
