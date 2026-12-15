@@ -35,6 +35,7 @@ from starlette.concurrency import run_in_threadpool
 from lineup_agent import hub_dev, hub_prs, hub_session_drafts, hub_session_prs
 from lineup_agent.automations import TargetRefused
 from lineup_agent.hub import ROUTE, AppDevice, HubError, invalid, not_found, read_json, respond
+from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_push import APPROVED_VOTES, CHANGES_VOTES, Event
 from lineup_agent.hub_sessions import SessionStore, clean_line
 from lineup_agent.hub_sessions_remote import AutomationSessions, check_trusted, prompt_space
@@ -133,7 +134,8 @@ CREATE TABLE watches (
     attempts INTEGER NOT NULL,
     device_id TEXT NOT NULL,
     since TEXT NOT NULL,
-    stopped TEXT
+    stopped TEXT,
+    pr_ids TEXT NOT NULL DEFAULT '[]'
 );
 CREATE TABLE snapshots (pr_id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE events (
@@ -180,22 +182,25 @@ class WatchStore:
             rows = self._db.execute("SELECT * FROM watches WHERE enabled = 1").fetchall()
         return [dict(row) for row in rows]
 
-    def turn_on(self, session_id: str, max_attempts: int, device_id: str, now: datetime) -> None:
+    def turn_on(
+        self,
+        session_id: str,
+        max_attempts: int,
+        device_id: str,
+        now: datetime,
+        pr_ids: list[str],
+    ) -> None:
+        """On for these PRs only: what the trusted device agreed to is the PRs the session
+        linked at that moment; one linked later needs a new opt-in."""
+        since, ids = now.isoformat(), json.dumps(sorted(pr_ids))
         with self._lock, self._db:
             self._db.execute(
                 "INSERT INTO watches (session_id, enabled, max_attempts, attempts, device_id, "
-                "since, stopped) VALUES (?, 1, ?, 0, ?, ?, NULL) "
+                "since, stopped, pr_ids) VALUES (?, 1, ?, 0, ?, ?, NULL, ?) "
                 "ON CONFLICT (session_id) DO UPDATE SET enabled = 1, max_attempts = ?, "
-                "attempts = 0, device_id = ?, since = ?, stopped = NULL",
-                (
-                    session_id,
-                    max_attempts,
-                    device_id,
-                    _iso(now),
-                    max_attempts,
-                    device_id,
-                    _iso(now),
-                ),
+                "attempts = 0, device_id = ?, since = ?, stopped = NULL, pr_ids = ?",
+                (session_id, max_attempts, device_id, since, ids)
+                + (max_attempts, device_id, since, ids),
             )
 
     def turn_off(self, session_id: str, reason: str | None) -> bool:
@@ -208,15 +213,34 @@ class WatchStore:
             )
         return done.rowcount > 0
 
-    def count_attempt(self, session_id: str) -> int:
+    def reserve(self, session_id: str, since: str) -> tuple[str, int]:
+        """Takes one attempt, atomically with the checks that it may be taken: the switch is
+        still on, is the one that was read (``since``) and is under its cap. ``reserved``
+        with the attempt's number; ``cap`` when the cap is reached; ``off`` when the switch
+        was turned off or on again meanwhile, so nothing goes."""
         with self._lock, self._db:
-            self._db.execute(
-                "UPDATE watches SET attempts = attempts + 1 WHERE session_id = ?", (session_id,)
+            done = self._db.execute(
+                "UPDATE watches SET attempts = attempts + 1 WHERE session_id = ? "
+                "AND enabled = 1 AND since = ? AND attempts < max_attempts",
+                (session_id, since),
             )
             row = self._db.execute(
-                "SELECT attempts FROM watches WHERE session_id = ?", (session_id,)
+                "SELECT attempts, enabled, since FROM watches WHERE session_id = ?", (session_id,)
             ).fetchone()
-        return int(row["attempts"]) if row is not None else 0
+        if done.rowcount:
+            return "reserved", int(row["attempts"])
+        if row is not None and row["enabled"] and row["since"] == since:
+            return "cap", int(row["attempts"])
+        return "off", 0
+
+    def release(self, session_id: str, since: str) -> None:
+        """Gives back an attempt whose message never left."""
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE watches SET attempts = attempts - 1 "
+                "WHERE session_id = ? AND since = ? AND attempts > 0",
+                (session_id, since),
+            )
 
     # --- What each PR looked like ----------------------------------------------------------
 
@@ -341,6 +365,20 @@ def diff(before: dict[str, Any], after: dict[str, Any], known: hub_session_prs.K
 # --- The watcher ----------------------------------------------------------------------------
 
 
+def eligible(view: hub_dev.DevView, pr_id: str) -> bool:
+    """A PR the hub may send about by itself: the user's own, from a branch of its own
+    repository. A PR whose record does not say (another host, an older record) is not."""
+    state = view.status["states"].get(pr_id)
+    seen = state.seen if state is not None else {}
+    author, me = seen.get("author"), view.watch.me
+    return (
+        seen.get("fork") is False
+        and isinstance(author, str)
+        and bool(me)
+        and author.casefold() == me.casefold()
+    )
+
+
 @dataclass(frozen=True)
 class Stop:
     reason: str
@@ -452,7 +490,7 @@ class CiWatcher:
     ) -> None:
         session_id = watch["session_id"]
         prs = [pr for pr in mine.get(session_id, []) if pr["id"] in index.by_id]
-        stop = self._stop_for(watch, session_id in mine, prs, news, index)
+        stop = self._stop_for(request, watch, session_id in mine, prs, news, index)
         if stop is None:
             stop = await self._send_failures(request, view, ctx, watch, prs, news, now)
         if stop is not None:
@@ -460,6 +498,7 @@ class CiWatcher:
 
     def _stop_for(
         self,
+        request: Request,
         watch: dict[str, Any],
         exists: bool,
         prs: list[dict[str, Any]],
@@ -476,17 +515,20 @@ class CiWatcher:
         for pr in prs:
             if any(kind == "conflict" for kind, _ in news.get(pr["id"], [])):
                 return Stop("conflict", pr["id"])
-        if not self._device_trusted(watch["device_id"]):
+        if not self._device_trusted(request, watch["device_id"]):
             return Stop("not_trusted")
         return None
 
-    def _device_trusted(self, device_id: str) -> bool:
+    def _device_trusted(self, request: Request, device_id: str) -> bool:
+        """The gate's own rule (``check_trusted``: ``positions_refusal``), asked again with no
+        step-up token: a web device's passkey check does not last, so a watch stays on only
+        for a trusted native app."""
         hub = getattr(self.app.state, "hub", None)
         found = next((d for d in hub.devices() if d.id == device_id), None) if hub else None
         return (
             found is not None
             and found.revoked_at is None
-            and (found.client == "web" or found.trusted)
+            and positions_refusal(request, found) is None
         )
 
     async def _send_failures(
@@ -499,26 +541,35 @@ class CiWatcher:
         news: dict[str, list[tuple[str, dict[str, Any]]]],
         now: datetime,
     ) -> Stop | None:
-        session_id, attempts = watch["session_id"], watch["attempts"]
+        session_id, since = watch["session_id"], watch["since"]
         language = getattr(getattr(self.app.state, "settings", None), "language", "en")
+        agreed = set(json.loads(watch["pr_ids"]))
         for pr in prs:
+            if pr["id"] not in agreed or not eligible(view, pr["id"]):
+                continue
             for kind, data in news.get(pr["id"], []):
                 if kind != "check_failed":
                     continue
-                if attempts >= watch["max_attempts"]:
+                taken, attempts = await run_in_threadpool(self.store.reserve, session_id, since)
+                if taken == "off":
+                    return None
+                if taken == "cap":
                     return Stop("cap_reached", pr["id"])
+                if not self._device_trusted(request, watch["device_id"]):
+                    await run_in_threadpool(self.store.release, session_id, since)
+                    return Stop("not_trusted", pr["id"])
                 try:
                     text = await hub_session_drafts.ci_message(
                         request, view, ctx, pr["id"], data["check"], language
                     )
-                    lead = words(language)["auto"].format(n=attempts + 1, max=watch["max_attempts"])
+                    lead = words(language)["auto"].format(n=attempts, max=watch["max_attempts"])
                     sent = await AutomationSessions(self.app).send(
                         session_id, f"{lead}\n\n{text}", MODE, watch["device_id"]
                     )
                 except (TargetRefused, HubError) as refused:
                     log.info("the automatic fix of %s was not sent: %s", session_id, refused)
+                    await run_in_threadpool(self.store.release, session_id, since)
                     return Stop("send_refused", pr["id"])
-                attempts = await run_in_threadpool(self.store.count_attempt, session_id)
                 await run_in_threadpool(
                     self.store.add_event,
                     "auto_send",
@@ -669,9 +720,28 @@ async def set_ci_watch(session_id: str, request: Request, device: AppDevice) -> 
         raise not_found("No such session.")
     if enabled:
         check_trusted(request, device)
-        if not any(pr.get("status") == hub_session_prs.OPEN and pr["id"] for pr in prs):
+        if device.client == "web":
+            raise HubError(
+                403,
+                "native_app_only",
+                "Fixing checks by itself is turned on from a trusted Apple app: a browser's "
+                "passkey check does not last.",
+            )
+        opened = [pr["id"] for pr in prs if pr.get("status") == hub_session_prs.OPEN and pr["id"]]
+        if not opened:
             raise HubError(409, "no_open_pr", "The session links no open pull request to watch.")
-        await run_in_threadpool(watcher.store.turn_on, session_id, attempts, device.id, _now())
+        view = await run_in_threadpool(hub_dev.dev_view_now, request)
+        agreed = [pr_id for pr_id in opened if eligible(view, pr_id)]
+        if not agreed:
+            raise HubError(
+                409,
+                "not_your_pr",
+                "Only your own pull requests, from a branch of their repository, are fixed "
+                "by itself.",
+            )
+        await run_in_threadpool(
+            watcher.store.turn_on, session_id, attempts, device.id, _now(), agreed
+        )
     else:
         await run_in_threadpool(watcher.store.turn_off, session_id, None)
     return respond(request, await _state(request, watcher, session_id, prs))

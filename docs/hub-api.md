@@ -3679,6 +3679,18 @@ from what the dev activity (§7) already holds: no new poll of the hosts.
   message does (§8.4: `403 untrusted_pairing`, `no_passkey`, `passkey_required`) and a linked
   open PR (`409 no_open_pr`); it starts the count at 0. Any paired app may turn it off. The
   answer is the same as `GET`.
+  - **It covers the PRs linked at that moment**: the hub keeps their ids and sends only about
+    those; a PR linked later needs a new opt-in. Only the user's own PRs from a branch of their
+    repository count (`seen.author` is the server's GitHub login and `seen.fork` is false, both
+    recorded by the hub's GitHub refresh); a fork, someone else's PR, or a record that does not
+    say (another host, an older record) is never sent, and with none eligible the switch is
+    refused (`409 not_your_pr`).
+  - **Native apps only**: the hub asks §8.4's trust rule again before each send, with no
+    step-up token, so a browser (`403 native_app_only`) cannot keep it on; a device revoked or
+    no longer trusted turns it off (`stopped: not_trusted`).
+  - **Each attempt is reserved first**, atomically with "still on, same switch, under the cap",
+    then the device is checked again, then the message goes; a send that fails gives the
+    attempt back. A switch turned off meanwhile sends nothing.
 - **What it does**: each time a check of a linked open PR newly fails (once per failure; a
   check that failed, passed and failed again is a second one), the hub sends the session that
   check's §8.5 message (facts, then the log's tail and others' words quoted as data) behind a

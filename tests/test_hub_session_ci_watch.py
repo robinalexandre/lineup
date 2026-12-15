@@ -1,11 +1,12 @@
 """A session's pull request, watched: its news as lines, and the capped fix by itself
 (hub_session_ci_watch.py, API §8.14)."""
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 
-from lineup_agent import hub_session_ci_watch
+from lineup_agent import hub_dev, hub_session_ci_watch
 from tests.test_hub import assert_error
 from tests.test_hub_check_job import TOKEN
 from tests.test_hub_github import ENTRY, PR_ID, RECORD
@@ -25,7 +26,8 @@ FAILING = {"build": {"state": "failed", "link": JOB_LINK, "run": 88}}
 
 
 @pytest.fixture
-async def watched(routes, tmp_path):  # noqa: F811
+async def watched(routes, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(hub_dev, "github_login", lambda request: "me")
     routes.app.include_router(hub_session_ci_watch.router)
     routes.watcher = hub_session_ci_watch.serve(routes.app, str(tmp_path / "hub"))
     routes.pushed = []
@@ -45,7 +47,11 @@ async def switch(w, enabled=True, token=None, **extra):
     return await call(w.app, "PUT", f"/sessions/{SID}/ci-watch", token or w.token, body)
 
 
+MINE = {"author": "me", "fork": False}
+
+
 async def looking(w, checks, **seen):
+    seen = {**MINE, **seen}
     w.w.write(RECORD, {**ENTRY, "seen": {**ENTRY["seen"], "checks": checks, **seen}})
     await w.w.cache.refresh("poll")
     await w.watcher.tick()
@@ -226,6 +232,102 @@ async def test_a_device_revoked_since_sends_nothing(watched):
     await looking(watched, FAILING)
     assert await queued(watched) == []
     assert (await state(watched))["watch"]["stopped"] == "not_trusted"
+
+
+def a_native_app(w):
+    hub = w.app.state.hub
+    minted = hub.mint_code("app", None, "device", trusted=True)
+    return hub.pair(minted.code, None, "ios", None, None, "iPhone")
+
+
+# --- What the opt-in covers --------------------------------------------------------------
+
+
+async def test_a_pr_the_session_linked_after_the_opt_in_is_not_sent(watched):
+    await a_watched_pr(watched)
+    device, _ = a_native_app(watched)
+    watched.watcher.store.turn_on(SID, 2, device.id, datetime.now(UTC), ["another-pr-1"])
+    await looking(watched, FAILING)
+    assert await queued(watched) == []
+    assert (await state(watched))["watch"]["attempts"] == 0
+
+
+@pytest.mark.parametrize(
+    "seen", [{"fork": True}, {"author": "someone-else"}, {"author": None, "fork": None}]
+)
+async def test_only_the_users_own_pr_of_its_own_repository_is_fixed_by_itself(watched, seen):
+    await a_watched_pr(watched)
+    await looking(watched, PASSING, **seen)
+    assert_error(await switch(watched), 409, "not_your_pr")
+
+
+async def test_a_pr_that_stops_being_eligible_after_the_opt_in_is_not_sent(watched):
+    await a_watched_pr(watched)
+    assert (await switch(watched)).status_code == 200
+    await looking(watched, FAILING, author="someone-else")
+    assert await queued(watched) == []
+
+
+async def test_a_browser_may_not_turn_it_on(watched):
+    await a_watched_pr(watched)
+    hub = watched.app.state.hub
+    minted = hub.mint_code("app", None, "device", trusted=True)
+    web = hub.pair(minted.code, None, "web", None, None, "Browser", client="web")[1]
+    refused = await switch(watched, token=web)
+    assert refused.status_code == 403
+
+
+# --- The attempts, and the off switch ----------------------------------------------------
+
+
+def test_an_attempt_is_taken_atomically_with_the_checks_that_it_may_be(tmp_path):
+    store = hub_session_ci_watch.WatchStore(tmp_path / "w.sqlite")
+    now = datetime.now(UTC)
+    store.turn_on(SID, 1, "d", now, ["p"])
+    since = store.watch(SID)["since"]
+    assert store.reserve(SID, since) == ("reserved", 1)
+    assert store.reserve(SID, since) == ("cap", 1)
+    store.release(SID, since)
+    store.turn_off(SID, None)
+    assert store.reserve(SID, since) == ("off", 0)
+    store.turn_on(SID, 1, "d", datetime.now(UTC), ["p"])
+    assert store.reserve(SID, since) == ("off", 0)
+    store.close()
+
+
+async def test_turning_it_off_between_reading_and_sending_sends_nothing(watched):
+    await a_watched_pr(watched)
+    await switch(watched)
+    store = watched.watcher.store
+    reserve = store.reserve
+
+    def off_first(session_id, since):
+        store.turn_off(session_id, None)
+        return reserve(session_id, since)
+
+    store.reserve = off_first
+    await looking(watched, FAILING)
+    assert await queued(watched) == []
+    assert (await state(watched))["watch"]["attempts"] == 0
+
+
+async def test_a_device_revoked_after_the_attempt_was_taken_sends_nothing(watched):
+    await a_watched_pr(watched)
+    device, token = a_native_app(watched)
+    assert (await switch(watched, token=token)).status_code == 200
+    store = watched.watcher.store
+    reserve = store.reserve
+
+    def then_revoke(session_id, since):
+        taken = reserve(session_id, since)
+        watched.app.state.hub.revoke(device.id)
+        return taken
+
+    store.reserve = then_revoke
+    await looking(watched, FAILING)
+    assert await queued(watched) == []
+    found = await state(watched)
+    assert found["watch"]["stopped"] == "not_trusted" and found["watch"]["attempts"] == 0
 
 
 @pytest.mark.parametrize("attempts", [0, 6, "2", True])
