@@ -727,3 +727,21 @@
   align-items: center;
   gap: var(--space-s);
 }
+
+/* The context window used by the session: a thin bar next to the pickers, warning near the limit. */
+.remote-gauge {
+  flex: 0 0 auto;
+  inline-size: 2.5rem;
+  block-size: 6px;
+  border-radius: var(--radius-capsule);
+  background-color: var(--fill-tertiary);
+  overflow: hidden;
+}
+.remote-gauge__fill {
+  display: block;
+  block-size: 100%;
+  background-color: var(--status-ok);
+}
+.remote-gauge--warn .remote-gauge__fill {
+  background-color: var(--status-attention);
+}

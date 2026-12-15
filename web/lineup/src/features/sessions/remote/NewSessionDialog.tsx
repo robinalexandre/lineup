@@ -35,6 +35,7 @@ import { remoteCopy } from './copy';
 import {
   agentName,
   agentNotes,
+  agentPicks,
   agentSupports,
   defaultRepo,
   machineName,
@@ -66,6 +67,8 @@ export function NewSessionDialog({
     computer: useId(),
     agent: useId(),
     agentHelp: useId(),
+    model: useId(),
+    effort: useId(),
     repo: useId(),
     branch: useId(),
     mode: useId(),
@@ -88,6 +91,12 @@ export function NewSessionDialog({
   const [chosenAgent, setAgent] = useState(agents[0]?.id ?? 'claude');
   const agent = agents.some((item) => item.id === chosenAgent) ? chosenAgent : (agents[0]?.id ?? 'claude');
   const notes = agentNotes(agent, agentSupports(machine, agent));
+  // What this computer offers that agent; a pick it no longer offers (another agent chosen) is dropped.
+  const picks = agentPicks(machine, agent);
+  const [model, setModel] = useState('');
+  const [effort, setEffort] = useState('');
+  const shownModel = picks.models.includes(model) ? model : '';
+  const shownEffort = picks.efforts.includes(effort) ? effort : '';
   const [repo, setRepo] = useState(defaultRepo(machine));
   const [branch, setBranch] = useState(prefill && prefill.kind === 'issue' ? proposeBranch(prefill.number, prefill.title) : '');
   const [branchTouched, setBranchTouched] = useState(false);
@@ -209,6 +218,8 @@ export function NewSessionDialog({
             permission_mode: mode,
             // Claude Code is every hub's default: an older hub never sees the field.
             ...(agent !== 'claude' ? { agent } : {}),
+            ...(shownModel ? { model: shownModel } : {}),
+            ...(shownEffort ? { effort: shownEffort } : {}),
             ...(sourced && source ? { source } : {}),
             ...(baseAsked && baseValue ? { base: baseValue } : {}),
           },
@@ -325,6 +336,32 @@ export function NewSessionDialog({
               {[remoteCopy.agent.help, ...notes].join(' ')}
             </span>
           </div>
+        ) : null}
+        {!race && picks.models.length > 0 ? (
+          <label className="field" htmlFor={ids.model}>
+            <span className="field__label">{remoteCopy.pick.model}</span>
+            <select id={ids.model} className="assistant__select" value={shownModel} onChange={(event) => setModel(event.target.value)}>
+              <option value="">{remoteCopy.pick.defaultModel}</option>
+              {picks.models.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {!race && picks.efforts.length > 0 ? (
+          <label className="field" htmlFor={ids.effort}>
+            <span className="field__label">{remoteCopy.pick.effort}</span>
+            <select id={ids.effort} className="assistant__select" value={shownEffort} onChange={(event) => setEffort(event.target.value)}>
+              <option value="">{remoteCopy.pick.defaultEffort}</option>
+              {picks.efforts.map((item) => (
+                <option key={item} value={item}>
+                  {remoteCopy.pick.efforts[item] ?? item}
+                </option>
+              ))}
+            </select>
+          </label>
         ) : null}
         <label className="field" htmlFor={ids.repo}>
           <span className="field__label">{copy.repo}</span>

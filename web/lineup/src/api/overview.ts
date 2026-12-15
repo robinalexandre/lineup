@@ -241,6 +241,8 @@ export interface SessionUsage {
   lines_removed: number;
   /** The session's estimated share of each plan window; null or absent when no reading covers it. */
   quota?: Partial<Record<'five_hour' | 'seven_day', QuotaShare>> | null;
+  /** The prompt of the session's last response and the context window it counts against. */
+  context?: { tokens: number; window: number } | null;
 }
 
 /** Percentage points of one plan window, split from its rises by price-weighted tokens. */

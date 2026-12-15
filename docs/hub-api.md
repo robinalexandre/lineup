@@ -2957,6 +2957,23 @@ Base   = {"kind": "default"} | {"kind": "branch", "ref": "release/1.2" | "origin
   `branch`) for anything not a plain value.
 - The runner's command carries `base` and `pr` (`{"number", "host", "fork"}`) next to `branch`.
 
+**Model and effort of a message** (runner 1.14, [sessions.md](sessions.md#model-effort-and-context)).
+All optional; an older app or runner never sees them.
+
+- A computer's agent lists `efforts` (strings, `[]` when its runner says none) next to `models`,
+  and `supports.compact` (the agent takes `/compact`; false before runner 1.14).
+- `POST /sessions/remote/start` takes `effort`, `POST /sessions/remote/send` takes `model` and
+  `effort`: one of the names the computer lists for that agent, or null for the agent's default.
+  On a send, a key that is present applies from that message on (null included); both absent keep
+  what the session's last message used, as long as the computer still lists it. `422 invalid`
+  for a model or an odd effort, `422 agent_unsupported` (`effort`) for an effort the computer's
+  runner does not list.
+- A command shows `effort` next to `model`; the runner's command carries them only when set,
+  and the runner checks them again (`_sane`, fixed flags).
+- A session's `usage.context` is `{"tokens", "window"}`: the prompt the last response read and
+  the window it counts against (200 000, or 1 000 000 past it); absent when none was counted.
+  "Compact" is a send of `/compact`.
+
 ### 8.5 A pull request's or a run's news sent to its session
 
 Feature `dev_to_session` in `GET /about` (listed with `sessions` when the dev activity, §7,
@@ -3300,7 +3317,7 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "awake": "on" | "off" | null}],             // kept awake while a session runs, its
                                                             // own switch (null: no runner, or one
                                                             // older than 1.10)
- "expected_versions": {"uploader": "1.7", "runner": "1.13"}}
+ "expected_versions": {"uploader": "1.7", "runner": "1.14"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its

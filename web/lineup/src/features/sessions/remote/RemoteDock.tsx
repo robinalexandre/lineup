@@ -70,7 +70,12 @@ import {
   toggled,
   versionAtLeast,
   agentNotes,
+  agentPicks,
   agentSupports,
+  contextPercent,
+  CONTEXT_WARN,
+  latestPick,
+  pickedLine,
   sessionAgent,
   type QuestionPick,
 } from './model';
@@ -169,6 +174,9 @@ export function RemoteDock({
           sendNow={newer && turnRunning && supports.send_now}
           shellTaken={supports.shell}
           notes={agentNotes(agent, supports)}
+          picks={agentPicks(composer, agent)}
+          latest={latestPick(commands.data ?? [])}
+          compactTaken={supports.compact === true}
         />
       ) : null}
     </section>
@@ -250,6 +258,7 @@ function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId:
           {command.attachments.length > 0 ? (
             <span className="t-secondary"> · {remoteCopy.composer.images(command.attachments.length)}</span>
           ) : null}
+          {!shell && pickedLine(command) ? <span className="t-secondary"> · {pickedLine(command)}</span> : null}
           {shell && command.timeout_seconds ? (
             <span className="t-secondary"> · {remoteCopy.shell.limitShort(limitLabel(command.timeout_seconds))}</span>
           ) : null}
@@ -297,6 +306,9 @@ function Composer({
   sendNow,
   shellTaken,
   notes,
+  picks,
+  latest,
+  compactTaken,
 }: {
   sessionId: string;
   session: SessionSummary | undefined;
@@ -313,8 +325,15 @@ function Composer({
   shellTaken: boolean;
   /** What the session's agent cannot do from here, said once above the field. */
   notes: string[];
+  /** The models and efforts the session's agent takes on this computer; none offered when empty. */
+  picks: { models: string[]; efforts: string[] };
+  /** What the session's last message ran with: where the pickers start. */
+  latest: { model: string; effort: string };
+  /** The agent takes `/compact`. */
+  compactTaken: boolean;
 }) {
   const copy = remoteCopy.composer;
+  const pickCopy = remoteCopy.pick;
   const shellCopy = remoteCopy.shell;
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -324,6 +343,14 @@ function Composer({
   const input = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
   const [mode, setMode] = useState(startingMode(modes, defaultMode));
+  // Null: not touched, the session keeps what its last message used. A pick applies from the next message.
+  const [pickedModel, setPickedModel] = useState<string | null>(null);
+  const [pickedEffort, setPickedEffort] = useState<string | null>(null);
+  const model = pickedModel ?? latest.model;
+  const effort = pickedEffort ?? latest.effort;
+  const modelId = useId();
+  const effortId = useId();
+  const percent = contextPercent(session?.usage?.context);
   const [key, setKey] = useState(newIdempotencyKey);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -440,6 +467,8 @@ function Composer({
             permission_mode: mode,
             ...(attachments.length > 0 ? { attachments } : {}),
             ...(now ? { now: true } : {}),
+            ...(pickedModel !== null ? { model: pickedModel || null } : {}),
+            ...(pickedEffort !== null ? { effort: pickedEffort || null } : {}),
           },
           key,
         ),
@@ -450,6 +479,24 @@ function Composer({
       toast.show({ text: copy.sent(machine.machine) });
       void queryClient.invalidateQueries({ queryKey: [...COMMANDS_KEY, sessionId] });
       void queryClient.invalidateQueries({ queryKey: ['sessions', 'list'] });
+    } catch (error) {
+      setProblem(remoteErrorText(error));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  /** "Compact": the agent's own `/compact`, sent like any message. */
+  const compact = async () => {
+    if (sending || blocker) return;
+    setSending(true);
+    setProblem(null);
+    try {
+      await trusted(() =>
+        sendToSession(hub, { session_id: sessionId, text: '/compact', permission_mode: mode }, newIdempotencyKey()),
+      );
+      toast.show({ text: copy.sent(machine.machine) });
+      void queryClient.invalidateQueries({ queryKey: [...COMMANDS_KEY, sessionId] });
     } catch (error) {
       setProblem(remoteErrorText(error));
     } finally {
@@ -686,6 +733,71 @@ function Composer({
                   </option>
                 ))}
               </select>
+              {picks.models.length > 0 ? (
+                <>
+                  <label className="visually-hidden" htmlFor={modelId}>
+                    {pickCopy.model}
+                  </label>
+                  <select
+                    id={modelId}
+                    className="assistant__select remote-composer__mode"
+                    value={model}
+                    onChange={(event) => setPickedModel(event.target.value)}
+                    disabled={Boolean(blocker)}
+                    title={`${pickCopy.model}. ${pickCopy.applies}`}
+                  >
+                    <option value="">{pickCopy.defaultModel}</option>
+                    {[...new Set([...picks.models, ...(model ? [model] : [])])].map((value) => (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : null}
+              {picks.efforts.length > 0 ? (
+                <>
+                  <label className="visually-hidden" htmlFor={effortId}>
+                    {pickCopy.effort}
+                  </label>
+                  <select
+                    id={effortId}
+                    className="assistant__select remote-composer__mode"
+                    value={effort}
+                    onChange={(event) => setPickedEffort(event.target.value)}
+                    disabled={Boolean(blocker)}
+                    title={`${pickCopy.effort}. ${pickCopy.applies}`}
+                  >
+                    <option value="">{pickCopy.defaultEffort}</option>
+                    {picks.efforts.map((value) => (
+                      <option key={value} value={value}>
+                        {pickCopy.efforts[value] ?? value}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : null}
+              {percent !== null ? (
+                <span
+                  className={`remote-gauge${percent >= CONTEXT_WARN ? ' remote-gauge--warn' : ''}`}
+                  role="img"
+                  aria-label={percent >= CONTEXT_WARN ? `${pickCopy.gauge(percent)}. ${pickCopy.near}` : pickCopy.gauge(percent)}
+                  title={pickCopy.gauge(percent)}
+                >
+                  <span className="remote-gauge__fill" style={{ width: `${percent}%` }} />
+                </span>
+              ) : null}
+              {compactTaken && percent !== null && percent >= CONTEXT_WARN ? (
+                <button
+                  type="button"
+                  className="button button--plain remote-composer__compact"
+                  onClick={() => void compact()}
+                  disabled={Boolean(blocker) || sending}
+                  title={pickCopy.compactHelp}
+                >
+                  {pickCopy.compact}
+                </button>
+              ) : null}
             </>
           )}
           <span className="remote-composer__send">

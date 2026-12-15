@@ -1214,6 +1214,10 @@ _SCHEMA = (
     """
     ALTER TABLE remote_commands ADD COLUMN precheck TEXT;
     """,
+    # The reasoning effort a command asks for (hub_sessions_remote.py, NULL: the agent's own).
+    """
+    ALTER TABLE remote_commands ADD COLUMN effort TEXT;
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word
@@ -1459,6 +1463,15 @@ def _response(row: sqlite3.Row) -> claude_quota.Response | None:
         at = None
     key = f"{row['stream']}/{row['key']}"
     return claude_quota.Response(row["session_id"], key, row["machine"], at, weight)
+
+
+CONTEXT_WINDOWS = (200_000, 1_000_000)
+
+
+def _context_window(used: int) -> int:
+    """The window a prompt of ``used`` tokens counts against: the usual one, or the long one
+    once the session went past it (a transcript does not say which a session runs with)."""
+    return next((w for w in CONTEXT_WINDOWS if used <= w), CONTEXT_WINDOWS[-1])
 
 
 class SessionStore:
@@ -1839,6 +1852,7 @@ class SessionStore:
                 if row[name]:
                     over.setdefault(threshold, claude_prices.Tokens()).add(tokens)
         quota = self._quota_of(counted)
+        context = self._context_of(ids)
         found = {}
         for session_id, partial in counted.items():
             total = claude_prices.Tokens()
@@ -1866,8 +1880,28 @@ class SessionStore:
                 "lines_added": added,
                 "lines_removed": removed,
                 "quota": quota.get(session_id),
+                "context": context.get(session_id),
             }
         return found
+
+    def _context_of(self, ids: list[str]) -> dict[str, dict[str, Any]]:
+        """Each session's context window as its last response left it (API §8.3
+        ``usage.context``): the prompt that response read, and the window it counts against."""
+        rows = self._db.execute(
+            "SELECT session_id, model, input + cache_read + cache_write AS used FROM ("  # noqa: S608
+            "SELECT *, ROW_NUMBER() OVER (PARTITION BY session_id "
+            "ORDER BY COALESCE(at, '') DESC, line DESC) AS n FROM session_usage "
+            f"WHERE session_id IN ({_placeholders(ids)})) WHERE n = 1",
+            ids,
+        ).fetchall()
+        return {
+            row["session_id"]: {
+                "tokens": row["used"],
+                "window": _context_window(row["used"]),
+            }
+            for row in rows
+            if row["used"]
+        }
 
     def _quota_of(self, counted: dict[str, bool]) -> dict[str, dict[str, Any]]:
         """Each session's estimated share of the plan's windows (API §8.3 ``usage.quota``):

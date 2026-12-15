@@ -336,6 +336,38 @@ export function agentSupports(machine: RemoteMachine | undefined, agent: CodingA
   return agent === 'claude' ? (CLAUDE_ONLY[0]?.supports ?? none) : none;
 }
 
+/** The models and efforts the computer's runner offers for an agent: none for one that says none. */
+export function agentPicks(machine: RemoteMachine | undefined, agent: CodingAgent): { models: string[]; efforts: string[] } {
+  const found = (machine?.agents ?? []).find((item) => item.id === agent);
+  return { models: found?.models ?? [], efforts: found?.efforts ?? [] };
+}
+
+/** What a message ran with, as a short line: "sonnet · High"; null when it named nothing. */
+export function pickedLine(command: Pick<RemoteCommand, 'model' | 'effort'>): string | null {
+  const parts = [command.model, command.effort ? (remoteCopy.pick.efforts[command.effort] ?? command.effort) : null];
+  const named = parts.filter((part): part is string => typeof part === 'string' && part !== '');
+  return named.length > 0 ? named.join(' · ') : null;
+}
+
+/** The model and effort the session's latest message ran with (empty strings for the default). */
+export function latestPick(commands: readonly RemoteCommand[]): { model: string; effort: string } {
+  const last = [...commands]
+    .filter((command) => command.kind === 'send' || command.kind === 'start')
+    .sort((a, b) => (parseInstant(b.created_at)?.getTime() ?? 0) - (parseInstant(a.created_at)?.getTime() ?? 0))[0];
+  return { model: last?.model ?? '', effort: last?.effort ?? '' };
+}
+
+/** From this share of the context window the gauge warns and "Compact" is offered. */
+export const CONTEXT_WARN = 80;
+
+/** The context window used, in whole percent (at most 100); null when the hub did not say. */
+export function contextPercent(context: { tokens?: unknown; window?: unknown } | null | undefined): number | null {
+  const tokens = context?.tokens;
+  const window = context?.window;
+  if (typeof tokens !== 'number' || typeof window !== 'number' || !(window > 0) || tokens < 0) return null;
+  return Math.min(100, Math.round((tokens / window) * 100));
+}
+
 /** The agents a new session may start with on that computer, Claude Code first. */
 export function startAgents(machine: RemoteMachine | undefined, offered: boolean): MachineAgent[] {
   const agents = offered ? (machine?.agents ?? CLAUDE_ONLY) : CLAUDE_ONLY;

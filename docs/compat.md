@@ -242,6 +242,16 @@ older hub, which skips them, and sends a `diff` only for a command that asked fo
 older hub never receives one. A discarded run's worktree may go without a PR: an older runner
 removes it by the hub's answer as for any other, after its own look that nothing can be lost.
 
+A message's model and effort and the context gauge ([hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app))
+are optional fields only: `efforts` and `supports.compact` on a computer's agents, `effort` on a start
+and a command, `model` and `effort` on a send, `usage.context` on a session. The hub's expected runner
+version rises to 1.14. A runner older than 1.14 reports no `efforts`: the hub refuses an effort for it
+with `422 agent_unsupported` and an app shows no effort picker or Compact (it shows the models it lists
+from 1.6), and an older runner ignores the fields of a command, which the hub sends only when set. A
+runner 1.14 sends `efforts` to an older hub, which skips it; an older app never sends the fields, and
+the session keeps what its last message used. An app shows the gauge only for a session whose hub sends
+`usage.context`.
+
 A session's changes (`sessions_changes`, [hub-api.md §8.12](hub-api.md#812-a-sessions-changes-and-notes-on-them))
 are new routes, a new runner route and a new optional field on the runner's poll answer
 (`changes`, the requests waiting). An app shows "Changes" only on a hub that lists the

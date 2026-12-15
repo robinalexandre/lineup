@@ -44,7 +44,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.13"
+VERSION = "1.14"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -2175,6 +2175,7 @@ def claude_args(
         args += ["--setting-sources", "user", "--strict-mcp-config", "--mcp-config"]
         args += ['{"mcpServers":{}}']
     args += model_args("claude", command)
+    args += effort_args("claude", command)
     args += ["--resume", session_id] if resume else ["--session-id", session_id]
     if shared:
         args += ["--append-system-prompt", SHARED_NOTE]
@@ -2697,6 +2698,9 @@ class Live:
         self.runner, self.first = runner, first
         self.session_id: str = first.command["session_id"]
         self.mode: str = first.command["permission_mode"]
+        # Command-line flags: another model or effort needs a new process.
+        self.model: str | None = first.command.get("model")
+        self.effort: str | None = first.command.get("effort")
         self.key = first.id
         self.deliveries: list[Delivery] = [first]
         self.lock = threading.Lock()
@@ -2741,6 +2745,8 @@ class Live:
         return (
             command["kind"] == "send"
             and command["permission_mode"] == self.mode
+            and command.get("model") == self.model
+            and command.get("effort") == self.effort
             and not self.closing
             and process is not None
             and process.poll() is None
@@ -3660,6 +3666,8 @@ SUPPORTS = (
     "remote_control",
     # Runner 1.12: a new branch from a chosen base, and a pull request's head branch.
     "start_source",
+    # Runner 1.14: the agent takes its context compacted with /compact.
+    "compact",
 )
 
 
@@ -3723,6 +3731,7 @@ class Codex:
         "plan": True,
         "auto": True,
         "start_source": True,
+        "compact": False,
     }
 
     def supports_here(self, files: Files) -> dict[str, bool]:
@@ -3778,6 +3787,28 @@ AGENTS: dict[str, Any] = {"claude": ClaudeCode(), "codex": Codex()}
 DEFAULT_MODELS: dict[str, tuple[str, ...]] = {"claude": ("opus", "sonnet", "haiku"), "codex": ()}
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,79}")
 MAX_MODELS = 20
+# The reasoning efforts each agent takes from the app (runner 1.14), as its own flag spells them.
+EFFORTS: dict[str, tuple[str, ...]] = {
+    "claude": ("low", "medium", "high"),
+    "codex": ("low", "medium", "high"),
+}
+
+
+def efforts_of(agent: str) -> list[str]:
+    return list(EFFORTS.get(agent, ()))
+
+
+def effort_args(agent: str, command: dict[str, Any]) -> list[str]:
+    """The effort flag of a command that names one, checked again here against what the
+    agent takes; a fixed spelling per agent, never the received text."""
+    effort = command.get("effort")
+    if effort is None:
+        return []
+    if effort not in EFFORTS.get(agent, ()):
+        raise RuntimeError("not an effort this agent takes")
+    if agent == "codex":
+        return ["-c", f'model_reasoning_effort="{effort}"']
+    return ["--effort", effort]
 
 
 def models_of(config: dict[str, Any], agent: str) -> list[str]:
@@ -3839,6 +3870,7 @@ def codex_args(codex: str, command: dict[str, Any], thread: str | None) -> list[
         "--sandbox",
         CODEX_SANDBOX[mode],
         *model_args("codex", command),
+        *effort_args("codex", command),
     ]
     args += ["-c", f'approval_policy="{CODEX_APPROVAL[mode]}"']
     reviewer = CODEX_REVIEWER.get(mode, "user")
@@ -4526,6 +4558,7 @@ class Runner:
                 "installed": installed(self.program(agent.id)),
                 "supports": agent.supports_here(self.files),
                 "models": models_of(self.config, agent.id),
+                "efforts": efforts_of(agent.id),
             }
             for agent in AGENTS.values()
         ]
@@ -4602,7 +4635,8 @@ class Runner:
             live = self.lives.get(command["session_id"])
             if live is not None and live.thread.is_alive():
                 if not live.accepts(command):
-                    # Another permission mode: a new process once this one has nothing left.
+                    # Another permission mode, model or effort: a new process once this
+                    # one has nothing left.
                     if live.idle():
                         live.close()
                     self.held[command["id"]] = "busy"
@@ -4778,6 +4812,8 @@ def _sane(command: Any) -> bool:
     attachments = command.get("attachments")
     model = command.get("model")
     if model is not None and not (isinstance(model, str) and MODEL.fullmatch(model)):
+        return False
+    if command.get("effort") not in (None, *EFFORTS.get(agent_of(command), ())):
         return False
     if command.get("diff") not in (None, True, False):
         return False
