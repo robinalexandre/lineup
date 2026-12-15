@@ -1815,6 +1815,41 @@ def taken_in_transcript(paths: Any, session_id: str, message_uuid: str) -> bool:
     return False
 
 
+def write_titles(paths: Any, renames: Any, busy: set[str]) -> dict[str, str]:
+    """The renames made in an app, written the way Claude Code's own `/rename` writes one: a
+    `custom-title` line at the end of the session's transcript on this computer. A session
+    this runner is running is left for the next poll; the hub keeps asking until told."""
+    done: dict[str, str] = {}
+    if not isinstance(renames, list):
+        return done
+    for item in renames[:50]:
+        if not isinstance(item, dict):
+            continue
+        session_id, title = item.get("session_id"), item.get("title")
+        if (
+            not isinstance(session_id, str)
+            or not SESSION_ID.fullmatch(session_id)
+            or session_id in busy
+            or not isinstance(title, str)
+            or not title.strip()
+            or len(title) > 400
+        ):
+            continue
+        line = json.dumps(
+            {"type": "custom-title", "customTitle": title, "sessionId": session_id},
+            ensure_ascii=False,
+        )
+        for transcript in paths.projects.glob(f"*/{session_id}.jsonl"):
+            try:
+                with transcript.open("ab") as fh:
+                    fh.write(f"{line}\n".encode())
+            except OSError:
+                continue
+            done[session_id] = title
+            break
+    return done
+
+
 def has_transcript(paths: Any, session_id: str) -> bool:
     return any(paths.projects.glob(f"*/{session_id}.jsonl"))
 
@@ -3841,6 +3876,8 @@ class Runner:
         # When the computer's status last went with a poll (API §8.9).
         self.status_state: dict[str, Any] = {}
         self.awake = KeepAwake(files=files)
+        # The titles written into Claude Code's transcripts, told to the hub with the next poll.
+        self.renamed: dict[str, str] = {}
 
     def upload(self) -> None:
         """The reply on its way: the uploader sends what the transcript gained."""
@@ -3881,6 +3918,8 @@ class Runner:
             "agents": self.agents(),
             "wait": wait,
         }
+        if self.renamed:
+            report["renamed"] = dict(self.renamed)
         now = time.time()
         if su.status_due(self.status_state, now):
             # The computer's battery, memory and disk ride the poll, a few times an hour.
@@ -3935,6 +3974,7 @@ class Runner:
         answer = self.hub.call(
             "POST", "/sessions/remote/runner/poll", self.report(wait), seconds=wait + 15
         )
+        self.renamed = write_titles(self.paths, answer.get("renames"), set(self.lives))
         for command_id in answer.get("stop") or []:
             for live in self.lives.values():
                 live.stop(command_id)

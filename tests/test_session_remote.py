@@ -1156,6 +1156,23 @@ def test_the_transcript_check_reads_only_the_user_message_under_that_uuid(files)
     assert not sr.taken_in_transcript(files.paths, "*", UUID_A)
 
 
+def test_a_rename_is_written_as_claude_codes_own_title_line(files):
+    transcript = files.paths.projects / "-dev-widgets" / f"{SESSION}.jsonl"
+    transcript.parent.mkdir()
+    transcript.write_text(json.dumps({"type": "user", "uuid": UUID_A}) + "\n")
+    asked = [{"session_id": SESSION, "title": "Importer rewrite"}]
+    assert sr.write_titles(files.paths, asked, busy={SESSION}) == {}
+    assert sr.write_titles(files.paths, asked, busy=set()) == {SESSION: "Importer rewrite"}
+    last = json.loads(transcript.read_text().splitlines()[-1])
+    assert last == {"type": "custom-title", "customTitle": "Importer rewrite", "sessionId": SESSION}
+    # Anything odd, or a session with no transcript here, writes nothing.
+    odd = [{"session_id": "../x", "title": "x"}, {"session_id": SESSION, "title": " "}, 3]
+    assert sr.write_titles(files.paths, odd, busy=set()) == {}
+    elsewhere = [{"session_id": UUID_A, "title": "x"}]
+    assert sr.write_titles(files.paths, elsewhere, busy=set()) == {}
+    assert sr.write_titles(files.paths, None, busy=set()) == {}
+
+
 def test_an_image_reaches_the_session_checked_on_its_bytes(paired, hub, repo, fake_claude):
     script, record = fake_claude
     data = base64.b64encode(PNG).decode()

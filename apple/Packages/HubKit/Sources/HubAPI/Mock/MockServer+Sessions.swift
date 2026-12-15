@@ -9,6 +9,9 @@ extension MockServer {
         if ["PUT", "DELETE"].contains(request.method), parts.count >= 3, parts[1] == "pr-links" {
             return try prLinkRoute(request, parts: parts)
         }
+        if ["PATCH", "DELETE"].contains(request.method), parts.count == 1 {
+            return try manageRoute(request, id: parts[0])
+        }
         guard request.method == "GET" else { throw .forbidden }
         let id = parts.first ?? ""
         if parts.count == 2, parts[1] == "rights" { return try sessionRightsRoute(id) }
@@ -34,10 +37,11 @@ extension MockServer {
             if let detail = db.sessionDetail, detail.session.id == id {
                 var copy = detail
                 copy.session = session
+                copy.note = db.sessionNotes[id] ?? copy.note
                 return .json(copy)
             }
             let outline = [SessionDetailOut.Entry(index: 0, ts: session.startedAt, text: session.title ?? "")]
-            return .json(SessionDetailOut(session: session, outline: outline, agents: []))
+            return .json(SessionDetailOut(session: session, outline: outline, agents: [], note: db.sessionNotes[id]))
 
         case "*/messages":
             guard let session = db.sessions.first(where: { $0.id == id }) else { throw .notFound }
@@ -169,15 +173,35 @@ extension MockServer {
     private func filterSessions(_ request: MockRequest) throws(APIError) -> [SessionSummary] {
         let kind = request.value("kind") ?? "interactive"
         guard ["interactive", "automation", "all"].contains(kind) else { throw .badRequest(detail: "unknown kind") }
+        let archived = request.value("archived") ?? (request.path.hasSuffix("/search") ? "include" : "exclude")
         return db.sessions.filter { session in
-            (kind == "all" || session.kind.rawValue == kind)
+            (archived == "include" || session.isArchived == (archived == "only"))
+                && (kind == "all" || session.kind.rawValue == kind)
                 && (request.value("repo").map { $0 == session.repo } ?? true)
                 && (request.value("machine").map { $0 == session.machine } ?? true)
                 && (request.value("branch").map { $0 == session.branch } ?? true)
                 && (request.value("from").map { db.clock.day(of: session.lastAt ?? .distantPast) >= $0 } ?? true)
                 && (request.value("to").map { db.clock.day(of: session.startedAt ?? .distantPast) <= $0 } ?? true)
         }
-        .sorted { ($0.lastAt ?? .distantPast) > ($1.lastAt ?? .distantPast) }
+        .sorted {
+            $0.isPinned != $1.isPinned ? $0.isPinned : ($0.lastAt ?? .distantPast) > ($1.lastAt ?? .distantPast)
+        }
+    }
+
+    /// `PATCH` / `DELETE /sessions/{id}` (§8.3, `sessions_manage`): the change shows on the session
+    /// at once; a delete drops the hub's copy.
+    private func manageRoute(_ request: MockRequest, id: String) throws(APIError) -> MockResponse {
+        guard let index = db.sessions.firstIndex(where: { $0.id == id }) else { throw .notFound }
+        if request.method == "DELETE" {
+            db.sessions.remove(at: index)
+            return .noContent
+        }
+        guard let body = request.body, let changes = try? HubJSON.decode(SessionChanges.self, from: body) else {
+            throw .badRequest(detail: "send at least one of title, pinned, archived, note, done_means")
+        }
+        db.sessions[index] = changes.applied(to: db.sessions[index])
+        if let note = changes.note { db.sessionNotes[id] = note }
+        return .json(SessionDetailOut(session: db.sessions[index], outline: [], agents: [], note: db.sessionNotes[id] ?? ""))
     }
 
     private func messages(for session: SessionSummary, stream: String) -> [Message] {
@@ -313,6 +337,7 @@ struct SessionDetailOut: Encodable {
     var session: SessionSummary
     var outline: [Entry]
     var agents: [SessionAgent]
+    var note: String?
 }
 
 struct MessagesPageOut: Encodable {

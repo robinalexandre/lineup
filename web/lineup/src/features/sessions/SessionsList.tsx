@@ -8,7 +8,8 @@ import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { isHubError } from '../../api/errors';
 import type { SessionSummary } from '../../api/overview';
-import type { SearchHit, SearchScope, SessionKind } from '../../api/sessions';
+import { offersSessionManage, type SearchHit, type SearchScope, type SessionKind } from '../../api/sessions';
+import { manageCopy } from './manageCopy';
 import { Banner, EmptyState, SkeletonRow, StatusGlyph } from '../../design/components';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { clock, parseInstant } from '../../shared/format';
@@ -98,6 +99,16 @@ export function FilterBar({ filter, onChange }: { filter: ListFilter; onChange: 
     <div className="sessions-filters" role="group" aria-label={copy.label}>
       {kindChip('interactive', copy.interactive)}
       {kindChip('automation', copy.automation)}
+      {offersSessionManage() ? (
+        <button
+          type="button"
+          className={`chip-toggle${filter.archived ? ' is-active' : ''}`}
+          aria-pressed={Boolean(filter.archived)}
+          onClick={() => onChange({ ...filter, archived: !filter.archived })}
+        >
+          {manageCopy.archivedFilter}
+        </button>
+      ) : null}
       <span className="sessions-filters__divider" aria-hidden="true" />
       <MenuChip
         label={copy.repo}
@@ -203,8 +214,9 @@ export function SessionsListPane({
   const prompts = usePendingPrompts().data;
   const groups = useMemo(() => {
     const waiting = new Set((prompts ?? []).filter((prompt) => prompt.state === 'pending').map((prompt) => prompt.session_id));
-    return groupByPlace(dedupe(sessions), (session) => sessionWorkStatus(session, { waitingPrompts: waiting.has(session.id) ? 1 : 0 }));
-  }, [sessions, prompts]);
+    return groupByPlace(dedupe(sessions).filter((session) => !session.pinned || filter.archived), (session) => sessionWorkStatus(session, { waitingPrompts: waiting.has(session.id) ? 1 : 0 }));
+  }, [sessions, prompts, filter.archived]);
+  const pinned = useMemo(() => (filter.archived ? [] : dedupe(sessions).filter((session) => session.pinned)), [sessions, filter.archived]);
   const sources = list.data?.pages[0]?.data.sources;
 
   let body: ReactNode;
@@ -225,6 +237,20 @@ export function SessionsListPane({
     const uploads = uploadsLine(sources?.sessions, now);
     body = (
       <>
+        {pinned.length > 0 ? (
+          <section className="place-computer" aria-label={manageCopy.pinned}>
+            <h2 className="place-computer__head">
+              <Glyph name="pinned" size={14} />
+              <span className="place-computer__name">{manageCopy.pinned}</span>
+              <span className="place-computer__count t-caption">{sessionsCopy.footer.count(pinned.length)}</span>
+            </h2>
+            <ul className="list-section__rows">
+              {pinned.map((session) => (
+                <SessionRow key={session.id} session={session} now={now} to={transcriptPath(session.id, {}, keep)} selected={session.id === selectedId} />
+              ))}
+            </ul>
+          </section>
+        ) : null}
         {groups.map((computer, index) => (
           <section key={computer.machine} className="place-computer" aria-labelledby={`sessions-computer-${index}`}>
             <h2 className="place-computer__head">

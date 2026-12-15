@@ -201,6 +201,12 @@ export interface SessionSummary {
   /** Where the session opens in the Claude app, once its runner opened it under Remote Control;
    * absent on an older hub. */
   remote_control_url?: string | null;
+  /** Kept on the hub (feature `sessions_manage`); absent on an older one. */
+  pinned?: boolean;
+  archived?: boolean;
+  /** What the user said done means for this piece of work, given to the agent with the first message. */
+  done_means?: string | null;
+  has_note?: boolean;
 }
 
 /** A session's tokens and lines, counted by its computer; the cost is an estimate at list price. */

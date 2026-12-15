@@ -122,6 +122,35 @@ The real-shaped transcripts the rule is tested on are in `tests/fixtures/session
 An older uploader sends only the winning name; the hub then applies the same rule to what it
 has. A session's title in the search index follows the pick of its last upload.
 
+## Renaming, pinning, archiving and annotating a session
+
+While the hub lists `sessions_manage` in `GET /about`, every app (web, iPhone, iPad, Mac)
+lets you keep a few things about a session on the hub. None of it is written into the
+agent's transcript, except the rename:
+
+- **Rename.** Your name wins over every generated title, and the list's search finds it.
+  For a Claude Code session, the runner on its computer also writes it into the transcript
+  as `/rename` does, so the terminal shows the same name (only with that computer's runner on,
+  and not while the runner itself is running that session; it tries again at its next poll).
+  A Codex session keeps the name on the hub alone. Renaming needs a trusted device, as
+  sending a message does.
+- **Pin.** A pinned session opens the list, whatever its age.
+- **Archive.** An archived session leaves the list (the "Archivées" filter shows them, and
+  the search still finds them) and comes back by itself with the next message, from the
+  computer or from the app.
+- **Delete.** The apps ask first. Only the hub's copy goes: the transcript on the computer is
+  not touched, and the hub does not take that session back from the uploader. A trusted
+  device only.
+- **Note.** A Markdown note per session, kept on the hub and never sent to the agent. The row
+  shows a note mark.
+- **Done means.** One line saying what finishing this piece of work looks like. It shows on
+  the session's row, and when you start a session from the app the agent reads it after your
+  first message (`Done means: …`).
+
+On iPhone the pin and the archive are swipes on the row, with the rename, the note and the
+delete in its long-press menu; on the Mac and iPad they are in the context menu, and on the
+web in the row's menu. An older hub shows none of it.
+
 ## Claude's plan
 
 When Claude plans its work, the session shows the plan: each step, the one in progress, the

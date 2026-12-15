@@ -58,6 +58,7 @@ struct SessionRow: View {
                     capsules
                 }
             }
+            doneMeansView
             lastPromptView
             lastReplyView
             agentsView
@@ -90,6 +91,7 @@ struct SessionRow: View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             titleView
             if hasContext { contextView }
+            doneMeansView
             lastPromptView
             lastReplyView
             agentsView
@@ -116,6 +118,28 @@ struct SessionRow: View {
             if let agent = otherAgent {
                 Chip(agent, tone: .neutral, size: .small).fixedSize()
             }
+            if session.isPinned {
+                Image(systemName: "pin.fill").font(.hub.rowContext).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            if session.hasNote == true {
+                Image(systemName: "note.text").font(.hub.rowContext).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// What the user said done means for this piece of work (`sessions_manage`).
+    @ViewBuilder
+    private var doneMeansView: some View {
+        if let line = session.doneMeans?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty {
+            Label {
+                Text(SessionsCopy.string("sessions.row.done_means \(line)")).lineLimit(1).truncationMode(.tail)
+            } icon: {
+                Image(systemName: "flag.checkered")
+            }
+            .font(.hub.rowContext)
+            .foregroundStyle(.secondary)
         }
     }
 

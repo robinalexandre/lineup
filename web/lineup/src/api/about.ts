@@ -69,6 +69,9 @@ export const FEATURES = [
   'sessions_plan',
   // A PR linked to a session or unlinked by hand (§8.8): absent from a hub that predates it.
   'sessions_pr_links_manual',
+  // Rename, pin, archive, note and delete a session, and its "done means" line (§8.3): absent from a
+  // hub that predates it.
+  'sessions_manage',
   // Each computer's battery, CPU, memory and disk (§8.9): absent from a hub that predates it.
   'computers_status',
   // Each computer's state, Wake and Sleep in Réglages › Appareils (§8.9): absent from a hub that

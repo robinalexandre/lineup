@@ -75,6 +75,8 @@ export interface SessionDetail {
   agents: SessionAgent[];
   /** Absent on a hub without `sessions_plan`; read it through `readPlan`. */
   plan?: unknown;
+  /** The session's Markdown note (feature `sessions_manage`); absent on an older hub. */
+  note?: string;
 }
 
 const PLAN_STATUSES: readonly string[] = ['pending', 'in_progress', 'completed'];
@@ -185,6 +187,8 @@ export interface SessionsFilter {
   branch?: string | null;
   from?: LocalDay | null;
   to?: LocalDay | null;
+  /** `only` lists the archived sessions; the hub leaves them out by default (feature `sessions_manage`). */
+  archived?: 'only';
 }
 
 /** Messages per transcript page; pages sit on fixed bounds (page k holds k × size … ). */
@@ -204,6 +208,7 @@ function filterQuery(filter: SessionsFilter, withBranch: boolean) {
     branch: withBranch ? (filter.branch ?? undefined) : undefined,
     from: filter.from ?? undefined,
     to: filter.to ?? undefined,
+    archived: filter.archived,
   };
 }
 
@@ -278,6 +283,30 @@ export function linkSessionPr(client: HubClient, sessionId: string, pr: PrRef): 
 /** Unlinks a PR from a session by hand, one found automatically included. */
 export function unlinkSessionPr(client: HubClient, sessionId: string, pr: PrRef): Promise<SessionPrLinks> {
   return client.request<SessionPrLinks>(prLinkPath(sessionId, pr), { method: 'DELETE', idempotencyKey: false });
+}
+
+/** The hub keeps a rename, a pin, an archive, a note and a "done means" line per session (§8.3). */
+export function offersSessionManage(): boolean {
+  const features = aboutStore.get().features;
+  return features !== undefined && features.includes('sessions_manage');
+}
+
+/** What `PATCH /sessions/{id}` changes; a field left out stays, `null` takes a title, note or line back. */
+export interface SessionChanges {
+  title?: string | null;
+  pinned?: boolean;
+  archived?: boolean;
+  note?: string | null;
+  done_means?: string | null;
+}
+
+export function manageSession(client: HubClient, sessionId: string, changes: SessionChanges): Promise<SessionDetail> {
+  return client.request<SessionDetail>(`/sessions/${enc(sessionId)}`, { method: 'PATCH', body: changes, idempotencyKey: false });
+}
+
+/** Forgets the session on the hub; its transcript on the computer stays. */
+export async function deleteSession(client: HubClient, sessionId: string): Promise<void> {
+  await client.request<unknown>(`/sessions/${enc(sessionId)}`, { method: 'DELETE', idempotencyKey: false });
 }
 
 /** One computer's latest status (`GET /sessions/computers`, §8.9); each figure is null when unknown. */

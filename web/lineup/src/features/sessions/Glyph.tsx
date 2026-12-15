@@ -64,6 +64,7 @@ const PATHS = {
       <path d="M12 7.5V12l3 2" />
     </>
   ),
+  pinned: <path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" />,
   info: (
     <>
       <circle cx="12" cy="12" r="8.5" />

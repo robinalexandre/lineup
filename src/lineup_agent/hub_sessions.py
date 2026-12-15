@@ -39,10 +39,11 @@ from lineup_agent.hub import (
     respond,
 )
 from lineup_agent.hub import visible as _visible
+from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_store import Device, iso
 from lineup_agent.redaction import bounded, holds_secret, redact
 from lineup_agent.session_plan import plan_counts, read_plan
-from lineup_agent.session_titles import pick_title
+from lineup_agent.session_titles import pick_title, title_text
 
 log = logging.getLogger(__name__)
 
@@ -609,6 +610,8 @@ class Filters:
     # The space every session is in under the user's rule set (API §3: the kind
     # ``session``, Pro when HUB_PRO_KINDS names it, else Perso).
     sessions_space: str = "pro"
+    # Feature ``sessions_manage``: the list leaves archived sessions out, a search keeps them.
+    archived: str = "exclude"
 
     def sql(self, alias: str = "s") -> tuple[str, list[Any]]:
         clauses: list[str] = []
@@ -625,6 +628,10 @@ class Filters:
         if self.branch is not None:
             clauses.append(f"{alias}.branch = ?")
             params.append(self.branch)
+        if self.archived == "exclude":
+            clauses.append(f"{alias}.archived_at IS NULL")
+        elif self.archived == "only":
+            clauses.append(f"{alias}.archived_at IS NOT NULL")
         if self.start is not None:
             clauses.append(f"{alias}.last_at >= ?")
             params.append(self.start)
@@ -678,7 +685,7 @@ def _query_day(request: Request, key: str) -> date | None:
         raise bad_request(f"{key} is a day, YYYY-MM-DD.") from None
 
 
-def _filters(request: Request) -> Filters:
+def _filters(request: Request, archived: str = "exclude") -> Filters:
     zone = _zone(request)
     start_day, end_day = _query_day(request, "from"), _query_day(request, "to")
     if start_day and end_day and end_day < start_day:
@@ -697,6 +704,7 @@ def _filters(request: Request) -> Filters:
         end=end,
         space=_query_choice(request, "space", SPACES, "all"),
         sessions_space=session_store(request).space(),
+        archived=_query_choice(request, "archived", ARCHIVED_CHOICES, archived),
     )
 
 
@@ -1173,6 +1181,23 @@ _SCHEMA = (
     """
     ALTER TABLE sessions ADD COLUMN remote_control_url TEXT;
     """,
+    # What the user keeps on the hub about a session (API §8.3, feature ``sessions_manage``):
+    # a rename that wins over the generated title and the one last sent to the agent, a pin,
+    # an archive, a Markdown note and the "done means" line; and the sessions deleted from
+    # the hub, which an uploader's later batches never bring back.
+    """
+    ALTER TABLE sessions ADD COLUMN hub_title TEXT;
+    ALTER TABLE sessions ADD COLUMN agent_synced_title TEXT;
+    ALTER TABLE sessions ADD COLUMN pinned_at TEXT;
+    ALTER TABLE sessions ADD COLUMN archived_at TEXT;
+    ALTER TABLE sessions ADD COLUMN note TEXT;
+    ALTER TABLE sessions ADD COLUMN done_means TEXT;
+    CREATE TABLE deleted_sessions (
+        id TEXT PRIMARY KEY,
+        machine TEXT NOT NULL,
+        deleted_at TEXT NOT NULL
+    );
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word
@@ -1192,7 +1217,30 @@ _SUMMARY_COLUMNS = (
     "s.id, s.kind, s.machine, s.repo, s.worktree, s.branch, s.custom_title, s.ai_title, "
     "s.agent_title, s.first_prompt, s.last_prompt, s.sent_last_prompt, s.entrypoint, s.version, "
     "s.started_at, s.last_at, s.messages, s.prompts, s.prs, s.agents, s.cwd, s.agent, "
-    "s.native_id, s.remote_control_url"
+    "s.native_id, s.remote_control_url, s.hub_title, s.pinned_at, s.archived_at, s.done_means, "
+    "(s.note IS NOT NULL AND s.note != '') AS has_note"
+)
+
+MAX_NOTE = 20000
+MAX_DONE_MEANS = 300
+ARCHIVED_CHOICES = ("exclude", "include", "only")
+# The tables that hold a session's own rows by ``session_id``, emptied when it is deleted.
+_SESSION_TABLES = (
+    "streams",
+    "messages",
+    "titles_fts",
+    "open_sessions",
+    "session_states",
+    "remote_commands",
+    "remote_prompts",
+    "remote_activity",
+    "session_rights",
+    "session_branches",
+    "session_usage",
+    "session_edits",
+    "session_live",
+    "session_pr_links",
+    "remote_race_runs",
 )
 
 
@@ -1229,7 +1277,11 @@ class Ingested:
 
 
 def _title(row: sqlite3.Row) -> tuple[str | None, str | None]:
-    """The session's title and its source, by the rule every uploader runs too."""
+    """The session's title and its source, by the rule every uploader runs too; a rename made
+    in an app wins over all of them and counts as the user's own (``custom``)."""
+    renamed = title_text(row["hub_title"])
+    if renamed:
+        return renamed, "custom"
     return pick_title(row["custom_title"], row["ai_title"], row["agent_title"], row["first_prompt"])
 
 
@@ -1276,6 +1328,11 @@ def _summary(
         # Where the session opens in the agent's own app, once its runner opened it under
         # Remote Control and said so; None otherwise.
         "remote_control_url": row["remote_control_url"],
+        # Feature ``sessions_manage``: kept on the hub, never in the agent's transcript.
+        "pinned": row["pinned_at"] is not None,
+        "archived": row["archived_at"] is not None,
+        "done_means": row["done_means"],
+        "has_note": bool(row["has_note"]),
     }
 
 
@@ -1434,6 +1491,9 @@ class SessionStore:
             owner = db.execute("SELECT machine FROM sessions WHERE id = ?", (meta.id,)).fetchone()
             if owner is not None and owner["machine"] != batch.machine:
                 raise OtherMachine(owner["machine"])
+            if db.execute("SELECT 1 FROM deleted_sessions WHERE id = ?", (meta.id,)).fetchone():
+                # Deleted from the hub: answered as stored so the uploader moves on, kept out.
+                return Ingested(meta.id, meta.stream, batch.to_line, 0)
             row = db.execute(
                 "SELECT next_line FROM streams WHERE session_id = ? AND stream = ?",
                 (meta.id, meta.stream),
@@ -1480,12 +1540,25 @@ class SessionStore:
                 start = 0 if batch.reset else batch.messages[0].line
                 self._fold(meta.id, meta.stream, start)
             self._refresh(meta.id, stamp)
+            self._restore_if_active(meta.id, batch)
             db.execute(
                 "INSERT INTO uploads (machine, last_upload_at) VALUES (?, ?) "
                 "ON CONFLICT (machine) DO UPDATE SET last_upload_at = excluded.last_upload_at",
                 (batch.machine, stamp),
             )
         return Ingested(meta.id, meta.stream, next_line, len(batch.messages))
+
+    def _restore_if_active(self, session_id: str, batch: Batch) -> None:
+        """An archived session comes back to the list with a message newer than its archive."""
+        row = self._db.execute(
+            "SELECT archived_at FROM sessions WHERE id = ?", (session_id,)
+        ).fetchone()
+        if row is None or row["archived_at"] is None:
+            return
+        if any(
+            message.ts is not None and message.ts > row["archived_at"] for message in batch.messages
+        ):
+            self._db.execute("UPDATE sessions SET archived_at = NULL WHERE id = ?", (session_id,))
 
     def _upsert_session(
         self, meta: SessionMeta, machine: str, stamp: str, *, reset: bool = False
@@ -1891,8 +1964,8 @@ class SessionStore:
             (session_id,),
         ).fetchone()
         current = db.execute(
-            "SELECT started_at, last_at, custom_title, ai_title, agent_title FROM sessions "
-            "WHERE id = ?",
+            "SELECT started_at, last_at, custom_title, ai_title, agent_title, hub_title "
+            "FROM sessions WHERE id = ?",
             (session_id,),
         ).fetchone()
         first_prompt = clean_line(first["text"], TITLE_LIMIT) if first else None
@@ -1912,8 +1985,11 @@ class SessionStore:
             ),
         )
         db.execute("DELETE FROM titles_fts WHERE session_id = ?", (session_id,))
-        title, _ = pick_title(
-            current["custom_title"], current["ai_title"], current["agent_title"], first_prompt
+        title = (
+            title_text(current["hub_title"])
+            or pick_title(
+                current["custom_title"], current["ai_title"], current["agent_title"], first_prompt
+            )[0]
         )
         if title:
             db.execute(
@@ -2046,9 +2122,15 @@ class SessionStore:
         return [dict(row) for row in rows]
 
     def summaries(
-        self, filters: Filters, limit: int, after: tuple[str, str] | None = None
+        self,
+        filters: Filters,
+        limit: int,
+        after: tuple[str, str] | None = None,
+        pinned_first: bool = False,
     ) -> tuple[list[dict[str, Any]], tuple[str, str] | None]:
-        """Newest ``last_at`` first; the second value is where the next page starts."""
+        """Newest ``last_at`` first; the second value is where the next page starts. With
+        ``pinned_first`` (the app's list), the first page opens with the pinned sessions
+        (newest pin first) and no page repeats them."""
         where, params = filters.sql()
         if after is not None:
             where += " AND (s.last_at < ? OR (s.last_at = ? AND s.id < ?))"
@@ -2056,18 +2138,28 @@ class SessionStore:
         with self._lock:
             open_ids = self._open_ids()
             states = self._states()
+            pinned = (
+                self._db.execute(
+                    f"SELECT {_SUMMARY_COLUMNS} FROM sessions s "  # noqa: S608
+                    f"WHERE {filters.sql()[0]} AND s.pinned_at IS NOT NULL "
+                    "ORDER BY s.pinned_at DESC, s.id DESC",
+                    filters.sql()[1],
+                ).fetchall()
+                if pinned_first and after is None
+                else []
+            )
             rows = self._db.execute(
-                f"SELECT {_SUMMARY_COLUMNS} FROM sessions s WHERE {where} "  # noqa: S608
+                f"SELECT {_SUMMARY_COLUMNS} FROM sessions s "  # noqa: S608
+                f"WHERE {where}{' AND s.pinned_at IS NULL' if pinned_first else ''} "
                 "ORDER BY s.last_at DESC, s.id DESC LIMIT ?",
                 (*params, limit + 1),
             ).fetchall()
-            usage = self._usage_of([row["id"] for row in rows[:limit]])
-            live = self._live([row["id"] for row in rows[:limit]])
-            replies = self._last_replies([row["id"] for row in rows[:limit]])
+            shown = [*pinned, *rows[:limit]]
+            usage = self._usage_of([row["id"] for row in shown])
+            live = self._live([row["id"] for row in shown])
+            replies = self._last_replies([row["id"] for row in shown])
             space = self.space()
-            page = [
-                _summary(row, open_ids, states, space, usage, live, replies) for row in rows[:limit]
-            ]
+            page = [_summary(row, open_ids, states, space, usage, live, replies) for row in shown]
             self._agents_working({summary["id"]: summary for summary in page})
         more = len(rows) > limit and page
         return page, ((page[-1]["last_at"], page[-1]["id"]) if more else None)
@@ -2107,6 +2199,108 @@ class SessionStore:
             if line:
                 replies[session_id] = line
         return replies
+
+    # --- What the user keeps about a session (API §8.3, feature ``sessions_manage``) ----
+
+    def manage(self, session_id: str, changes: dict[str, Any]) -> bool:
+        """Applies the checked changes of ``PATCH /sessions/{id}``: ``title`` (a rename, None
+        takes it back), ``pinned``, ``archived``, ``note`` and ``done_means``. False for a
+        session the hub does not hold."""
+        stamp = iso(self.now())
+        with self._lock, self._db:
+            row = self._db.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone()
+            if row is None:
+                return False
+            sets: list[str] = []
+            values: list[Any] = []
+            if "title" in changes:
+                sets.append("hub_title = ?")
+                values.append(changes["title"])
+            if "pinned" in changes:
+                sets.append("pinned_at = ?")
+                values.append(stamp if changes["pinned"] else None)
+            if "archived" in changes:
+                sets.append("archived_at = ?")
+                values.append(stamp if changes["archived"] else None)
+            for key in ("note", "done_means"):
+                if key in changes:
+                    sets.append(f"{key} = ?")
+                    values.append(changes[key])
+            if sets:
+                self._db.execute(
+                    f"UPDATE sessions SET {', '.join(sets)} WHERE id = ?",  # noqa: S608
+                    (*values, session_id),
+                )
+            if "title" in changes:
+                self._reindex_title(session_id)
+        return True
+
+    def _reindex_title(self, session_id: str) -> None:
+        current = self._db.execute(
+            "SELECT custom_title, ai_title, agent_title, first_prompt, hub_title FROM sessions "
+            "WHERE id = ?",
+            (session_id,),
+        ).fetchone()
+        self._db.execute("DELETE FROM titles_fts WHERE session_id = ?", (session_id,))
+        title = _title(current)[0]
+        if title:
+            self._db.execute(
+                "INSERT INTO titles_fts (session_id, title) VALUES (?, ?)", (session_id, title)
+            )
+
+    def delete(self, session_id: str) -> bool:
+        """Forgets the session on the hub only: its transcript stays on its computer, and the
+        id is remembered so the uploader's next batches do not bring it back."""
+        stamp = iso(self.now())
+        with self._lock, self._db:
+            row = self._db.execute(
+                "SELECT machine FROM sessions WHERE id = ?", (session_id,)
+            ).fetchone()
+            if row is None:
+                # One deleted already answers as done.
+                return (
+                    self._db.execute(
+                        "SELECT 1 FROM deleted_sessions WHERE id = ?", (session_id,)
+                    ).fetchone()
+                    is not None
+                )
+            db = self._db
+            db.execute(
+                "INSERT OR REPLACE INTO deleted_sessions (id, machine, deleted_at) "
+                "VALUES (?, ?, ?)",
+                (session_id, row["machine"], stamp),
+            )
+            db.execute(
+                "DELETE FROM remote_attachments WHERE command_id IN "
+                "(SELECT id FROM remote_commands WHERE session_id = ?)",
+                (session_id,),
+            )
+            for table in _SESSION_TABLES:
+                db.execute(f"DELETE FROM {table} WHERE session_id = ?", (session_id,))  # noqa: S608
+            db.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+        return True
+
+    def renames_for(self, machine: str, limit: int = 20) -> list[dict[str, str]]:
+        """The renames a computer's runner has yet to write into its agent's own title: a
+        title kept on the hub that differs from the one last sent (Claude Code only). Called
+        under the store's lock, from the runner's poll."""
+        rows = self._db.execute(
+            "SELECT id, hub_title FROM sessions WHERE machine = ? AND hub_title IS NOT NULL "
+            "AND COALESCE(agent, 'claude') = 'claude' "
+            "AND hub_title != COALESCE(agent_synced_title, '') ORDER BY id LIMIT ?",
+            (machine, limit),
+        ).fetchall()
+        return [{"session_id": row["id"], "title": row["hub_title"]} for row in rows]
+
+    def renamed(self, machine: str, titles: dict[str, str]) -> None:
+        """A runner says it wrote these titles; each counts only while it is still the
+        hub's title, so a rename made meanwhile is sent again. Called under the lock."""
+        for session_id, title in titles.items():
+            self._db.execute(
+                "UPDATE sessions SET agent_synced_title = ? "
+                "WHERE id = ? AND machine = ? AND hub_title = ?",
+                (title, session_id, machine, title),
+            )
 
     # --- What links sessions and pull requests (hub_session_prs.py) --------------------
 
@@ -2267,10 +2461,11 @@ class SessionStore:
             ).fetchall()
             agents = self._agents_of(session_id, _is_live(summary))
             plan = self._db.execute(
-                "SELECT plan FROM sessions WHERE id = ?", (session_id,)
+                "SELECT plan, note FROM sessions WHERE id = ?", (session_id,)
             ).fetchone()
         return {
             "session": summary,
+            "note": (plan["note"] or "") if plan else "",
             "plan": shown_plan(stored_plan(plan["plan"] if plan else None)),
             "outline": [
                 {
@@ -2674,7 +2869,7 @@ async def list_sessions(request: Request, _: AppDevice) -> Response:
             raise bad_request("This cursor is not one the server gave.")
         after = (cursor[0], cursor[1])
     store = session_store(request)
-    page, next_after = await run_in_threadpool(store.summaries, filters, limit, after)
+    page, next_after = await run_in_threadpool(store.summaries, filters, limit, after, True)
     await with_prs(request, store, page)
     return respond(
         request,
@@ -2701,7 +2896,7 @@ async def search_sessions(request: Request, _: AppDevice) -> Response:
     if not match_query(q):
         raise invalid("q", "q needs at least one letter or digit.")
     scope = _query_choice(request, "in", SEARCH_SCOPES, "all")
-    filters = _filters(request)
+    filters = _filters(request, "include")
     limit = _query_int(request, "limit", SEARCH_LIMIT[0], 1, SEARCH_LIMIT[1])
     assert limit is not None
     cursor = _decode_cursor(request)
@@ -2808,6 +3003,81 @@ async def unlink_session_known_pr(
 ) -> Response:
     repo, n = _followed_pr(request, pr_id)
     return await _set_pr_link(request, session_id, repo, n, False)
+
+
+def _managed(body: dict[str, Any]) -> dict[str, Any]:
+    """The changes a ``PATCH /sessions/{id}`` asks for, checked; a field left out stays."""
+    changes: dict[str, Any] = {}
+    unknown = set(body) - {"title", "pinned", "archived", "note", "done_means"}
+    if unknown:
+        raise invalid(sorted(unknown)[0], "Not a field of a session.")
+    if "title" in body:
+        title = body["title"]
+        if title is not None and (not isinstance(title, str) or len(title) > TITLE_LIMIT * 4):
+            raise invalid("title", f"title is a name of at most {TITLE_LIMIT} characters, or null.")
+        shown = clean_line(title_text(title), TITLE_LIMIT) if title else ""
+        if title and not shown:
+            raise invalid("title", "title is a name, or null or empty to take the rename back.")
+        changes["title"] = shown or None
+    for key in ("pinned", "archived"):
+        if key in body:
+            if not isinstance(body[key], bool):
+                raise invalid(key, f"{key} is true or false.")
+            changes[key] = body[key]
+    if "note" in body:
+        note = body["note"]
+        if note is not None and (not isinstance(note, str) or len(note) > MAX_NOTE):
+            raise invalid("note", f"note is Markdown text of at most {MAX_NOTE} characters.")
+        changes["note"] = clean_text(note, MAX_NOTE).strip() or None if note else None
+    if "done_means" in body:
+        done = body["done_means"]
+        if done is not None and (not isinstance(done, str) or len(done) > MAX_DONE_MEANS * 4):
+            raise invalid("done_means", f"done_means is one line of at most {MAX_DONE_MEANS}.")
+        changes["done_means"] = clean_line(done, MAX_DONE_MEANS) or None if done else None
+    if not changes:
+        raise invalid("body", "Send at least one of title, pinned, archived, note, done_means.")
+    return changes
+
+
+def _require_trusted(request: Request, device: Device) -> None:
+    """The bar a message to a session needs (hub_sessions_remote.check_trusted): a trusted
+    native app, or a browser with a live passkey check."""
+    refusal = positions_refusal(request, device)
+    if refusal is not None:
+        raise HubError(403, refusal.code, refusal.detail)
+
+
+@router.patch("/sessions/{session_id}")
+async def manage_session(session_id: str, request: Request, device: AppDevice) -> Response:
+    """Renames, pins, archives or annotates a session on the hub (§8.3, ``sessions_manage``):
+    any paired app may pin, archive and annotate, as that changes nothing on a computer. A
+    rename reaches the agent's own title on the computer, so it asks for a trusted device,
+    as sending a message does."""
+    changes = _managed(await read_json(request, 128 * 1024))
+    if "title" in changes:
+        _require_trusted(request, device)
+    store = session_store(request)
+    done = _SESSION_ID.fullmatch(session_id) and await run_in_threadpool(
+        store.manage, session_id, changes
+    )
+    if not done:
+        raise not_found("No such session.")
+    detail = await run_in_threadpool(store.detail, session_id)
+    assert detail is not None
+    await with_prs(request, store, [detail["session"]])
+    return respond(request, detail)
+
+
+@router.delete("/sessions/{session_id}")
+async def delete_session(session_id: str, request: Request, device: AppDevice) -> Response:
+    """Forgets a session on the hub (§8.3): its transcript on the computer is untouched.
+    Needs a trusted device."""
+    _require_trusted(request, device)
+    store = session_store(request)
+    done = _SESSION_ID.fullmatch(session_id) and await run_in_threadpool(store.delete, session_id)
+    if not done:
+        raise not_found("No such session.")
+    return Response(status_code=204)
 
 
 @router.get("/sessions/{session_id}/messages")

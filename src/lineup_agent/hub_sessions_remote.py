@@ -68,6 +68,7 @@ from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_push import Event
 from lineup_agent.hub_sessions import (
     CODING_AGENTS,
+    MAX_DONE_MEANS,
     OPEN_LIFETIME,
     STATE_LIFETIME,
     TITLE_LIMIT,
@@ -980,15 +981,27 @@ class RemoteQueue:
         images: list[tuple[str, bytes]] | None = None,
         agent: str = CODING_AGENTS[0],
         model: str | None = None,
+        done_means: str | None = None,
     ) -> dict[str, Any]:
         def work() -> dict[str, Any]:
             row = self._ready(machine, runners)
             _agent_ready(row, machine, agent, bool(images))
             _model_ready(row, machine, agent, model, "model")
             self._offered(row, machine, repo)
-            return self._start_one(
+            command = self._start_one(
                 machine, repo, branch, text, mode, hours, by, images, agent, model
             )
+            if done_means:
+                # The agent reads it with the first message; the session shows it too.
+                self.store.db.execute(
+                    "UPDATE remote_commands SET text = ? WHERE id = ?",
+                    (f"{text}\n\nDone means: {done_means}", command["id"]),
+                )
+                self.store.db.execute(
+                    "UPDATE sessions SET done_means = ? WHERE id = ?",
+                    (done_means, command["session_id"]),
+                )
+            return command
 
         return self._locked(work)
 
@@ -1329,6 +1342,11 @@ class RemoteQueue:
         self.store.db.execute(
             "UPDATE sessions SET kind = 'interactive' WHERE id = ?", (session_id,)
         )
+        if kind != "shell":
+            # A message from the app brings an archived session back to the list.
+            self.store.db.execute(
+                "UPDATE sessions SET archived_at = NULL WHERE id = ?", (session_id,)
+            )
         return self._command_json(self._command(command_id))
 
     def _command(self, command_id: str) -> Any:
@@ -1659,6 +1677,12 @@ class RemoteQueue:
                 "stop": stop,
                 "activity_kinds": list(ACTIVITY_KINDS),
             }
+            if report["renamed"]:
+                self.store.renamed(machine, report["renamed"])
+            if report["computer"] == "on":
+                # Renames made in an app, for the runner to write into Claude Code's own
+                # title (API §8.3, ``sessions_manage``); an older runner ignores the field.
+                found["renames"] = self.store.renames_for(machine)
             if asleep is not None:
                 # A sleep request rides the poll whatever the sessions' switches: only the
                 # computer's own sleep switch, checked above, lets it through.
@@ -2297,7 +2321,14 @@ def _report(body: dict[str, Any]) -> dict[str, Any]:
     awake = body.get("awake")
     if awake is not None and awake not in COMPUTER:
         raise invalid("awake", "awake is on or off: this computer's own switch for staying awake.")
+    renamed = body.get("renamed", {})
+    if not isinstance(renamed, dict) or not all(
+        isinstance(k, str) and _SESSION.fullmatch(k) and isinstance(v, str) and len(v) <= 400
+        for k, v in renamed.items()
+    ):
+        raise invalid("renamed", "renamed maps session ids to the title the runner wrote.")
     return {
+        "renamed": dict(list(renamed.items())[:MAX_LIST]),
         "agents": _reported_agents(body.get("agents")),
         "shell": shell,
         "sleep": sleep,
@@ -2537,6 +2568,10 @@ async def start_session(request: Request, device: AppDevice) -> Response:
         raise invalid("branch", "branch is a plain branch name (letters, digits, . _ / -).")
     text, mode, hours, agent = _text(body), _mode(body), _hours(body), _agent(body)
     model = _model(body)
+    done_means = body.get("done_means")
+    if done_means is not None and not isinstance(done_means, str):
+        raise invalid("done_means", "done_means is one line of text.")
+    done_means = clean_line(done_means, MAX_DONE_MEANS) or None if done_means else None
     images = await run_in_threadpool(_attachments, body)
     queue = remote_queue(request)
 
@@ -2554,6 +2589,7 @@ async def start_session(request: Request, device: AppDevice) -> Response:
             images,
             agent,
             model,
+            done_means,
         )
         return 201, {"command": command}
 

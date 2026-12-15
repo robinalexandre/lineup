@@ -84,6 +84,13 @@ final class HubCapabilities {
             || (about?.features?.contains(HubFeature.sessionsPrLinksManual.rawValue) ?? false) && offers(HubFeature.sessions)
     }
 
+    /// Rename, pin, archive, note and delete a session (hub-api.md §8.3): the hub lists
+    /// `sessions_manage`. An older hub, or one that lists no features, shows nothing of it.
+    var managesSessions: Bool {
+        servesEverything
+            || (about?.features?.contains(HubFeature.sessionsManage.rawValue) ?? false) && offers(HubFeature.sessions)
+    }
+
     /// The composer's `!` mode (hub-api.md §8.4 "Shell commands"): the hub lists `sessions_shell`
     /// with `sessions_remote`. An older hub, or one that lists no features, shows nothing of it.
     var runsShellCommands: Bool {

@@ -127,6 +127,15 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     /// The agent's own id when the hub named the session first (a Codex thread started from
     /// the app); `nil` when it is `id`.
     public var nativeID: String?
+    /// Kept on the hub (feature `sessions_manage`, §8.3); `nil` from an older hub.
+    public var pinned: Bool?
+    public var archived: Bool?
+    /// The line the user gave for what done means, shown on the session.
+    public var doneMeans: String?
+    public var hasNote: Bool?
+
+    public var isPinned: Bool { pinned == true }
+    public var isArchived: Bool { archived == true }
 
     public init(
         id: String, space: Space = .pro, kind: SessionKind = .interactive, machine: String, repo: String? = nil,
@@ -135,8 +144,13 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         messages: Int = 0, prompts: Int = 0, prs: [SessionPR] = [], pr: SessionPR? = nil, prState: String? = nil,
         open: Bool = false, state: String? = nil, agents: Int = 0, usage: SessionUsage? = nil,
         live: SessionLive? = nil, lastReply: String? = nil, cwd: String? = nil, agent: String? = nil,
-        nativeID: String? = nil, agentsWorking: Int? = nil, remoteControlURL: String? = nil
+        nativeID: String? = nil, agentsWorking: Int? = nil, remoteControlURL: String? = nil,
+        pinned: Bool? = nil, archived: Bool? = nil, doneMeans: String? = nil, hasNote: Bool? = nil
     ) {
+        self.pinned = pinned
+        self.archived = archived
+        self.doneMeans = doneMeans
+        self.hasNote = hasNote
         self.remoteControlURL = remoteControlURL
         self.agentsWorking = agentsWorking
         self.agent = agent
@@ -170,7 +184,9 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
 
     enum CodingKeys: String, CodingKey {
         case id, space, kind, machine, repo, worktree, branch, title, entrypoint, version
-        case messages, prompts, prs, pr, open, state, agents, usage, live, cwd, agent
+        case messages, prompts, prs, pr, open, state, agents, usage, live, cwd, agent, pinned, archived
+        case doneMeans = "done_means"
+        case hasNote = "has_note"
         case nativeID = "native_id"
         case agentsWorking = "agents_working"
         case remoteControlURL = "remote_control_url"
@@ -1032,10 +1048,14 @@ public struct SessionDetail: Codable, Hashable, Sendable {
     /// Claude's plan (§8.3 `plan`, feature `sessions_plan`); `nil` from an older hub, before the
     /// session made one, or when it does not read.
     public var plan: ClaudePlan?
+    /// The session's Markdown note (feature `sessions_manage`); `nil` from an older hub.
+    public var note: String?
 
     public init(
-        session: SessionSummary, outline: [OutlineEntry] = [], agents: [SessionAgent] = [], plan: ClaudePlan? = nil
+        session: SessionSummary, outline: [OutlineEntry] = [], agents: [SessionAgent] = [], plan: ClaudePlan? = nil,
+        note: String? = nil
     ) {
+        self.note = note
         self.session = session
         self.outline = outline
         self.agents = agents
@@ -1043,15 +1063,52 @@ public struct SessionDetail: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case session, outline, agents, plan
+        case session, outline, agents, plan, note
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        note = try? c.decodeIfPresent(String.self, forKey: .note)
         session = try c.decode(SessionSummary.self, forKey: .session)
         outline = try c.decodeIfPresent([OutlineEntry].self, forKey: .outline) ?? []
         agents = try c.decodeIfPresent([SessionAgent].self, forKey: .agents) ?? []
         plan = (try? c.decodeIfPresent(ClaudePlan.self, forKey: .plan)) ?? nil
+    }
+}
+
+/// What `PATCH /sessions/{id}` changes (§8.3, feature `sessions_manage`). A field left `nil` stays;
+/// a title, note or line given as an empty string is taken back by the hub.
+public struct SessionChanges: Codable, Hashable, Sendable {
+    public var title: String?
+    public var pinned: Bool?
+    public var archived: Bool?
+    public var note: String?
+    public var doneMeans: String?
+
+    public init(
+        title: String? = nil, pinned: Bool? = nil, archived: Bool? = nil, note: String? = nil, doneMeans: String? = nil
+    ) {
+        self.title = title
+        self.pinned = pinned
+        self.archived = archived
+        self.note = note
+        self.doneMeans = doneMeans
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case title, pinned, archived, note
+        case doneMeans = "done_means"
+    }
+
+    /// The summary as the hub will show it: the rename wins, the note's mark follows its text.
+    public func applied(to session: SessionSummary) -> SessionSummary {
+        var next = session
+        if let title { next.title = title.isEmpty ? session.title : title }
+        if let pinned { next.pinned = pinned }
+        if let archived { next.archived = archived }
+        if let note { next.hasNote = !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if let doneMeans { next.doneMeans = doneMeans.isEmpty ? nil : doneMeans }
+        return next
     }
 }
 
