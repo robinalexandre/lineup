@@ -83,4 +83,15 @@ struct ComputerSetupTests {
             try await mock.send(Routes.Computers.setup(ComputerSetupBody(machine: "Not valid", drive: false)))
         }
     }
+
+    @Test("Setting up this device's computer gives the app the computer's name; a plain setup does not")
+    func linksThisDevice() async throws {
+        let mock = fixedMock()
+        _ = try await mock.send(Routes.Computers.setup(ComputerSetupBody(machine: "laptop", drive: false)))
+        var me = try await mock.send(Routes.Devices.list()).devices.first(where: \.isMe)
+        #expect(me?.machine == nil)
+        _ = try await mock.send(Routes.Computers.setup(ComputerSetupBody(machine: "laptop", drive: false, thisDevice: true)))
+        me = try await mock.send(Routes.Devices.list()).devices.first(where: \.isMe)
+        #expect(me?.machine == "laptop")
+    }
 }

@@ -1,10 +1,12 @@
 /**
- * Réglages › Appareils (docs/hub-api.md §2.3, §8.9, §8.11): two blocks. The phones and apps paired
- * (`GET /devices`, kind `app`), each revoked from here but this one. The computers, each once, from
- * the status the Sessions screen reads and the devices that send its sessions or let Lineup drive
- * them, with what each does; a computer opens its page with its state, gauges, system and versions,
- * Wake and Sleep on a hub with `computers_power`, and what runs there with Remove and "Set up again"
- * on a hub with `computers_setup`, which also offers "Add a computer" under the list.
+ * Réglages › Appareils (docs/hub-api.md §2.3, §8.9, §8.11): one list. Each phone or app paired
+ * (`GET /devices`, kind `app`), revoked from here but this one, and each computer once, from the
+ * status the Sessions screen reads and the devices that send its sessions or let Lineup drive them;
+ * a computer and the app that runs on it (the app's `machine` is the computer's name) are one row.
+ * A row has an icon, chips for what it does (app, runs sessions, uploads sessions, kept awake), its
+ * state and when it was last seen. A computer opens its page with its state, gauges, system and
+ * versions, Wake and Sleep on a hub with `computers_power`, and what runs there with Remove and "Set
+ * up again" on a hub with `computers_setup`, which also offers "Add a computer" under the list.
  */
 
 import { useState } from 'react';
@@ -26,7 +28,7 @@ import { computersOffered, useComputers } from '../../sessions/computers/queries
 import { AssistantPage, AssistantProblem, FormSection, assistantErrorText } from '../AssistantParts';
 import { backToDevices } from './AddComputerScreen';
 import { devicesCopy as copy } from './copy';
-import { appDevices, computerEntries, lastSeen, type ComputerEntry } from './model';
+import { computerEntries, deviceRows, lastSeen, type ComputerEntry, type DeviceRow } from './model';
 import { useDevices } from './queries';
 import '../../sessions/usage/usage.css';
 import '../../sessions/computers/computers.css';
@@ -77,19 +79,53 @@ export function DevicesScreen() {
   const now = useNow(60_000);
   return (
     <AssistantPage title={copy.title}>
-      <AppsSection now={now} />
-      <ComputersSection now={now} />
+      <DeviceList now={now} />
     </AssistantPage>
   );
 }
 
-/** The phones, tablets, Mac apps and browsers paired: revoked from here, except this one. */
-function AppsSection({ now }: { now: Date }) {
-  const devices = useDevices();
+/** What a row says under its name: the computer's state and system, or the app's browser and system. */
+function rowLine(row: DeviceRow): string {
+  const { computer, app } = row;
+  if (computer?.status) return [stateText(computer.status), systemText(computer.status.os)].filter(Boolean).join(' · ');
+  const platform = computer ? ([...computer.uploaders, ...computer.runners][0]?.platform ?? app?.platform) : app?.platform;
+  return [app?.client === 'web' ? copy.apps.browser : null, platform ? systemText(platform) : null].filter(Boolean).join(' · ');
+}
+
+function RowBody({ row, now }: { row: DeviceRow; now: Date }) {
+  const line = rowLine(row);
+  return (
+    <>
+      <Icon name={row.icon} size={20} className="devices__icon" aria-hidden="true" />
+      <span className="assistant-row__text">
+        <span className="devices__title">
+          <span className={`t-headline${row.computer ? ' t-mono' : ''}`}>{row.name}</span>
+          {row.app?.is_me ? <span className="chip">{copy.apps.this}</span> : null}
+          {row.capabilities.map((capability) => (
+            <span key={capability} className="chip">
+              {copy.capabilities[capability]}
+            </span>
+          ))}
+        </span>
+        {line ? <span className="t-subheadline t-secondary">{line}</span> : null}
+        <SeenLine seen={row.seen} now={now} />
+      </span>
+    </>
+  );
+}
+
+/**
+ * Every device once, this one first then by last seen: a phone or an app, a computer, or a computer
+ * with the Lineup app that runs on it. A computer opens its page; a phone or an app is revoked from
+ * here, but this one. "Add a computer" sits under the list.
+ */
+function DeviceList({ now }: { now: Date }) {
+  const { computers, devices, ready } = useComputerEntries();
+  const rows = deviceRows(computers.data ?? [], devices.data ?? null);
   const [asking, setAsking] = useState<Device | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const apps = devices.data ? appDevices(devices.data) : [];
+  const canAdd = offers('computers_setup');
 
   const revoke = async (device: Device) => {
     setAsking(null);
@@ -106,37 +142,51 @@ function AppsSection({ now }: { now: Date }) {
   };
 
   return (
-    <FormSection title={copy.apps.title} footer={copy.apps.footer}>
-      {devices.isPending ? (
+    <FormSection footer={[copy.apps.footer, canAdd ? copy.howTo : null].filter(Boolean).join(' ')}>
+      {!ready ? (
         <ul className="devices__list" aria-busy="true">
           <SkeletonRow seed={1} />
           <SkeletonRow seed={2} />
         </ul>
       ) : null}
-      {devices.data === null ? <AssistantProblem text={copy.apps.loadFailed} onRetry={() => void devices.refetch()} /> : null}
-      {devices.data && apps.length === 0 ? <p className="assistant-row t-secondary">{copy.apps.none}</p> : null}
-      {apps.length > 0 ? (
-        <ul className="devices__list" aria-label={copy.apps.title}>
-          {apps.map((device) => (
-            <li key={device.id} className="assistant-row">
-              <span className="assistant-row__text">
-                <span className="devices__title">
-                  <span className="t-headline">{device.name}</span>
-                  {device.is_me ? <span className="chip">{copy.apps.this}</span> : null}
-                </span>
-                <span className="t-subheadline t-secondary">
-                  {[device.client === 'web' ? copy.apps.browser : null, systemText(device.platform)].filter(Boolean).join(' · ')}
-                </span>
-                <SeenLine seen={lastSeen([device])} now={now} />
-              </span>
-              {device.is_me ? null : (
-                <PendingButton pending={revoking === device.id} onClick={() => setAsking(device)}>
-                  {copy.apps.revoke}
-                </PendingButton>
-              )}
-            </li>
-          ))}
+      {devices.data === null && !computers.isError ? <AssistantProblem text={copy.apps.loadFailed} onRetry={() => void devices.refetch()} /> : null}
+      {computers.isError ? (
+        <AssistantProblem text={assistantErrorText(computers.error, copy.none)} onRetry={() => void computers.refetch()} />
+      ) : null}
+      {!computers.isError && ready && rows.length === 0 ? <p className="assistant-row t-secondary">{copy.none}</p> : null}
+      {rows.length > 0 ? (
+        <ul className="devices__list" aria-label={copy.title}>
+          {rows.map((row) =>
+            row.computer ? (
+              <li key={row.key}>
+                <Link to={paths.computer(row.computer.machine)} state={backToDevices()} className="settings__link devices__row">
+                  <RowBody row={row} now={now} />
+                  <Icon name="chevronRight" size={14} />
+                </Link>
+              </li>
+            ) : (
+              <li key={row.key} className="assistant-row devices__row">
+                <RowBody row={row} now={now} />
+                {row.app && !row.app.is_me ? (
+                  <PendingButton pending={revoking === row.app.id} onClick={() => setAsking(row.app)}>
+                    {copy.apps.revoke}
+                  </PendingButton>
+                ) : null}
+              </li>
+            ),
+          )}
         </ul>
+      ) : null}
+      {canAdd ? (
+        <nav className="settings__links" aria-label={copy.add}>
+          <Link to={paths.addComputer()} state={backToDevices()} className="settings__link devices__add">
+            <span className="t-headline">
+              <Icon name="plus" size={14} />
+              {copy.add}
+            </span>
+            <Icon name="chevronRight" size={14} />
+          </Link>
+        </nav>
       ) : null}
       {problem ? <AssistantProblem text={problem} /> : null}
       {asking ? (
@@ -153,69 +203,12 @@ function AppsSection({ now }: { now: Date }) {
   );
 }
 
-/** Each computer once, with what it does, then "Add a computer"; the footer says how to set one up. */
-function ComputersSection({ now }: { now: Date }) {
-  const { computers, entries, ready } = useComputerEntries();
-  const canAdd = offers('computers_setup');
-  return (
-    <FormSection title={copy.computers} footer={canAdd ? copy.howTo : undefined}>
-      {computers.isError ? (
-        <AssistantProblem text={assistantErrorText(computers.error, copy.none)} onRetry={() => void computers.refetch()} />
-      ) : null}
-      {!computers.isError && ready && entries.length === 0 ? <p className="assistant-row t-secondary">{copy.none}</p> : null}
-      {entries.length > 0 || canAdd ? (
-        <nav className="settings__links" aria-label={copy.computers}>
-          {entries.map((entry) => (
-            <Link key={entry.machine} to={paths.computer(entry.machine)} state={backToDevices()} className="settings__link">
-              <span className="devices__title">
-                <span className="t-headline t-mono">{entry.machine}</span>
-                {entry.sends ? <span className="chip">{copy.does.sends}</span> : null}
-                {entry.drivable ? <span className="chip">{copy.does.drives}</span> : null}
-              </span>
-              <EntryLines entry={entry} now={now} />
-              <Icon name="chevronRight" size={14} />
-            </Link>
-          ))}
-          {canAdd ? (
-            <Link to={paths.addComputer()} state={backToDevices()} className="settings__link devices__add">
-              <span className="t-headline">
-                <Icon name="plus" size={14} />
-                {copy.add}
-              </span>
-              <Icon name="chevronRight" size={14} />
-            </Link>
-          ) : null}
-        </nav>
-      ) : null}
-    </FormSection>
-  );
-}
-
-function EntryLines({ entry, now }: { entry: ComputerEntry; now: Date }) {
-  const { status } = entry;
-  if (status) {
-    return (
-      <>
-        <span className="t-subheadline t-secondary">{[stateText(status), systemText(status.os)].filter(Boolean).join(' · ')}</span>
-        <SeenLine seen={statusSeen(status)} now={now} />
-      </>
-    );
-  }
-  const scripts = [...entry.uploaders, ...entry.runners];
-  const platform = scripts[0]?.platform;
-  return (
-    <>
-      {platform ? <span className="t-subheadline t-secondary">{systemText(platform)}</span> : null}
-      <SeenLine seen={lastSeen(scripts)} now={now} />
-    </>
-  );
-}
-
 export function ComputerScreen() {
   const { machine = '' } = useParams();
-  const { computers, devices, entries, ready } = useComputerEntries();
+  const { computers, devices, ready } = useComputerEntries();
   const now = useNow(60_000);
-  const entry = entries.find((found) => found.machine === machine);
+  const row = deviceRows(computers.data ?? [], devices.data ?? null).find((found) => found.computer?.machine === machine);
+  const entry = row?.computer ?? null;
   return (
     <AssistantPage title={machine}>
       {computers.isError ? (
@@ -223,15 +216,32 @@ export function ComputerScreen() {
       ) : null}
       {ready && !computers.isError && !entry ? <p className="t-secondary">{copy.notFound}</p> : null}
       {entry?.status ? <ComputerDetail computer={entry.status} now={now} onChanged={() => void computers.refetch()} /> : null}
-      {entry ? <OnThisComputer entry={entry} now={now} listed={devices.data != null} onChanged={() => void devices.refetch()} /> : null}
+      {entry ? (
+        <OnThisComputer entry={entry} app={row?.app ?? null} now={now} listed={devices.data != null} onChanged={() => void devices.refetch()} />
+      ) : null}
     </AssistantPage>
   );
 }
 
-type Part = 'sends' | 'drives';
+type Part = 'sends' | 'drives' | 'app';
 
-/** What the computer does, each part with its Remove, and "Set up again" on a hub that offers it. */
-function OnThisComputer({ entry, now, listed, onChanged }: { entry: ComputerEntry; now: Date; listed: boolean; onChanged: () => void }) {
+/**
+ * What the computer does, each part with its Remove (the Lineup app on it too, but this device's own),
+ * and "Set up again" on a hub that offers it.
+ */
+function OnThisComputer({
+  entry,
+  app,
+  now,
+  listed,
+  onChanged,
+}: {
+  entry: ComputerEntry;
+  app: Device | null;
+  now: Date;
+  listed: boolean;
+  onChanged: () => void;
+}) {
   const [asking, setAsking] = useState<Part | null>(null);
   const [removing, setRemoving] = useState<Part | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -244,7 +254,8 @@ function OnThisComputer({ entry, now, listed, onChanged }: { entry: ComputerEntr
     setRemoving(part);
     setProblem(null);
     try {
-      for (const device of part === 'sends' ? entry.uploaders : entry.runners) await revokeDevice(hub, device.id);
+      const devices = part === 'app' ? (app ? [app] : []) : part === 'sends' ? entry.uploaders : entry.runners;
+      for (const device of devices) await revokeDevice(hub, device.id);
     } catch (error) {
       setProblem(assistantErrorText(error, here.removeFailed));
     } finally {
@@ -259,6 +270,10 @@ function OnThisComputer({ entry, now, listed, onChanged }: { entry: ComputerEntr
     { part: 'sends', label: here.sends, on: entry.sends, detail: [sendsSeen ? here.seen(agoAge(sendsSeen, now)) : null], devices: entry.uploaders },
     { part: 'drives', label: here.drives, on: entry.drivable, detail: [runnerState], devices: entry.runners },
   ];
+  if (app) {
+    const appSeen = lastSeen([app]);
+    rows.push({ part: 'app', label: here.app, on: true, detail: [appSeen ? here.seen(agoAge(appSeen, now)) : null], devices: app.is_me ? [] : [app] });
+  }
   return (
     <>
       <FormSection title={here.title}>
@@ -289,9 +304,9 @@ function OnThisComputer({ entry, now, listed, onChanged }: { entry: ComputerEntr
       ) : null}
       {asking ? (
         <ConfirmDialog
-          title={asking === 'sends' ? here.removeSends : here.removeDrives}
-          message={asking === 'sends' ? here.removeSendsText(machine) : here.removeDrivesText(machine)}
-          confirm={here.remove}
+          title={asking === 'app' ? copy.apps.revokeAsk(app?.name ?? machine) : asking === 'sends' ? here.removeSends : here.removeDrives}
+          message={asking === 'app' ? copy.apps.revokeText : asking === 'sends' ? here.removeSendsText(machine) : here.removeDrivesText(machine)}
+          confirm={asking === 'app' ? copy.apps.revoke : here.remove}
           cancel={copy.cancel}
           onConfirm={() => void remove(asking)}
           onCancel={() => setAsking(null)}

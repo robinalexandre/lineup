@@ -3,8 +3,11 @@ import HubCore
 import HubDesign
 import SwiftUI
 
-/// Appareils, in two blocks: the phones and apps (when each was last seen, "Révoquer",
-/// "Appairer un appareil"), then each computer once, with what it does and how to add one.
+/// Appareils, in one list: every phone, app and computer once, this device first then by last seen,
+/// each with its icon, what it does (app, runs sessions, uploads sessions, kept awake), its state and
+/// when it was last seen. A computer and the app that runs on it are one row. A phone or an app is
+/// revoked from its row; a computer opens its page. "Ajouter un téléphone ou une app" and "Ajouter
+/// un ordinateur" sit under the list.
 struct DevicesSettings: View {
     @Environment(DevicesStore.self) private var devices
     @Environment(AppModel.self) private var model
@@ -14,12 +17,11 @@ struct DevicesSettings: View {
 
     var body: some View {
         Form {
-            appsSection
+            devicesSection
             #if os(iOS)
                 LocationSharingSection()
             #endif
             placesSection
-            ComputersDevicesSection()
             if let revokeError {
                 Section {
                     SettingsErrorRow(error: revokeError) { self.revokeError = nil }
@@ -65,17 +67,38 @@ struct DevicesSettings: View {
         }
     }
 
-    private var appsSection: some View {
-        Section {
+    private var devicesSection: some View {
+        let store = model.sessions
+        let rows = devices.rows(store.showsComputers ? store.computers : [])
+        let canAdd = store.offersComputerSetup()
+        return Section {
             SettingsLoadState(state: devices.state, rows: 3) { Task { await devices.refresh() } }
-            ForEach(devices.apps) { device in
-                SettingsDeviceRow(device: device, pairedBy: pairer(of: device), revoke: revokeAction(device))
+            ForEach(rows) { row in
+                if row.computer != nil {
+                    NavigationLink(value: SettingsRoute.computer(row.name)) {
+                        SettingsDeviceRow(row: row, pairedBy: nil, revoke: nil)
+                    }
+                } else if let app = row.app {
+                    SettingsDeviceRow(row: row, pairedBy: pairer(of: app), revoke: revokeAction(app))
+                }
             }
             pairRow
-        } header: {
-            Text(SettingsCopy.string("settings.devices.apps"))
+            if canAdd {
+                NavigationLink(value: SettingsRoute.addComputer(.newComputer)) {
+                    Label(SettingsCopy.string("settings.devices.computer.add"), systemImage: "plus.circle")
+                        .foregroundStyle(Color.hub.tint)
+                }
+                #if os(macOS)
+                NavigationLink(value: SettingsRoute.addComputer(.thisMac)) {
+                    Label(SettingsCopy.string("settings.devices.computer.this_mac"), systemImage: "laptopcomputer.and.arrow.down")
+                        .foregroundStyle(Color.hub.tint)
+                }
+                #endif
+            }
         } footer: {
-            SettingsFooter(SettingsCopy.string("settings.devices.apps.footer"))
+            let footers = [SettingsCopy.string("settings.devices.apps.footer")]
+                + (canAdd ? [SettingsCopy.string("settings.devices.computers.footer")] : [])
+            SettingsFooter(footers.joined(separator: "\n\n"))
         }
     }
 
@@ -100,7 +123,7 @@ struct DevicesSettings: View {
     }
 
     @ViewBuilder private var pairRow: some View {
-        let label = Label(SettingsCopy.string("settings.devices.pair"), systemImage: "qrcode")
+        let label = Label(SettingsCopy.string("settings.devices.pair.add"), systemImage: "qrcode")
         #if os(macOS)
         Button { pairing = true } label: { label.foregroundStyle(Color.hub.tint) }
             .buttonStyle(.plain)
@@ -123,9 +146,10 @@ struct DevicesSettings: View {
     }
 }
 
-/// One paired device: its kind, its name, "Cet appareil", when it was last seen.
+/// One row of the device list: its icon, its name ("Cet appareil"), what it does as chips (app, runs
+/// sessions, uploads sessions, kept awake), its state and when it was last seen.
 struct SettingsDeviceRow: View {
-    let device: Device
+    let row: DeviceRow
     var pairedBy: String?
     let revoke: (@MainActor () -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -135,17 +159,24 @@ struct SettingsDeviceRow: View {
             SettingsGlyphColumn {
                 Image(systemName: symbol)
                     .font(.title3)
-                    .foregroundStyle(device.isMe ? Color.hub.tint : .secondary)
+                    .foregroundStyle(row.isMe ? Color.hub.tint : .secondary)
             }
             .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Spacing.xxs) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 let nameLayout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.xs)) : AnyLayout(HStackLayout(spacing: Spacing.s))
                 nameLayout {
-                    Text(device.name)
+                    Text(row.name)
                         .font(.hub.rowTitle)
-                    if device.isMe {
+                    if row.isMe {
                         Chip(SettingsCopy.string("settings.devices.this"), tone: .tint, size: .small)
+                    }
+                }
+                if !row.capabilities.isEmpty {
+                    FlowLayout(spacing: Spacing.xs, lineSpacing: Spacing.xs) {
+                        ForEach(row.capabilities, id: \.self) { capability in
+                            Chip(DeviceCopy.capability(capability), size: .small)
+                        }
                     }
                 }
                 Text(context)
@@ -154,7 +185,7 @@ struct SettingsDeviceRow: View {
                     .lineLimit(2)
             }
             Spacer(minLength: Spacing.s)
-            if device.push.registered {
+            if row.app?.push.registered == true {
                 Image(systemName: "bell.fill")
                     .font(.footnote)
                     .foregroundStyle(.tertiary)
@@ -199,28 +230,48 @@ struct SettingsDeviceRow: View {
     }
 
     private var symbol: String {
-        switch (device.kind, device.platform) {
-        case (.uploader, _): "arrow.up.doc.fill"
-        case (_, .ios): "iphone"
-        case (_, .macos): "laptopcomputer"
-        case (_, .windows), (_, .linux): "pc"
-        default: "questionmark.square.dashed"
+        switch row.kind {
+        case .phone: "iphone"
+        case .laptop: "laptopcomputer"
+        case .desktop: "pc"
         }
     }
 
+    /// A computer: its state and system, then when it was seen. A phone or an app: when it was seen
+    /// (now, for this device), its system and version, and who paired it.
     private var context: String {
         var parts: [String] = []
-        if device.isMe {
-            parts.append(SettingsCopy.string("settings.devices.seen.now"))
-        } else if let seen = device.lastSeenAt {
-            parts.append(SettingsCopy.string("settings.devices.seen \(RelativeAge().ago(seen, now: HubClock.now))"))
-        } else {
-            parts.append(SettingsCopy.string("settings.devices.seen.never"))
+        if let computer = row.computer {
+            if let status = computer.status {
+                parts += [ComputerCopy.state(of: status), ComputerCopy.system(status.os)].compactMap { $0 }
+            } else if let platform = computer.platform {
+                parts.append(SettingsCopy.platform(platform))
+            }
+            parts.append(seen(row.lastSeen))
+            return parts.joined(separator: " · ")
         }
+        guard let device = row.app else { return "" }
+        parts.append(device.isMe ? SettingsCopy.string("settings.devices.seen.now") : seen(device.lastSeenAt))
         parts.append(SettingsCopy.platform(device.platform))
-        if device.kind != .uploader, let version = device.appVersion { parts.append(version) }
+        if let version = device.appVersion { parts.append(version) }
         if let pairedBy { parts.append(SettingsCopy.string("settings.devices.paired_by \(pairedBy)")) }
         return parts.joined(separator: " · ")
+    }
+
+    private func seen(_ date: Date?) -> String {
+        guard let date else { return SettingsCopy.string("settings.devices.seen.never") }
+        return SettingsCopy.string("settings.devices.seen \(RelativeAge().ago(date, now: HubClock.now))")
+    }
+}
+
+enum DeviceCopy {
+    static func capability(_ capability: DeviceRow.Capability) -> String {
+        switch capability {
+        case .app: SettingsCopy.string("settings.devices.cap.app")
+        case .runs: SettingsCopy.string("settings.devices.computer.driven")
+        case .uploads: SettingsCopy.string("settings.devices.computer.sends")
+        case .awake: SettingsCopy.string("settings.devices.cap.awake")
+        }
     }
 }
 

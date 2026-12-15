@@ -44,9 +44,12 @@ script. To update a computer, run the line without the code
 (`curl -fsSL https://agent.example.com/hub/v1/computers/install.sh | sh`), or get a new one
 with **Set up again** on the computer's page.
 
-Each computer shows once in Settings › Devices, under Computers, with what it does: sends its
-sessions, driven from Lineup, its state; its page removes either part. Phones and apps are
-listed apart.
+Settings › Devices is one list of every phone, app and computer, this device first then by last
+seen. Each row has an icon, chips for what it does (app, runs sessions, uploads sessions, kept
+awake), its state and when it was last seen. A computer shows once, and with the Lineup app that
+runs on it when the hub can tell: the app's `machine` is the computer's name (the name given to
+"This computer is", or the one the Mac app's **Set up this Mac** takes, `this_device` on the
+setup), never a guess from a name. The computer's page removes any part, the app too.
 
 Verified: the installer and the bootstrap in the tests (the commands run and their order, a run
 again pairing nothing twice, a revoked computer paired again, a damaged download refused, plain

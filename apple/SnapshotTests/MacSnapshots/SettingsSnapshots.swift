@@ -98,6 +98,18 @@ final class SettingsSnapshots: XCTestCase {
         }
     }
 
+    /// One list: the Mac and its app as one row, the other computers and phones beside it.
+    func testDevicesInOneList() async throws {
+        let model = try await loaded(.preview())
+        await model.sessions.refreshComputers()
+        let rows = model.devices.rows(model.sessions.computers)
+        let mac = try XCTUnwrap(rows.first { $0.computer?.machine == "mac" })
+        XCTAssertNotNil(mac.app, "the app whose machine is mac and the computer mac are one row")
+        XCTAssertTrue(mac.capabilities.contains(.app) && mac.capabilities.contains(.uploads))
+        XCTAssertEqual(rows.filter { $0.app?.id == mac.app?.id }.count, 1)
+        try snapshot(SettingsRootView(route: .section(.devices)), named: "settings-devices-one-list", model: model)
+    }
+
     func testLargeText() async throws {
         let model = try await loaded(.preview(), outbox: true)
         for section in [SettingsRoute.Section.devices, .data] {
