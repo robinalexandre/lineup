@@ -501,7 +501,8 @@ list the sizes.
 9. **The Mac, when ready**: on the same record, "+" next to the platforms › macOS. It
    shares the bundle id (one purchase for both); it needs its own build (the workflow's
    `Lineup-macOS` archive), its Mac screenshots, and its own submission.
-10. **Updates**: raise `MARKETING_VERSION` in `apple/Config/Base.xcconfig`, run the
+10. **Updates**: `MARKETING_VERSION` in `apple/Config/Base.xcconfig` is the server's
+    release number, raised by each release pull request ([compat.md](compat.md)); run the
     workflow, create the new version in App Store Connect, write `release_notes.txt`,
     submit.
 

@@ -299,7 +299,8 @@ tag, never a merge ([updates.md](updates.md)). So a release is worth the restart
 every server: a few features or fixes together, not each merge.
 
 1. A pull request named `chore(release): x.y.z` raises `__version__` in
-   `src/lineup_agent/__init__.py` and `version` in `pyproject.toml`, adds the API snapshot
+   `src/lineup_agent/__init__.py`, `version` in `pyproject.toml` and `MARKETING_VERSION` in
+   `apple/Config/Base.xcconfig` (the apps carry the server's number), adds the API snapshot
    (`python scripts/api_snapshot.py --version x.y.z`) and the notes users read
    (`python3 scripts/release_notes.py draft x.y.z`, then rewritten by a person: three to six
    plain lines in English, French, Spanish and Simplified Chinese, the `"draft"` mark
