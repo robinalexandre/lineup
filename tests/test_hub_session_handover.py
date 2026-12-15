@@ -148,7 +148,7 @@ def test_what_the_old_session_said_cannot_close_its_data_block():
         None,
     )
     assert text.count(f"</{hub_session_handover.MARKER}>") == 1
-    assert "[cut]" in text and "Transcript: kept by claude" in text
+    assert "[cut]" in text and "Transcript: kept by that agent" in text
     assert text.rstrip().endswith("then carry on with what was being done.")
 
 

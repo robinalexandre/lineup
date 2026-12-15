@@ -3098,7 +3098,16 @@ async def hand_off(session_id: str, request: Request, device: AppDevice) -> Resp
         raise HubError(
             409, "no_folder", "This session ran in no folder its computer offers to start in."
         )
-    branch = found["branch"] if found["branch"] and valid_branch(found["branch"]) else None
+    fork = found["source"]
+    # A fork's pull request head is checked out again by the start itself, under its own
+    # name, with the rules of a start from that pull request (agent, mode).
+    branch = (
+        None
+        if fork
+        else found["branch"]
+        if found["branch"] and valid_branch(found["branch"])
+        else None
+    )
     queue = remote_queue(request)
 
     async def create() -> tuple[int, Any]:
@@ -3117,7 +3126,7 @@ async def hand_off(session_id: str, request: Request, device: AppDevice) -> Resp
             model,
             None,
             None,
-            None,
+            fork,
             effort,
         )
         await run_in_threadpool(
