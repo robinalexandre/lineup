@@ -386,7 +386,8 @@ async def remove_worktree(
     machine: str, worktree_id: str, request: Request, device: AppDevice
 ) -> Response:
     """Remove now: the folder's archive script, then the worktree. ``force`` removes one with
-    work that would be lost (the runner says what with ``needs_force``): a trusted device only."""
+    work that would be lost (the runner says what with ``needs_force``). A trusted device only,
+    forced or not: the folder's archive script runs on the computer."""
     if not _WORKTREE_ID.fullmatch(worktree_id):
         raise not_found("No such worktree.")
     body = await read_json(request)
@@ -395,8 +396,7 @@ async def remove_worktree(
     force = body.get("force", False)
     if not isinstance(force, bool):
         raise invalid("force", "force is true or false.")
-    if force:
-        check_trusted(request, device)
+    check_trusted(request, device)
     held = await run_in_threadpool(_ready, request, machine)
     found = held.add(machine, "remove", worktree_id, force)
     return respond(request, {"request": request_json(found)}, 202)

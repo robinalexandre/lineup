@@ -121,6 +121,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.sessionsChanges.rawValue) == true
     }
 
+    /// The hub lists a computer's worktrees and removes them on request (hub-api.md §8.13): it
+    /// lists `sessions_worktrees`. An older hub shows none of it.
+    public var managesWorktrees: Bool {
+        features?.contains(HubFeature.sessionsWorktrees.rawValue) == true
+    }
+
     /// The hub starts a session from an issue or a pull request, on a chosen base, with a prompt
     /// template per repo (hub-api.md §8.4): it lists `sessions_from_issue`. An older hub offers none.
     public var startsFromIssue: Bool {
@@ -304,6 +310,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A session's changes on its computer (committed and not yet), notes pinned on their lines
     /// and sent to the session as one message (§8.12). Checked with `HubAbout.readsSessionChanges`.
     case sessionsChanges = "sessions_changes"
+
+    /// A computer's worktrees listed with their size and git state, removed on demand, and the
+    /// branches its runner kept (§8.13). Checked with `HubAbout.managesWorktrees`.
+    case sessionsWorktrees = "sessions_worktrees"
 
     /// Réglages › Modèles and the switch by the chat's composer: the models that may answer,
     /// added and picked from the app (§36). An older hub never has them.

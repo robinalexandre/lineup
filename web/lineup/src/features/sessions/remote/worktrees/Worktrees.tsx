@@ -153,9 +153,7 @@ function WorktreesBody({ machine, now }: { machine: string; now: Date }) {
               onAsk={() => setConfirming(worktree.id)}
               onCancel={() => setConfirming(null)}
               onRemove={(force) =>
-                void run(() =>
-                  force ? trusted(() => removeWorktree(hub, machine, worktree.id, true)) : removeWorktree(hub, machine, worktree.id, false),
-                )
+                void run(() => trusted(() => removeWorktree(hub, machine, worktree.id, force)))
               }
             />
           ))}

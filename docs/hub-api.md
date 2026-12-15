@@ -3605,7 +3605,7 @@ seconds to minutes: the app starts one (`202 {"request": Request}`) and reads
 | --- | --- | --- |
 | `GET /sessions/computers/{machine}/worktrees` | | `{"machine", "runner": "ready" \| "needs_update" \| "offline" \| "none", "runner_version", "manage": "on" \| "off" \| null, "reported_at", "worktrees": [Worktree], "branches": [Branch], "requests": [Request]}` |
 | `POST /sessions/computers/{machine}/worktrees/refresh` | | `202 {"request"}`: asks the runner to list again (size and git state). `409 runner_too_old`, `runner_offline` |
-| `POST /sessions/computers/{machine}/worktrees/{id}/remove` | `{"confirmed": true, "force"?: bool}` | `202 {"request"}`. `force` removes a worktree with work that would be lost and needs a trusted device (`403` otherwise) |
+| `POST /sessions/computers/{machine}/worktrees/{id}/remove` | `{"confirmed": true, "force"?: bool}` | `202 {"request"}`. A trusted device only (`403` otherwise), forced or not: the folder's archive script runs on the computer. `force` removes a worktree with work that would be lost |
 | `POST /sessions/computers/{machine}/branches/{id}/delete` | `{"confirmed": true}` | `202 {"request"}`. A trusted device only: the branch's commits are on no remote |
 | `POST /sessions/remote/runner/worktree-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "freed_bytes"?, "lost"?, "branch_kept"?, "inventory"?}` | `{"kept": true}` |
 
@@ -4207,7 +4207,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/remote/runner/poll`, `POST /sessions/remote/runner/commands/{id}/claim`, `/events`, `/prompts`, `GET /sessions/remote/runner/prompts/{id}` | `runner` | §8.4 |
 | `POST /sessions/remote/races`, `GET /sessions/remote/races`, `GET /sessions/remote/races/{id}`, `POST /sessions/remote/races/{id}/keep` (feature `sessions_race`) | `app` | §8.10 |
 | `GET /sessions/{id}/changes`, `POST /sessions/{id}/changes/refresh`, `POST /sessions/{id}/changes/notes`, `PUT`/`DELETE /sessions/{id}/changes/notes/{note_id}`, `POST /sessions/{id}/changes/notes/draft`, `POST /sessions/{id}/changes/notes/sent` (feature `sessions_changes`) | `app` | §8.12 |
-| `GET /sessions/computers/{machine}/worktrees`, `POST …/worktrees/refresh`, `POST …/worktrees/{id}/remove`, `POST /sessions/computers/{machine}/branches/{id}/delete` (feature `sessions_worktrees`; a forced removal and a branch deletion need a trusted device) | `app` | §8.13 |
+| `GET /sessions/computers/{machine}/worktrees`, `POST …/worktrees/refresh`, `POST …/worktrees/{id}/remove`, `POST /sessions/computers/{machine}/branches/{id}/delete` (feature `sessions_worktrees`; a removal and a branch deletion need a trusted device) | `app` | §8.13 |
 | `POST /sessions/remote/runner/worktree-requests/{id}` | `runner` | §8.13 |
 | `POST /sessions/remote/runner/changes` (`{"session_id", "request"?: "ch_…", "changes": RunnerChanges}` or `{"session_id", "request"?, "error": "not_found" \| "not_allowed" \| "not_git"}`; `RunnerChanges` is `Changes` with each list `{"files": [RunnerDiff file + "image"?], "truncated"}`) | `runner` | §8.12 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |

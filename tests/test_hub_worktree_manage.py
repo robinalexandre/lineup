@@ -123,6 +123,15 @@ def test_lost_work_asks_again_and_force_needs_a_trusted_device(client, app_token
     assert again["force"] is True
 
 
+def test_a_removal_needs_a_trusted_device_even_without_force(client, app_token, runner):
+    taken(client, runner)
+    web, untrusted = web_and_untrusted(client)
+    for token in (web, untrusted):
+        removal = post(client, token, f"{ROUTE}/{WT}/remove", {"confirmed": True})
+        assert removal.status_code == 403, removal.text
+    assert taken(client, runner) == []
+
+
 def test_nothing_is_queued_unconfirmed_or_for_a_made_up_id(client, app_token, runner):
     taken(client, runner)
     assert code_of(post(client, app_token, f"{ROUTE}/{WT}/remove"), 422) == "invalid"

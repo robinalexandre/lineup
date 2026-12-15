@@ -1079,6 +1079,15 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   one is set) and what it keeps with why, when it was last reported, and whether removal is on
   or only a preview on that computer. Read only: the switch and the archive script are set on
   the computer. An older hub or runner shows nothing.
+- **Managing the worktrees, same page** (feature `sessions_worktrees`, runner 1.14,
+  [hub-api.md §8.13](hub-api.md#813-managing-a-computers-worktrees)): "Manage worktrees" lists
+  every worktree that computer's runner made with its branch, sessions, size on disk, last
+  activity and git state. "Remove now" (a trusted app only) runs the folder's archive script,
+  then `git worktree remove`; work that would be lost asks a second time with what it is, and
+  "Remove anyway" forces; a session working in it, a lock or another branch always refuse.
+  The disk space freed is shown, and a branch the runner made whose commits no remote has stays
+  and is listed with "Delete branch". Its own switch on the computer, `session_remote.py manage
+  on|off` (on by default), allows manual removal; `cleanup` keeps deciding the automatic one.
 - **Under a session's transcript,** when its computer is ready (open or closed: a closed
   session is resumed): a box to write to the session, with its mode (ask before acting,
   accept edits, plan first). A computer asleep or offline still takes the message, which

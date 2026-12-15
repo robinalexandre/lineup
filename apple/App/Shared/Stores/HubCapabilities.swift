@@ -123,6 +123,12 @@ final class HubCapabilities {
         servesEverything || (about?.readsSessionChanges ?? false) && offers(HubFeature.sessions)
     }
 
+    /// A computer's worktrees listed and removed on request (hub-api.md §8.13): the hub lists
+    /// `sessions_worktrees`. An older hub shows none of it.
+    var managesWorktrees: Bool {
+        servesEverything || (about?.managesWorktrees ?? false) && offers(HubFeature.sessions)
+    }
+
     /// A session started from an issue or a pull request, on a chosen base (hub-api.md §8.4): the
     /// hub lists `sessions_from_issue`. An older hub offers neither.
     var startsFromIssue: Bool {
