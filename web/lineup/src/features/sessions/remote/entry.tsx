@@ -1,7 +1,7 @@
 /** Where the remote part shows outside its own screens: the list's bar and the sidebar's badge. */
 
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router';
 import { paths } from '../../../app/links';
 import { Icon } from '../../../design/Icon';
 import { remoteCopy } from './copy';
@@ -14,6 +14,11 @@ import './remote.css';
 export function SessionsRemoteBar() {
   const status = useRemoteStatus();
   const [starting, setStarting] = useState(false);
+  const location = useLocation();
+  const asked = (location.state as { newSession?: boolean } | null)?.newSession === true;
+  useEffect(() => {
+    if (asked) setStarting(true);
+  }, [asked, location.key]);
   if (!status.data) return null;
   return (
     <div className="remote-bar">

@@ -1,3 +1,19 @@
+.shortcut-list {
+  margin: 0 0 var(--space-m, 12px);
+}
+
+.shortcut-list__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-m, 12px);
+  padding: 4px 0;
+}
+
+.shortcut-list__row dt,
+.shortcut-list__row dd {
+  margin: 0;
+}
+
 .shell {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);

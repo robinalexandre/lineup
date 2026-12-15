@@ -17,6 +17,19 @@ struct RemotePromptCard: View {
     @State private var asksReason = false
     @State private var reason = ""
     @State private var isSending = false
+    @State private var confirmsAllow = false
+
+    /// The key never allows: it opens the confirmation, which shows what would be allowed.
+    private func approveByKey() {
+        guard !isSending else { return }
+        confirmsAllow = true
+    }
+
+    private func denyByKey() {
+        guard !isSending else { return }
+        reason = ""
+        asksReason = true
+    }
 
     private let ages = RelativeAge()
 
@@ -70,6 +83,11 @@ struct RemotePromptCard: View {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder((prompt.isRisky ? Color.hub.statusAttention : Color.hub.statusPending).opacity(0.6), lineWidth: 1))
         .accessibilityElement(children: .contain)
+        .focusedSceneValue(\.sessionApprove, prompt.isQuestion ? nil : approveByKey)
+        .focusedSceneValue(\.sessionDeny, prompt.isQuestion ? nil : denyByKey)
+        .sheet(isPresented: $confirmsAllow) {
+            AllowConfirmSheet(prompt: prompt) { send(.allow) }
+        }
         .alert(SessionsRemoteCopy.string("sessions.remote.prompt.deny"), isPresented: $asksReason) {
             TextField(SessionsRemoteCopy.string("sessions.remote.prompt.deny.reason"), text: $reason)
             Button(SessionsRemoteCopy.string("sessions.remote.prompt.deny"), role: .destructive) {
@@ -319,6 +337,53 @@ struct RemotePromptCard: View {
         Task {
             defer { isSending = false }
             await remote.answer(prompt, answer, label: SessionsRemoteCopy.string("sessions.remote.label.prompt"))
+        }
+    }
+}
+
+/// What a key opens before a prompt is allowed: what would be allowed, the risk note, Cancel as the
+/// default button, and no Allow until the sheet has settled, so Return twice never allows.
+private struct AllowConfirmSheet: View {
+    let prompt: RemotePrompt
+    let allow: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var openedAt = Date()
+    @State private var settled = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            Text(SessionsRemoteCopy.promptTitle(prompt)).font(.hub.kicker)
+            if prompt.isRisky {
+                Label(SessionsRemoteCopy.riskLine(prompt), systemImage: "exclamationmark.triangle.fill")
+                    .font(.hub.footnote.weight(.semibold))
+                    .foregroundStyle(Color.hub.statusAttentionText)
+            }
+            if let summary = prompt.summary, !summary.isEmpty {
+                Text(SessionsCopy.redacted(summary)).font(.hub.rowTitle)
+            }
+            if let detail = prompt.detail, !detail.isEmpty {
+                ScrollView { Text(SessionsCopy.redacted(detail)).font(.hub.body.monospaced()).frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(maxHeight: 220)
+            }
+            HStack {
+                Spacer()
+                Button(SessionsRemoteCopy.string("sessions.remote.prompt.allow")) {
+                    guard AllowConfirmation.accepts(openedAt: openedAt, now: Date()) else { return }
+                    dismiss()
+                    allow()
+                }
+                .disabled(!settled)
+                Button(CommonCopy.cancel) { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(Spacing.l)
+        .frame(minWidth: 320)
+        .task {
+            try? await Task.sleep(for: .seconds(AllowConfirmation.settleDelay))
+            settled = true
         }
     }
 }

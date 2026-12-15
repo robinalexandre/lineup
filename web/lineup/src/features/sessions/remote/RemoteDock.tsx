@@ -26,6 +26,9 @@ import {
   type RemotePrompt,
 } from '../../../api/sessionsRemote';
 import { StatusGlyph } from '../../../design/components';
+import { AllowConfirm } from './AllowConfirm';
+import { commonCopy } from '../../../shared/copy';
+import { CONFIRM_ALLOW_EVENT } from '../../../shell/sessionKeys';
 import { Icon } from '../../../design/Icon';
 import { agoAge, parseInstant } from '../../../shared/format';
 import { useNow } from '../../../shared/hooks';
@@ -640,6 +643,7 @@ function Composer({
       <div className="remote-composer__box">
         <textarea
           ref={input}
+          data-shortcut="composer"
           className={`remote-composer__input${inShell ? ' t-mono' : ''}`}
           rows={1}
           value={text}
@@ -805,6 +809,7 @@ function Composer({
               <button
                 type="button"
                 className="button button--icon remote-composer__now"
+                data-shortcut="send-now"
                 onClick={() => void send(true)}
                 disabled={Boolean(blocker) || sending || !text.trim()}
                 aria-label={copy.sendNow}
@@ -911,6 +916,15 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
 
   const risky = prompt.risk.level === 'high';
   const denyFirst = defaultDecision(prompt) === 'deny';
+  const [confirming, setConfirming] = useState(false);
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = card.current;
+    if (!element || questions.length > 0) return;
+    const open = () => setConfirming(true);
+    element.addEventListener(CONFIRM_ALLOW_EVENT, open);
+    return () => element.removeEventListener(CONFIRM_ALLOW_EVENT, open);
+  }, [questions.length]);
   const always = offersSessionScope(prompt);
 
   return (
@@ -919,6 +933,8 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
       role="listitem"
       aria-label={promptTitle(prompt)}
       data-session={sessionId}
+      data-prompt-card
+      ref={card}
     >
       <header className="remote-prompt__head">
         <Icon name="attention" size={14} />
@@ -979,7 +995,13 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
         </div>
       ) : null}
       <div className="remote-prompt__actions">
-        <button type="button" className={denyFirst ? 'button button--primary' : 'button'} onClick={deny} disabled={working}>
+        <button
+          type="button"
+          className={denyFirst ? 'button button--primary' : 'button'}
+          data-shortcut={questions.length === 0 ? 'deny' : undefined}
+          onClick={deny}
+          disabled={working}
+        >
           {copy.deny}
         </button>
         {always ? (
@@ -1007,6 +1029,7 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
           <button
             type="button"
             className={denyFirst ? 'button' : 'button button--primary'}
+            data-shortcut="approve"
             disabled={working}
             onClick={() => void answer({ decision: 'allow' }, copy.allowed)}
           >
@@ -1014,6 +1037,21 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
           </button>
         )}
       </div>
+      {confirming ? (
+        <AllowConfirm
+          title={promptTitle(prompt)}
+          riskNote={risky ? (prompt.risk.reasons.length > 0 ? copy.risky(prompt.risk.reasons.join(', ')) : copy.riskyAny) : null}
+          summary={prompt.summary}
+          detail={prompt.detail}
+          labels={{ cancel: commonCopy.cancel, allow: copy.allow }}
+          working={working}
+          onCancel={() => setConfirming(false)}
+          onAllow={() => {
+            setConfirming(false);
+            void answer({ decision: 'allow' }, copy.allowed);
+          }}
+        />
+      ) : null}
     </article>
   );
 }

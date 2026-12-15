@@ -23,6 +23,12 @@ enum PalettePerformer {
             model.scope = scope
         case .refresh:
             Task { await refreshEverything(model) }
+        case .showShortcuts:
+            SearchNavigation.go(to: .sessions(.list), model: model)
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                SessionShortcutBus.post(.help)
+            }
         case .createReminder(let reminder):
             Task { await create(reminder, model: model) }
         case .startTimer(let timer):

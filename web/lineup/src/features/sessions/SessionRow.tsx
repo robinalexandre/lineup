@@ -55,6 +55,7 @@ export function SessionRow({
         to={to}
         className={`row__link${selected ? ' is-selected' : ''}`}
         data-list-row
+        data-session-row
         aria-current={selected ? 'true' : undefined}
       >
         <span className="row__lead">

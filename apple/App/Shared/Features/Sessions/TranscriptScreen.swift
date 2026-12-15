@@ -90,6 +90,7 @@ private struct TranscriptContent: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar { toolbar }
+            .onSessionShortcut(.changes) { if showsChanges { openChanges(nil) } }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if showsFind {
                     TranscriptFindBar(model: model, focused: $findFocused, jump: jump(to:), close: closeFind)

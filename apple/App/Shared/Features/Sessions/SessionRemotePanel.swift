@@ -602,6 +602,8 @@ struct SessionRemotePanel: View {
         .accessibilityIdentifier("SessionComposerAttach")
     }
 
+    private func sendNowByKey() { sendDraft(now: true) }
+
     private var composerRow: some View {
         composerContainer {
             TextField(SessionsRemoteCopy.string("sessions.remote.composer.placeholder"), text: $draft, axis: .vertical)
@@ -610,6 +612,8 @@ struct SessionRemotePanel: View {
                 .textFieldStyle(.plain)
                 .focused($composerFocused)
                 .onSubmit { sendDraft() }
+                .onSessionShortcut(.composer) { composerFocused = true }
+                .focusedSceneValue(\.sessionSendNow, offersSendNow ? sendNowByKey : nil)
                 .accessibilityIdentifier("SessionComposer")
         } toolbar: {
             Menu {

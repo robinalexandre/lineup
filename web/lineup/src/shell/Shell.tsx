@@ -41,6 +41,8 @@ import {
   TODAY,
   type Place,
 } from './places';
+import { ShortcutHelp } from './ShortcutHelp';
+import { useSessionShortcuts } from './useSessionShortcuts';
 import { useShortcuts } from './useShortcuts';
 import './shell.css';
 
@@ -74,6 +76,9 @@ export function Shell() {
     [setScope, mutate],
   );
   useShortcuts(handlers);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const openHelp = useCallback(() => setHelpOpen(true), []);
+  useSessionShortcuts(openHelp);
   useUsageTracking();
 
   const data = overview.data?.data;
@@ -207,6 +212,7 @@ export function Shell() {
         </main>
       </div>
       {paletteOpen ? <CommandPalette onClose={closePalette} /> : null}
+      {helpOpen ? <ShortcutHelp onClose={() => setHelpOpen(false)} /> : null}
       <TimerAlarms />
       <FollowReposPrompt />
     </div>

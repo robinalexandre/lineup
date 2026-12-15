@@ -683,6 +683,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
             <Link
               to={paths.sessionChanges(sessionId)}
               className="button transcript__changes"
+              data-shortcut="changes"
               aria-label={changesCopy.openLabel}
               title={changesCopy.openLabel}
             >
