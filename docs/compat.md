@@ -97,7 +97,13 @@ session's PR news as lines in its transcript, and the per-session switch that fi
 checks by itself (`sessions_ci_watch`, listed with `sessions`,
 [hub-api.md §8.14](hub-api.md#814-a-sessions-pull-request-watched)) are one new route: an app
 shows the lines and the switch only where the name is listed, and an older app never calls it,
-so nothing is ever sent by itself to a session it did not turn it on for.
+so nothing is ever sent by itself to a session it did not turn it on for. Handing a session
+to another agent or model, and continuing one after its usage limit resets
+(`sessions_handoff`, listed with `sessions`,
+[hub-api.md §8.16](hub-api.md#816-handing-a-session-over-and-continuing-after-a-reset)) are
+new routes and an optional `continuations` list on `GET /sessions/usage`: an app offers
+them only where the name is listed, an older app never calls them and ignores the list, and
+the runner is unchanged.
 Several items of a PR sent in one message (`dev_batch_send`, listed with `sessions`,
 [hub-api.md §8.5](hub-api.md#85-a-pull-requests-or-a-runs-news-sent-to-its-session)) is the
 draft's new topic `batch` with its optional `items`: an older server lists no such name, so the

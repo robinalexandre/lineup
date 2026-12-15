@@ -85,6 +85,12 @@ final class HubCapabilities {
             || (about?.features?.contains(HubFeature.sessionsCiWatch.rawValue) ?? false) && offers(HubFeature.sessions)
     }
 
+    /// "Passer à…", "Reprise de" and "Continuer après la réinitialisation" (§8.16).
+    var handsSessionsOver: Bool {
+        servesEverything
+            || (about?.features?.contains(HubFeature.sessionsHandoff.rawValue) ?? false) && offers(HubFeature.sessions)
+    }
+
     var linksPullRequestsByHand: Bool {
         servesEverything
             || (about?.features?.contains(HubFeature.sessionsPrLinksManual.rawValue) ?? false) && offers(HubFeature.sessions)

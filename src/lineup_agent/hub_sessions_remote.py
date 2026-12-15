@@ -44,7 +44,13 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from lineup_agent import hub_agent_clis, hub_needs_you, hub_session_prs, hub_worktree_manage
+from lineup_agent import (
+    hub_agent_clis,
+    hub_needs_you,
+    hub_session_handover,
+    hub_session_prs,
+    hub_worktree_manage,
+)
 from lineup_agent.automations import PRECHECK_CODES, REPLY_TAIL, TargetRefused
 from lineup_agent.hub import (
     _MACHINE,
@@ -3064,6 +3070,73 @@ async def start_session(request: Request, device: AppDevice) -> Response:
     return await idempotent(request, "sessions.remote", create, body)
 
 
+@router.post("/sessions/{session_id}/handoff")
+async def hand_off(session_id: str, request: Request, device: AppDevice) -> Response:
+    """A new session in the same folder or worktree, for another agent or model, whose first
+    message points at this one's transcript as data (API §8.16). It is a start: a trusted
+    device's, with every check of one."""
+    if getattr(request.app.state, "hub_handover", None) is None:
+        raise not_found("This server hands no session over.")
+    check_trusted(request, device)
+    body = await read_json(request)
+    agent, model, effort = _agent(body), _model(body), _effort(body)
+    mode, hours = _mode(body), _hours(body)
+    note = body.get("text")
+    if note is not None and (
+        not isinstance(note, str) or len(note) > hub_session_handover.EXTRA_TEXT
+    ):
+        raise invalid(
+            "text",
+            f"text is what to do next, at most {hub_session_handover.EXTRA_TEXT} characters.",
+        )
+    found = await run_in_threadpool(
+        hub_session_handover.handoff_of, session_store(request), session_id, note
+    )
+    if found is None:
+        raise not_found("No such session.")
+    if not found["repo"]:
+        raise HubError(
+            409, "no_folder", "This session ran in no folder its computer offers to start in."
+        )
+    fork = found["source"]
+    # A fork's pull request head is checked out again by the start itself, under its own
+    # name, with the rules of a start from that pull request (agent, mode).
+    branch = (
+        None
+        if fork
+        else found["branch"]
+        if found["branch"] and valid_branch(found["branch"])
+        else None
+    )
+    queue = remote_queue(request)
+
+    async def create() -> tuple[int, Any]:
+        command = await _call(
+            queue.start,
+            found["machine"],
+            found["repo"],
+            branch,
+            found["text"],
+            mode,
+            hours,
+            device.id,
+            _runners(request),
+            None,
+            agent,
+            model,
+            None,
+            None,
+            fork,
+            effort,
+        )
+        await run_in_threadpool(
+            hub_session_handover.link_handoff, request, command["session_id"], session_id
+        )
+        return 201, {"command": command, "continued_from": session_id}
+
+    return await idempotent(request, "sessions.handoff", create, body)
+
+
 def _race_runs(body: dict[str, Any]) -> list[tuple[str, str | None]]:
     value = body.get("runs")
     low, high = RACE_RUNS
@@ -3752,6 +3825,10 @@ def looked_at(request: Request, queue: RemoteQueue, session_id: str, device: Dev
 async def _run_ended(app: Any, queue: RemoteQueue, command_id: str, state: str) -> None:
     """The push of a turn that ended: finished, failed or stopped. Never fails the runner's
     report."""
+    handover = getattr(app.state, "hub_handover", None)
+    if handover is not None:
+        # A turn that ran into a plan limit may continue after its reset (hub_session_handover.py).
+        await handover.note_end(command_id)
     center = getattr(app.state, "hub_push", None)
     if center is None or not getattr(center, "enabled", False):
         return

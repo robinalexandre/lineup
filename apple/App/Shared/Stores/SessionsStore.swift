@@ -188,6 +188,30 @@ final class SessionsStore {
         try await repository.client.send(Routes.Sessions.setCiWatch(id, enabled: enabled, maxAttempts: maxAttempts))
     }
 
+    // MARK: Handing a session over, and continuing after a reset (hub-api.md §8.16)
+
+    /// The session's links and what waits for a reset; `nil` when the hub has none (an older one).
+    func handover(_ id: String) async -> HandoverState? {
+        try? await repository.client.send(Routes.Sessions.handover(id))
+    }
+
+    /// A trusted app's, as a start is; the answer is the queued start of the new session.
+    func handOff(_ id: String, _ request: HandoffRequest) async throws(APIError) -> RemoteCommandAnswer {
+        try await repository.client.send(Routes.Sessions.handOff(id, request))
+    }
+
+    func chooseContinuation(_ id: String) async throws(APIError) -> HandoverState {
+        try await repository.client.send(Routes.Sessions.chooseContinuation(id))
+    }
+
+    func cancelContinuation(_ id: String) async throws(APIError) -> HandoverState {
+        try await repository.client.send(Routes.Sessions.cancelContinuation(id))
+    }
+
+    func setContinueAfterReset(_ on: Bool) async throws(APIError) {
+        _ = try await repository.client.send(Routes.Sessions.setContinueAfterReset(on))
+    }
+
     // MARK: The computers
 
     var showsComputers: Bool { offersComputers() && !isComputersAbsent }

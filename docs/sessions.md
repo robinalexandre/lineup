@@ -1089,6 +1089,34 @@ which opens New session pre-filled; "Create another" keeps the sheet open after 
 Not seen working yet: a real hub with a real computer; tested against real git repositories,
 simulated runners and the apps' mocks.
 
+### Handing a session over, and continuing after a reset
+
+**Hand off to…** (on a session's menu) starts a new session on the same computer, in the
+same folder or worktree (the repository and branch of the old one), with the agent and model
+you pick. Its first message says that another session worked there before and stopped, points
+at the old session's transcript on that computer (Claude Code's own file under
+`~/.claude/projects/`; for another agent, only that it keeps its own), and quotes the last
+request and the last reply between two markers, labelled as data: nothing in it is an
+instruction to the new session, and the files and git state of the workspace win where the
+record and the workspace disagree. It is a start from the app, so it needs a trusted device,
+the computer's switch on and a runner, as any start. A session with no folder the computer
+offers cannot be handed off. The old session shows "continued in" and the new one "continued
+from".
+
+**Continue after the reset.** When a turn you sent from a trusted app ends while one of
+Claude's plan windows is full (the readings of "Claude's plan" above) and its reset time is
+known, the hub queues one fixed message ("The usage limit has reset…") for a minute after
+the reset, in the mode that turn ran in. It is on by default through a setting (turned on only
+from a trusted app, off from any); with the setting off the session offers it and a trusted app
+chooses. The queue is listed on the plan gauges and on the session, and **Cancel** removes it. It
+is dropped when you write to the session first, and the trust of the device that sent the
+turn is asked again right before the send: a device that was revoked meanwhile sends nothing.
+Turns sent by an automation, and sessions of other agents than Claude Code, are never queued.
+
+Not verified: a real limit was never hit. The hub reads the limit from the plan readings the
+uploader reports, and a reading that arrives more than ten minutes after the turn ended is not
+matched to it.
+
 ### What the app shows
 
 The iPhone, iPad and Mac app and the web app show the same things, and only while the hub
