@@ -30,7 +30,7 @@ export interface AgentSupports {
   compact?: boolean;
   /** A repository's setup file, sparse presets and per-folder variables (runner 1.16); absent before. */
   repo_setup?: boolean;
-  /** One sub-agent or task of a running session can be stopped on its own (runner 1.17); absent before. */
+  /** One sub-agent or task of a running session can be stopped on its own (runner 1.19); absent before. */
   stop_task?: boolean;
 }
 
@@ -252,7 +252,7 @@ export interface RemoteCommand {
   model?: string | null;
   /** The effort asked for (runner 1.14); null for the agent's default and on an older hub. */
   effort?: string | null;
-  /** Feature `sessions_queue` (§8.15): still waiting and not taken, so it can be edited, moved and merged. */
+  /** Feature `sessions_queue` (§8.17): still waiting and not taken, so it can be edited, moved and merged. */
   editable?: boolean;
   /** Its place among the session's waiting messages (1 is taken first). */
   position?: number | null;
@@ -890,7 +890,7 @@ export async function sendToSession(
     model?: string | null;
     /** Likewise one of its `efforts`, or null. Absent keys keep what the session's last message used. */
     effort?: string | null;
-    /** Sent where the hub lists `sessions_queue`: a failure of this message holds the ones behind it (§8.15). */
+    /** Sent where the hub lists `sessions_queue`: a failure of this message holds the ones behind it (§8.17). */
     pausable?: boolean;
   },
   idempotencyKey: string,
@@ -1066,7 +1066,7 @@ export async function cancelCommand(client: HubClient, id: string, key?: string)
   );
 }
 
-/** The queue's controls (`sessions_queue`, §8.15), all trusted writes. */
+/** The queue's controls (`sessions_queue`, §8.17), all trusted writes. */
 export async function editCommand(client: HubClient, id: string, text: string): Promise<RemoteCommand> {
   return commandOf(await client.request<unknown>(`/sessions/remote/commands/${enc(id)}/edit`, { method: 'POST', body: { text } }));
 }

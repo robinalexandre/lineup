@@ -1,5 +1,5 @@
 """What the runner adds for a session's queue control (clients/session_upload/session_remote.py,
-docs/hub-api.md §8.15): a reply cut off told with its end, and one sub-agent or task stopped
+docs/hub-api.md §8.17): a reply cut off told with its end, and one sub-agent or task stopped
 through the agent's own control request."""
 
 from __future__ import annotations

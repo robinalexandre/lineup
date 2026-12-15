@@ -1,5 +1,5 @@
 /**
- * The queue under the user's hand (docs/hub-api.md §8.15): edit, move and merge a waiting message,
+ * The queue under the user's hand (docs/hub-api.md §8.17): edit, move and merge a waiting message,
  * Retry or Discard the failed one that paused the queue, Continue after a cut-off reply, and a hub
  * that does not list the feature.
  */

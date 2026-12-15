@@ -237,7 +237,7 @@ AGENT_SUPPORTS = (
     "compact",
     # Runner 1.16: a repository's setup file, sparse presets and per-folder variables.
     "repo_setup",
-    # Runner 1.17: stops one sub-agent or background task of a running session.
+    # Runner 1.19: stops one sub-agent or background task of a running session.
     "stop_task",
 )
 # What an older runner never says and so never has.
@@ -3093,7 +3093,7 @@ async def send_message(request: Request, device: AppDevice) -> Response:
         else None
     )
 
-    # An app that handles a paused queue says so (§8.15): a failed message then holds back
+    # An app that handles a paused queue says so (§8.17): a failed message then holds back
     # the ones behind it until Retry or Discard.
     pausable = body.get("pausable", False)
     if not isinstance(pausable, bool):

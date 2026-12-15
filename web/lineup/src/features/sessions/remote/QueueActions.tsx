@@ -1,5 +1,5 @@
 /**
- * The queue's controls under a message of the remote dock (docs/hub-api.md §8.15): edit, move and
+ * The queue's controls under a message of the remote dock (docs/hub-api.md §8.17): edit, move and
  * merge a message its computer has not taken yet, Retry or Discard the failed one that paused the
  * queue, and Continue after a reply that was cut off. All trusted writes, shown only where the hub
  * lists `sessions_queue`.

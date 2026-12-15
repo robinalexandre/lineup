@@ -3387,7 +3387,7 @@ def interrupt_line(request_id: str) -> bytes:
     return json.dumps(request).encode("ascii") + b"\n"
 
 
-# --- Stopping one task (runner 1.17) ---------------------------------------------------------
+# --- Stopping one task (runner 1.19) ---------------------------------------------------------
 #
 # A sub-agent or background shell of a running session is stopped with the stream-json control
 # request the Agent SDK's ``stopTask()`` sends; Claude Code answers with a control_response
@@ -3618,7 +3618,7 @@ class Delivery:
         # Its turn was cut by a "send now" message written after it.
         self.interrupted = False
         # How its reply was cut short ("max_tokens", "max_turns"), told with its end so the app
-        # offers Continue (runner 1.17).
+        # offers Continue (runner 1.19).
         self.cut_off: str | None = None
         # (state, detail) once Claude ended it, reported by the process's own thread.
         self.outcome: tuple[str, str | None] | None = None
@@ -3934,7 +3934,7 @@ class Live:
         self.turn_open = False
         self.last_event = time.monotonic()
         self.mode_told = False
-        # The app's requests to stop one task, waiting for Claude Code's answer (runner 1.17).
+        # The app's requests to stop one task, waiting for Claude Code's answer (runner 1.19).
         self.stop_seq = 0
         self.stop_waits: dict[str, tuple[threading.Event, list[tuple[bool, str | None]]]] = {}
         self.thread = threading.Thread(target=self._main, daemon=True)
@@ -4933,7 +4933,7 @@ SUPPORTS = (
     "compact",
     # Runner 1.16: a repository's setup file, sparse presets and per-folder variables.
     "repo_setup",
-    # Runner 1.17: one sub-agent or background task of a running session stopped.
+    # Runner 1.19: one sub-agent or background task of a running session stopped.
     "stop_task",
 )
 

@@ -1,4 +1,4 @@
-"""Control of a session's queue from the apps (docs/hub-api.md §8.15, feature ``sessions_queue``):
+"""Control of a session's queue from the apps (docs/hub-api.md §8.17, feature ``sessions_queue``):
 messages waiting for their computer edited, reordered and merged before the runner claims them,
 a failed message that pauses its session's queue until Retry or Discard, how a reply was cut
 off (for "Continue"), and a request to stop one sub-agent or background task of a running

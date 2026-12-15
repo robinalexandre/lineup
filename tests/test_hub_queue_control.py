@@ -1,4 +1,4 @@
-"""A session's queue controlled from the apps (hub_queue_control.py, docs/hub-api.md §8.15)."""
+"""A session's queue controlled from the apps (hub_queue_control.py, docs/hub-api.md §8.17)."""
 
 from __future__ import annotations
 

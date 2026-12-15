@@ -1218,7 +1218,7 @@ _SCHEMA = (
     """
     ALTER TABLE remote_commands ADD COLUMN effort TEXT;
     """,
-    # Queue control (hub_queue_control.py, API §8.15): the place a reordered message holds in
+    # Queue control (hub_queue_control.py, API §8.17): the place a reordered message holds in
     # its session's queue, a message from an app that understands a paused queue, the failed
     # one that pauses it (its text kept for Retry), and how a reply was cut off.
     """

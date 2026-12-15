@@ -2,7 +2,7 @@ import Foundation
 import HubCore
 
 extension Routes {
-    /// A session's queue under the user's hand (hub-api.md §8.15, feature `sessions_queue`). Every one
+    /// A session's queue under the user's hand (hub-api.md §8.17, feature `sessions_queue`). Every one
     /// takes the trust sending takes (`403 untrusted_pairing`, `no_passkey`, `passkey_required`).
     public enum SessionQueueRoutes {
         /// The text of a message its computer has not taken yet. `409 not_queued`, `claimed`.

@@ -1,4 +1,4 @@
-"""The routes of a session's queue control (docs/hub-api.md §8.15): edit, reorder, merge, Retry
+"""The routes of a session's queue control (docs/hub-api.md §8.17): edit, reorder, merge, Retry
 and Discard of messages waiting for their computer, and Stop of one sub-agent or task.
 
 Every write but Discard (which only drops what the user sent) takes the bar sending takes: a

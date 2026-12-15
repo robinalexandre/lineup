@@ -1,6 +1,6 @@
 import Foundation
 
-/// A session's queue under the user's hand (hub-api.md §8.15, feature `sessions_queue`): the bodies of
+/// A session's queue under the user's hand (hub-api.md §8.17, feature `sessions_queue`): the bodies of
 /// the routes that edit, reorder, merge and stop. The answers are `RemoteCommandAnswer`.
 
 /// `POST /sessions/remote/commands/{id}/edit`

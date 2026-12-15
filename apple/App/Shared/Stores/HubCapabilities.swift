@@ -91,7 +91,7 @@ final class HubCapabilities {
             || (about?.features?.contains(HubFeature.sessionsHandoff.rawValue) ?? false) && offers(HubFeature.sessions)
     }
 
-    /// The strip of a session's dev servers (§8.15).
+    /// The strip of a session's dev servers (§8.17).
     var showsDevServers: Bool {
         servesEverything
             || (about?.features?.contains(HubFeature.sessionsDevServers.rawValue) ?? false) && offers(HubFeature.sessions)
@@ -154,7 +154,7 @@ final class HubCapabilities {
     }
 
     /// A session's queue edited, a failed message retried, a reply continued and a task stopped
-    /// (hub-api.md §8.15): the hub lists `sessions_queue`. An older hub shows none of it.
+    /// (hub-api.md §8.17): the hub lists `sessions_queue`. An older hub shows none of it.
     var controlsSessionQueue: Bool {
         servesEverything || (about?.controlsSessionQueue ?? false) && offers(HubFeature.sessions)
     }

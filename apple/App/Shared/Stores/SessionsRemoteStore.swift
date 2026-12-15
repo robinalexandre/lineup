@@ -421,7 +421,7 @@ final class SessionsRemoteStore {
         if case .rolledBack(let error) = outcome, error.sessionRemoteRefusal == .finished { await refresh(session: sessionID) }
     }
 
-    /// A queue control (hub-api.md §8.15: edit, move, merge, Retry, Discard, Stop a task): sent at
+    /// A queue control (hub-api.md §8.17: edit, move, merge, Retry, Discard, Stop a task): sent at
     /// once and never kept in the outbox, since the queue may have moved by the time a replay lands.
     /// The session is read again either way; a refusal comes back in words, `nil` when it went through.
     func control<Answer: Sendable>(_ endpoint: Endpoint<Answer>, session id: String) async -> String? {
@@ -436,7 +436,7 @@ final class SessionsRemoteStore {
         return problem
     }
 
-    /// Stops one sub-agent of a running session (hub-api.md §8.15), the words to say how it went.
+    /// Stops one sub-agent of a running session (hub-api.md §8.17), the words to say how it went.
     func stopTask(_ agent: SessionAgent, session id: String) async -> String {
         let task = agent.stream.hasPrefix("agent-") ? String(agent.stream.dropFirst("agent-".count)) : agent.stream
         do {

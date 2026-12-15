@@ -54,7 +54,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     public var startSource: Bool
     /// The agent compacts its context when sent `/compact`; left out reads as `false`.
     public var compact: Bool
-    /// Runner 1.17: one sub-agent or task of a running session can be stopped on its own.
+    /// Runner 1.19: one sub-agent or task of a running session can be stopped on its own.
     public var stopTask: Bool
 
     public static let everything = AgentSupports(
@@ -439,7 +439,7 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     public var model: String?
     /// The effort asked for; `nil` is the agent's default, or an older hub.
     public var effort: String?
-    /// Feature `sessions_queue` (hub-api.md §8.15): still waiting and not taken by its computer, so it
+    /// Feature `sessions_queue` (hub-api.md §8.17): still waiting and not taken by its computer, so it
     /// can be edited, moved and merged. `false` on an older hub.
     public var editable: Bool
     /// Its place among the session's waiting messages, 1 first.

@@ -10,7 +10,7 @@ enum SessionQueueCopy {
     }
 }
 
-/// Under a message of the panel (hub-api.md §8.15): edit, move and merge one its computer has not
+/// Under a message of the panel (hub-api.md §8.17): edit, move and merge one its computer has not
 /// taken, Retry or Discard the failed one that paused the queue. Trusted writes, sent at once.
 struct SessionQueueControls: View {
     let command: RemoteCommand

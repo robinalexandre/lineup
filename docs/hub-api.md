@@ -2518,7 +2518,7 @@ AgentSupports = {                // what the agent can take from the app on that
   "auto": true,                  // runner 1.9: takes the "auto" mode (false before: "auto" is queued as "default")
   "remote_control": true,        // runner 1.9: its sessions also open in the agent's own app
                                  // (Claude Code's Remote Control, the computer's own switch); false for Codex
-  "stop_task": true              // runner 1.17: one sub-agent or task of a running session stopped (§8.15); false for Codex
+  "stop_task": true              // runner 1.19: one sub-agent or task of a running session stopped (§8.17); false for Codex
 }
 
 CleanupPreview = {
@@ -2595,7 +2595,7 @@ Prompt = {
 |---|---|---|
 | `GET /sessions/remote` | | `{"machines": [RemoteMachine], "queue_hours": {"default": 48, "max": 168}, "prompt_minutes": 30, "permission_modes": ["default", "acceptEdits", "plan", "auto"], "default_permission_mode": "auto"}`: every computer that sent sessions, has a runner or a switch, by name. `default_permission_mode` (absent before the auto mode) is the mode the apps' pickers start on; an app that finds none starts on `default` and never offers a mode the list leaves out |
 | `PUT /sessions/remote/machines/{machine}` | `{"enabled": bool}` | `{"machine": RemoteMachine}`. Allowed before a runner is paired |
-| `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan" \| "auto" (the agent's auto mode: its own reviewer decides each call; queued as `default` for an agent whose runner does not report `supports.auto`), "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false), "pausable"?: bool (default false; §8.15: a failure of this message holds back the ones behind it until Retry or Discard)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
+| `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan" \| "auto" (the agent's auto mode: its own reviewer decides each call; queued as `default` for an agent whose runner does not report `supports.auto`), "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false), "pausable"?: bool (default false; §8.17: a failure of this message holds back the ones behind it until Retry or Discard)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
 | `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" (feature `sessions_agents`), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session), "source"?: Source, "base"?: Base (feature `sessions_from_issue`, below)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
 | `GET /sessions/remote/commands?session_id=&machine=&active=true\|false&limit=` | `limit` 1-200 (default 50) | `{"commands": [Command]}`, newest first; `active=true` keeps `queued` and `running` |
 | `GET /sessions/remote/commands/{id}` | | `{"command": Command}` |
@@ -3877,7 +3877,7 @@ one.
 Apps skip unknown fields and states. The hub keeps all of it in its own file
 (`session_handover.sqlite`), so a restart keeps the queue.
 
-### 8.15 A session's queue under the user's hand
+### 8.17 A session's queue under the user's hand
 
 Feature `sessions_queue` in `GET /about` (listed with `sessions`; an older server lists none and
 answers `404` on these routes). It works on the messages of §8.4 and nothing else: it queues
@@ -3917,14 +3917,14 @@ not handed to the runner until Retry or Discard. A message from an app that does
 `pausable` is never held back, and a failure of one keeps nothing, as before.
 
 **A reply cut off.** A command carries `cut_off`: `"max_tokens"` or `"max_turns"` when the
-runner (1.17) saw the agent stop on its output or turn limit and told it with the `done` event
+runner ( 1.19) saw the agent stop on its output or turn limit and told it with the `done` event
 (`cut_off`, any other value is ignored), `"interrupted"` for a turn the user stopped (`canceled`
 with `stop_requested`), else `null`. The app offers **Continue** under the session's latest
 command when it is cut off and nothing newer waits: it is an ordinary send of "Continue".
 
 **Stopping one sub-agent or task.** `task_id` is the id of a sub-agent (the file name of its
 stream without `agent-`) or of a background task. The hub asks only when the agent's `supports`
-(§8.9) has `stop_task` (runner 1.17, Claude Code; `409 unsupported`) and a message of the session
+(§8.9) has `stop_task` (runner 1.19, Claude Code; `409 unsupported`) and a message of the session
 runs (`409 not_running`). The runner writes Claude Code's own `stop_task` control request into
 that session's process and tells what it answered: `stopped`, `refused` (with `code`
 `not_found` when the agent does not know the task) or `failed`. `Stop`: `{"id", "session_id",

@@ -47,7 +47,7 @@ export function shellOffered(): boolean {
   return remoteOffered() && offers('sessions_shell');
 }
 
-/** Whether this hub lets the queue be edited, a failed message be retried and a task be stopped (`sessions_queue`, §8.15). */
+/** Whether this hub lets the queue be edited, a failed message be retried and a task be stopped (`sessions_queue`, §8.17). */
 export function queueOffered(): boolean {
   return remoteOffered() && offers('sessions_queue');
 }
