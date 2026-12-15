@@ -8,6 +8,7 @@ import SwiftUI
 /// off cancels what waits for it. Hidden on a hub without `sessions_remote`.
 struct SessionsRemoteSettingsSection: View {
     @Environment(SessionsRemoteStore.self) private var remote
+    @Environment(HubCapabilities.self) private var capabilities
     @State private var problem: String?
 
     var body: some View {
@@ -47,6 +48,9 @@ struct SessionsRemoteSettingsSection: View {
                 ForEach(overview.machines) { machine in
                     if machine.runner, let cleanup = machine.cleanup {
                         CleanupPreviewSection(machine: machine, preview: cleanup)
+                    }
+                    if machine.runner, capabilities.managesWorktrees {
+                        WorktreesSection(machine: machine)
                     }
                 }
             }

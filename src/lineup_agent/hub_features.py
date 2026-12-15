@@ -647,7 +647,9 @@ FEATURES: tuple[Feature, ...] = (
         # each session's changes and the notes on them (hub_session_changes.py, §8.12).
         # a session started from an issue or a pull request, on a base chosen in the app.
         # a push when a run or a terminal session finishes, fails or stops, and each
-        # device's delivery rules for the pushes of sessions (§11.3).
+        # device's delivery rules for the pushes of sessions (§11.3);
+        # each computer's worktrees listed, removed on demand, and the branches it kept
+        # (hub_worktree_manage.py, §8.13).
         also=(
             "sessions_remote",
             "sessions_shell",
@@ -668,6 +670,7 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_last_reply",
             "sessions_manage",
             "sessions_alerts",
+            "sessions_worktrees",
         ),
     ),
     Feature(

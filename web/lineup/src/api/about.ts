@@ -58,6 +58,9 @@ export const FEATURES = [
   // A session's changes in its folder, and the user's notes on their lines (§8.12): absent
   // before, and the session screen offers no "Changes".
   'sessions_changes',
+  // A computer's worktrees listed with their size and git state, removed on demand, and the
+  // branches its runner kept (§8.13): absent before, and Settings › Sessions lists none.
+  'sessions_worktrees',
   // A session started from an issue or a pull request, on a base chosen in New session, and the
   // repo's prompt template for it (§8.4): absent before.
   'sessions_from_issue',

@@ -202,6 +202,8 @@ from lineup_agent.hub_watches import router as hub_watches_router
 from lineup_agent.hub_webhook import HubWebhook
 from lineup_agent.hub_webhook import router as hub_webhook_router
 from lineup_agent.hub_whatsapp import router as hub_whatsapp_router
+from lineup_agent.hub_worktree_manage import WorktreeRequests
+from lineup_agent.hub_worktree_manage import router as hub_worktree_manage_router
 from lineup_agent.i18n import Strings, strings
 from lineup_agent.icloud_web import (
     ICloudLogin,
@@ -3328,6 +3330,8 @@ def start_hub(
         app.state.hub_sessions_remote = RemoteQueue(store)
         # Each session's changes and the user's notes on them (hub_session_changes.py).
         app.state.hub_session_changes = SessionChanges(Path(settings.hub_path))
+        # The apps' requests about each computer's worktrees (hub_worktree_manage.py).
+        app.state.hub_worktree_requests = WorktreeRequests()
         # Each computer's uploader sends them: POST /refresh has nothing to read again.
         app.state.hub_refresh_skips = {"sessions": "uploaded"}
     tasks: list[asyncio.Task] = []
@@ -3465,6 +3469,7 @@ def start_hub(
             "computers_setup",
             "sessions_last_reply",
             "sessions_manage",
+            "sessions_worktrees",
         }
         if app.state.hub_push.enabled:
             # Each device's rules for the pushes of sessions (hub_session_live.py).
@@ -5057,6 +5062,7 @@ app.include_router(hub_location_router)
 app.include_router(hub_passkeys_router)
 # Before the sessions' own routes: /sessions/remote is no session id.
 app.include_router(hub_session_changes_router)
+app.include_router(hub_worktree_manage_router)
 app.include_router(hub_sessions_remote_router)
 app.include_router(hub_automations_router)
 app.include_router(hub_session_drafts_router)

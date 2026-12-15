@@ -19,6 +19,7 @@ export function hubFeatureName(feature: Feature): string {
     feature === 'sessions_agents' ||
     feature === 'sessions_race' ||
     feature === 'sessions_changes' ||
+    feature === 'sessions_worktrees' ||
     feature === 'sessions_from_issue' ||
     feature === 'sessions_usage' ||
     feature === 'sessions_live_state' ||
