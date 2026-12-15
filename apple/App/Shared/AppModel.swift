@@ -73,7 +73,7 @@ final class AppModel {
     /// A session's changes on its computer and the notes on them (§8.12).
     let sessionChanges: SessionChangesStore
     let worktrees: WorktreesStore
-    /// A computer's agent programs, checks and log (§8.14).
+    /// A computer's agent programs, checks and log (§8.18).
     let agentClis: AgentClisStore
     /// A PR linked to a session, or unlinked, by hand (§8.8).
     let prLinks: PrLinksStore

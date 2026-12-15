@@ -1,0 +1,37 @@
+{
+  "version": "1.14.0",
+  "notes": {
+    "en": [
+      "Sessions: choose the model and effort for each message, see how full the context is, and compact it.",
+      "Sessions: edit, reorder or combine waiting messages, retry a failed one, and stop a single sub-agent.",
+      "Sessions: hand one over to another agent, and let Claude Code continue by itself once your plan limit resets.",
+      "Sessions: follow the GitHub checks and reviews of its work, with an optional automatic fix when a check fails.",
+      "Sessions: full-width view, keyboard shortcuts on Mac, iPad and the web, and dev servers opened from iPhone and Mac.",
+      "Computers: manage their worktrees, see whether Claude Code and Codex are up to date, and run a check-up from the app."
+    ],
+    "fr": [
+      "Sessions : choisis le modèle et l’effort pour chaque message, vois à quel point le contexte est rempli et compacte-le.",
+      "Sessions : modifie, réordonne ou fusionne les messages en attente, relance un échec et arrête un seul sous-agent.",
+      "Sessions : passe-en une à un autre agent, et laisse Claude Code reprendre seul quand la limite de ton forfait se réinitialise.",
+      "Sessions : suis les checks et les revues GitHub de son travail, avec une correction automatique en option quand un check échoue.",
+      "Sessions : affichage pleine largeur, raccourcis clavier sur Mac, iPad et web, et serveurs de dev ouverts depuis l’iPhone et le Mac.",
+      "Ordinateurs : gère leurs worktrees, vois si Claude Code et Codex sont à jour et lance un diagnostic depuis l’app."
+    ],
+    "es": [
+      "Sesiones: elige el modelo y el esfuerzo de cada mensaje, mira lo lleno que está el contexto y compáctalo.",
+      "Sesiones: edita, reordena o combina los mensajes en espera, reintenta uno fallido y detén un solo subagente.",
+      "Sesiones: pasa una a otro agente y deja que Claude Code siga solo cuando se restablezca el límite de tu plan.",
+      "Sesiones: sigue las comprobaciones y revisiones de GitHub de su trabajo, con una corrección automática opcional cuando una falla.",
+      "Sesiones: vista a pantalla completa, atajos de teclado en Mac, iPad y web, y servidores de desarrollo abiertos desde el iPhone y el Mac.",
+      "Ordenadores: gestiona sus worktrees, mira si Claude Code y Codex están al día y lanza un diagnóstico desde la app."
+    ],
+    "zh-Hans": [
+      "会话：为每条消息选择模型和思考强度，查看上下文的占用情况并进行压缩。",
+      "会话：编辑、重新排序或合并等待中的消息，重试失败的消息，单独停止某个子代理。",
+      "会话：把会话交给另一个代理；套餐限额重置后，Claude Code 可自动继续。",
+      "会话：跟进其工作在 GitHub 上的检查和评审，检查失败时可选择自动修复。",
+      "会话：全宽显示，Mac、iPad 和网页端支持键盘快捷键，并可从 iPhone 和 Mac 打开开发服务器。",
+      "电脑：管理其工作树，查看 Claude Code 和 Codex 是否为最新版本，并从应用运行诊断。"
+    ]
+  }
+}

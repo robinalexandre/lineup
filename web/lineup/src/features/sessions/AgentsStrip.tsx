@@ -23,7 +23,7 @@ export function AgentsStrip({
 }: {
   agents: SessionAgent[];
   onOpen: (agent: SessionAgent) => void;
-  /** Present where the hub, the runner and the agent can stop one sub-agent on its own (§8.15). */
+  /** Present where the hub, the runner and the agent can stop one sub-agent on its own (§8.17). */
   onStop?: (agent: SessionAgent) => void;
 }) {
   const copy = sessionsCopy.agent;

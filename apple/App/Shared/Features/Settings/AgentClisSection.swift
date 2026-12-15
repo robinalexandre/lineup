@@ -63,7 +63,7 @@ enum AgentClisCopy {
     }
 }
 
-/// A computer's page › Agents (hub-api.md §8.14): the programs its runner found with their
+/// A computer's page › Agents (hub-api.md §8.18): the programs its runner found with their
 /// version, the latest one, whether each is signed in and what each can do from the app; "Update"
 /// runs the agent's own update command (a trusted app, a computer that allows it); "Run checks";
 /// and the runner's redacted connection log.

@@ -3596,7 +3596,7 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
         manage = hub_worktree_manage.requests_of(request)
         manage.noted(machine, body.get("manage"))
         found["worktree_requests"] = manage.for_runner(machine)
-        # The apps' requests about the computer's agents (hub_agent_clis.py, §8.14).
+        # The apps' requests about the computer's agents (hub_agent_clis.py, §8.18).
         clis = hub_agent_clis.requests_of(request)
         clis.noted(machine, body.get("cli_update"), body.get("cli_auto"))
         found["cli_requests"] = clis.for_runner(machine)

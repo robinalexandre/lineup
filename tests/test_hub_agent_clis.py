@@ -1,4 +1,4 @@
-"""A computer's agent programs seen from the apps (hub_agent_clis.py, docs/hub-api.md §8.14)."""
+"""A computer's agent programs seen from the apps (hub_agent_clis.py, docs/hub-api.md §8.18)."""
 
 from __future__ import annotations
 

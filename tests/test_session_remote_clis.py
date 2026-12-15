@@ -1,5 +1,5 @@
 """The agents' programs on the computer (clients/session_upload/session_remote.py, docs/hub-api.md
-§8.14): what the runner asks of them, the switch for updating them, the checks and the log."""
+§8.18): what the runner asks of them, the switch for updating them, the checks and the log."""
 
 from __future__ import annotations
 

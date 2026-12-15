@@ -2,7 +2,7 @@ import Foundation
 import HubCore
 
 extension Routes {
-    /// A computer's agent programs (hub-api.md §8.14, feature `computers_clis`). A request names an
+    /// A computer's agent programs (hub-api.md §8.18, feature `computers_clis`). A request names an
     /// agent by its id, never a command or a path: the runner runs only its own fixed commands.
     public enum AgentCliRoutes {
         /// The agents as the runner last described them, its checks and log, and the latest

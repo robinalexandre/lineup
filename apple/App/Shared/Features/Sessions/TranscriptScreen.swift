@@ -71,7 +71,7 @@ private struct TranscriptContent: View {
     private var detail: SessionDetail? { store.detail(target.sessionID).value }
     private var session: SessionSummary? { store.summary(target.sessionID) }
 
-    /// Stops one sub-agent on its own (hub-api.md §8.15), only where the hub, the computer's runner
+    /// Stops one sub-agent on its own (hub-api.md §8.17), only where the hub, the computer's runner
     /// and the session's agent all say they can; `nil` otherwise, so the strip shows no button.
     private var taskStopper: ((SessionAgent) -> Void)? {
         guard capabilities.controlsSessionQueue, let session, remote.isAvailable,

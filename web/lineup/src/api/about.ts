@@ -97,7 +97,7 @@ export const FEATURES = [
   // "Add a computer" (the computers it lists stay, grouped).
   'computers_setup',
   // A computer's agent programs with their version, sign-in and update, its checks and its
-  // connection log (§8.14): absent before, and the computer's page shows none of it.
+  // connection log (§8.18): absent before, and the computer's page shows none of it.
   'computers_clis',
   // A session's dev servers, opened at the computer's own address (§8.15): the web app shows none.
   'sessions_dev_servers',
