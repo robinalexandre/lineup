@@ -1102,6 +1102,14 @@ not list it, and the app then shows Today as before). Today's `attention` is the
   sends a silent refresh naming `overview`. A row whose `reason` or `at` changes is
   unread again. What was opened is kept 30 days. An unknown `kind` or a malformed `id`
   answers `422` with `field` set to the item.
+- **Handled, on every device.** Feature `needs_you_handled` (an older server does not list
+  it, and the app then offers no such action). An item of `{"items": […]}` may carry
+  `handled: true` (optional, boolean; `422` with `field` `items[i].handled` otherwise): the
+  row is then also read, and `GET /overview` leaves it out of `attention` (and of the counts)
+  on every device while its `version` is the one it was marked at. A new event on it (its
+  `reason` or `at` changes: a commit, a comment, a review request, a new failure) brings it
+  back, unread. It applies to every `kind` of `attention`, including those with an action of
+  their own (a reminder's done, a prompt's answer): the two are separate. Kept 30 days.
 - **The app icon's badge.** A device registered with `badge_unread: true` (§11.1) gets as
   its badge the rows not `seen`, muted ones included, as `GET /overview?needs_you=1`
   counts them for it (`pro_unseen`, plus `perso_unseen` with `badge: "all"`): a row opened

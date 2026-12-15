@@ -13,12 +13,33 @@ struct TodayItemRow: View {
     /// The hub shares what was opened (hub-api.md §5.1): the dot is "not opened yet", on any
     /// device, instead of "something new on the item".
     var readSynced = false
+    /// "Marquer comme traité", as a button at the row's end on the Mac (hub-api.md §5.1); iOS has
+    /// it as a swipe and in the context menu.
+    var handle: (title: String, perform: @MainActor () -> Void)?
 
     private var isUnread: Bool { item.isUnread(readSynced: readSynced) }
 
     var body: some View {
+        #if os(macOS)
+        HStack(spacing: Spacing.s) {
+            row
+            if let handle {
+                Button(action: handle.perform) {
+                    Image(systemName: "checkmark.circle")
+                }
+                .buttonStyle(.borderless)
+                .help(handle.title)
+                .accessibilityLabel(Text(handle.title))
+            }
+        }
+        #else
+        row
+        #endif
+    }
+
+    private var row: some View {
         let status = TodayMapping.status(for: item)
-        ItemRow(
+        return ItemRow(
             item.title,
             titleLanguage: TodayMapping.titleLanguage(for: item),
             leading: .status(status, asLastSeen: asLastSeen && item.host == .ado),

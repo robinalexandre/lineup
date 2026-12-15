@@ -36,6 +36,10 @@ final class OverviewStore {
         case handoffCancel
         /// "Ne plus suivre" a PR or an issue.
         case unfollow
+        /// "Marquer comme traité": any row of "À traiter" leaves on every device until something
+        /// new happens on it (hub-api.md §5.1, `needs_you_handled`). Separate from the row's own
+        /// action (a reminder's done, a prompt's answer).
+        case markHandled
 
         /// Reading only leaves "Nouveautés"; every other write takes the row out of Today.
         var onlyMarksRead: Bool { self == .markRead }
@@ -112,6 +116,14 @@ final class OverviewStore {
 
     /// The unread dot and the badge follow what was opened on any device.
     var readsSynced: Bool { servesNeedsYou() }
+
+    /// The hub keeps rows marked handled (`needs_you_handled`); the mock hub does.
+    @ObservationIgnored var servesNeedsYouHandled: @MainActor () -> Bool = { false }
+
+    /// "Marquer comme traité" is offered on this row: a row of "À traiter" the hub versions.
+    func canMarkHandled(_ item: AttentionItem) -> Bool {
+        servesNeedsYouHandled() && readsSynced && item.version != nil
+    }
 
     /// A new scope never blinks to the skeleton: the previous overview stays on screen (the views
     /// filter its rows by scope) while the new scope's cache is read, and when nothing is cached
@@ -386,6 +398,8 @@ final class OverviewStore {
         let id = item.itemID
         let label = item.title
         switch action {
+        case .markHandled:
+            return try await repository.send(Routes.NeedsYou.seen(SeenRequest([item], handled: true)), label: label).queuedEntry
         case .reminderDone:
             return try await repository.send(Routes.Reminders.done(id), label: label).queuedEntry
         case .reminderStop:

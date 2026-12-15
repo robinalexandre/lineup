@@ -135,6 +135,12 @@ const fr = {
     allToast: 'Nouveautés marquées comme lues',
   },
 
+  /** À traiter: a row marked handled leaves until something new happens on it (§5.1). */
+  handled: {
+    action: 'Marquer comme traité',
+    toast: 'Marqué comme traité',
+  },
+
   /** The Perso hero card (DESIGN §7.1). */
   hero: {
     label: 'À la une en Perso',
@@ -296,6 +302,11 @@ const en: typeof fr = {
     all: 'Mark all as read',
     toast: 'Marked as read',
     allToast: 'News marked as read',
+  },
+
+  handled: {
+    action: 'Mark as handled',
+    toast: 'Marked as handled',
   },
 
   empty: 'Nothing here yet.',
@@ -461,6 +472,11 @@ const es: typeof fr = {
     allToast: 'Novedades marcadas como leídas',
   },
 
+  handled: {
+    action: 'Marcar como gestionado',
+    toast: 'Marcado como gestionado',
+  },
+
   empty: 'Aquí no hay nada por ahora.',
 
   hero: {
@@ -622,6 +638,11 @@ const zh: typeof fr = {
     all: '全部标为已读',
     toast: '已标为已读',
     allToast: '新动态已标为已读',
+  },
+
+  handled: {
+    action: '标为已处理',
+    toast: '已标为已处理',
   },
 
   empty: '这里暂时没有内容。',

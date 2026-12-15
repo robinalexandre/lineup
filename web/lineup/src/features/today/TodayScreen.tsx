@@ -134,7 +134,8 @@ export function TodayContent({
   openRow?: (item: AttentionItem) => void;
 }) {
   const offered = offeredOverview(served);
-  const overview = reads ? { ...offered, news: offered.news.filter((item) => !reads.hidden.has(rowKey(item))) } : offered;
+  const notHidden = (item: AttentionItem) => !reads?.hidden.has(rowKey(item));
+  const overview = reads ? { ...offered, news: offered.news.filter(notHidden), attention: offered.attention.filter(notHidden) } : offered;
   const layout = todayLayout(overview, scope, now);
   const sentence = todaySentence(overview, scope, checkedAt(overview, fetchedAt), now);
   const footer = footerSources(overview, scope);
@@ -156,6 +157,7 @@ export function TodayContent({
       now={now}
       needsYou
       onOpen={openRow ? () => openRow(item) : undefined}
+      onHandled={reads?.markHandled && item.version !== undefined ? () => reads.markHandled?.(item) : undefined}
     />
   );
 
@@ -325,6 +327,7 @@ function TodayItemRow({
   readSlot = false,
   needsYou = false,
   onOpen,
+  onHandled,
 }: {
   item: AttentionItem;
   showsSpace: boolean;
@@ -337,6 +340,8 @@ function TodayItemRow({
   /** A row of À traiter: its dot says "not opened yet", and a muted one says so. */
   needsYou?: boolean;
   onOpen?: () => void;
+  /** « Marquer comme traité », as a button at the row's end (§5.1, `needs_you_handled`). */
+  onHandled?: () => void;
 }) {
   const status = itemStatus(item);
   const context: ContextPart[] = [];
@@ -380,7 +385,17 @@ function TodayItemRow({
       unreadFeminine={isFeminine(item)}
       capsules={hostCapsules(item.host)}
       accessory={
-        onRead ? (
+        onHandled ? (
+          <button
+            type="button"
+            className="today-read"
+            aria-label={todayCopy.handled.action}
+            title={todayCopy.handled.action}
+            onClick={onHandled}
+          >
+            <Icon name="acknowledged" size={16} />
+          </button>
+        ) : onRead ? (
           <button type="button" className="today-read" aria-label={todayCopy.read.action} title={todayCopy.read.action} onClick={onRead}>
             <Icon name="envelopeOpen" size={16} />
           </button>

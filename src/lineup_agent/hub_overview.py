@@ -629,12 +629,21 @@ def seen_key(kind: str, item_id: str) -> str:
 
 def with_needs_you(request: Request, attention: list[dict[str, Any]]) -> None:
     """Marks each row of "Needs you" (API §5.1): ``version``, ``seen`` when the user opened
-    it at that version on any device, ``muted`` when its repository or computer is."""
+    it at that version on any device, ``muted`` when its repository or computer is. A row
+    marked handled at its current version is left out."""
     store = getattr(request.app.state, "hub", None)
     if store is None:
         return
     seen = store.seen_versions()
+    handled = store.handled_versions()
     rules = PushRules.of(store.state(PUSH_RULES))
+    # A row the user marked handled leaves, until its reason or time changes: a new commit,
+    # comment or review request moves ``at`` and brings it back.
+    attention[:] = [
+        item
+        for item in attention
+        if handled.get(seen_key(item["kind"], item["id"])) != version_of(item)
+    ]
     for item in attention:
         version = version_of(item)
         item["version"] = version

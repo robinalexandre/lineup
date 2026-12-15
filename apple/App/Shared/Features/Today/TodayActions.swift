@@ -122,8 +122,25 @@ struct TodayActions {
         }
         // Only rows of À traiter carry a version (hub-api.md §5.1): the inbox the mutes are for.
         if overview.readsSynced, item.version != nil { both.trailing += muteActions(for: item) }
+        // Any row of À traiter can be marked handled, whatever its own actions are: it comes
+        // back when something new happens on it.
+        if overview.canMarkHandled(item) { both.trailing.append(handledAction(for: item)) }
         return both
     }
+
+    /// "Marquer comme traité": the row leaves behind the undo toast, on every device.
+    private func handledAction(for item: AttentionItem) -> Action {
+        quick(.other, .markHandled, on: item)
+    }
+
+    /// The Mac's visible button on a row of À traiter; nil where the row cannot be handled.
+    func handle(_ item: AttentionItem) -> (@MainActor () -> Void)? {
+        guard overview.canMarkHandled(item) else { return nil }
+        return { run(.markHandled, on: item) }
+    }
+
+    /// The label of that button.
+    var handledTitle: String { TodayCopy.string("today.action.handled") }
 
     /// "Couper les notifications de widgets" / "… de mac", or "Réactiver…" once muted: the row
     /// stays in Today, its pushes stop on every device (hub-api.md §5.1).
@@ -462,6 +479,7 @@ struct TodayActions {
         case .cancelTask, .handoffCancel: CommonCopy.cancel
         case .handoffDone: TodayCopy.string("today.action.finish")
         case .unfollow: TodayCopy.string("today.action.unfollow")
+        case .markHandled: TodayCopy.string("today.action.handled")
         }
     }
 
@@ -476,6 +494,7 @@ struct TodayActions {
         case .skipTask: "forward.end"
         case .cancelTask, .handoffCancel: "xmark.circle"
         case .unfollow: "eye.slash"
+        case .markHandled: "checkmark.circle"
         }
     }
 
@@ -492,6 +511,7 @@ struct TodayActions {
         case .handoffDone: TodayCopy.string("today.toast.handoff_done")
         case .handoffCancel: TodayCopy.string("today.toast.handoff_canceled")
         case .unfollow: TodayCopy.string(item.kind == .issue ? "today.toast.unfollowed_issue" : "today.toast.unfollowed_pr")
+        case .markHandled: TodayCopy.string("today.toast.handled")
         }
     }
 

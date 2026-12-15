@@ -64,6 +64,8 @@ export const FEATURES = [
   // Today's one "Needs you" inbox (§5.1): the sessions' prompts in À traiter, what was opened
   // read on every device, the mutes and sounds. Absent from a hub that predates it.
   'needs_you',
+  // Any row of À traiter marked handled, on every device, until something new happens on it.
+  'needs_you_handled',
   // The Claude plan's gauges and each session's estimated cost (§8.6): absent before.
   'sessions_usage',
   // The live state of terminal sessions (§8.3 `live`), and their informational rows in "Needs

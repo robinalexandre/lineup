@@ -165,6 +165,8 @@ _SCHEMA = (
 )
 # An item opened longer ago than this is forgotten: shown again, it is unread.
 SEEN_LIFETIME = timedelta(days=30)
+# What the user marked handled lives in the same table, under this key prefix.
+HANDLED_PREFIX = "handled:"
 # A notification's real text, fetched by the app when the push itself carried none
 # (relayed pushes, hidden titles: API §11.2).
 NOTIFICATION_LIFETIME = timedelta(days=7)
@@ -901,22 +903,34 @@ class HubStore:
 
     def seen_versions(self) -> dict[str, str]:
         """The version of each item the user opened in the last ``SEEN_LIFETIME``."""
+        return self._versions_kept(handled=False)
+
+    def handled_versions(self) -> dict[str, str]:
+        """The version of each item the user marked handled, by the same keys."""
+        return self._versions_kept(handled=True)
+
+    def _versions_kept(self, handled: bool) -> dict[str, str]:
         since = iso(self.now() - SEEN_LIFETIME)
         with self._lock:
             rows = self._db.execute(
                 "SELECT key, version FROM needs_you_seen WHERE seen_at >= ?", (since,)
             ).fetchall()
-        return {row[0]: row[1] for row in rows}
+        if handled:
+            return {k[len(HANDLED_PREFIX) :]: v for k, v in rows if k.startswith(HANDLED_PREFIX)}
+        return {k: v for k, v in rows if not k.startswith(HANDLED_PREFIX)}
 
-    def mark_seen(self, versions: dict[str, str]) -> None:
+    def mark_seen(self, versions: dict[str, str], handled: dict[str, str] | None = None) -> None:
+        """Rows opened; the ``handled`` ones are kept as such in the same table, under
+        ``HANDLED_PREFIX`` (a row handled is a row read, so they belong in ``versions`` too)."""
         now = self.now()
+        rows = {**versions, **{HANDLED_PREFIX + k: v for k, v in (handled or {}).items()}}
         with self._lock, self._db:
             self._db.execute(
                 "DELETE FROM needs_you_seen WHERE seen_at < ?", (iso(now - SEEN_LIFETIME),)
             )
             self._db.executemany(
                 "INSERT OR REPLACE INTO needs_you_seen (key, version, seen_at) VALUES (?, ?, ?)",
-                [(key, version, iso(now)) for key, version in versions.items()],
+                [(key, version, iso(now)) for key, version in rows.items()],
             )
 
     # --- Idempotency keys ------------------------------------------------------------

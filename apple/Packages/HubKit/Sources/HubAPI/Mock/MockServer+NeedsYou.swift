@@ -55,6 +55,11 @@ extension MockServer {
         return row
     }
 
+    /// Marked handled at the row's current version: the row is left out until it changes.
+    func isHandled(_ item: AttentionOut) -> Bool {
+        db.needsYouHandled["\(item.kind):\(item.id)"] == Self.version(of: item)
+    }
+
     static func withoutNeedsYou(_ item: AttentionOut) -> AttentionOut {
         var row = item
         row.repo = nil
@@ -80,7 +85,10 @@ extension MockServer {
         guard !body.items.isEmpty, body.items.count <= 100 else {
             throw .invalid(field: "items", detail: "items lists 1 to 100 rows of Today.")
         }
-        for item in body.items { db.needsYouSeen["\(item.kind):\(item.id)"] = item.version }
+        for item in body.items {
+            db.needsYouSeen["\(item.kind):\(item.id)"] = item.version
+            if item.handled == true { db.needsYouHandled["\(item.kind):\(item.id)"] = item.version }
+        }
         return .json(SeenResponse(seen: body.items.map { "\($0.kind):\($0.id)" }.sorted()))
     }
 
