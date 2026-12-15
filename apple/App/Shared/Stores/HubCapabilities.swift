@@ -91,7 +91,7 @@ final class HubCapabilities {
             || (about?.features?.contains(HubFeature.sessionsHandoff.rawValue) ?? false) && offers(HubFeature.sessions)
     }
 
-    /// The strip of a session's dev servers (§8.15).
+    /// The strip of a session's dev servers (§8.17).
     var showsDevServers: Bool {
         servesEverything
             || (about?.features?.contains(HubFeature.sessionsDevServers.rawValue) ?? false) && offers(HubFeature.sessions)
@@ -151,6 +151,12 @@ final class HubCapabilities {
     /// `computers_clis`. An older hub shows none of it.
     var readsAgentClis: Bool {
         servesEverything || (about?.readsAgentClis ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// A session's queue edited, a failed message retried, a reply continued and a task stopped
+    /// (hub-api.md §8.17): the hub lists `sessions_queue`. An older hub shows none of it.
+    var controlsSessionQueue: Bool {
+        servesEverything || (about?.controlsSessionQueue ?? false) && offers(HubFeature.sessions)
     }
 
     /// A session started from an issue or a pull request, on a chosen base (hub-api.md §8.4): the

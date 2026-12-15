@@ -326,6 +326,18 @@ only when it still belongs to that session's folder and its own switch `ports al
 default) is on. No preview goes through the hub: an app opens the address the user set on the
 computer.
 
+A session's queue under the user's hand (`sessions_queue`, [hub-api.md §8.17](hub-api.md#817-a-sessions-queue-under-the-users-hand))
+adds routes, an optional `pausable` field on a send, four optional fields on a command
+(`editable`, `paused`, `retryable`, `cut_off`), an optional `cut_off` on the runner's `done`
+event, `task_stops` on the runner's poll answer and `stop_task` among an agent's `supports`. An
+app shows the queue's controls only on a hub that lists the feature, and sends `pausable` only
+there; an older hub answers `404` on the routes and ignores `pausable`. A message from an app
+that does not say `pausable` is never held back by a failure, so an older app behaves as
+before. A runner older than 1.19 never says `stop_task` (the hub refuses `409 unsupported`),
+never tells `cut_off` and ignores `task_stops`; a runner 1.19 on an older hub never receives
+one. The hub's expected runner version rises to 1.19. Editing, reordering, merging, Retry and
+Stop take the trust sending takes; none of them queues a message that was not sent.
+
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is
 listed, and an older app never calls them. A session an automation starts is an ordinary

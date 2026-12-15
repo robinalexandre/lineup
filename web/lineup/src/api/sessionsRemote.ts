@@ -30,6 +30,8 @@ export interface AgentSupports {
   compact?: boolean;
   /** A repository's setup file, sparse presets and per-folder variables (runner 1.16); absent before. */
   repo_setup?: boolean;
+  /** One sub-agent or task of a running session can be stopped on its own (runner 1.19); absent before. */
+  stop_task?: boolean;
 }
 
 export interface MachineAgent {
@@ -250,6 +252,15 @@ export interface RemoteCommand {
   model?: string | null;
   /** The effort asked for (runner 1.14); null for the agent's default and on an older hub. */
   effort?: string | null;
+  /** Feature `sessions_queue` (§8.17): still waiting and not taken, so it can be edited, moved and merged. */
+  editable?: boolean;
+  /** Its place among the session's waiting messages (1 is taken first). */
+  position?: number | null;
+  /** A failed message that holds back the ones behind it until Retry or Discard. */
+  paused?: boolean;
+  retryable?: boolean;
+  /** How the reply was cut short: `max_tokens`, `max_turns` or `interrupted`. */
+  cut_off?: string | null;
 }
 
 /** A race's run diff (§8.10): the files in the shape of a PR's (§7.1). */
@@ -426,6 +437,7 @@ function readAgents(raw: unknown): MachineAgent[] {
           ...(s.start_source === undefined ? {} : { start_source: bool(s.start_source) }),
           ...(s.compact === undefined ? {} : { compact: bool(s.compact) }),
           ...(s.repo_setup === undefined ? {} : { repo_setup: bool(s.repo_setup) }),
+          ...(s.stop_task === undefined ? {} : { stop_task: bool(s.stop_task) }),
         },
         // Absent from a hub or a runner older than races: the agent's default only.
         models: Array.isArray(a.models) ? a.models.filter((model): model is string => typeof model === 'string') : undefined,
@@ -663,6 +675,11 @@ export function readCommand(raw: unknown): RemoteCommand | null {
     timeout_seconds: positive(c.timeout_seconds),
     model: str(c.model),
     effort: str(c.effort),
+    editable: bool(c.editable),
+    position: positive(c.position),
+    paused: bool(c.paused),
+    retryable: bool(c.retryable),
+    cut_off: str(c.cut_off),
   };
 }
 
@@ -873,6 +890,8 @@ export async function sendToSession(
     model?: string | null;
     /** Likewise one of its `efforts`, or null. Absent keys keep what the session's last message used. */
     effort?: string | null;
+    /** Sent where the hub lists `sessions_queue`: a failure of this message holds the ones behind it (§8.17). */
+    pausable?: boolean;
   },
   idempotencyKey: string,
 ): Promise<RemoteCommand> {
@@ -1045,6 +1064,35 @@ export async function cancelCommand(client: HubClient, id: string, key?: string)
   return commandOf(
     await client.request<unknown>(`/sessions/remote/commands/${enc(id)}/cancel`, { method: 'POST', ...(key ? { idempotencyKey: key } : {}) }),
   );
+}
+
+/** The queue's controls (`sessions_queue`, §8.17), all trusted writes. */
+export async function editCommand(client: HubClient, id: string, text: string): Promise<RemoteCommand> {
+  return commandOf(await client.request<unknown>(`/sessions/remote/commands/${enc(id)}/edit`, { method: 'POST', body: { text } }));
+}
+
+export async function reorderCommands(client: HubClient, sessionId: string, ids: string[]): Promise<void> {
+  await client.request<unknown>('/sessions/remote/reorder', { method: 'POST', body: { session_id: sessionId, ids } });
+}
+
+export async function mergeCommands(client: HubClient, ids: string[]): Promise<RemoteCommand> {
+  return commandOf(await client.request<unknown>('/sessions/remote/merge', { method: 'POST', body: { ids } }));
+}
+
+export async function retryCommand(client: HubClient, id: string): Promise<RemoteCommand> {
+  return commandOf(await client.request<unknown>(`/sessions/remote/commands/${enc(id)}/retry`, { method: 'POST', body: {} }));
+}
+
+export async function discardCommand(client: HubClient, id: string): Promise<RemoteCommand> {
+  return commandOf(await client.request<unknown>(`/sessions/remote/commands/${enc(id)}/discard`, { method: 'POST', body: {} }));
+}
+
+/** Stops one sub-agent or task of a running session: `stopped`, or why not (`refused`, `failed`, still `sent`). */
+export async function stopTask(client: HubClient, sessionId: string, taskId: string): Promise<{ state: string; code: string | null }> {
+  const answer = obj(
+    obj(await client.request<unknown>('/sessions/remote/stop-task', { method: 'POST', body: { session_id: sessionId, task_id: taskId } })).stop,
+  );
+  return { state: str(answer.state) ?? 'failed', code: str(answer.code) };
 }
 
 export async function listPrompts(

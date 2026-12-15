@@ -421,6 +421,34 @@ final class SessionsRemoteStore {
         if case .rolledBack(let error) = outcome, error.sessionRemoteRefusal == .finished { await refresh(session: sessionID) }
     }
 
+    /// A queue control (hub-api.md §8.17: edit, move, merge, Retry, Discard, Stop a task): sent at
+    /// once and never kept in the outbox, since the queue may have moved by the time a replay lands.
+    /// The session is read again either way; a refusal comes back in words, `nil` when it went through.
+    func control<Answer: Sendable>(_ endpoint: Endpoint<Answer>, session id: String) async -> String? {
+        let problem: String?
+        do {
+            _ = try await repository.client.send(endpoint)
+            problem = nil
+        } catch {
+            problem = error == .cancelled ? nil : SessionsRemoteCopy.message(for: error)
+        }
+        await refresh(session: id)
+        return problem
+    }
+
+    /// Stops one sub-agent of a running session (hub-api.md §8.17), the words to say how it went.
+    func stopTask(_ agent: SessionAgent, session id: String) async -> String {
+        let task = agent.stream.hasPrefix("agent-") ? String(agent.stream.dropFirst("agent-".count)) : agent.stream
+        do {
+            let state = try await repository.client.send(Routes.SessionQueueRoutes.stopTask(sessionID: id, taskID: task)).stop
+            await refresh(session: id)
+            if state.stopped { return SessionQueueCopy.string("queue.stopped") }
+            return SessionQueueCopy.string(state.pending ? "queue.stopping" : "queue.not_stopped")
+        } catch {
+            return SessionsRemoteCopy.message(for: error)
+        }
+    }
+
     /// The prompt leaves the list at once; a refusal puts it back with why on its card
     /// (`answerProblem`), unless it no longer waits (answered elsewhere, expired, canceled). Never
     /// queued: a prompt expires in 30 minutes and Claude waits on this answer now.

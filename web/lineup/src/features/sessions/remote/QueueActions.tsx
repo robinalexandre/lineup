@@ -1,0 +1,189 @@
+/**
+ * The queue's controls under a message of the remote dock (docs/hub-api.md §8.17): edit, move and
+ * merge a message its computer has not taken yet, Retry or Discard the failed one that paused the
+ * queue, and Continue after a reply that was cut off. All trusted writes, shown only where the hub
+ * lists `sessions_queue`.
+ */
+
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { newIdempotencyKey } from '../../../api/client';
+import { hub } from '../../../api/hub';
+import {
+  discardCommand,
+  editCommand,
+  mergeCommands,
+  reorderCommands,
+  retryCommand,
+  sendToSession,
+  stopTask,
+  type RemoteCommand,
+} from '../../../api/sessionsRemote';
+import type { SessionSummary } from '../../../api/overview';
+import type { SessionAgent } from '../../../api/sessions';
+import { useToast } from '../../../shared/toast';
+import { remoteCopy } from './copy';
+import { agentSupports, remoteErrorText, sessionAgent } from './model';
+import { agentsOffered, COMMANDS_KEY, queueOffered, trusted, useRemoteStatus } from './queries';
+
+/** The session's messages that can still change, in the order its computer takes them. */
+export function waitingOf(commands: readonly RemoteCommand[]): RemoteCommand[] {
+  return commands
+    .filter((command) => command.editable === true)
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+}
+
+function useQueueWrite(sessionId: string) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  return async (run: () => Promise<unknown>, done?: string) => {
+    try {
+      await trusted(run);
+      if (done) toast.show({ text: done });
+    } catch (error) {
+      toast.show({ text: remoteErrorText(error) });
+    } finally {
+      void queryClient.invalidateQueries({ queryKey: [...COMMANDS_KEY, sessionId] });
+    }
+  };
+}
+
+export function QueueActions({
+  command,
+  waiting,
+  sessionId,
+}: {
+  command: RemoteCommand;
+  waiting: readonly RemoteCommand[];
+  sessionId: string;
+}) {
+  const copy = remoteCopy.queue;
+  const write = useQueueWrite(sessionId);
+  const [editing, setEditing] = useState<string | null>(null);
+  if (!queueOffered()) return null;
+
+  if (command.retryable) {
+    return (
+      <span className="remote-queue" role="group" aria-label={copy.paused}>
+        <span className="remote-queue__note t-footnote t-secondary">{copy.paused}</span>
+        <button type="button" className="button button--plain" onClick={() => void write(() => retryCommand(hub, command.id), copy.retried)}>
+          {copy.retry}
+        </button>
+        <button type="button" className="button button--plain" onClick={() => void write(() => discardCommand(hub, command.id), copy.discarded)}>
+          {copy.discard}
+        </button>
+      </span>
+    );
+  }
+  if (!command.editable) return null;
+
+  const index = waiting.findIndex((item) => item.id === command.id);
+  const next = index >= 0 ? waiting[index + 1] : undefined;
+  const move = (by: -1 | 1) => {
+    const ids = waiting.map((item) => item.id);
+    const target = index + by;
+    if (index < 0 || target < 0 || target >= ids.length) return;
+    [ids[index], ids[target]] = [ids[target]!, ids[index]!];
+    void write(() => reorderCommands(hub, sessionId, ids));
+  };
+
+  if (editing !== null) {
+    return (
+      <span className="remote-queue remote-queue--edit">
+        <textarea
+          className="field__input"
+          rows={3}
+          value={editing}
+          aria-label={copy.field}
+          onChange={(event) => setEditing(event.target.value)}
+        />
+        <button
+          type="button"
+          className="button button--plain"
+          disabled={editing.trim() === ''}
+          onClick={() => void write(() => editCommand(hub, command.id, editing.trim())).then(() => setEditing(null))}
+        >
+          {copy.save}
+        </button>
+        <button type="button" className="button button--plain" onClick={() => setEditing(null)}>
+          {copy.cancelEdit}
+        </button>
+      </span>
+    );
+  }
+  return (
+    <span className="remote-queue" role="group">
+      <button type="button" className="button button--plain" onClick={() => setEditing(command.text ?? '')}>
+        {copy.edit}
+      </button>
+      <button type="button" className="button button--plain" disabled={index <= 0} onClick={() => move(-1)}>
+        {copy.up}
+      </button>
+      <button type="button" className="button button--plain" disabled={index < 0 || index >= waiting.length - 1} onClick={() => move(1)}>
+        {copy.down}
+      </button>
+      {next ? (
+        <button
+          type="button"
+          className="button button--plain"
+          onClick={() => void write(() => mergeCommands(hub, [command.id, next.id]), copy.merged)}
+        >
+          {copy.merge}
+        </button>
+      ) : null}
+    </span>
+  );
+}
+
+/**
+ * Stops one sub-agent of a running session, where the hub, the computer's runner and the agent all
+ * say they can; undefined otherwise, so the strip shows no button. The task id is the sub-agent's
+ * stream without its `agent-` prefix.
+ */
+export function useTaskStopper(
+  sessionId: string,
+  session: SessionSummary | undefined,
+): ((agent: SessionAgent) => Promise<void>) | undefined {
+  const toast = useToast();
+  const status = useRemoteStatus();
+  if (!queueOffered() || !session || !status.data) return undefined;
+  const machine = status.data.machines.find((m) => m.machine === session.machine);
+  if (!machine?.enabled || agentSupports(machine, sessionAgent(session.agent, agentsOffered())).stop_task !== true) return undefined;
+  return async (agent) => {
+    try {
+      const done = await trusted(() => stopTask(hub, sessionId, agent.stream.replace(/^agent-/, '')));
+      toast.show({ text: done.state === 'stopped' ? remoteCopy.queue.stopped : done.state === 'sent' || done.state === 'queued' ? remoteCopy.queue.stopping : remoteCopy.queue.notStopped });
+    } catch (error) {
+      toast.show({ text: remoteErrorText(error) });
+    }
+  };
+}
+
+/** "Continue" under the session's latest message when its reply was cut off and nothing newer waits. */
+export function ContinueButton({ commands, sessionId }: { commands: readonly RemoteCommand[]; sessionId: string }) {
+  const copy = remoteCopy.queue;
+  const write = useQueueWrite(sessionId);
+  if (!queueOffered()) return null;
+  const latest = commands.find((command) => command.kind === 'send' || command.kind === 'start');
+  if (!latest || !latest.cut_off || commands.some((command) => command.state === 'queued' || command.state === 'running')) return null;
+  return (
+    <p className="remote-queue remote-queue--cutoff">
+      <span className="t-footnote t-secondary">{copy.cutOff}</span>
+      <button
+        type="button"
+        className="button button--plain"
+        onClick={() =>
+          void write(() =>
+            sendToSession(
+              hub,
+              { session_id: sessionId, text: copy.continueText, permission_mode: latest.permission_mode, pausable: true },
+              newIdempotencyKey(),
+            ),
+          )
+        }
+      >
+        {copy.continue}
+      </button>
+    </p>
+  );
+}

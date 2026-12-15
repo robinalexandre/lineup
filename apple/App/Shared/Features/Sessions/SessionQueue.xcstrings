@@ -1,0 +1,159 @@
+{
+  "sourceLanguage" : "fr",
+  "strings" : {
+    "queue.edit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Edit" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Editar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Modifier" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "编辑" } }
+      }
+    },
+    "queue.save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Save" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Guardar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Enregistrer" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "保存" } }
+      }
+    },
+    "queue.cancel_edit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancel editing" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cancelar la edición" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Annuler la modification" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "取消编辑" } }
+      }
+    },
+    "queue.field" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Message text" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Texto del mensaje" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Texte du message" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "消息内容" } }
+      }
+    },
+    "queue.up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Move up" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Subir" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Monter" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "上移" } }
+      }
+    },
+    "queue.down" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Move down" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Bajar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Descendre" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "下移" } }
+      }
+    },
+    "queue.merge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Merge with the next one" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Fusionar con el siguiente" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Fusionner avec le suivant" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "与下一条合并" } }
+      }
+    },
+    "queue.paused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The queue is paused: this message failed." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La cola está en pausa: este mensaje falló." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "La file est en pause : ce message a échoué." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "队列已暂停：这条消息失败了。" } }
+      }
+    },
+    "queue.retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Retry" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Reintentar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Réessayer" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "重试" } }
+      }
+    },
+    "queue.discard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Discard" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Descartar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Abandonner" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "放弃" } }
+      }
+    },
+    "queue.cut_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The reply was cut off." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La respuesta se cortó." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "La réponse a été coupée." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "回复被截断了。" } }
+      }
+    },
+    "queue.continue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Continuar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Continuer" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "继续" } }
+      }
+    },
+    "queue.continue_text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Continúa" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Continue" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "继续" } }
+      }
+    },
+    "queue.stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stop" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "停止" } }
+      }
+    },
+    "queue.stopped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sub-agent stopped." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Subagente detenido." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sous-agent arrêté." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "子智能体已停止。" } }
+      }
+    },
+    "queue.stopping" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stop requested…" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Detención solicitada…" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêt demandé…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已请求停止…" } }
+      }
+    },
+    "queue.not_stopped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Claude Code could not stop it." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Claude Code no pudo detenerlo." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Claude Code n’a pas pu l’arrêter." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Claude Code 无法停止它。" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

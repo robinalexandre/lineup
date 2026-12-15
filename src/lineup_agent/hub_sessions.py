@@ -1218,6 +1218,15 @@ _SCHEMA = (
     """
     ALTER TABLE remote_commands ADD COLUMN effort TEXT;
     """,
+    # Queue control (hub_queue_control.py, API §8.17): the place a reordered message holds in
+    # its session's queue, a message from an app that understands a paused queue, the failed
+    # one that pauses it (its text kept for Retry), and how a reply was cut off.
+    """
+    ALTER TABLE remote_commands ADD COLUMN rank INTEGER;
+    ALTER TABLE remote_commands ADD COLUMN pausable INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE remote_commands ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE remote_commands ADD COLUMN cut_off TEXT;
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word

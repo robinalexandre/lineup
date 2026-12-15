@@ -2516,8 +2516,9 @@ AgentSupports = {                // what the agent can take from the app on that
   "images": true, "send_now": true, "follow_up": true, "shell": true,
   "shared_folders": true, "live": true, "plan": true,
   "auto": true,                  // runner 1.9: takes the "auto" mode (false before: "auto" is queued as "default")
-  "remote_control": true         // runner 1.9: its sessions also open in the agent's own app
+  "remote_control": true,        // runner 1.9: its sessions also open in the agent's own app
                                  // (Claude Code's Remote Control, the computer's own switch); false for Codex
+  "stop_task": true              // runner 1.19: one sub-agent or task of a running session stopped (§8.17); false for Codex
 }
 
 CleanupPreview = {
@@ -2594,7 +2595,7 @@ Prompt = {
 |---|---|---|
 | `GET /sessions/remote` | | `{"machines": [RemoteMachine], "queue_hours": {"default": 48, "max": 168}, "prompt_minutes": 30, "permission_modes": ["default", "acceptEdits", "plan", "auto"], "default_permission_mode": "auto"}`: every computer that sent sessions, has a runner or a switch, by name. `default_permission_mode` (absent before the auto mode) is the mode the apps' pickers start on; an app that finds none starts on `default` and never offers a mode the list leaves out |
 | `PUT /sessions/remote/machines/{machine}` | `{"enabled": bool}` | `{"machine": RemoteMachine}`. Allowed before a runner is paired |
-| `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan" \| "auto" (the agent's auto mode: its own reviewer decides each call; queued as `default` for an agent whose runner does not report `supports.auto`), "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
+| `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan" \| "auto" (the agent's auto mode: its own reviewer decides each call; queued as `default` for an agent whose runner does not report `supports.auto`), "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false), "pausable"?: bool (default false; §8.17: a failure of this message holds back the ones behind it until Retry or Discard)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
 | `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" (feature `sessions_agents`), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session), "source"?: Source, "base"?: Base (feature `sessions_from_issue`, below)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
 | `GET /sessions/remote/commands?session_id=&machine=&active=true\|false&limit=` | `limit` 1-200 (default 50) | `{"commands": [Command]}`, newest first; `active=true` keeps `queued` and `running` |
 | `GET /sessions/remote/commands/{id}` | | `{"command": Command}` |
@@ -3338,7 +3339,7 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "awake": "on" | "off" | null}],             // kept awake while a session runs, its
                                                             // own switch (null: no runner, or one
                                                             // older than 1.10)
- "expected_versions": {"uploader": "1.7", "runner": "1.18"}}
+ "expected_versions": {"uploader": "1.7", "runner": "1.19"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
@@ -3875,6 +3876,65 @@ one.
 
 Apps skip unknown fields and states. The hub keeps all of it in its own file
 (`session_handover.sqlite`), so a restart keeps the queue.
+
+### 8.17 A session's queue under the user's hand
+
+Feature `sessions_queue` in `GET /about` (listed with `sessions`; an older server lists none and
+answers `404` on these routes). It works on the messages of §8.4 and nothing else: it queues
+nothing new to run. An app that does not know it keeps working: every field is optional and
+every route is new.
+
+A message waits in the queue until its computer's runner **claims** it. Until then (`state:
+"queued"`, no claim yet: `editable: true` on its command) it can change; once claimed, or put
+back after a runner restart (the agent may have it already), it never does (`409 not_queued` or
+`409 claimed`).
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `POST /sessions/remote/commands/{id}/edit` | `{"text"}` (as in §8.4) | `{"command"}` with the new text. The message's mode, model, effort and images stay |
+| `POST /sessions/remote/reorder` | `{"session_id", "ids": [id]}`: every message of the session that can still change, first first | `{"commands": [Command]}`. `409 changed` when the queue is no longer that list |
+| `POST /sessions/remote/merge` | `{"ids": [id, …]}`, 2 to 10 | `{"command"}`: the messages' texts one after another (blank line between), their images together (4 at most), at the place of the first in the queue; the others end `canceled` with `Merged into <id>.`. `409 mixed` when they differ in session, mode, model, effort or agent; `422 too_long`, `too_many_images` |
+| `POST /sessions/remote/commands/{id}/retry` | `{"expires_in_hours"?}` | `{"command"}`: the failed message that paused its queue, queued again at the front under a new message uuid. `409 not_paused` |
+| `POST /sessions/remote/commands/{id}/discard` | | `{"command"}`: that failed message dropped (its text and images with it), the queue goes on |
+| `POST /sessions/remote/stop-task` | `{"session_id", "task_id"}` | `200 {"stop": Stop}` once the runner answered, `202` while it has not (read `GET /sessions/remote/stop-task/{id}`) |
+| `GET /sessions/remote/stop-task/{id}` | | `{"stop": Stop}` |
+| `POST /sessions/remote/runner/task-stops/{id}` (`runner`) | `{"result": "stopped" \| "refused" \| "failed", "code"?, "detail"?}` | `{"kept": true}` |
+
+Edit, reorder, merge, retry and stop take the bar sending takes (§8.4): a trusted native app or a
+browser with a live passkey check (`403 untrusted_pairing`, `no_passkey`, `passkey_required`),
+the hub's switch for the computer on, its runner paired and its own switch on (`409 remote_off`,
+`no_runner`, `computer_off`). Editing relaxes none of it. Discard resumes the queue, so it takes
+the trust Retry takes (the computer's switches are not needed: nothing runs).
+
+**Order.** A reorder gives each message a place; the runner is handed a session's messages in
+that order, a message sent later goes last, a retried one first.
+
+**A failed message pauses the queue.** A send may carry `"pausable": true`: the app says it
+shows a paused queue. When such a message ends `failed` (the runner, or a computer that went
+quiet, said so), its text and images are kept (7 days at most) and its command carries
+`paused: true` and `retryable: true`; the session's other `pausable` messages still waiting are
+not handed to the runner until Retry or Discard. A message from an app that does not say
+`pausable` is never held back, and a failure of one keeps nothing, as before.
+
+**A reply cut off.** A command carries `cut_off`: `"max_tokens"` or `"max_turns"` when the
+runner ( 1.19) saw the agent stop on its output or turn limit and told it with the `done` event
+(`cut_off`, any other value is ignored), `"interrupted"` for a turn the user stopped (`canceled`
+with `stop_requested`), else `null`. The app offers **Continue** under the session's latest
+command when it is cut off and nothing newer waits: it is an ordinary send of "Continue".
+
+**Stopping one sub-agent or task.** `task_id` is the id of a sub-agent (the file name of its
+stream without `agent-`) or of a background task. The hub asks only when the agent's `supports`
+(§8.9) has `stop_task` (runner 1.19, Claude Code; `409 unsupported`) and a message of the session
+runs (`409 not_running`). The runner writes Claude Code's own `stop_task` control request into
+that session's process and tells what it answered: `stopped`, `refused` (with `code`
+`not_found` when the agent does not know the task) or `failed`. `Stop`: `{"id", "session_id",
+"task_id", "state": "queued" \| "sent" \| "stopped" \| "refused" \| "failed", "code",
+"detail"}`, kept in memory for 10 minutes. The runner never runs a command: it writes that one
+request into a process it started.
+
+Added to a command (§8.4): `editable`, `position` (1-based among the session's messages that can
+still change, in the order the computer takes them; `null` otherwise), `paused`, `retryable`,
+`cut_off`.
 
 ## 9. Guides, workouts, meals
 

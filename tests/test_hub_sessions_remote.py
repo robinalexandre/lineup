@@ -337,8 +337,10 @@ def test_no_other_module_can_queue_for_a_computer():
         )
         if imports or "import_module" in text and "hub_sessions_remote" in text:
             importers.append(path.relative_to(SRC).as_posix())
-    assert writers == ["hub_sessions_remote.py"]
-    assert importers == ["main.py"]
+    # The queue's control (edit, reorder, merge, Retry: hub_queue_control.py, with its routes in
+    # hub_queue_routes.py) works on messages the user already sent: the same two files, named.
+    assert sorted(writers) == ["hub_queue_control.py", "hub_sessions_remote.py"]
+    assert sorted(importers) == ["hub_queue_routes.py", "main.py"]
 
 
 def test_the_routes_that_queue_take_an_app_token_only():

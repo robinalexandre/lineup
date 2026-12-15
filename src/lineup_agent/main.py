@@ -182,6 +182,7 @@ from lineup_agent.hub_projects import router as hub_projects_router
 from lineup_agent.hub_projects import step_reminders
 from lineup_agent.hub_push import PushCenter
 from lineup_agent.hub_push import router as hub_push_router
+from lineup_agent.hub_queue_routes import router as hub_queue_routes_router
 from lineup_agent.hub_relay import build_relay
 from lineup_agent.hub_repos import open_followed
 from lineup_agent.hub_repos import router as hub_repos_router
@@ -3490,6 +3491,7 @@ def start_hub(
             "sessions_worktrees",
             "computers_clis",
             "sessions_dev_servers",
+            "sessions_queue",
         }
         if app.state.hub_push.enabled:
             # Each device's rules for the pushes of sessions (hub_session_live.py).
@@ -5102,6 +5104,7 @@ app.include_router(hub_worktree_manage_router)
 app.include_router(hub_agent_clis_router)
 app.include_router(hub_dev_servers_router)
 app.include_router(hub_sessions_remote_router)
+app.include_router(hub_queue_routes_router)
 app.include_router(hub_automations_router)
 app.include_router(hub_session_drafts_router)
 app.include_router(hub_session_ci_watch_router)

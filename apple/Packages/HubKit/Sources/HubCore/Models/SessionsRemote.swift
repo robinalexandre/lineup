@@ -54,6 +54,8 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     public var startSource: Bool
     /// The agent compacts its context when sent `/compact`; left out reads as `false`.
     public var compact: Bool
+    /// Runner 1.19: one sub-agent or task of a running session can be stopped on its own.
+    public var stopTask: Bool
 
     public static let everything = AgentSupports(
         prompts: true, questions: true, sessionRules: true, images: true, sendNow: true, shell: true,
@@ -62,8 +64,10 @@ public struct AgentSupports: Codable, Hashable, Sendable {
 
     public init(
         prompts: Bool = false, questions: Bool = false, sessionRules: Bool = false, images: Bool = false,
-        sendNow: Bool = false, shell: Bool = false, startSource: Bool = false, compact: Bool = false
+        sendNow: Bool = false, shell: Bool = false, startSource: Bool = false, compact: Bool = false,
+        stopTask: Bool = false
     ) {
+        self.stopTask = stopTask
         self.compact = compact
         self.startSource = startSource
         self.prompts = prompts
@@ -76,6 +80,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case prompts, questions, images, shell, compact
+        case stopTask = "stop_task"
         case startSource = "start_source"
         case sessionRules = "session_rules"
         case sendNow = "send_now"
@@ -91,6 +96,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
         shell = (try? c.decodeIfPresent(Bool.self, forKey: .shell)) ?? false
         startSource = (try? c.decodeIfPresent(Bool.self, forKey: .startSource)) ?? false
         compact = (try? c.decodeIfPresent(Bool.self, forKey: .compact)) ?? false
+        stopTask = (try? c.decodeIfPresent(Bool.self, forKey: .stopTask)) ?? false
     }
 }
 
@@ -433,6 +439,16 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     public var model: String?
     /// The effort asked for; `nil` is the agent's default, or an older hub.
     public var effort: String?
+    /// Feature `sessions_queue` (hub-api.md §8.17): still waiting and not taken by its computer, so it
+    /// can be edited, moved and merged. `false` on an older hub.
+    public var editable: Bool
+    /// Its place among the session's waiting messages, 1 first.
+    public var position: Int?
+    /// A failed message that holds back the ones behind it until Retry or Discard.
+    public var paused: Bool
+    public var retryable: Bool
+    /// How the reply was cut short: `max_tokens`, `max_turns` or `interrupted`.
+    public var cutOff: String?
 
     public init(
         id: String, machine: String, kind: String = "send", sessionID: String, repo: String? = nil,
@@ -441,8 +457,14 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         createdAt: Date? = nil, expiresAt: Date? = nil, startedAt: Date? = nil, finishedAt: Date? = nil,
         detail: String? = nil, prompt: RemotePrompt? = nil, now: Bool = false, attachments: [RemoteAttachment] = [],
         attempts: Int? = nil, timeoutSeconds: Int? = nil, model: String? = nil,
-        effort: String? = nil
+        effort: String? = nil, editable: Bool = false, position: Int? = nil, paused: Bool = false,
+        retryable: Bool = false, cutOff: String? = nil
     ) {
+        self.editable = editable
+        self.position = position
+        self.paused = paused
+        self.retryable = retryable
+        self.cutOff = cutOff
         self.effort = effort
         self.model = model
         self.timeoutSeconds = timeoutSeconds
@@ -470,6 +492,8 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case id, machine, kind, repo, branch, text, state, held, detail, prompt, now, attachments, attempts, model, effort
+        case editable, position, paused, retryable
+        case cutOff = "cut_off"
         case sessionID = "session_id"
         case permissionMode = "permission_mode"
         case stopRequested = "stop_requested"
@@ -505,6 +529,11 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         timeoutSeconds = try? c.decodeIfPresent(Int.self, forKey: .timeoutSeconds)
         model = try? c.decodeIfPresent(String.self, forKey: .model)
         effort = try? c.decodeIfPresent(String.self, forKey: .effort)
+        editable = (try? c.decodeIfPresent(Bool.self, forKey: .editable)) ?? false
+        position = try? c.decodeIfPresent(Int.self, forKey: .position)
+        paused = (try? c.decodeIfPresent(Bool.self, forKey: .paused)) ?? false
+        retryable = (try? c.decodeIfPresent(Bool.self, forKey: .retryable)) ?? false
+        cutOff = try? c.decodeIfPresent(String.self, forKey: .cutOff)
     }
 
     public var startsSession: Bool { kind == "start" }
@@ -942,12 +971,16 @@ public struct RemoteSend: Codable, Hashable, Sendable {
     /// `standard` is sent as an explicit null (the agent's default).
     public var model: RemoteChoice
     public var effort: RemoteChoice
+    /// Said where the hub lists `sessions_queue`: a failure of this message holds the ones behind it
+    /// until Retry or Discard. Left out unless true, so an older hub sees the body it knew.
+    public var pausable: Bool?
 
     public init(
         sessionID: String, text: String, permissionMode: String? = nil, expiresInHours: Int? = nil,
         attachments: [RemoteImage] = [], now: Bool = false, model: RemoteChoice = .unchanged,
-        effort: RemoteChoice = .unchanged
+        effort: RemoteChoice = .unchanged, pausable: Bool = false
     ) {
+        self.pausable = pausable ? true : nil
         self.model = model
         self.effort = effort
         self.sessionID = sessionID
@@ -959,7 +992,7 @@ public struct RemoteSend: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case text, attachments, now, model, effort
+        case text, attachments, now, model, effort, pausable
         case sessionID = "session_id"
         case permissionMode = "permission_mode"
         case expiresInHours = "expires_in_hours"
@@ -973,6 +1006,7 @@ public struct RemoteSend: Codable, Hashable, Sendable {
         expiresInHours = try? c.decodeIfPresent(Int.self, forKey: .expiresInHours)
         attachments = try? c.decodeIfPresent([RemoteImage].self, forKey: .attachments)
         now = try? c.decodeIfPresent(Bool.self, forKey: .now)
+        pausable = try? c.decodeIfPresent(Bool.self, forKey: .pausable)
         model = RemoteChoice(c, .model)
         effort = RemoteChoice(c, .effort)
     }
@@ -985,6 +1019,7 @@ public struct RemoteSend: Codable, Hashable, Sendable {
         try c.encodeIfPresent(expiresInHours, forKey: .expiresInHours)
         try c.encodeIfPresent(attachments, forKey: .attachments)
         try c.encodeIfPresent(now, forKey: .now)
+        try c.encodeIfPresent(pausable, forKey: .pausable)
         try model.encode(into: &c, key: .model)
         try effort.encode(into: &c, key: .effort)
     }

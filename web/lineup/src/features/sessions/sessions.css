@@ -1077,6 +1077,18 @@ a.meta-chip--tint:hover {
   gap: var(--space-xs);
   padding: 0 var(--space-m) var(--space-s);
 }
+.agents-strip__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.agents-strip__row .agent-node {
+  flex: 1 1 auto;
+}
+.agents-strip__stop {
+  flex: none;
+  min-height: 28px;
+}
 .agents-strip__filter {
   margin: 0 var(--space-xs);
 }
