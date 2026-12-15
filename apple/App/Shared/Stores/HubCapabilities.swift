@@ -129,6 +129,12 @@ final class HubCapabilities {
         servesEverything || (about?.managesWorktrees ?? false) && offers(HubFeature.sessions)
     }
 
+    /// A computer's agent programs, checks and log (hub-api.md §8.14): the hub lists
+    /// `computers_clis`. An older hub shows none of it.
+    var readsAgentClis: Bool {
+        servesEverything || (about?.readsAgentClis ?? false) && offers(HubFeature.sessions)
+    }
+
     /// A session started from an issue or a pull request, on a chosen base (hub-api.md §8.4): the
     /// hub lists `sessions_from_issue`. An older hub offers neither.
     var startsFromIssue: Bool {

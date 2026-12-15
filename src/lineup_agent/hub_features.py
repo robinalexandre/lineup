@@ -649,7 +649,9 @@ FEATURES: tuple[Feature, ...] = (
         # a push when a run or a terminal session finishes, fails or stops, and each
         # device's delivery rules for the pushes of sessions (§11.3);
         # each computer's worktrees listed, removed on demand, and the branches it kept
-        # (hub_worktree_manage.py, §8.13).
+        # (hub_worktree_manage.py, §8.13);
+        # each computer's agent programs with their version, sign-in and update, its checks
+        # and its connection log (hub_agent_clis.py, §8.14).
         also=(
             "sessions_remote",
             "sessions_shell",
@@ -671,6 +673,7 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_manage",
             "sessions_alerts",
             "sessions_worktrees",
+            "computers_clis",
         ),
     ),
     Feature(

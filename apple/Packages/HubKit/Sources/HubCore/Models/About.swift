@@ -145,6 +145,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.computersSetup.rawValue) == true
     }
 
+    /// The hub shows a computer's agent programs, their sign-in and update, its checks and its
+    /// connection log (hub-api.md §8.14): it lists `computers_clis`. An older hub shows none of it.
+    public var readsAgentClis: Bool {
+        features?.contains(HubFeature.computersClis.rawValue) == true
+    }
+
     /// The hub keeps a watch's radius in metres (hub-api.md §26): it lists `watches_radius_m`.
     /// An older hub keeps whole kilometres, and gets them.
     public var keepsWatchRadiusMetres: Bool {
@@ -281,6 +287,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// computer (`GET /computers/install`, §8.9). Listed with `computers_status`; checked with
     /// `HubAbout.setsUpComputers`.
     case computersSetup = "computers_setup"
+    /// A computer's agent programs (Claude Code, Codex) with their version, sign-in and update, its
+    /// checks and its connection log (§8.14). Checked with `HubAbout.readsAgentClis`.
+    case computersClis = "computers_clis"
     /// The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
     case sessionsLastReply = "sessions_last_reply"
     /// A push when a run or a terminal session ends, and each device's delivery rules for the

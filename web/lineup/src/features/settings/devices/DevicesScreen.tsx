@@ -26,6 +26,7 @@ import { useNow } from '../../../shared/hooks';
 import { figures, versionTexts } from '../../sessions/computers/model';
 import { computersOffered, useComputers } from '../../sessions/computers/queries';
 import { AssistantPage, AssistantProblem, FormSection, assistantErrorText } from '../AssistantParts';
+import { AgentCliPanel } from './AgentClis';
 import { backToDevices } from './AddComputerScreen';
 import { devicesCopy as copy } from './copy';
 import { computerEntries, deviceRows, lastSeen, type ComputerEntry, type DeviceRow } from './model';
@@ -219,6 +220,7 @@ export function ComputerScreen() {
       {entry ? (
         <OnThisComputer entry={entry} app={row?.app ?? null} now={now} listed={devices.data != null} onChanged={() => void devices.refetch()} />
       ) : null}
+      {entry && (entry.drivable || entry.status?.runner_online != null) ? <AgentCliPanel machine={machine} now={now} /> : null}
     </AssistantPage>
   );
 }

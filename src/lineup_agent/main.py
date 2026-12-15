@@ -114,6 +114,8 @@ from lineup_agent.hub import ROUTE as HUB_ROUTE
 from lineup_agent.hub import install as install_hub
 from lineup_agent.hub import open_hub
 from lineup_agent.hub_accounts import router as hub_accounts_router
+from lineup_agent.hub_agent_clis import CliRequests
+from lineup_agent.hub_agent_clis import router as hub_agent_clis_router
 from lineup_agent.hub_apns import build_apns
 from lineup_agent.hub_assistant import open_assistant
 from lineup_agent.hub_assistant import router as hub_assistant_router
@@ -3332,6 +3334,8 @@ def start_hub(
         app.state.hub_session_changes = SessionChanges(Path(settings.hub_path))
         # The apps' requests about each computer's worktrees (hub_worktree_manage.py).
         app.state.hub_worktree_requests = WorktreeRequests()
+        # The apps' requests about each computer's agents (hub_agent_clis.py).
+        app.state.hub_cli_requests = CliRequests()
         # Each computer's uploader sends them: POST /refresh has nothing to read again.
         app.state.hub_refresh_skips = {"sessions": "uploaded"}
     tasks: list[asyncio.Task] = []
@@ -3470,6 +3474,7 @@ def start_hub(
             "sessions_last_reply",
             "sessions_manage",
             "sessions_worktrees",
+            "computers_clis",
         }
         if app.state.hub_push.enabled:
             # Each device's rules for the pushes of sessions (hub_session_live.py).
@@ -5063,6 +5068,7 @@ app.include_router(hub_passkeys_router)
 # Before the sessions' own routes: /sessions/remote is no session id.
 app.include_router(hub_session_changes_router)
 app.include_router(hub_worktree_manage_router)
+app.include_router(hub_agent_clis_router)
 app.include_router(hub_sessions_remote_router)
 app.include_router(hub_automations_router)
 app.include_router(hub_session_drafts_router)

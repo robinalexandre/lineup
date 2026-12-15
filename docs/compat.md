@@ -281,6 +281,18 @@ request. Nothing the hub answers can name a path, a branch or a command: a reque
 id the runner gave, and the runner re-checks its own record, its folder and its `manage`
 switch (on by default, separate from `cleanup`, which keeps deciding the automatic removal).
 
+A computer's agent programs (`computers_clis`, [hub-api.md §8.14](hub-api.md#814-a-computers-agent-programs))
+adds routes, a runner route, two new optional fields on the runner's poll (`cli_update`,
+`cli_auto`: its own switches) and a new optional field on the poll answer (`cli_requests`). An
+app shows the agents, the checks and the log only on a hub that lists the feature; an older
+hub answers `404` on the routes. A runner older than 1.15 ignores `cli_requests`: the hub
+reports it as `runner: "needs_update"` and refuses a request with `409 runner_too_old`. A
+runner 1.15 on an older hub simply never receives a request. The hub's expected runner version
+rises to 1.15. Nothing the hub answers can name a command or a path: a request holds an agent
+id, the runner runs only its own fixed commands with no shell, tells the hub signed in or not
+as yes or no, and updates only with its own switch `clis allow` on (off by default) and for a
+request the hub took from a trusted device.
+
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is
 listed, and an older app never calls them. A session an automation starts is an ordinary
