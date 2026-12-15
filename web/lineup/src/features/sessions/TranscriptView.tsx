@@ -42,6 +42,7 @@ import { useRemoteStatus } from './remote/queries';
 import { RemoteDock } from './remote/RemoteDock';
 import { Glyph } from './Glyph';
 import { listPath, transcriptPath } from './links';
+import { listHidden } from './listVisibility';
 import {
   agentWorkStatus,
   claudeAppLink,
@@ -179,6 +180,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
   const navigate = useNavigate();
   const toast = useToast();
   const narrow = useNarrow(980);
+  const hiddenList = listHidden.use();
   const now = useNow(60_000);
   const isAgent = stream !== 'main';
 
@@ -643,14 +645,26 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
             <span className="transcript__label">{sessionsCopy.agent.back}</span>
           </Link>
         ) : (
-          <Link
-            to={listPath(keep)}
-            className="button button--icon transcript__list-back"
-            aria-label={sessionsCopy.place.backToList}
-            title={sessionsCopy.place.backToList}
-          >
-            <Glyph name="arrowRight" size={15} className="is-mirrored" />
-          </Link>
+          <>
+            <Link
+              to={listPath(keep)}
+              className="button button--icon transcript__list-back"
+              aria-label={sessionsCopy.place.backToList}
+              title={sessionsCopy.place.backToList}
+            >
+              <Glyph name="arrowRight" size={15} className="is-mirrored" />
+            </Link>
+            <button
+              type="button"
+              className="button button--icon transcript__list-toggle"
+              aria-pressed={hiddenList}
+              aria-label={hiddenList ? sessionsCopy.place.showList : sessionsCopy.place.hideList}
+              title={hiddenList ? sessionsCopy.place.showList : sessionsCopy.place.hideList}
+              onClick={() => listHidden.set(!hiddenList)}
+            >
+              <Icon name="sidebar" size={15} />
+            </button>
+          </>
         )}
         <span className="transcript__toolbar-title t-headline">{title}</span>
         <div className="transcript__actions">

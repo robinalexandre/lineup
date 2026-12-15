@@ -1215,6 +1215,13 @@ version shown). Toasts "Se lance sur Mac à sa prochaine synchro", "Se lancera s
 
 ### 6.7 Sessions
 
+**Full width.** An open session can take the whole width. On a phone it already does (pushed over
+its list); on the Duo's two panes it does too, the list stepping aside and a "Sessions" Back control
+leading to it. On the iPad and the Mac, and on the web at 1100 px and above, a toolbar control
+("Masquer / Afficher la liste des sessions", ⌘⌥L on the Mac) hides or shows the list, and the choice
+stays on the device (`sessions.listHidden`). The header, the sub-agents strip and the composer keep
+their layout; only the container widens. Sub-agent transcripts keep the list as it was.
+
 **List.** A tree, the same on iPhone, Mac and web (after Orca's sidebar, MIT, stablyai/orca):
 **computer** (section header: its symbol, its name, "3 sessions"), then **repository** (a
 folder and the name in monospace; "Hors dépôt" for sessions run outside one), then **worktree

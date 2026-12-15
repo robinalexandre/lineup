@@ -12,6 +12,11 @@ struct RootSplitView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @State private var isRefreshing = false
+    @AppStorage(SessionsListFocus.key) private var listHidden = false
+
+    /// A session is open beside its list: the list may step aside to give it the whole width.
+    private var focusesSession: Bool { TranscriptTarget(route: model.router.detail) != nil }
+    private var hidesList: Bool { listHidden && focusesSession }
 
     var body: some View {
         @Bindable var router = model.router
@@ -26,10 +31,13 @@ struct RootSplitView: View {
                     .environment(\.shellColumn, .content)
                     .environment(\.paneContext, router.listColumnContext)
                     .inAppLinks(.list)
-                    .frame(width: router.showsDetailColumn ? Self.listWidth : nil)
+                    .frame(width: hidesList ? 0 : router.showsDetailColumn ? Self.listWidth : nil)
                     .frame(maxWidth: router.showsDetailColumn ? nil : .infinity)
+                    .clipped()
+                    .allowsHitTesting(!hidesList)
+                    .accessibilityHidden(hidesList)
                 if router.showsDetailColumn {
-                    Divider()
+                    if !hidesList { Divider() }
                     ShellDetailColumn()
                 }
             }
@@ -76,6 +84,15 @@ struct RootSplitView: View {
                 selection: $model.scopeKind,
                 hiddenAttention: hiddenAttention)
                 .fixedSize()
+        }
+        if focusesSession {
+            ToolbarItem(placement: .navigation) {
+                Button(SessionsListFocus.title(hidden: hidesList), systemImage: "sidebar.leading") {
+                    listHidden.toggle()
+                }
+                .keyboardShortcut("l", modifiers: [.command, .option])
+                .help(SessionsListFocus.title(hidden: hidesList))
+            }
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Button(ShellCopy.string("shell.toolbar.refresh"), systemImage: "arrow.clockwise") {

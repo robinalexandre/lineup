@@ -15,7 +15,7 @@ import SwiftUI
 /// is the list pane, pushed otherwise. A feature never nests its own `AdaptivePanes`.
 public struct AdaptivePanes<Value: Hashable & Sendable, Root: View, Destination: View>: View {
     private enum Model {
-        case path(Binding<[Value]>, isList: (Value) -> Bool, companion: Companion?)
+        case path(Binding<[Value]>, isList: (Value) -> Bool, companion: Companion?, hidesList: ((Value) -> Bool)?)
         case selection(Binding<Value?>, path: Binding<NavigationPath>?)
     }
 
@@ -32,10 +32,11 @@ public struct AdaptivePanes<Value: Hashable & Sendable, Root: View, Destination:
         path: Binding<[Value]>,
         isList: @escaping (Value) -> Bool,
         companion: Companion? = nil,
+        hidesList: ((Value) -> Bool)? = nil,
         @ViewBuilder root: () -> Root,
         @ViewBuilder destination: @escaping (Value) -> Destination
     ) {
-        model = .path(path, isList: isList, companion: companion)
+        model = .path(path, isList: isList, companion: companion, hidesList: hidesList)
         self.root = root()
         self.destination = destination
     }
@@ -56,10 +57,10 @@ public struct AdaptivePanes<Value: Hashable & Sendable, Root: View, Destination:
 
     public var body: some View {
         switch model {
-        case .path(let path, let isList, let companion):
+        case .path(let path, let isList, let companion, let hidesList):
             #if os(iOS)
             if #available(iOS 27.1, *) {
-                ArrangedPanes(path: path, isList: isList, companion: companion, root: root, destination: destination)
+                ArrangedPanes(path: path, isList: isList, companion: companion, hidesList: hidesList, root: root, destination: destination)
             } else {
                 SinglePane(path: path, root: root, destination: destination)
             }
@@ -267,6 +268,8 @@ struct ArrangedPanes<Value: Hashable & Sendable, Root: View, Destination: View>:
     @Binding var path: [Value]
     let isList: (Value) -> Bool
     var companion: ((Value?) -> AnyView?)?
+    /// Whether the detail pane's item takes the whole width, the list pane stepping aside.
+    var hidesList: ((Value) -> Bool)?
     let root: Root
     let destination: (Value) -> Destination
     @State private var width = PaneSplit()
@@ -276,6 +279,11 @@ struct ArrangedPanes<Value: Hashable & Sendable, Root: View, Destination: View>:
     /// instead of being split twice.
     private var isSplit: Bool {
         width.isWide && (path.indices.contains(listCount) || companionView != nil)
+    }
+
+    private var listIsHidden: Bool {
+        guard isSplit, path.indices.contains(listCount) else { return false }
+        return hidesList?(path[listCount]) ?? false
     }
 
     private var companionView: AnyView? {
@@ -296,9 +304,12 @@ struct ArrangedPanes<Value: Hashable & Sendable, Root: View, Destination: View>:
                             .environment(\.paneContext, .level(level, of: $path, isSplit: isSplit && level == listCount - 1, isDetailPane: false, isList: isList))
                     }
             }
-            .frame(width: isSplit ? width.listWidth : nil)
+            .frame(width: listIsHidden ? 0 : isSplit ? width.listWidth : nil)
+            .clipped()
+            .allowsHitTesting(!listIsHidden)
+            .accessibilityHidden(listIsHidden)
             if isSplit {
-                Divider().ignoresSafeArea()
+                if !listIsHidden { Divider().ignoresSafeArea() }
                 // The detail stack takes the item's identity: opening another item starts a
                 // fresh detail, as a push does when single. An id on the item, never on a size.
                 NavigationStack(path: detailPath) {

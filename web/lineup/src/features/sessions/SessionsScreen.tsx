@@ -14,6 +14,7 @@ import { commonCopy } from '../../shared/copy';
 import { useNow } from '../../shared/hooks';
 import { sessionsCopy } from './copy';
 import { listPath } from './links';
+import { listHidden } from './listVisibility';
 import {
   clearRecentSearches,
   DEFAULT_FILTER,
@@ -48,6 +49,7 @@ export function SessionsScreen({ rights = false, changes = false }: { rights?: b
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
   const now = useNow(60_000);
+  const hiddenList = listHidden.use();
   const paramsKey = params.toString();
   const filter = useMemo(() => filterFromParams(params), [paramsKey]);
   const raw = params.get('q') ?? '';
@@ -192,5 +194,10 @@ export function SessionsScreen({ rights = false, changes = false }: { rights?: b
     </div>
   );
 
-  return <ListDetail list={list} detail={detail} hasSelection={Boolean(id)} backTo={listPath(params)} backLabel={sessionsCopy.title} />;
+  const focused = hiddenList && Boolean(id) && !rights && !changes;
+  return (
+    <div className={`sessions-focus${focused ? ' is-list-hidden' : ''}`}>
+      <ListDetail list={list} detail={detail} hasSelection={Boolean(id)} backTo={listPath(params)} backLabel={sessionsCopy.title} />
+    </div>
+  );
 }

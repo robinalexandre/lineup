@@ -31,6 +31,7 @@ private struct TranscriptContent: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.paneContext) private var panes
+    @AppStorage(SessionsListFocus.key) private var listHidden = false
 
     @State private var model: TranscriptModel
     @State private var scrolledID: Int?
@@ -542,6 +543,25 @@ private struct TranscriptContent: View {
                 .help(session.map(SessionsCopy.title(of:)) ?? SessionsCopy.title)
             }
         }
+        #if os(iOS)
+        if !target.isAgent, panes.isDetailPane, router.detailItem == target.route {
+            ToolbarItem(placement: .navigation) {
+                if Router.isPhone {
+                    Button {
+                        router.closeDetailItem()
+                    } label: {
+                        Label(SessionsCopy.title, systemImage: "chevron.backward")
+                    }
+                } else {
+                    Button {
+                        listHidden.toggle()
+                    } label: {
+                        Label(SessionsListFocus.title(hidden: listHidden), systemImage: "sidebar.leading")
+                    }
+                }
+            }
+        }
+        #endif
         ToolbarItemGroup(placement: .primaryAction) {
             if !outline.isEmpty {
                 Button {
