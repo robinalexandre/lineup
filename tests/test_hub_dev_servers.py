@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 import test_hub_sessions_remote as base
 from test_hub_sessions_remote import BASE, bearer, code_of, get, poll, web_and_untrusted
 
@@ -10,6 +11,12 @@ env, uploader = base.env, base.uploader
 
 SESSION = "11111111-2222-3333-4444-555555555555"
 ROUTE = f"/sessions/{SESSION}/dev-servers"
+STRANGER = "99999999-2222-3333-4444-555555555555"
+
+
+@pytest.fixture(autouse=True)
+def the_session(client, uploader):
+    base.a_session(client, uploader, SESSION)
 
 
 def post(client, token, path, body=None):
@@ -33,6 +40,18 @@ def beat(client, runner, switch="on", host="mac.local"):
 
 def server(port=3000, **extra):
     return {"session_id": SESSION, "port": port, "bind": "all", "title": "My app", **extra}
+
+
+def test_a_runner_reports_only_sessions_its_computer_owns(client, app_token, runner):
+    beat(client, runner)
+    mine, foreign = server(3000), {**server(3001), "session_id": STRANGER}
+    report(client, runner, [mine, foreign])
+    assert [s["port"] for s in get(client, app_token, ROUTE)["servers"]] == [3000]
+    other = f"/sessions/{STRANGER}/dev-servers"
+    assert get(client, app_token, other)["servers"] == []
+    stopped = post(client, app_token, other + "/3001/stop", {"confirmed": True})
+    assert stopped.status_code == 404
+    assert beat(client, runner) == []
 
 
 def test_the_feature_is_listed(client, app_token):

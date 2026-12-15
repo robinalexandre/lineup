@@ -37,6 +37,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -5463,9 +5464,10 @@ DEV_ID = re.compile(r"ds_[0-9a-f]{16}")
 DEV_SCAN_EVERY = 20.0
 DEV_SESSIONS = 20
 DEV_PROBE_SECONDS = 1.5
+DEV_PROBE_TOTAL = 3.0
 DEV_PROBE_BYTES = 64 * 1024
+DEV_PROBE_CHUNK = 4096
 DEV_HOST = re.compile(r"(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:]{2,45}\])")
-_DEV_TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 _DEV_URL = re.compile(
     r"https?://(?:localhost|127\.0\.0\.1|\[::1\]):(\d{2,5})(/[A-Za-z0-9._~/%+-]{0,199})?"
 )
@@ -5544,10 +5546,25 @@ def parse_cwds(text: str) -> dict[int, str]:
     return found
 
 
+def cut_probe(connection: http.client.HTTPConnection) -> None:
+    """Ends a probe's connection from another thread: a shutdown is what wakes a blocked read."""
+    sock = connection.sock
+    if sock is not None:
+        with contextlib.suppress(OSError):
+            sock.shutdown(socket.SHUT_RDWR)
+    connection.close()
+
+
 def dev_title(host: str, port: int) -> str | None:
     """The page's title when the port answers HTML on this computer (a short read, no redirect
     followed), else nothing."""
     connection = http.client.HTTPConnection(host, port, timeout=DEV_PROBE_SECONDS)
+    deadline = time.monotonic() + DEV_PROBE_TOTAL
+    # Slow headers or a silent peer: the socket is closed from a timer, whatever it waits for.
+    timer = threading.Timer(DEV_PROBE_TOTAL, cut_probe, args=(connection,))
+    timer.daemon = True
+    timer.start()
+    chunks: list[bytes] = []
     try:
         connection.request(
             "GET", "/", headers={"User-Agent": "lineup-runner", "Accept": "text/html"}
@@ -5555,13 +5572,28 @@ def dev_title(host: str, port: int) -> str | None:
         response = connection.getresponse()
         if "html" not in (response.getheader("Content-Type") or "").lower():
             return None
-        page = response.read(DEV_PROBE_BYTES).decode("utf-8", "replace")
-    except (OSError, http.client.HTTPException):
-        return None
+        size = 0
+        while size < DEV_PROBE_BYTES and time.monotonic() < deadline:
+            chunk = response.read1(DEV_PROBE_CHUNK)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            size += len(chunk)
+            if b"</title>" in b"".join(chunks).lower():
+                break
+    except (OSError, http.client.HTTPException, ValueError):
+        pass
     finally:
+        timer.cancel()
         connection.close()
-    found = _DEV_TITLE.search(page)
-    title = " ".join(html.unescape(found.group(1)).split()) if found else ""
+    page = b"".join(chunks).decode("utf-8", "replace")
+    lower = page.lower()
+    start = lower.find("<title")
+    opened = lower.find(">", start) if start >= 0 else -1
+    end = lower.find("</title>", opened) if opened >= 0 else -1
+    if end < 0:
+        return None
+    title = " ".join(html.unescape(page[opened + 1 : end]).split())
     return title[:80] or None
 
 
@@ -6497,8 +6529,7 @@ class Runner:
                 self.dev_busy.release()
 
     def _dev_stop(self, request: dict[str, Any]) -> None:
-        with self.dev_busy:
-            send_dev_stop(self, request)
+        send_dev_stop(self, request)
 
     def auto_update(self) -> None:
         if not clis_auto_on(self.config) or time.time() - self.cli_auto_at < AUTO_UPDATE_EVERY:

@@ -21,6 +21,7 @@ from starlette.concurrency import run_in_threadpool
 
 from lineup_agent.hub import ROUTE, HubError, invalid, not_found, read_json, require_device, respond
 from lineup_agent.hub_computers import is_older
+from lineup_agent.hub_sessions import session_store
 from lineup_agent.hub_store import Device, iso
 from lineup_agent.hub_worktree_manage import ONLINE_WITHIN, _runner_row, check_trusted
 
@@ -127,14 +128,16 @@ class DevServers:
         for key in [k for k, i in self.requests.items() if i["created"] < now - ANSWER_WAIT * 6]:
             del self.requests[key]
 
-    def of_session(self, session_id: str) -> tuple[str | None, dict[str, Any] | None]:
-        """The computer reporting servers for this session, and its report, while fresh."""
-        for machine, report in self.reports.items():
-            if report["at"] < _now() - FRESH or self.switches.get(machine) != "on":
-                continue
-            if any(s["session_id"] == session_id for s in report["servers"]):
-                return machine, report
-        return None, None
+    def of_session(
+        self, machine: str | None, session_id: str
+    ) -> tuple[str | None, dict[str, Any] | None]:
+        """The session's own computer and its report, while fresh and with its switch on."""
+        report = self.reports.get(machine) if machine else None
+        if report is None or report["at"] < _now() - FRESH or self.switches.get(machine) != "on":
+            return None, None
+        if not any(s["session_id"] == session_id for s in report["servers"]):
+            return None, None
+        return machine, report
 
     def add_stop(self, machine: str, session_id: str, port: int) -> dict[str, Any]:
         self.expire()
@@ -205,9 +208,34 @@ def opening(host: str | None, server: dict[str, Any]) -> tuple[str | None, str |
     return f"http://{host}:{server['port']}{server['path'] or ''}", None
 
 
+def _owner(request: Request, session_id: str) -> str | None:
+    """The computer the sessions store says the session belongs to."""
+    store = session_store(request)
+    with store.lock:
+        found = store.db.execute("SELECT machine FROM sessions WHERE id = ?", (session_id,))
+        row = found.fetchone()
+    return row["machine"] if row else None
+
+
+def _owned(request: Request, machine: str, servers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Only the servers of sessions that belong to the reporting computer."""
+    ids = sorted({s["session_id"] for s in servers})
+    if not ids:
+        return []
+    store = session_store(request)
+    marks = ",".join("?" * len(ids))
+    with store.lock:
+        rows = store.db.execute(
+            f"SELECT id FROM sessions WHERE machine = ? AND id IN ({marks})",  # noqa: S608
+            (machine, *ids),
+        ).fetchall()
+    mine = {row["id"] for row in rows}
+    return [s for s in servers if s["session_id"] in mine]
+
+
 def _view(request: Request, session_id: str) -> dict[str, Any]:
     held = state_of(request)
-    machine, report = held.of_session(session_id)
+    machine, report = held.of_session(_owner(request, session_id), session_id)
     servers: list[dict[str, Any]] = []
     host = held.hosts.get(machine) if machine else None
     if report is not None:
@@ -256,7 +284,8 @@ async def stop_dev_server(
         raise invalid("confirmed", "confirmed is true once the user confirmed the stop.")
     check_trusted(request, device)
     held = state_of(request)
-    machine, report = held.of_session(session_id)
+    owner = await run_in_threadpool(_owner, request, session_id)
+    machine, report = held.of_session(owner, session_id)
     if machine is None or report is None:
         raise not_found("No such server.")
     if not any(s["session_id"] == session_id and s["port"] == port for s in report["servers"]):
@@ -281,7 +310,8 @@ async def runner_report(request: Request, device: RunnerDevice) -> Response:
     machine = body.get("machine")
     if not device.machine or machine != device.machine:
         raise invalid("machine", f"This runner works for {device.machine}.")
-    kept = state_of(request).reported(machine, servers_of(body.get("servers")))
+    mine = await run_in_threadpool(_owned, request, machine, servers_of(body.get("servers")))
+    kept = state_of(request).reported(machine, mine)
     return respond(request, {"kept": kept})
 
 

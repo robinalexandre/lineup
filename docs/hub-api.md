@@ -3811,6 +3811,9 @@ and the poll answer an optional `dev_server_requests: [{"id", "session_id", "por
   folder of a session this runner ran since it started (a session whose process or `!` command
   it ran; the 20 latest), read with `lsof` about every 20 seconds. The runner's own agent
   processes are left out. A computer without `lsof` reports nothing.
+- **Ownership**: the hub keeps only the servers of sessions its store says belong to the
+  reporting computer, and reads and stops a session through that computer alone. The title probe
+  of each port has a 3-second total limit.
 - **Stop** names a session and a port, never a process: the runner looks the listener up again,
   refuses (`not_found`) when it no longer belongs to the session's folder, and sends it SIGTERM
   only with its switch on (`off` otherwise).
