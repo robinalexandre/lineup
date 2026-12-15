@@ -1,0 +1,48 @@
+.ci-watch {
+  flex: none;
+  border-bottom: 1px solid var(--separator);
+  max-height: 40vh;
+  overflow: auto;
+}
+.ci-watch__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-xs) var(--space-l);
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.ci-watch__head:hover {
+  background: var(--fill-quaternary);
+}
+.ci-watch__last {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ci-watch__lines {
+  margin: 0;
+  padding: 0 var(--space-l) var(--space-s);
+  list-style: none;
+}
+.ci-watch__lines[hidden] {
+  display: none;
+}
+.ci-watch__line {
+  padding: 2px 0;
+}
+.ci-watch__line.is-check_failed,
+.ci-watch__line.is-conflict,
+.ci-watch__line.is-auto_stop {
+  color: var(--red, inherit);
+}
+.ci-watch__switch {
+  padding: 0 var(--space-l) var(--space-s);
+}

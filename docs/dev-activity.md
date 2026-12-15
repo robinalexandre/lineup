@@ -238,6 +238,22 @@ read them oldest first. Verified against recorded GitHub answers only; the Graph
 never run against GitHub from here
 ([hub-api.md §7.4](hub-api.md#74-a-pull-requests-conversation-and-its-actions-github-only)).
 
+## A session's PR in its transcript, and fixing failed checks by itself
+
+The transcript of a session linked to a pull request shows that PR's news as lines: a check
+failed or passed, a review (approved, changes requested, new comments), a conflict, the merge
+or the close. They come from the PR records the server already holds, with no new poll.
+
+A switch on the session, off by default, can fix failed checks by itself: "Fix failing checks
+by itself, at most N times" (2 by default, 1 to 5). Only a trusted device turns it on. Each
+newly failed check is then sent to the session as the same message as a tap would send (the
+facts, the log's tail quoted as data, secrets masked), in the mode where Claude Code asks
+before it changes anything, and counts an attempt. The server keeps the count: past the cap,
+on a conflict with the base branch, or when the message cannot reach the session, the switch
+turns itself off and you get a "needs you" push. It also turns itself off when the PR merges
+or closes. The session lists every automatic send with its reason
+([hub-api.md §8.14](hub-api.md#814-a-sessions-pull-request-watched)).
+
 ## Azure DevOps
 
 The pr-watch skill follows Azure DevOps PRs and pipelines too. By default the server never

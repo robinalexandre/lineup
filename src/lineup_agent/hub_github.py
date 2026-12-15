@@ -464,12 +464,22 @@ def seen_from(
         for review in reviews
         if isinstance(review, dict) and review.get("state") in {"APPROVED", "CHANGES_REQUESTED"}
     }
+    head_repo = (pr["head"].get("repo") or {}).get("full_name")
+    base_repo = (pr["base"].get("repo") or {}).get("full_name")
+    author = (pr.get("user") or {}).get("login")
+    # Who opened it and whether its head is another repository's (a fork, or one that was
+    # deleted): what the hub's own sends about a PR need (hub_session_ci_watch.py). Left out
+    # when GitHub did not say.
+    who = {"author": author} if author else {}
+    where = {"fork": head_repo != base_repo} if base_repo is not None else {}
     return {
         "title": pr["title"],
         "description": _excerpt(pr.get("body"), DESCRIPTION),
         "status": "merged" if pr.get("merged_at") else pr["state"],
         "target": pr["base"]["ref"],
         "source": pr["head"]["ref"],
+        **who,
+        **where,
         "conflicts": pr.get("mergeable_state") == "dirty",
         "votes": votes,
         "comments": comments,

@@ -671,6 +671,30 @@ public enum Routes {
             return "/sessions/\(segment(id))/pr-links/\(place.joined(separator: "/"))/\(number)"
         }
 
+        /// Feature `sessions_ci_watch` (§8.14): the session's PR news and its fix-by-itself switch.
+        public static func ciWatch(_ id: String) -> Endpoint<CiWatchState> {
+            .get("/sessions/\(segment(id))/ci-watch")
+        }
+
+        /// Turning it on needs a trusted app (`403 untrusted_pairing`, `native_app_only`) and an own,
+        /// open PR (`409 no_open_pr`, `not_your_pr`); off, any paired app. Idempotent: no key.
+        public static func setCiWatch(
+            _ id: String, enabled: Bool, maxAttempts: Int = CiWatch.defaultAttempts
+        ) -> Endpoint<CiWatchState> {
+            .send(
+                .put, "/sessions/\(segment(id))/ci-watch",
+                body: CiWatchChange(enabled: enabled, maxAttempts: clamp(maxAttempts, 1, CiWatch.maxAttempts)))
+        }
+
+        struct CiWatchChange: Encodable {
+            var enabled: Bool
+            var maxAttempts: Int
+            enum CodingKeys: String, CodingKey {
+                case enabled
+                case maxAttempts = "max_attempts"
+            }
+        }
+
         /// Feature `sessions_manage` (§8.3): renames, pins, archives or annotates a session on the hub. A
         /// rename and a delete need a trusted app (`403 untrusted_pairing`, `no_passkey`, `passkey_required`).
         /// Idempotent, so no key; the answer is the session's detail.

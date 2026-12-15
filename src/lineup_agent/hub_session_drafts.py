@@ -243,6 +243,20 @@ async def _ci(
     return message
 
 
+async def ci_message(
+    request: Request,
+    view: hub_dev.DevView,
+    ctx: hub_dev.Context,
+    pr_id: str,
+    check: str,
+    language: str,
+) -> str:
+    """The text of a failed check's message, as the draft shows it, for the one send the hub
+    makes by itself (hub_session_ci_watch.py)."""
+    message = await _ci(request, view, ctx, view.pr(pr_id, ctx), check, language)
+    return message.text(strings(language).draft_words["data_head"])
+
+
 def _seen_comment(
     view: hub_dev.DevView, ctx: hub_dev.Context, pr_id: str, change: dict[str, Any]
 ) -> tuple[str, dict[str, Any]]:

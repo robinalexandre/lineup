@@ -79,6 +79,12 @@ final class HubCapabilities {
 
     /// "Lier une PR" and "Délier" (hub-api.md §8.8): the hub lists `sessions_pr_links_manual`.
     /// An older hub, or one that lists no features, shows nothing of it.
+    /// A session's PR news as lines and the switch that fixes failed checks by itself (§8.14).
+    var watchesSessionPullRequests: Bool {
+        servesEverything
+            || (about?.features?.contains(HubFeature.sessionsCiWatch.rawValue) ?? false) && offers(HubFeature.sessions)
+    }
+
     var linksPullRequestsByHand: Bool {
         servesEverything
             || (about?.features?.contains(HubFeature.sessionsPrLinksManual.rawValue) ?? false) && offers(HubFeature.sessions)

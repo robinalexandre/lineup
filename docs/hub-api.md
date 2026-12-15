@@ -2985,7 +2985,8 @@ on a failed check, a review comment and a conflict with the base branch. The ser
 the message from what §7 already holds and says where it would go; **it queues nothing**.
 The app shows the message, and only the user's tap sends it, through §8.4's
 `POST /sessions/remote/send` or `/start` (one `Idempotency-Key` per message shown, so a second
-tap queues nothing more). Nothing is ever sent to a session by itself, and no new poll reads
+tap queues nothing more). Nothing is sent to a session by itself, except for the failed checks
+of a session the user turned §8.14's capped switch on for, and no new poll reads
 the hosts: a failed check's log and a review comment's lines are read once, on this request.
 
 `POST /sessions/remote/draft` (`app` token; any paired app may read it):
@@ -3649,6 +3650,67 @@ seconds to minutes: the app starts one (`202 {"request": Request}`) and reads
 - `refused` is the runner's own switch (`manage_off`) or a state that forbids it; `failed` is
   git or a missing record. Requests and the latest list are kept in the hub's memory: after a
   restart the app asks for a fresh list.
+### 8.14 A session's pull request, watched
+
+Feature `sessions_ci_watch` in `GET /about` (listed with `sessions` and `dev_to_session`; an
+older server answers `404` and lists no name: hide the lines and the switch). Two things, both
+from what the dev activity (§7) already holds: no new poll of the hosts.
+
+`GET /sessions/{id}/ci-watch` (any paired app) and `PUT /sessions/{id}/ci-watch`:
+
+```json
+{"watch": {"enabled": false, "max_attempts": 2, "attempts": 0, "since": null,
+           "stopped": null | "cap_reached" | "conflict" | "merged" | "closed" |
+                      "send_refused" | "not_trusted" | "no_pr" | "session_gone",
+           "has_open_pr": true},
+ "events": [{"id": 12, "at": "2026-12-15T16:28:15Z", "kind": "check_failed", "repo": "widgets",
+             "number": 412, "url": "https://…", "check": "build"}]}
+```
+
+- **Lines for the transcript**: `events` holds, oldest first (the latest 200, kept 30 days),
+  the news of every PR the session links (§8.3's `prs`): `check_failed` (`check`),
+  `checks_passed`, `review` (`author` and `verdict` `approved` or `changes_requested`, or
+  `verdict: "commented"` with `count`), `conflict`, `merged`, `closed`; and the session's own
+  `auto_send` and `auto_stop`. The first look at a PR is a baseline: it says nothing of what
+  was already there. The app places each line in the transcript by `at`; text on the lines is
+  the app's own words for the `kind`, only names (a check, a reviewer) come from the hosts,
+  shown as plain text.
+- **The switch**: `PUT {"enabled": true | false, "max_attempts"?: 1..5}` (default 2; `422` on
+  anything else). Off by default. Turning it **on** needs a trusted device, as sending a
+  message does (§8.4: `403 untrusted_pairing`, `no_passkey`, `passkey_required`) and a linked
+  open PR (`409 no_open_pr`); it starts the count at 0. Any paired app may turn it off. The
+  answer is the same as `GET`.
+  - **It covers the PRs linked at that moment**: the hub keeps their ids and sends only about
+    those; a PR linked later needs a new opt-in. Only the user's own PRs from a branch of their
+    repository count (`seen.author` is the server's GitHub login and `seen.fork` is false, both
+    recorded by the hub's GitHub refresh); a fork, someone else's PR, or a record that does not
+    say (another host, an older record) is never sent, and with none eligible the switch is
+    refused (`409 not_your_pr`).
+  - **Native apps only**: the hub asks §8.4's trust rule again before each send, with no
+    step-up token, so a browser (`403 native_app_only`) cannot keep it on; a device revoked or
+    no longer trusted turns it off (`stopped: not_trusted`).
+  - **Each attempt is reserved first**, atomically with "still on, same switch, under the cap",
+    then the device is checked again, then the message goes; a send that fails gives the
+    attempt back. A switch turned off meanwhile sends nothing.
+- **What it does**: each time a check of a linked open PR newly fails (once per failure; a
+  check that failed, passed and failed again is a second one), the hub sends the session that
+  check's §8.5 message (facts, then the log's tail and others' words quoted as data) behind a
+  line saying it is automatic and which attempt it is, **in the `default` permission mode**
+  (Claude Code asks before it changes anything), and counts an attempt. The cap is the hub's:
+  at `max_attempts` sends the next failure sends nothing. A conflict with the base branch
+  sends nothing either. In both cases, and when the message cannot be queued
+  (`send_refused`: no computer ready, the session gone) or the device that turned it on was
+  revoked (`not_trusted`), the switch turns itself off with that `stopped` reason, an
+  `auto_stop` line is added and a push "needs you" opens the session (kind `session.prompt`,
+  so each device's session alerts, §11.3, apply).
+- **It turns itself off** (`stopped` `merged` or `closed`, no push) when every PR the session
+  links has ended, and (`no_pr`, `session_gone`) when the link or the session is gone.
+- **Every automatic send** is an `auto_send` line: `reason` (`check_failed`), `check`,
+  `attempt`, `max_attempts`, `command_id` (§8.4's), and `auto_stop` has `reason` and
+  `attempts`. They stay on the session for 30 days.
+- The hub keeps the switch, the count and the lines in `HUB_DIR/session_ci_watch.sqlite`
+  (backed up with the hub's other files by the same rule as the sessions'); it reads the dev
+  activity every minute and as soon as the notes repository changes.
 
 ### 8.14 A computer's agent programs
 

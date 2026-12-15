@@ -187,13 +187,21 @@ from lineup_agent.hub_reviews import ReviewCloser
 from lineup_agent.hub_sentinel import router as hub_sentinel_router
 from lineup_agent.hub_session_changes import SessionChanges
 from lineup_agent.hub_session_changes import router as hub_session_changes_router
+from lineup_agent.hub_session_ci_watch import router as hub_session_ci_watch_router
+from lineup_agent.hub_session_ci_watch import serve as serve_ci_watch
 from lineup_agent.hub_session_drafts import router as hub_session_drafts_router
 from lineup_agent.hub_session_live import live_rows
 from lineup_agent.hub_session_live import router as hub_session_live_router
 from lineup_agent.hub_session_usage import router as hub_session_usage_router
 from lineup_agent.hub_sessions import open_sessions
 from lineup_agent.hub_sessions import router as hub_sessions_router
-from lineup_agent.hub_sessions_remote import AutomationSessions, RemoteQueue, waiting_rows
+from lineup_agent.hub_sessions_remote import (
+    AutomationSessions,
+    RemoteQueue,
+    check_trusted,
+    prompt_space,
+    waiting_rows,
+)
 from lineup_agent.hub_sessions_remote import router as hub_sessions_remote_router
 from lineup_agent.hub_signing import load_key, note_signer
 from lineup_agent.hub_space import open_space_settings
@@ -3494,6 +3502,16 @@ def start_hub(
     if {"sessions", "dev"} <= features:
         # A PR's or a run's failure offered to its session (hub_session_drafts.py).
         features |= {"dev_to_session", "dev_batch_send"}
+        if app.state.hub_sessions_remote is not None:
+            # A session's PR news in its transcript, and the switch that fixes failed checks by
+            # itself, capped, on a trusted device's say (hub_session_ci_watch.py).
+            watcher = serve_ci_watch(
+                app, settings.hub_path, AutomationSessions(app), check_trusted, prompt_space
+            )
+            if app.state.hub_cache is not None:
+                app.state.hub_cache.subscribe(watcher.on_changes)
+            tasks.append(asyncio.create_task(watcher.run()))
+            features.add("sessions_ci_watch")
     if app.state.hub_automations is not None:
         # Prompts run on a schedule or an event, for a session or a job (hub_automations.py).
         features.add("automations")
@@ -5072,6 +5090,7 @@ app.include_router(hub_agent_clis_router)
 app.include_router(hub_sessions_remote_router)
 app.include_router(hub_automations_router)
 app.include_router(hub_session_drafts_router)
+app.include_router(hub_session_ci_watch_router)
 app.include_router(hub_session_usage_router)
 app.include_router(hub_computers_router)
 app.include_router(hub_computer_setup_router)

@@ -176,6 +176,18 @@ final class SessionsStore {
         }
     }
 
+    // MARK: A session's PR news and its fix-by-itself switch (hub-api.md §8.14)
+
+    /// The session's PR news and switch; `nil` when the hub has none for it (an older one).
+    func ciWatch(_ id: String) async -> CiWatchState? {
+        try? await repository.client.send(Routes.Sessions.ciWatch(id))
+    }
+
+    /// Turning it on needs a trusted app; the hub refuses otherwise, and the error says why.
+    func setCiWatch(_ id: String, enabled: Bool, maxAttempts: Int) async throws(APIError) -> CiWatchState {
+        try await repository.client.send(Routes.Sessions.setCiWatch(id, enabled: enabled, maxAttempts: maxAttempts))
+    }
+
     // MARK: The computers
 
     var showsComputers: Bool { offersComputers() && !isComputersAbsent }

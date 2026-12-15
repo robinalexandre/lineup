@@ -92,7 +92,12 @@ notification, and a relay older than this release refuses it (the server logs it
 else is affected). The review notes pinned on a PR's files (`dev_pr_notes`, listed with
 `dev_pr_files`, [hub-api.md §7.6](hub-api.md#76-review-notes-pinned-on-a-prs-files-github-only))
 are new routes, the draft's topic `notes` and its optional `notes` answer field: an older
-server lists no such name, so the app offers no notes; an older app never calls them.
+server lists no such name, so the app offers no notes; an older app never calls them. A
+session's PR news as lines in its transcript, and the per-session switch that fixes failed
+checks by itself (`sessions_ci_watch`, listed with `sessions`,
+[hub-api.md §8.14](hub-api.md#814-a-sessions-pull-request-watched)) are one new route: an app
+shows the lines and the switch only where the name is listed, and an older app never calls it,
+so nothing is ever sent by itself to a session it did not turn it on for.
 Several items of a PR sent in one message (`dev_batch_send`, listed with `sessions`,
 [hub-api.md §8.5](hub-api.md#85-a-pull-requests-or-a-runs-news-sent-to-its-session)) is the
 draft's new topic `batch` with its optional `items`: an older server lists no such name, so the

@@ -83,6 +83,8 @@ export const FEATURES = [
   // Rename, pin, archive, note and delete a session, and its "done means" line (§8.3): absent from a
   // hub that predates it.
   'sessions_manage',
+  // A session's PR news as lines, and the switch that fixes failed checks by itself (§8.14).
+  'sessions_ci_watch',
   // Each computer's battery, CPU, memory and disk (§8.9): absent from a hub that predates it.
   'computers_status',
   // Each computer's state, Wake and Sleep in Réglages › Appareils (§8.9): absent from a hub that

@@ -109,8 +109,13 @@ private struct TranscriptContent: View {
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if let plan = shownPlan {
-                    SessionPlanStrip(plan: plan)
+                VStack(spacing: 0) {
+                    if let plan = shownPlan {
+                        SessionPlanStrip(plan: plan)
+                    }
+                    if !target.isAgent, capabilities.watchesSessionPullRequests, session?.prs.isEmpty == false {
+                        SessionCiWatchStrip(sessionID: target.sessionID)
+                    }
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
