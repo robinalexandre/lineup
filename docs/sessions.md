@@ -5,38 +5,63 @@
 | **What it does** | Your Claude Code sessions (and Codex CLI ones, [Other coding agents](#other-coding-agents)), from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked; Claude's plan on each session, its steps ticking as it works ([Claude's plan](#claudes-plan)); a terminal session's live state (working, needs you, done, failed) within seconds, its waits in Today's "Needs you" ([Live state of terminal sessions](#live-state-of-terminal-sessions)). Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). Each computer's battery, CPU, memory, free disk and uptime, with a warning when the disk is almost full or the battery low while a session runs ([Computers at a glance](#computers-at-a-glance)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)), one prompt raced by several agents and models in their own worktrees, compared side by side and one kept ([Racing agents on one task](#racing-agents-on-one-task)), and, where you allow it on the computer, a `!` shell command run in the session's folder, its output joining the transcript ([Shell commands from the app](#shell-commands-from-the-app)). |
 | **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. On each computer, Python 3.9 or later and the uploader (`clients/session_upload/session_upload.py`) paired with the hub. To talk to sessions from the app: the runner beside it (`session_remote.py`), paired and turned on, and Claude Code on that computer. |
 | **Settings** | `HUB_SESSIONS=true`; whether sessions are Pro is the rule set's kind `session` (`HUB_PRO_KINDS`, or the app's settings). All of them: [settings.md](settings.md#coding-sessions). Talking from the app has no setting: each computer is turned on in the app and on the computer. |
-| **Check it works** | Pair an uploader (below), work a minute in Claude Code, then `python3 -I ~/.claude/hooks/session_upload.py status --check`: it names the hub and the last send. The session shows in Lineup's Sessions. For the runner: `python3 -I ~/.claude/hooks/session_remote.py status`, then `run --once` with a message waiting. |
+| **Check it works** | Add a computer from the app ([Adding a computer](#adding-a-computer)), work a minute in Claude Code, then `python3 -I ~/.claude/hooks/session_upload.py status --check`: it names the hub and the last send. The session shows in Lineup's Sessions. For the runner: `python3 -I ~/.claude/hooks/session_remote.py status`, then `run --once` with a message waiting. |
 | **Verified** | The test suite only, against a fake hub for the uploader and simulated uploads for the hub. Ported from a private deployment where the uploader runs on several computers and the coder every day. The runner was tested against a fake hub and a stand-in for Claude Code that calls its permission hook. Against a real Claude Code (2.1.346, macOS), with the tests' fake hub: a new session started, a second message sent with "send now" interrupted the first turn in the same process and ran, the transcript kept each message's uuid (an interrupted one listed as dropped), and both ended `done`; a PNG sent with a message reached Claude, which named its colour; a Bash permission prompt went through the `PermissionRequest` hook in `-p` mode to the hub and the allow came back (the command ran); the live activity came through (tool lines, the reply's text as it streamed, the turn's end); an `AskUserQuestion` with three choices reached the hook (only once the run had `--permission-prompt-tool stdio`: without it the tool is not offered headless) and Claude got the choice back; "always for this session" on a `mkdir` prompt was taken (Claude Code's suggestions applied with destination `session`, the second `mkdir` asked nothing). Not seen working yet: the app answering a question or a prompt (the fake hub answered), a push reaching a phone, a runner killed mid-turn on a real computer, and the whole path with a real hub and the app. The runner's worktree removal was run in the tests against real git repositories (a bare remote, worktrees clean, changed, unpushed, made by hand) with a fake hub, never by a runner on a real computer yet. A new worktree's setup (copies, links, script, and the cleanup that takes the links away first) was run in the tests against real git repositories on macOS, a Node project's test passing with node in a new worktree through its linked `node_modules`; the Windows junction path only against a stand-in, never on Windows. The app's screens for it (web, iPhone, iPad, Mac) were tested against the Apple app's mock hub and the web app's test doubles only, never against a real hub and computer. The plan's gauges and the costs: the token and edit counts were checked against the shape of real transcripts (Claude Code 2.1.346) and the status line's `rate_limits` against Claude Code's documentation, in the tests only; the wrapper never ran as a real status line yet, and a headless run's `rate_limit_event` is read as the Agent SDKs document it, never seen from a real run. The live state of terminal sessions: the hooks' events as Claude Code's hooks reference documents them, run in the tests only (the uploader against a fake hub, the hub against simulated reports, the apps against their mocks); never run as real hooks of a real Claude Code yet, and the push never seen on a phone. Shared folders asking first: against a real Claude Code (2.1.346, macOS, `-p` with stream-json and `--permission-prompt-tool stdio`), the runner's `shared-guard` hook (run by the system's Python 3.9) sent `cd . && npm install left-pad --dry-run` to the `PermissionRequest` hook although an allow rule `Bash(npm install:*)` covered it, `echo ok` ran without a prompt, the command did not run on the hook's deny, and the `--append-system-prompt` note reached Claude; the same with the uploader's live-state hooks added as installed (async, `LINEUP_RUNNER=1`): the guard still asked and nothing else changed; with a stand-in `PermissionRequest` hook, not the runner with a hub and the app. Claude's plan: the parser on transcripts shaped as Claude Code 2.1.346 writes them (a to-do list, tasks numbered by their results), the runner on stand-in stream-json events, the apps against their mocks; never from a real run yet. Computers at a glance: each parser ran on recorded output of macOS, Linux and Windows as fixtures, and the whole probe on a Mac, where `pmset`, `vm_stat`, `sysctl` and `shutil.disk_usage` answered; the Linux files and the Windows ctypes calls never ran on a real Linux or Windows computer, the hub against simulated reports and a fake push, and the apps against their mocks; no push seen on a phone. Shell commands from the app: the runner ran them in the tests on a Mac (`/bin/sh`, its process group stopped at the time limit and on a stop, the second confirmation in a shared worktree) against the tests' fake hub; a real Claude Code (2.1.346, macOS) resumed a session after the runner had appended a command and its output to its transcript, and named both; the Windows path (Git's `sh`, `taskkill`) never ran on Windows, and the apps' `!` mode only against their mocks. Codex ([Other coding agents](#other-coding-agents)): never run for real. The rollout and `codex exec --json` formats were read from the Codex source (rust-v0.177.4) and written as hand-made fixtures; the runner ran against a stand-in `codex` that calls the installed hook, with the tests' fake hub; the apps against their mocks only. Racing agents: never run for real; the runner's worktree diff and model flags in the tests against real git repositories and a stand-in Claude Code with the tests' fake hub, the hub against simulated runners, the apps against their mocks. |
 
 The hub keeps the sessions in `HUB_DIR/sessions.sqlite` (SQLite with full-text search);
 the app reads them through the hub API ([hub-api.md](hub-api.md#8-sessions)). Nothing
 reaches the hub unless a computer sends it: the server never reads a computer.
 
-## Pairing a computer
+## Adding a computer
 
-Each computer has its own uploader token, of kind `uploader`: it can send that computer's
-sessions and read nothing.
+One code and one command per computer. In the app: Settings › Devices › **Add a computer**.
+Give it a short name (`mac`, `laptop`), leave **Let Lineup drive its sessions** on if you want
+to talk to its sessions from the app (from the iPhone or Mac app: a browser sets up sending
+only), and the app shows one command. Paste it in a terminal on that computer and press
+Return:
 
-1. Mint an `uploader` pairing code, with the agent's API token:
+```bash
+curl -fsSL https://agent.example.com/hub/v1/computers/install.sh | sh -s -- ABCDE-FGHJK
+```
 
-   ```bash
-   curl -X POST -H "Authorization: Bearer $AGENT_API_TOKEN" -H "Content-Type: application/json" \
-     -d '{"kind": "uploader"}' https://agent.example.com/hub/v1/pairing-codes
-   ```
+It works on macOS, Linux and Windows (in Git Bash, which Claude Code uses there); the computer
+needs Python 3.9 or later and Claude Code. The code works once, for ten minutes, and travels
+over HTTPS only. The command downloads the scripts from your hub into `~/.claude/hooks`, checks
+each against the digest the hub wrote in, pairs the computer, adds the hooks next to yours,
+wraps the status line, sends the last 30 days once and, when you asked for it, pairs the
+runner, allows the folder you gave, turns it on and keeps it running at login
+([hub-api.md §8.11](hub-api.md#811-adding-a-computer-in-one-line)). The app's screen turns to
+"Connected" as soon as the computer pairs.
 
-2. On the computer, copy the uploader next to Claude Code's hooks and pair it, giving the
-   computer a short name (`mac`, `laptop`, `windows`):
+**On a Mac with the Lineup app:** Settings › Devices › **Set up this Mac** makes the code for
+this Mac, copies the command and opens Terminal: paste it (⌘V) and press Return. The App Store
+app cannot install anything on the Mac by itself (it runs in Apple's sandbox), so that last
+step stays yours.
 
-   ```bash
-   cp clients/session_upload/session_upload.py ~/.claude/hooks/session_upload.py
-   python3 -I ~/.claude/hooks/session_upload.py pair --url https://agent.example.com/hub/v1 \
-     --code <CODE> --machine mac
-   ```
+**Running it again is safe:** what is paired and still works stays as it is (no second device
+in the app), the scripts and hooks are brought up to date, and the runner restarts on the new
+script. To update a computer, run the line without the code
+(`curl -fsSL https://agent.example.com/hub/v1/computers/install.sh | sh`), or get a new one
+with **Set up again** on the computer's page.
 
-3. Add its hooks to `~/.claude/settings.json` (`python3 -I
-   ~/.claude/hooks/session_upload.py hooks install` adds them next to yours) and send the
-   recent history once: [clients/session_upload/README.md](../clients/session_upload/README.md)
-   has the lines and every command.
+Each computer shows once in Settings › Devices, under Computers, with what it does: sends its
+sessions, driven from Lineup, its state; its page removes either part. Phones and apps are
+listed apart.
+
+Verified: the installer and the bootstrap in the tests (the commands run and their order, a run
+again pairing nothing twice, a revoked computer paired again, a damaged download refused, plain
+HTTP refused) and the hub's routes. Run once on a Mac against a hub on the same Mac (sending
+only, in a scratch home folder): the line paired, added the hooks, wrapped the status line and
+checked; run again with the used code and without a code, it updated and the hub still listed
+one device. Never run with a runner on a real computer, against a hub over HTTPS, nor on Linux
+or Windows.
+
+## Pairing a computer by hand
+
+Without the app (with the agent's API token), or to see each step:
+[clients/session_upload/README.md](../clients/session_upload/README.md#install-on-a-computer)
+has them. Each computer holds its own `uploader` token (it sends that computer's sessions and
+reads nothing) and, to be driven from the app, a `runner` token ([From the app](#from-the-app)).
 
 **The coder** ([jobs.md](jobs.md)) carries the uploader and its hooks already, as the
 machine `coder`, and the agent pairs it by itself ([The coder pairs by itself](#the-coder-pairs-by-itself)).
@@ -353,27 +378,15 @@ switch: `PUT /sessions/remote/machines/<machine>`) and on the computer itself
 either side receives nothing. The uploader's token stays as it was: it sends and reads
 nothing, and never receives a command.
 
-1. Mint a `runner` pairing code from the app's list of devices (or with
-   `AGENT_API_TOKEN`: `{"kind": "runner"}`, as above). The assistant's pairing tool never
-   mints one.
-2. On the computer, next to the uploader:
-
-   ```bash
-   cp clients/session_upload/session_remote.py ~/.claude/hooks/session_remote.py
-   python3 -I ~/.claude/hooks/session_remote.py pair --url https://agent.example.com/hub/v1 \
-     --code <CODE> --machine mac
-   python3 -I ~/.claude/hooks/session_remote.py allow ~/dev/widgets   # each folder
-   python3 -I ~/.claude/hooks/session_remote.py on
-   python3 -I ~/.claude/hooks/session_remote.py service install      # keep it running
-   ```
-
-   `run` is a long-running process: `service install` starts it at login and restarts it if
-   it stops (a launchd agent, a systemd user unit, a Windows scheduled task at logon), with
-   the Python and the script's path as they are, and a `PATH` that finds `claude`, `codex`
-   and `git`. `service uninstall` removes it; `status` says whether it runs. On a Linux
-   server nobody logs in to, also run `loginctl enable-linger` once. [clients/session_upload/README.md](../clients/session_upload/README.md#the-runner)
-   has the details.
-3. Turn the computer on in the app.
+1. Add the computer with **Let Lineup drive its sessions** on, from the iPhone or Mac app
+   ([Adding a computer](#adding-a-computer)): the one command pairs the runner, allows the
+   folder you gave, turns it on on the computer and keeps it running at login (a launchd
+   agent, a systemd user unit, a Windows scheduled task at logon). A computer already
+   sending its sessions gets its runner the same way: **Set up again** on its page. More
+   folders: `python3 -I ~/.claude/hooks/session_remote.py allow ~/dev/widgets` there. On a
+   Linux server nobody logs in to, also run `loginctl enable-linger` once. By hand, and every
+   command: [clients/session_upload/README.md](../clients/session_upload/README.md#the-runner).
+2. Turn the computer on in the app.
 
 **How it runs a session.** The runner opens the channel itself (a long poll on the hub
 with its own token, kind `runner`): no port opens on the computer. For each message it

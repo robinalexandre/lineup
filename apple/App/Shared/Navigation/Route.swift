@@ -369,6 +369,9 @@ enum SettingsRoute: Hashable, Sendable {
     case places
     /// Réglages › Appareils › a computer: its state, gauges and versions, Wake and Sleep (hub-api.md §8.9).
     case computer(String)
+    /// "Ajouter un ordinateur" (hub-api.md §8.11): the command to paste on a computer, then its
+    /// arrival. Preset with the computer from its page; "Configurer ce Mac" on the Mac.
+    case addComputer(ComputerSetupRequest)
     /// Réglages › Assistant: the emails the assistant follows up, the home sentinel, the standing approvals.
     case followUps
     case sentinel

@@ -125,6 +125,7 @@ from lineup_agent.hub_cache import router as hub_cache_router
 from lineup_agent.hub_channels import channel_rows, watch_whatsapp
 from lineup_agent.hub_chat import LINEUP, SETTLED, AppChat, open_chat
 from lineup_agent.hub_chat import router as hub_chat_router
+from lineup_agent.hub_computer_setup import router as hub_computer_setup_router
 from lineup_agent.hub_computers import router as hub_computers_router
 from lineup_agent.hub_connector_sign_in import router as hub_connector_sign_in_router
 from lineup_agent.hub_deployments import open_deployments
@@ -3454,6 +3455,7 @@ def start_hub(
             "sessions_pr_links_manual",
             "computers_status",
             "computers_power",
+            "computers_setup",
             "sessions_last_reply",
         }
     if app.state.hub_pr_snapshot is not None:
@@ -5040,6 +5042,7 @@ app.include_router(hub_automations_router)
 app.include_router(hub_session_drafts_router)
 app.include_router(hub_session_usage_router)
 app.include_router(hub_computers_router)
+app.include_router(hub_computer_setup_router)
 app.include_router(hub_session_live_router)
 app.include_router(hub_sessions_router)
 app.include_router(hub_github_router)

@@ -2255,25 +2255,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paired devices"
+            "value" : "Phones and apps"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dispositivos vinculados"
+            "value" : "Teléfonos y apps"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appareils appairés"
+            "value" : "Téléphones et apps"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已配对的设备"
+            "value" : "手机和应用"
           }
         }
       }
@@ -2974,62 +2974,409 @@
         }
       }
     },
-    "settings.devices.uploaders %@" : {
+    "settings.devices.computer.add" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Session uploads · %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envío de sesiones · %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envoi des sessions · %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "会话上传 · %@"
-          }
-        }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add a computer" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Añadir un ordenador" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter un ordinateur" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "添加电脑" } }
       }
     },
-    "settings.devices.uploaders.footer" : {
+    "settings.devices.computer.driven" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "These tokens only send sessions: they read nothing."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estos tokens solo sirven para enviar las sesiones: no leen nada."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ces jetons ne servent qu’à envoyer les sessions : ils ne lisent rien."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这些令牌只用于发送会话：不读取任何内容。"
-          }
-        }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Driven from Lineup" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Controlado desde Lineup" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Piloté depuis Lineup" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "可从 Lineup 操作" } }
+      }
+    },
+    "settings.devices.computer.part.drives" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Lets Lineup drive its sessions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Deja que Lineup controle sus sesiones" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Laisse Lineup piloter ses sessions" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "允许 Lineup 操作其会话" } }
+      }
+    },
+    "settings.devices.computer.part.no" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Non" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "否" } }
+      }
+    },
+    "settings.devices.computer.part.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remove" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Quitar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Retirer" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "移除" } }
+      }
+    },
+    "settings.devices.computer.part.sends" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sends its sessions to Lineup" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Envía sus sesiones a Lineup" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Envoie ses sessions à Lineup" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "将会话发送到 Lineup" } }
+      }
+    },
+    "settings.devices.computer.part.yes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Yes" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sí" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Oui" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "是" } }
+      }
+    },
+    "settings.devices.computer.parts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "On this computer" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "En este ordenador" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sur cet ordinateur" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这台电脑上" } }
+      }
+    },
+    "settings.devices.computer.parts.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Set up again gives a new command: running it on the computer updates Lineup’s scripts there and keeps what is already set up." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Configurar de nuevo da un comando nuevo: al ejecutarlo en el ordenador se actualizan allí los scripts de Lineup y se mantiene lo que ya está configurado." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Configurer à nouveau donne une nouvelle commande : la lancer sur l’ordinateur y met à jour les scripts de Lineup et garde ce qui est déjà en place." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "重新设置会给出一条新命令：在电脑上运行它会更新那里的 Lineup 脚本，并保留已设置的内容。" } }
+      }
+    },
+    "settings.devices.computer.remove.drives %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stop driving %@ from Lineup?" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Dejar de controlar %@ desde Lineup?" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter de piloter %@ depuis Lineup ?" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "停止从 Lineup 操作 %@？" } }
+      }
+    },
+    "settings.devices.computer.remove.drives.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Lineup can no longer start or answer sessions there. To turn it back on, set the computer up again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Lineup ya no podrá iniciar ni responder sesiones allí. Para reactivarlo, configura el ordenador de nuevo." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Lineup ne pourra plus y lancer de sessions ni y répondre. Pour le remettre, configure l’ordinateur à nouveau." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Lineup 将无法再在那里启动或回复会话。要重新开启，请再次设置这台电脑。" } }
+      }
+    },
+    "settings.devices.computer.remove.sends %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stop sending the sessions of %@?" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Dejar de enviar las sesiones de %@?" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Arrêter d’envoyer les sessions de %@ ?" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "停止发送 %@ 的会话？" } }
+      }
+    },
+    "settings.devices.computer.remove.sends.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The sessions already in Lineup stay. To send them again, set the computer up again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Las sesiones que ya están en Lineup se quedan. Para volver a enviarlas, configura el ordenador de nuevo." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les sessions déjà dans Lineup restent. Pour les envoyer à nouveau, configure l’ordinateur une nouvelle fois." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已在 Lineup 中的会话会保留。要重新发送，请再次设置这台电脑。" } }
+      }
+    },
+    "settings.devices.computer.sends" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sends its sessions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Envía sus sesiones" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Envoie ses sessions" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "发送其会话" } }
+      }
+    },
+    "settings.devices.computer.setup_again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Set up again" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Configurar de nuevo" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Configurer à nouveau" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "重新设置" } }
+      }
+    },
+    "settings.devices.computer.this_mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Set up this Mac" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Configurar este Mac" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Configurer ce Mac" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "设置这台 Mac" } }
+      }
+    },
+    "settings.computer.add.connected %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@ is connected" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ está conectado" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ est connecté" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%@ 已连接" } }
+      }
+    },
+    "settings.computer.add.connected.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Its Claude Code sessions now show in Lineup." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sus sesiones de Claude Code ya aparecen en Lineup." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ses sessions Claude Code s’affichent maintenant dans Lineup." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "它的 Claude Code 会话现在会显示在 Lineup 中。" } }
+      }
+    },
+    "settings.computer.add.connected.drive" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Its sessions show in Lineup, and you can start and answer them from here." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sus sesiones aparecen en Lineup, y puedes iniciarlas y responderlas desde aquí." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ses sessions s’affichent dans Lineup, et tu peux les lancer et leur répondre d’ici." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "它的会话会显示在 Lineup 中，你可以在这里启动并回复它们。" } }
+      }
+    },
+    "settings.computer.add.create" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Get the command" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Obtener el comando" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Obtenir la commande" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "获取命令" } }
+      }
+    },
+    "settings.computer.add.create.mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copy the command and open Terminal" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiar el comando y abrir Terminal" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copier la commande et ouvrir Terminal" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "复制命令并打开终端" } }
+      }
+    },
+    "settings.computer.add.drive" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Let Lineup drive its sessions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Dejar que Lineup controle sus sesiones" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Laisser Lineup piloter ses sessions" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "允许 Lineup 操作其会话" } }
+      }
+    },
+    "settings.computer.add.drive.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start sessions on this computer and answer them from Lineup; new ones start in the folder above (optional). Turned off, the computer only sends its sessions." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Inicia sesiones en este ordenador y respóndelas desde Lineup; las nuevas empiezan en la carpeta de arriba (opcional). Desactivado, el ordenador solo envía sus sesiones." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Lance des sessions sur cet ordinateur et réponds-leur depuis Lineup ; les nouvelles démarrent dans le dossier ci-dessus (facultatif). Désactivé, l’ordinateur envoie seulement ses sessions." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在这台电脑上启动会话，并在 Lineup 中回复；新会话从上面的文件夹开始（可选）。关闭时，这台电脑只发送其会话。" } }
+      }
+    },
+    "settings.computer.add.expired" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Expired: get a new command." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Caducado: obtén un comando nuevo." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Expirée : obtiens une nouvelle commande." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已过期：请获取新命令。" } }
+      }
+    },
+    "settings.computer.add.expires %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Works once, for %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sirve una vez, durante %@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sert une fois, pendant %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "仅可使用一次，剩余 %@" } }
+      }
+    },
+    "settings.computer.add.folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Folder for new sessions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Carpeta para sesiones nuevas" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Dossier des nouvelles sessions" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "新会话的文件夹" } }
+      }
+    },
+    "settings.computer.add.line" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Paste this in a terminal on the computer" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Pega esto en un terminal del ordenador" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Colle ceci dans un terminal de l’ordinateur" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在这台电脑的终端中粘贴以下内容" } }
+      }
+    },
+    "settings.computer.add.mac.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Lineup copied the command and opened Terminal: paste it (⌘V) and press Return." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Lineup ha copiado el comando y ha abierto Terminal: pégalo (⌘V) y pulsa Retorno." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Lineup a copié la commande et ouvert Terminal : colle-la (⌘V) et appuie sur Retour." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Lineup 已复制命令并打开终端：粘贴（⌘V）后按回车键。" } }
+      }
+    },
+    "settings.computer.add.mac.no_terminal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Terminal didn’t open: open it yourself and paste the command (⌘V)." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Terminal no se ha abierto: ábrelo tú y pega el comando (⌘V)." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Terminal ne s’est pas ouvert : ouvre-le toi-même et colle la commande (⌘V)." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "终端未能打开：请手动打开并粘贴命令（⌘V）。" } }
+      }
+    },
+    "settings.computer.add.mac.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open Terminal" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir Terminal" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir Terminal" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "打开终端" } }
+      }
+    },
+    "settings.computer.add.mac.why" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The App Store version of Lineup can’t install things on your Mac by itself." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La versión de Lineup de la App Store no puede instalar nada en tu Mac por sí sola." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "La version App Store de Lineup ne peut rien installer sur ton Mac toute seule." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "App Store 版本的 Lineup 无法自行在你的 Mac 上安装内容。" } }
+      }
+    },
+    "settings.computer.add.name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Computer’s name" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Nombre del ordenador" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Nom de l’ordinateur" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "电脑名称" } }
+      }
+    },
+    "settings.computer.add.name.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "A short name in lowercase, such as mac, laptop or work-pc: it names the computer in Lineup." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Un nombre corto en minúsculas, como mac, portatil o pc-trabajo: así se llama el ordenador en Lineup." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Un nom court en minuscules, comme mac, portable ou pc-boulot : c’est le nom de l’ordinateur dans Lineup." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "一个简短的小写名称，例如 mac、laptop 或 work-pc：Lineup 中用它来称呼这台电脑。" } }
+      }
+    },
+    "settings.computer.add.name.invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Lowercase letters, digits, dots, dashes or underscores only, 40 at most, starting with a letter or a digit." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Solo minúsculas, cifras, puntos, guiones o guiones bajos, 40 como máximo, empezando por una letra o una cifra." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Seulement des minuscules, des chiffres, des points, des tirets ou des tirets bas, 40 au plus, en commençant par une lettre ou un chiffre." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "只能使用小写字母、数字、点、连字符或下划线，最多 40 个，并以字母或数字开头。" } }
+      }
+    },
+    "settings.computer.add.name.placeholder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "laptop" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "portatil" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "portable" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "laptop" } }
+      }
+    },
+    "settings.computer.add.needs_https" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your hub needs an https:// address (PUBLIC_URL) before a computer can be set up." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tu hub necesita una dirección https:// (PUBLIC_URL) antes de poder configurar un ordenador." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ton hub doit avoir une adresse https:// (PUBLIC_URL) avant de pouvoir configurer un ordinateur." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "设置电脑之前，你的 hub 需要一个 https:// 地址（PUBLIC_URL）。" } }
+      }
+    },
+    "settings.computer.add.new" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Get a new command" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Obtener un comando nuevo" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Obtenir une nouvelle commande" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "获取新命令" } }
+      }
+    },
+    "settings.computer.add.part.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connected" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Conectado" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Connecté" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已连接" } }
+      }
+    },
+    "settings.computer.add.part.waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Waiting…" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Esperando…" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "En attente…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "等待中…" } }
+      }
+    },
+    "settings.computer.add.prerequisites" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Needs Python 3.9 or later and Claude Code on the computer. On Windows, paste it in Git Bash. Running it again later is safe: it updates Lineup’s scripts and keeps what is set up." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Necesita Python 3.9 o posterior y Claude Code en el ordenador. En Windows, pégalo en Git Bash. Volver a ejecutarlo más tarde es seguro: actualiza los scripts de Lineup y mantiene lo configurado." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Il faut Python 3.9 ou plus récent et Claude Code sur l’ordinateur. Sous Windows, colle-la dans Git Bash. La relancer plus tard est sans risque : elle met à jour les scripts de Lineup et garde ce qui est en place." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "电脑上需要 Python 3.9 或更高版本以及 Claude Code。在 Windows 上，请粘贴到 Git Bash 中。之后再次运行是安全的：它会更新 Lineup 的脚本，并保留已设置的内容。" } }
+      }
+    },
+    "settings.computer.add.share" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Share" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Compartir" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Partager" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "共享" } }
+      }
+    },
+    "settings.computer.add.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add a computer" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Añadir un ordenador" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter un ordinateur" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "添加电脑" } }
+      }
+    },
+    "settings.computer.add.title.on %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Set up %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Configurar %@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Configurer %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "设置 %@" } }
+      }
+    },
+    "settings.computer.add.untrusted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Driving sessions is turned on from a trusted iPhone or Mac." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El control de sesiones se activa desde un iPhone o un Mac de confianza." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le pilotage des sessions s’active depuis un iPhone ou un Mac de confiance." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "会话操作需要在受信任的 iPhone 或 Mac 上开启。" } }
+      }
+    },
+    "settings.computer.add.waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Waiting for the computer" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Esperando al ordenador" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "En attente de l’ordinateur" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正在等待电脑" } }
       }
     },
     "settings.diagnostic.cache %@" : {
@@ -19127,25 +19474,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Those that send your sessions or run the runner. Open one for its details, Wake and Sleep."
+            "value" : "How to set up a computer: Add a computer gives one command to paste in a terminal on that computer (it needs Python 3.9 or later and Claude Code; on Windows, use Git Bash). In the Mac app, Set up this Mac does it for this Mac. Open a computer for its details, Wake and Sleep."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los que envían tus sesiones o ejecutan el ejecutor. Abre uno para ver sus detalles, Despertar y Suspender."
+            "value" : "Cómo configurar un ordenador: Añadir un ordenador da un solo comando para pegar en un terminal de ese ordenador (necesita Python 3.9 o posterior y Claude Code; en Windows, usa Git Bash). En la app de Mac, Configurar este Mac lo hace para este Mac. Abre un ordenador para ver sus detalles, Despertar y Suspender."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ceux qui envoient tes sessions ou font tourner l’exécuteur. Ouvre-en un pour ses détails, Réveiller et Mettre en veille."
+            "value" : "Pour configurer un ordinateur : Ajouter un ordinateur donne une seule commande à coller dans un terminal de cet ordinateur (il faut Python 3.9 ou plus récent et Claude Code ; sous Windows, utilise Git Bash). Dans l’app Mac, Configurer ce Mac le fait pour ce Mac. Ouvre un ordinateur pour ses détails, Réveiller et Mettre en veille."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "发送你的会话或运行运行程序的电脑。打开一台可查看详情、唤醒和休眠。"
+            "value" : "如何设置电脑：“添加电脑”会给出一条命令，在那台电脑的终端中粘贴即可（需要 Python 3.9 或更高版本以及 Claude Code；在 Windows 上请使用 Git Bash）。在 Mac 应用中，“设置这台 Mac”会为这台 Mac 完成设置。打开一台电脑可查看详情、唤醒和休眠。"
           }
         }
       }

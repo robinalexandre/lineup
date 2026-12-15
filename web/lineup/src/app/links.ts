@@ -113,6 +113,8 @@ export const PAGES = {
   /** The computers that send sessions or run the runner, with wake and sleep (§8.9). */
   devices: 'settings/devices',
   computer: 'settings/devices/:machine',
+  /** The one line that sets a computer up (`computers_setup`); not under devices/, where a machine may be called "add". */
+  addComputer: 'settings/add-computer',
   /** Where a service sends the browser back after a connector's sign-in (docs/hub-api.md §2.10). */
   connectorsCallback: 'connectors/callback',
   /** Which repositories the dev activity follows, on which accounts (docs/hub-api.md §29). */
@@ -199,6 +201,7 @@ export const paths = {
   sessionsSettings: () => '/settings/sessions',
   devices: () => '/settings/devices',
   computer: (machine: string) => `/settings/devices/${enc(machine)}`,
+  addComputer: (machine?: string) => `/settings/add-computer${machine ? `?machine=${enc(machine)}` : ''}`,
   connectorsCallback: () => '/connectors/callback',
   followedRepos: () => '/settings/repos',
   portraitFacts: () => '/portrait/facts',

@@ -23,6 +23,9 @@ from typing import Any, Literal
 
 Kind = Literal["app", "uploader", "runner"]
 KINDS: tuple[Kind, ...] = ("app", "uploader", "runner")
+# A code that pairs no device itself: claimed by a computer's installer for the codes of its
+# uploader and runner (hub_computer_setup.py).
+SETUP_KIND = "computer"
 PLATFORMS = ("ios", "macos", "windows", "linux")
 TOKEN_PREFIX = "hub_"  # noqa: S105 - the visible prefix of a device token, not a secret
 # No 0/O, 1/I/L or U/V lookalikes: a code may be typed from a screen.
@@ -155,6 +158,10 @@ _SCHEMA = (
     """
     ALTER TABLE notifications ADD COLUMN url TEXT NOT NULL DEFAULT '';
     """,
+    # A computer's setup code (hub_computer_setup.py): kind ``computer``, what it sets up.
+    """
+    ALTER TABLE pairing_codes ADD COLUMN setup TEXT;
+    """,
 )
 # An item opened longer ago than this is forgotten: shown again, it is unread.
 SEEN_LIFETIME = timedelta(days=30)
@@ -241,7 +248,8 @@ class Device:
 @dataclass(frozen=True, slots=True)
 class PairingCode:
     code: str
-    kind: Kind
+    # A device's kind, or SETUP_KIND.
+    kind: str
     expires_at: datetime
 
 
@@ -439,17 +447,13 @@ class HubStore:
             spent = self._db.execute(
                 "UPDATE pairing_codes SET used_at = ? "
                 "WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? "
-                "AND failed_attempts < ? "
+                "AND failed_attempts < ? AND kind IN ('app', 'uploader', 'runner') "
                 "AND created_by NOT IN (SELECT id FROM devices WHERE revoked_at IS NOT NULL) "
                 "RETURNING kind, name, created_by, trusted",
                 (stamp, code_hash, stamp, CODE_FAILED_ATTEMPTS),
             ).fetchone()
             if spent is None:
-                self._db.execute(
-                    "UPDATE pairing_codes SET failed_attempts = failed_attempts + 1 "
-                    "WHERE used_at IS NULL AND expires_at > ?",
-                    (stamp,),
-                )
+                self._count_failure(stamp)
                 return None
             kind, code_name, minter, trusted = spent
             if kind == "runner" and not trusted:
@@ -489,6 +493,61 @@ class HubStore:
         device = self.device(device_id)
         assert device is not None
         return device, token
+
+    def _count_failure(self, stamp: str) -> None:
+        self._db.execute(
+            "UPDATE pairing_codes SET failed_attempts = failed_attempts + 1 "
+            "WHERE used_at IS NULL AND expires_at > ?",
+            (stamp,),
+        )
+
+    def mint_setup_code(
+        self, setup: dict[str, Any], created_by: str, *, trusted: bool
+    ) -> PairingCode:
+        """A computer's setup code: it pairs nothing, and ``claim_setup`` trades it once for
+        the codes of the computer's uploader (and runner) that ``setup`` asks for."""
+        code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+        now = self.now()
+        expires = now + CODE_LIFETIME
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM pairing_codes WHERE expires_at < ?", (iso(now),))
+            self._db.execute(
+                "INSERT INTO pairing_codes (code_hash, kind, name, created_by, created_at, "
+                "expires_at, trusted, setup) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)",
+                (
+                    digest(code),
+                    SETUP_KIND,
+                    created_by,
+                    iso(now),
+                    iso(expires),
+                    int(trusted),
+                    json.dumps(setup, separators=(",", ":")),
+                ),
+            )
+        return PairingCode(code, SETUP_KIND, expires.replace(microsecond=0))
+
+    def claim_setup(self, code: str) -> tuple[dict[str, Any], str, bool] | None:
+        """Spends a setup code: what it sets up, who minted it and whether it is trusted;
+        None as ``pair`` refuses a code (and counted against every live code the same way)."""
+        stamp = self._stamp()
+        with self._lock, self._db:
+            spent = self._db.execute(
+                "UPDATE pairing_codes SET used_at = ? "
+                "WHERE code_hash = ? AND used_at IS NULL AND expires_at > ? "
+                "AND failed_attempts < ? AND kind = ? "
+                "AND created_by NOT IN (SELECT id FROM devices WHERE revoked_at IS NOT NULL) "
+                "RETURNING setup, created_by, trusted",
+                (stamp, digest(normalized_code(code)), stamp, CODE_FAILED_ATTEMPTS, SETUP_KIND),
+            ).fetchone()
+            if spent is None:
+                self._count_failure(stamp)
+                return None
+        setup, minter, trusted = spent
+        try:
+            details = json.loads(setup or "{}")
+        except ValueError:
+            details = {}
+        return (details if isinstance(details, dict) else {}), minter, bool(trusted)
 
     # --- Devices ---------------------------------------------------------------------
 

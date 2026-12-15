@@ -62,43 +62,68 @@ enum ComputerCopy {
     }
 }
 
-/// Réglages › Appareils: the computers the Sessions screen shows, each opening its page.
+/// Réglages › Appareils › Ordinateurs: each computer once, from its status and its paired devices
+/// together, with what it does; then "Ajouter un ordinateur" and, on a Mac, "Configurer ce Mac"
+/// when the hub sets computers up (`computers_setup`). The footer says how a computer is set up.
 struct ComputersDevicesSection: View {
     @Environment(AppModel.self) private var model
+    @Environment(DevicesStore.self) private var devices
 
     var body: some View {
         let store = model.sessions
-        if store.showsComputers, !store.computers.isEmpty {
+        let entries = devices.computers(store.showsComputers ? store.computers : [])
+        let canAdd = store.offersComputerSetup()
+        if !entries.isEmpty || canAdd {
             Section {
-                ForEach(store.computers) { computer in
-                    NavigationLink(value: SettingsRoute.computer(computer.machine)) {
-                        ComputerDeviceRow(computer: computer)
+                ForEach(entries) { entry in
+                    NavigationLink(value: SettingsRoute.computer(entry.machine)) {
+                        ComputerDeviceRow(entry: entry)
                     }
+                }
+                if canAdd {
+                    NavigationLink(value: SettingsRoute.addComputer(.newComputer)) {
+                        Label(SettingsCopy.string("settings.devices.computer.add"), systemImage: "plus.circle")
+                            .foregroundStyle(Color.hub.tint)
+                    }
+                    #if os(macOS)
+                    NavigationLink(value: SettingsRoute.addComputer(.thisMac)) {
+                        Label(SettingsCopy.string("settings.devices.computer.this_mac"), systemImage: "laptopcomputer.and.arrow.down")
+                            .foregroundStyle(Color.hub.tint)
+                    }
+                    #endif
                 }
             } header: {
                 Text(SettingsCopy.string("settings.devices.computers"))
             } footer: {
-                SettingsFooter(SettingsCopy.string("settings.devices.computers.footer"))
+                if canAdd {
+                    SettingsFooter(SettingsCopy.string("settings.devices.computers.footer"))
+                }
             }
         }
     }
 }
 
+/// A computer's row: its name, what it does (sends its sessions, driven from Lineup), its state
+/// and system, when it was last seen.
 private struct ComputerDeviceRow: View {
-    let computer: ComputerStatus
+    let entry: ComputerEntry
     private let ages = RelativeAge()
 
     var body: some View {
         HStack(spacing: Spacing.m) {
             SettingsGlyphColumn {
-                Image(systemName: SessionsCopy.machineSymbol(computer.machine))
+                Image(systemName: SessionsCopy.machineSymbol(entry.machine))
                     .font(.title3)
                     .foregroundStyle(.secondary)
             }
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text(computer.machine)
+                Text(entry.machine)
                     .font(.hub.rowTitle)
+                if !roles.isEmpty {
+                    Text(roles)
+                        .font(.hub.rowContext)
+                }
                 Text(context)
                     .font(.hub.rowContext)
                     .foregroundStyle(.secondary)
@@ -109,12 +134,106 @@ private struct ComputerDeviceRow: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var roles: String {
+        var parts: [String] = []
+        if entry.sends { parts.append(SettingsCopy.string("settings.devices.computer.sends")) }
+        if entry.driven { parts.append(SettingsCopy.string("settings.devices.computer.driven")) }
+        return parts.joined(separator: " · ")
+    }
+
     private var context: String {
-        var parts = [ComputerCopy.state(of: computer), ComputerCopy.system(computer.os)].compactMap { $0 }
-        if let seen = computer.lastSeenAt ?? computer.observedAt {
+        var parts: [String] = []
+        if let status = entry.status {
+            parts += [ComputerCopy.state(of: status), ComputerCopy.system(status.os)].compactMap { $0 }
+        } else if let platform = entry.platform {
+            parts.append(SettingsCopy.platform(platform))
+        }
+        if let seen = entry.lastSeen {
             parts.append(SettingsCopy.string("settings.devices.computer.seen \(ages.ago(seen, now: HubClock.now))"))
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// "Sur cet ordinateur": what the computer does, each part with its "Retirer" (asked first), and
+/// "Configurer à nouveau", which opens the add flow preset with this computer.
+private struct ComputerPartsSection: View {
+    let entry: ComputerEntry
+    let canSetUp: Bool
+    @Environment(DevicesStore.self) private var devices
+    @State private var asking: Part?
+    @State private var removing: Part?
+    @State private var problem: APIError?
+
+    enum Part: Hashable {
+        case sends
+        case drives
+    }
+
+    var body: some View {
+        Section {
+            row(.sends, present: entry.sends, devices: entry.uploaders)
+            row(.drives, present: entry.driven, devices: entry.runners)
+            if canSetUp {
+                NavigationLink(value: SettingsRoute.addComputer(ComputerSetupRequest(machine: entry.machine))) {
+                    Label(SettingsCopy.string("settings.devices.computer.setup_again"), systemImage: "arrow.clockwise")
+                        .foregroundStyle(Color.hub.tint)
+                }
+            }
+            if let problem {
+                SettingsErrorRow(error: problem) { self.problem = nil }
+            }
+        } header: {
+            Text(SettingsCopy.string("settings.devices.computer.parts"))
+        } footer: {
+            if canSetUp {
+                SettingsFooter(SettingsCopy.string("settings.devices.computer.parts.footer"))
+            }
+        }
+        .confirmationDialog(title, isPresented: isAsking, titleVisibility: .visible, presenting: asking) { part in
+            Button(SettingsCopy.string("settings.devices.computer.part.remove"), role: .destructive) { remove(part) }
+            Button(CommonCopy.cancel, role: .cancel) {}
+        } message: { part in
+            Text(SettingsCopy.string(part == .sends ? "settings.devices.computer.remove.sends.message" : "settings.devices.computer.remove.drives.message"))
+        }
+    }
+
+    private func row(_ part: Part, present: Bool, devices paired: [Device]) -> some View {
+        HStack(spacing: Spacing.m) {
+            LabeledContent(
+                SettingsCopy.string(part == .sends ? "settings.devices.computer.part.sends" : "settings.devices.computer.part.drives"),
+                value: SettingsCopy.string(present ? "settings.devices.computer.part.yes" : "settings.devices.computer.part.no"))
+            if !paired.isEmpty {
+                if removing == part {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button(SettingsCopy.string("settings.devices.computer.part.remove"), role: .destructive) { asking = part }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(Color.hub.statusAttentionText)
+                }
+            }
+        }
+    }
+
+    private var title: String {
+        switch asking {
+        case .drives: SettingsCopy.string("settings.devices.computer.remove.drives \(entry.machine)")
+        default: SettingsCopy.string("settings.devices.computer.remove.sends \(entry.machine)")
+        }
+    }
+
+    private var isAsking: Binding<Bool> {
+        Binding { asking != nil } set: { if !$0 { asking = nil } }
+    }
+
+    private func remove(_ part: Part) {
+        let paired = part == .sends ? entry.uploaders : entry.runners
+        removing = part
+        problem = nil
+        Task {
+            defer { removing = nil }
+            do throws(APIError) { try await devices.revoke(paired) } catch { withAnimation { problem = error } }
+        }
     }
 }
 
@@ -123,6 +242,7 @@ private struct ComputerDeviceRow: View {
 struct ComputerSettings: View {
     let machine: String
     @Environment(AppModel.self) private var model
+    @Environment(DevicesStore.self) private var devices
     @State private var waking = false
     @State private var sleeping = false
     @State private var asking = false
@@ -131,12 +251,16 @@ struct ComputerSettings: View {
 
     var body: some View {
         let store = model.sessions
+        let entry = devices.computers(store.computers).first { $0.machine == machine }
         Form {
-            if let computer = store.computers.first(where: { $0.machine == machine }) {
+            if let computer = entry?.status {
                 details(computer)
                 if store.offersComputerPower(), computer.wake || computer.sleep == "on" {
                     power(computer)
                 }
+            }
+            if let entry, entry.status != nil || !entry.uploaders.isEmpty || !entry.runners.isEmpty {
+                ComputerPartsSection(entry: entry, canSetUp: store.offersComputerSetup())
             } else if let error = store.computersError {
                 Section {
                     SettingsErrorRow(error: error) { Task { await store.refreshComputers() } }
@@ -153,7 +277,11 @@ struct ComputerSettings: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .task { await store.refreshComputers() }
+        .task {
+            async let computers: Void = store.refreshComputers()
+            async let list: Void = devices.refresh()
+            _ = await (computers, list)
+        }
     }
 
     @ViewBuilder

@@ -217,7 +217,8 @@ Device = {
   (Claude's plan on a session, §8.3 and §8.4) and `sessions_pr_links_manual` (a PR linked to
   a session or unlinked by hand, §8.8) and `computers_status` (each computer's battery, CPU,
   memory and disk, §8.9) and `computers_power` (each computer's state, woken and put to sleep
-  from Settings › Devices, §8.9) and `sessions_last_reply` (the start of Claude's latest reply on
+  from Settings › Devices, §8.9) and `computers_setup` (a computer added from the app in one
+  line, §8.11) and `sessions_last_reply` (the start of Claude's latest reply on
   each session, §8.3) and `sessions_shell` (a `!` command run in a session's folder, each
   computer turning it on itself, §8.4) and `sessions_quick_commands` (saved quick commands per
   repo for that `!` mode, §8.4) and `sessions_agents` (each session's coding agent, and new
@@ -3328,6 +3329,56 @@ RaceDiff = {
   the others wait as `held: "busy"`.
 - A race is forgotten 30 days after it started, once none of its runs waits or runs.
 
+### 8.11 Adding a computer in one line
+
+Feature `computers_setup` in `GET /about`, listed with `sessions`. One setup code per computer,
+and one line the hub writes for the user to paste in a terminal on that computer (macOS, Linux,
+Windows' Git Bash):
+
+```sh
+curl -fsSL https://<host>/hub/v1/computers/install.sh | sh -s -- ABCDE-FGHJK
+```
+
+`POST /computers/setup` (a paired app, or `AGENT_API_TOKEN`)
+
+```
+→ { "machine": "laptop", "drive": true, "folder": "~/dev" }
+← 201 { "code": "ABCDE-FGHJK", "expires_at": "…", "machine": "laptop", "drive": true,
+        "folder": "~/dev", "command": "curl -fsSL https://<host>/hub/v1/computers/install.sh | sh -s -- ABCDE-FGHJK",
+        "update_command": "curl -fsSL https://<host>/hub/v1/computers/install.sh | sh" }
+```
+
+- `machine` (required): the computer's short name, `^[a-z0-9][a-z0-9._-]{0,39}$` (`422 invalid`).
+- `drive` (default false): the runner too (§8.4), so the app can drive sessions there. It
+  needs what a runner's pairing code needs (§2.2): a trusted native app or the agent's token;
+  a browser gets `403 untrusted_pairing`. `folder` (only with `drive`, 300 characters at most):
+  the folder the app may start sessions in, allowed on the computer as the default.
+- `409 needs_https` when `PUBLIC_URL` is plain `http://` to anything but the computer itself:
+  the code and the tokens never travel in clear.
+- The code lasts ten minutes and is claimed once. It pairs no device itself (`POST
+  /devices/pair` refuses it), and a code minted by a device revoked since is refused, as §2.2's.
+- `command` and `update_command` are written by the hub; the apps show them as they are.
+
+The computer's side, without a token:
+
+| Route | Auth | Answer |
+|---|---|---|
+| `GET /computers/install.sh` | none | `200 text/x-shellscript`: `clients/session_upload/install.sh` with `HUB_URL` written in. It finds Python 3.9 or later (`python3`, `python`, `py -3`), downloads `install.py` and runs it with the arguments given |
+| `GET /computers/install` | none | `200 text/x-python`: `clients/session_upload/install.py` with `HUB_URL` (this hub's public address, …`/hub/v1`) and `DIGESTS` (each script's SHA-256) written in |
+| `GET /computers/install/files/{name}` | none | `200 text/x-python`: `session_upload.py`, `session_remote.py` or `statusline.py` as this hub has them; any other name `404` |
+| `POST /computers/claim` | none | `{"code"}` → `200 {"machine", "uploader_code", "runner_code" \| null, "folder" \| null, "expires_at"}`: the setup code spent for ordinary pairing codes (§2.2) of the computer's uploader and, with `drive`, its runner, minted for the device that minted the setup code. `404 not_found` for a code unknown, used or expired. Counted in the pairing budget of `POST /devices/pair` (`429 rate_limited`) |
+
+All answer `Cache-Control: no-store` and `404` while `HUB_SESSIONS` is off. The scripts are the
+open-source clients, the same for everyone: only the setup code pairs anything. The installer
+checks each script against its digest, asks `GET /devices/me` with the tokens the computer
+already holds, and pairs only what is missing or revoked (`pair --machine <machine>` with the
+claimed codes), so running the line again never adds a second device. Then: `hooks install`,
+`statusline.py install`, `backfill --days 30` after a new pairing; with a runner, `allow
+<folder> --default`, `on` after a new pairing, and `service install` (also run on every update,
+which restarts the runner on the new script). Without a code it only updates a computer already
+set up. The app knows the computer arrived when a live `uploader` with that `machine` shows in
+`GET /devices` created or seen after the code was minted.
+
 ## 9. Guides, workouts, meals
 
 The guides' store (`GuideStore`, [guides.md](guides.md)), under device auth, with
@@ -3862,6 +3913,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /sessions/computers` (feature `computers_status`) | `app` | §8.9 |
 | `GET /sessions/computers/{machine}`, `POST /sessions/computers/{machine}/wake`, `POST`, `GET /sessions/computers/{machine}/sleep` (feature `computers_power`) | `app` (sleep: a trusted app) | §8.9 |
 | `POST /sessions/remote/runner/sleep/{id}` (feature `computers_power`) | `runner` | §8.9 |
+| `POST /computers/setup` (feature `computers_setup`) | `app` (`drive`: a trusted app) | §8.11 |
+| `GET /computers/install.sh`, `GET /computers/install`, `GET /computers/install/files/{name}`, `POST /computers/claim` (feature `computers_setup`) | none | §8.11 |
 | `GET /sessions/remote`, `PUT /sessions/remote/machines/{machine}`, `POST /sessions/remote/send`, `POST /sessions/remote/start`, `GET /sessions/remote/commands`, `GET /sessions/remote/commands/{id}`, `POST /sessions/remote/commands/{id}/cancel`, `GET /sessions/remote/prompts`, `POST /sessions/remote/prompts/{id}/answer`, `GET /sessions/remote/activity`, `GET /sessions/{id}/rights` (feature `sessions_remote`), `POST /sessions/remote/shell` (`sessions_shell`), `GET`, `PUT /sessions/remote/quick-commands` (`sessions_quick_commands`) | `app` | §8.4 |
 | `POST /sessions/remote/runner/poll`, `POST /sessions/remote/runner/commands/{id}/claim`, `/events`, `/prompts`, `GET /sessions/remote/runner/prompts/{id}` | `runner` | §8.4 |
 | `POST /sessions/remote/races`, `GET /sessions/remote/races`, `GET /sessions/remote/races/{id}`, `POST /sessions/remote/races/{id}/keep` (feature `sessions_race`) | `app` | §8.10 |

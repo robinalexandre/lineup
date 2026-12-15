@@ -158,8 +158,24 @@ the platform. (`~/.claude-sync/.machine` is where the config sync of
 
 ## Install on a computer
 
+**One command.** In the Lineup app, Settings › Devices › **Add a computer** gives one code and
+one command to paste in a terminal on the computer (macOS, Linux, or Git Bash on Windows):
+
+```sh
+curl -fsSL https://agent.example.com/hub/v1/computers/install.sh | sh -s -- ABCDE-FGHJK
+```
+
+It does every step below, and the runner's when asked ([The runner](#the-runner)); in the
+Mac app, **Set up this Mac** copies it and opens Terminal. Running it again is safe (nothing
+is paired twice, the scripts are updated); without the code it only updates. `install.sh`
+finds Python and runs `install.py`, both served by the hub with its address and the scripts'
+digests written in (`src/lineup_agent/hub_computer_setup.py`,
+[docs/sessions.md](../../docs/sessions.md#adding-a-computer)).
+
+**By hand**, without the app or step by step:
+
 1. Mint an `uploader` pairing code on the hub (`POST /hub/v1/pairing-codes` with
-   `{"kind": "uploader"}`, from the app's list of devices or with `AGENT_API_TOKEN`).
+   `{"kind": "uploader"}`, with `AGENT_API_TOKEN`).
 2. Copy the script next to the other hooks and pair (your agent's `PUBLIC_URL`):
 
    ```sh
@@ -293,7 +309,9 @@ most once a minute. `status` shows the last windows seen.
 to its sessions: a message to a session, or a new session ([docs/sessions.md](../../docs/sessions.md#from-the-app),
 API §8.4). Standard library only, Python 3.9 or later, macOS, Linux and Windows (Git Bash
 with a native Windows Python). It loads `session_upload.py` from its own folder (for the
-hub client, the files and the redaction), so the two are installed together.
+hub client, the files and the redaction), so the two are installed together. The one command
+of [Install on a computer](#install-on-a-computer), made with "Let Lineup drive its sessions"
+on in the iPhone or Mac app, runs `pair`, `allow`, `on` and `service install` for you.
 
 | Command | Does |
 |---|---|

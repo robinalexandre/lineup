@@ -637,6 +637,7 @@ FEATURES: tuple[Feature, ...] = (
         # each computer's battery, CPU, memory and disk (hub_computers.py);
         # each computer in Settings › Devices, woken (WAKE_DEVICES) and put to sleep by its
         # runner when the computer allows it (``computers_power``);
+        # a computer added in one line the app shows (hub_computer_setup.py, ``computers_setup``);
         # the start of the latest reply on each row of the list (``last_reply``);
         # several of a PR's items in one message (the draft's topic ``batch``, §8.5);
         # a `!` command run in a session's folder, each computer turning it on itself;
@@ -657,6 +658,7 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_pr_links_manual",
             "computers_status",
             "computers_power",
+            "computers_setup",
             "sessions_last_reply",
         ),
     ),

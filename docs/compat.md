@@ -140,6 +140,14 @@ nothing and its computer simply never appears. Its push is the existing `session
 kind, in the `session_prompt` category (and under the computer's mute) an older app already
 knows.
 
+Adding a computer in one line (`computers_setup`, listed with `sessions`, [hub-api.md §8.11](hub-api.md#811-adding-a-computer-in-one-line))
+is one new app route and four routes without a token: an older app never calls them, and a
+newer app on an older hub finds no name and offers no "Add a computer" (the computers it lists
+stay, grouped by the app from `GET /devices`). The tokens it pairs are the usual `uploader` and
+`runner` kinds, so computers paired by hand keep working, and an older app lists the new ones as
+it lists those. A setup code is a row of the pairing codes with kind `computer`, which `POST
+/devices/pair` refuses (a new column, `setup`, an older server never reads).
+
 Wake and sleep (`computers_power`, listed with `computers_status`, same §8.9) adds fields to
 each computer of `GET /sessions/computers`, which an older app skips, four app routes and one
 runner route. A newer app on an older hub finds neither the name nor the fields and shows the
