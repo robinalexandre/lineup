@@ -147,8 +147,10 @@ def test_a_tag_is_refused_unless_the_code_names_it_and_its_api_is_written_down()
     check = _release_check()
     assert check.problems(f"v{__version__}") == []
     assert check.code_version() == __version__
+    assert check.app_version() == __version__
     wrong = check.problems("v99.0.0")
     assert any("__init__.py" in line for line in wrong)
+    assert any("MARKETING_VERSION" in line for line in wrong)
     assert any("api-99.0.0.json" in line for line in wrong)
     assert check.problems("1.3.0") and check.problems("v1.3")
     assert check.main(["v99.0.0"]) == 1 and check.main([f"v{__version__}"]) == 0

@@ -1,6 +1,6 @@
 ---
 source: docs/app-store.md
-source-sha256: 97b2a962ec2b24b3de30a4084c676c9451fa71fd1e14c387b7b12df6dd14a067
+source-sha256: 3af98a1449e0a8814516f28c9545297d33879ff4dc73a0c9c213fb2496f21a08
 ---
 
 # Publier Lineup sur l'App Store
@@ -526,8 +526,9 @@ d'Apple.
 9. **Le Mac, quand il est prêt** : sur la même fiche, « + » à côté des plateformes › macOS.
    Il partage le bundle id (un seul achat pour les deux) ; il lui faut son propre build
    (l'archive `Lineup-macOS` du workflow), ses captures Mac, et sa propre soumission.
-10. **Les mises à jour** : augmentez `MARKETING_VERSION` dans `apple/Config/Base.xcconfig`,
-    lancez le workflow, créez la nouvelle version dans App Store Connect, écrivez
+10. **Les mises à jour** : `MARKETING_VERSION` dans `apple/Config/Base.xcconfig` est le
+    numéro de release du serveur, relevé par chaque pull request de release
+    ([compat.md](../compat.md)) ; lancez le workflow, créez la nouvelle version dans App Store Connect, écrivez
     `release_notes.txt`, soumettez.
 
 ## Ce qui fait d'habitude refuser une telle app

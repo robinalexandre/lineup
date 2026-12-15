@@ -4,8 +4,9 @@ docs/compat.md, "Making a release"):
 
     python3 scripts/release_check.py v1.4.0
 
-- the code says it is that release (``__version__`` in src/lineup_agent/__init__.py, and
-  pyproject.toml's version);
+- the code says it is that release (``__version__`` in src/lineup_agent/__init__.py,
+  pyproject.toml's version, and the apps' MARKETING_VERSION in apple/Config/Base.xcconfig, so
+  a TestFlight build carries the server's number);
 - the API it serves is written down for the next releases to keep
   (tests/compat/api-<version>.json, from scripts/api_snapshot.py);
 - its notes for the people who use it, which servers show when they propose the update
@@ -40,6 +41,12 @@ def package_version(root: Path = ROOT) -> str:
     return found.group(1) if found else ""
 
 
+def app_version(root: Path = ROOT) -> str:
+    text = (root / "apple" / "Config" / "Base.xcconfig").read_text()
+    found = re.search(r"^MARKETING_VERSION = (\S+)$", text, flags=re.M)
+    return found.group(1) if found else ""
+
+
 def problems(tag: str, root: Path = ROOT) -> list[str]:
     found = TAG.fullmatch(tag)
     if not found:
@@ -50,6 +57,9 @@ def problems(tag: str, root: Path = ROOT) -> list[str]:
         wrong.append(f"src/lineup_agent/__init__.py says {code_version(root)!r}, not {version!r}")
     if package_version(root) != version:
         wrong.append(f"pyproject.toml says {package_version(root)!r}, not {version!r}")
+    if app_version(root) != version:
+        app = app_version(root)
+        wrong.append(f"apple/Config/Base.xcconfig MARKETING_VERSION is {app!r}, not {version!r}")
     if not (root / "tests" / "compat" / f"api-{version}.json").is_file():
         command = f"python scripts/api_snapshot.py --version {version}"
         wrong.append(f"no tests/compat/api-{version}.json: {command}")
