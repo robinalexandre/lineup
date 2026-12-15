@@ -48,6 +48,8 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     public var shell: Bool
     /// Runner 1.12: starts a new branch from a base, and checks out a pull request's head.
     public var startSource: Bool
+    /// The agent compacts its context when sent `/compact`; left out reads as `false`.
+    public var compact: Bool
 
     public static let everything = AgentSupports(
         prompts: true, questions: true, sessionRules: true, images: true, sendNow: true, shell: true,
@@ -56,8 +58,9 @@ public struct AgentSupports: Codable, Hashable, Sendable {
 
     public init(
         prompts: Bool = false, questions: Bool = false, sessionRules: Bool = false, images: Bool = false,
-        sendNow: Bool = false, shell: Bool = false, startSource: Bool = false
+        sendNow: Bool = false, shell: Bool = false, startSource: Bool = false, compact: Bool = false
     ) {
+        self.compact = compact
         self.startSource = startSource
         self.prompts = prompts
         self.questions = questions
@@ -68,7 +71,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case prompts, questions, images, shell
+        case prompts, questions, images, shell, compact
         case startSource = "start_source"
         case sessionRules = "session_rules"
         case sendNow = "send_now"
@@ -83,6 +86,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
         sendNow = (try? c.decodeIfPresent(Bool.self, forKey: .sendNow)) ?? false
         shell = (try? c.decodeIfPresent(Bool.self, forKey: .shell)) ?? false
         startSource = (try? c.decodeIfPresent(Bool.self, forKey: .startSource)) ?? false
+        compact = (try? c.decodeIfPresent(Bool.self, forKey: .compact)) ?? false
     }
 }
 
@@ -99,11 +103,14 @@ public struct MachineAgent: Codable, Hashable, Sendable, Identifiable {
     /// The models its runner offers for it (feature `sessions_race`, runner 1.6); `[]` means the
     /// agent's own default only, and is what an older hub or runner says.
     public var models: [String]
+    /// The reasoning efforts its runner offers; `[]` means the agent takes none.
+    public var efforts: [String]
 
-    public init(id: String, supports: AgentSupports = .nothing, models: [String] = []) {
+    public init(id: String, supports: AgentSupports = .nothing, models: [String] = [], efforts: [String] = []) {
         self.id = id
         self.supports = supports
         self.models = models
+        self.efforts = efforts
     }
 
     public init(from decoder: any Decoder) throws {
@@ -111,6 +118,7 @@ public struct MachineAgent: Codable, Hashable, Sendable, Identifiable {
         id = try c.decode(String.self, forKey: .id)
         supports = (try? c.decodeIfPresent(AgentSupports.self, forKey: .supports)) ?? .nothing
         models = c.lossy(String.self, .models).filter { !$0.isEmpty }
+        efforts = c.lossy(String.self, .efforts).filter { !$0.isEmpty }
     }
 
     /// The product name people know: Claude Code, Codex, else the hub's id.
@@ -211,6 +219,11 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     /// The models this computer offers for `agent` (a race picks among them); `[]` is its default only.
     public func models(for agent: String) -> [String] {
         agents.first(where: { $0.id == agent })?.models ?? []
+    }
+
+    /// The efforts this computer offers for `agent`; `[]` means it takes none.
+    public func efforts(for agent: String) -> [String] {
+        agents.first(where: { $0.id == agent })?.efforts ?? []
     }
 
     /// The agents a new session may start with here, Claude Code first; Claude Code alone on a
@@ -414,6 +427,8 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     public var timeoutSeconds: Int?
     /// The model asked for (feature `sessions_race`); `nil` is the agent's default, or an older hub.
     public var model: String?
+    /// The effort asked for; `nil` is the agent's default, or an older hub.
+    public var effort: String?
 
     public init(
         id: String, machine: String, kind: String = "send", sessionID: String, repo: String? = nil,
@@ -421,8 +436,10 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         state: RemoteCommandState = .queued, held: RemoteCommandHeld? = nil, stopRequested: Bool = false,
         createdAt: Date? = nil, expiresAt: Date? = nil, startedAt: Date? = nil, finishedAt: Date? = nil,
         detail: String? = nil, prompt: RemotePrompt? = nil, now: Bool = false, attachments: [RemoteAttachment] = [],
-        attempts: Int? = nil, timeoutSeconds: Int? = nil, model: String? = nil
+        attempts: Int? = nil, timeoutSeconds: Int? = nil, model: String? = nil,
+        effort: String? = nil
     ) {
+        self.effort = effort
         self.model = model
         self.timeoutSeconds = timeoutSeconds
         self.now = now
@@ -448,7 +465,7 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, machine, kind, repo, branch, text, state, held, detail, prompt, now, attachments, attempts, model
+        case id, machine, kind, repo, branch, text, state, held, detail, prompt, now, attachments, attempts, model, effort
         case sessionID = "session_id"
         case permissionMode = "permission_mode"
         case stopRequested = "stop_requested"
@@ -483,6 +500,7 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         attempts = try? c.decodeIfPresent(Int.self, forKey: .attempts)
         timeoutSeconds = try? c.decodeIfPresent(Int.self, forKey: .timeoutSeconds)
         model = try? c.decodeIfPresent(String.self, forKey: .model)
+        effort = try? c.decodeIfPresent(String.self, forKey: .effort)
     }
 
     public var startsSession: Bool { kind == "start" }
@@ -501,7 +519,8 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         RemoteCommand(
             id: localID(key: key), machine: machine, sessionID: message.sessionID, permissionMode: message.permissionMode ?? "default",
             text: message.text, state: .queued, createdAt: date, now: message.now ?? false,
-            attachments: (message.attachments ?? []).map { RemoteAttachment(type: $0.type, mediaType: $0.mediaType) })
+            attachments: (message.attachments ?? []).map { RemoteAttachment(type: $0.type, mediaType: $0.mediaType) },
+            model: message.model.name, effort: message.effort.name)
     }
 
     /// Shown before the hub's answer to a cancel: a queued message is canceled, a running one
@@ -915,11 +934,18 @@ public struct RemoteSend: Codable, Hashable, Sendable {
     public var attachments: [RemoteImage]?
     /// "Send now": interrupts the turn under way. Left out unless true.
     public var now: Bool?
+    /// `unchanged` leaves the key out, so the session keeps what its last message used;
+    /// `standard` is sent as an explicit null (the agent's default).
+    public var model: RemoteChoice
+    public var effort: RemoteChoice
 
     public init(
         sessionID: String, text: String, permissionMode: String? = nil, expiresInHours: Int? = nil,
-        attachments: [RemoteImage] = [], now: Bool = false
+        attachments: [RemoteImage] = [], now: Bool = false, model: RemoteChoice = .unchanged,
+        effort: RemoteChoice = .unchanged
     ) {
+        self.model = model
+        self.effort = effort
         self.sessionID = sessionID
         self.text = text
         self.permissionMode = permissionMode
@@ -929,10 +955,72 @@ public struct RemoteSend: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case text, attachments, now
+        case text, attachments, now, model, effort
         case sessionID = "session_id"
         case permissionMode = "permission_mode"
         case expiresInHours = "expires_in_hours"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sessionID = try c.decode(String.self, forKey: .sessionID)
+        text = try c.decode(String.self, forKey: .text)
+        permissionMode = try? c.decodeIfPresent(String.self, forKey: .permissionMode)
+        expiresInHours = try? c.decodeIfPresent(Int.self, forKey: .expiresInHours)
+        attachments = try? c.decodeIfPresent([RemoteImage].self, forKey: .attachments)
+        now = try? c.decodeIfPresent(Bool.self, forKey: .now)
+        model = RemoteChoice(c, .model)
+        effort = RemoteChoice(c, .effort)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(sessionID, forKey: .sessionID)
+        try c.encode(text, forKey: .text)
+        try c.encodeIfPresent(permissionMode, forKey: .permissionMode)
+        try c.encodeIfPresent(expiresInHours, forKey: .expiresInHours)
+        try c.encodeIfPresent(attachments, forKey: .attachments)
+        try c.encodeIfPresent(now, forKey: .now)
+        try model.encode(into: &c, key: .model)
+        try effort.encode(into: &c, key: .effort)
+    }
+}
+
+/// A model or effort pick on a message: absent from the body, the agent's default as an explicit
+/// null, or a named value.
+public enum RemoteChoice: Hashable, Sendable {
+    case unchanged
+    case standard
+    case value(String)
+
+    /// What a picker holds (`nil` or empty is the agent's default) becomes a choice only when the
+    /// user changed it from what the session already runs with.
+    public init(picked: String?, changed: Bool) {
+        guard changed else { self = .unchanged; return }
+        if let picked, !picked.isEmpty { self = .value(picked) } else { self = .standard }
+    }
+
+    /// The named pick, `nil` for the default or for no change.
+    public var name: String? {
+        if case .value(let name) = self { return name }
+        return nil
+    }
+
+    init<Key: CodingKey>(_ c: KeyedDecodingContainer<Key>, _ key: Key) {
+        guard c.contains(key) else { self = .unchanged; return }
+        if let value = try? c.decode(String.self, forKey: key), !value.isEmpty {
+            self = .value(value)
+        } else {
+            self = .standard
+        }
+    }
+
+    func encode<Key: CodingKey>(into c: inout KeyedEncodingContainer<Key>, key: Key) throws {
+        switch self {
+        case .unchanged: break
+        case .standard: try c.encodeNil(forKey: key)
+        case .value(let name): try c.encode(name, forKey: key)
+        }
     }
 }
 
@@ -950,11 +1038,17 @@ public struct RemoteStart: Codable, Hashable, Sendable {
     /// its new branch. Left out when `nil`, so an older hub never sees them.
     public var source: StartSource?
     public var base: StartBase?
+    /// Left out unless the user picked one, so an older hub never sees them.
+    public var model: String?
+    public var effort: String?
 
     public init(
         machine: String, repo: String? = nil, branch: String? = nil, text: String, permissionMode: String? = nil,
-        expiresInHours: Int? = nil, agent: String? = nil, source: StartSource? = nil, base: StartBase? = nil
+        expiresInHours: Int? = nil, agent: String? = nil, source: StartSource? = nil, base: StartBase? = nil,
+        model: String? = nil, effort: String? = nil
     ) {
+        self.model = model.flatMap { $0.isEmpty ? nil : $0 }
+        self.effort = effort.flatMap { $0.isEmpty ? nil : $0 }
         self.source = source
         self.base = base
         self.machine = machine
@@ -967,7 +1061,7 @@ public struct RemoteStart: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case machine, repo, branch, text, agent, source, base
+        case machine, repo, branch, text, agent, source, base, model, effort
         case permissionMode = "permission_mode"
         case expiresInHours = "expires_in_hours"
     }
