@@ -93,7 +93,13 @@ struct SessionRemotePanel: View {
                 guard let at = command.finishedAt ?? command.createdAt, now.timeIntervalSince(at) < Self.finishedShownFor else { return nil }
                 return command
             }
-        return active + (lastFinished.map { [$0] } ?? [])
+        // A failed message that holds its queue stays until Retry or Discard, however old.
+        let paused = all.filter { $0.paused && $0.id != lastFinished?.id }
+        return active + paused + (lastFinished.map { [$0] } ?? [])
+    }
+
+    private var waitingMessages: [RemoteCommand] {
+        capabilities.controlsSessionQueue ? RemoteCommand.waiting(in: remote.commands(for: session.id)) : []
     }
 
     /// Shown when the computer can take a message, when something waits, or when the user turned
@@ -273,6 +279,9 @@ struct SessionRemotePanel: View {
                 .accessibilityIdentifier("SessionQueuedSendAll")
             }
             ForEach(shownCommands) { commandRow($0) }
+            if capabilities.controlsSessionQueue {
+                SessionContinueButton(commands: remote.commands(for: session.id), sessionID: session.id)
+            }
         }
     }
 
@@ -1023,6 +1032,9 @@ struct SessionRemotePanel: View {
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                if capabilities.controlsSessionQueue, !command.isShell {
+                    SessionQueueControls(command: command, waiting: waitingMessages, sessionID: session.id)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if command.state.isActive, !command.stopRequested, !command.isShownOnly {
@@ -1099,7 +1111,8 @@ struct SessionRemotePanel: View {
         let message = RemoteSend(
             sessionID: session.id, text: String(text.prefix(20_000)), permissionMode: mode == "default" ? nil : mode,
             attachments: attachments, now: now && offersSendNow,
-            model: models.isEmpty ? .unchanged : modelChoice, effort: efforts.isEmpty ? .unchanged : effortChoice)
+            model: models.isEmpty ? .unchanged : modelChoice, effort: efforts.isEmpty ? .unchanged : effortChoice,
+            pausable: capabilities.controlsSessionQueue)
         let typed = (draft: draft, images: images, markups: markups, key: draftKey)
         draft = ""
         images = []

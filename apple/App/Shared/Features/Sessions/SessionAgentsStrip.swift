@@ -8,11 +8,17 @@ import SwiftUI
 struct SessionAgentsStrip: View {
     let agents: [SessionAgent]
     let open: (SessionAgent) -> Void
+    /// Stops one sub-agent on its own (hub-api.md §8.15); `nil` where it cannot be.
+    let stop: ((SessionAgent) -> Void)?
     @State private var expanded: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(agents: [SessionAgent], expanded: Bool = false, open: @escaping (SessionAgent) -> Void) {
+    init(
+        agents: [SessionAgent], expanded: Bool = false, stop: ((SessionAgent) -> Void)? = nil,
+        open: @escaping (SessionAgent) -> Void
+    ) {
         self.agents = agents
+        self.stop = stop
         self.open = open
         _expanded = State(initialValue: expanded)
     }
@@ -68,7 +74,7 @@ struct SessionAgentsStrip: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(SessionAgentNode.tree(agents).flatMap(\.flattened)) { node in
-                    SessionAgentRow(agent: node.agent, depth: node.depth) { open(node.agent) }
+                    SessionAgentRow(agent: node.agent, depth: node.depth, open: { open(node.agent) }, stop: stop.map { stop in { stop(node.agent) } })
                 }
             }
             .padding(.horizontal, Spacing.l)
@@ -108,10 +114,24 @@ struct SessionAgentRow: View {
     let agent: SessionAgent
     var depth = 0
     let open: () -> Void
+    /// Present where the hub, the runner and the agent can stop one sub-agent on its own (§8.15).
+    var stop: (() -> Void)?
 
     @ScaledMetric(relativeTo: .body) private var capHalf: CGFloat = 5
 
     var body: some View {
+        HStack(spacing: Spacing.s) {
+            openButton
+            if let stop, agent.workStatus == .working {
+                Button(SessionQueueCopy.string("queue.stop"), role: .destructive, action: stop)
+                    .buttonStyle(.borderless)
+                    .font(.hub.rowContext)
+                    .accessibilityIdentifier("SessionAgentStop")
+            }
+        }
+    }
+
+    private var openButton: some View {
         Button(action: open) {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                 if depth > 0 {

@@ -151,6 +151,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.computersClis.rawValue) == true
     }
 
+    /// The hub lets a session's queue be edited, a failed message be retried and a task be stopped
+    /// (hub-api.md §8.15): it lists `sessions_queue`. An older hub offers none of it.
+    public var controlsSessionQueue: Bool {
+        features?.contains(HubFeature.sessionsQueue.rawValue) == true
+    }
+
     /// The hub keeps a watch's radius in metres (hub-api.md §26): it lists `watches_radius_m`.
     /// An older hub keeps whole kilometres, and gets them.
     public var keepsWatchRadiusMetres: Bool {
@@ -299,6 +305,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A computer's agent programs (Claude Code, Codex) with their version, sign-in and update, its
     /// checks and its connection log (§8.14). Checked with `HubAbout.readsAgentClis`.
     case computersClis = "computers_clis"
+    /// A session's waiting messages edited, moved and merged, a failed one that pauses the queue, a
+    /// reply cut off and one sub-agent or task stopped (§8.15). Checked with `HubAbout.controlsSessionQueue`.
+    case sessionsQueue = "sessions_queue"
     /// The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
     case sessionsLastReply = "sessions_last_reply"
     /// A push when a run or a terminal session ends, and each device's delivery rules for the

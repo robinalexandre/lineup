@@ -153,6 +153,12 @@ final class HubCapabilities {
         servesEverything || (about?.readsAgentClis ?? false) && offers(HubFeature.sessions)
     }
 
+    /// A session's queue edited, a failed message retried, a reply continued and a task stopped
+    /// (hub-api.md §8.15): the hub lists `sessions_queue`. An older hub shows none of it.
+    var controlsSessionQueue: Bool {
+        servesEverything || (about?.controlsSessionQueue ?? false) && offers(HubFeature.sessions)
+    }
+
     /// A session started from an issue or a pull request, on a chosen base (hub-api.md §8.4): the
     /// hub lists `sessions_from_issue`. An older hub offers neither.
     var startsFromIssue: Bool {

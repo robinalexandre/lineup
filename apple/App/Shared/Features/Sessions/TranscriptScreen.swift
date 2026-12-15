@@ -71,6 +71,22 @@ private struct TranscriptContent: View {
     private var detail: SessionDetail? { store.detail(target.sessionID).value }
     private var session: SessionSummary? { store.summary(target.sessionID) }
 
+    /// Stops one sub-agent on its own (hub-api.md §8.15), only where the hub, the computer's runner
+    /// and the session's agent all say they can; `nil` otherwise, so the strip shows no button.
+    private var taskStopper: ((SessionAgent) -> Void)? {
+        guard capabilities.controlsSessionQueue, let session, remote.isAvailable,
+            let machine = remote.machine(session.machine), machine.enabled,
+            machine.agents.first(where: { $0.id == (session.agent ?? MachineAgent.claude) })?.supports.stopTask == true
+        else { return nil }
+        let sessionID = target.sessionID
+        return { agent in
+            Task {
+                let words = await remote.stopTask(agent, session: sessionID)
+                toasts.show(ToastItem(words, symbol: "stop.circle", duration: 3))
+            }
+        }
+    }
+
     private var agent: SessionAgent? {
         guard target.isAgent else { return nil }
         return detail?.agents.first { $0.stream == target.stream }
@@ -104,7 +120,7 @@ private struct TranscriptContent: View {
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if !target.isAgent, let agents = detail?.agents, !agents.isEmpty {
-                    SessionAgentsStrip(agents: agents, expanded: SessionsLaunch.agents) { agent in
+                    SessionAgentsStrip(agents: agents, expanded: SessionsLaunch.agents, stop: taskStopper) { agent in
                         open(TranscriptTarget(sessionID: target.sessionID, stream: agent.stream, agentTitle: agent.description))
                     }
                 }
