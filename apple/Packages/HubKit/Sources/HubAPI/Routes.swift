@@ -715,6 +715,18 @@ public enum Routes {
             .send(.put, "/sessions/handover/settings", body: HandoverSettings(continueAfterReset: on))
         }
 
+        /// Feature `sessions_dev_servers` (§8.15): the ports the session's programs listen on, each with
+        /// the address to open. Empty while the computer's own switch is off.
+        public static func devServers(_ id: String) -> Endpoint<SessionDevServers> {
+            .get("/sessions/\(segment(id))/dev-servers")
+        }
+
+        /// Ends the process listening on that port. A trusted app only (`403` otherwise); `404` for a
+        /// port the computer did not report for this session; `409 runner_offline`, `runner_too_old`.
+        public static func stopDevServer(_ id: String, port: Int) -> Endpoint<DevServerStopAnswer> {
+            .send(.post, "/sessions/\(segment(id))/dev-servers/\(port)/stop", body: DevServerStopRequest())
+        }
+
         struct CiWatchChange: Encodable {
             var enabled: Bool
             var maxAttempts: Int

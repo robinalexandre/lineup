@@ -212,6 +212,18 @@ final class SessionsStore {
         _ = try await repository.client.send(Routes.Sessions.setContinueAfterReset(on))
     }
 
+    // MARK: A session's dev servers (hub-api.md §8.15)
+
+    /// The ports the session's programs listen on; `nil` when the hub has none (an older one).
+    func devServers(_ id: String) async -> SessionDevServers? {
+        try? await repository.client.send(Routes.Sessions.devServers(id))
+    }
+
+    /// A trusted app's; the runner ends the process and the next read says so.
+    func stopDevServer(_ id: String, port: Int) async throws(APIError) {
+        _ = try await repository.client.send(Routes.Sessions.stopDevServer(id, port: port))
+    }
+
     // MARK: The computers
 
     var showsComputers: Bool { offersComputers() && !isComputersAbsent }

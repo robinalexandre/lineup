@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 1d793c040733c4ae720029921ed52f4504611fe9d884e717f7219489b13ab0b3
+source-sha256: 1dcd78c1949176890bcf1c0c7d0dd84ca2e6e95b6d3904bea80415cb3541e355
 ---
 
 # Lineup
@@ -438,6 +438,8 @@ installation faite avant continue de marcher après `git pull` :
 Les tests couvrent le code sans le réseau, face à des services simulés. Ce qui **n'a pas
 encore été essayé avec le vrai service**, repris des pages des fonctions :
 
+- **Les serveurs de dev d'une session** : testés face à un faux hub et à un faux `lsof` ;
+  jamais essayés avec un vrai serveur de dev sur un téléphone.
 - **Reprendre une session après la réinitialisation de sa limite d'usage** : testé face à un
   faux hub et à des relevés de forfait inventés ; aucune vraie limite n'a été atteinte.
 - **Telegram** : écrit d'après la documentation de la Bot API, testé seulement face à une

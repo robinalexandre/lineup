@@ -401,6 +401,8 @@ install made before keeps working after `git pull`:
 The test suite covers the code without the network, against simulated services. What
 was **not run against the real service** yet, collected from the feature pages:
 
+- **A session's dev servers**: tested against a fake hub and a fake `lsof`; never run with a
+  real dev server on a phone.
 - **Continuing a session after its usage limit resets**: tested against a fake hub and
   invented plan readings; no real limit was hit.
 - **Telegram**: written from the Bot API's documentation, tested against a fake only.

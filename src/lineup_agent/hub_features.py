@@ -651,7 +651,8 @@ FEATURES: tuple[Feature, ...] = (
         # each computer's worktrees listed, removed on demand, and the branches it kept
         # (hub_worktree_manage.py, §8.13);
         # each computer's agent programs with their version, sign-in and update, its checks
-        # and its connection log (hub_agent_clis.py, §8.14).
+        # and its connection log (hub_agent_clis.py, §8.14);
+        # each session's dev servers, opened at the computer's own address (§8.15).
         also=(
             "sessions_remote",
             "sessions_shell",
@@ -676,6 +677,7 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_alerts",
             "sessions_worktrees",
             "computers_clis",
+            "sessions_dev_servers",
         ),
     ),
     Feature(

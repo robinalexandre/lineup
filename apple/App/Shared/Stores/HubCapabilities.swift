@@ -91,6 +91,12 @@ final class HubCapabilities {
             || (about?.features?.contains(HubFeature.sessionsHandoff.rawValue) ?? false) && offers(HubFeature.sessions)
     }
 
+    /// The strip of a session's dev servers (§8.15).
+    var showsDevServers: Bool {
+        servesEverything
+            || (about?.features?.contains(HubFeature.sessionsDevServers.rawValue) ?? false) && offers(HubFeature.sessions)
+    }
+
     var linksPullRequestsByHand: Bool {
         servesEverything
             || (about?.features?.contains(HubFeature.sessionsPrLinksManual.rawValue) ?? false) && offers(HubFeature.sessions)
