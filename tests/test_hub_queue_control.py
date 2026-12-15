@@ -206,8 +206,12 @@ def test_discard_drops_the_failed_message_and_frees_the_queue(client, app_token,
     claim(client, runner, first["id"])
     event(client, runner, first["id"], "failed")
     web, untrusted = web_and_untrusted(client)
-    # Any paired app may discard, as it may cancel: nothing runs.
-    done = post(client, untrusted, f"/sessions/remote/commands/{first['id']}/discard")
+    # Discarding resumes the queue: it takes the trust Retry takes.
+    path = f"/sessions/remote/commands/{first['id']}/discard"
+    assert code_of(post(client, untrusted, path), 403) == "untrusted_pairing"
+    assert code_of(post(client, web, path), 403) == "no_passkey"
+    assert waiting(client, runner) == []
+    done = post(client, app_token, path)
     command = done.json()["command"]
     assert command["paused"] is False and command["text"] is None
     assert waiting(client, runner) == ["second"]

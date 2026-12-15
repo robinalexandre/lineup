@@ -130,9 +130,10 @@ async def retry_message(command_id: str, request: Request, device: AppDevice) ->
 
 
 @router.post("/sessions/remote/commands/{command_id}/discard")
-async def discard_message(command_id: str, request: Request, _: AppDevice) -> Response:
-    """The failed message dropped, which lets the queue behind it go on. Any paired app may,
-    as it may cancel: nothing runs."""
+async def discard_message(command_id: str, request: Request, device: AppDevice) -> Response:
+    """The failed message dropped, which lets the queue behind it go on: it resumes the
+    queue, so it takes the trust Retry takes."""
+    check_trusted(request, device)
     _command_id(command_id)
     found = await _run(request, lambda queue: control.discard(queue, command_id))
     return respond(request, {"command": found})

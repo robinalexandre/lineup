@@ -416,6 +416,9 @@ was **not run against the real service** yet, collected from the feature pages:
 - **Sleep from the app**: the runner's `pmset sleepnow`, `systemctl suspend` and
   `SetSuspendState` were only tested with the command stubbed
   ([sessions.md](docs/sessions.md#sleep-from-the-app)).
+- **Stopping one sub-agent or task of a session**: Claude Code's `stop_task` control request
+  and the "cut off" signs of its stream were tested against stand-ins only, never a real run
+  ([sessions.md](docs/sessions.md#from-the-app)).
 - **Adding a computer with one command**: run once on a Mac against a local hub, sending
   only; never with the runner, over HTTPS, nor on Linux or Windows
   ([sessions.md](docs/sessions.md#adding-a-computer)).

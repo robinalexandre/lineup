@@ -1209,6 +1209,17 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   "Stop" (a trusted app only, after a confirmation) ends the one process that listens on that
   port. Only processes of your own user whose working folder is inside a folder of a session
   that runner ran since it started are shown; it needs `lsof`.
+- **The queue under your hand** (feature `sessions_queue`, runner 1.16,
+  [hub-api.md §8.15](hub-api.md#815-a-sessions-queue-under-the-users-hand)): a message still
+  waiting for its computer can be edited, moved up or down and merged with the ones next to it,
+  on the web, iPhone and Mac, until the computer takes it. A message that fails holds back the
+  ones behind it (this session only) until you Retry it, which puts it first again, or Discard
+  it. A reply Claude cut short (its output or turn limit, or a turn you stopped) offers
+  "Continue", an ordinary message. A sub-agent or background task of a running session can be
+  stopped on its own from the sub-agents strip, through Claude Code's own `stop_task` control
+  request. Every one of these takes the bar sending takes: a trusted app, the computer's
+  switches on. Not yet run against a real Claude Code: the id of a task is taken from its
+  sub-agent's stream, and a task Claude Code does not know is said so.
 - **Under a session's transcript,** when its computer is ready (open or closed: a closed
   session is resumed): a box to write to the session, with its mode (ask before acting,
   accept edits, plan first). A computer asleep or offline still takes the message, which

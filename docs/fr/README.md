@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 1dcd78c1949176890bcf1c0c7d0dd84ca2e6e95b6d3904bea80415cb3541e355
+source-sha256: 0
 ---
 
 # Lineup
@@ -455,6 +455,10 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
 - **Mise en veille depuis l'app** : les `pmset sleepnow`, `systemctl suspend` et
   `SetSuspendState` de l'exécuteur n'ont été testés qu'avec la commande simulée
   ([sessions.md](../sessions.md#sleep-from-the-app)).
+- **Arrêter un seul sous-agent ou une seule tâche d'une session** : la requête de contrôle
+  `stop_task` de Claude Code et les signes de réponse « coupée » de son flux n'ont été testés
+  que contre des doublures, jamais sur une vraie exécution
+  ([sessions.md](../sessions.md#from-the-app)).
 - **Ajouter un ordinateur en une commande** : lancé une fois sur un Mac contre un hub local,
   pour l'envoi seulement ; jamais avec l'exécuteur, en HTTPS, ni sous Linux ou Windows
   ([sessions.md](../sessions.md#adding-a-computer)).
