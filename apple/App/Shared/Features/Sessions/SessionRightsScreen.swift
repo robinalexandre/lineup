@@ -152,6 +152,10 @@ struct SessionRightsScreen: View {
             Text(SessionsRemoteCopy.string("sessions.remote.rights.hooks"))
         }
 
+        if let setup = rights.setup {
+            setupSection(setup)
+        }
+
         if !rights.files.isEmpty {
             Section {
                 ForEach(Self.keyed(rights.files, "file"), id: \.key) { _, file in
@@ -180,6 +184,46 @@ struct SessionRightsScreen: View {
                     Text(SessionsRemoteCopy.string("sessions.remote.rights.footer"))
                 }
             }
+        }
+    }
+
+    /// "Préparation du dépôt": the repository's setup file (approved on the computer, or not), its
+    /// sparse preset and the variables' names. A value never reaches the app.
+    private func setupSection(_ setup: RightsSetup) -> some View {
+        Section {
+            if setup.untrusted {
+                Text(SessionsRemoteCopy.string("sessions.remote.rights.setup.untrusted")).foregroundStyle(.secondary)
+            }
+            let needsApproval = setup.status != .approved && setup.status != .absent
+            Label {
+                Text(SessionsRemoteCopy.string(Self.statusKey(setup.status))).fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: needsApproval ? "exclamationmark.triangle" : "checkmark.shield")
+                    .foregroundStyle(needsApproval ? Color.orange : Color.secondary)
+            }
+            if let preset = setup.preset {
+                Label(SessionsRemoteCopy.string("sessions.remote.rights.setup.preset \(preset)"), systemImage: "folder.badge.gearshape")
+            }
+            if setup.env.isEmpty {
+                Text(SessionsRemoteCopy.string("sessions.remote.rights.setup.env.none")).foregroundStyle(.secondary)
+            }
+            ForEach(Self.keyed(setup.env, "env"), id: \.key) { _, name in
+                Text(name).font(.hub.footnote.monospaced()).textSelection(.enabled)
+            }
+        } header: {
+            Text(SessionsRemoteCopy.string("sessions.remote.rights.setup"))
+        } footer: {
+            Text(SessionsRemoteCopy.string("sessions.remote.rights.setup.env.help"))
+        }
+    }
+
+    private static func statusKey(_ status: SetupFileStatus) -> String.LocalizationValue {
+        switch status {
+        case .absent: "sessions.remote.rights.setup.status.none"
+        case .approved: "sessions.remote.rights.setup.status.approved"
+        case .notApproved: "sessions.remote.rights.setup.status.not_approved"
+        case .changed: "sessions.remote.rights.setup.status.changed"
+        case .invalid: "sessions.remote.rights.setup.status.invalid"
         }
     }
 

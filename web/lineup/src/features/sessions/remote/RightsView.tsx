@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { paths } from '../../../app/links';
-import type { Rights, RightsHook, RightsRule, RuleKind, ShellRights } from '../../../api/sessionsRemote';
+import type { Rights, RightsHook, RightsRule, RightsSetup, RuleKind, ShellRights } from '../../../api/sessionsRemote';
 import { EmptyState, SkeletonRow } from '../../../design/components';
 import { Icon } from '../../../design/Icon';
 import { commonCopy } from '../../../shared/copy';
@@ -164,7 +164,41 @@ function RightsBody({ rights }: { rights: Rights }) {
           {copy.truncated}
         </p>
       ) : null}
+
+      {rights.setup ? <SetupSection setup={rights.setup} /> : null}
     </>
+  );
+}
+
+/** The repository's setup file, its sparse preset and the variables' names (never a value). */
+function SetupSection({ setup }: { setup: RightsSetup }) {
+  const copy = remoteCopy.rights.setup;
+  return (
+    <section className="rights__section" aria-labelledby="rights-setup">
+      <h2 className="t-section-header" id="rights-setup">
+        {copy.title}
+      </h2>
+      {setup.untrusted ? <p className="t-secondary">{copy.untrusted}</p> : null}
+      <p className={setup.file.status === 'approved' || setup.file.status === 'none' ? 't-secondary' : 'rights__warn'}>
+        {copy.status[setup.file.status] ?? copy.status.none}
+      </p>
+      {setup.file.preset ? <p className="t-secondary">{copy.preset(setup.file.preset)}</p> : null}
+      <h3 className="t-headline">{copy.env}</h3>
+      {setup.env.length === 0 ? (
+        <p className="t-secondary">{copy.noEnv}</p>
+      ) : (
+        <ul className="rights__list">
+          {setup.env.map((name) => (
+            <li key={name}>
+              <code className="t-mono" data-hub-content>
+                {name}
+              </code>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="t-footnote t-secondary">{copy.envHelp}</p>
+    </section>
   );
 }
 

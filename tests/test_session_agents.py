@@ -483,7 +483,9 @@ def test_a_new_worktree_for_codex_shares_nothing(codex_paired, hub, repo, monkey
     seen: list[bool] = []
     monkeypatch.setattr(sr, "worktree_for", lambda folder, branch, made: made("/x/wt", True) or "")
     monkeypatch.setattr(sr, "remember_worktree", lambda *args: None)
-    monkeypatch.setattr(sr, "prepare_worktree", lambda *args, share=True: seen.append(share) or {})
+    monkeypatch.setattr(
+        sr, "prepare_worktree", lambda *args, share=True, file=None: seen.append(share) or {}
+    )
     found = runner(codex_paired)
     with pytest.raises(RuntimeError):
         sr.folder_for(found, command(branch="feat/x"), agent="codex")

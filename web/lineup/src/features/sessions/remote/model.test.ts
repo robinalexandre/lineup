@@ -30,9 +30,11 @@ describe('reading the hub leniently', () => {
     expect(status.machines.map((m) => m.machine)).toEqual(['mac', 'windows']);
     expect(status.machines[0]).not.toHaveProperty('later_field');
     expect(status.machines[0]!.repos).toEqual([
-      { id: 'widgets', default: true },
-      { id: 'gadgets', default: false },
+      { id: 'widgets', default: true, sparse: [] },
+      { id: 'gadgets', default: false, sparse: [] },
     ]);
+    const offered = readStatus({ ...remoteStatus, machines: [{ ...remoteStatus.machines[0], repos: [{ id: 'widgets', default: true, sparse: ['web', '', 3] }] }] });
+    expect(offered.machines[0]!.repos).toEqual([{ id: 'widgets', default: true, sparse: ['web'] }]);
     expect(readStatus({}).permission_modes).toEqual(['default', 'acceptEdits', 'plan']);
     expect(readStatus({}).queue_hours).toEqual({ default: 48, max: 168 });
   });
@@ -101,6 +103,15 @@ describe('reading the hub leniently', () => {
       source: 'runner',
     });
     expect(readSessionRights({ session_id: 'x', machine: null, command_id: null, reported_at: null, rights: null }, 'x').rights).toBeNull();
+  });
+
+  it('reads the repository setup as a status and names, and an older runner as none', () => {
+    expect(readSessionRights(rights, 'x').rights?.setup).toBeNull();
+    const setup = { file: { status: 'changed', sha256: 'a'.repeat(16), preset: 'web' }, env: ['TOKEN', '', 7], untrusted: false };
+    const read = readSessionRights({ ...rights, rights: { ...rights.rights, setup } }, 'x');
+    expect(read.rights?.setup).toEqual({ file: { status: 'changed', sha256: 'a'.repeat(16), preset: 'web' }, env: ['TOKEN'], untrusted: false });
+    const odd = readSessionRights({ ...rights, rights: { ...rights.rights, setup: { file: { status: 'hacked' } } } }, 'x');
+    expect(odd.rights?.setup?.file.status).toBe('none');
   });
 });
 

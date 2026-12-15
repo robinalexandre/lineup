@@ -233,9 +233,11 @@ AGENT_SUPPORTS = (
     "start_source",
     # Runner 1.14: takes its context compacted with /compact.
     "compact",
+    # Runner 1.16: a repository's setup file, sparse presets and per-folder variables.
+    "repo_setup",
 )
 # What an older runner never says and so never has.
-LATER_SUPPORTS = ("auto", "remote_control", "start_source", "compact")
+LATER_SUPPORTS = ("auto", "remote_control", "start_source", "compact", "repo_setup")
 AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex"}
 MAX_AGENTS = 10
 # A runner that names no agent (older than 1.5) runs Claude Code, which can do everything
@@ -284,6 +286,13 @@ DEFAULT_TEMPLATE = (
     "Work on {{issue_kind}} #{{issue_number}} ({{issue_url}}). Its title:{{issue_title}}"
 )
 _BASE = re.compile(r"[0-9a-f]{7,64}")
+# A sparse-checkout preset's name (runner 1.16), as the repository's setup file names it.
+SPARSE_PRESET = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
+MAX_SPARSE_PRESETS = 20
+SETUP_FILE_STATUS = ("none", "approved", "not_approved", "changed", "invalid")
+SETUP_ENV_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
+SETUP_DIGEST = re.compile(r"[0-9a-f]{16}")
+MAX_SETUP_ENV = 20
 _TEMPLATE_FIELD = re.compile(r"\{\{\s*(issue_url|issue_title|issue_number|issue_kind)\s*\}\}")
 
 
@@ -351,17 +360,33 @@ def _base(body: dict[str, Any]) -> dict[str, str] | None:
         return None
     kind = value.get("kind") if isinstance(value, dict) else None
     ref = value.get("ref") if isinstance(value, dict) else None
-    if kind == "default" and ref is None:
-        return {"kind": "default"}
-    if kind == "branch" and isinstance(ref, str) and valid_branch(ref):
-        return {"kind": "branch", "ref": ref}
-    if kind == "commit" and isinstance(ref, str) and _BASE.fullmatch(ref):
-        return {"kind": "commit", "ref": ref}
-    raise invalid(
-        "base",
-        'base is {"kind": "default"}, {"kind": "branch", "ref": <branch>} or '
-        '{"kind": "commit", "ref": <hex id>}.',
-    )
+    sparse = value.get("sparse") if isinstance(value, dict) else None
+    if sparse is not None and not (isinstance(sparse, str) and SPARSE_PRESET.fullmatch(sparse)):
+        raise invalid("base.sparse", "sparse is a preset's name: lowercase letters, digits, - _.")
+    found: dict[str, str] | None = None
+    if kind is None and ref is None and sparse is not None:
+        # Only a preset: the new branch starts where it always did.
+        found = {}
+    elif kind == "default" and ref is None:
+        found = {"kind": "default"}
+    elif kind == "branch" and isinstance(ref, str) and valid_branch(ref):
+        # A pull request head is checked out under pr/ only through its own source.
+        if ref.removeprefix("origin/").startswith("pr/"):
+            raise invalid(
+                "base", "A base is never a pull request branch: start from the pull request."
+            )
+        found = {"kind": "branch", "ref": ref}
+    elif kind == "commit" and isinstance(ref, str) and _BASE.fullmatch(ref):
+        found = {"kind": "commit", "ref": ref}
+    if found is None:
+        raise invalid(
+            "base",
+            'base is {"kind": "default"}, {"kind": "branch", "ref": <branch>} or '
+            '{"kind": "commit", "ref": <hex id>}, each with an optional "sparse": <preset>.',
+        )
+    if sparse is not None:
+        found["sparse"] = sparse
+    return found
 
 
 def fill_template(template: str, source: dict[str, Any]) -> str:
@@ -637,6 +662,34 @@ def _repos(raw: str | None) -> list[dict[str, Any]]:
     except ValueError:
         return []
     return value if isinstance(value, list) else []
+
+
+def _sparse_ready(row: Any, machine: str, supports: dict[str, Any], repo: str, preset: str) -> None:
+    """A sparse preset is taken only from a runner that says it supports them and offers that
+    preset for the folder (from its approved setup file)."""
+    if not supports.get("repo_setup"):
+        raise Refused(
+            422,
+            "agent_unsupported",
+            f"The runner on {machine} is too old to start with a sparse preset: update it there.",
+            "base.sparse",
+        )
+    offered = next(
+        (
+            r.get("sparse")
+            for r in _repos(row["repos"])
+            if isinstance(r, dict) and r.get("id") == repo
+        ),
+        None,
+    )
+    if not isinstance(offered, list) or preset not in offered:
+        raise Refused(
+            422,
+            "invalid",
+            f"{machine} offers no sparse preset {preset} for that folder: its repository setup "
+            "file has to be approved on the computer first.",
+            "base.sparse",
+        )
 
 
 class RemoteQueue:
@@ -1235,7 +1288,13 @@ class RemoteQueue:
                     first_mode = "default"
             elif base is not None and branch is None:
                 raise Refused(422, "invalid", "A base needs the branch to make from it.", "branch")
-            if (base is not None or pr is not None) and not supports.get("start_source"):
+            if base is not None and base.get("sparse") is not None:
+                if pr is not None:
+                    raise Refused(422, "invalid", "A pull request has no sparse preset.", "base")
+                _sparse_ready(row, machine, supports, repo, base["sparse"])
+            if ((base is not None and "kind" in base) or pr is not None) and not supports.get(
+                "start_source"
+            ):
                 raise Refused(
                     422,
                     "agent_unsupported",
@@ -2745,7 +2804,13 @@ def _report(body: dict[str, Any]) -> dict[str, Any]:
             raise invalid("repos", 'Each repo is {"id": name, "default"?: bool}.')
         if not REPO_ID.fullmatch(entry["id"]):
             raise invalid("repos", "A repo id is letters, digits and . _ - (at most 100).")
-        repos.append({"id": entry["id"], "default": entry.get("default") is True})
+        item: dict[str, Any] = {"id": entry["id"], "default": entry.get("default") is True}
+        presets = entry.get("sparse")
+        if isinstance(presets, list):
+            names = [p for p in presets if isinstance(p, str) and SPARSE_PRESET.fullmatch(p)]
+            if names:
+                item["sparse"] = sorted(set(names))[:MAX_SPARSE_PRESETS]
+        repos.append(item)
     listed = "running" in body
     running = body.get("running", [])
     if (
@@ -3765,13 +3830,47 @@ def _rights(value: Any) -> dict[str, Any]:
                 "found": entry.get("found") is True,
             }
         )
-    return {
+    found = {
         "permission_mode": mode,
         "default_mode": default,
         "permissions": rules,
         "hooks": hooks,
         "files": files,
         "truncated": value.get("truncated") is True,
+    }
+    setup = _setup_rights(value.get("setup"))
+    if setup is not None:
+        found["setup"] = setup
+    return found
+
+
+def _setup_rights(value: Any) -> dict[str, Any] | None:
+    """What a runner (1.16) says of a run's setup: the repository's setup file status, its
+    sparse preset and the names of the variables set for the folder. Names only: the hub
+    refuses anything that is not a plain variable name, and holds no value or source."""
+    if not isinstance(value, dict):
+        return None
+    file = value.get("file") if isinstance(value.get("file"), dict) else {}
+    status = file.get("status")
+    digest, preset = file.get("sha256"), file.get("preset")
+    raw = value.get("env")
+    names = (
+        [n for n in raw if isinstance(n, str) and SETUP_ENV_NAME.fullmatch(n)]
+        if isinstance(raw, list)
+        else []
+    )
+    return {
+        "file": {
+            "status": status if status in SETUP_FILE_STATUS else "none",
+            "sha256": digest
+            if isinstance(digest, str) and SETUP_DIGEST.fullmatch(digest)
+            else None,
+            "preset": preset
+            if isinstance(preset, str) and SPARSE_PRESET.fullmatch(preset)
+            else None,
+        },
+        "env": sorted(set(names))[:MAX_SETUP_ENV],
+        "untrusted": value.get("untrusted") is True,
     }
 
 

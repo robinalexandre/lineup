@@ -145,6 +145,23 @@ struct SessionsRemoteTests {
             SessionRightsReport.self,
             from: Data(#"{"session_id": "s", "machine": null, "command_id": null, "reported_at": null, "rights": null}"#.utf8))
         #expect(none.rights == nil && none.reportedAt == nil)
+        #expect(rights.setup == nil)
+    }
+
+    @Test("The repository setup is a status and names; an older runner has none and an odd status reads as absent")
+    func repositorySetup() throws {
+        let json = #"""
+            {"permission_mode": "default", "setup": {"file": {"status": "changed", "sha256": "aaaaaaaaaaaaaaaa", "preset": "web"},
+             "env": ["TOKEN", "API_KEY"], "untrusted": false}}
+            """#
+        let rights = try HubJSON.decode(SessionRights.self, from: Data(json.utf8))
+        #expect(rights.setup == RightsSetup(status: .changed, preset: "web", env: ["TOKEN", "API_KEY"]))
+        let odd = try HubJSON.decode(
+            SessionRights.self, from: Data(#"{"setup": {"file": {"status": "hacked"}, "untrusted": true}}"#.utf8))
+        #expect(odd.setup == RightsSetup(status: .absent, untrusted: true))
+        let repo = try HubJSON.decode(RemoteRepo.self, from: Data(#"{"id": "widgets", "default": true, "sparse": ["web", "api"]}"#.utf8))
+        #expect(repo.sparse == ["web", "api"])
+        #expect(try HubJSON.decode(RemoteRepo.self, from: Data(#"{"id": "widgets"}"#.utf8)).sparse == [])
     }
 
     @Test("A branch is checked as the hub checks it")

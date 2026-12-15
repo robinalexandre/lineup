@@ -304,6 +304,16 @@ id, the runner runs only its own fixed commands with no shell, tells the hub sig
 as yes or no, and updates only with its own switch `clis allow` on (off by default) and for a
 request the hub took from a trusted device.
 
+A repository's setup file, sparse presets and per-folder variables (runner 1.16, `repo_setup`
+in an agent's `supports`) add only optional fields: `repos[].sparse` on the runner's poll,
+`base.sparse` on a start (alone, or with a `kind`), `rights.setup` on the `started` event and
+in `GET /sessions/{id}/rights`. An older hub drops the fields it does not know; a runner older
+than 1.16 never says `repo_setup`, so the hub refuses a preset for it with `422
+agent_unsupported` and the apps show no preset picker; an older app ignores `sparse` and
+`setup`. The hub's expected runner version rises to 1.16. Nothing the hub answers can name a
+command, a path or a variable: it carries a preset's name, the runner checks it against the
+file approved on the computer, and only names and a status come back.
+
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is
 listed, and an older app never calls them. A session an automation starts is an ordinary

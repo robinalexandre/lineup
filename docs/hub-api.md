@@ -2797,10 +2797,27 @@ for a session no run from the app has reported yet.
     "files": [{"source": "project", "path": ".claude/settings.json", "found": true},
               {"source": "local", "path": ".claude/settings.local.json", "found": false},
               {"source": "runner", "path": "this run's settings", "found": true}],
-    "truncated": false                    // more than 200 rules or 50 hooks: the rest left out
+    "truncated": false,                   // more than 200 rules or 50 hooks: the rest left out
+    "setup"?: {                           // runner 1.16 and later; absent before
+      "file": {"status": "none" | "approved" | "not_approved" | "changed" | "invalid",
+               "sha256": "16 hex digits" | null, "preset": "web" | null},
+      "env": ["TOKEN", "API_KEY"],        // names only: never a value, a source or a path
+      "untrusted": false                  // a pull request head that may come from a fork
+    }
   } | null
 }
 ```
+
+- `setup` (runner 1.16, `repo_setup` in the agent's `supports`): where the repository's
+  `.lineup/worktree.yaml` stands on the computer (`approved` only after the user approved its
+  exact bytes there; `changed` once it differs from the approved one, which the apps say as
+  "Repository setup changed, approve on the computer"), the sparse preset the worktree was
+  made with and the names of the variables set for the folder on that computer. The hub
+  keeps nothing else of it: a name that is not `[A-Z][A-Z0-9_]*`, an unknown status or a
+  malformed digest is dropped. A start's `base` may carry `sparse` (a preset name,
+  `[a-z0-9][a-z0-9_-]{0,39}`), alone or with a `kind`: `422` (`base.sparse`) for a runner without
+  `repo_setup` (`agent_unsupported`) or a preset the folder does not offer (the poll's
+  `repos[].sparse`, names from the approved file). See [sessions.md](sessions.md).
 
 - `source`: `project` is the folder's `.claude/settings.json`, `local` its
   `.claude/settings.local.json` (looked for from the run's folder up to the allowed folder
@@ -3320,7 +3337,7 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "awake": "on" | "off" | null}],             // kept awake while a session runs, its
                                                             // own switch (null: no runner, or one
                                                             // older than 1.10)
- "expected_versions": {"uploader": "1.7", "runner": "1.15"}}
+ "expected_versions": {"uploader": "1.7", "runner": "1.16"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
