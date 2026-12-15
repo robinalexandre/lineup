@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from lineup_agent import hub_dev, hub_session_ci_watch, hub_session_drafts
+from lineup_agent import hub_sessions_remote as remote
 from tests.test_hub import assert_error
 from tests.test_hub_check_job import TOKEN
 from tests.test_hub_github import ENTRY, PR_ID, RECORD
@@ -29,7 +30,13 @@ FAILING = {"build": {"state": "failed", "link": JOB_LINK, "run": 88}}
 async def watched(routes, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(hub_dev, "github_login", lambda request: "me")
     routes.app.include_router(hub_session_ci_watch.router)
-    routes.watcher = hub_session_ci_watch.serve(routes.app, str(tmp_path / "hub"))
+    routes.watcher = hub_session_ci_watch.serve(
+        routes.app,
+        str(tmp_path / "hub"),
+        remote.AutomationSessions(routes.app),
+        remote.check_trusted,
+        remote.prompt_space,
+    )
     routes.pushed = []
     routes.app.state.hub_push = SimpleNamespace(enabled=True, notify=routes.pushed.append)
     yield routes

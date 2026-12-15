@@ -193,7 +193,13 @@ from lineup_agent.hub_session_live import router as hub_session_live_router
 from lineup_agent.hub_session_usage import router as hub_session_usage_router
 from lineup_agent.hub_sessions import open_sessions
 from lineup_agent.hub_sessions import router as hub_sessions_router
-from lineup_agent.hub_sessions_remote import AutomationSessions, RemoteQueue, waiting_rows
+from lineup_agent.hub_sessions_remote import (
+    AutomationSessions,
+    RemoteQueue,
+    check_trusted,
+    prompt_space,
+    waiting_rows,
+)
 from lineup_agent.hub_sessions_remote import router as hub_sessions_remote_router
 from lineup_agent.hub_signing import load_key, note_signer
 from lineup_agent.hub_space import open_space_settings
@@ -3494,7 +3500,9 @@ def start_hub(
         if app.state.hub_sessions_remote is not None:
             # A session's PR news in its transcript, and the switch that fixes failed checks by
             # itself, capped, on a trusted device's say (hub_session_ci_watch.py).
-            watcher = serve_ci_watch(app, settings.hub_path)
+            watcher = serve_ci_watch(
+                app, settings.hub_path, AutomationSessions(app), check_trusted, prompt_space
+            )
             if app.state.hub_cache is not None:
                 app.state.hub_cache.subscribe(watcher.on_changes)
             tasks.append(asyncio.create_task(watcher.run()))

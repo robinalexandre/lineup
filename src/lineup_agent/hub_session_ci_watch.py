@@ -23,7 +23,7 @@ import json
 import logging
 import sqlite3
 import threading
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -38,7 +38,6 @@ from lineup_agent.hub import ROUTE, AppDevice, HubError, invalid, not_found, rea
 from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_push import APPROVED_VOTES, CHANGES_VOTES, Event
 from lineup_agent.hub_sessions import SessionStore, clean_line
-from lineup_agent.hub_sessions_remote import AutomationSessions, check_trusted, prompt_space
 
 if TYPE_CHECKING:
     from lineup_agent.hub_cache import Change
@@ -389,9 +388,22 @@ class CiWatcher:
     """Reads the dev activity every minute, and when a computer's check changed it, keeps the
     news and carries out the switches. One at a time: a tick starts after the last ended."""
 
-    def __init__(self, app: FastAPI, store: WatchStore) -> None:
+    def __init__(
+        self,
+        app: FastAPI,
+        store: WatchStore,
+        sender: Any,
+        trusted: Callable[[Request, Any], None],
+        space: Callable[[Any, dict[str, Any]], str],
+    ) -> None:
+        # What of the sessions' queue it may use, given by main.py as the automations' runner
+        # is (no module but main.py imports it): ``sender`` is an AutomationSessions,
+        # ``trusted`` the gate's ``check_trusted`` and ``space`` the pushes' ``prompt_space``.
         self.app = app
         self.store = store
+        self.sender = sender
+        self.trusted = trusted
+        self.space = space
         self._lock = asyncio.Lock()
         self._tasks: set[asyncio.Task[None]] = set()
 
@@ -569,7 +581,7 @@ class CiWatcher:
                     return Stop("not_trusted", pr["id"])
                 try:
                     lead = words(language)["auto"].format(n=attempts, max=watch["max_attempts"])
-                    sent = await AutomationSessions(self.app).send(
+                    sent = await self.sender.send(
                         session_id, f"{lead}\n\n{text}", MODE, watch["device_id"]
                     )
                 except (TargetRefused, HubError) as refused:
@@ -637,7 +649,7 @@ class CiWatcher:
             Event(
                 kind="session.prompt",
                 item_id=f"ci-watch:{watch['session_id']}",
-                space=prompt_space(self.app, {**item, "title": ref, "body": body}),
+                space=self.space(self.app, {**item, "title": ref, "body": body}),
                 title=clean_line(said["title"].format(ref=ref), 120),
                 body=clean_line(body, 140),
                 thread="sessions",
@@ -725,7 +737,7 @@ async def set_ci_watch(session_id: str, request: Request, device: AppDevice) -> 
     if prs is None:
         raise not_found("No such session.")
     if enabled:
-        check_trusted(request, device)
+        watcher.trusted(request, device)
         if device.client == "web":
             raise HubError(
                 403,
@@ -753,9 +765,15 @@ async def set_ci_watch(session_id: str, request: Request, device: AppDevice) -> 
     return respond(request, await _state(request, watcher, session_id, prs))
 
 
-def serve(app: FastAPI, hub_dir: str) -> CiWatcher:
+def serve(
+    app: FastAPI,
+    hub_dir: str,
+    sender: Any,
+    trusted: Callable[[Request, Any], None],
+    space: Callable[[Any, dict[str, Any]], str],
+) -> CiWatcher:
     """The watcher, with its own file; main.py starts it and subscribes it to the cache."""
-    watcher = CiWatcher(app, WatchStore(Path(hub_dir) / DB_FILE))
+    watcher = CiWatcher(app, WatchStore(Path(hub_dir) / DB_FILE), sender, trusted, space)
     app.state.hub_ci_watch = watcher
     return watcher
 
