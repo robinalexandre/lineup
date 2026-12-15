@@ -83,8 +83,8 @@ describe('Aujourd’hui: a terminal session waiting there', () => {
     expect(row).toHaveTextContent('Réponds dans le terminal');
     expect(within(row).getByRole('img', { name: 'À toi' })).toBeInTheDocument();
     expect(within(row).getByRole('link')).toHaveAttribute('href', `/lineup/session/${SESSION}`);
-    // Informational: nothing to allow or deny from the app.
-    expect(within(row).queryByRole('button')).toBeNull();
+    // Informational: nothing to allow or deny from the app, only to mark it handled.
+    expect(within(row).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Marquer comme traité']);
   });
 
   it('is read on every device once opened, as kind terminal', async () => {
