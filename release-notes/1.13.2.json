@@ -1,0 +1,25 @@
+{
+  "version": "1.13.2",
+  "notes": {
+    "en": [
+      "Today: anything under To handle can be marked as handled, from a button, a swipe or the context menu; it comes back only when something new happens on it.",
+      "Mac: sheets such as Hand to Claude, Acknowledge, Snooze or Park close again with Cancel and Escape.",
+      "The app now carries the same version number as your server."
+    ],
+    "fr": [
+      "Aujourd’hui : chaque élément d’À traiter peut être marqué comme traité (bouton, glissement ou menu) et ne revient que s’il se passe du nouveau.",
+      "Mac : les fenêtres comme Confier à Claude, Accuser réception, Reporter ou Mettre de côté se ferment de nouveau avec Annuler et Échap.",
+      "L’app porte maintenant le même numéro de version que ton serveur."
+    ],
+    "es": [
+      "Hoy: cada elemento de Por atender se puede marcar como atendido, con un botón, deslizando o desde el menú contextual; vuelve solo si ocurre algo nuevo.",
+      "Mac: las hojas como Pasar a Claude, Confirmar, Posponer o Aparcar vuelven a cerrarse con Cancelar y Escape.",
+      "La app lleva ahora el mismo número de versión que tu servidor."
+    ],
+    "zh-Hans": [
+      "今天：“待处理”中的任何事项都可以通过按钮、滑动或上下文菜单标记为已处理；只有出现新情况时才会再次出现。",
+      "Mac：“交给 Claude”、“确认”、“稍后提醒”或“搁置”等窗口又可以用“取消”和 Esc 关闭了。",
+      "应用现在与你的服务器使用相同的版本号。"
+    ]
+  }
+}
