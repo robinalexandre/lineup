@@ -6383,6 +6383,8 @@ SERVICE_DIRS = (
     "/usr/sbin",
     "/sbin",
 )
+STARTUP_FILE = "Lineup session runner.cmd"
+STARTUP_STOP_HINT = "A runner it already started keeps running until 'off' or the next logoff."
 SERVICE_TIMEOUT = 30
 LINGER_HINT = (
     "On a server nobody logs in to, run 'loginctl enable-linger' once so it starts at boot."
@@ -6438,6 +6440,49 @@ def service_file(platform: str) -> Path | None:
     return None
 
 
+def service_startup_file() -> Path:
+    """The launcher in the user's Startup folder: it needs no administrator rights."""
+    appdata = os.environ.get("APPDATA")
+    roaming = Path(appdata) if appdata else Path.home() / "AppData" / "Roaming"
+    return roaming / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / STARTUP_FILE
+
+
+def service_startup_script(command: list[str]) -> str:
+    """The launcher's lines: ``start`` returns at once and the runner has no window of its own
+    when ``pythonw`` runs it; ``%`` is doubled because a batch file reads it as a variable."""
+    run = " ".join(f'"{a}"'.replace("%", "%%") for a in command)
+    return "\r\n".join(
+        ["@echo off", "rem Starts the Lineup session runner at logon.", f'start "" /MIN {run}', ""]
+    )
+
+
+def service_spawn(argv: list[str]) -> None:
+    """Starts ``argv`` detached from this console, so it outlives the setup. The one place a
+    test can answer in its stead."""
+    flags = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED_PROCESS, NEW_PROCESS_GROUP, NO_WINDOW
+    subprocess.Popen(  # noqa: S603 (a list, no shell; the runner's own command)
+        argv,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=flags,
+        close_fds=True,
+    )
+
+
+def _service_install_startup(command: list[str], refused: str) -> int:
+    launcher = service_startup_file()
+    try:
+        launcher.parent.mkdir(parents=True, exist_ok=True)
+        launcher.write_bytes(service_startup_script(command).encode("utf-8"))
+        service_spawn(command)
+    except OSError as error:
+        return _service_failed("Startup launcher", f"{error} (schtasks /Create: {refused})")
+    print(f"Service installed and started: Startup launcher {launcher} (at logon)")
+    print(f"A scheduled task was refused ({refused or 'no answer'}); the launcher needs no rights.")
+    return 0
+
+
 def _unit_quote(text: str) -> str:
     escaped = text.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$")
     return f'"{escaped}"'
@@ -6490,17 +6535,35 @@ def service_state(platform: str) -> tuple[bool, bool | None]:
         return True, code == 0
     if platform == "windows":
         code, out = service_exec(["schtasks", "/Query", "/TN", SERVICE_TASK, "/FO", "LIST", "/V"])
-        return code == 0, (code == 0 and "Running" in out) or None
+        if code == 0:
+            return True, ("Running" in out) or None
+        return service_startup_file().is_file(), None
     return False, None
+
+
+def _task_installed() -> bool:
+    return service_exec(["schtasks", "/Query", "/TN", SERVICE_TASK])[0] == 0
+
+
+def service_form(platform: str) -> str | None:
+    """Which form keeps the runner alive on Windows: the scheduled task or, when that needs
+    rights the user lacks, a launcher in their Startup folder."""
+    if platform != "windows":
+        return None
+    if _task_installed():
+        return "scheduled task"
+    return "Startup launcher" if service_startup_file().is_file() else None
 
 
 def service_summary(platform: str) -> str:
     installed, running = service_state(platform)
     if not installed:
         return "not installed · run service install"
+    form = service_form(platform)
+    kind = f" ({form})" if form else ""
     if running is None:
-        return "installed"
-    return "installed · running" if running else "installed · not running"
+        return f"installed{kind}"
+    return f"installed{kind} · running" if running else f"installed{kind} · not running"
 
 
 def service_hint(platform: str) -> str | None:
@@ -6550,7 +6613,8 @@ def service_install(files: Files, platform: str) -> int:
         made = ["schtasks", "/Create", "/TN", SERVICE_TASK, "/SC", "ONLOGON", "/RL", "LIMITED"]
         code, out = service_exec([*made, "/F", "/TR", run])
         if code != 0:
-            return _service_failed("schtasks /Create", out)
+            return _service_install_startup(command, out)
+        service_startup_file().unlink(missing_ok=True)
         code, out = service_exec(["schtasks", "/Run", "/TN", SERVICE_TASK])
         if code != 0:
             return _service_failed("schtasks /Run", out)
@@ -6569,9 +6633,19 @@ def service_uninstall(platform: str) -> int:
         service_exec(["systemctl", "--user", "disable", "--now", SERVICE_UNIT])
     elif platform == "windows":
         service_exec(["schtasks", "/End", "/TN", SERVICE_TASK])
+        launcher = service_startup_file()
+        had_launcher = launcher.is_file()
+        try:
+            launcher.unlink(missing_ok=True)
+        except OSError as error:
+            return _service_failed("Removing the Startup launcher", str(error))
         code, out = service_exec(["schtasks", "/Delete", "/TN", SERVICE_TASK, "/F"])
-        if code != 0 and not service_state(platform)[0]:
-            print("No service installed.")
+        if code != 0 and not _task_installed():
+            if not had_launcher:
+                print("No service installed.")
+                return 0
+            print("Service removed: the Startup launcher.")
+            print(STARTUP_STOP_HINT)
             return 0
         if code != 0:
             return _service_failed("schtasks /Delete", out)
