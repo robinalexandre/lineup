@@ -5,6 +5,16 @@ import Foundation
 /// terminal on the computer; it installs and pairs everything there. The app never builds the
 /// line itself: it shows `command` as the hub wrote it.
 public enum ComputerSetup {
+    /// The apps are trusted ones (iPhone, Mac), so a new code lets Lineup drive the computer's
+    /// sessions unless the person turns it off; the web, never trusted, does not offer it.
+    public static let drivesByDefault = true
+
+    /// The folder to send with the code: what was typed, trimmed, only when Lineup drives.
+    public static func folder(_ typed: String, drive: Bool) -> String? {
+        let folder = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        return drive && !folder.isEmpty ? folder : nil
+    }
+
     /// The hub's rule for a computer's name: `^[a-z0-9][a-z0-9._-]{0,39}$`.
     public static func isValidMachine(_ name: String) -> Bool {
         name.wholeMatch(of: /[a-z0-9][a-z0-9._-]{0,39}/) != nil

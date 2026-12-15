@@ -42,7 +42,7 @@ struct AddComputerView: View {
     @Environment(DevicesStore.self) private var devices
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
-    @State private var drives = true
+    @State private var drives = ComputerSetup.drivesByDefault
     @State private var folder = ""
     @State private var phase: Phase = .form
     @State private var creating = false
@@ -340,8 +340,7 @@ struct AddComputerView: View {
     }
 
     private var trimmedFolder: String? {
-        let folder = folder.trimmingCharacters(in: .whitespacesAndNewlines)
-        return drives && !folder.isEmpty ? folder : nil
+        ComputerSetup.folder(folder, drive: drives)
     }
 
     private var canCreate: Bool { ComputerSetup.isValidMachine(name) }
