@@ -1557,13 +1557,13 @@ class RemoteQueue:
             db, stamp = self.store.db, iso(self.now)
             db.execute(
                 "INSERT INTO remote_machines (machine, computer, repos, runner_version, coder, "
-                "last_poll_at, shell, cleanup, agents, sleep) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "last_poll_at, shell, cleanup, agents, sleep, awake) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT (machine) DO UPDATE SET computer = excluded.computer, "
                 "repos = excluded.repos, runner_version = excluded.runner_version, "
                 "coder = excluded.coder, last_poll_at = excluded.last_poll_at, "
                 "shell = excluded.shell, cleanup = excluded.cleanup, agents = excluded.agents, "
-                "sleep = excluded.sleep",
+                "sleep = excluded.sleep, awake = excluded.awake",
                 (
                     machine,
                     report["computer"],
@@ -1575,6 +1575,7 @@ class RemoteQueue:
                     report["cleanup"],
                     json.dumps(report["agents"]) if report["agents"] is not None else None,
                     report["sleep"],
+                    report["awake"],
                 ),
             )
             asleep = self._sleep_for_runner(machine, report["sleep"], stamp)
@@ -2283,10 +2284,14 @@ def _report(body: dict[str, Any]) -> dict[str, Any]:
     sleep = body.get("sleep")
     if sleep is not None and sleep not in COMPUTER:
         raise invalid("sleep", "sleep is on or off: this computer's own switch for sleeping.")
+    awake = body.get("awake")
+    if awake is not None and awake not in COMPUTER:
+        raise invalid("awake", "awake is on or off: this computer's own switch for staying awake.")
     return {
         "agents": _reported_agents(body.get("agents")),
         "shell": shell,
         "sleep": sleep,
+        "awake": awake,
         "cleanup": cleanup,
         "computer": computer,
         "repos": repos,

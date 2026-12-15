@@ -21,6 +21,7 @@ native Windows Python). docs/sessions.md and docs/hub-api.md §8.4 describe it.
 from __future__ import annotations
 
 import argparse
+import atexit
 import base64
 import binascii
 import contextlib
@@ -42,7 +43,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.9"
+VERSION = "1.10"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -3353,6 +3354,128 @@ def sleep_exec(argv: list[str]) -> tuple[int, str]:
     return done.returncode, (done.stderr or done.stdout or "").strip()
 
 
+# --- Staying awake while a session runs -----------------------------------------------------
+
+
+def awake_on(config: dict[str, Any]) -> bool:
+    """This computer's own switch for staying awake while a run goes on: on unless turned
+    off here."""
+    awake = config.get("awake")
+    return not (isinstance(awake, dict) and awake.get("enabled") is False)
+
+
+def awake_command(platform: str, pid: int) -> list[str] | None:
+    """The system's own idle-sleep inhibitor as a child process, tied to ``pid`` (the
+    runner's): it ends by itself when that process does, so it is never left held. None
+    where the inhibitor is no program (Windows) or not installed."""
+    if platform == "macos":
+        return ["caffeinate", "-i", "-w", str(pid)] if shutil.which("caffeinate") else None
+    if platform == "linux" and shutil.which("systemd-inhibit") and shutil.which("tail"):
+        return [
+            "systemd-inhibit",
+            "--what=idle",
+            "--who=Lineup",
+            "--why=A session from Lineup runs",
+            "--mode=block",
+            "tail",
+            f"--pid={pid}",
+            "-f",
+            "/dev/null",
+        ]
+    return None
+
+
+def awake_exec(argv: list[str]) -> subprocess.Popen:
+    """The one place the inhibitor starts, so a test can answer in its stead."""
+    return subprocess.Popen(  # noqa: S603 (a fixed command of awake_command, no shell)
+        argv,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+class KeepAwake:
+    """Holds the system's idle-sleep inhibitor while the runner has a run, a shell command
+    or a setup script going, and releases it when the last one ends or the runner stops.
+    Display sleep and lid-close behaviour stay with the OS. Where the inhibitor cannot be
+    had it holds nothing, and says why once."""
+
+    def __init__(self, platform: str | None = None, files: Files | None = None) -> None:
+        self.platform = platform or service_platform()
+        self.files = files
+        self.child: subprocess.Popen | None = None
+        self.holder: threading.Thread | None = None
+        self.released = threading.Event()
+        self.told = False
+        atexit.register(self.release)
+
+    @property
+    def held(self) -> bool:
+        if self.child is not None:
+            if self.child.poll() is None:
+                return True
+            self.child = None
+        return self.holder is not None and self.holder.is_alive()
+
+    def sync(self, wanted: bool) -> None:
+        """Holds when ``wanted`` and not held yet; releases when not wanted."""
+        if not wanted:
+            self.release()
+        elif not self.held:
+            self.hold()
+
+    def hold(self) -> None:
+        if self.platform == "windows":
+            self._hold_windows()
+            return
+        command = awake_command(self.platform, os.getpid())
+        if command is None:
+            self._cannot("no idle-sleep inhibitor found")
+            return
+        try:
+            self.child = awake_exec(command)
+        except OSError as error:
+            self._cannot(str(error))
+
+    def release(self) -> None:
+        child, self.child = self.child, None
+        if child is not None and child.poll() is None:
+            with contextlib.suppress(OSError):
+                child.terminate()
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                child.wait(5)
+        holder, self.holder = self.holder, None
+        if holder is not None:
+            self.released.set()
+            holder.join(5)
+
+    def _hold_windows(self) -> None:
+        """SetThreadExecutionState belongs to the thread that calls it: a thread of its own
+        sets it and clears it, and Windows drops it with the process."""
+        self.released = threading.Event()
+        released = self.released
+
+        def run() -> None:
+            import ctypes  # noqa: PLC0415 (Windows only)
+
+            continuous, system = 0x80000000, 0x00000001
+            call = ctypes.windll.kernel32.SetThreadExecutionState  # type: ignore[attr-defined]
+            call(continuous | system)
+            try:
+                released.wait()
+            finally:
+                call(continuous)
+
+        self.holder = threading.Thread(target=run, daemon=True)
+        self.holder.start()
+
+    def _cannot(self, why: str) -> None:
+        if not self.told and self.files is not None:
+            log(self.files, f"keep awake: {why}")
+        self.told = True
+
+
 class Capture:
     """What one stream printed, bounded: its first and last bytes, the middle counted."""
 
@@ -3705,6 +3828,7 @@ class Runner:
         self.activity_kinds: frozenset[str] = frozenset()
         # When the computer's status last went with a poll (API §8.9).
         self.status_state: dict[str, Any] = {}
+        self.awake = KeepAwake(files=files)
 
     def upload(self) -> None:
         """The reply on its way: the uploader sends what the transcript gained."""
@@ -3738,6 +3862,8 @@ class Runner:
             # Whether the app may put this computer to sleep (its own switch, `sleep`): the
             # hub sends no request while it is off.
             "sleep": "on" if sleep_on(self.config) else "off",
+            # Whether it keeps itself awake while a run goes on (its own switch, `awake`).
+            "awake": "on" if awake_on(self.config) else "off",
             # The coding agents found here and what each can do from the app: the hub starts
             # a session only with an agent its runner reports installed.
             "agents": self.agents(),
@@ -3775,7 +3901,20 @@ class Runner:
         for live in list(self.lives.values()):
             live.thread.join(seconds)
 
+    def keep_awake(self) -> None:
+        """Holds the idle-sleep inhibitor while anything runs and the switch is on."""
+        self.awake.sync(awake_on(self.config) and bool(self.running()))
+
     def step(self, wait: int = POLL_WAIT) -> dict[str, Any]:
+        """One poll, with the idle-sleep inhibitor settled before it (a run that ended during
+        the last one lets go now, not after the next wait) and after it (a run it started)."""
+        self.keep_awake()
+        try:
+            return self._step(wait)
+        finally:
+            self.keep_awake()
+
+    def _step(self, wait: int) -> dict[str, Any]:
         """One poll: stops what the app asked to stop, then claims what waits, as far as
         this computer can take it now: a message to a session whose process still runs
         goes into that process, any other starts one."""
@@ -4040,6 +4179,7 @@ def run_loop(files: Files, once: bool = False) -> int:
         if once:
             runner.keep_alive = 0.0
             runner.join()
+            runner.awake.release()
             return 0
 
 
@@ -4922,6 +5062,19 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     cl.add_argument("state", nargs="?", choices=("on", "off"))
+    aw = commands.add_parser(
+        "awake",
+        help="keep this computer awake while a session runs (on, off)",
+        description=(
+            "Awake: on (the default), while this runner has a run, a shell command or a setup "
+            "script going it holds the system's own idle-sleep inhibitor (caffeinate -i on "
+            "macOS, systemd-inhibit on Linux, SetThreadExecutionState on Windows) and lets go "
+            "when the last one ends or the runner stops. Display sleep and lid-close "
+            "behaviour stay with the OS. Kept in remote.json, which the hub never writes. "
+            "With no state, shows where it stands."
+        ),
+    )
+    aw.add_argument("state", nargs="?", choices=("on", "off"))
     rc = commands.add_parser(
         "remote-control",
         help="show the sessions started from Lineup in the Claude app too (on, off)",
@@ -5115,6 +5268,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return shell_command(files, config, args.state)
     if args.command == "sleep":
         return sleep_switch_command(files, config, args.state)
+    if args.command == "awake":
+        return awake_command_switch(files, config, args.state)
     if args.command == "cleanup":
         return cleanup_command(files, config, args.state)
     if args.command == "remote-control":
@@ -5187,6 +5342,20 @@ def remote_control_command(files: Files, config: dict[str, Any], state: str | No
         return 0
     now = "on" if remote_control_on(config) else "off"
     print(f"Remote Control for sessions from Lineup: {now} on this computer.")
+    return 0
+
+
+def awake_command_switch(files: Files, config: dict[str, Any], state: str | None) -> int:
+    """``awake on|off``: this computer's own switch for staying awake while a session runs,
+    changed here only and said to the hub; with no state, where it stands."""
+    if state is not None:
+        config["awake"] = {"enabled": state == "on"}
+        save_config(files, config)
+        told = tell_hub(files)
+        print(f"Kept awake while a session runs: {state} on this computer ({told}).")
+        return 0
+    now = "on" if awake_on(config) else "off"
+    print(f"Kept awake while a session runs: {now} on this computer.")
     return 0
 
 
@@ -5377,6 +5546,7 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         "  Agents            " + (", ".join(found) or "none found"),
         f"  Shell commands    {'on' if shell_on(config) else 'off · run shell on to allow'}",
         f"  Sleep from app    {'allowed' if sleep_on(config) else 'denied · run sleep allow'}",
+        f"  Kept awake        {'on' if awake_on(config) else 'off · run awake on'}",
         f"  Worktree clean-up {'on' if cleanup_on(config) else 'off · preview only'}",
         f"  Remote Control    {'on' if remote_control_on(config) else 'off · Lineup only'}",
         f"  Hub              {where}",

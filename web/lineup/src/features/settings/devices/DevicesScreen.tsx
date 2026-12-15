@@ -333,6 +333,12 @@ function ComputerDetail({ computer, now, onChanged }: { computer: ComputerStatus
             </div>
           ))}
         </dl>
+        {computer.awake === 'on' || computer.awake === 'off' ? (
+          <div className="assistant-row">
+            <span>{copy.awake}</span>
+            <span className="t-secondary">{computer.awake === 'on' ? copy.awakeOn : copy.awakeOff}</span>
+          </div>
+        ) : null}
         {versions.length > 0 ? (
           <div className="assistant-row">
             <span>{copy.versions}</span>

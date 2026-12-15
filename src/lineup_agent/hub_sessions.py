@@ -1163,6 +1163,11 @@ _SCHEMA = (
     );
     CREATE INDEX remote_sleeps_machine ON remote_sleeps (machine, created_at);
     """,
+    # Whether the computer keeps itself awake while a session runs, as its runner says it
+    # (runner 1.10, API §8.9): null for a runner that does not say.
+    """
+    ALTER TABLE remote_machines ADD COLUMN awake TEXT;
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word

@@ -101,6 +101,36 @@ def test_a_runner_older_than_sleep_says_nothing_of_it(client, app_token, runner)
     assert computer(client, app_token)["sleep"] is None
 
 
+def test_the_computer_says_whether_it_stays_awake_while_a_session_runs(client, app_token, runner):
+    poll(client, runner, status=status(), awake="on")
+    assert computer(client, app_token)["awake"] == "on"
+    poll(client, runner, awake="off")
+    assert computer(client, app_token)["awake"] == "off"
+    (listed,) = get(client, app_token, "/sessions/computers")["computers"]
+    assert listed["awake"] == "off"
+
+
+def test_a_runner_older_than_awake_says_nothing_of_it(client, app_token, runner):
+    poll(client, runner, status=status())
+    assert computer(client, app_token)["awake"] is None
+
+
+def test_an_odd_awake_switch_is_refused(client, runner):
+    refused = client.post(
+        f"{BASE}/sessions/remote/runner/poll",
+        json={"machine": "mac", "computer": "on", "awake": "maybe"},
+        headers=bearer(runner),
+    )
+    assert refused.status_code == 422
+
+
+def test_a_runner_before_awake_shows_needs_update(client, app_token, runner):
+    poll(client, runner, status=status(), version="1.9")
+    assert "runner" in computer(client, app_token)["needs_update"]
+    poll(client, runner, version="1.10")
+    assert computer(client, app_token)["needs_update"] == []
+
+
 def test_a_computer_quiet_for_long_is_offline(client, app_token, uploader):
     client.put(f"{BASE}/sessions/status", json=status(), headers=bearer(uploader))
     later(client, hours=2)

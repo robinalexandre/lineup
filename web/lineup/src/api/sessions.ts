@@ -299,6 +299,8 @@ export interface ComputerStatus {
   wake?: boolean;
   /** The computer's own sleep switch; null: no runner, or one older than 1.8. */
   sleep?: 'on' | 'off' | null;
+  /** Whether it keeps itself awake while a session runs (its own switch); null: no runner, or one older than 1.10. */
+  awake?: 'on' | 'off' | null;
 }
 
 export type ComputerState = 'running' | 'asleep' | 'online' | 'offline';
