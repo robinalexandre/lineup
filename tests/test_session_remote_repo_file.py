@@ -604,6 +604,34 @@ def test_a_secret_straddling_the_cut_is_masked_before_it(tmp_path):
     sr._KNOWN_SECRETS.clear()
 
 
+def test_a_secret_split_across_two_pieces_is_held_back_then_masked():
+    secret = "tok one " + "Zq9Xw2" * 4
+    sr._KNOWN_SECRETS.clear()
+    sr.note_secrets([secret])
+    first, whole = "said: tok one Zq9Xw2Zq", f"said: {secret} and more"
+    assert sr.hold_secret_prefix(first, False) == "said: "
+    assert sr.hold_secret_prefix(first, True) == first  # the final flush: nothing completes it
+    assert sr.hold_secret_prefix(whole, False) == "said: *** and more"
+    # Across the 2000 cut: the piece ends inside the value, the cut falls in the masked text.
+    long = "z " * 1000 + secret[:12]
+    assert sr.hold_secret_prefix(long, False) == "z " * 1000
+    assert sr.hold_secret_prefix("z " * 1000 + secret, True).endswith("***")
+    sr._KNOWN_SECRETS.clear()
+
+
+def test_a_big_stderr_is_read_bounded_and_a_cut_value_at_its_start_is_dropped(tmp_path):
+    secret = "tok_" + "Zq9Xw2" * 4
+    sr._KNOWN_SECRETS.clear()
+    sr.note_secrets([secret])
+    errors = tmp_path / "err"
+    # The read starts inside the value: its remains are dropped, the last line is kept.
+    errors.write_text("a" * (sr.STDERR_READ - 10) + secret + "\nlast line")
+    assert sr._stderr_tail(errors) == "last line"
+    errors.write_text("a" * (sr.STDERR_READ - 10) + secret)
+    assert "Zq9X" not in sr._stderr_tail(errors)
+    sr._KNOWN_SECRETS.clear()
+
+
 def test_the_activity_masks_the_whole_text_before_it_is_cut(paired):
     secret = "tok_" + "Zq9Xw2" * 4
     sr._KNOWN_SECRETS.clear()
