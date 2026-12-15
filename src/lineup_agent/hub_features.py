@@ -660,6 +660,7 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_from_issue",
             "dev_to_session",
             "dev_batch_send",
+            "sessions_ci_watch",
             "sessions_usage",
             "sessions_live_state",
             "sessions_plan",
