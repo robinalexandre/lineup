@@ -3678,8 +3678,9 @@ VERBS = {
 def activity_line(tool: str, tool_input: Any) -> str:
     """One short line of what a tool call does ("Running Bash: npm test", "Editing
     src/app.py"), from the same label the uploader sends, redacted."""
-    tool = su.clean_line(tool, 100) or "a tool"
-    label = su._label(tool_input)
+    tool = su.clean_line(mask_secrets(str(tool)), 100) or "a tool"
+    # Masked on the whole input, before the label and the line are cut.
+    label = su._label(mask_deep(tool_input))
     if tool == "Bash":
         line = f"Running Bash: {label}" if label else "Running Bash"
     elif tool == "AskUserQuestion":
@@ -3814,7 +3815,9 @@ class Activity:
         for slot in sorted(self.dirty):
             raw = self.texts.get(slot, "")
             shown = raw if slot in self.final else _whole_words(raw)
-            text = su.clean(shown, MAX_ACTIVITY_TEXT).rstrip() if shown.strip() else ""
+            text = (
+                su.clean(mask_secrets(shown), MAX_ACTIVITY_TEXT).rstrip() if shown.strip() else ""
+            )
             if text and text != self.sent.get(slot):
                 self.sent[slot] = text
                 texts.setdefault(slot[0], []).append({"kind": "text", "key": slot[1], "text": text})
@@ -4335,12 +4338,14 @@ class Live:
 
 
 def _stderr_tail(path: Path) -> str:
+    # A margin as long as the longest known secret (4 bytes a character at most), so a value
+    # that straddles the 2000-byte cut is whole when masked; cut only after masking.
+    margin = 4 * max((len(v) for v in _KNOWN_SECRETS), default=0)
     try:
-        raw = path.read_bytes()[-2000:]
+        raw = path.read_bytes()[-(2000 + margin) :]
     except OSError:
         return "Claude Code failed"
-    # Masked before the cut, so a value never survives as the half of one.
-    text = mask_secrets(raw.decode("utf-8", "replace"))
+    text = mask_secrets(raw.decode("utf-8", "replace"))[-2000:]
     lines = [line for line in text.splitlines() if line.strip()]
     return su.clean_line(lines[-1], 300) if lines else "Claude Code failed"
 

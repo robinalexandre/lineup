@@ -590,3 +590,32 @@ def test_resolved_values_are_known_secrets_from_then_on(tmp_path):
     sr.resolve_env(config, "widgets")
     assert sr.mask_secrets(f"x {SECRET} y") == "x *** y"
     sr._KNOWN_SECRETS.clear()
+
+
+def test_a_secret_straddling_the_cut_is_masked_before_it(tmp_path):
+    secret = "tok_" + "Zq9Xw2" * 4
+    sr._KNOWN_SECRETS.clear()
+    sr.note_secrets([secret])
+    errors = tmp_path / "err"
+    # The value starts 10 bytes before the 2000-byte boundary of the file's end.
+    errors.write_text(secret + "y" * (2000 - 10))
+    shown = sr._stderr_tail(errors)
+    assert "Zq9X" not in shown and shown.startswith("***")
+    sr._KNOWN_SECRETS.clear()
+
+
+def test_the_activity_masks_the_whole_text_before_it_is_cut(paired):
+    secret = "tok_" + "Zq9Xw2" * 4
+    sr._KNOWN_SECRETS.clear()
+    sr.note_secrets([secret])
+    # The label's own cut would leave half a value: the input is masked first.
+    line = sr.activity_line("Bash", {"command": "x" * (sr.su.MAX_LABEL - 8) + secret})
+    assert "tok_" not in line and "Zq9X" not in line
+    assert sr.activity_line("Bash", {"command": f"curl {secret}"}) == "Running Bash: curl ***"
+    flushed = sr.Activity()
+    slot = ("rc_1", "b")
+    flushed.texts[slot] = "z " * ((sr.MAX_ACTIVITY_TEXT - 8) // 2) + secret + " "
+    flushed.dirty, flushed.final = {slot}, {slot}
+    got = json.dumps(flushed.take(force=True))
+    assert "z z" in got and "tok_" not in got and "Zq9X" not in got
+    sr._KNOWN_SECRETS.clear()
