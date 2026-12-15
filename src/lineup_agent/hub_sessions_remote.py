@@ -370,6 +370,11 @@ def _base(body: dict[str, Any]) -> dict[str, str] | None:
     elif kind == "default" and ref is None:
         found = {"kind": "default"}
     elif kind == "branch" and isinstance(ref, str) and valid_branch(ref):
+        # A pull request head is checked out under pr/ only through its own source.
+        if ref.removeprefix("origin/").startswith("pr/"):
+            raise invalid(
+                "base", "A base is never a pull request branch: start from the pull request."
+            )
         found = {"kind": "branch", "ref": ref}
     elif kind == "commit" and isinstance(ref, str) and _BASE.fullmatch(ref):
         found = {"kind": "commit", "ref": ref}

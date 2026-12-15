@@ -501,3 +501,92 @@ def test_the_hub_takes_a_sparse_preset_by_name_only():
     for bad in ("Web", "-x", "a b", 5, "x" * 41):
         with pytest.raises(Exception):  # noqa: B017 (the hub's own refusal)
             hub_remote._base({"base": {"kind": "default", "sparse": bad}})
+
+
+# --- Fork code reached through a base, and secrets in an agent's own text ------------------
+
+
+@pytest.mark.parametrize("ref", ["pr/9/x", "origin/pr/9/x"])
+def test_a_base_that_is_a_pull_request_branch_runs_as_a_fork_with_no_secrets(
+    paired, repo, tmp_path, monkeypatch, ref
+):
+    project(repo, tmp_path)
+    assert approve(paired, monkeypatch) == 0
+    secrets = tmp_path / "secrets.env"
+    secrets.write_text(f"TOKEN={SECRET}\n")
+    sr.main(["setup", "widgets", "--env", f"TOKEN=file:{secrets}#TOKEN"], paired)
+    _git(repo, "branch", "pr/9/x", "main")
+    _git(repo, "update-ref", "refs/remotes/origin/pr/9/x", "main")
+    found = runner(paired)
+    cmd = command(branch="feat/from-fork", base={"kind": "branch", "ref": ref})
+    added: list[tuple[str, str, str]] = []
+    path = sr.folder_for(found, cmd, lambda *m: added.append(m))
+    assert added == [] and sr.made_worktrees(paired)[sr.worktree_id(path)]["fork"] is True
+    # Later messages of that session name no base, and the recorded worktree keeps the rule.
+    later = command(kind="send")
+    assert sr.untrusted_run(paired, later, path)
+    assert "TOKEN" not in sr.session_env(found, path, later)
+    assert sr.env_report(paired, found.config, path, later)["env"] == []
+
+
+def test_a_base_naming_a_branch_recorded_as_a_fork_is_a_fork(paired, repo, tmp_path):
+    project(repo, tmp_path)
+    sr.remember_worktree(paired, "widgets", str(repo), "contrib/x", str(tmp_path / "w"), True, True)
+    assert sr.base_is_fork(paired, {"kind": "branch", "ref": "contrib/x"})
+    assert sr.base_is_fork(paired, {"kind": "branch", "ref": "origin/contrib/x"})
+    assert not sr.base_is_fork(paired, {"kind": "branch", "ref": "main"})
+    assert not sr.base_is_fork(paired, {"kind": "default"})
+
+
+def test_the_hub_refuses_a_pull_request_branch_as_a_base():
+    from lineup_agent import hub_sessions_remote as hub_remote
+
+    for ref in ("pr/9/x", "origin/pr/9/x"):
+        with pytest.raises(Exception):  # noqa: B017 (the hub's own refusal)
+            hub_remote._base({"base": {"kind": "branch", "ref": ref}})
+
+
+def test_a_value_in_an_agents_own_text_never_reaches_the_hub_or_the_log(paired, tmp_path):
+    secret, short = "tok_" + "A1b2C3" * 4, "abc"
+    sr._KNOWN_SECRETS.clear()
+    sr.note_secrets([secret, short, secret + "-longer"])
+    errors = tmp_path / "err"
+    errors.write_text(f"boom\nfailed with {secret}-longer and {secret}\n")
+    assert sr._stderr_tail(errors) == "failed with *** and ***"
+    errors.write_text("x" * 1990 + secret)
+    assert secret[:8] not in sr._stderr_tail(errors)
+    assert sr.mask_secrets(f"{short} stays") == f"{short} stays"
+    sent: list[dict] = []
+
+    class Hub:
+        def call(self, method, path, body):
+            sent.append(body)
+            return {}
+
+    found = type("R", (), {"hub": Hub(), "files": paired})()
+    delivery = sr.Delivery(command(), "run-1")
+    sr.tell(found, delivery, "failed", f"Codex ended: {secret}")
+    sr.tell(
+        found,
+        delivery,
+        "activity",
+        items=[{"kind": "tool", "tool": "Bash", "text": f"echo {secret}-longer"}],
+    )
+    sr.log(paired, f"agent said {secret}")
+    assert secret not in json.dumps(sent) and "***" in json.dumps(sent)
+    assert secret not in paired.log.read_text()
+    sr._KNOWN_SECRETS.clear()
+
+
+def test_resolved_values_are_known_secrets_from_then_on(tmp_path):
+    secrets = tmp_path / "s.env"
+    secrets.write_text(f"TOKEN={SECRET}\n")
+    config = {
+        "repos": {"widgets": str(tmp_path / "repo")},
+        "worktree_env": {"widgets": {"TOKEN": {"from": "file", "ref": f"{secrets}#TOKEN"}}},
+    }
+    sr._KNOWN_SECRETS.clear()
+    sr._RESOLVED_ENV.clear()
+    sr.resolve_env(config, "widgets")
+    assert sr.mask_secrets(f"x {SECRET} y") == "x *** y"
+    sr._KNOWN_SECRETS.clear()

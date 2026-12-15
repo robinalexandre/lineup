@@ -175,9 +175,36 @@ def log(files: Files, message: str) -> None:
         su.private_dir(files.home)
         fd = os.open(str(files.log), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8", errors="replace") as fh:
-            fh.write(f"{su.iso(time.time())} {su.safe_text(message)}\n")
+            fh.write(f"{su.iso(time.time())} {mask_secrets(su.safe_text(message))}\n")
     except OSError:
         pass
+
+
+# Every variable value this process resolved, so no text of an agent's reaches the hub or a
+# log with one in it (an error that echoes its environment, a printed command).
+_KNOWN_SECRETS: set[str] = set()
+MIN_SECRET_MASK = 6
+
+
+def note_secrets(values: Any) -> None:
+    _KNOWN_SECRETS.update(v for v in values if isinstance(v, str) and len(v) >= MIN_SECRET_MASK)
+
+
+def mask_secrets(text: str) -> str:
+    """The text with each known secret value (longest first) replaced by ``***``."""
+    for value in sorted(_KNOWN_SECRETS, key=len, reverse=True):
+        text = text.replace(value, "***")
+    return text
+
+
+def mask_deep(value: Any) -> Any:
+    if isinstance(value, str):
+        return mask_secrets(value)
+    if isinstance(value, list):
+        return [mask_deep(item) for item in value]
+    if isinstance(value, dict):
+        return {key: mask_deep(item) for key, item in value.items()}
+    return value
 
 
 class Hub:
@@ -371,12 +398,29 @@ UNTRUSTED_CODEX = (
 )
 
 
+def base_is_fork(files: Files, base: Any) -> bool:
+    """Whether a start's base is code that may come from a fork: a ``pr/`` branch (with or
+    without ``origin/``), or a branch a worktree recorded as a fork holds."""
+    ref = base.get("ref") if isinstance(base, dict) else None
+    if not isinstance(ref, str):
+        return False
+    name = ref.removeprefix("origin/")
+    if name.startswith("pr/"):
+        return True
+    return any(
+        entry.get("fork") and entry.get("branch") in (ref, name)
+        for entry in made_worktrees(files).values()
+    )
+
+
 def untrusted_run(files: Files, command: dict[str, Any], cwd: str | None) -> bool:
     """Whether a command runs on code that may come from a fork: a pull request start that
     is not vouched for, a worktree recorded as one (so every later message keeps the rule
     even when it names no pull request), or any ``pr/`` branch."""
     entry = made_worktrees(files).get(worktree_id(cwd)) if cwd else None
     if entry and entry.get("fork"):
+        return True
+    if base_is_fork(files, command.get("base")):
         return True
     if command.get("pr") is not None:
         return pr_untrusted(command["pr"])
@@ -2923,6 +2967,7 @@ def resolve_env(config: dict[str, Any], repo: str) -> tuple[dict[str, str], list
     cache_key = (repo, *(f"{n}={s['from']}:{s['ref']}" for n, s in specs.items()))
     cached = _RESOLVED_ENV.get(cache_key)
     if cached and time.monotonic() - cached[0] < 30:
+        note_secrets(cached[1][0].values())
         return dict(cached[1][0]), list(cached[1][1])
     values: dict[str, str] = {}
     missing: list[str] = []
@@ -2932,6 +2977,7 @@ def resolve_env(config: dict[str, Any], repo: str) -> tuple[dict[str, str], list
             missing.append(name)
         else:
             values[name] = value
+    note_secrets(values.values())
     _RESOLVED_ENV.clear()
     _RESOLVED_ENV[cache_key] = (time.monotonic(), (dict(values), list(missing)))
     return values, missing
@@ -3546,7 +3592,9 @@ def folder_for(
     branch = command.get("branch")
     if branch:
         pr = command.get("pr")
-        fork = pr_untrusted(pr) if pr is not None else str(branch).startswith("pr/")
+        fork = (
+            pr_untrusted(pr) if pr is not None else str(branch).startswith("pr/")
+        ) or base_is_fork(runner.files, command.get("base"))
 
         def made(path: str, new_branch: bool) -> None:
             remember_worktree(runner.files, repo, root, branch, path, new_branch, fork)
@@ -3592,9 +3640,9 @@ def tell(
     runner: Runner, delivery: Delivery, name: str, detail: str | None = None, **extra: Any
 ) -> bool:
     """One event of a command to the hub; answers whether the app asked to stop it."""
-    body: dict[str, Any] = {"run_id": delivery.run_id, "event": name, **extra}
+    body: dict[str, Any] = {"run_id": delivery.run_id, "event": name, **mask_deep(extra)}
     if detail:
-        body["detail"] = su.clean_line(detail, 500)
+        body["detail"] = su.clean_line(mask_secrets(detail), 500)
     if name in ("done", "failed", "canceled") and (presence := su.computer_presence()):
         body["presence"] = presence
     try:
@@ -4291,7 +4339,9 @@ def _stderr_tail(path: Path) -> str:
         raw = path.read_bytes()[-2000:]
     except OSError:
         return "Claude Code failed"
-    lines = [line for line in raw.decode("utf-8", "replace").splitlines() if line.strip()]
+    # Masked before the cut, so a value never survives as the half of one.
+    text = mask_secrets(raw.decode("utf-8", "replace"))
+    lines = [line for line in text.splitlines() if line.strip()]
     return su.clean_line(lines[-1], 300) if lines else "Claude Code failed"
 
 
