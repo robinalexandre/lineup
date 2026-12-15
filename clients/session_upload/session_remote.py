@@ -44,7 +44,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.16"
+VERSION = "1.18"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -3996,6 +3996,7 @@ class Live:
             delivery = by_id.get(command_id)
             if delivery is None or not items:
                 continue
+            note_announced(self.runner, self.session_id, items)
             if tell(self.runner, delivery, "activity", items=items) and delivery.active:
                 self.stop(delivery.id)
 
@@ -5446,6 +5447,232 @@ def clis_command(files: Files, config: dict[str, Any], state: str | None, auto: 
     return 0
 
 
+# --- A session's dev servers (runner 1.18) -------------------------------------------------
+#
+# With this computer's own switch (``ports allow``, off by default) the runner looks, every 20
+# seconds or so, for the TCP ports that processes of this user listen on and whose working folder
+# is inside a folder one of its sessions ran in. Only those are told to the hub, with the name of
+# the program (never its arguments or path); the runner makes no request to the server itself,
+# and the hub never proxies them: the app opens the address the user set here (``ports host``).
+# A stop from a trusted device ends the one process that listens on that port, looked up again
+# at that moment and only when it still belongs to the session's folder.
+
+DEV_ID = re.compile(r"ds_[0-9a-f]{16}")
+DEV_SCAN_EVERY = 20.0
+DEV_SESSIONS = 20
+DEV_HOST = re.compile(r"(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:]{2,45}\])")
+_DEV_URL = re.compile(
+    r"https?://(?:localhost|127\.0\.0\.1|\[::1\]):(\d{2,5})(/[A-Za-z0-9._~/%+-]{0,199})?"
+)
+_DEV_LOOPBACK = ("127.0.0.1", "[::1]", "localhost")
+_DEV_ALL = ("*", "[::]", "0.0.0.0")  # noqa: S104 (what a listener's address is compared with)
+
+
+def ports_on(config: dict[str, Any]) -> bool:
+    ports = config.get("ports")
+    return isinstance(ports, dict) and ports.get("enabled") is True
+
+
+def ports_host(config: dict[str, Any]) -> str | None:
+    """The address the user set for opening a preview from another device: a plain host name or
+    IP address, never a URL."""
+    ports = config.get("ports")
+    host = ports.get("host") if isinstance(ports, dict) else None
+    return host if isinstance(host, str) and DEV_HOST.fullmatch(host) else None
+
+
+def dev_exec(argv: list[str], seconds: float) -> tuple[int, str]:
+    """The one place a program of this section runs (a fixed argv, no shell): what it printed,
+    or nothing for a program that is missing or outlived its limit."""
+    try:
+        done = subprocess.run(  # noqa: S603 (a fixed lsof command)
+            argv,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=seconds,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return 127, ""
+    return done.returncode, done.stdout or ""
+
+
+def parse_listeners(text: str) -> list[dict[str, Any]]:
+    """``lsof -F pun`` lines into one entry per process and port: its pid, user, port and whether
+    it listens on this computer alone (``local``) or on every address (``all``)."""
+    found: dict[tuple[int, int], dict[str, Any]] = {}
+    pid = uid = None
+    command = ""
+    for line in text.splitlines():
+        tag, value = line[:1], line[1:]
+        if tag == "p" and value.isdigit():
+            pid, uid, command = int(value), None, ""
+        elif tag == "u" and value.isdigit():
+            uid = int(value)
+        elif tag == "c":
+            command = "".join(c for c in value if c.isprintable() and c not in "/\\")[:40]
+        elif tag == "n" and pid is not None and ":" in value:
+            host, _, port = value.rpartition(":")
+            if not port.isdigit() or not 1 <= int(port) <= 65535:
+                continue
+            bind = "local" if host in _DEV_LOOPBACK else "all"
+            key = (pid, int(port))
+            held = found.get(key)
+            if held is None or bind == "all":
+                found[key] = {
+                    "pid": pid,
+                    "uid": uid,
+                    "command": command,
+                    "port": int(port),
+                    "bind": bind,
+                    "host": "127.0.0.1" if host in _DEV_ALL else host.strip("[]"),
+                }
+    return list(found.values())
+
+
+def parse_cwds(text: str) -> dict[int, str]:
+    found: dict[int, str] = {}
+    pid = None
+    for line in text.splitlines():
+        tag, value = line[:1], line[1:]
+        if tag == "p" and value.isdigit():
+            pid = int(value)
+        elif tag == "n" and pid is not None and value.startswith("/"):
+            found[pid] = value
+    return found
+
+
+def session_listeners(runner: Runner) -> list[dict[str, Any]]:
+    """The listening ports of processes of this user whose folder is inside a session's, each
+    with that session's id, deepest folder first when two nest."""
+    folders = {k: v for k, v in list(runner.dev_folders.items()) if os.path.isdir(v)}
+    if not folders:
+        return []
+    code, text = dev_exec(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcun"], 10)
+    if code not in (0, 1) or not text:
+        return []
+    own = runner.own_pids() | {os.getpid()}
+    me = os.getuid() if hasattr(os, "getuid") else None
+    listeners = [
+        item
+        for item in parse_listeners(text)
+        if item["pid"] not in own and (me is None or item["uid"] == me)
+    ]
+    if not listeners:
+        return []
+    pids = ",".join(str(p) for p in sorted({i["pid"] for i in listeners}))
+    _, where = dev_exec(["lsof", "-nP", "-a", "-d", "cwd", "-p", pids, "-Fpn"], 10)
+    cwds = parse_cwds(where)
+    ordered = sorted(folders.items(), key=lambda kv: len(kv[1]), reverse=True)
+    found = []
+    for item in listeners:
+        cwd = cwds.get(item["pid"])
+        owner = next((sid for sid, folder in ordered if cwd and inside(cwd, folder)), None)
+        if owner is not None:
+            found.append({**item, "session_id": owner})
+    return found
+
+
+def dev_scan(runner: Runner) -> list[dict[str, Any]]:
+    """What goes to the hub: no pid, no folder, no user."""
+    servers = []
+    for item in sorted(session_listeners(runner), key=lambda i: (i["session_id"], i["port"])):
+        entry = {
+            "session_id": item["session_id"],
+            "port": item["port"],
+            "bind": item["bind"],
+            "process": item["command"] or None,
+        }
+        path = runner.dev_paths.get((item["session_id"], item["port"]))
+        if path:
+            entry["path"] = path
+        servers.append(entry)
+    return servers[:60]
+
+
+def note_announced(runner: Runner, session_id: str, items: Any) -> None:
+    """A ``http://localhost:<port>/path`` the agent printed: its path is kept, to open that page
+    of the server when it listens. Nothing is reported for a port that does not listen."""
+    if not ports_on(runner.config):
+        return
+    for item in items if isinstance(items, list) else []:
+        for value in item.values() if isinstance(item, dict) else []:
+            for found in _DEV_URL.finditer(value) if isinstance(value, str) else []:
+                port = int(found.group(1))
+                if 1 <= port <= 65535 and found.group(2):
+                    runner.dev_paths[(session_id, port)] = found.group(2)
+    while len(runner.dev_paths) > 100:
+        runner.dev_paths.pop(next(iter(runner.dev_paths)))
+
+
+def stop_dev_server(runner: Runner, session_id: str, port: int) -> dict[str, Any]:
+    """Ends the process listening on this port of the session, looked up again now. Only with
+    this computer's switch on, and never a process outside the session's folder."""
+    if not ports_on(runner.config):
+        return {"result": "refused", "code": "off"}
+    found = [
+        i for i in session_listeners(runner) if i["session_id"] == session_id and i["port"] == port
+    ]
+    if not found:
+        return {"result": "refused", "code": "not_found"}
+    try:
+        os.kill(found[0]["pid"], signal.SIGTERM)
+    except OSError as error:
+        log(runner.files, f"dev server {port}: not stopped: {error}")
+        return {"result": "failed", "code": "failed"}
+    log(runner.files, f"dev server on port {port} of a session: stopped")
+    return {"result": "done"}
+
+
+def send_dev_servers(runner: Runner) -> None:
+    try:
+        servers = dev_scan(runner)
+        runner.hub.call("POST", "/sessions/remote/runner/dev-servers", {"servers": servers})
+    except (su.HubError, su.Unreachable, OSError) as error:
+        log(runner.files, f"dev servers not told to the hub: {error}")
+
+
+def send_dev_stop(runner: Runner, request: dict[str, Any]) -> None:
+    found = stop_dev_server(runner, str(request.get("session_id")), request.get("port") or 0)
+    try:
+        runner.hub.call(
+            "POST", f"/sessions/remote/runner/dev-server-requests/{request['id']}", found
+        )
+    except (su.HubError, su.Unreachable) as error:
+        log(runner.files, f"{request['id']}: not told to the hub: {error}")
+    if found["result"] == "done":
+        send_dev_servers(runner)
+
+
+def ports_command(
+    files: Files, config: dict[str, Any], state: str | None, host: str | None, clear: bool
+) -> int:
+    """``ports allow|deny [--host ADDRESS]``: this computer's own switch for telling the app which
+    ports a session's programs listen on, and the address the app opens them at."""
+    ports = config.get("ports") if isinstance(config.get("ports"), dict) else {}
+    if host is not None and not DEV_HOST.fullmatch(host):
+        print("The address is a host name or an IP address, with no scheme, port or path.")
+        return 2
+    if state is None and host is None and not clear:
+        shown = "allowed" if ports_on(config) else "denied"
+        where = ports_host(config) or "none set"
+        print(f"Dev servers shown in Lineup: {shown} on this computer (address: {where}).")
+        return 0
+    if state is not None:
+        ports["enabled"] = state == "allow"
+    if host is not None:
+        ports["host"] = host
+    if clear:
+        ports.pop("host", None)
+    config["ports"] = ports
+    save_config(files, config)
+    told = tell_hub(files)
+    shown = "allowed" if ports_on(config) else "denied"
+    print(f"Dev servers shown in Lineup: {shown} on this computer ({told}).")
+    return 0
+
+
 # --- Staying awake while a session runs -----------------------------------------------------
 
 
@@ -5936,6 +6163,12 @@ class Runner:
         self.cli_busy: set[str] = set()
         self.cli_latest: dict[str, tuple[float, str | None]] = {}
         self.cli_auto_at = time.time()
+        # The dev servers (runner 1.18): the folder of each session this runner ran (the latest
+        # ones), the path of a local address an agent printed, and when the ports were last read.
+        self.dev_folders: dict[str, str] = {}
+        self.dev_paths: dict[tuple[str, int], str] = {}
+        self.dev_at = 0.0
+        self.dev_busy = threading.Lock()
 
     def upload(self) -> None:
         """The reply on its way: the uploader sends what the transcript gained."""
@@ -5977,6 +6210,9 @@ class Runner:
             # whether this computer does it by itself (runner 1.15).
             "cli_update": "on" if clis_update_on(self.config) else "off",
             "cli_auto": "on" if clis_auto_on(self.config) else "off",
+            # Whether it tells the app the ports a session's programs listen on (its own switch,
+            # `ports`), and the address the app opens them at (runner 1.18).
+            "dev_servers": "on" if ports_on(self.config) else "off",
             # The coding agents found here and what each can do from the app: the hub starts
             # a session only with an agent its runner reports installed.
             "agents": self.agents(),
@@ -5984,6 +6220,8 @@ class Runner:
         }
         if self.renamed:
             report["renamed"] = dict(self.renamed)
+        if ports_host(self.config):
+            report["dev_host"] = ports_host(self.config)
         now = time.time()
         if su.status_due(self.status_state, now):
             # The computer's battery, memory and disk ride the poll, a few times an hour.
@@ -6054,6 +6292,7 @@ class Runner:
         self.changes_requested(answer.get("changes"))
         self.worktrees_requested(answer.get("worktree_requests"))
         self.clis_requested(answer.get("cli_requests"))
+        self.dev_servers_step(answer.get("dev_server_requests"))
         self.auto_update()
         for command in answer.get("commands") or []:
             if not _sane(command):
@@ -6201,6 +6440,42 @@ class Runner:
         finally:
             with self.cli_lock:
                 self.cli_busy.discard(request["id"])
+
+    def dev_servers_step(self, requests: Any) -> None:
+        """With the switch on: the sessions' folders noted, the app's stops done and, every
+        DEV_SCAN_EVERY seconds, the ports read and told to the hub, each in a thread of its own."""
+        if not ports_on(self.config):
+            return
+        for sid, live in self.lives.items():
+            cwd = getattr(live, "cwd", None)
+            if isinstance(cwd, str) and cwd:
+                self.dev_folders.pop(sid, None)
+                self.dev_folders[sid] = cwd
+        while len(self.dev_folders) > DEV_SESSIONS:
+            self.dev_folders.pop(next(iter(self.dev_folders)))
+        for request in requests if isinstance(requests, list) else []:
+            port = request.get("port") if isinstance(request, dict) else None
+            if (
+                isinstance(request, dict)
+                and DEV_ID.fullmatch(str(request.get("id")))
+                and SESSION_ID.fullmatch(str(request.get("session_id")))
+                and isinstance(port, int)
+                and not isinstance(port, bool)
+            ):
+                threading.Thread(target=self._dev_stop, args=(request,), daemon=True).start()
+        if time.time() - self.dev_at >= DEV_SCAN_EVERY:
+            self.dev_at = time.time()
+            threading.Thread(target=self._dev_scan, daemon=True).start()
+
+    def _dev_scan(self) -> None:
+        if self.dev_busy.acquire(blocking=False):
+            try:
+                send_dev_servers(self)
+            finally:
+                self.dev_busy.release()
+
+    def _dev_stop(self, request: dict[str, Any]) -> None:
+        send_dev_stop(self, request)
 
     def auto_update(self) -> None:
         if not clis_auto_on(self.config) or time.time() - self.cli_auto_at < AUTO_UPDATE_EVERY:
@@ -7308,6 +7583,21 @@ def _parser() -> argparse.ArgumentParser:
     )
     cs.add_argument("state", nargs="?", choices=("allow", "deny"))
     cs.add_argument("--auto", action="store_true", help="with allow: update by itself, daily")
+    pt = commands.add_parser(
+        "ports",
+        help="show the ports a session's programs listen on in the app (allow, deny)",
+        description=(
+            "Dev servers in Lineup: with allow, this runner tells the app which local ports the "
+            "programs started from a session's folder listen on, with the program's name, and a "
+            "trusted app's Stop ends that program. Off by default; kept in remote.json, which the "
+            "hub never writes. Lineup never proxies a preview: the app's Open uses --host, the "
+            "address of this computer you reach on your own network or tailnet (a server "
+            "listening on this computer alone opens only at localhost)."
+        ),
+    )
+    pt.add_argument("state", nargs="?", choices=("allow", "deny"))
+    pt.add_argument("--host", help="this computer's address for opening a preview from a device")
+    pt.add_argument("--no-host", action="store_true", help="forget the address set with --host")
     cl = commands.add_parser(
         "cleanup",
         help="remove the worktrees whose pull requests ended, or only preview it (on, off)",
@@ -7575,6 +7865,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return sleep_switch_command(files, config, args.state)
     if args.command == "clis":
         return clis_command(files, config, args.state, args.auto)
+    if args.command == "ports":
+        return ports_command(files, config, args.state, args.host, args.no_host)
     if args.command == "awake":
         return awake_command_switch(files, config, args.state)
     if args.command == "cleanup":
@@ -8065,6 +8357,7 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         f"  Shell commands    {'on' if shell_on(config) else 'off · run shell on to allow'}",
         f"  Sleep from app    {'allowed' if sleep_on(config) else 'denied · run sleep allow'}",
         f"  Agent updates     {'allowed' if clis_update_on(config) else 'denied · run clis allow'}",
+        f"  Dev servers       {'shown' if ports_on(config) else 'hidden · run ports allow'}",
         f"  Kept awake        {'on' if awake_on(config) else 'off · run awake on'}",
         f"  Worktree clean-up {'on' if cleanup_on(config) else 'off · preview only'}",
         f"  Manual removal    {'on' if manage_on(config) else 'off · run manage on'}",

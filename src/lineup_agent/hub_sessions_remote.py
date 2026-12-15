@@ -46,6 +46,7 @@ from starlette.concurrency import run_in_threadpool
 
 from lineup_agent import (
     hub_agent_clis,
+    hub_dev_servers,
     hub_needs_you,
     hub_session_handover,
     hub_session_prs,
@@ -3569,6 +3570,10 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
         clis = hub_agent_clis.requests_of(request)
         clis.noted(machine, body.get("cli_update"), body.get("cli_auto"))
         found["cli_requests"] = clis.for_runner(machine)
+        # The apps' stops of a session's dev servers (hub_dev_servers.py, §8.15).
+        dev = hub_dev_servers.state_of(request)
+        dev.noted(machine, body.get("dev_servers"), body.get("dev_host"))
+        found["dev_server_requests"] = dev.for_runner(machine)
         asked = (
             found["commands"]
             or found["stop"]
@@ -3576,6 +3581,7 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
             or found.get("changes")
             or found["worktree_requests"]
             or found["cli_requests"]
+            or found["dev_server_requests"]
         )
         if asked or loop.time() >= deadline:
             return respond(request, found)

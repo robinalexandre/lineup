@@ -228,7 +228,8 @@ Device = {
   several agents or models, compared, one kept, §8.10) and `sessions_changes` (each session's
   changes in its folder, and the user's notes on them, §8.12) and `sessions_worktrees` (a
   computer's worktrees listed and removed on demand, §8.13) and `computers_clis` (a computer's
-  agent programs, their sign-in and update, its checks and log, §8.14) and `sessions_from_issue` (a session
+  agent programs, their sign-in and update, its checks and log, §8.14) and `sessions_dev_servers` (a session's dev servers, opened at the
+  computer's own address, §8.15) and `sessions_from_issue` (a session
   started from an issue or a pull request on a chosen base, §8.4) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
@@ -3337,7 +3338,7 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "awake": "on" | "off" | null}],             // kept awake while a session runs, its
                                                             // own switch (null: no runner, or one
                                                             // older than 1.10)
- "expected_versions": {"uploader": "1.7", "runner": "1.16"}}
+ "expected_versions": {"uploader": "1.7", "runner": "1.18"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
@@ -3776,6 +3777,48 @@ app words each check and says how to fix one that is not `ok`. `Request`: `{"id"
   masked, each cut at 200 characters.
 - Requests and the latest answers are kept in the hub's memory: after a restart the app asks
   again.
+
+### 8.15 A session's dev servers
+
+Feature `sessions_dev_servers` in `GET /about` (an older server lists none and answers `404` on
+these routes), runner 1.18 and later. The runner tells the hub the local TCP ports that
+programs started from a session's folder listen on, with the program's name (`node`, never its
+arguments or path). The runner makes no request to the servers: it reads the ports from the
+system only. Nothing is reported for a computer whose runner has not turned it on
+(`session_remote.py ports allow`, off by default, kept in `remote.json`, which the hub never
+writes): the hub drops a report from a computer whose last poll said `dev_servers: "off"`.
+
+The hub never proxies a preview and never opens a public tunnel. `url` is
+`http://<host>:<port><path>` with `host` the address the user set on that computer (`ports
+allow --host mac.local`, a plain host name or IP address: the computer itself, its local network
+or its tailnet) and `path` a path an agent printed in a `http://localhost:…` address. A server
+that listens on that computer alone (`bind: "local"`) has a `url` only for a loopback host
+(`localhost`, `127.0.0.1`, `[::1]`); otherwise `url` is `null` and `open_blocked` says why:
+`no_address` (none set) or `local_only`.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /sessions/{id}/dev-servers` | | `{"session_id", "machine", "host", "reported_at", "servers": [Server]}`: empty while the switch is off or the report is older than two minutes |
+| `POST /sessions/{id}/dev-servers/{port}/stop` | `{"confirmed": true}` | `202 {"stop": {"id", "state", "code"}}`. A trusted device only (`403` otherwise); `422 invalid` without `confirmed`; `404` for a port the computer did not report for this session; `409 runner_offline`, `runner_too_old` |
+| `POST /sessions/remote/runner/dev-servers` (`runner`) | `{"servers": [{"session_id", "port", "bind", "process"?, "path"?}]}` | `{"kept": bool}` (`false`, and nothing kept, while the computer's switch is off) |
+| `POST /sessions/remote/runner/dev-server-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?: "off" \| "not_found" \| "failed" \| "invalid"}` | `{"kept": true}` |
+
+`Server`: `{"port", "process", "bind": "local" \| "all", "url", "open_blocked", "stop": {"id",
+"state": "queued" \| "sent" \| "done" \| "refused" \| "failed" \| "expired", "code"} \| null}`.
+The runner's poll carries two optional fields, `dev_servers` (`"on"` or `"off"`) and `dev_host`,
+and the poll answer an optional `dev_server_requests: [{"id", "session_id", "port"}]`.
+
+- **Which processes**: only those of the runner's own user whose working folder is inside the
+  folder of a session this runner ran since it started (a session whose process or `!` command
+  it ran; the 20 latest), read with `lsof` about every 20 seconds. The runner's own agent
+  processes are left out. A computer without `lsof` reports nothing.
+- **Ownership**: the hub keeps only the servers of sessions its store says belong to the
+  reporting computer, and reads and stops a session through that computer alone.
+- **Stop** names a session and a port, never a process: the runner looks the listener up again,
+  refuses (`not_found`) when it no longer belongs to the session's folder, and sends it SIGTERM
+  only with its switch on (`off` otherwise).
+- Reports and stop requests are kept in the hub's memory: after a restart the next report
+  fills them again.
 
 ### 8.16 Handing a session over, and continuing after a reset
 
@@ -4412,6 +4455,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/remote/runner/worktree-requests/{id}` | `runner` | §8.13 |
 | `GET /sessions/computers/{machine}/agent-clis`, `POST …/agent-clis/{refresh,doctor,log}`, `POST …/agent-clis/{agent}/update` (feature `computers_clis`; an update needs a trusted device) | `app` | §8.14 |
 | `POST /sessions/remote/runner/cli-requests/{id}` | `runner` | §8.14 |
+| `GET /sessions/{id}/dev-servers`, `POST /sessions/{id}/dev-servers/{port}/stop` (feature `sessions_dev_servers`; a stop needs a trusted device) | `app` | §8.15 |
+| `POST /sessions/remote/runner/dev-servers`, `POST /sessions/remote/runner/dev-server-requests/{id}` | `runner` | §8.15 |
 | `GET /sessions/{id}/handover`, `POST`, `DELETE /sessions/{id}/continuation`, `GET`, `PUT /sessions/handover/settings`, `POST /sessions/{id}/handoff` (feature `sessions_handoff`; a hand-off and a choice or the setting turned on need a trusted device) | `app` | §8.16 |
 | `POST /sessions/remote/runner/changes` (`{"session_id", "request"?: "ch_…", "changes": RunnerChanges}` or `{"session_id", "request"?, "error": "not_found" \| "not_allowed" \| "not_git"}`; `RunnerChanges` is `Changes` with each list `{"files": [RunnerDiff file + "image"?], "truncated"}`) | `runner` | §8.12 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |

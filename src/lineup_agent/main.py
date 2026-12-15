@@ -134,6 +134,8 @@ from lineup_agent.hub_deployments import open_deployments
 from lineup_agent.hub_deployments import router as hub_deployments_router
 from lineup_agent.hub_dev import open_dev
 from lineup_agent.hub_dev import router as hub_dev_router
+from lineup_agent.hub_dev_servers import DevServers
+from lineup_agent.hub_dev_servers import router as hub_dev_servers_router
 from lineup_agent.hub_dreams import router as hub_dreams_router
 from lineup_agent.hub_feature_settings import router as hub_feature_settings_router
 from lineup_agent.hub_features import (
@@ -3346,6 +3348,8 @@ def start_hub(
         app.state.hub_worktree_requests = WorktreeRequests()
         # The apps' requests about each computer's agents (hub_agent_clis.py).
         app.state.hub_cli_requests = CliRequests()
+        # Each session's dev servers, as the computers report them (hub_dev_servers.py).
+        app.state.hub_dev_servers = DevServers()
         # Each computer's uploader sends them: POST /refresh has nothing to read again.
         app.state.hub_refresh_skips = {"sessions": "uploaded"}
     tasks: list[asyncio.Task] = []
@@ -3485,6 +3489,7 @@ def start_hub(
             "sessions_manage",
             "sessions_worktrees",
             "computers_clis",
+            "sessions_dev_servers",
         }
         if app.state.hub_push.enabled:
             # Each device's rules for the pushes of sessions (hub_session_live.py).
@@ -5095,6 +5100,7 @@ app.include_router(hub_passkeys_router)
 app.include_router(hub_session_changes_router)
 app.include_router(hub_worktree_manage_router)
 app.include_router(hub_agent_clis_router)
+app.include_router(hub_dev_servers_router)
 app.include_router(hub_sessions_remote_router)
 app.include_router(hub_automations_router)
 app.include_router(hub_session_drafts_router)

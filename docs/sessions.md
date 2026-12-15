@@ -1195,6 +1195,20 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   cargo from its marker files) and its setup script, each failing check saying how to fix it;
   "Show the connection log" reads the runner's last lines with paths, addresses and tokens
   masked.
+- **A session's dev servers** (feature `sessions_dev_servers`, runner 1.18,
+  [hub-api.md §8.15](hub-api.md#815-a-sessions-dev-servers)): above a session's transcript, a
+  strip lists the local ports that programs started from the session's folder listen on, with
+  the program's name (the runner never makes a request to the server). It needs two things on the computer, set there and nowhere else:
+  `session_remote.py ports allow` (off by default: until then nothing is reported) and
+  `ports --host <address>`, the address of that computer you reach on your own network or
+  tailnet (a host name or IP address). "Open" opens `http://<address>:<port>` straight from
+  your device: Lineup never proxies a preview and never opens a public tunnel. A server that
+  listens on that computer alone (the usual `localhost` default) opens only with `--host
+  localhost` on the computer itself; start it on all addresses (for example `--host 0.0.0.0`)
+  to open it from another device, and mind that anyone on that network can then reach it.
+  "Stop" (a trusted app only, after a confirmation) ends the one process that listens on that
+  port. Only processes of your own user whose working folder is inside a folder of a session
+  that runner ran since it started are shown; it needs `lsof`.
 - **Under a session's transcript,** when its computer is ready (open or closed: a closed
   session is resumed): a box to write to the session, with its mode (ask before acting,
   accept edits, plan first). A computer asleep or offline still takes the message, which

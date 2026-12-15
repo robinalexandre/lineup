@@ -283,6 +283,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// Hand a session to another agent or model, and continue one after its usage limit resets
     /// (§8.16). Only with `sessions`; an older hub has none of these routes.
     case sessionsHandoff = "sessions_handoff"
+    /// A session's dev servers, opened at the computer's own address (§8.15). Only with
+    /// `sessions`; an older hub has no route for it.
+    case sessionsDevServers = "sessions_dev_servers"
     /// Each computer's battery, CPU, memory, free disk and uptime, with when it was last seen
     /// (§8.9). Only with `sessions`; an older hub has no route for it.
     case computersStatus = "computers_status"
