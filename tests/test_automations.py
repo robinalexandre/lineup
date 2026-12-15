@@ -250,7 +250,7 @@ class FakeSessions:
         self.refuse = refuse
         self.states = {}
 
-    async def start(self, machine, repo, branch, text, mode, by):
+    async def start(self, machine, repo, branch, text, mode, by, precheck=None):
         if self.refuse:
             raise TargetRefused(self.refuse, "Turn on sessions from the app for mac.")
         command = {"id": f"rc_{len(self.started):016x}", "session_id": f"s{len(self.started)}"}
@@ -262,10 +262,22 @@ class FakeSessions:
                 "text": text,
                 "mode": mode,
                 "by": by,
+                "precheck": precheck,
             }
         )
         self.states[command["id"]] = {"state": "queued", "session_id": command["session_id"]}
         return command
+
+    async def send(self, session_id, text, mode, by):
+        command = {"id": f"rc_{len(self.started):016x}", "session_id": session_id}
+        self.started.append({"send": session_id, "text": text, "mode": mode, "by": by})
+        self.states[command["id"]] = {"state": "queued", "session_id": session_id}
+        return command
+
+    async def outcome(self, command_id):
+        return self.outcomes.get(command_id)
+
+    outcomes: dict = {}
 
     async def state(self, command_id):
         return self.states.get(command_id)
@@ -722,7 +734,7 @@ def test_only_a_trusted_device_sets_one_up_and_turns_it_on(client):
     assert paused.json()["automation"]["enabled"] is False
     listed = client.get(f"{BASE}/automations", headers=bearer(web)).json()
     assert [a["id"] for a in listed["automations"]] == [automation["id"]]
-    assert listed["targets"] == {"session": True, "job": False}
+    assert listed["targets"] == {"session": True, "continue": True, "job": False}
     assert listed["triggers"]["schedule"] is True and listed["triggers"]["check_failed"] is False
     assert client.delete(path, headers=bearer(untrusted)).status_code == 204
     assert client.get(path, headers=bearer(app_token)).status_code == 404

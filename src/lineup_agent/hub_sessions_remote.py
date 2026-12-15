@@ -44,7 +44,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from lineup_agent import hub_needs_you, hub_session_prs
-from lineup_agent.automations import TargetRefused
+from lineup_agent.automations import PRECHECK_CODES, REPLY_TAIL, TargetRefused
 from lineup_agent.hub import (
     _MACHINE,
     ROUTE,
@@ -133,6 +133,8 @@ COMPUTER = ("on", "off")
 
 # A message waits this long for its computer by default, at most MAX_QUEUE_HOURS.
 QUEUE_HOURS = 48
+# The first runner that runs a start's precheck (automations.py); an older one never gets one.
+PRECHECK_RUNNER = "1.13"
 MAX_QUEUE_HOURS = 168
 # A permission prompt or a question waits this long for the user, then is denied.
 PROMPT_LIFETIME = timedelta(minutes=30)
@@ -1241,6 +1243,62 @@ class RemoteQueue:
 
         return self._locked(work)
 
+    def start_with_precheck(
+        self,
+        machine: str,
+        repo: str,
+        branch: str | None,
+        text: str,
+        mode: str,
+        hours: int,
+        by: str,
+        runners: set[str],
+        precheck: str,
+    ) -> dict[str, Any]:
+        """A start whose computer runs ``precheck`` in the folder first (automations.py):
+        a runner older than ``PRECHECK_RUNNER`` cannot, and its start goes without, which
+        the answer says (``precheck``: "unsupported", else "queued")."""
+
+        def work() -> dict[str, Any]:
+            row = self._ready(machine, runners)
+            agent = CODING_AGENTS[0]
+            _agent_ready(row, machine, agent, False)
+            _model_ready(row, machine, agent, None, "model")
+            self._offered(row, machine, repo)
+            command = self._start_one(
+                machine, repo, branch, text, mode, hours, by, None, agent, None
+            )
+            if is_older(row["runner_version"], PRECHECK_RUNNER):
+                return {**command, "precheck": "unsupported"}
+            self.store.db.execute(
+                "UPDATE remote_commands SET precheck = ? WHERE id = ?", (precheck, command["id"])
+            )
+            return {**command, "precheck": "queued"}
+
+        return self._locked(work)
+
+    def automation_outcome(self, command_id: str) -> dict[str, Any] | None:
+        """What an automation's run left: its session's tokens and cost estimate (as the
+        session's ``usage``) and the end of the last reply it wrote."""
+
+        def work() -> dict[str, Any] | None:
+            row = self._command(command_id)
+            if row is None:
+                return None
+            usage = self.store._usage_of([row["session_id"]]).get(row["session_id"])
+            reply = self.store.db.execute(
+                "SELECT text FROM remote_activity WHERE command_id = ? AND kind = 'text' "
+                "ORDER BY seq DESC LIMIT 1",
+                (command_id,),
+            ).fetchone()
+            text = str(reply["text"] or "").strip() if reply else ""
+            return {
+                "usage": usage,
+                "last_reply": text[-REPLY_TAIL:] if text else None,
+            }
+
+        return self._locked(work)
+
     def _offered(self, row: Any, machine: str, repo: str | None) -> None:
         offered = {r.get("id") for r in _repos(row["repos"]) if isinstance(r, dict)}
         if repo is not None and repo not in offered:
@@ -2175,6 +2233,13 @@ class RemoteQueue:
                 )
             else:
                 self._finish(command_id, event, detail, stamp)
+                if (
+                    event == "canceled"
+                    and row["kind"] == "start"
+                    and any(str(detail).startswith(code) for code in PRECHECK_CODES)
+                ):
+                    # The computer's precheck stopped it: the session never began.
+                    self._drop_placeholder(row["session_id"])
             after = self._command(command_id)
             return {"state": after["state"], "stop": bool(after["stop_requested"])}
 
@@ -2437,6 +2502,9 @@ def _runner_command(
         found["base"] = json.loads(row["base"])
     if row["pr"]:
         found["pr"] = json.loads(row["pr"])
+    if row["precheck"] and row["kind"] == "start":
+        # The command the computer's owner accepted or not (runner 1.13).
+        found["precheck"] = row["precheck"]
     if race and row["kind"] != "shell":
         found["diff"] = True
     return found
@@ -3665,27 +3733,45 @@ class AutomationSessions:
         }
 
     async def start(
-        self, machine: str, repo: str, branch: str | None, text: str, mode: str, by: str
+        self,
+        machine: str,
+        repo: str,
+        branch: str | None,
+        text: str,
+        mode: str,
+        by: str,
+        precheck: str | None = None,
     ) -> dict[str, Any]:
         if mode not in PERMISSION_MODES:
             raise TargetRefused("invalid", f"{mode} is no mode a session starts in.")
         if not REPO_ID.fullmatch(repo) or (branch is not None and not valid_branch(branch)):
             raise TargetRefused("invalid", "The folder or the branch is not one a session takes.")
         queue = self._queue()
+        arguments = (machine, repo, branch, text[:MAX_TEXT], mode, QUEUE_HOURS, by, self._runners())
+        try:
+            if precheck:
+                return await run_in_threadpool(queue.start_with_precheck, *arguments, precheck)
+            return await run_in_threadpool(queue.start, *arguments)
+        except Refused as refused:
+            raise TargetRefused(refused.code, refused.detail) from None
+
+    async def send(self, session_id: str, text: str, mode: str, by: str) -> dict[str, Any]:
+        """A message into a session that exists (the "continue this session" target)."""
+        if mode not in PERMISSION_MODES:
+            raise TargetRefused("invalid", f"{mode} is no mode a session takes.")
+        queue = self._queue()
         try:
             return await run_in_threadpool(
-                queue.start,
-                machine,
-                repo,
-                branch,
-                text[:MAX_TEXT],
-                mode,
-                QUEUE_HOURS,
-                by,
-                self._runners(),
+                queue.send, session_id, text[:MAX_TEXT], mode, QUEUE_HOURS, by, self._runners()
             )
         except Refused as refused:
             raise TargetRefused(refused.code, refused.detail) from None
+
+    async def outcome(self, command_id: str) -> dict[str, Any] | None:
+        queue = getattr(self._app.state, "hub_sessions_remote", None)
+        if queue is None or not _COMMAND_ID.fullmatch(command_id):
+            return None
+        return await run_in_threadpool(queue.automation_outcome, command_id)
 
     async def state(self, command_id: str) -> dict[str, Any] | None:
         if not _COMMAND_ID.fullmatch(command_id):

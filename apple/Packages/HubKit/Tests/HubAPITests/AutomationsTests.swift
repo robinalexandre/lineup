@@ -54,6 +54,86 @@ struct AutomationsTests {
         #expect(page.limits.automations == 50 && page.limits.runsPerHour == 4)
     }
 
+    @Test("A hub with the new capabilities: GitHub events, a precheck, a grace, templates, what a run left")
+    func capabilities() throws {
+        let json = #"""
+            {"automations": [
+               {"id": "au_1", "name": "Merged", "enabled": true,
+                "target": {"kind": "session", "machine": "mac", "repo": "widgets", "mode": "auto",
+                           "precheck": "git diff --quiet", "precheck_digest": "3f9a0c1e5b7d2a44"},
+                "trigger": {"kind": "pr_merged", "repo": "me/widgets", "branch": "", "label": "agent", "author_me": true},
+                "last_run": {"id": "ar_1", "cause": "event", "status": "started", "note": "Update the runner.",
+                             "event": {"kind": "pr_merged", "repo": "me/widgets", "number": 4, "author": "alex",
+                                       "labels": ["agent"], "result": "approved"},
+                             "result": {"state": "done", "last_reply": "All done.",
+                                        "usage": {"input_tokens": 100, "output_tokens": 50, "cache_read_tokens": 10,
+                                                  "cost_usd": 0.12, "estimated": true}}}},
+               {"id": "au_2", "name": "Nightly", "enabled": true,
+                "target": {"kind": "continue", "session_id": "abc-1", "mode": "plan"},
+                "trigger": {"kind": "schedule", "cron": "0 3 * * *", "grace_minutes": 0},
+                "last_run": {"id": "ar_2", "cause": "schedule", "status": "started",
+                             "result": {"state": "skipped_precheck", "detail": "failed (exit 1)"}}}],
+             "capabilities": ["triggers", "precheck", "continue", "grace", "templates", "outcome"],
+             "targets": {"session": true, "continue": true, "job": true},
+             "triggers": {"schedule": true, "pr_merged": true},
+             "templates": [{"id": "pr_review", "name": "Daily PR review", "prompt": "Review.",
+                            "trigger": {"kind": "schedule", "cron": "0 9 * * 1-5"}}, {"id": "bad"}],
+             "limits": {"precheck": 500, "grace_minutes": 720, "default_grace_minutes": 10}}
+            """#
+        let page = try HubJSON.decode(AutomationsPage.self, from: Data(json.utf8))
+        let merged = page.automations[0]
+        #expect(merged.trigger == .github(event: .prMerged, repo: "me/widgets", branch: nil, label: "agent", authorMe: true))
+        #expect(merged.trigger.isEvent && merged.trigger.kind == .github)
+        #expect(merged.precheck == "git diff --quiet" && merged.precheckDigest == "3f9a0c1e5b7d2a44")
+        #expect(merged.lastRun?.note == "Update the runner.")
+        #expect(merged.lastRun?.event?.author == "alex" && merged.lastRun?.event?.labels == ["agent"])
+        #expect(merged.lastRun?.result.usage == AutomationRunUsage(tokens: 160, costUSD: 0.12))
+        #expect(merged.lastRun?.result.lastReply == "All done.")
+        let nightly = page.automations[1]
+        #expect(nightly.target == .continueSession(sessionID: "abc-1", mode: "plan"))
+        #expect(nightly.graceMinutes == 0 && nightly.precheck == nil)
+        #expect(nightly.lastRun?.state == .skippedPrecheck)
+        #expect(page.has("precheck") && page.offers(.continueSession) && page.offers(.github))
+        #expect(page.offers(.prMerged) && !page.offers(.prOpened))
+        #expect(page.templates == [AutomationTemplate(id: "pr_review", name: "Daily PR review", prompt: "Review.", cron: "0 9 * * 1-5")])
+        #expect(page.limits.precheck == 500 && page.limits.graceMinutes == 720 && page.limits.defaultGraceMinutes == 10)
+    }
+
+    @Test("An older hub offers none of it, and what the app sends stays as it was")
+    func olderHub() throws {
+        let page = try HubJSON.decode(AutomationsPage.self, from: Data(#"{"automations": []}"#.utf8))
+        #expect(page.capabilities.isEmpty && page.templates.isEmpty)
+        #expect(!page.offers(.continueSession) && !page.offers(.github) && !page.offers(.prOpened))
+        let plain = AutomationInput(
+            target: .session(machine: "mac", repo: "w", branch: nil, mode: "default"),
+            trigger: .schedule(cron: "0 3 * * *", nextAt: nil))
+        let body = bodyObject(Routes.Automations.update("au_1", plain).body)
+        #expect((body["target"] as? [String: Any])?.keys.sorted() == ["kind", "machine", "mode", "repo"])
+        #expect((body["trigger"] as? [String: String]) == ["kind": "schedule", "cron": "0 3 * * *"])
+    }
+
+    @Test("A precheck, a grace, an event and a session to continue are sent inside the target and the trigger")
+    func newBodies() throws {
+        let input = AutomationInput(
+            target: .session(machine: "mac", repo: "w", branch: nil, mode: "default"),
+            trigger: .schedule(cron: "0 3 * * *", nextAt: nil), precheck: "make check", graceMinutes: 30)
+        let body = bodyObject(Routes.Automations.update("au_1", input).body)
+        #expect((body["target"] as? [String: String])?["precheck"] == "make check")
+        #expect((body["trigger"] as? [String: Any])?["grace_minutes"] as? Int == 30)
+        let event = bodyObject(
+            Routes.Automations.update(
+                "au_1",
+                AutomationInput(
+                    target: .continueSession(sessionID: "abc-1", mode: "plan"),
+                    trigger: .github(event: .reviewRequested, repo: nil, branch: "main", label: nil, authorMe: false),
+                    precheck: "ignored for a continue target")
+            ).body)
+        #expect((event["target"] as? [String: String]) == ["kind": "continue", "session_id": "abc-1", "mode": "plan"])
+        let trigger = try #require(event["trigger"] as? [String: Any])
+        #expect(trigger["kind"] as? String == "review_requested" && trigger["branch"] as? String == "main")
+        #expect(trigger["repo"] == nil && trigger["author_me"] as? Bool == false)
+    }
+
     @Test("A run reads its event's facts, its refusal and its job; a refused or skipped run shows as such")
     func runs() throws {
         let json = #"""

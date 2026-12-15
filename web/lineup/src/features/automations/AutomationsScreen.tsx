@@ -48,6 +48,8 @@ import {
   runWorkStatus,
   targetSummary,
   triggerSummary,
+  graceSummary,
+  usageText,
   trustRefusal,
 } from './model';
 import { automationQuery, automationsQuery, detailKey, LIST_KEY } from './queries';
@@ -409,7 +411,23 @@ function AutomationPane({
           {target.kind === 'session' ? <span className="t-secondary"> · {modeLabel(target.mode)}</span> : null}
         </dd>
         <dt>{copy.detail.trigger}</dt>
-        <dd>{triggerSummary(trigger)}</dd>
+        <dd>
+          {triggerSummary(trigger)}
+          {graceSummary(trigger) ? <span className="t-footnote t-secondary automation-detail__zone">{graceSummary(trigger)}</span> : null}
+        </dd>
+        {target.kind === 'session' && target.precheck ? (
+          <>
+            <dt>{copy.more.precheck}</dt>
+            <dd>
+              <code className="t-mono automation-detail__url" data-hub-content>
+                {target.precheck}
+              </code>
+              {target.precheck_digest ? (
+                <span className="t-footnote t-secondary automation-detail__zone">{copy.more.precheckAccept(target.repo, target.precheck_digest)}</span>
+              ) : null}
+            </dd>
+          </>
+        ) : null}
         {trigger.kind === 'schedule' ? (
           <>
             <dt>{copy.detail.next}</dt>
@@ -488,6 +506,23 @@ function RunRow({ run, now }: { run: Run; now: Date }) {
         </p>
         {facts.length > 0 ? <p className="t-footnote t-secondary">{facts.join(' · ')}</p> : null}
         {run.tainted ? <p className="t-footnote t-secondary">{copy.run.eventHelp}</p> : null}
+        {run.note ? <p className="t-footnote t-secondary">{run.note}</p> : null}
+        {run.result.state === 'skipped_precheck' && run.result.detail ? (
+          <p className="t-footnote t-secondary">{run.result.detail}</p>
+        ) : null}
+        {run.result.usage ? (
+          <p className="t-footnote t-secondary" title={copy.more.run.tokensHelp}>
+            {usageText(run.result.usage)}
+          </p>
+        ) : null}
+        {run.result.last_reply ? (
+          <details className="automation-run__reply">
+            <summary className="t-footnote">{copy.more.run.lastReply}</summary>
+            <p className="t-footnote automation-detail__prompt" data-hub-content>
+              {run.result.last_reply}
+            </p>
+          </details>
+        ) : null}
       </div>
       <div className="assistant-row__actions">
         {session ? (

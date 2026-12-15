@@ -26,6 +26,7 @@ import base64
 import binascii
 import contextlib
 import hashlib
+import hmac
 import importlib.util
 import json
 import os
@@ -43,7 +44,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.12"
+VERSION = "1.13"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -127,6 +128,11 @@ class Files:
     def setup_logs(self) -> Path:
         """The output of each new worktree's setup script, one file per worktree."""
         return self.home / "remote-setup"
+
+    @property
+    def precheck_logs(self) -> Path:
+        """The output of each precheck run before an automation's session."""
+        return self.home / "remote-precheck"
 
     @property
     def archive_logs(self) -> Path:
@@ -1927,6 +1933,169 @@ def run_script(
     tail = _stderr_tail(output) if ending != "done" else ""
     log(files, f"{label} {ending} in {seconds} s ({output})" + (f": {tail}" if tail else ""))
     return ending
+
+
+# --- An automation's precheck ------------------------------------------------------------
+#
+# An automation may ask this computer to run a command in a folder before it starts a
+# session there, and to start none when the command exits non-zero. The command comes from
+# the hub, so it runs only once the user accepted it here, by its digest, as the setup script
+# is the user's own (`precheck NAME --accept DIGEST`, written to remote.json by the command
+# line only). Nothing of the hub's but that command reaches the shell, and no word of the
+# automation's prompt or facts is ever put in it.
+
+PRECHECK_TIMEOUT = 60
+MAX_PRECHECK_TIMEOUT = 600
+MAX_PRECHECK = 1000
+MAX_ACCEPTED = 20
+PRECHECK_DIGEST = re.compile(r"[0-9a-f]{64}")
+PRECHECK_PREFIX = re.compile(r"[0-9a-f]{8,64}")
+MAX_PENDING = 20
+MAX_VERDICTS = 200
+
+
+def precheck_full_digest(command: str) -> str:
+    """What is accepted and compared: the whole SHA-256 of the command."""
+    return hashlib.sha256(command.encode("utf-8")).hexdigest()
+
+
+def precheck_digest(command: str) -> str:
+    """What the app and the log show, to find the command by: the digest's first 16 digits."""
+    return precheck_full_digest(command)[:16]
+
+
+def _is_accepted(accepted: list[str], full: str) -> bool:
+    found = False
+    for digest in accepted:
+        found = hmac.compare_digest(digest, full) or found
+    return found
+
+
+def _precheck_file(files: Files, name: str) -> dict[str, Any]:
+    data = su.read_json(files.precheck_logs / name, {})
+    return data if isinstance(data, dict) else {}
+
+
+def _write_precheck_file(files: Files, name: str, data: dict[str, Any]) -> None:
+    su.private_dir(files.precheck_logs)
+    su.write_json(files.precheck_logs / name, data)
+
+
+def shown_safely(text: str) -> str:
+    """The text with each character that is not printable (but a newline and a tab) as a
+    visible escape, so a terminal sequence cannot hide or rewrite what is being accepted."""
+    return "".join(
+        ch if ch in "\n\t" or ch.isprintable() else ch.encode("unicode_escape").decode("ascii")
+        for ch in text
+    )
+
+
+def printable_precheck(text: str) -> bool:
+    return all(ch in "\n\t" or ch.isprintable() for ch in text)
+
+
+def note_pending_precheck(files: Files, repo: str, command: str) -> None:
+    """A command not accepted yet, kept whole on this computer: `precheck NAME --accept`
+    shows it in full and accepts from here, never from a digest typed from elsewhere. One
+    with a non-printable character is never kept."""
+    if not printable_precheck(command):
+        return
+    pending = _precheck_file(files, "pending.json")
+    pending[precheck_full_digest(command)] = {
+        "repo": repo,
+        "command": command,
+        "at": su.iso(time.time()),
+    }
+    newest = sorted(pending.items(), key=lambda kv: str(kv[1].get("at")))[-MAX_PENDING:]
+    _write_precheck_file(files, "pending.json", dict(newest))
+
+
+def pending_prechecks(files: Files, repo: str) -> dict[str, str]:
+    return {
+        digest: entry["command"]
+        for digest, entry in _precheck_file(files, "pending.json").items()
+        if PRECHECK_DIGEST.fullmatch(digest)
+        and isinstance(entry, dict)
+        and entry.get("repo") == repo
+        and isinstance(entry.get("command"), str)
+        and precheck_full_digest(entry["command"]) == digest
+    }
+
+
+def precheck_passed(files: Files, command_id: str, full: str) -> bool:
+    """Whether this command's precheck already passed here (a redelivered start reuses it)."""
+    verdict = _precheck_file(files, "verdicts.json").get(command_id)
+    return (
+        isinstance(verdict, dict)
+        and verdict.get("ok") is True
+        and isinstance(verdict.get("digest"), str)
+        and hmac.compare_digest(verdict["digest"], full)
+    )
+
+
+def record_precheck_pass(files: Files, command_id: str, full: str) -> None:
+    verdicts = _precheck_file(files, "verdicts.json")
+    verdicts[command_id] = {"ok": True, "digest": full, "at": su.iso(time.time())}
+    newest = sorted(verdicts.items(), key=lambda kv: str(kv[1].get("at")))[-MAX_VERDICTS:]
+    _write_precheck_file(files, "verdicts.json", dict(newest))
+
+
+def precheck_settings(config: dict[str, Any], repo: str) -> dict[str, Any]:
+    """A folder's precheck settings on this computer: the digests of the commands accepted
+    here and the seconds one may take."""
+    every = config.get("precheck")
+    raw = every.get(repo) if isinstance(every, dict) else None
+    raw = raw if isinstance(raw, dict) else {}
+    accepted = raw.get("accepted")
+    digests = (
+        [d for d in accepted if isinstance(d, str) and PRECHECK_DIGEST.fullmatch(d)]
+        if isinstance(accepted, list)
+        else []
+    )
+    timeout = raw.get("timeout")
+    if type(timeout) is not int or not 0 < timeout <= MAX_PRECHECK_TIMEOUT:
+        timeout = PRECHECK_TIMEOUT
+    return {"accepted": digests[:MAX_ACCEPTED], "timeout": timeout}
+
+
+def run_precheck(
+    files: Files,
+    config: dict[str, Any],
+    repo: str,
+    folder: str,
+    command: str,
+    stopped: Callable[[], bool] = lambda: False,
+) -> str | None:
+    """Why a start must not go ahead, as the detail its canceled event carries, or None to
+    go ahead. A command the user did not accept here is not run; one that exits non-zero,
+    times out or cannot start stops the run."""
+    if not printable_precheck(command):
+        return (
+            "precheck_not_accepted: refused, the command holds a character that cannot be "
+            "shown (an escape sequence): it is never kept or run"
+        )
+    full = precheck_full_digest(command)
+    settings = precheck_settings(config, repo)
+    if not _is_accepted(settings["accepted"], full):
+        note_pending_precheck(files, repo, command)
+        return (
+            f"precheck_not_accepted: review and accept it on this computer with "
+            f"'session_remote.py precheck {repo} --accept {full[:16]}'"
+        )
+    su.private_dir(files.precheck_logs)
+    env = run_env(os.environ)
+    env["LINEUP_FOLDER"] = folder
+    ending = run_script(
+        files,
+        f"precheck {repo}",
+        command,
+        folder,
+        env,
+        files.precheck_logs / f"{repo}.log",
+        settings["timeout"],
+        stopped,
+    )
+    return None if ending == "done" else f"skipped_precheck: {ending}"
 
 
 # --- One run -----------------------------------------------------------------------------
@@ -4450,6 +4619,8 @@ class Runner:
             delivery = self._claim(command)
             if delivery is None:
                 continue
+            if command.get("precheck") and self._precheck_stops(delivery):
+                continue
             if delivery.attempt > 1 and agent.took(self.paths, delivery):
                 # The agent took it before this runner restarted: never sent twice.
                 self.upload()
@@ -4519,6 +4690,30 @@ class Runner:
             self.hub.call("POST", f"/sessions/remote/runner/sleep/{sleep_id}", body)
         except (su.HubError, su.Unreachable) as error:
             log(self.files, f"{sleep_id}: not told to the hub: {error}")
+
+    def _precheck_stops(self, delivery: Delivery) -> bool:
+        """Runs the start's precheck in its folder; when it says no, ends the command
+        canceled with its reason (the hub shows the run as skipped) and answers True."""
+        command = delivery.command
+        full = precheck_full_digest(command["precheck"])
+        # A redelivered start (a restart, a lost answer) reuses the verdict recorded here for
+        # this command; with none recorded the precheck runs again, never skipped.
+        if precheck_passed(self.files, command["id"], full):
+            return False
+        repo = command.get("repo") or self.config.get("default")
+        folder = self.config["repos"].get(repo) if isinstance(repo, str) else None
+        if not folder or not os.path.isdir(folder):
+            why = "skipped_precheck: the folder is gone"
+        else:
+            why = run_precheck(
+                self.files, self.config, repo, folder, command["precheck"], lambda: False
+            )
+        if why is None:
+            record_precheck_pass(self.files, command["id"], full)
+            return False
+        log(self.files, f"{command['id']}: {why}")
+        tell(self, delivery, "canceled", why)
+        return True
 
     def _refuse(self, command: dict[str, Any], why: str) -> None:
         """A command its agent cannot take here, or cannot take guarded: claimed, then ended
@@ -4593,6 +4788,13 @@ def _sane(command: Any) -> bool:
         not isinstance(branch, str)
         or not branch.startswith(pr_branch(pr))
         or (pr_untrusted(pr) and command.get("permission_mode") == "auto")
+    ):
+        return False
+    precheck = command.get("precheck")
+    if precheck is not None and not (
+        command.get("kind") == "start"
+        and isinstance(precheck, str)
+        and 0 < len(precheck) <= MAX_PRECHECK
     ):
         return False
     if command.get("kind") == "shell":
@@ -5635,6 +5837,25 @@ def _parser() -> argparse.ArgumentParser:
     )
     se.add_argument("--no-include", action="store_true", help="ignore .worktreeinclude")
     se.add_argument("--include", action="store_true", help="copy what .worktreeinclude names")
+    pc = commands.add_parser(
+        "precheck",
+        help="which precheck commands of Lineup's automations may run in a folder (this "
+        "computer only)",
+        description=(
+            "An automation may carry a precheck: a command run with sh -c in the folder "
+            "before its session starts, the run being skipped when it exits non-zero. The "
+            "command comes from the hub, so it runs only once you accept its digest here "
+            "(the runner's log and the run in the app show it). Kept in remote.json under "
+            "precheck; the hub can never set it. With no option, shows the folder's settings."
+        ),
+    )
+    pc.add_argument("name", help="an allowed folder's name")
+    pc.add_argument("--accept", metavar="DIGEST", help="accept the command with this digest")
+    pc.add_argument("--revoke", metavar="DIGEST", help="stop accepting a command's digest")
+    pc.add_argument("--revoke-all", action="store_true", help="stop accepting every command")
+    pc.add_argument(
+        "--timeout", type=int, help=f"seconds a precheck may take ({PRECHECK_TIMEOUT} by default)"
+    )
     pe = commands.add_parser("permission", help="Claude Code's PermissionRequest hook")
     pe.add_argument("--command", dest="command_id", required=True)
     pe.add_argument("--run", required=True)
@@ -5782,6 +6003,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         )
     if args.command == "setup":
         return setup_command(files, config, args)
+    if args.command == "precheck":
+        return precheck_command(files, config, args)
     if args.command == "models":
         return models_command(files, config, args.agent, args.names, args.default)
     return run_loop(files, once=args.once)
@@ -5879,9 +6102,10 @@ def sleep_switch_command(files: Files, config: dict[str, Any], state: str | None
 
 
 def _drop_setup(config: dict[str, Any], name: str) -> None:
-    every = config.get("worktree_setup")
-    if isinstance(every, dict):
-        every.pop(name, None)
+    for key in ("worktree_setup", "precheck"):
+        every = config.get(key)
+        if isinstance(every, dict):
+            every.pop(name, None)
 
 
 def setup_command(files: Files, config: dict[str, Any], args: argparse.Namespace) -> int:
@@ -5965,6 +6189,83 @@ def setup_command(files: Files, config: dict[str, Any], args: argparse.Namespace
                 f"  Archive script     {settings['archive'] or 'none'}",
                 f"  Archive timeout    {settings['archive_timeout']} s",
                 f"  Archive output     {files.archive_logs}",
+            ]
+        )
+    )
+    return 0
+
+
+def precheck_command(files: Files, config: dict[str, Any], args: argparse.Namespace) -> int:
+    """``precheck NAME [options]``: the precheck commands a folder accepts, changed here only."""
+    name = args.name
+    if name not in config["repos"]:
+        print(f"Not an allowed folder: {name} (run allow first)", file=sys.stderr)
+        return 2
+    every = config.get("precheck")
+    every = every if isinstance(every, dict) else {}
+    settings = precheck_settings(config, name)
+    accepted, timeout = list(settings["accepted"]), settings["timeout"]
+    changed = False
+    for digest in (args.accept, args.revoke):
+        if digest is not None and not PRECHECK_PREFIX.fullmatch(digest):
+            print(
+                "A digest is 8 to 64 hexadecimal characters, as the app and the log show it.",
+                file=sys.stderr,
+            )
+            return 2
+    if args.accept:
+        # Accepted from what this computer itself received and kept, shown in full.
+        found = {
+            d: c for d, c in pending_prechecks(files, name).items() if d.startswith(args.accept)
+        }
+        if len(found) != 1:
+            print(
+                "No single pending command starts with that digest for this folder: a command "
+                "waits here only after an automation's run reached this computer with it.",
+                file=sys.stderr,
+            )
+            return 2
+        ((full, text),) = found.items()
+        print(f"Command to run with sh -c in {config['repos'][name]}:\n\n{shown_safely(text)}\n")
+        if input("Accept this command? [y/N] ").strip().lower() not in ("y", "yes"):
+            print("Not accepted.")
+            return 1
+        if not _is_accepted(accepted, full):
+            if len(accepted) >= MAX_ACCEPTED:
+                print(
+                    f"At most {MAX_ACCEPTED} commands are accepted: revoke one first.",
+                    file=sys.stderr,
+                )
+                return 2
+            accepted.append(full)
+            changed = True
+        pending = _precheck_file(files, "pending.json")
+        if pending.pop(full, None) is not None:
+            _write_precheck_file(files, "pending.json", pending)
+    if args.revoke:
+        kept = [d for d in accepted if not d.startswith(args.revoke)]
+        changed = changed or len(kept) != len(accepted)
+        accepted = kept
+    if args.revoke_all and accepted:
+        accepted, changed = [], True
+    if args.timeout is not None:
+        if not 0 < args.timeout <= MAX_PRECHECK_TIMEOUT:
+            print(f"The timeout is 1 to {MAX_PRECHECK_TIMEOUT} seconds.", file=sys.stderr)
+            return 2
+        timeout, changed = args.timeout, True
+    if changed:
+        every[name] = {"accepted": accepted, "timeout": timeout}
+        config["precheck"] = every
+        save_config(files, config)
+    waiting = ", ".join(d[:16] for d in pending_prechecks(files, name))
+    print(
+        "\n".join(
+            [
+                f"Prechecks of {name} ({config['repos'][name]})",
+                f"  Accepted commands  {', '.join(d[:16] for d in accepted) or 'none'}",
+                f"  Waiting for you    {waiting or 'none'}",
+                f"  Timeout            {timeout} s",
+                f"  Output             {files.precheck_logs}",
             ]
         )
     )

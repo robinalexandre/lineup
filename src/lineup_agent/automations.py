@@ -46,7 +46,7 @@ import os
 import re
 import secrets
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -67,11 +67,45 @@ RUNS_PER_HOUR = 6
 SEEN_DAYS = 30
 SEEN_KEPT = 5_000
 # A time of a schedule missed by a late check (a restart, a long task) still runs within
-# this; past it, the schedule waits for its next time.
-LOOK_BACK = timedelta(minutes=15)
-TARGETS = ("session", "job")
-TRIGGERS = ("schedule", "check_failed", "issue_labeled", "webhook")
-EVENT_TRIGGERS = frozenset({"check_failed", "issue_labeled", "webhook"})
+# the automation's grace (minutes; ``DEFAULT_GRACE`` unless its trigger says otherwise);
+# past it, the schedule waits for its next time.
+DEFAULT_GRACE = 15
+MAX_GRACE = 1_440
+TARGETS = ("session", "continue", "job")
+# The GitHub events that carry optional filters (repo, branch, label, author_me).
+FILTERED_TRIGGERS = (
+    "pr_opened",
+    "pr_ready",
+    "pr_merged",
+    "pr_closed",
+    "pr_conflicted",
+    "check_passed",
+    "review_submitted",
+    "review_requested",
+    "issue_opened",
+    "issue_assigned",
+    "issue_mentioned",
+    "deployment_finished",
+)
+TRIGGERS = ("schedule", "check_failed", "issue_labeled", "webhook", *FILTERED_TRIGGERS)
+EVENT_TRIGGERS = frozenset({"check_failed", "issue_labeled", "webhook", *FILTERED_TRIGGERS})
+# What a followed repository must allow for each event (followed_repos' kinds; "prs" else).
+FOLLOW_KIND = {
+    "check_failed": "ci",
+    "check_passed": "ci",
+    "deployment_finished": "ci",
+    "issue_labeled": "issues",
+    "issue_opened": "issues",
+    "issue_assigned": "issues",
+    "issue_mentioned": "issues",
+}
+# Events that fire only when the thing is addressed to the user (their review, their issue).
+OF_ME = frozenset({"review_requested", "issue_assigned", "issue_mentioned"})
+PRECHECK_LIMIT = 1_000
+# How a run ended when its computer's precheck stopped it (the runner's canceled detail).
+PRECHECK_CODES = ("skipped_precheck", "precheck_not_accepted")
+# What the end of the last reply may show of a run.
+REPLY_TAIL = 600
 SESSION_MODES = ("default", "acceptEdits", "plan", "auto")
 # The mode the apps' forms start a session target on. A target that names none still runs
 # in "default", as before; "auto" for an older computer's runner is queued as "default"
@@ -90,6 +124,9 @@ REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}")
 MACHINE = re.compile(r"[a-z0-9][a-z0-9._-]{0,39}")
 FOLDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 _BRANCH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}")
+LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?(?:\[bot\])?")
+_MENTION = re.compile(r"(?<![\w@/-])@([A-Za-z0-9][A-Za-z0-9-]{0,38})(?![\w-])")
+SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 # A check's or a label's name kept as a fact: letters, digits and a few signs only.
 NAME = re.compile(r"[\w .:/()\[\]#+@-]{1,100}")
 EVENT_ID = re.compile(r"[A-Za-z0-9._:#/@-]{1,200}")
@@ -292,6 +329,15 @@ def _target(value: Any) -> dict[str, Any]:
             "repo": _repo(value, "target.repo"),
             "complexity": _choice(value, "complexity", COMPLEXITIES, "normal"),
         }
+    if kind == "continue":
+        session_id = value.get("session_id")
+        if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
+            raise SpecError("target.session_id", "session_id is the session to continue.")
+        return {
+            "kind": "continue",
+            "session_id": session_id,
+            "mode": _choice(value, "mode", SESSION_MODES, "default"),
+        }
     machine = value.get("machine")
     if not isinstance(machine, str) or not MACHINE.fullmatch(machine):
         raise SpecError("target.machine", "machine is the computer's sync name, such as mac.")
@@ -305,13 +351,35 @@ def _target(value: Any) -> dict[str, Any]:
         raise SpecError(
             "target.branch", "branch is a plain branch name (letters, digits, . _ / -)."
         )
-    return {
+    found = {
         "kind": "session",
         "machine": machine,
         "repo": folder,
         "branch": branch,
         "mode": _choice(value, "mode", SESSION_MODES, "default"),
     }
+    if precheck := _precheck(value.get("precheck")):
+        found["precheck"] = precheck
+    return found
+
+
+def _precheck(value: Any) -> str | None:
+    """The command the computer runs in the folder before a run, or None for none."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str):
+        raise SpecError("target.precheck", "precheck is a command, as text.")
+    kept = value.strip()
+    if not kept or not all(ch in "\n\t" or ch.isprintable() for ch in kept):
+        raise SpecError("target.precheck", "precheck is a command, without control characters.")
+    if len(kept) > PRECHECK_LIMIT:
+        raise SpecError("target.precheck", f"precheck is at most {PRECHECK_LIMIT} characters.")
+    return kept
+
+
+def precheck_digest(command: str) -> str:
+    """What the computer's owner accepts: the command's digest, the same on both sides."""
+    return hashlib.sha256(command.encode("utf-8")).hexdigest()[:16]
 
 
 def _trigger(value: Any) -> dict[str, Any]:
@@ -326,9 +394,17 @@ def _trigger(value: Any) -> dict[str, Any]:
             check_cron(cron)
         except ValueError as exc:
             raise SpecError("trigger.cron", f"cron: {exc}.") from None
-        return {"kind": "schedule", "cron": " ".join(cron.split())}
+        grace = value.get("grace_minutes", DEFAULT_GRACE)
+        if type(grace) is not int or not 0 <= grace <= MAX_GRACE:
+            raise SpecError(
+                "trigger.grace_minutes",
+                f"grace_minutes is how late a missed run may still start, 0 to {MAX_GRACE}.",
+            )
+        return {"kind": "schedule", "cron": " ".join(cron.split()), "grace_minutes": grace}
     if kind == "webhook":
         return {"kind": "webhook"}
+    if kind in FILTERED_TRIGGERS:
+        return _filtered(kind, value)
     repo = _repo(value, "trigger.repo")
     if kind == "issue_labeled":
         label = value.get("label")
@@ -341,6 +417,37 @@ def _trigger(value: Any) -> dict[str, Any]:
     elif not isinstance(check, str) or not NAME.fullmatch(check.strip()):
         raise SpecError("trigger.check", "check is the check's name, up to 100 characters.")
     return {"kind": kind, "repo": repo, "check": check.strip() if check else None}
+
+
+def _filtered(kind: str, value: dict[str, Any]) -> dict[str, Any]:
+    """A GitHub event with its optional filters: repository, branch, label, author is me."""
+    repo = value.get("repo")
+    if repo in (None, ""):
+        repo = None
+    elif not isinstance(repo, str) or not REPO.fullmatch(repo.strip()):
+        raise SpecError("trigger.repo", "repo is a GitHub repository, owner/name.")
+    branch = value.get("branch")
+    if branch in (None, ""):
+        branch = None
+    elif not isinstance(branch, str) or not valid_branch(branch):
+        raise SpecError(
+            "trigger.branch", "branch is a plain branch name (letters, digits, . _ / -)."
+        )
+    label = value.get("label")
+    if label in (None, ""):
+        label = None
+    elif not isinstance(label, str) or not NAME.fullmatch(label.strip()):
+        raise SpecError("trigger.label", "label is the label's name, up to 100 characters.")
+    mine = value.get("author_me", False)
+    if not isinstance(mine, bool):
+        raise SpecError("trigger.author_me", "author_me is true or false.")
+    return {
+        "kind": kind,
+        "repo": repo.strip() if repo else None,
+        "branch": branch,
+        "label": label.strip() if label else None,
+        "author_me": mine,
+    }
 
 
 def checked_spec(body: dict[str, Any], current: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -376,13 +483,36 @@ class Facts:
     label: str = ""
     branch: str = ""
     source: str = ""
+    # A login (GitHub's own shape), the labels, an environment and an outcome, all checked.
+    author: str = ""
+    labels: tuple[str, ...] = ()
+    environment: str = ""
+    result: str = ""
+    # Never shown to a run: whether the user wrote it, and whether it is addressed to them
+    # (None: not known yet, decided against the user's login when the event is handled);
+    # ``target`` is the login it was addressed to, ``mentioned`` the logins a text names.
+    mine: bool | None = None
+    to_me: bool | None = None
+    target: str = ""
+    mentioned: tuple[str, ...] = ()
 
     def as_json(self) -> dict[str, Any]:
         found: dict[str, Any] = {"kind": self.kind}
-        for key in ("repo", "number", "check", "label", "branch"):
+        for key in (
+            "repo",
+            "number",
+            "check",
+            "label",
+            "branch",
+            "author",
+            "environment",
+            "result",
+        ):
             value = getattr(self, key)
             if value not in ("", None):
                 found[key] = value
+        if self.labels:
+            found["labels"] = list(self.labels)
         return found
 
 
@@ -409,6 +539,18 @@ WHY = {
     "check_failed": "because a check failed",
     "issue_labeled": "because an issue got a label",
     "webhook": "because its webhook was called",
+    "pr_opened": "because a pull request was opened",
+    "pr_ready": "because a pull request became ready for review",
+    "pr_merged": "because a pull request was merged",
+    "pr_closed": "because a pull request was closed",
+    "pr_conflicted": "because a pull request got a merge conflict",
+    "check_passed": "because the checks of a pull request passed",
+    "review_submitted": "because a review was submitted",
+    "review_requested": "because a review was requested of the user",
+    "issue_opened": "because an issue was opened",
+    "issue_assigned": "because an issue was assigned to the user",
+    "issue_mentioned": "because the user was mentioned on an issue",
+    "deployment_finished": "because a deployment finished",
 }
 
 
@@ -627,6 +769,16 @@ class AutomationStore:
             self._save()
             return True
 
+    def set_outcome(self, run_id: str, outcome: dict[str, Any]) -> None:
+        """What a run that ended left (its tokens, its cost estimate, the end of its last
+        reply), kept with the run once, as the session may be gone by the time it is read."""
+        with self._lock:
+            for run in self._data["runs"]:
+                if run.get("id") == run_id:
+                    run["outcome"] = copy.deepcopy(outcome)
+                    self._save()
+                    return
+
     def add_run(self, run: dict[str, Any]) -> None:
         with self._lock:
             found = self._find(run["automation"])
@@ -647,10 +799,21 @@ class SessionTarget(Protocol):
     """A new session on a computer (hub_sessions_remote.AutomationSessions)."""
 
     async def start(
-        self, machine: str, repo: str, branch: str | None, text: str, mode: str, by: str
+        self,
+        machine: str,
+        repo: str,
+        branch: str | None,
+        text: str,
+        mode: str,
+        by: str,
+        precheck: str | None = None,
     ) -> dict[str, Any]: ...
 
+    async def send(self, session_id: str, text: str, mode: str, by: str) -> dict[str, Any]: ...
+
     async def state(self, command_id: str) -> dict[str, Any] | None: ...
+
+    async def outcome(self, command_id: str) -> dict[str, Any] | None: ...
 
 
 class Jobs:
@@ -714,18 +877,160 @@ def _rows(data: Any, key: str) -> dict[str, dict[str, Any]]:
     }
 
 
-def pr_watch_facts(changes: Iterable[Any]) -> list[tuple[Facts, str, str]]:
+# What pr-watch calls a PR the user did not write (hub_prs.THEIRS_AUTO, REVIEW_NOTE).
+_THEIRS = frozenset({"approved", "involved"})
+# A record moved to ``done/`` this recently is news: the file is new to the hub's copy either
+# way (a first read of the copy shows every done record as new too).
+ENDED_FRESH = timedelta(minutes=20)
+
+
+def _authored(entry: dict[str, Any]) -> bool:
+    return entry.get("auto") not in _THEIRS and entry.get("note") != "review requested"
+
+
+def _seen(entry: Any) -> dict[str, Any]:
+    seen = entry.get("seen") if isinstance(entry, dict) else None
+    return seen if isinstance(seen, dict) else {}
+
+
+def _pr_fact(kind: str, event_id: str, entry: dict[str, Any], result: str = "") -> Facts | None:
+    ref = github_ref(entry.get("url"))
+    if ref is None or "/pull/" not in entry["url"]:
+        return None
+    source = _seen(entry).get("source")
+    return Facts(
+        kind,
+        f"{kind}:{ref[0]}#{ref[1]}{event_id}",
+        repo=ref[0],
+        number=ref[1],
+        branch=source if isinstance(source, str) and valid_branch(source) else "",
+        result=result,
+        mine=_authored(entry),
+        source="GitHub",
+    )
+
+
+def _green(seen: dict[str, Any]) -> str | None:
+    """A mark of the run the required checks are green on, None when they are not."""
+    checks = seen.get("checks")
+    if not isinstance(checks, dict) or not checks:
+        return None
+    marks = []
+    for name, check in sorted(checks.items()):
+        if not isinstance(check, dict) or check.get("required") is False:
+            continue
+        if check.get("state") not in ("passed", "skipped"):
+            return None
+        marks.append(f"{name}:{check.get('run') or check.get('link') or ''}")
+    return hashlib.sha256("|".join(marks).encode()).hexdigest()[:12] if marks else None
+
+
+def _votes(seen: dict[str, Any]) -> dict[str, str]:
+    votes = seen.get("votes")
+    if not isinstance(votes, dict):
+        return {}
+    return {
+        k.casefold(): v.replace(" ", "_")
+        for k, v in votes.items()
+        if isinstance(k, str) and LOGIN.fullmatch(k) and v in ("approved", "changes requested")
+    }
+
+
+def _pr_news(old: Any, new: dict[str, Any]) -> list[Facts]:
+    """What a PR record's change says besides a failing check: merged, closed, a new
+    conflict, the required checks now green, a review newly submitted."""
+    before, now = _seen(old), _seen(new)
+    found: list[Facts | None] = []
+    status = now.get("status")
+    if status in ("merged", "closed") and before.get("status") != status:
+        found.append(_pr_fact(f"pr_{status}", "", new))
+    if now.get("conflicts") and not before.get("conflicts"):
+        found.append(
+            _pr_fact(
+                "pr_conflicted",
+                f":{hashlib.sha256(str(now.get('updated')).encode()).hexdigest()[:8]}",
+                new,
+            )
+        )
+    green = _green(now)
+    if green is not None and green != _green(before):
+        found.append(_pr_fact("check_passed", f":{green}", new))
+    was = _votes(before)
+    for reviewer, vote in _votes(now).items():
+        if was.get(reviewer) != vote:
+            found.append(_pr_fact("review_submitted", f":{reviewer}:{vote}", new, vote))
+    return [f for f in found if f is not None]
+
+
+def _ended_facts(new: Any, now: datetime) -> list[Facts]:
+    """A record moved to ``done/`` after a merge or a close, just now."""
+    if not isinstance(new, dict):
+        return []
+    seen = _seen(new)
+    status = seen.get("status")
+    ended = _parse_stamp(new.get("ended"))
+    if status not in ("merged", "closed") or ended is None or now - ended > ENDED_FRESH:
+        return []
+    fact = _pr_fact(f"pr_{status}", "", new)
+    return [fact] if fact else []
+
+
+def _parse_stamp(value: Any) -> datetime | None:
+    try:
+        return datetime.strptime(value, "%Y-%m-%dT%H:%MZ").replace(tzinfo=UTC)
+    except (TypeError, ValueError):
+        return None
+
+
+def _login_of(value: Any) -> str:
+    return value if isinstance(value, str) and LOGIN.fullmatch(value) else ""
+
+
+def _issue_opened(ref: tuple[str, int], row: dict[str, Any]) -> Facts:
+    labels = row.get("labels")
+    return Facts(
+        "issue_opened",
+        f"issue_opened:{ref[0]}#{ref[1]}",
+        repo=ref[0],
+        number=ref[1],
+        author=_login_of(row.get("author")),
+        labels=_names(labels),
+        source="GitHub",
+    )
+
+
+def _names(value: Any) -> tuple[str, ...]:
+    """The plain names of a list of labels (strings, or GitHub's objects), at most 20."""
+    kept: list[str] = []
+    for item in value if isinstance(value, list) else []:
+        name = plain_name(item.get("name") if isinstance(item, dict) else item)
+        if name and name not in kept:
+            kept.append(name)
+    return tuple(kept[:20])
+
+
+def pr_watch_facts(
+    changes: Iterable[Any], now: datetime | None = None
+) -> list[tuple[Facts, str, str]]:
     """The events in a change of the hub's copy of pr-watch's files: a check newly failing
-    on a PR, a run newly failed, a label newly on an issue. Each with the link and what the
-    followed repositories must allow for it (``ci``, ``issues``). A file seen for the first
-    time is a baseline, not news."""
+    on a PR, a run newly failed, a label newly on an issue, and the PR, review and issue
+    news (``_pr_news``). Each with the link and what the followed repositories must allow
+    for it (``ci``, ``issues``, ``prs``). A file seen for the first time is a baseline, not
+    news (but for a PR just ended)."""
     found: list[tuple[Facts, str, str]] = []
+    now = now or _now()
     for change in changes:
         path = change.path
         if not path.startswith(f"{PR_WATCH}/") or not path.endswith(".json"):
             continue
         rest = path.removeprefix(f"{PR_WATCH}/")
         old, new = _changed_data(change)
+        if rest.startswith("done/"):
+            found += [
+                (f, f"https://github.com/{f.repo}/pull/{f.number}", "prs")
+                for f in _ended_facts(new, now)
+            ]
+            continue
         if old is None or new is None:
             continue
         if rest == "builds.json":
@@ -753,6 +1058,8 @@ def pr_watch_facts(changes: Iterable[Any]) -> list[tuple[Facts, str, str]]:
                 ref = github_ref(url)
                 if ref is None:
                     continue
+                if url not in before and row.get("state", "open") == "open":
+                    found.append((_issue_opened(ref, row), url, "issues"))
                 had = before.get(url, {}).get("labels") or []
                 for label in row.get("labels") or []:
                     if isinstance(label, str) and label not in had:
@@ -765,10 +1072,28 @@ def pr_watch_facts(changes: Iterable[Any]) -> list[tuple[Facts, str, str]]:
                             source="GitHub",
                         )
                         found.append((facts, url, "issues"))
+        elif rest == "reviews.json":
+            before = _rows(old, "reviews")
+            for url, row in _rows(new, "reviews").items():
+                ref = github_ref(url)
+                if ref is None or url in before:
+                    continue
+                facts = Facts(
+                    "review_requested",
+                    f"review_requested:{ref[0]}#{ref[1]}:me",
+                    repo=ref[0],
+                    number=ref[1],
+                    author=_login_of(row.get("author")),
+                    to_me=True,
+                    mine=False,
+                    source="GitHub",
+                )
+                found.append((facts, url, "prs"))
         elif "/" not in rest and isinstance(new, dict):
             ref = github_ref(new.get("url"))
             if ref is None or "/pull/" not in new["url"]:
                 continue
+            found += [(f, new["url"], "prs") for f in _pr_news(old, new)]
             before = _failing(old)
             for name, mark in _failing(new).items():
                 if before.get(name) == mark:
@@ -807,10 +1132,233 @@ def github_labeled(event: str, payload: dict[str, Any]) -> Facts | None:
     )
 
 
+def _number(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
+def _mentions(text: Any) -> tuple[str, ...]:
+    """The logins a text names with ``@``: the text itself is read here and goes no further."""
+    if not isinstance(text, str):
+        return ()
+    found: list[str] = []
+    for match in _MENTION.finditer(text[:20_000]):
+        if match[1].casefold() not in found:
+            found.append(match[1].casefold())
+    return tuple(found[:20])
+
+
+def _hook_ref(payload: dict[str, Any], key: str) -> tuple[str, int, dict[str, Any]] | None:
+    repository, thing = payload.get("repository"), payload.get(key)
+    if not isinstance(repository, dict) or not isinstance(thing, dict):
+        return None
+    repo, number = repository.get("full_name"), _number(thing.get("number"))
+    if not isinstance(repo, str) or not REPO.fullmatch(repo) or number is None:
+        return None
+    return repo, number, thing
+
+
+def _hook_login(value: Any) -> str:
+    return _login_of(value.get("login")) if isinstance(value, dict) else ""
+
+
+def _pull_event(action: Any, payload: dict[str, Any]) -> list[Facts]:
+    ref = _hook_ref(payload, "pull_request")
+    if ref is None:
+        return []
+    repo, number, pull = ref
+    head = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+    branch = head.get("ref")
+    shared: dict[str, Any] = {
+        "repo": repo,
+        "number": number,
+        "author": _hook_login(pull.get("user")),
+        "labels": _names(pull.get("labels")),
+        "branch": branch if isinstance(branch, str) and valid_branch(branch) else "",
+        "source": "GitHub",
+    }
+    if action == "opened":
+        return [Facts("pr_opened", f"pr_opened:{repo}#{number}", **shared)]
+    if action == "ready_for_review":
+        sha = head.get("sha") if isinstance(head.get("sha"), str) else ""
+        mark = sha[:12] if re.fullmatch(r"[0-9a-f]{12,40}", sha) else ""
+        return [Facts("pr_ready", f"pr_ready:{repo}#{number}:{mark}", **shared)]
+    if action == "closed":
+        kind = "pr_merged" if pull.get("merged") is True else "pr_closed"
+        return [Facts(kind, f"{kind}:{repo}#{number}", **shared)]
+    if action == "review_requested":
+        requested = _hook_login(payload.get("requested_reviewer"))
+        if requested:
+            return [
+                Facts(
+                    "review_requested",
+                    f"review_requested:{repo}#{number}:me",
+                    target=requested,
+                    **shared,
+                )
+            ]
+    return []
+
+
+def _review_event(payload: dict[str, Any]) -> list[Facts]:
+    ref = _hook_ref(payload, "pull_request")
+    review = payload.get("review")
+    if ref is None or payload.get("action") != "submitted" or not isinstance(review, dict):
+        return []
+    state = str(review.get("state") or "").lower()
+    reviewer = _hook_login(review.get("user"))
+    if state not in ("approved", "changes_requested") or not reviewer:
+        return []
+    repo, number, pull = ref
+    head = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+    branch = head.get("ref")
+    return [
+        Facts(
+            "review_submitted",
+            f"review_submitted:{repo}#{number}:{reviewer.casefold()}:{state}",
+            repo=repo,
+            number=number,
+            author=_hook_login(pull.get("user")),
+            branch=branch if isinstance(branch, str) and valid_branch(branch) else "",
+            result=state,
+            source="GitHub",
+        )
+    ]
+
+
+def _issue_event(action: Any, payload: dict[str, Any]) -> list[Facts]:
+    ref = _hook_ref(payload, "issue")
+    if ref is None:
+        return []
+    repo, number, issue = ref
+    shared: dict[str, Any] = {
+        "repo": repo,
+        "number": number,
+        "author": _hook_login(issue.get("user")),
+        "labels": _names(issue.get("labels")),
+        "source": "GitHub",
+    }
+    if action == "opened":
+        found = [Facts("issue_opened", f"issue_opened:{repo}#{number}", **shared)]
+        if mentioned := _mentions(issue.get("body")):
+            found.append(
+                Facts(
+                    "issue_mentioned",
+                    f"issue_mentioned:{repo}#{number}:body",
+                    mentioned=mentioned,
+                    **shared,
+                )
+            )
+        return found
+    if action == "assigned":
+        assignee = _hook_login(payload.get("assignee"))
+        if assignee:
+            return [
+                Facts(
+                    "issue_assigned",
+                    f"issue_assigned:{repo}#{number}:me",
+                    target=assignee,
+                    **shared,
+                )
+            ]
+    return []
+
+
+def _comment_event(payload: dict[str, Any]) -> list[Facts]:
+    ref = _hook_ref(payload, "issue")
+    comment = payload.get("comment")
+    if ref is None or payload.get("action") != "created" or not isinstance(comment, dict):
+        return []
+    mentioned, comment_id = _mentions(comment.get("body")), _number(comment.get("id"))
+    if not mentioned or comment_id is None:
+        return []
+    repo, number, issue = ref
+    return [
+        Facts(
+            "issue_mentioned",
+            f"issue_mentioned:{repo}#{number}:c{comment_id}",
+            repo=repo,
+            number=number,
+            author=_hook_login(issue.get("user")),
+            labels=_names(issue.get("labels")),
+            source="GitHub",
+            mentioned=mentioned,
+        )
+    ]
+
+
+def _deployment_event(payload: dict[str, Any]) -> list[Facts]:
+    repository = payload.get("repository")
+    deployment, status = payload.get("deployment"), payload.get("deployment_status")
+    if not all(isinstance(x, dict) for x in (repository, deployment, status)):
+        return []
+    repo, state = repository.get("full_name"), status.get("state")
+    deployment_id = _number(deployment.get("id"))
+    if (
+        not isinstance(repo, str)
+        or not REPO.fullmatch(repo)
+        or state not in ("success", "failure", "error")
+        or deployment_id is None
+    ):
+        return []
+    ref = deployment.get("ref")
+    return [
+        Facts(
+            "deployment_finished",
+            f"deployment_finished:{repo}:{deployment_id}:{state}",
+            repo=repo,
+            branch=ref if isinstance(ref, str) and valid_branch(ref) else "",
+            environment=plain_name(deployment.get("environment")),
+            result=state,
+            source="GitHub",
+        )
+    ]
+
+
+def github_events(event: str, payload: dict[str, Any]) -> list[Facts]:
+    """A delivery of GitHub's webhook as the facts it carries (none for one that is no
+    event of an automation). Only numbers, logins, names and branches that fit their shape
+    are read: a title, a body or a comment never goes further than the logins it names."""
+    action = payload.get("action")
+    if event == "issues" and action == "labeled":
+        labeled = github_labeled(event, payload)
+        return [labeled] if labeled else []
+    if event == "issues":
+        return _issue_event(action, payload)
+    if event == "pull_request":
+        return _pull_event(action, payload)
+    if event == "pull_request_review":
+        return _review_event(payload)
+    if event == "issue_comment":
+        return _comment_event(payload)
+    if event == "deployment_status":
+        return _deployment_event(payload)
+    return []
+
+
+def _resolved(facts: Facts, login: str) -> Facts | None:
+    """The facts once the user's login is known: whether they wrote the thing, whether it is
+    addressed to them. None for an event of those kinds that is not for them."""
+    if facts.mine is None and facts.author:
+        facts = replace(facts, mine=bool(login) and facts.author.casefold() == login.casefold())
+    if facts.kind in OF_ME and facts.to_me is None:
+        if facts.kind == "issue_mentioned":
+            to_me = bool(login) and login.casefold() in facts.mentioned
+        else:
+            to_me = bool(login) and facts.target.casefold() == login.casefold()
+        facts = replace(facts, to_me=to_me)
+    if facts.kind in OF_ME and facts.to_me is not True:
+        return None
+    return facts
+
+
 def _matches(trigger: dict[str, Any], facts: Facts) -> Facts | None:
     """The facts the run gets when ``facts`` fire ``trigger``: a name the user gave is
     given in their own spelling."""
-    if trigger["kind"] != facts.kind or facts.kind not in ("check_failed", "issue_labeled"):
+    if trigger["kind"] != facts.kind:
+        return None
+    if facts.kind in FILTERED_TRIGGERS:
+        return _filtered_match(trigger, facts)
+    if facts.kind not in ("check_failed", "issue_labeled"):
         return None
     if trigger["repo"].casefold() != facts.repo.casefold():
         return None
@@ -823,6 +1371,21 @@ def _matches(trigger: dict[str, Any], facts: Facts) -> Facts | None:
         if wanted.casefold() != facts.check.casefold():
             return None
         return replace(facts, check=wanted)
+    return facts
+
+
+def _filtered_match(trigger: dict[str, Any], facts: Facts) -> Facts | None:
+    """A GitHub event against its trigger's filters; a filter the facts cannot answer
+    (a branch the source did not give) is not met."""
+    repo, branch, label = trigger.get("repo"), trigger.get("branch"), trigger.get("label")
+    if repo and repo.casefold() != facts.repo.casefold():
+        return None
+    if branch and branch.casefold() != facts.branch.casefold():
+        return None
+    if label and label.casefold() not in {name.casefold() for name in facts.labels}:
+        return None
+    if trigger.get("author_me") and facts.mine is not True:
+        return None
     return facts
 
 
@@ -840,11 +1403,13 @@ class AutomationRunner:
         followed: Callable[[], Any] | None = None,
         is_off: Callable[[], bool] = lambda: False,
         clock: Callable[[], datetime] = _now,
+        me: Callable[[], Awaitable[str]] | None = None,
     ) -> None:
         self.store = store
         self.zone = ZoneInfo(timezone)
         self.sessions = sessions
         self.jobs = jobs
+        self._me = me
         self._followed = followed or (lambda: None)
         self._is_off = is_off
         self._clock = clock
@@ -860,12 +1425,17 @@ class AutomationRunner:
 
     def available(self) -> dict[str, Any]:
         return {
-            "targets": {"session": self.sessions is not None, "job": self.jobs is not None},
+            "targets": {
+                "session": self.sessions is not None,
+                "continue": self.sessions is not None,
+                "job": self.jobs is not None,
+            },
             "triggers": {
                 "schedule": self.schedules,
                 "check_failed": self.events,
                 "issue_labeled": self.events,
                 "webhook": True,
+                **{kind: self.events for kind in FILTERED_TRIGGERS},
             },
         }
 
@@ -880,15 +1450,13 @@ class AutomationRunner:
     # --- The triggers --------------------------------------------------------------------
 
     async def tick(self, now: datetime | None = None) -> None:
-        """The schedules due since the last minute checked (``LOOK_BACK`` at most)."""
+        """The schedules due since the last minute checked, each within its own grace."""
         local = (
             (now or self._clock())
             .astimezone(self.zone)
             .replace(tzinfo=None, second=0, microsecond=0)
         )
-        earliest = local - LOOK_BACK
-        start = max(self._last_tick, earliest) if self._last_tick else earliest
-        self._last_tick = local
+        previous, self._last_tick = self._last_tick, local
         if self._is_off():
             return
         for automation in self.store.all():
@@ -899,6 +1467,9 @@ class AutomationRunner:
                 cron = Cron.parse(trigger["cron"])
             except ValueError:
                 continue
+            grace = trigger.get("grace_minutes", DEFAULT_GRACE)
+            earliest = local - timedelta(minutes=max(1, grace))
+            start = max(previous, earliest) if previous else earliest
             minute, due = local, None
             while minute > start:
                 if cron.matches(minute):
@@ -940,13 +1511,19 @@ class AutomationRunner:
         return await self._fire(automation, "manual", None)
 
     def on_github(self, event: str, payload: dict[str, Any]) -> None:
-        """A delivery of GitHub's signed webhook (hub_webhook.py): an issue labelled on a
-        repository followed for its issues becomes an event, a moment later."""
-        facts = github_labeled(event, payload)
+        """A delivery of GitHub's signed webhook (hub_webhook.py): what it says on a
+        repository followed for it (an issue labelled or opened, a pull request, a review, a
+        mention, a deployment) becomes events, a moment later."""
         followed = self._followed()
-        if facts is None or followed is None or not followed.allows_github(facts.repo, "issues"):
+        if followed is None:
             return
-        self._spawn(self._observe_all([facts]))
+        found = [
+            f
+            for f in github_events(event, payload)
+            if followed.allows_github(f.repo, FOLLOW_KIND.get(f.kind, "prs"))
+        ]
+        if found:
+            self._spawn(self._observe_all(found))
 
     async def on_changes(self, changes: list[Any], why: str) -> None:
         """A listener of the hub's copy (hub_cache.HubCache.subscribe): pr-watch's news, on
@@ -958,10 +1535,24 @@ class AutomationRunner:
         if found:
             self._spawn(self._observe_all(found))
 
+    async def _login(self) -> str:
+        if self._me is None:
+            return ""
+        try:
+            return await self._me() or ""
+        except Exception:
+            log.warning("automations: the user's GitHub login is not known now")
+            return ""
+
     async def _observe_all(self, found: list[Facts]) -> None:
+        login = ""
+        if any(f.mine is None and f.author or f.kind in OF_ME for f in found):
+            login = await self._login()
         for facts in found:
             try:
-                await self.observe(facts)
+                resolved = _resolved(facts, login)
+                if resolved is not None:
+                    await self.observe(resolved)
             except Exception:
                 log.exception("automations: an event could not be handled")
 
@@ -1015,21 +1606,18 @@ class AutomationRunner:
         target = automation["target"]
         text = request_text(automation, cause, facts)
         try:
-            if target["kind"] == "session":
+            if target["kind"] in ("session", "continue"):
                 if self.sessions is None:
                     raise TargetRefused("sessions_off", "Sessions from the app are off here.")
                 mode = target["mode"]
                 if run["tainted"] and mode in UNASKED_MODES:
                     mode = "default"
                 run["mode"] = mode
-                command = await self.sessions.start(
-                    target["machine"],
-                    target["repo"],
-                    target.get("branch"),
-                    text,
-                    mode,
-                    f"automation:{automation_id}",
-                )
+                by = f"automation:{automation_id}"
+                if target["kind"] == "continue":
+                    command = await self.sessions.send(target["session_id"], text, mode, by)
+                else:
+                    command = await self._start_session(target, text, mode, by, cause, run)
                 run["command"], run["session"] = command.get("id"), command.get("session_id")
             else:
                 if self.jobs is None:
@@ -1044,6 +1632,35 @@ class AutomationRunner:
         log.info("automations: %s started (%s)", automation_id, cause)
         return self._keep(run, "started")
 
+    async def _start_session(
+        self, target: dict[str, Any], text: str, mode: str, by: str, cause: str, run: dict[str, Any]
+    ) -> dict[str, Any]:
+        """A new session; its precheck rides along for the computer to run before the
+        session (never for a run the user started by hand). A runner too old to know it
+        starts the run without, and the run says so."""
+        assert self.sessions is not None
+        precheck = target.get("precheck") if cause != "manual" else None
+        if not precheck:
+            return await self.sessions.start(
+                target["machine"], target["repo"], target.get("branch"), text, mode, by
+            )
+        run["precheck"] = precheck_digest(precheck)
+        command = await self.sessions.start(
+            target["machine"],
+            target["repo"],
+            target.get("branch"),
+            text,
+            mode,
+            by,
+            precheck=precheck,
+        )
+        if command.get("precheck") == "unsupported":
+            run["note"] = (
+                "The runner on this computer is too old to run a precheck: update it. "
+                "This run started without it."
+            )
+        return command
+
     def _keep(
         self, run: dict[str, Any], status: str, code: str | None = None, detail: str | None = None
     ) -> dict[str, Any]:
@@ -1053,6 +1670,35 @@ class AutomationRunner:
         self.store.add_run(run)
         return run
 
+    async def _session_result(self, run: dict[str, Any], found: dict[str, Any]) -> dict[str, Any]:
+        """A session run's state; a computer's precheck that stopped it is its own state
+        (``skipped_precheck``), and a run that ended keeps its tokens, cost estimate and the
+        end of its last reply."""
+        state, detail = found.get("state"), found.get("detail")
+        result: dict[str, Any] = {
+            "state": state,
+            "session_id": found.get("session_id"),
+            "held": found.get("held"),
+            "detail": detail,
+        }
+        code = next(
+            (c for c in PRECHECK_CODES if state == "canceled" and str(detail).startswith(c)), None
+        )
+        if code is not None:
+            result["state"] = code
+            result["detail"] = str(detail).removeprefix(code).lstrip(": ") or None
+            return result
+        outcome = run.get("outcome")
+        if outcome is None:
+            outcome = await self.sessions.outcome(run["command"]) if self.sessions else None
+            if outcome is not None and state in ("done", "failed", "canceled", "expired"):
+                self.store.set_outcome(run["id"], outcome)
+        if outcome:
+            result.update(
+                {k: outcome.get(k) for k in ("usage", "last_reply") if outcome.get(k) is not None}
+            )
+        return result
+
     async def result(self, run: dict[str, Any]) -> dict[str, Any]:
         """Where a run's target stands now: its state, and its session or pull request."""
         if run.get("status") != "started":
@@ -1060,14 +1706,59 @@ class AutomationRunner:
         if run.get("command") and self.sessions is not None:
             found = await self.sessions.state(run["command"])
             if found is not None:
-                return {
-                    "state": found.get("state"),
-                    "session_id": found.get("session_id"),
-                    "held": found.get("held"),
-                    "detail": found.get("detail"),
-                }
+                return await self._session_result(run, found)
         if run.get("job") and self.jobs is not None:
             found = self.jobs.state(run["job"])
             if found is not None:
                 return found
         return {"state": "unknown"}
+
+
+# --- Starter templates ---------------------------------------------------------------------
+
+# A starting point for the app's form, never an automation: the user picks the computer and
+# the folder, reads the prompt, and creates it (off, as any). The names are English; the apps
+# show their own words for an id they know.
+TEMPLATES: tuple[dict[str, Any], ...] = (
+    {
+        "id": "dependency_bump",
+        "name": "Nightly dependency bump",
+        "prompt": (
+            "Update the project's dependencies to their latest compatible versions, one "
+            "ecosystem at a time. Run the tests after each update and keep only the updates "
+            "that pass. Then open a pull request listing what changed and anything that "
+            "needs a human decision."
+        ),
+        "trigger": {"kind": "schedule", "cron": "0 3 * * *"},
+    },
+    {
+        "id": "flaky_sweep",
+        "name": "Weekly flaky-test sweep",
+        "prompt": (
+            "Run the test suite several times and list the tests that fail intermittently. "
+            "For each one, find the likely cause and fix it when the fix is small and safe. "
+            "Open a pull request with the fixes and a short report of what is still flaky."
+        ),
+        "trigger": {"kind": "schedule", "cron": "0 4 * * 1"},
+    },
+    {
+        "id": "pr_review",
+        "name": "Daily PR review",
+        "prompt": (
+            "List the open pull requests of this repository that are waiting for review. "
+            "Review each one: what it changes, risks, missing tests, and what you would ask "
+            "its author. Write the reviews as a short report; do not post anything."
+        ),
+        "trigger": {"kind": "schedule", "cron": "0 9 * * 1-5"},
+    },
+    {
+        "id": "release_notes",
+        "name": "Release notes draft",
+        "prompt": (
+            "Read the pull requests merged since the last release and draft the release "
+            "notes: the changes users can see, grouped by theme, in plain words. Leave out "
+            "internal changes. Write the draft to a file and show it."
+        ),
+        "trigger": {"kind": "schedule", "cron": "0 16 * * 5"},
+    },
+)

@@ -1210,6 +1210,10 @@ _SCHEMA = (
         template TEXT NOT NULL
     );
     """,
+    # The precheck an automation's start asks its computer to run first (automations.py).
+    """
+    ALTER TABLE remote_commands ADD COLUMN precheck TEXT;
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word

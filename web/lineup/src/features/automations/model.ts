@@ -1,6 +1,16 @@
 /** What the Automations screen says about an automation and its runs: pure functions, tested alone. */
 
-import type { Automation, AutomationSpec, Run, RunEvent, Target, Trigger } from '../../api/automations';
+import {
+  isGithubEvent,
+  type Automation,
+  type AutomationSpec,
+  type GithubTrigger,
+  type Run,
+  type RunEvent,
+  type RunUsage,
+  type Target,
+  type Trigger,
+} from '../../api/automations';
 import { isHubError } from '../../api/errors';
 import { PasskeyCancelled } from '../../auth/passkey';
 import { commonCopy, errorMessage } from '../../shared/copy';
@@ -165,11 +175,27 @@ export function targetSummary(target: Target): string {
   switch (target.kind) {
     case 'session':
       return [target.machine, target.repo, target.branch].filter(Boolean).join(' · ');
+    case 'continue':
+      return `${copy.more.targetContinue} · ${target.session_id}`;
     case 'job':
       return copy.target.job(target.repo);
     default:
       return copy.target.other(target.name);
   }
+}
+
+/** "A pull request is opened · me/widgets · main · mine": a GitHub event with its filters. */
+function githubSummary(trigger: GithubTrigger): string {
+  const more = copy.more;
+  return [
+    more.events[trigger.kind] ?? trigger.kind,
+    trigger.repo ? more.trackedBy(trigger.repo) : null,
+    trigger.branch,
+    trigger.label ? copy.run.label(trigger.label) : null,
+    trigger.author_me ? more.filterMineSummary : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export function triggerSummary(trigger: Trigger): string {
@@ -183,14 +209,28 @@ export function triggerSummary(trigger: Trigger): string {
       return words.issueLabeled(trigger.label, trigger.repo);
     case 'webhook':
       return words.webhook;
-    default:
+    case 'other':
       return words.other(trigger.name);
+    default:
+      return githubSummary(trigger);
   }
 }
 
 /** Whether a run of this trigger comes from an outside event, so it runs in `default` mode. */
 export function firedByEvent(kind: string): boolean {
-  return kind === 'check_failed' || kind === 'issue_labeled' || kind === 'webhook';
+  return kind === 'check_failed' || kind === 'issue_labeled' || kind === 'webhook' || isGithubEvent(kind);
+}
+
+/** The missed-run grace a schedule shows: nothing from a hub that has none. */
+export function graceSummary(trigger: Trigger): string | null {
+  return trigger.kind === 'schedule' && trigger.grace_minutes !== null ? copy.more.graceSummary(trigger.grace_minutes) : null;
+}
+
+/** "12,345 tokens, about $0.12 at the API's prices": a run's session counts. */
+export function usageText(usage: RunUsage): string {
+  const tokens = new Intl.NumberFormat(locale()).format(usage.tokens);
+  const cost = usage.cost_usd === null ? null : new Intl.NumberFormat(locale(), { style: 'currency', currency: 'USD' }).format(usage.cost_usd);
+  return copy.more.run.tokens(tokens, cost);
 }
 
 // --- Runs --------------------------------------------------------------------------------
@@ -227,6 +267,8 @@ export function runStateText(run: Run): string {
     if (run.result.held === 'open_in_terminal') return remoteCopy.command.heldTerminal;
     if (run.result.held === 'busy') return remoteCopy.command.heldBusy;
   }
+  if (run.result.state === 'skipped_precheck') return copy.more.run.skippedPrecheck;
+  if (run.result.state === 'precheck_not_accepted') return copy.more.run.precheckNotAccepted;
   return words.state[run.result.state] ?? words.state.unknown!;
 }
 
@@ -244,6 +286,9 @@ export function eventFacts(event: RunEvent | null): string[] {
     event.check ? words.check(event.check) : null,
     event.label ? words.label(event.label) : null,
     event.branch ? words.branch(event.branch) : null,
+    event.author ? copy.more.run.author(event.author) : null,
+    event.environment ? copy.more.run.environment(event.environment) : null,
+    event.result ? copy.more.run.result(event.result) : null,
   ].filter((fact): fact is string => Boolean(fact));
 }
 
@@ -264,12 +309,25 @@ export function specOf(automation: Automation): Partial<AutomationSpec> {
   const spec: Partial<AutomationSpec> = { name: automation.name, prompt: automation.prompt };
   const { target, trigger } = automation;
   if (target.kind === 'session') {
-    spec.target = { kind: 'session', machine: target.machine, repo: target.repo, branch: target.branch, mode: target.mode };
+    spec.target = {
+      kind: 'session',
+      machine: target.machine,
+      repo: target.repo,
+      branch: target.branch,
+      mode: target.mode,
+      ...(target.precheck ? { precheck: target.precheck } : {}),
+    };
+  } else if (target.kind === 'continue') {
+    spec.target = { kind: 'continue', session_id: target.session_id, mode: target.mode };
   } else if (target.kind === 'job') {
     spec.target = { kind: 'job', repo: target.repo, complexity: target.complexity };
   }
-  if (trigger.kind === 'schedule') spec.trigger = { kind: 'schedule', cron: trigger.cron };
-  else if (trigger.kind === 'check_failed') spec.trigger = { kind: 'check_failed', repo: trigger.repo, check: trigger.check };
+  if (trigger.kind === 'schedule') {
+    spec.trigger = { kind: 'schedule', cron: trigger.cron, ...(trigger.grace_minutes !== null ? { grace_minutes: trigger.grace_minutes } : {}) };
+  } else if (isGithubEvent(trigger.kind)) {
+    const t = trigger as GithubTrigger;
+    spec.trigger = { kind: t.kind, repo: t.repo, branch: t.branch, label: t.label, author_me: t.author_me };
+  } else if (trigger.kind === 'check_failed') spec.trigger = { kind: 'check_failed', repo: trigger.repo, check: trigger.check };
   else if (trigger.kind === 'issue_labeled') spec.trigger = { kind: 'issue_labeled', repo: trigger.repo, label: trigger.label };
   else if (trigger.kind === 'webhook') spec.trigger = { kind: 'webhook' };
   return spec;
@@ -288,7 +346,7 @@ export function changedParts(before: Partial<AutomationSpec>, next: AutomationSp
 /** The form's field a `422` names (`target.repo`, `trigger.cron`…), or null for the form as a whole. */
 export type FormField = 'name' | 'prompt' | 'machine' | 'folder' | 'branch' | 'mode' | 'repo' | 'complexity' | 'cron' | 'triggerRepo' | 'check' | 'label';
 
-export function fieldOf(field: string | undefined, targetKind: 'session' | 'job'): FormField | null {
+export function fieldOf(field: string | undefined, targetKind: 'session' | 'continue' | 'job'): FormField | null {
   switch (field) {
     case 'name':
     case 'prompt':

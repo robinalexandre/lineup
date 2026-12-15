@@ -4003,6 +4003,13 @@ def follow_repos(
     return [asyncio.create_task(provider_sync.run_forever())] if provider_sync else []
 
 
+async def github_login(app: FastAPI) -> str:
+    """The login of the user's GitHub token, for the automations that fire on what is
+    addressed to them or written by them; "" when the hub's GitHub is off."""
+    sync = getattr(app.state, "hub_github_sync", None)
+    return await sync.host.me() if sync is not None else ""
+
+
 def open_automations(app: FastAPI, settings: Settings, registry: object) -> AutomationRunner | None:
     """The hub's automations (automations.py): a prompt sent on a schedule or an event to a
     session on a computer (through the queue's own AutomationSessions) or to a coding job.
@@ -4025,6 +4032,7 @@ def open_automations(app: FastAPI, settings: Settings, registry: object) -> Auto
         jobs,
         followed=lambda: getattr(app.state, "followed_repos", None),
         is_off=lambda: hub_features.is_off(app, feature),
+        me=lambda: github_login(app),
     )
     cache = app.state.hub_cache
     if settings.hub_dev and cache is not None:

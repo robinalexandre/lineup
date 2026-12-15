@@ -23,6 +23,8 @@ enum AutomationsCopy {
         switch target {
         case .session(let machine, let repo, let branch, _):
             return ([machine, repo] + [branch].compactMap { $0 }).joined(separator: " · ")
+        case .continueSession(let sessionID, _):
+            return "\(AutomationsMoreCopy.string(.targetContinue)) · \(sessionID)"
         case .job(let repo, _):
             return string("automations.target.job \(repo)")
         case .unknown:
@@ -33,6 +35,7 @@ enum AutomationsCopy {
     static func targetSymbol(_ target: AutomationTarget) -> String {
         switch target {
         case .session(let machine, _, _, _): SessionsCopy.machineSymbol(machine)
+        case .continueSession: "arrow.turn.down.right"
         case .job: "hammer"
         case .unknown: "questionmark.square.dashed"
         }
@@ -41,6 +44,7 @@ enum AutomationsCopy {
     static func targetKind(_ kind: AutomationTargetKind) -> String {
         switch kind {
         case .session: string("automations.target.kind.session")
+        case .continueSession: AutomationsMoreCopy.string(.targetContinue)
         case .job: string("automations.target.kind.job")
         case .unknown: string("automations.target.unknown")
         }
@@ -59,8 +63,17 @@ enum AutomationsCopy {
         case .checkFailed(let repo, nil): string("automations.trigger.check_failed \(repo)")
         case .issueLabeled(let repo, let label): string("automations.trigger.issue_labeled \(label) \(repo)")
         case .webhook: string("automations.trigger.webhook")
+        case .github(let event, let repo, let branch, let label, let authorMe):
+            AutomationsMoreCopy.githubTrigger(event, repo: repo, branch: branch, label: label, authorMe: authorMe)
         case .unknown: string("automations.trigger.unknown")
         }
+    }
+
+    /// How late a schedule's missed time may still start, when the hub says.
+    static func grace(_ minutes: Int?) -> String? {
+        guard let minutes else { return nil }
+        if minutes == 0 { return AutomationsMoreCopy.string(.graceNever) }
+        return "\(AutomationsMoreCopy.string(.grace)) : \(minutes)"
     }
 
     static func triggerSymbol(_ kind: AutomationTriggerKind) -> String {
@@ -69,6 +82,7 @@ enum AutomationsCopy {
         case .checkFailed: "xmark.octagon"
         case .issueLabeled: "tag"
         case .webhook: "link"
+        case .github: "arrow.triangle.pull"
         case .unknown: "questionmark.circle"
         }
     }
@@ -79,6 +93,7 @@ enum AutomationsCopy {
         case .checkFailed: string("automations.trigger.kind.check_failed")
         case .issueLabeled: string("automations.trigger.kind.issue_labeled")
         case .webhook: string("automations.trigger.kind.webhook")
+        case .github: AutomationsMoreCopy.string(.githubTrigger)
         case .unknown: string("automations.trigger.unknown")
         }
     }
@@ -115,14 +130,20 @@ enum AutomationsCopy {
 
     // MARK: Runs
 
-    static func state(_ state: AutomationResultState) -> String { named("automations.state.\(state.rawValue)") }
+    static func state(_ state: AutomationResultState) -> String {
+        switch state {
+        case .skippedPrecheck: AutomationsMoreCopy.string(.skippedPrecheck)
+        case .precheckNotAccepted: AutomationsMoreCopy.string(.precheckNotAccepted)
+        default: named("automations.state.\(state.rawValue)")
+        }
+    }
 
     static func status(_ state: AutomationResultState) -> WorkStatus {
         switch state {
         case .running: .working
         case .done: .done
         case .failed, .expired, .refused: .failed
-        case .queued, .idle, .canceled, .stopped, .skipped, .unknown: .idle
+        case .queued, .idle, .canceled, .stopped, .skipped, .skippedPrecheck, .precheckNotAccepted, .unknown: .idle
         }
     }
 
@@ -151,6 +172,9 @@ enum AutomationsCopy {
         if let check = event.check { parts.append(string("automations.run.check \(check)")) }
         if let label = event.label { parts.append(string("automations.run.label \(label)")) }
         if let branch = event.branch { parts.append(branch) }
+        if let author = event.author { parts.append(author) }
+        if let environment = event.environment { parts.append(environment) }
+        if let result = event.result { parts.append(result) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
