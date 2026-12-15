@@ -19,6 +19,7 @@ class Shell:
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
         self.answers: dict[str, tuple[int, str]] = {}
+        self.spawned: list[list[str]] = []
 
     def __call__(self, argv: list[str]) -> tuple[int, str]:
         self.calls.append(argv)
@@ -38,8 +39,10 @@ def shell(monkeypatch, tmp_path):
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
     monkeypatch.setattr(sr, "service_exec", fake)
     monkeypatch.setattr(sr, "service_uid", lambda: 501)
+    monkeypatch.setattr(sr, "service_spawn", fake.spawned.append)
     return fake
 
 
@@ -221,6 +224,84 @@ def test_windows_uninstall_of_nothing_says_so(shell, files, monkeypatch, capsys)
     shell.answers["/Query"] = (1, "ERROR")
     assert sr.main(["service", "uninstall"], files) == 0
     assert "No service installed" in capsys.readouterr().out
+
+
+def startup_launcher() -> Path:
+    return (
+        Path.home()
+        / "AppData"
+        / "Roaming"
+        / "Microsoft"
+        / "Windows"
+        / "Start Menu"
+        / "Programs"
+        / "Startup"
+        / "Lineup session runner.cmd"
+    )
+
+
+def test_windows_without_admin_falls_back_to_the_startup_folder(shell, files, monkeypatch, capsys):
+    on(monkeypatch, "windows")
+    shell.answers["/Create"] = (1, "ERROR: Access is denied.")
+    shell.answers["/Query"] = (1, "ERROR: The system cannot find the file specified.")
+    assert sr.main(["service", "install"], files) == 0
+    command = sr.service_command("windows")
+    assert shell.spawned == [command]
+    assert not any("/Run" in c for c in shell.calls)
+    script = startup_launcher().read_bytes().decode()
+    assert script.endswith("\r\n")
+    assert 'start "" /MIN ' + " ".join(f'"{a}"' for a in command) in script
+    out = capsys.readouterr().out
+    assert "Startup launcher" in out
+    assert "Access is denied" in out
+
+    assert sr.service_state("windows") == (True, None)
+    assert sr.service_form("windows") == "Startup launcher"
+    assert sr.service_summary("windows") == "installed (Startup launcher)"
+
+    shell.answers["/Delete"] = (1, "ERROR: The system cannot find the file specified.")
+    assert sr.main(["service", "uninstall"], files) == 0
+    assert not startup_launcher().exists()
+    assert "Startup launcher" in capsys.readouterr().out
+    assert sr.service_state("windows") == (False, None)
+
+
+def test_the_startup_launcher_doubles_percent_signs():
+    script = sr.service_startup_script(["C:\\100%\\pythonw.exe", "-I", "x.py", "run"])
+    assert '"C:\\100%%\\pythonw.exe"' in script
+
+
+def test_a_failed_fallback_is_reported(shell, files, monkeypatch, capsys):
+    on(monkeypatch, "windows")
+    shell.answers["/Create"] = (1, "ERROR: Access is denied.")
+
+    def refuse(argv):
+        raise OSError("no such program")
+
+    monkeypatch.setattr(sr, "service_spawn", refuse)
+    assert sr.main(["service", "install"], files) == 1
+    assert "Access is denied" in capsys.readouterr().err
+
+
+def test_a_task_that_works_replaces_an_old_startup_launcher(shell, files, monkeypatch, capsys):
+    on(monkeypatch, "windows")
+    startup_launcher().parent.mkdir(parents=True)
+    startup_launcher().write_text("old")
+    assert sr.main(["service", "install"], files) == 0
+    assert not startup_launcher().exists()
+    shell.answers["/Query"] = (0, "Status:   Ready")
+    assert sr.service_form("windows") == "scheduled task"
+    assert sr.service_summary("windows") == "installed (scheduled task)"
+
+
+def test_uninstall_removes_both_forms(shell, files, monkeypatch, capsys):
+    on(monkeypatch, "windows")
+    startup_launcher().parent.mkdir(parents=True)
+    startup_launcher().write_text("old")
+    assert sr.main(["service", "uninstall"], files) == 0
+    assert not startup_launcher().exists()
+    assert any("/Delete" in c for c in shell.calls)
+    assert "Service stopped and removed." in capsys.readouterr().out
 
 
 def test_an_unknown_platform_is_refused(shell, files, monkeypatch, capsys):

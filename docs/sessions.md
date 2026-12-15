@@ -495,7 +495,9 @@ nothing, and never receives a command.
 1. Add the computer with **Let Lineup drive its sessions** on, from the iPhone or Mac app
    ([Adding a computer](#adding-a-computer)): the one command pairs the runner, allows the
    folder you gave, turns it on on the computer and keeps it running at login (a launchd
-   agent, a systemd user unit, a Windows scheduled task at logon). A computer already
+   agent, a systemd user unit, a Windows scheduled task at logon, or, without administrator
+   rights, a launcher in the user's Startup folder that starts the runner at once and at each
+   logon; `service` says which). A computer already
    sending its sessions gets its runner the same way: **Set up again** on its page. More
    folders: `python3 -I ~/.claude/hooks/session_remote.py allow ~/dev/widgets` there. On a
    Linux server nobody logs in to, also run `loginctl enable-linger` once. By hand, and every
