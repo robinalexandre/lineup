@@ -20,7 +20,7 @@ const fr = {
     composer: 'Aller au champ de message',
     sendNow: 'Envoyer maintenant',
     changes: 'Ouvrir les modifications',
-    approve: 'Autoriser la demande affichée',
+    approve: 'Ouvrir la confirmation pour autoriser la demande',
     deny: 'Refuser la demande affichée',
   },
 };
@@ -40,7 +40,7 @@ const en: typeof fr = {
     composer: 'Focus the message field',
     sendNow: 'Send now',
     changes: 'Open the changes',
-    approve: 'Allow the prompt in view',
+    approve: 'Open the confirmation to allow the prompt',
     deny: 'Deny the prompt in view',
   },
 };
@@ -60,7 +60,7 @@ const es: typeof fr = {
     composer: 'Ir al campo de mensaje',
     sendNow: 'Enviar ahora',
     changes: 'Abrir los cambios',
-    approve: 'Permitir la solicitud visible',
+    approve: 'Abrir la confirmación para permitir la solicitud',
     deny: 'Denegar la solicitud visible',
   },
 };
@@ -80,7 +80,7 @@ const zh: typeof fr = {
     composer: '聚焦消息输入框',
     sendNow: '立即发送',
     changes: '打开更改',
-    approve: '允许当前请求',
+    approve: '打开确认框以允许当前请求',
     deny: '拒绝当前请求',
   },
 };

@@ -101,8 +101,7 @@ function press(selector: string): boolean {
   return true;
 }
 
-/** How long a prompt card must have been shown before a key may answer it. */
-export const PROMPT_GRACE_MS = 700;
+export const CONFIRM_ALLOW_EVENT = 'lineup:confirm-allow';
 
 function editing(): boolean {
   const active = document.activeElement;
@@ -110,26 +109,21 @@ function editing(): boolean {
   return active.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName);
 }
 
-function inViewport(element: HTMLElement): boolean {
-  const box = element.getBoundingClientRect();
-  return box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth;
-}
-
 /**
- * Answers the prompt card in view, never by accident: not from a text field, not on a card shown
- * a moment ago or scrolled out of sight, and a risky or deny-first card only has its Allow button
- * focused, so the answer stays a deliberate press. A question has no shortcut button at all.
+ * Approve never allows by itself: it scrolls to the prompt card and opens its confirmation, which
+ * shows what is allowed, and the user confirms there. Deny, the safe direction, acts directly but
+ * never from a text field. A question has no shortcut button at all.
  */
-export function answerPrompt(id: 'approve' | 'deny', now: number): boolean {
-  if (editing()) return false;
+export function answerPrompt(id: 'approve' | 'deny'): boolean {
   const button = document.querySelector<HTMLButtonElement>(`[data-shortcut="${id}"]`);
-  const card = button?.closest<HTMLElement>('[data-shown-at]');
+  const card = button?.closest<HTMLElement>('[data-prompt-card]');
   if (!button || !card || button.disabled) return false;
-  if (now - Number(card.dataset.shownAt) < PROMPT_GRACE_MS || !inViewport(card)) return false;
-  if (id === 'approve' && card.dataset.confirm === 'true') {
-    button.focus();
+  if (id === 'approve') {
+    card.scrollIntoView?.({ block: 'nearest' });
+    card.dispatchEvent(new Event(CONFIRM_ALLOW_EVENT));
     return true;
   }
+  if (editing()) return false;
   button.click();
   return true;
 }
@@ -157,7 +151,7 @@ export function runSessionShortcut(id: ShortcutId): boolean {
       return press('[data-shortcut="send-now"]');
     case 'approve':
     case 'deny':
-      return answerPrompt(id, Date.now());
+      return answerPrompt(id);
     case 'changes':
       return press('[data-shortcut="changes"]');
     default:

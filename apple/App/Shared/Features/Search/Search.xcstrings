@@ -5105,25 +5105,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow the prompt in view"
+            "value" : "Open the confirmation to allow the prompt"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Permitir la solicitud visible"
+            "value" : "Abrir la confirmación para permitir la solicitud"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Autoriser la demande affichée"
+            "value" : "Ouvrir la confirmation pour autoriser la demande"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允许当前请求"
+            "value" : "打开确认框以允许当前请求"
           }
         }
       }

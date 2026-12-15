@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { normalize, score, tokens } from '../features/search/engine';
-import { answerPrompt, GUARDED, keyLabel, matchShortcut, PROMPT_GRACE_MS, RESERVED, runSessionShortcut, sameKey, SHORTCUTS, stepSession } from './sessionKeys';
+import { answerPrompt, CONFIRM_ALLOW_EVENT, GUARDED, keyLabel, matchShortcut, RESERVED, runSessionShortcut, sameKey, SHORTCUTS, stepSession } from './sessionKeys';
 
 const press = (code: string, mods: Partial<Record<'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey', boolean>> = {}) => ({
   code,
@@ -84,11 +84,15 @@ describe('runSessionShortcut', () => {
 });
 
 describe('Answering a prompt by key', () => {
+  const clicks: string[] = [];
   const card = (attrs = '', buttons = '<button data-shortcut="approve">Allow</button><button data-shortcut="deny">Deny</button>') => {
-    document.body.innerHTML = `<article data-shown-at="1000" ${attrs}>${buttons}</article>`;
+    clicks.length = 0;
+    document.body.innerHTML = `<article data-prompt-card ${attrs}>${buttons}</article>`;
     const el = document.querySelector('article')!;
-    el.getBoundingClientRect = () => ({ top: 10, bottom: 100, left: 0, right: 100 }) as DOMRect;
-    const clicks: string[] = [];
+    el.scrollIntoView = () => {
+      clicks.push('scrolled');
+    };
+    el.addEventListener(CONFIRM_ALLOW_EVENT, () => clicks.push('confirm'));
     document.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => clicks.push(b.dataset.shortcut!)));
     return clicks;
   };
@@ -97,37 +101,29 @@ describe('Answering a prompt by key', () => {
     document.body.innerHTML = '';
   });
 
-  it('answers a card that has been shown long enough', () => {
-    const clicks = card();
-    expect(answerPrompt('approve', 1000 + PROMPT_GRACE_MS)).toBe(true);
-    expect(clicks).toEqual(['approve']);
+  it('approve scrolls to the card and opens its confirmation, and never allows', () => {
+    card();
+    expect(answerPrompt('approve')).toBe(true);
+    expect(clicks).toEqual(['scrolled', 'confirm']);
   });
 
-  it('waits for a new card and ignores one out of view', () => {
-    const clicks = card();
-    expect(answerPrompt('approve', 1100)).toBe(false);
-    document.querySelector('article')!.getBoundingClientRect = () => ({ top: -200, bottom: -10, left: 0, right: 100 }) as DOMRect;
-    expect(answerPrompt('deny', 5000)).toBe(false);
-    expect(clicks).toEqual([]);
+  it('deny acts directly', () => {
+    card();
+    expect(answerPrompt('deny')).toBe(true);
+    expect(clicks).toEqual(['deny']);
   });
 
-  it('does not answer from a text field', () => {
-    const clicks = card('', '<input id="f"><button data-shortcut="approve">Allow</button>');
+  it('deny does not act from a text field', () => {
+    card('', '<input id="f"><button data-shortcut="deny">Deny</button>');
     document.getElementById('f')!.focus();
-    expect(answerPrompt('approve', 5000)).toBe(false);
+    expect(answerPrompt('deny')).toBe(false);
     expect(clicks).toEqual([]);
-  });
-
-  it('only focuses Allow on a risky or deny-first card', () => {
-    const clicks = card('data-confirm="true"');
-    expect(answerPrompt('approve', 5000)).toBe(true);
-    expect(clicks).toEqual([]);
-    expect(document.activeElement?.getAttribute('data-shortcut')).toBe('approve');
   });
 
   it('never answers a question, which has no shortcut button', () => {
-    const clicks = card('', '<button>Answer</button>');
-    expect(answerPrompt('approve', 5000)).toBe(false);
+    card('', '<button>Answer</button>');
+    expect(answerPrompt('approve')).toBe(false);
+    expect(answerPrompt('deny')).toBe(false);
     expect(clicks).toEqual([]);
   });
 });

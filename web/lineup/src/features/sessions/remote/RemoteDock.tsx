@@ -26,6 +26,9 @@ import {
   type RemotePrompt,
 } from '../../../api/sessionsRemote';
 import { StatusGlyph } from '../../../design/components';
+import { Dialog } from '../../../design/Dialog';
+import { commonCopy } from '../../../shared/copy';
+import { CONFIRM_ALLOW_EVENT } from '../../../shell/sessionKeys';
 import { Icon } from '../../../design/Icon';
 import { agoAge, parseInstant } from '../../../shared/format';
 import { useNow } from '../../../shared/hooks';
@@ -913,7 +916,15 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
 
   const risky = prompt.risk.level === 'high';
   const denyFirst = defaultDecision(prompt) === 'deny';
-  const shownAt = useRef(Date.now());
+  const [confirming, setConfirming] = useState(false);
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = card.current;
+    if (!element || questions.length > 0) return;
+    const open = () => setConfirming(true);
+    element.addEventListener(CONFIRM_ALLOW_EVENT, open);
+    return () => element.removeEventListener(CONFIRM_ALLOW_EVENT, open);
+  }, [questions.length]);
   const always = offersSessionScope(prompt);
 
   return (
@@ -922,8 +933,8 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
       role="listitem"
       aria-label={promptTitle(prompt)}
       data-session={sessionId}
-      data-shown-at={shownAt.current}
-      data-confirm={risky || denyFirst ? 'true' : undefined}
+      data-prompt-card
+      ref={card}
     >
       <header className="remote-prompt__head">
         <Icon name="attention" size={14} />
@@ -1026,6 +1037,38 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
           </button>
         )}
       </div>
+      {confirming ? (
+        <Dialog
+          title={promptTitle(prompt)}
+          onClose={() => setConfirming(false)}
+          footer={
+            <>
+              <button type="button" className="button" onClick={() => setConfirming(false)}>
+                {commonCopy.cancel}
+              </button>
+              <button
+                type="button"
+                className="button button--primary"
+                data-autofocus
+                disabled={working}
+                onClick={() => {
+                  setConfirming(false);
+                  void answer({ decision: 'allow' }, copy.allowed);
+                }}
+              >
+                {copy.allow}
+              </button>
+            </>
+          }
+        >
+          {prompt.summary ? <p data-hub-content>{prompt.summary}</p> : null}
+          {prompt.detail ? (
+            <pre className="remote-prompt__detail t-mono" data-hub-content>
+              {prompt.detail}
+            </pre>
+          ) : null}
+        </Dialog>
+      ) : null}
     </article>
   );
 }
