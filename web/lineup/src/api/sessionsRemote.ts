@@ -28,6 +28,8 @@ export interface AgentSupports {
   start_source?: boolean;
   /** The agent takes `/compact` (runner 1.14); absent before. */
   compact?: boolean;
+  /** A repository's setup file, sparse presets and per-folder variables (runner 1.16); absent before. */
+  repo_setup?: boolean;
 }
 
 export interface MachineAgent {
@@ -54,6 +56,8 @@ export const CLAUDE_ONLY: MachineAgent[] = [{ id: 'claude', supports: EVERYTHING
 export interface RemoteRepo {
   id: string;
   default: boolean;
+  /** The sparse presets of the repository's approved setup file (runner 1.16); [] without any. */
+  sparse: string[];
 }
 
 export interface RemoteMachine {
@@ -329,6 +333,17 @@ export interface Rights {
   hooks: RightsHook[];
   files: RightsFile[];
   truncated: boolean;
+  /** Runner 1.16: the repository's setup file and the variables' names; null from an older runner. */
+  setup: RightsSetup | null;
+}
+
+export type SetupFileStatus = 'none' | 'approved' | 'not_approved' | 'changed' | 'invalid';
+
+export interface RightsSetup {
+  file: { status: SetupFileStatus; sha256: string | null; preset: string | null };
+  /** Names only: a value never leaves the computer. */
+  env: string[];
+  untrusted: boolean;
 }
 
 export interface SessionRights {
@@ -410,6 +425,7 @@ function readAgents(raw: unknown): MachineAgent[] {
           shell: bool(s.shell),
           ...(s.start_source === undefined ? {} : { start_source: bool(s.start_source) }),
           ...(s.compact === undefined ? {} : { compact: bool(s.compact) }),
+          ...(s.repo_setup === undefined ? {} : { repo_setup: bool(s.repo_setup) }),
         },
         // Absent from a hub or a runner older than races: the agent's default only.
         models: Array.isArray(a.models) ? a.models.filter((model): model is string => typeof model === 'string') : undefined,
@@ -446,7 +462,8 @@ export function readMachine(raw: unknown): RemoteMachine | null {
       .map((repo) => {
         const r = obj(repo);
         const id = str(r.id);
-        return id ? { id, default: bool(r.default) } : null;
+        const sparse = list(r.sparse).flatMap((name) => (typeof name === 'string' && name ? [name] : []));
+        return id ? { id, default: bool(r.default), sparse } : null;
       })
       .filter((repo): repo is RemoteRepo => repo !== null),
     coder: bool(m.coder),
@@ -780,6 +797,21 @@ function readRights(raw: unknown): Rights | null {
       })
       .filter((file): file is RightsFile => file !== null),
     truncated: bool(r.truncated),
+    setup: readSetup(r.setup),
+  };
+}
+
+const SETUP_STATUSES: SetupFileStatus[] = ['none', 'approved', 'not_approved', 'changed', 'invalid'];
+
+function readSetup(raw: unknown): RightsSetup | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const s = obj(raw);
+  const file = obj(s.file);
+  const status = SETUP_STATUSES.find((known) => known === file.status) ?? 'none';
+  return {
+    file: { status, sha256: str(file.sha256), preset: str(file.preset) },
+    env: list(s.env).flatMap((name) => (typeof name === 'string' && name ? [name] : [])),
+    untrusted: bool(s.untrusted),
   };
 }
 
@@ -892,7 +924,15 @@ export interface StartSourceInput {
 }
 
 /** Where the new branch starts (feature `sessions_from_issue`). */
-export type StartBaseInput = { kind: 'default' } | { kind: 'branch'; ref: string } | { kind: 'commit'; ref: string };
+export type StartBaseInput = (
+  | { kind: 'default' }
+  | { kind: 'branch'; ref: string }
+  | { kind: 'commit'; ref: string }
+  | { kind?: undefined }
+) & {
+  /** A sparse-checkout preset of the repository's approved setup file (runner 1.16). */
+  sparse?: string;
+};
 
 export async function startSession(
   client: HubClient,

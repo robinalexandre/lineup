@@ -606,6 +606,49 @@ them):
   scripts, a `scripts/setup.sh` you point it at) is that branch's code. `--no-script` takes
   it away; `disallow` drops a folder's settings, as does `allow` of another folder under the
   same name.
+- **The repository's own setup file** (runner 1.16, feature flag `repo_setup` in the agent's
+  `supports`): a repository may commit `.lineup/worktree.yaml` with `setup` and `archive`
+  scripts, their `timeout` and `archive_timeout`, shared folders (`link`), the
+  `.worktreeinclude` switch (`include`) and sparse presets (`sparse`). It is **data until you
+  approve it on the computer**: `session_remote.py setup <name> --approve-repo-file` shows the
+  file as the runner last met it (else as committed in the main checkout), in full, and
+  approves exactly those bytes, bound to their SHA-256; `--revoke-repo-file` takes it back. A
+  file that changes (any byte) is not approved any more: nothing in it runs, the runner logs
+  it, and the rights page says "Repository setup changed, approve on the computer". The file
+  is read from the new worktree's committed revision (`git show`), never from the working
+  tree, only as a plain file of at most 16 KiB; its scripts run as `sh -c` like your own and
+  what you set on this computer (`--script`, `--link`, ...) wins over it. A worktree for a
+  pull request head that may come from a fork never reads it. It is parsed by hand with the
+  standard library, as a small subset of YAML: plain keys, scalars, `[a, b]` and `- item`
+  lists, `|` blocks and one level of mapping, with no anchor, alias or tag.
+  ```yaml
+  setup: |
+    npm ci
+  archive: ./scripts/save-notes.sh
+  link: [node_modules]
+  sparse:
+    web: [web/lineup, docs]
+    api: [src/lineup_agent]
+  ```
+- **Sparse presets, chosen at session start.** Each `sparse` preset of an approved file is
+  offered for that folder (`repos[].sparse` of the runner's poll, names only). A start with
+  `base.sparse` names one; the runner then runs `git sparse-checkout set --cone` with that
+  preset's folders in the new worktree, before the copies and links. The hub takes it only
+  from a runner that supports `repo_setup` and offers that preset; a preset the approved
+  file does not name, or of a file not approved, is ignored with a line in `remote.log`.
+- **Variables from the keychain, `op` or a file, set on this computer only.** `setup <name>
+  --env NAME=keychain:SERVICE` (macOS Keychain, or `secret-tool` on Linux), `--env
+  NAME=op:op://vault/item/field` (1Password's `op read`) or `--env NAME=file:/path/outside#KEY`
+  (a dotenv file outside every allowed folder); `--no-env NAME` removes one. The values are
+  read when a run starts (kept 30 seconds in memory), with a fixed argv and no shell, and go
+  into the environment of the setup script and of the agent's process, never into the
+  worktree, the settings file, the log, the hub or the transcript lines the runner writes; a
+  script's output file has each value replaced by `***`. A name that would hijack a process
+  (`PATH`, `HOME`, `LD_*`, `DYLD_*`, `GIT_*`, `LINEUP_*`, ...) is refused. The rights page
+  lists the names only ("Repository setup"), never a value or where it comes from. A pull
+  request head that may come from a fork gets none. An agent that is told to print its
+  environment can still write a value into its own transcript: give a run only the variables
+  its task needs.
 
 The cleanup knows what the setup made: a copied file still as copied, and a shared
 folder's link, do not keep a worktree, and the links are taken away as links before

@@ -107,7 +107,7 @@ def test_the_poll_reports_the_switches(paired, said):
     sr.main(["clis", "allow", "--auto"], paired)
     body = runner(paired).report(0)
     assert body["cli_update"] == "on" and body["cli_auto"] == "on"
-    assert sr.VERSION == "1.15"
+    assert sr.VERSION == "1.16"
 
 
 def test_the_checks_name_what_is_missing(paired, said, repo, monkeypatch):

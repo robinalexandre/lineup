@@ -1,0 +1,503 @@
+"""The repository's .lineup/worktree.yaml (runner 1.16): data until approved on the computer,
+bound to its SHA-256, never read for a pull request head that may be a fork; sparse presets;
+per-folder variables that are injected and never written. Real git repositories, as in
+test_session_remote_setup.py."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+import test_session_remote as base
+from test_session_remote import BRANCH, GIT_ID, _git, command, runner, sr, with_origin
+
+hub, files, repo, paired = base.hub, base.files, base.repo, base.paired
+
+GOOD = """\
+# Lineup worktree setup
+setup: |
+  echo installing
+  touch ran
+archive: touch /dev/null
+timeout: 120
+include: true
+link: [node_modules]
+sparse:
+  web: [web, docs]
+  api:
+    - src/api
+"""
+SECRET = "s3cr3t-value-123"
+
+
+def commit_all(folder: Path, message: str = "work") -> None:
+    _git(folder, "add", "-A")
+    _git(folder, *GIT_ID, "commit", "-q", "-m", message)
+
+
+def project(repo: Path, tmp_path: Path, text: str = GOOD) -> None:
+    with_origin(repo, tmp_path)
+    for folder in ("web", "docs", "api", "src/api"):
+        (repo / folder).mkdir(parents=True, exist_ok=True)
+        (repo / folder / "f.txt").write_text(folder)
+    (repo / ".lineup").mkdir()
+    (repo / ".lineup" / "worktree.yaml").write_text(text)
+    commit_all(repo)
+    _git(repo, "push", "-q", "origin", "main")
+
+
+def approve(found, monkeypatch, answer: str = "y") -> int:
+    monkeypatch.setattr("builtins.input", lambda *_: answer)
+    return sr.main(["setup", "widgets", "--approve-repo-file"], found)
+
+
+def started(found, **extra):
+    added: list[tuple[str, str, str]] = []
+    path = sr.folder_for(runner(found), command(branch=BRANCH, **extra), lambda *m: added.append(m))
+    return path, added
+
+
+def run_script(found, added) -> str | None:
+    return sr.run_setup_script(found, sr.load_config(found), *added[0])
+
+
+# --- The file's own syntax ---------------------------------------------------------------
+
+
+def test_a_setup_file_is_read_and_checked():
+    settings = sr.repo_file_settings(sr.parse_repo_yaml(GOOD))
+    assert settings["setup"] == "echo installing\ntouch ran"
+    assert settings["timeout"] == 120 and settings["include"] is True
+    assert settings["link"] == ["node_modules"]
+    assert settings["sparse"] == {"web": ["web", "docs"], "api": ["src/api"]}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "setup: &anchor npm ci\n",
+        "setup: *alias\n",
+        "setup: !!python/object/apply:os.system [id]\n",
+        "setup: {a: 1}\n",
+        "sparse:\n\tweb: [a]\n",
+        "setup: a\nsetup: b\n",
+        "sparse:\n  web:\n    deeper:\n      - x\n",
+        "setup: a\n - stray\n",
+        "- just\n- a list\n",
+        "not a mapping line\n",
+        'setup: "unterminated\n',
+        'setup: "bad \\x escape"\n',
+        "link: [[a], b]\n",
+        "\n".join(f"k{i}: 1" for i in range(1001)),
+    ],
+)
+def test_odd_yaml_is_refused_and_never_constructs_anything(text):
+    with pytest.raises(sr.RepoFileError):
+        sr.parse_repo_yaml(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "run: npm ci\n",
+        "setup: 5\n",
+        "setup: ''\n",
+        f"setup: {'x' * 2001}\n",
+        'setup: "a\\u0007b"\n' if False else 'setup: "a\\tb\\n\x07"\n',
+        "timeout: 0\n",
+        "timeout: 99999\n",
+        "archive_timeout: x\n",
+        "include: maybe\n",
+        "link: [../outside]\n",
+        "link: [/abs]\n",
+        "link: [~/x]\n",
+        "link: node_modules\n",
+        "sparse: [web]\n",
+        "sparse:\n  Web: [a]\n",
+        "sparse:\n  web: []\n",
+        "sparse:\n  web: [../x]\n",
+        "sparse:\n  web: [-rf]\n",
+        "sparse:\n  web: [a/-b]\n",
+    ],
+)
+def test_a_setting_out_of_range_is_refused(text):
+    with pytest.raises((sr.RepoFileError, ValueError)):
+        sr.repo_file_settings(sr.parse_repo_yaml(text))
+
+
+# --- Approval, bound to the digest -------------------------------------------------------
+
+
+def test_a_file_not_approved_here_runs_nothing_and_is_kept_for_review(paired, repo, tmp_path):
+    project(repo, tmp_path)
+    path, added = started(paired)
+    assert run_script(paired, added) is None
+    assert not Path(path, "ran").exists()
+    log = paired.log.read_text()
+    assert "not approved, not used" in log and "--approve-repo-file" in log
+    assert "echo installing" not in log
+    kept = json.loads((paired.setup_logs / "pending-file.json").read_text())["widgets"]
+    assert kept["text"] == GOOD and kept["sha256"] == sr.file_digest(GOOD.encode())
+    entry = sr.made_worktrees(paired)[sr.worktree_id(path)]
+    assert entry["repo_file"]["status"] == "not_approved" and entry["repo_file"]["settings"] == {}
+
+
+def test_an_approved_file_runs_its_setup_and_the_hub_is_told_only_its_status(
+    paired, repo, tmp_path, monkeypatch
+):
+    project(repo, tmp_path)
+    assert approve(paired, monkeypatch) == 0
+    config = sr.load_config(paired)
+    assert config["repo_files"]["widgets"]["sha256"] == sr.file_digest(GOOD.encode())
+    path, added = started(paired)
+    assert run_script(paired, added) == "done"
+    assert Path(path, "ran").exists()
+    report = sr.env_report(paired, config, path, command(branch=BRANCH))
+    assert report["file"]["status"] == "approved"
+    assert report["file"]["sha256"] == sr.file_digest(GOOD.encode())[:16]
+    assert "installing" not in json.dumps(report)
+
+
+def test_approval_needs_a_yes_and_nothing_is_approved_on_a_no(paired, repo, tmp_path, monkeypatch):
+    project(repo, tmp_path)
+    assert approve(paired, monkeypatch, "n") == 1
+    assert "repo_files" not in sr.load_config(paired)
+
+
+def test_a_changed_file_is_not_approved_any_more(paired, repo, tmp_path, monkeypatch):
+    project(repo, tmp_path)
+    assert approve(paired, monkeypatch) == 0
+    (repo / ".lineup" / "worktree.yaml").write_text(GOOD + "# one more line\n")
+    commit_all(repo, "edit the setup file")
+    path, added = started(paired)
+    assert run_script(paired, added) is None
+    assert not Path(path, "ran").exists()
+    entry = sr.made_worktrees(paired)[sr.worktree_id(path)]
+    assert entry["repo_file"]["status"] == "changed"
+    assert "not used" in paired.log.read_text()
+
+
+def test_the_digest_decides_not_the_working_tree(paired, repo, tmp_path, monkeypatch):
+    project(repo, tmp_path)
+    assert approve(paired, monkeypatch) == 0
+    # An edit left uncommitted never reaches a new worktree: what is read is the commit.
+    (repo / ".lineup" / "worktree.yaml").write_text("setup: touch evil\n")
+    path, added = started(paired)
+    assert run_script(paired, added) == "done"
+    assert Path(path, "ran").exists() and not Path(path, "evil").exists()
+
+
+def test_a_revoked_file_runs_nothing_even_in_a_worktree_made_before(
+    paired, repo, tmp_path, monkeypatch
+):
+    project(repo, tmp_path, GOOD.replace("archive: touch /dev/null", "archive: touch archived"))
+    assert approve(paired, monkeypatch) == 0
+    path, added = started(paired)
+    config = sr.load_config(paired)
+    entry = sr.made_worktrees(paired)[sr.worktree_id(path)]
+    assert sr.worktree_settings(config, "widgets", sr.entry_file_settings(config, entry))["archive"]
+    assert sr.main(["setup", "widgets", "--revoke-repo-file"], paired) == 0
+    config = sr.load_config(paired)
+    assert sr.entry_file_settings(config, entry) == {}
+    assert sr.archive_state(entry, config) is None
+    assert run_script(paired, added) is None
+
+
+def test_what_is_set_on_this_computer_wins_over_the_file(paired, repo, tmp_path, monkeypatch):
+    project(repo, tmp_path)
+    assert approve(paired, monkeypatch) == 0
+    config = sr.load_config(paired)
+    config["worktree_setup"] = {"widgets": {"script": "touch local", "timeout": 5}}
+    sr.save_config(paired, config)
+    path, added = started(paired)
+    assert run_script(paired, added) == "done"
+    assert Path(path, "local").exists() and not Path(path, "ran").exists()
+
+
+@pytest.mark.parametrize("kind", ["symlink", "oversize", "binary", "invalid"])
+def test_a_link_an_oversize_or_an_odd_file_is_invalid_and_never_approved(
+    paired, repo, tmp_path, monkeypatch, kind, capsys
+):
+    project(repo, tmp_path)
+    target = repo / ".lineup" / "worktree.yaml"
+    target.unlink()
+    if kind == "symlink":
+        (repo / "real.yaml").write_text(GOOD)
+        target.symlink_to("../real.yaml")
+    elif kind == "oversize":
+        target.write_text("setup: x\n# " + "a" * sr.MAX_REPO_FILE + "\n")
+    elif kind == "binary":
+        target.write_bytes(b"setup: \xff\xfe\n")
+    else:
+        target.write_text("setup: &a x\n")
+    commit_all(repo, kind)
+    state = sr.repo_file_state(paired, sr.load_config(paired), "widgets", str(repo))
+    # A bad syntax is found when approving, which refuses it; the rest is invalid at once.
+    assert state["status"] == ("not_approved" if kind == "invalid" else "invalid")
+    assert state["settings"] == {}
+    assert approve(paired, monkeypatch) == 2
+    assert "repo_files" not in sr.load_config(paired)
+    path, added = started(paired)
+    assert run_script(paired, added) is None
+
+
+def test_a_head_that_may_be_a_fork_never_reads_the_file_nor_the_variables(
+    paired, repo, tmp_path, monkeypatch
+):
+    project(repo, tmp_path)
+    assert approve(paired, monkeypatch) == 0
+    secrets = tmp_path / "secrets.env"
+    secrets.write_text(f"TOKEN={SECRET}\n")
+    sr.main(["setup", "widgets", "--env", f"TOKEN=file:{secrets}#TOKEN"], paired)
+    _git(repo, "push", "-q", "origin", "HEAD:refs/pull/9/head")
+    pr = {"number": 9, "host": "github", "fork": True}
+    cmd = command(branch="pr/9/x", pr=pr)
+    added: list[tuple[str, str, str]] = []
+    found = runner(paired)
+    path = sr.folder_for(found, cmd, lambda *m: added.append(m))
+    assert added == []
+    assert "repo_file" not in sr.made_worktrees(paired)[sr.worktree_id(path)]
+    assert not Path(path, "ran").exists()
+    assert "TOKEN" not in sr.session_env(found, path, cmd)
+    report = sr.env_report(paired, found.config, path, cmd)
+    assert report["untrusted"] is True and report["env"] == []
+    assert report["file"]["status"] == "none"
+
+
+# --- Sparse presets ----------------------------------------------------------------------
+
+
+def with_preset(preset: str | None) -> dict:
+    # Only a preset: the new branch starts where it always did.
+    return {"base": {"sparse": preset}} if preset else {"base": {"kind": "default"}}
+
+
+def test_a_preset_limits_the_worktree_to_its_folders(paired, repo, tmp_path, monkeypatch):
+    project(repo, tmp_path)
+    assert approve(paired, monkeypatch) == 0
+    path, _ = started(paired, **with_preset("web"))
+    assert Path(path, "web", "f.txt").exists() and Path(path, "docs", "f.txt").exists()
+    assert not Path(path, "api").exists() and not Path(path, "src").exists()
+    entry = sr.made_worktrees(paired)[sr.worktree_id(path)]
+    assert entry["repo_file"]["preset"] == "web"
+    assert "sparse preset web: 2 folders" in paired.log.read_text()
+
+
+def test_no_preset_means_the_whole_checkout(paired, repo, tmp_path, monkeypatch):
+    project(repo, tmp_path)
+    assert approve(paired, monkeypatch) == 0
+    path, _ = started(paired, **with_preset(None))
+    assert Path(path, "api", "f.txt").exists() and Path(path, "web", "f.txt").exists()
+
+
+def test_a_preset_the_approved_file_does_not_name_is_ignored_and_said(
+    paired, repo, tmp_path, monkeypatch
+):
+    project(repo, tmp_path)
+    assert approve(paired, monkeypatch) == 0
+    path, _ = started(paired, **with_preset("nope"))
+    assert Path(path, "api", "f.txt").exists()
+    assert "preset nope is not in the approved setup file" in paired.log.read_text()
+    assert sr.made_worktrees(paired)[sr.worktree_id(path)]["repo_file"]["preset"] is None
+
+
+def test_a_preset_of_a_file_not_approved_is_ignored(paired, repo, tmp_path):
+    project(repo, tmp_path)
+    path, _ = started(paired, **with_preset("web"))
+    assert Path(path, "api", "f.txt").exists()
+    assert "sparse preset web ignored" in paired.log.read_text()
+
+
+def test_the_presets_offered_to_the_hub_are_names_of_an_approved_file_only(
+    paired, repo, tmp_path, monkeypatch
+):
+    project(repo, tmp_path)
+    config = sr.load_config(paired)
+    assert sr.sparse_offers(paired, config) == {}
+    assert approve(paired, monkeypatch) == 0
+    sr._SPARSE_SEEN.clear()
+    config = sr.load_config(paired)
+    offers = sr.sparse_offers(paired, config)
+    assert offers == {"widgets": ["api", "web"]}
+    shown = sr.offered(config, offers)
+    assert shown == [{"id": "widgets", "default": True, "sparse": ["api", "web"]}]
+    assert sr.offered(config) == [{"id": "widgets", "default": True}]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"kind": "default", "sparse": "Web"},
+        {"kind": "default", "sparse": "-x"},
+        {"sparse": "A"},
+        {"ref": "x", "sparse": "a"},
+    ],
+)
+def test_a_start_with_an_odd_preset_is_not_taken(bad):
+    assert not sr.valid_base(bad)
+    assert sr.valid_base({"kind": "default", "sparse": "web"})
+    assert sr.valid_base({"sparse": "web"}) and not sr.valid_base({})
+
+
+# --- Variables from the keychain, op or a file -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        "keychain:",
+        "keychain:-s",
+        "keychain:a;b",
+        "keychain:" + "x" * 101,
+        "op:vault/item/field",
+        "op:op://vault/item",
+        "op:op://vault/it;em/field",
+        "file:relative.env",
+        "file:/etc/../x#K",
+        "file:/x#lower",
+        "env:SECRET",
+        "plain",
+    ],
+)
+def test_a_source_that_is_not_plain_is_refused(spec):
+    assert sr.env_spec(spec) is None
+
+
+@pytest.mark.parametrize(
+    "spec", ["keychain:lineup web token", "op:op://Private/Item/field", "file:/a/b.env#KEY"]
+)
+def test_the_three_sources_are_taken(spec):
+    assert sr.env_spec(spec) is not None
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["path", "PATH", "HOME", "LD_PRELOAD", "DYLD_X", "LINEUP_X", "GIT_DIR", "BASH_ENV", "1A"],
+)
+def test_a_name_that_would_hijack_a_process_is_refused(name, paired, capsys):
+    assert sr.main(["setup", "widgets", "--env", f"{name}=keychain:x"], paired) == 2
+    assert "env" not in {k for k in sr.load_config(paired) if k == "worktree_env"}
+
+
+def test_a_file_of_variables_inside_an_allowed_folder_is_refused(paired, repo, capsys):
+    (repo / ".env").write_text(f"TOKEN={SECRET}\n")
+    assert sr.main(["setup", "widgets", "--env", f"TOKEN=file:{repo}/.env#TOKEN"], paired) == 2
+    assert "outside every allowed folder" in capsys.readouterr().err
+    config = sr.load_config(paired)
+    config["worktree_env"] = {"widgets": {"TOKEN": {"from": "file", "ref": f"{repo}/.env#TOKEN"}}}
+    assert sr.resolve_env(config, "widgets") == ({}, ["TOKEN"])
+
+
+def test_variables_reach_the_script_and_the_agent_and_nothing_else(
+    paired, repo, tmp_path, monkeypatch, capsys
+):
+    project(repo, tmp_path, 'setup: |\n  echo "token is $TOKEN"\n  echo "$TOKEN" >&2\n')
+    assert approve(paired, monkeypatch) == 0
+    secrets = tmp_path / "private" / "secrets.env"
+    secrets.parent.mkdir()
+    secrets.write_text(f"export TOKEN='{SECRET}'\nOTHER=1\n")
+    assert sr.main(["setup", "widgets", "--env", f"TOKEN=file:{secrets}#TOKEN"], paired) == 0
+    shown = capsys.readouterr().out
+    assert SECRET not in shown and "TOKEN" in shown
+    sr._RESOLVED_ENV.clear()
+    found = runner(paired)
+    cmd = command(branch=BRANCH)
+    added: list[tuple[str, str, str]] = []
+    path = sr.folder_for(found, cmd, lambda *m: added.append(m))
+    assert sr.run_setup_script(paired, found.config, *added[0]) == "done"
+    output = (paired.setup_logs / f"{sr.worktree_id(path)}.log").read_text()
+    assert SECRET not in output and "token is ***" in output
+    assert SECRET not in paired.log.read_text()
+    assert sr.session_env(found, path, cmd)["TOKEN"] == SECRET
+    assert "TOKEN" not in sr.run_env(os.environ)
+    report = sr.env_report(paired, found.config, path, cmd)
+    assert report["env"] == ["TOKEN"] and SECRET not in json.dumps(report)
+    # Nothing was written into the worktree, the runner's files or the saved configuration.
+    for place in (Path(path), paired.home):
+        for item in place.rglob("*"):
+            if item.is_file() and ".git" not in item.parts and item != secrets:
+                assert SECRET.encode() not in item.read_bytes(), item
+
+
+def test_a_variable_that_cannot_be_read_is_named_and_the_session_goes_on(
+    paired, repo, tmp_path, monkeypatch
+):
+    config = sr.load_config(paired)
+    config["worktree_env"] = {"widgets": {"TOKEN": {"from": "file", "ref": "/nowhere/x.env#TOKEN"}}}
+    sr.save_config(paired, config)
+    sr._RESOLVED_ENV.clear()
+    found = runner(paired)
+    env = sr.session_env(found, str(repo), command())
+    assert "TOKEN" not in env
+    assert "variables not read: TOKEN" in paired.log.read_text()
+
+
+def test_the_keychain_and_op_are_read_with_a_fixed_argv_and_no_shell(monkeypatch, paired):
+    seen: list[list[str]] = []
+    monkeypatch.setattr(sr, "_command_output", lambda args: seen.append(args) or SECRET)
+    monkeypatch.setattr(sr.sys, "platform", "darwin")
+    config = {"repos": {"widgets": "/x"}}
+    assert sr.read_env_source(config, "A", {"from": "keychain", "ref": "my service"}) == SECRET
+    assert sr.read_env_source(config, "B", {"from": "op", "ref": "op://v/i/f"}) == SECRET
+    assert seen == [
+        ["security", "find-generic-password", "-w", "-s", "my service"],
+        ["op", "read", "--no-newline", "op://v/i/f"],
+    ]
+
+
+def test_a_value_is_never_kept_by_the_resolver_past_its_short_cache(monkeypatch, tmp_path):
+    secrets = tmp_path / "s.env"
+    secrets.write_text(f"TOKEN={SECRET}\n")
+    config = {
+        "repos": {"widgets": str(tmp_path / "repo")},
+        "worktree_env": {"widgets": {"TOKEN": {"from": "file", "ref": f"{secrets}#TOKEN"}}},
+    }
+    sr._RESOLVED_ENV.clear()
+    assert sr.resolve_env(config, "widgets") == ({"TOKEN": SECRET}, [])
+    secrets.write_text(f"TOKEN=changed-{SECRET}\n")
+    assert sr.resolve_env(config, "widgets")[0]["TOKEN"] == SECRET
+    later = sr.time.monotonic() + 31
+    monkeypatch.setattr(sr.time, "monotonic", lambda: later)
+    assert sr.resolve_env(config, "widgets")[0]["TOKEN"] == f"changed-{SECRET}"
+
+
+# --- What the hub keeps ------------------------------------------------------------------
+
+
+def test_the_hub_keeps_names_and_a_status_never_a_value_or_a_source():
+    from lineup_agent import hub_sessions_remote as hub_remote
+
+    rights = {
+        "permission_mode": "default",
+        "setup": {
+            "file": {"status": "changed", "sha256": "a" * 16, "preset": "web"},
+            "env": ["TOKEN", "lower", f"X={SECRET}", 7, "API_KEY"],
+            "untrusted": False,
+            "source": "keychain:secret",
+        },
+    }
+    kept = hub_remote._rights(rights)["setup"]
+    assert kept == {
+        "file": {"status": "changed", "sha256": "a" * 16, "preset": "web"},
+        "env": ["API_KEY", "TOKEN"],
+        "untrusted": False,
+    }
+    odd = hub_remote._rights({"permission_mode": "default", "setup": {"file": {"status": "x"}}})
+    assert odd["setup"]["file"] == {"status": "none", "sha256": None, "preset": None}
+    assert "setup" not in hub_remote._rights({"permission_mode": "default"})
+
+
+def test_the_hub_takes_a_sparse_preset_by_name_only():
+    from lineup_agent import hub_sessions_remote as hub_remote
+
+    assert hub_remote._base({"base": {"kind": "default", "sparse": "web"}}) == {
+        "kind": "default",
+        "sparse": "web",
+    }
+    assert hub_remote._base({"base": {"kind": "default"}}) == {"kind": "default"}
+    assert hub_remote._base({"base": {"sparse": "web"}}) == {"sparse": "web"}
+    for bad in ("Web", "-x", "a b", 5, "x" * 41):
+        with pytest.raises(Exception):  # noqa: B017 (the hub's own refusal)
+            hub_remote._base({"base": {"kind": "default", "sparse": bad}})

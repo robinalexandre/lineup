@@ -19,6 +19,7 @@ import {
   type CodingAgent,
   type MachineAgent,
   type RemoteStatus,
+  type StartBaseInput,
   type StartSourceInput,
 } from '../../../api/sessionsRemote';
 import { useDev } from '../../dev/useDev';
@@ -79,6 +80,7 @@ export function NewSessionDialog({
     source: useId(),
     sourceHelp: useId(),
     base: useId(),
+    sparse: useId(),
     another: useId(),
     anotherHelp: useId(),
   };
@@ -157,6 +159,14 @@ export function NewSessionDialog({
   const baseValue = baseKind === '' ? null : baseInput(baseKind, baseRef);
   const baseAsked = fromOn && !race && baseKind !== '' && source?.kind !== 'pr';
   const baseOk = !baseAsked || (baseValue !== null && branch.trim() !== '');
+  // The sparse presets of the repository's approved setup file (runner 1.16), for a worktree to make.
+  const presets = machine?.repos.find((item) => item.id === repo)?.sparse ?? [];
+  const presetsOn =
+    presets.length > 0 && !race && source?.kind !== 'pr' && branch.trim() !== '' && agentSupports(machine, agent).repo_setup === true;
+  const [sparse, setSparse] = useState('');
+  const shownSparse = presetsOn && presets.includes(sparse) ? sparse : '';
+  const startBase: StartBaseInput | null =
+    baseAsked && baseValue ? { ...baseValue, ...(shownSparse ? { sparse: shownSparse } : {}) } : shownSparse ? { sparse: shownSparse } : null;
   const needsRunner = baseAsked || source?.kind === 'pr';
   const runnerOk = !fromOn || race || !needsRunner || agentSupports(machine, agent).start_source === true;
   const canStart =
@@ -221,7 +231,7 @@ export function NewSessionDialog({
             ...(shownModel ? { model: shownModel } : {}),
             ...(shownEffort ? { effort: shownEffort } : {}),
             ...(sourced && source ? { source } : {}),
-            ...(baseAsked && baseValue ? { base: baseValue } : {}),
+            ...(startBase ? { base: startBase } : {}),
           },
           key,
         ),
@@ -504,6 +514,22 @@ export function NewSessionDialog({
           </div>
         ) : null}
         {!runnerOk ? <p className="field__help" role="alert">{from.baseOld}</p> : null}
+        {presetsOn ? (
+          <div className="field">
+            <label className="field__label" htmlFor={ids.sparse}>
+              {from.sparse}
+            </label>
+            <select id={ids.sparse} className="assistant__select" value={shownSparse} onChange={(event) => setSparse(event.target.value)}>
+              <option value="">{from.sparseAll}</option>
+              {presets.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <span className="field__help">{from.sparseHelp}</span>
+          </div>
+        ) : null}
         <label className="field" htmlFor={ids.mode}>
           <span className="field__label">{remoteCopy.mode.label}</span>
           <select id={ids.mode} className="assistant__select" value={mode} onChange={(event) => setMode(event.target.value)}>

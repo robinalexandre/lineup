@@ -246,6 +246,24 @@ const fr = {
     found: 'lu',
     notFound: 'absent',
     truncated: `Plus de 200 règles ou de 50 hooks${NNB}: la suite est laissée de côté.`,
+    setup: {
+      title: 'Préparation du dépôt',
+      file: 'Fichier de préparation',
+      status: {
+        none: 'Ce dépôt n’a pas de fichier de préparation.',
+        approved: 'Approuvé sur l’ordinateur.',
+        not_approved: 'Pas encore approuvé, rien ne s’exécute. Approuve-le sur l’ordinateur.',
+        changed:
+          'La préparation du dépôt a changé, à approuver sur l’ordinateur. Rien ne s’exécute d’ici là.',
+        invalid: 'Le fichier de préparation n’est pas valide, rien ne s’exécute.',
+      } as Record<string, string>,
+      preset: (name: string) => `Dossiers limités${NNB}: ${name}`,
+      env: 'Variables d’environnement',
+      envHelp:
+        'Seuls les noms sont affichés, jamais les valeurs. Elles viennent du trousseau, de 1Password ou d’un fichier hors du dépôt, et ne sont écrites nulle part.',
+      noEnv: 'Aucune variable.',
+      untrusted: 'Tête de pull request venant peut-être d’un fork, sans fichier de préparation ni variable.',
+    },
     source: {
       project: 'Projet',
       local: 'Local',
@@ -563,6 +581,23 @@ const en: typeof fr = {
     found: 'read',
     notFound: 'missing',
     truncated: 'More than 200 rules or 50 hooks: the rest is left out.',
+    setup: {
+      title: 'Repository setup',
+      file: 'Setup file',
+      status: {
+        none: 'This repository has no setup file.',
+        approved: 'Approved on the computer.',
+        not_approved: 'Not approved yet: nothing in it runs. Approve it on the computer.',
+        changed: 'Repository setup changed, approve on the computer. Nothing in it runs until then.',
+        invalid: 'The setup file is not valid: nothing in it runs.',
+      } as Record<string, string>,
+      preset: (name: string) => `Sparse checkout: ${name}`,
+      env: 'Environment variables',
+      envHelp:
+        'Only the names are shown, never the values. They come from the keychain, 1Password or a file outside the repository, and are written nowhere.',
+      noEnv: 'No variable.',
+      untrusted: 'A pull request head that may come from a fork: no setup file and no variable.',
+    },
     source: {
       project: 'Project',
       local: 'Local',
@@ -880,6 +915,23 @@ const es: typeof fr = {
     found: 'leído',
     notFound: 'no existe',
     truncated: 'Más de 200 reglas o 50 hooks: el resto se omite.',
+    setup: {
+      title: 'Preparación del repositorio',
+      file: 'Archivo de preparación',
+      status: {
+        none: 'Este repositorio no tiene archivo de preparación.',
+        approved: 'Aprobado en el ordenador.',
+        not_approved: 'Aún sin aprobar: no se ejecuta nada. Apruébalo en el ordenador.',
+        changed: 'La preparación del repositorio cambió, hay que aprobarla en el ordenador. No se ejecuta nada hasta entonces.',
+        invalid: 'El archivo de preparación no es válido: no se ejecuta nada.',
+      } as Record<string, string>,
+      preset: (name: string) => `Carpetas limitadas: ${name}`,
+      env: 'Variables de entorno',
+      envHelp:
+        'Solo se muestran los nombres, nunca los valores. Vienen del llavero, de 1Password o de un archivo fuera del repositorio, y no se escriben en ningún sitio.',
+      noEnv: 'Ninguna variable.',
+      untrusted: 'Cabeza de pull request que puede venir de un fork: sin archivo de preparación ni variables.',
+    },
     source: {
       project: 'Proyecto',
       local: 'Local',
@@ -1194,6 +1246,22 @@ const zh: typeof fr = {
     found: '已读取',
     notFound: '不存在',
     truncated: '超过 200 条规则或 50 个钩子：其余的已省略。',
+    setup: {
+      title: '仓库准备',
+      file: '准备文件',
+      status: {
+        none: '此仓库没有准备文件。',
+        approved: '已在电脑上批准。',
+        not_approved: '尚未批准：其中的内容不会运行。请在电脑上批准。',
+        changed: '仓库准备已更改，请在电脑上批准。在此之前其中的内容不会运行。',
+        invalid: '准备文件无效：其中的内容不会运行。',
+      } as Record<string, string>,
+      preset: (name: string) => `限定的文件夹：${name}`,
+      env: '环境变量',
+      envHelp: '只显示名称，从不显示值。它们来自钥匙串、1Password 或仓库之外的文件，不会写入任何地方。',
+      noEnv: '没有变量。',
+      untrusted: '可能来自 fork 的 pull request 头部：没有准备文件，也没有变量。',
+    },
     source: {
       project: '项目',
       local: '本地',

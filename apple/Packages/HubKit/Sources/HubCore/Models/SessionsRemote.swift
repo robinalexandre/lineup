@@ -10,14 +10,17 @@ public struct RemoteRepo: Codable, Hashable, Sendable, Identifiable {
     /// The folder's name, never its path.
     public var id: String
     public var isDefault: Bool
+    /// The sparse-checkout presets of the repository's approved setup file (runner 1.16).
+    public var sparse: [String]
 
-    public init(id: String, isDefault: Bool = false) {
+    public init(id: String, isDefault: Bool = false, sparse: [String] = []) {
         self.id = id
         self.isDefault = isDefault
+        self.sparse = sparse
     }
 
     enum CodingKeys: String, CodingKey {
-        case id
+        case id, sparse
         case isDefault = "default"
     }
 
@@ -25,6 +28,7 @@ public struct RemoteRepo: Codable, Hashable, Sendable, Identifiable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         isDefault = (try? c.decodeIfPresent(Bool.self, forKey: .isDefault)) ?? false
+        sparse = (try? c.decodeIfPresent([String].self, forKey: .sparse)) ?? []
     }
 }
 
@@ -1369,6 +1373,55 @@ public struct RightsDefaultMode: Codable, Hashable, Sendable {
     }
 }
 
+/// Where the repository's setup file stands on the computer (runner 1.16).
+public enum SetupFileStatus: String, LenientEnum, CaseIterable {
+    case absent = "none"
+    case approved
+    case notApproved = "not_approved"
+    case changed
+    case invalid
+
+    public static let unknownValue = SetupFileStatus.absent
+}
+
+/// The repository's setup file, its sparse preset and the names of the variables set for the
+/// folder: names only, a value or a source never leaves the computer.
+public struct RightsSetup: Codable, Hashable, Sendable {
+    public var status: SetupFileStatus
+    public var preset: String?
+    public var env: [String]
+    /// A pull request head that may come from a fork: no setup file and no variable.
+    public var untrusted: Bool
+
+    public init(status: SetupFileStatus = .absent, preset: String? = nil, env: [String] = [], untrusted: Bool = false) {
+        self.status = status
+        self.preset = preset
+        self.env = env
+        self.untrusted = untrusted
+    }
+
+    enum CodingKeys: String, CodingKey { case file, env, untrusted }
+    enum FileKeys: String, CodingKey { case status, preset }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let file = try? c.nestedContainer(keyedBy: FileKeys.self, forKey: .file)
+        status = (try? file?.decodeIfPresent(SetupFileStatus.self, forKey: .status)) ?? .absent
+        preset = try? file?.decodeIfPresent(String.self, forKey: .preset)
+        env = (try? c.decodeIfPresent([String].self, forKey: .env)) ?? []
+        untrusted = (try? c.decodeIfPresent(Bool.self, forKey: .untrusted)) ?? false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        var file = c.nestedContainer(keyedBy: FileKeys.self, forKey: .file)
+        try file.encode(status, forKey: .status)
+        try file.encodeIfPresent(preset, forKey: .preset)
+        try c.encode(env, forKey: .env)
+        try c.encode(untrusted, forKey: .untrusted)
+    }
+}
+
 /// What a run from the app may do and what runs by itself in it, each with its file.
 public struct SessionRights: Codable, Hashable, Sendable {
     public var permissionMode: String?
@@ -1378,10 +1431,12 @@ public struct SessionRights: Codable, Hashable, Sendable {
     public var files: [RightsFile]
     /// More than 200 rules or 50 hooks: the rest was left out.
     public var truncated: Bool
+    /// The repository's setup file and the variables' names (runner 1.16); `nil` from an older runner.
+    public var setup: RightsSetup?
 
     public init(
         permissionMode: String? = nil, defaultMode: RightsDefaultMode? = nil, permissions: [RightsRule] = [],
-        hooks: [RightsHook] = [], files: [RightsFile] = [], truncated: Bool = false
+        hooks: [RightsHook] = [], files: [RightsFile] = [], truncated: Bool = false, setup: RightsSetup? = nil
     ) {
         self.permissionMode = permissionMode
         self.defaultMode = defaultMode
@@ -1389,10 +1444,11 @@ public struct SessionRights: Codable, Hashable, Sendable {
         self.hooks = hooks
         self.files = files
         self.truncated = truncated
+        self.setup = setup
     }
 
     enum CodingKeys: String, CodingKey {
-        case permissions, hooks, files, truncated
+        case permissions, hooks, files, truncated, setup
         case permissionMode = "permission_mode"
         case defaultMode = "default_mode"
     }
@@ -1405,6 +1461,7 @@ public struct SessionRights: Codable, Hashable, Sendable {
         hooks = c.lossy(RightsHook.self, .hooks)
         files = c.lossy(RightsFile.self, .files)
         truncated = (try? c.decodeIfPresent(Bool.self, forKey: .truncated)) ?? false
+        setup = try? c.decodeIfPresent(RightsSetup.self, forKey: .setup)
     }
 
     public func rules(_ kind: RightsRuleKind) -> [RightsRule] {

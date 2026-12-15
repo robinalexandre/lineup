@@ -44,7 +44,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.15"
+VERSION = "1.16"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -230,9 +230,19 @@ def allowed(config: dict[str, Any], path: str) -> bool:
     return any(inside(path, folder) for folder in config["repos"].values())
 
 
-def offered(config: dict[str, Any]) -> list[dict[str, Any]]:
+def offered(
+    config: dict[str, Any], sparse: dict[str, list[str]] | None = None
+) -> list[dict[str, Any]]:
+    """The folders the hub is told of; ``sparse``: each folder's presets, by name, from its
+    approved setup file (an optional field, absent without any)."""
     default = config.get("default")
-    return [{"id": name, "default": name == default} for name in sorted(config["repos"])]
+    found = []
+    for name in sorted(config["repos"]):
+        item: dict[str, Any] = {"id": name, "default": name == default}
+        if sparse and sparse.get(name):
+            item["sparse"] = sparse[name]
+        found.append(item)
+    return found
 
 
 def session_cwd(paths: Any, session_id: str) -> str | None:
@@ -315,9 +325,15 @@ PR_HOSTS = {"github": "refs/pull/{}/head", "gitlab": "refs/merge-requests/{}/hea
 def valid_base(base: Any) -> bool:
     """``{"kind": "default"}``, ``{"kind": "branch", "ref": <plain branch, or origin/<branch>>}``
     or ``{"kind": "commit", "ref": <hex id>}``: nothing git would take as an option."""
-    if not isinstance(base, dict) or set(base) - {"kind", "ref"}:
+    if not isinstance(base, dict) or set(base) - {"kind", "ref", "sparse"}:
+        return False
+    sparse = base.get("sparse")
+    if sparse is not None and not (isinstance(sparse, str) and PRESET_NAME.fullmatch(sparse)):
         return False
     kind, ref = base.get("kind"), base.get("ref")
+    if kind is None and ref is None:
+        # Only a sparse preset: the branch starts where it always did.
+        return sparse is not None
     if kind == "default":
         return ref is None
     if kind == "branch":
@@ -1091,7 +1107,10 @@ def archive_state(
     """Where the folder's archive script stands for this worktree: None without a script,
     ``failed`` or ``timeout`` while its last try is under ARCHIVE_RETRY old (the worktree is
     kept meanwhile), else ``pending``: it runs before the next removal."""
-    if worktree_settings(config, entry["repo"])["archive"] is None:
+    if (
+        worktree_settings(config, entry["repo"], entry_file_settings(config, entry))["archive"]
+        is None
+    ):
         return None
     failed = entry.get("archive_failed")
     now = time.time() if now is None else now
@@ -1106,7 +1125,9 @@ def run_archive(runner: Runner, key: str, entry: dict[str, Any], target: str) ->
     (no script, or the script ended 0 in time). A script that fails or times out keeps the
     worktree, and is not tried again for ARCHIVE_RETRY. The script gets the worktree, the main
     checkout and the branch, and a folder of its own to save into (``LINEUP_ARCHIVE_DIR``)."""
-    settings = worktree_settings(runner.config, entry["repo"])
+    settings = worktree_settings(
+        runner.config, entry["repo"], entry_file_settings(runner.config, entry)
+    )
     script = settings["archive"]
     if script is None:
         return True
@@ -1668,14 +1689,27 @@ EXCLUDE_MARK = "# Lineup runner: shared folders linked into its worktrees"
 _REPARSE_MOUNT_POINT = 0xA0000003
 
 
-def worktree_settings(config: dict[str, Any], repo: str) -> dict[str, Any]:
+def worktree_settings(
+    config: dict[str, Any], repo: str, file: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """A folder's worktree settings on this computer: ``include`` (copy what
     .worktreeinclude names, on by default), ``link`` (None: every ignored node_modules
     and .venv; else the folders listed, [] for none), ``script`` (None unless the user set
-    one here) and ``timeout`` (seconds)."""
+    one here) and ``timeout`` (seconds). ``file``: the settings of the repository's setup
+    file, approved here; what the user set on this computer wins over it."""
     every = config.get("worktree_setup")
     raw = every.get(repo) if isinstance(every, dict) else None
-    raw = raw if isinstance(raw, dict) else {}
+    raw = dict(raw) if isinstance(raw, dict) else {}
+    for key, name in (
+        ("script", "setup"),
+        ("archive", "archive"),
+        ("timeout", "timeout"),
+        ("archive_timeout", "archive_timeout"),
+        ("link", "link"),
+        ("include", "include"),
+    ):
+        if file and key not in raw and name in file:
+            raw[key] = file[name]
     link = raw.get("link")
     links = None
     if isinstance(link, list):
@@ -2174,12 +2208,19 @@ def _note_setup(files: Files, path: str, copied: dict[str, str], links: dict[str
 
 
 def prepare_worktree(
-    files: Files, config: dict[str, Any], repo: str, folder: str, path: str, share: bool = True
+    files: Files,
+    config: dict[str, Any],
+    repo: str,
+    folder: str,
+    path: str,
+    share: bool = True,
+    file: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The copies and the links of a worktree this runner just added (quick: done while a
     run picks its folder); no link when ``share`` is off (an agent that cannot guard them).
-    A failure leaves the worktree as git made it, logged."""
-    settings = worktree_settings(config, repo)
+    ``file``: the approved setup file's settings. A failure leaves the worktree as git made
+    it, logged."""
+    settings = worktree_settings(config, repo, file)
     done: dict[str, Any] = {"copied": {}, "links": {}, "skipped": [], "refused": []}
     try:
         ignored = ignored_in(folder)
@@ -2237,13 +2278,17 @@ def run_setup_script(
     ``sh -c <script>`` in the worktree, stopped after its timeout or a stop from the app,
     its output in ``remote-setup/<worktree id>.log``. Answers how it ended, None without
     a script. Its failure never stops the session."""
-    settings = worktree_settings(config, repo)
+    settings = worktree_settings(config, repo, path_file_settings(files, config, path))
     script = settings["script"]
     if script is None:
         return None
     su.private_dir(files.setup_logs)
     env = run_env(os.environ)
     env.update({"LINEUP_WORKTREE": path, "LINEUP_MAIN_CHECKOUT": folder})
+    values, missing = resolve_env(config, repo)
+    env.update(values)
+    if missing:
+        log(files, f"worktree {repo}: variables not read: {', '.join(missing)}")
     return run_script(
         files,
         f"worktree {repo}: setup script",
@@ -2253,6 +2298,7 @@ def run_setup_script(
         files.setup_logs / f"{worktree_id(path)}.log",
         settings["timeout"],
         stopped,
+        mask=list(values.values()),
     )
 
 
@@ -2265,11 +2311,13 @@ def run_script(
     output: Path,
     timeout: int,
     stopped: Callable[[], bool] = lambda: False,
+    mask: list[str] | None = None,
 ) -> str:
     """The user's own script with ``sh -c`` in ``cwd``, its output in ``output``, its whole
     process group stopped after ``timeout`` seconds or a stop. Answers how it ended: ``done``,
     ``failed (exit N)``, ``stopped after N s``, ``stopped from the app``, ``did not start`` or
-    ``no sh found``; ``label`` starts each line it logs."""
+    ``no sh found``; ``label`` starts each line it logs. ``mask``: secret values the script
+    was given, hidden from its output file and the log line."""
     shell = setup_shell()
     if shell is None:
         log(files, f"{label} skipped, no sh found")
@@ -2306,9 +2354,675 @@ def run_script(
     ending = ending or (
         "done" if process.returncode == 0 else f"failed (exit {process.returncode})"
     )
+    if mask:
+        _mask_file(output, mask)
     tail = _stderr_tail(output) if ending != "done" else ""
     log(files, f"{label} {ending} in {seconds} s ({output})" + (f": {tail}" if tail else ""))
     return ending
+
+
+def _mask_file(path: Path, secrets: list[str]) -> None:
+    """A script's output with each secret value it was given replaced, so a script that
+    prints its environment leaves no value in the runner's files."""
+    try:
+        data = path.read_bytes()[-2_000_000:]
+        for value in secrets:
+            if len(value) >= MIN_MASK:
+                data = data.replace(value.encode("utf-8"), b"***")
+        path.write_bytes(data)
+    except OSError:
+        return
+
+
+# --- The repository's setup file, sparse presets and secrets (runner 1.16) ---------------
+#
+# A repository may commit ``.lineup/worktree.yaml``: a setup script, an archive script, shared
+# folders, the .worktreeinclude switch and sparse-checkout presets. Until the user approved
+# its exact bytes on this computer (``setup NAME --approve-repo-file``, bound to the SHA-256)
+# it is data: nothing in it runs. A changed file is not approved any more. A pull request head
+# that may come from a fork never reads it. The file is read from the new worktree's
+# committed revision (``git show``), never from the working tree, and its commands run with a
+# fixed argv (``sh -c <script>``): no value of it is put in a command line.
+#
+# Per-folder environment variables are set on this computer only (``setup NAME --env``): the
+# keychain, 1Password's ``op`` or a file outside every allowed folder. They go into the
+# environment of the setup script and the agent, are never written to the worktree, a log, the
+# hub or a transcript line of the runner's: only their names leave this computer.
+
+REPO_FILE = ".lineup/worktree.yaml"
+MAX_REPO_FILE = 16 * 1024
+MAX_YAML_ITEMS = 200
+MAX_SPARSE_PRESETS = 20
+MAX_SPARSE_PATHS = 50
+REPO_FILE_STATES = ("none", "approved", "not_approved", "changed", "invalid")
+PRESET_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
+YAML_KEY = re.compile(r"([A-Za-z0-9_.-]{1,64}):(?:[ ](.*))?")
+ENV_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
+ENV_BLOCKED = ("LD_", "DYLD_", "LINEUP_", "GIT_", "PYTHON", "NODE_OPTIONS", "BASH_", "SHELL")
+ENV_BLOCKED_NAMES = frozenset({"PATH", "HOME", "IFS", "ENV", "USER", "LOGNAME", "PS4", "TMPDIR"})
+ENV_SERVICE = re.compile(r"[A-Za-z0-9._@ -]{1,100}")
+ENV_OP_REF = re.compile(
+    r"op://[A-Za-z0-9 ._-]{1,60}/[A-Za-z0-9 ._-]{1,60}(/[A-Za-z0-9 ._-]{1,60}){1,2}"
+)
+ENV_SOURCES = ("keychain", "op", "file")
+MAX_ENV_VARS = 20
+MAX_ENV_VALUE = 8192
+MAX_ENV_FILE = 64 * 1024
+ENV_TIMEOUT = 15
+MIN_MASK = 3
+_RESOLVED_ENV: dict[tuple[str, ...], tuple[float, tuple[dict[str, str], list[str]]]] = {}
+
+
+class RepoFileError(ValueError):
+    """A setup file the runner does not take: why, never the file's text."""
+
+
+def _yaml_scalar(text: str) -> Any:
+    text = text.strip()
+    if not text:
+        return None
+    if text[0] in "&*!@`%{>|":
+        raise RepoFileError("anchors, aliases, tags and flow maps are not accepted")
+    if text[0] == '"':
+        if len(text) < 2 or not text.endswith('"'):
+            raise RepoFileError("an unterminated quoted text")
+        body, out, i = text[1:-1], [], 0
+        while i < len(body):
+            char = body[i]
+            if char == '"':
+                raise RepoFileError("an unescaped quote")
+            if char == "\\":
+                i += 1
+                mapped = {"\\": "\\", '"': '"', "n": "\n", "t": "\t"}.get(body[i : i + 1])
+                if mapped is None:
+                    raise RepoFileError("an escape that is not accepted")
+                char = mapped
+            out.append(char)
+            i += 1
+        return "".join(out)
+    if text[0] == "'":
+        if len(text) < 2 or not text.endswith("'"):
+            raise RepoFileError("an unterminated quoted text")
+        return text[1:-1].replace("''", "'")
+    text = re.sub(r"\s+#.*$", "", text).strip()
+    if text.lower() in ("true", "false"):
+        return text.lower() == "true"
+    if text in ("null", "~"):
+        return None
+    if re.fullmatch(r"-?[0-9]{1,9}", text):
+        return int(text)
+    return text
+
+
+def _yaml_flow_list(text: str) -> list[Any]:
+    body = re.sub(r"\s+#.*$", "", text).strip()
+    if not body.endswith("]"):
+        raise RepoFileError("an unterminated list")
+    body = body[1:-1].strip()
+    if not body:
+        return []
+    if "[" in body or "{" in body:
+        raise RepoFileError("nested lists are not accepted")
+    items = [_yaml_scalar(part) for part in body.split(",")]
+    if len(items) > MAX_YAML_ITEMS:
+        raise RepoFileError("too many items")
+    return items
+
+
+def _yaml_indent(line: str) -> int:
+    body = line.lstrip(" ")
+    if body.startswith("\t"):
+        raise RepoFileError("a tab indents a line")
+    return len(line) - len(body)
+
+
+def _yaml_node(raw: list[str], i: int, indent: int, depth: int) -> tuple[Any, int]:
+    """The mapping or the list that starts at line ``i`` with ``indent`` spaces: a mapping of
+    plain keys to a scalar, a flow list ``[a, b]``, a ``- item`` list, a ``|`` block or (one
+    level only) another mapping."""
+    out: dict[str, Any] = {}
+    items: list[Any] = []
+    kind: str | None = None
+    while i < len(raw):
+        line = raw[i]
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            i += 1
+            continue
+        here = _yaml_indent(line)
+        if here < indent:
+            break
+        if here > indent:
+            raise RepoFileError("an unexpected indentation")
+        is_item = stripped == "-" or stripped.startswith("- ")
+        if kind is None:
+            kind = "list" if is_item else "map"
+        if (kind == "list") != is_item:
+            raise RepoFileError("a list and a mapping mixed")
+        if is_item:
+            items.append(_yaml_scalar(stripped[1:]))
+            if len(items) > MAX_YAML_ITEMS:
+                raise RepoFileError("too many items")
+            i += 1
+            continue
+        found = YAML_KEY.fullmatch(stripped)
+        if not found:
+            raise RepoFileError("a line that is not 'key: value'")
+        key, rest = found.group(1), (found.group(2) or "").strip()
+        if key in out:
+            raise RepoFileError(f"{key} is set twice")
+        i += 1
+        if rest in ("|", "|-"):
+            block: list[str] = []
+            base: int | None = None
+            while i < len(raw):
+                text = raw[i]
+                if not text.strip():
+                    block.append("")
+                    i += 1
+                    continue
+                at = _yaml_indent(text)
+                if at <= indent:
+                    break
+                base = at if base is None else base
+                if at < base:
+                    raise RepoFileError("a block text indented unevenly")
+                block.append(text[base:])
+                i += 1
+            out[key] = "\n".join(block).strip("\n")
+        elif rest and not rest.startswith("#"):
+            out[key] = _yaml_flow_list(rest) if rest.startswith("[") else _yaml_scalar(rest)
+        else:
+            j = i
+            while j < len(raw) and (not raw[j].strip() or raw[j].strip().startswith("#")):
+                j += 1
+            if j >= len(raw) or _yaml_indent(raw[j]) <= indent:
+                out[key] = None
+                continue
+            if depth >= 1 and not raw[j].strip().startswith("-"):
+                raise RepoFileError("mappings nested too deep")
+            out[key], i = _yaml_node(raw, j, _yaml_indent(raw[j]), depth + 1)
+        if len(out) > MAX_YAML_ITEMS:
+            raise RepoFileError("too many keys")
+    return (items if kind == "list" else out), i
+
+
+def parse_repo_yaml(text: str) -> dict[str, Any]:
+    """The small subset of YAML a setup file is written in (plain keys; scalars; ``[a, b]``
+    and ``- item`` lists; ``|`` blocks; one level of nested mapping), parsed by hand so no
+    tag, anchor or alias can ever construct anything. Raises RepoFileError."""
+    raw = text.replace("\r\n", "\n").split("\n")
+    if len(raw) > 1000:
+        raise RepoFileError("too many lines")
+    data, _ = _yaml_node(raw, 0, 0, 0)
+    if not isinstance(data, dict):
+        raise RepoFileError("the file is a mapping of settings")
+    return data
+
+
+def _sparse_path(text: Any) -> str | None:
+    path = link_path(text) if isinstance(text, str) else None
+    return path if path and not any(part.startswith("-") for part in path.split("/")) else None
+
+
+def repo_file_settings(data: dict[str, Any]) -> dict[str, Any]:
+    """The setup file's settings, checked: only the keys below, each of its type and size,
+    every path plain and inside the repository. Raises RepoFileError."""
+    allowed_keys = {"setup", "archive", "timeout", "archive_timeout", "link", "include", "sparse"}
+    unknown = sorted(set(data) - allowed_keys)
+    if unknown:
+        raise RepoFileError(f"unknown setting: {unknown[0]}")
+    found: dict[str, Any] = {}
+    for key in ("setup", "archive"):
+        value = data.get(key)
+        if value is None:
+            continue
+        if not isinstance(value, str) or not value.strip() or len(value) > MAX_SCRIPT:
+            raise RepoFileError(f"{key} is 1 to {MAX_SCRIPT} characters")
+        if not printable_precheck(value):
+            raise RepoFileError(f"{key} holds a character that cannot be shown")
+        found[key] = value.strip()
+    for key, top in (("timeout", MAX_SETUP_TIMEOUT), ("archive_timeout", MAX_ARCHIVE_TIMEOUT)):
+        value = data.get(key)
+        if value is None:
+            continue
+        if type(value) is not int or not 0 < value <= top:
+            raise RepoFileError(f"{key} is 1 to {top} seconds")
+        found[key] = value
+    if data.get("include") is not None:
+        if not isinstance(data["include"], bool):
+            raise RepoFileError("include is true or false")
+        found["include"] = data["include"]
+    if data.get("link") is not None:
+        links = data["link"]
+        if not isinstance(links, list) or len(links) > MAX_LINKS:
+            raise RepoFileError(f"link is a list of at most {MAX_LINKS} folders")
+        paths = [link_path(x) if isinstance(x, str) else None for x in links]
+        if not all(paths):
+            raise RepoFileError("a shared folder is a plain path inside the repository")
+        found["link"] = paths
+    if data.get("sparse") is not None:
+        presets = data["sparse"]
+        if not isinstance(presets, dict) or len(presets) > MAX_SPARSE_PRESETS:
+            raise RepoFileError(f"sparse is a mapping of at most {MAX_SPARSE_PRESETS} presets")
+        sparse: dict[str, list[str]] = {}
+        for name, folders in presets.items():
+            if not PRESET_NAME.fullmatch(name):
+                raise RepoFileError("a preset name is lowercase letters, digits, - and _")
+            if not isinstance(folders, list) or not 0 < len(folders) <= MAX_SPARSE_PATHS:
+                raise RepoFileError(f"a preset lists 1 to {MAX_SPARSE_PATHS} folders")
+            paths = [_sparse_path(x) for x in folders]
+            if not all(paths):
+                raise RepoFileError("a preset folder is a plain path inside the repository")
+            sparse[name] = [p for p in paths if p]
+        found["sparse"] = sparse
+    return found
+
+
+def _git_bytes(folder: str, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(  # noqa: S603 (a list, no shell; every value fixed)
+        ["git", "-C", folder, *args],  # noqa: S607
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+
+
+def read_repo_file(checkout: str, revision: str = "HEAD") -> bytes | None:
+    """The setup file as committed at ``revision`` (a plain file only: never a link), None
+    when the revision has none. Raises RepoFileError past the size cap."""
+    spec = f"{revision}:{REPO_FILE}"
+    listed = _git_bytes(checkout, "ls-tree", revision, "--", REPO_FILE)
+    entry = listed.stdout.decode("utf-8", "replace").split("\t", 1)[0].split()
+    if listed.returncode or not entry:
+        return None
+    if entry[0] not in ("100644", "100755") or entry[1] != "blob":
+        raise RepoFileError("the file is not a plain file")
+    size = _git_bytes(checkout, "cat-file", "-s", spec)
+    if size.returncode or not size.stdout.strip().isdigit():
+        return None
+    if int(size.stdout) > MAX_REPO_FILE:
+        raise RepoFileError(f"the file is over {MAX_REPO_FILE // 1024} KiB")
+    shown = _git_bytes(checkout, "show", spec)
+    return shown.stdout if shown.returncode == 0 else None
+
+
+def file_digest(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def approved_file(config: dict[str, Any], repo: str) -> dict[str, Any]:
+    every = config.get("repo_files")
+    entry = every.get(repo) if isinstance(every, dict) else None
+    entry = entry if isinstance(entry, dict) else {}
+    digest = entry.get("sha256")
+    return {
+        "sha256": digest if isinstance(digest, str) and PRECHECK_DIGEST.fullmatch(digest) else None
+    }
+
+
+def digest_approved(config: dict[str, Any], repo: str, digest: str) -> bool:
+    known = approved_file(config, repo)["sha256"]
+    return known is not None and hmac.compare_digest(known, digest)
+
+
+def _pending_file(files: Files) -> dict[str, Any]:
+    data = su.read_json(files.setup_logs / "pending-file.json", {})
+    return data if isinstance(data, dict) else {}
+
+
+def note_pending_file(files: Files, repo: str, digest: str, text: str) -> None:
+    """A setup file not approved yet, kept whole on this computer: ``--approve-repo-file``
+    shows what was kept and approves from here, never from a digest typed from elsewhere."""
+    if not printable_precheck(text):
+        return
+    su.private_dir(files.setup_logs)
+    pending = _pending_file(files)
+    pending[repo] = {"sha256": digest, "text": text, "at": su.iso(time.time())}
+    su.write_json(files.setup_logs / "pending-file.json", pending)
+
+
+def repo_file_state(
+    files: Files, config: dict[str, Any], repo: str, checkout: str, revision: str = "HEAD"
+) -> dict[str, Any]:
+    """Where a checkout's setup file stands: ``status`` (none, approved, not_approved,
+    changed since the one approved here, invalid), its ``sha256`` and, only once approved,
+    its checked ``settings``. A file not approved is kept for the command line and never run."""
+    state: dict[str, Any] = {"status": "none", "sha256": None, "settings": {}}
+    try:
+        content = read_repo_file(checkout, revision)
+        if content is None:
+            return state
+        text = content.decode("utf-8")
+    except (RepoFileError, UnicodeDecodeError, OSError, subprocess.SubprocessError):
+        return {**state, "status": "invalid"}
+    digest = file_digest(content)
+    state["sha256"] = digest
+    if not digest_approved(config, repo, digest):
+        known = approved_file(config, repo)["sha256"]
+        state["status"] = "changed" if known else "not_approved"
+        note_pending_file(files, repo, digest, text)
+        return state
+    try:
+        state["settings"] = repo_file_settings(parse_repo_yaml(text))
+    except RepoFileError:
+        return {**state, "status": "invalid"}
+    state["status"] = "approved"
+    return state
+
+
+def repo_file_summary(state: dict[str, Any], preset: str | None = None) -> dict[str, Any]:
+    """What a worktree records and the app is told of its setup file: never its text."""
+    digest = state.get("sha256")
+    return {
+        "status": state.get("status", "none"),
+        "sha256": digest[:16] if isinstance(digest, str) else None,
+        "preset": preset,
+    }
+
+
+def sparse_presets(settings: dict[str, Any]) -> list[str]:
+    sparse = settings.get("sparse")
+    return sorted(sparse) if isinstance(sparse, dict) else []
+
+
+def apply_sparse(files: Files, repo: str, path: str, settings: dict[str, Any], preset: str) -> bool:
+    """The worktree limited to a preset's folders (``git sparse-checkout set --cone``), the
+    folders of the approved file only. Answers whether it was applied."""
+    folders = (settings.get("sparse") or {}).get(preset)
+    if not isinstance(folders, list) or not folders:
+        log(files, f"worktree {repo}: sparse preset {preset} is not in the approved setup file")
+        return False
+    done = _git(path, "sparse-checkout", "set", "--cone", "--", *folders)
+    if done.returncode:
+        log(files, f"worktree {repo}: sparse preset {preset} failed: {done.stderr.strip()[:200]}")
+        return False
+    log(files, f"worktree {repo}: sparse preset {preset}: {len(folders)} folders")
+    return True
+
+
+def _record_repo_file(
+    files: Files, path: str, state: dict[str, Any], preset: str | None, applied: bool
+) -> None:
+    with _worktrees_lock:
+        made = made_worktrees(files)
+        entry = made.get(worktree_id(path))
+        if entry is None:
+            return
+        entry["repo_file"] = {
+            **repo_file_summary(state, preset if applied else None),
+            "settings": state["settings"] if state["status"] == "approved" else {},
+        }
+        _save_worktrees(files, made)
+
+
+def new_worktree_file(
+    files: Files, config: dict[str, Any], repo: str, path: str, preset: str | None
+) -> dict[str, Any]:
+    """The setup file of a worktree this runner just added, read from its committed
+    revision, its sparse preset applied when it is approved: answers its approved settings
+    ({} unless approved). Logs what it did, never the file's text."""
+    state = repo_file_state(files, config, repo, path)
+    status = state["status"]
+    applied = False
+    if status == "approved":
+        if preset is not None:
+            applied = apply_sparse(files, repo, path, state["settings"], preset)
+    elif status != "none":
+        log(
+            files,
+            f"worktree {repo}: {REPO_FILE} {status.replace('_', ' ')}, not used: review and "
+            f"approve it on this computer with 'session_remote.py setup {repo} "
+            f"--approve-repo-file'",
+        )
+        if preset is not None:
+            log(files, f"worktree {repo}: sparse preset {preset} ignored, the file is not approved")
+    _record_repo_file(files, path, state, preset, applied)
+    return state["settings"] if status == "approved" else {}
+
+
+def entry_file_settings(config: dict[str, Any], entry: dict[str, Any] | None) -> dict[str, Any]:
+    """The settings of the setup file a worktree was made with, while its digest is still
+    the one approved here (a revoked or changed approval stops them)."""
+    recorded = entry.get("repo_file") if isinstance(entry, dict) else None
+    if not isinstance(recorded, dict) or recorded.get("status") != "approved":
+        return {}
+    settings = recorded.get("settings")
+    prefix = recorded.get("sha256")
+    known = approved_file(config, str(entry.get("repo")))["sha256"] if entry else None
+    if not isinstance(settings, dict) or not isinstance(prefix, str) or known is None:
+        return {}
+    return settings if hmac.compare_digest(known[: len(prefix)], prefix) else {}
+
+
+def path_file_settings(files: Files, config: dict[str, Any], path: str) -> dict[str, Any]:
+    return entry_file_settings(config, made_worktrees(files).get(worktree_id(path)))
+
+
+# --- Per-folder environment variables ----------------------------------------------------
+
+
+def env_name_ok(name: Any) -> bool:
+    return (
+        isinstance(name, str)
+        and bool(ENV_NAME.fullmatch(name))
+        and name not in ENV_BLOCKED_NAMES
+        and not name.startswith(ENV_BLOCKED)
+    )
+
+
+def env_spec(text: str) -> dict[str, str] | None:
+    """``keychain:SERVICE``, ``op:op://vault/item/field`` or ``file:/absolute/path#KEY`` as the
+    source of one variable, checked here and again each time it is read."""
+    kind, _, ref = text.partition(":")
+    if kind == "keychain" and ENV_SERVICE.fullmatch(ref) and not ref.startswith("-"):
+        return {"from": kind, "ref": ref}
+    if kind == "op" and ENV_OP_REF.fullmatch(ref):
+        return {"from": kind, "ref": ref}
+    if kind == "file":
+        where, _, key = ref.partition("#")
+        if os.path.isabs(where) and not outside_path(where) and "\0" not in ref:
+            if not key or ENV_NAME.fullmatch(key):
+                return {"from": kind, "ref": ref}
+    return None
+
+
+def env_settings(config: dict[str, Any], repo: str) -> dict[str, dict[str, str]]:
+    """The folder's variables on this computer: name to {from, ref}, checked."""
+    every = config.get("worktree_env")
+    raw = every.get(repo) if isinstance(every, dict) else None
+    found: dict[str, dict[str, str]] = {}
+    for name, entry in raw.items() if isinstance(raw, dict) else []:
+        if not env_name_ok(name) or not isinstance(entry, dict):
+            continue
+        spec = (
+            env_spec(f"{entry.get('from')}:{entry.get('ref')}")
+            if isinstance(entry.get("ref"), str)
+            else None
+        )
+        if spec:
+            found[name] = spec
+    return dict(sorted(found.items())[:MAX_ENV_VARS])
+
+
+def env_names(config: dict[str, Any], repo: str) -> list[str]:
+    return sorted(env_settings(config, repo))
+
+
+def _command_output(args: list[str]) -> str | None:
+    """A secret's reader run with a fixed argv, its output the value: no shell, no input, its
+    error output thrown away (it may name the secret)."""
+    if not shutil.which(args[0]):
+        return None
+    try:
+        done = subprocess.run(  # noqa: S603 (a fixed program, values checked by env_spec)
+            args,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=ENV_TIMEOUT,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode or len(done.stdout) > MAX_ENV_VALUE + 1:
+        return None
+    return done.stdout.decode("utf-8", "replace").rstrip("\r\n")
+
+
+def _outside_folders(config: dict[str, Any], path: str) -> bool:
+    """Whether a file is outside every allowed folder (and so every worktree in them)."""
+    real = _real(path)
+    return not any(inside(real, folder) for folder in config.get("repos", {}).values())
+
+
+def _dotenv_value(path: str, key: str) -> str | None:
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) > MAX_ENV_FILE:
+            return None
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read(MAX_ENV_FILE)
+    except (OSError, UnicodeDecodeError):
+        return None
+    for line in text.splitlines():
+        line = line.strip().removeprefix("export ").strip()
+        name, sep, value = line.partition("=")
+        if sep and name.strip() == key:
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            return value
+    return None
+
+
+def read_env_source(config: dict[str, Any], name: str, spec: dict[str, str]) -> str | None:
+    kind, ref = spec["from"], spec["ref"]
+    value: str | None = None
+    if kind == "keychain":
+        if sys.platform == "darwin":
+            value = _command_output(["security", "find-generic-password", "-w", "-s", ref])
+        elif sys.platform.startswith("linux"):
+            value = _command_output(["secret-tool", "lookup", "service", ref])
+    elif kind == "op":
+        value = _command_output(["op", "read", "--no-newline", ref])
+    elif kind == "file":
+        where, _, key = ref.partition("#")
+        if _outside_folders(config, where):
+            value = _dotenv_value(_real(where), key or name)
+    if value is None or not value or len(value) > MAX_ENV_VALUE:
+        return None
+    return value
+
+
+def resolve_env(config: dict[str, Any], repo: str) -> tuple[dict[str, str], list[str]]:
+    """The folder's variables read from their sources now (kept 30 s, in this process only):
+    the values, and the names that could not be read. A value is never logged."""
+    specs = env_settings(config, repo)
+    if not specs:
+        return {}, []
+    cache_key = (repo, *(f"{n}={s['from']}:{s['ref']}" for n, s in specs.items()))
+    cached = _RESOLVED_ENV.get(cache_key)
+    if cached and time.monotonic() - cached[0] < 30:
+        return dict(cached[1][0]), list(cached[1][1])
+    values: dict[str, str] = {}
+    missing: list[str] = []
+    for name, spec in specs.items():
+        value = read_env_source(config, name, spec)
+        if value is None:
+            missing.append(name)
+        else:
+            values[name] = value
+    _RESOLVED_ENV.clear()
+    _RESOLVED_ENV[cache_key] = (time.monotonic(), (dict(values), list(missing)))
+    return values, missing
+
+
+def repo_of(files: Files, config: dict[str, Any], cwd: str) -> str | None:
+    """The allowed folder a session's folder belongs to: its own, or the one whose worktree
+    this runner made."""
+    entry = made_worktrees(files).get(worktree_id(cwd))
+    if entry is not None and entry["repo"] in config["repos"]:
+        return entry["repo"]
+    for name, folder in config["repos"].items():
+        if _real(cwd) == _real(folder):
+            return name
+    return None
+
+
+def session_env(runner: Runner, cwd: str, command: dict[str, Any]) -> dict[str, str]:
+    """The environment of an agent's process: the runner's, with the folder's variables from
+    the keychain, ``op`` or a file outside the repository. None for a pull request head that
+    may come from a fork. Values stay in this process and the one it starts."""
+    env = run_env(os.environ)
+    if untrusted_run(runner.files, command, cwd):
+        return env
+    repo = repo_of(runner.files, runner.config, cwd)
+    if repo is None:
+        return env
+    values, missing = resolve_env(runner.config, repo)
+    env.update(values)
+    if missing:
+        log(runner.files, f"worktree {repo}: variables not read: {', '.join(missing)}")
+    return env
+
+
+def env_report(
+    files: Files, config: dict[str, Any], cwd: str, command: dict[str, Any]
+) -> dict[str, Any]:
+    """What the app's rights page shows of the setup of a run: the setup file's status, its
+    sparse preset and the variables' names (never a value, a source or a path)."""
+    repo = repo_of(files, config, cwd)
+    entry = made_worktrees(files).get(worktree_id(cwd))
+    recorded = entry.get("repo_file") if isinstance(entry, dict) else None
+    if isinstance(recorded, dict):
+        status = recorded.get("status") if recorded.get("status") in REPO_FILE_STATES else "none"
+        digest, preset = recorded.get("sha256"), recorded.get("preset")
+    else:
+        status, digest, preset = "none", None, None
+    if isinstance(entry, dict) and entry.get("fork"):
+        status, digest, preset = "none", None, None
+    fork = untrusted_run(files, command, cwd)
+    return {
+        "file": {
+            "status": status,
+            "sha256": digest if isinstance(digest, str) else None,
+            "preset": preset if isinstance(preset, str) else None,
+        },
+        "env": [] if fork or repo is None else env_names(config, repo),
+        "untrusted": fork,
+    }
+
+
+def sparse_offers(files: Files, config: dict[str, Any]) -> dict[str, list[str]]:
+    """The sparse presets each allowed folder's approved setup file offers (read from the main
+    checkout's committed file, kept 60 s)."""
+    found: dict[str, list[str]] = {}
+    now = time.monotonic()
+    for repo, folder in config["repos"].items():
+        cached = _SPARSE_SEEN.get(repo)
+        if cached and now - cached[0] < 60 and cached[1] == approved_file(config, repo)["sha256"]:
+            names = cached[2]
+        else:
+            try:
+                content = read_repo_file(folder)
+                text = content.decode("utf-8") if content is not None else None
+                approved = content is not None and digest_approved(
+                    config, repo, file_digest(content)
+                )
+                names = (
+                    sparse_presets(repo_file_settings(parse_repo_yaml(text)))
+                    if approved and text
+                    else []
+                )
+            except (RepoFileError, UnicodeDecodeError, OSError, subprocess.SubprocessError):
+                names = []
+            _SPARSE_SEEN[repo] = (now, approved_file(config, repo)["sha256"], names)
+        if names:
+            found[repo] = names
+    return found
+
+
+_SPARSE_SEEN: dict[str, tuple[float, str | None, list[str]]] = {}
 
 
 # --- An automation's precheck ------------------------------------------------------------
@@ -2841,11 +3555,16 @@ def folder_for(
                 # setup script.
                 return
             share = AGENTS[agent].supports["shared_folders"]
-            prepare_worktree(runner.files, config, repo, root, path, share=share)
+            wanted = command.get("base")
+            preset = wanted.get("sparse") if isinstance(wanted, dict) else None
+            file = new_worktree_file(runner.files, config, repo, path, preset)
+            prepare_worktree(runner.files, config, repo, root, path, share=share, file=file)
             if added is not None:
                 added(repo, root, path)
 
-        folder = worktree_from(folder, branch, command.get("base"), command.get("pr"), made)
+        start_base = command.get("base")
+        start_base = start_base if isinstance(start_base, dict) and "kind" in start_base else None
+        folder = worktree_from(folder, branch, start_base, command.get("pr"), made)
         if not allowed(config, folder):
             raise RuntimeError("that branch's worktree is outside the folders allowed here")
     note_session(runner.files, folder, command["session_id"])
@@ -3423,6 +4142,7 @@ class Live:
             )
             # The rights the session gets from its folder, for the app's page about them.
             self.rights = rights_of(cwd, self.runner.config, self.mode, settings, shared)
+            self.rights["setup"] = env_report(files, self.runner.config, cwd, self.first.command)
             if tell(self.runner, self.first, "started", rights=self.rights):
                 self.stop(self.first.id)
             fd = os.open(str(errors_file), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -3430,7 +4150,7 @@ class Live:
                 self.process = subprocess.Popen(  # noqa: S603 (claude_args: checked values)
                     args,
                     cwd=cwd,
-                    env=run_env(os.environ),
+                    env=session_env(self.runner, cwd, self.first.command),
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     stderr=errors,
@@ -3750,6 +4470,7 @@ class CodexRun(Live):
                 self._own(thread)
             args = codex_args(self.runner.codex, self.first.command, thread)
             self.rights = codex_rights(self.mode, files)
+            self.rights["setup"] = env_report(files, self.runner.config, cwd, self.first.command)
             if tell(self.runner, self.first, "started", rights=self.rights):
                 self.stop(self.first.id)
             su.private_dir(files.runs)
@@ -3758,7 +4479,7 @@ class CodexRun(Live):
                 self.process = subprocess.Popen(  # noqa: S603 (codex_args: checked values)
                     args,
                     cwd=cwd,
-                    env=run_env(os.environ),
+                    env=session_env(self.runner, cwd, self.first.command),
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     stderr=errors,
@@ -4044,6 +4765,8 @@ SUPPORTS = (
     "start_source",
     # Runner 1.14: the agent takes its context compacted with /compact.
     "compact",
+    # Runner 1.16: a repository's setup file, sparse presets and per-folder variables.
+    "repo_setup",
 )
 
 
@@ -5183,7 +5906,7 @@ class Runner:
     def report(self, wait: int, computer: str = "on") -> dict[str, Any]:
         report = {
             "computer": computer,
-            "repos": offered(self.config),
+            "repos": offered(self.config, sparse_offers(self.files, self.config)),
             "version": VERSION,
             "coder": bool(self.config.get("coder")) or self.config.get("machine") == "coder",
             "running": sorted(self.running()),
@@ -6626,6 +7349,24 @@ def _parser() -> argparse.ArgumentParser:
         type=int,
         help=f"seconds the archive script may take ({ARCHIVE_TIMEOUT} by default)",
     )
+    se.add_argument(
+        "--approve-repo-file",
+        action="store_true",
+        help=f"review the repository's {REPO_FILE} (as the runner last met it, else as committed "
+        "in the main checkout) and approve its exact contents, bound to its SHA-256",
+    )
+    se.add_argument(
+        "--revoke-repo-file", action="store_true", help=f"stop using the repository's {REPO_FILE}"
+    )
+    se.add_argument(
+        "--env",
+        action="append",
+        metavar="NAME=SOURCE",
+        help="a variable for this folder's agents and setup script, read at run time and never "
+        "written anywhere: keychain:SERVICE, op:op://vault/item/field or file:/path#KEY (a "
+        "file outside every allowed folder). Only the name is ever shown elsewhere",
+    )
+    se.add_argument("--no-env", action="append", metavar="NAME", help="stop setting a variable")
     se.add_argument("--no-include", action="store_true", help="ignore .worktreeinclude")
     se.add_argument("--include", action="store_true", help="copy what .worktreeinclude names")
     pc = commands.add_parser(
@@ -6897,7 +7638,7 @@ def sleep_switch_command(files: Files, config: dict[str, Any], state: str | None
 
 
 def _drop_setup(config: dict[str, Any], name: str) -> None:
-    for key in ("worktree_setup", "precheck"):
+    for key in ("worktree_setup", "precheck", "repo_files", "worktree_env"):
         every = config.get(key)
         if isinstance(every, dict):
             every.pop(name, None)
@@ -6967,6 +7708,11 @@ def setup_command(files: Files, config: dict[str, Any], args: argparse.Namespace
         every[name] = entry
         config["worktree_setup"] = every
         save_config(files, config)
+    answer = repo_file_command(files, config, name, args)
+    if answer is None:
+        answer = env_command(files, config, name, args)
+    if answer is not None:
+        return answer
     settings = worktree_settings(config, name)
     links = settings["link"]
     shared = "every ignored node_modules and .venv" if links is None else ", ".join(links)
@@ -6984,9 +7730,121 @@ def setup_command(files: Files, config: dict[str, Any], args: argparse.Namespace
                 f"  Archive script     {settings['archive'] or 'none'}",
                 f"  Archive timeout    {settings['archive_timeout']} s",
                 f"  Archive output     {files.archive_logs}",
+                *repo_file_lines(files, config, name),
             ]
         )
     )
+    return 0
+
+
+def repo_file_lines(files: Files, config: dict[str, Any], name: str) -> list[str]:
+    state = repo_file_state(files, config, name, config["repos"][name])
+    shown = {
+        "none": "none in the main checkout",
+        "approved": "approved",
+        "not_approved": "NOT approved: nothing in it runs (setup --approve-repo-file)",
+        "changed": "CHANGED since you approved it: nothing in it runs (--approve-repo-file)",
+        "invalid": "invalid: nothing in it runs",
+    }[state["status"]]
+    digest = f" (sha256 {state['sha256'][:16]})" if state["sha256"] else ""
+    specs = env_settings(config, name)
+    lines = [f"  {REPO_FILE}  {shown}{digest}"]
+    presets = sparse_presets(state["settings"])
+    lines.append(f"  Sparse presets     {', '.join(presets) or 'none'}")
+    lines.append(
+        "  Variables          "
+        + (", ".join(f"{n} <- {s['from']}" for n, s in specs.items()) or "none")
+    )
+    return lines
+
+
+def repo_file_command(
+    files: Files, config: dict[str, Any], name: str, args: argparse.Namespace
+) -> int | None:
+    """``--approve-repo-file`` and ``--revoke-repo-file``: the repository's setup file taken
+    here only, by the digest of what was shown. None when neither was asked."""
+    if not (args.approve_repo_file or args.revoke_repo_file):
+        return None
+    every = config.get("repo_files")
+    every = every if isinstance(every, dict) else {}
+    if args.revoke_repo_file:
+        every.pop(name, None)
+        config["repo_files"] = every
+        save_config(files, config)
+        print(f"{REPO_FILE} of {name} is no longer approved.")
+        return 0
+    kept = _pending_file(files).get(name)
+    text = None
+    if isinstance(kept, dict) and isinstance(kept.get("text"), str):
+        text = kept["text"]
+    if text is None:
+        try:
+            content = read_repo_file(config["repos"][name])
+            text = content.decode("utf-8") if content is not None else None
+        except (RepoFileError, UnicodeDecodeError, OSError, subprocess.SubprocessError) as error:
+            print(f"{REPO_FILE} cannot be taken: {error}", file=sys.stderr)
+            return 2
+    if text is None:
+        print(f"No {REPO_FILE} in {name} (the runner met none, and the main checkout has none).")
+        return 2
+    try:
+        settings = repo_file_settings(parse_repo_yaml(text))
+    except RepoFileError as error:
+        print(f"{REPO_FILE} is not valid, so it cannot be approved: {error}", file=sys.stderr)
+        return 2
+    digest = file_digest(text.encode("utf-8"))
+    print(f"{REPO_FILE} of {name} (sha256 {digest}):\n\n{shown_safely(text)}\n")
+    print(
+        "Approving lets this file's scripts run with sh -c in every new worktree of "
+        f"{name} on this computer, until it changes."
+    )
+    if input("Approve exactly this file? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Not approved.")
+        return 1
+    every[name] = {"sha256": digest, "at": su.iso(time.time())}
+    config["repo_files"] = every
+    save_config(files, config)
+    pending = _pending_file(files)
+    if pending.pop(name, None) is not None:
+        su.write_json(files.setup_logs / "pending-file.json", pending)
+    print(f"Approved. Sparse presets: {', '.join(sparse_presets(settings)) or 'none'}.")
+    return 0
+
+
+def env_command(
+    files: Files, config: dict[str, Any], name: str, args: argparse.Namespace
+) -> int | None:
+    """``--env NAME=SOURCE`` and ``--no-env NAME``: the folder's variables, changed here only.
+    Nothing read from a source is printed or kept."""
+    if not (args.env or args.no_env):
+        return None
+    every = config.get("worktree_env")
+    every = every if isinstance(every, dict) else {}
+    current = {n: dict(s) for n, s in env_settings(config, name).items()}
+    for item in args.no_env or []:
+        current.pop(item, None)
+    for item in args.env or []:
+        var, sep, source = item.partition("=")
+        spec = env_spec(source) if sep else None
+        if not env_name_ok(var) or spec is None:
+            print(
+                "A variable is NAME=keychain:SERVICE, NAME=op:op://vault/item/field or "
+                "NAME=file:/path/outside/the/folders#KEY (NAME in capitals; not PATH, HOME, "
+                "LD_*, DYLD_*, GIT_*, LINEUP_* and the like).",
+                file=sys.stderr,
+            )
+            return 2
+        if spec["from"] == "file" and not _outside_folders(config, spec["ref"].partition("#")[0]):
+            print("A file of variables lives outside every allowed folder.", file=sys.stderr)
+            return 2
+        current[var] = spec
+    if len(current) > MAX_ENV_VARS:
+        print(f"At most {MAX_ENV_VARS} variables a folder.", file=sys.stderr)
+        return 2
+    every[name] = current
+    config["worktree_env"] = every
+    save_config(files, config)
+    print(f"Variables of {name}: {', '.join(sorted(current)) or 'none'}.")
     return 0
 
 

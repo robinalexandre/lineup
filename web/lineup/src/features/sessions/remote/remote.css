@@ -631,6 +631,10 @@
   display: grid;
   gap: var(--space-s);
 }
+.rights__warn {
+  color: var(--color-warning, currentColor);
+  font-weight: 600;
+}
 .rights__group {
   display: grid;
   gap: var(--space-xs);
