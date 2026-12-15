@@ -686,6 +686,35 @@ public enum Routes {
                 body: CiWatchChange(enabled: enabled, maxAttempts: clamp(maxAttempts, 1, CiWatch.maxAttempts)))
         }
 
+        /// Feature `sessions_handoff` (§8.16): what links the session to others and what waits for a
+        /// usage limit's reset.
+        public static func handover(_ id: String) -> Endpoint<HandoverState> {
+            .get("/sessions/\(segment(id))/handover")
+        }
+
+        /// A new session in the same folder or worktree for another agent or model. A trusted app's, as
+        /// a start is (`403 untrusted_pairing`…); `409 no_folder`, `agent_unavailable`, `computer_off`.
+        /// Send it with an idempotency key.
+        public static func handOff(_ id: String, _ request: HandoffRequest) -> Endpoint<RemoteCommandAnswer> {
+            .send(.post, "/sessions/\(segment(id))/handoff", body: request, creating: true)
+        }
+
+        /// The user's choice to continue after the reset an `offered` continuation waits for; a trusted
+        /// native app (`403 native_app_only`); `409 no_limit` when none waits.
+        public static func chooseContinuation(_ id: String) -> Endpoint<HandoverState> {
+            .send(.post, "/sessions/\(segment(id))/continuation")
+        }
+
+        /// Cancels what waits for the reset; any paired app.
+        public static func cancelContinuation(_ id: String) -> Endpoint<HandoverState> {
+            .send(.delete, "/sessions/\(segment(id))/continuation")
+        }
+
+        /// Turning the setting on is a trusted native app's; off, any paired app.
+        public static func setContinueAfterReset(_ on: Bool) -> Endpoint<HandoverSettings> {
+            .send(.put, "/sessions/handover/settings", body: HandoverSettings(continueAfterReset: on))
+        }
+
         struct CiWatchChange: Encodable {
             var enabled: Bool
             var maxAttempts: Int

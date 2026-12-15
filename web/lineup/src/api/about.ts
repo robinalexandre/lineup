@@ -85,6 +85,8 @@ export const FEATURES = [
   'sessions_manage',
   // A session's PR news as lines, and the switch that fixes failed checks by itself (§8.14).
   'sessions_ci_watch',
+  // Hand a session to another agent and continue one after its limit resets (§8.16).
+  'sessions_handoff',
   // Each computer's battery, CPU, memory and disk (§8.9): absent from a hub that predates it.
   'computers_status',
   // Each computer's state, Wake and Sleep in Réglages › Appareils (§8.9): absent from a hub that

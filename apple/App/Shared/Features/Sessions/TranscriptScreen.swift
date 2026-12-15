@@ -117,6 +117,9 @@ private struct TranscriptContent: View {
                     if !target.isAgent, capabilities.watchesSessionPullRequests, session?.prs.isEmpty == false {
                         SessionCiWatchStrip(sessionID: target.sessionID)
                     }
+                    if !target.isAgent, capabilities.handsSessionsOver {
+                        SessionHandoverStrip(sessionID: target.sessionID, canHandOff: remote.isAvailable)
+                    }
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {

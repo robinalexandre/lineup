@@ -200,4 +200,10 @@ async def put_usage(request: Request, device: UploaderDevice) -> Response:
 @router.get("/sessions/usage")
 async def get_usage(request: Request, _: AppDevice) -> Response:
     store = session_store(request)
-    return respond(request, await run_in_threadpool(limits, store))
+    found = await run_in_threadpool(limits, store)
+    # Sessions queued to continue when a window resets (hub_session_handover.py): left out on a
+    # hub without that queue.
+    handover = getattr(request.app.state, "hub_handover", None)
+    if handover is not None:
+        found["continuations"] = await run_in_threadpool(handover.waiting)
+    return respond(request, found)

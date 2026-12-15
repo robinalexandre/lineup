@@ -190,6 +190,8 @@ from lineup_agent.hub_session_changes import router as hub_session_changes_route
 from lineup_agent.hub_session_ci_watch import router as hub_session_ci_watch_router
 from lineup_agent.hub_session_ci_watch import serve as serve_ci_watch
 from lineup_agent.hub_session_drafts import router as hub_session_drafts_router
+from lineup_agent.hub_session_handover import router as hub_session_handover_router
+from lineup_agent.hub_session_handover import serve as serve_handover
 from lineup_agent.hub_session_live import live_rows
 from lineup_agent.hub_session_live import router as hub_session_live_router
 from lineup_agent.hub_session_usage import router as hub_session_usage_router
@@ -3499,6 +3501,12 @@ def start_hub(
         if getattr(app.state, "hub_deployments", None) is not None:
             # GitHub deployments waiting for the user's review (hub_deployments.py).
             features.add("dev_deployments")
+    if "sessions" in features and app.state.hub_sessions_remote is not None:
+        # Hand a session to another agent or model, and continue one after its usage limit
+        # resets, on a trusted device's say (hub_session_handover.py).
+        handover = serve_handover(app, settings.hub_path, AutomationSessions(app), check_trusted)
+        tasks.append(asyncio.create_task(handover.run()))
+        features.add("sessions_handoff")
     if {"sessions", "dev"} <= features:
         # A PR's or a run's failure offered to its session (hub_session_drafts.py).
         features |= {"dev_to_session", "dev_batch_send"}
@@ -5091,6 +5099,7 @@ app.include_router(hub_sessions_remote_router)
 app.include_router(hub_automations_router)
 app.include_router(hub_session_drafts_router)
 app.include_router(hub_session_ci_watch_router)
+app.include_router(hub_session_handover_router)
 app.include_router(hub_session_usage_router)
 app.include_router(hub_computers_router)
 app.include_router(hub_computer_setup_router)

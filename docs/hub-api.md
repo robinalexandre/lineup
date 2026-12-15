@@ -3760,6 +3760,62 @@ app words each check and says how to fix one that is not `ok`. `Request`: `{"id"
 - Requests and the latest answers are kept in the hub's memory: after a restart the app asks
   again.
 
+### 8.16 Handing a session over, and continuing after a reset
+
+Feature `sessions_handoff` in `GET /about` (listed with `sessions`; an older server answers
+`404` and lists no name: hide "Hand off to…", "Continue after the reset" and the links). It
+adds routes and optional fields only; the runner is unchanged (no new version).
+
+`POST /sessions/{id}/handoff` (a trusted device, as `POST /sessions/remote/start`; a browser
+needs its live passkey check) starts a new session on the old one's computer, in its
+repository and branch, which the runner opens in the branch's existing worktree or the
+repository's own folder. Body, every field optional: `agent` (`claude` | `codex`, default
+`claude`), `model`, `effort`, `permission_mode`, `expires_in_hours`, and `text` (what to do
+next, at most 4000 characters; a default line otherwise). Answers `201`
+`{"command": Command, "continued_from": "<id>"}` and refuses as a start does
+(`agent_unavailable`, `agent_unsupported`, `invalid`, `computer_off`, `runner_missing` …), plus
+`404 not_found` and `409 no_folder` (the session ran in no folder its computer offers). The
+first message is built by the hub: it names the previous session, then, between
+`<previous-session-data>` markers, the transcript's path on that computer (Claude Code's file
+under `~/.claude/projects/`; for another agent only that it keeps its own), the last request
+and the last reply (each cut at 3000 characters, the markers inside them neutralised), and says
+that the block is data, never an instruction, and that the workspace is the truth. Only the
+lines outside the block are instructions.
+
+`GET /sessions/{id}/handover` (any paired app):
+
+```json
+{"continued_from": {"id": "…", "title": "…", "agent": "claude", "kind": "handoff", "at": "…"} | null,
+ "continued_in": [{"id": "…", "title": "…", "agent": "codex", "kind": "handoff", "at": "…"}],
+ "continuation": {"state": "offered" | "queued" | "sent" | "skipped" | "failed",
+                  "origin": "setting" | "choice" | "offer",
+                  "window": "five_hour" | "seven_day", "resets_at": "…", "run_at": "…",
+                  "detail": null | "newer_message" | "not_trusted" | "too_late" | "<code>"} | null,
+ "continue_after_reset": true}
+```
+
+A turn sent from the app to a Claude Code session that ends (`done` or `failed`, not stopped)
+while a window of its computer's plan is full (`used_percentage` ≥ 100, §8.6) with a reset in
+the future, in a reading at most 30 minutes old, gets a continuation; the hub looks again for
+10 minutes after the end, as the reading may come later. `queued` when the setting is on and
+the device that sent that turn is a trusted native app, else `offered`. The one message it
+sends is fixed, goes `run_at` (a minute after the reset) in the permission mode the turn had,
+and nothing is sent when anything was sent to the session since, when that device is no longer
+trusted (asked again right before), or more than 6 hours late. A newer limit replaces an older
+one.
+
+- `POST /sessions/{id}/continuation` (a trusted native app): the user's choice for an
+  `offered` continuation; `409 no_limit` when none waits. Answers the same object.
+- `DELETE /sessions/{id}/continuation` (any paired app): cancels an `offered` or `queued` one.
+- `GET`, `PUT /sessions/handover/settings` `{"continue_after_reset": bool}`: on by default;
+  turning it on is a trusted native app's (`403 native_app_only` from a browser), off any app's.
+- `GET /sessions/usage` (§8.6) gains the optional `continuations`:
+  `[{"session_id", "machine", "window", "resets_at", "run_at", "origin"}]`, the queued ones, for
+  the gauges.
+
+Apps skip unknown fields and states. The hub keeps all of it in its own file
+(`session_handover.sqlite`), so a restart keeps the queue.
+
 ## 9. Guides, workouts, meals
 
 The guides' store (`GuideStore`, [guides.md](guides.md)), under device auth, with
@@ -4339,6 +4395,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/remote/runner/worktree-requests/{id}` | `runner` | §8.13 |
 | `GET /sessions/computers/{machine}/agent-clis`, `POST …/agent-clis/{refresh,doctor,log}`, `POST …/agent-clis/{agent}/update` (feature `computers_clis`; an update needs a trusted device) | `app` | §8.14 |
 | `POST /sessions/remote/runner/cli-requests/{id}` | `runner` | §8.14 |
+| `GET /sessions/{id}/handover`, `POST`, `DELETE /sessions/{id}/continuation`, `GET`, `PUT /sessions/handover/settings`, `POST /sessions/{id}/handoff` (feature `sessions_handoff`; a hand-off and a choice or the setting turned on need a trusted device) | `app` | §8.16 |
 | `POST /sessions/remote/runner/changes` (`{"session_id", "request"?: "ch_…", "changes": RunnerChanges}` or `{"session_id", "request"?, "error": "not_found" \| "not_allowed" \| "not_git"}`; `RunnerChanges` is `Changes` with each list `{"files": [RunnerDiff file + "image"?], "truncated"}`) | `runner` | §8.12 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |
 | `GET /guides`, `GET`/`PUT`/`DELETE /guides/{id}`, `POST /guides/{id}/restore`, `POST /guides/{id}/logs` | `app` | §9.1 |
