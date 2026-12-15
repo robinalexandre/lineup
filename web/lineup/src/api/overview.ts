@@ -190,12 +190,17 @@ export interface SessionSummary {
    */
   live?: SessionLive | null;
   agents: number;
+  /** How many of its sub-agents still work; absent on an older hub. */
+  agents_working?: number | null;
   /** Tokens, estimated cost and edited lines (§8.3); null or absent when not counted. */
   usage?: SessionUsage | null;
   /** The coding agent (`sessions_agents`): `claude` or `codex`; absent on an older hub (Claude Code). */
   agent?: string | null;
   /** The agent's own id when the hub named the session first (`codex resume <native_id>`). */
   native_id?: string | null;
+  /** Where the session opens in the Claude app, once its runner opened it under Remote Control;
+   * absent on an older hub. */
+  remote_control_url?: string | null;
 }
 
 /** A session's tokens and lines, counted by its computer; the cost is an estimate at list price. */

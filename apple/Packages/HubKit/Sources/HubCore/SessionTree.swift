@@ -1,0 +1,103 @@
+import Foundation
+
+/// The sessions of a list as a tree: computer, then repository, then worktree or branch
+/// (DESIGN §6.7). Every level is ordered by what needs a hand first, then by the latest
+/// activity; the sessions of a branch keep the list's order (newest first).
+public struct SessionTree: Hashable, Sendable {
+    public struct Computer: Hashable, Sendable, Identifiable {
+        public var machine: String
+        public var repos: [Repo]
+
+        public var id: String { machine }
+        public var sessions: [SessionSummary] { repos.flatMap(\.sessions) }
+    }
+
+    public struct Repo: Hashable, Sendable, Identifiable {
+        public var machine: String
+        /// `nil`: the sessions that ran outside a repository.
+        public var repo: String?
+        public var branches: [Branch]
+
+        public var id: String { "\(machine)\u{1F}\(repo ?? "")" }
+        public var sessions: [SessionSummary] { branches.flatMap(\.sessions) }
+    }
+
+    /// One checkout: a worktree with its branch, or a branch of the main checkout.
+    public struct Branch: Hashable, Sendable, Identifiable {
+        public var machine: String
+        public var repo: String?
+        public var worktree: String?
+        public var branch: String?
+        public var sessions: [SessionSummary]
+        /// The most urgent state of its sessions: the mark of the checkout.
+        public var status: WorkStatus
+
+        public var id: String { "\(machine)\u{1F}\(repo ?? "")\u{1F}\(worktree ?? "")\u{1F}\(branch ?? "")" }
+    }
+
+    public var computers: [Computer]
+
+    public init(_ sessions: [SessionSummary], status: (SessionSummary) -> WorkStatus) {
+        var urgency: [String: Int] = [:]
+        var statuses: [String: WorkStatus] = [:]
+        for session in sessions {
+            let its = status(session)
+            statuses[session.id] = its
+            urgency[session.id] = Self.urgency(of: its)
+        }
+        func key(_ group: [SessionSummary]) -> (Int, Date) {
+            (group.map { urgency[$0.id] ?? 2 }.min() ?? 2, group.compactMap { $0.lastAt ?? $0.startedAt }.max() ?? .distantPast)
+        }
+        func ordered<Group>(_ groups: [Group], _ sessions: (Group) -> [SessionSummary], _ name: (Group) -> String) -> [Group] {
+            groups.sorted { lhs, rhs in
+                let (left, right) = (key(sessions(lhs)), key(sessions(rhs)))
+                if left.0 != right.0 { return left.0 < right.0 }
+                if left.1 != right.1 { return left.1 > right.1 }
+                return name(lhs) < name(rhs)
+            }
+        }
+
+        let byMachine = Dictionary(grouping: sessions, by: \.machine)
+        let computers = byMachine.map { machine, sessions in
+            let byRepo = Dictionary(grouping: sessions) { Self.trimmed($0.repo) ?? "" }
+            let repos = byRepo.map { repo, sessions in
+                let byBranch = Dictionary(grouping: sessions) { "\(Self.trimmed($0.worktree) ?? "")\u{1F}\(Self.trimmed($0.branch) ?? "")" }
+                let branches = byBranch.values.map { sessions in
+                    Branch(
+                        machine: machine, repo: repo.isEmpty ? nil : repo, worktree: Self.trimmed(sessions[0].worktree),
+                        branch: Self.trimmed(sessions[0].branch), sessions: sessions,
+                        status: sessions.compactMap { statuses[$0.id] }.min { Self.rank($0) < Self.rank($1) } ?? .idle)
+                }
+                return Repo(machine: machine, repo: repo.isEmpty ? nil : repo, branches: ordered(branches, \.sessions, \.id))
+            }
+            return Computer(machine: machine, repos: ordered(repos, \.sessions) { $0.repo ?? "\u{10FFFF}" })
+        }
+        self.computers = ordered(computers, \.sessions, \.machine)
+    }
+
+    public var isEmpty: Bool { computers.isEmpty }
+
+    /// Needs a hand or broke, then runs, then the rest: the order of the groups.
+    private static func urgency(of status: WorkStatus) -> Int {
+        switch status {
+        case .needsYou, .failed: 0
+        case .working: 1
+        case .done, .idle: 2
+        }
+    }
+
+    private static func rank(_ status: WorkStatus) -> Int {
+        switch status {
+        case .needsYou: 0
+        case .failed: 1
+        case .working: 2
+        case .done: 3
+        case .idle: 4
+        }
+    }
+
+    private static func trimmed(_ text: String?) -> String? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return text
+    }
+}

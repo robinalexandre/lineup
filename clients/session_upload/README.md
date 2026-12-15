@@ -363,7 +363,9 @@ too. "Always for this session" still applies; a session without links is unchang
 on (the default), the first line on standard input is Claude Code's own `remote_control`
 control request (named `Lineup · <folder> · <branch>`, never the message; reattached to the
 remote session kept in `remote-control.json`, a fresh one when that fails), and its answer is
-only logged. Each message goes on standard input as one stream-json user message under the
+logged; the session's claude.ai link, and nothing else of it, goes to a hub that lists
+`remote_control` among the activity it takes, so Lineup can offer to open the session in the
+Claude app. Each message goes on standard input as one stream-json user message under the
 uuid the hub gave it, with its images (checked again here on their bytes); the stdin stays
 open while the process runs, so a later message to the same session goes into the same
 process (after an interrupt request for "send now"), and the process stays

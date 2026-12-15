@@ -26,12 +26,17 @@ enum SessionsCopy {
         session.displayTitle ?? string("sessions.session.untitled")
     }
 
-    /// `lineup@hub-app · feat/hub/native-app · mac`, then the state a computer reports.
-    static func context(of session: SessionSummary) -> [ItemRow<EmptyView>.Part] {
+    static let worktreeSymbol = "square.on.square.dashed"
+
+    /// `lineup@hub-app · feat/hub/native-app · mac`, then the state a computer reports. Under
+    /// the list's own computer, repository and branch headers (`placed`), the state alone.
+    static func context(of session: SessionSummary, placed: Bool = false) -> [ItemRow<EmptyView>.Part] {
         var parts: [ItemRow<EmptyView>.Part] = []
-        if let place = session.place { parts.append(.ref(place)) }
-        if let branch = session.branch, !branch.isEmpty { parts.append(.ref(branch)) }
-        parts.append(.text(session.machine))
+        if !placed {
+            if let place = session.place { parts.append(.ref(place)) }
+            if let branch = session.branch, !branch.isEmpty { parts.append(.ref(branch)) }
+            parts.append(.text(session.machine))
+        }
         if let live = liveStatus(of: session) {
             parts.append(.status(live.words, live.status))
         } else if let state = session.state, knownStates.contains(state) {

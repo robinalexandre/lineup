@@ -2328,6 +2328,7 @@ class Live:
             with contextlib.suppress(OSError):
                 remember_bridge(self.files, self.session_id, opened)
             log(self.files, f"{self.key}: Remote Control on {opened['url'] or opened['bridge']}")
+            self._tell_remote_link(opened["url"])
             return
         if self.remote_reattach is not None and self.remote_name is not None:
             self.remote_reattach = None
@@ -2335,6 +2336,17 @@ class Live:
                 self._ask_remote_control()
             return
         log(self.files, f"{self.key}: Remote Control not opened (claude.ai login needed)")
+
+    def _tell_remote_link(self, url: str) -> None:
+        """The session's link in the Claude app, to a hub that takes it (its poll's
+        ``activity_kinds``), so Lineup can offer to open the session there. Only the link:
+        the remote session's id stays on this computer."""
+        if not url or "remote_control" not in self.runner.activity_kinds:
+            return
+        with self.lock:
+            delivery = self._current() or next((d for d in self.deliveries if d.active), None)
+        if delivery is not None:
+            tell(self.runner, delivery, "activity", items=[{"kind": "remote_control", "url": url}])
 
     def _ask_remote_control(self) -> None:
         """Under the lock: the remote_control request on stdin."""

@@ -154,6 +154,28 @@ task's description.
 The real-shaped transcripts the parser is tested on are in `tests/fixtures/session_plan/`.
 Not seen yet: a plan from a real Claude Code reaching a phone.
 
+## Sub-agents, and where a session runs
+
+A session that launches sub-agents (Claude Code's `Agent` / `Task` tool) shows them: on its
+row in the list ("3 sub-agents · 1 working") and, above its transcript, a "Sub-agents" strip
+that opens the tree of who launched whom. Each one has its state, what it was asked, its
+size, its latest tool call ("Bash: Run the tests") and its own transcript.
+
+The hub reads a sub-agent's state from the tool call that launched it, already uploaded with
+the transcript, so nothing new leaves a computer: no result yet is *working* while the
+session itself is live and *stopped* once it is not; a result is *done* or *failed*
+([hub-api.md §8.3](hub-api.md#83-list-read-search), `SessionAgent`). Two limits: a state is as fresh as
+the last upload, and a sub-agent sent to the background, whose call answers at once, reads
+*done* while it still works. An older hub sends no state: the apps then list the sub-agents
+flat, without a mark.
+
+The list is a tree: computer, then repository, then worktree or branch, with what needs you
+first at every level; a worktree is named on its branch's line and in the session's header,
+and the session's folder is in its info.
+
+Verified on the fixtures and the demo data only; not yet seen with a real hub's sub-agents on
+a phone.
+
 ## The Claude plan and each session's cost
 
 Both come from what Claude Code already computed on the computer: no extra request, no
@@ -552,7 +574,11 @@ asks its own process instead, with the stream-json control request that `/remote
 sends in a terminal (the coder's jobs use the same one, [jobs.md](jobs.md)), right before
 the first message, without waiting for it. The remote session is kept on the computer
 (`~/.claude/session-upload/remote-control.json`) and the session's next process reattaches
-to it, or opens a fresh one when it expired. A turn typed in the Claude app keeps the
+to it, or opens a fresh one when it expired. The session's link in the Claude app, and
+nothing else of the remote session, goes to a hub that says it takes it (the poll's
+`activity_kinds` lists `remote_control`); the hub keeps it only when it is an `https` link
+on `claude.ai`, and Lineup then shows "Open in the Claude app" in the session's header, on
+the phone, the Mac and the web. An older hub is told nothing and shows no link. A turn typed in the Claude app keeps the
 process alive while it runs. It needs Claude Code signed in with a claude.ai account
 (`claude auth login`); with an API key, a setup-token, or Remote Control off by an
 organization's policy, the request fails, the runner logs it in `remote.log`, and the

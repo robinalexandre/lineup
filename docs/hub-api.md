@@ -2240,10 +2240,13 @@ SessionSummary = {
   "pr": SessionPR | null,           // the latest of prs: the one the session is named after
   "pr_state": "open" | "done" | null,
   "open": false, "state": "running" | "waiting" | "silent" | "cut" | null, "agents": 3,
+  "agents_working": 1,               // sub-agents still working (below); absent on an older server
   "usage": SessionUsage | null,      // feature sessions_usage; absent on an older server
   "live": SessionLive | null,        // feature sessions_live_state (§8.7); absent on an older server
   "agent": "claude" | "codex",       // feature sessions_agents; absent on an older server (Claude Code)
-  "native_id": "0199a1b2-…" | null   // the agent's own id when it is not `id` (a Codex thread started from the app)
+  "native_id": "0199a1b2-…" | null,  // the agent's own id when it is not `id` (a Codex thread started from the app)
+  "remote_control_url": "https://claude.ai/code/session_…" | null  // where it opens in the Claude app (§8.4, a
+                                     // `remote_control` activity item); absent on an older server
 }
 
 SessionUsage = {
@@ -2318,9 +2321,31 @@ prompts.
 |---|---|---|
 | `GET /sessions` | `kind=interactive\|automation\|all` (default `interactive`), `repo`, `machine`, `from`, `to` (days), `limit`, `cursor` | `{"sessions": [SessionSummary], "next_cursor", "sources": {"sessions": {"machines": [{"machine", "last_upload_at"}]}}}`, newest `last_at` first |
 | `GET /sessions/facets` | | `{"repos": [{"repo", "sessions"}], "machines": [string], "indexed_since": day, "sessions": 412}` |
-| `GET /sessions/{id}` | | `{"session": SessionSummary, "outline": [{"index": 0, "ts", "text": "≤140 chars"}], "agents": [{"stream", "type", "description", "launched_at_index", "messages"}], "plan": SessionPlan \| null}`. `outline` lists the prompts; `plan` (feature `sessions_plan`, absent on an older server) is Claude's plan, below |
+| `GET /sessions/{id}` | | `{"session": SessionSummary, "outline": [{"index": 0, "ts", "text": "≤140 chars"}], "agents": [SessionAgent], "plan": SessionPlan \| null}`. `outline` lists the prompts; `plan` (feature `sessions_plan`, absent on an older server) is Claude's plan, below; `agents` are its sub-agents, below |
 | `GET /sessions/{id}/messages` | `stream=main` (default), and one of `after=<index>`, `before=<index>`, `around=<index>`; `limit` (default 100, maximum 500) | `{"messages": [Message], "first_index", "last_index", "total"}` |
 | `GET /sessions/search` | `q` (required, 1-200 chars), `in=all\|titles\|messages`, `kind`, `repo`, `machine`, `branch`, `from`, `to`, `limit` (sessions, default 20), `cursor` | Below |
+
+```json
+SessionAgent = {
+  "stream": "agent-ab12",           // the `stream` of its own messages
+  "type": "Explore" | null, "description": "Find the importer" | null,
+  "launched_at_index": 4 | null,    // the main-stream message that launched it
+  "messages": 12,
+  // The five below are absent on an older server: show no state and a flat list then.
+  "state": "working" | "done" | "failed" | "stopped" | null,
+  "parent": "agent-cd34" | null,    // the sub-agent that launched it; null: the session did
+  "started_at": instant | null, "last_at": instant | null,   // its first and latest message
+  "activity": "Bash: Run the tests" | null   // its latest tool call, ≤120 chars
+}
+```
+
+A sub-agent's `state` is read from the tool call that launched it: no result yet is `working`
+while the session is live (its hooks say working or waiting for the user, else it is open on
+its computer or reported `running` / `waiting`) and `stopped` once it is not; a result is
+`done` or `failed`; `null` when that call was never uploaded. A later server may add a state:
+show an unknown one as idle. `agents_working` on a `SessionSummary` counts the `working` ones
+launched by the session itself, so a list can say "3 sub-agents, 1 working" without reading
+each session.
 
 ```json
 SessionPlan = {
@@ -2651,10 +2676,15 @@ ActivityItem = {
   of a command only, and it becomes the session's `plan` at once (`live: true`) until the
   uploader's next one replaces it, so the session's screen shows the steps ticking without
   waiting for the uploader. An app that does not know the kind skips it.
+- `remote_control` (runner to hub only, never listed to the app): `{"kind":
+  "remote_control", "url": "https://claude.ai/code/session_…"}`, the session's link in the
+  Claude app once its runner opened it under Remote Control. The hub keeps it as the
+  session's `remote_control_url` (§8.3) and answers `422` for anything but an `https` link
+  on `claude.ai`. A runner sends it only to a hub that lists the kind.
 - The hub keeps the latest 300 items of a command and drops them with the command, 30
   days after it ended.
 - The runner's side: `POST /sessions/remote/runner/commands/{id}/events` with `{"event":
-  "activity", "items": [{"kind", "tool"?, "key"?, "text"?, "plan"?}] (1-50)}` while the
+  "activity", "items": [{"kind", "tool"?, "key"?, "text"?, "plan"?, "url"?}] (1-50)}` while the
   command runs (`409 finished` after); `items` with another event is `422`, and so is a
   `plan` item whose plan has no known source or no list of steps. The poll's answer lists
   the kinds the hub takes (`activity_kinds`); a runner (1.2 and later) sends `plan` items
@@ -2818,7 +2848,7 @@ computer's `machine`; every body carries `machine`, which must be the token's, e
 
 | Method + path | Request | Response |
 |---|---|---|
-| `POST /sessions/remote/runner/poll` | `{"machine", "computer": "on" \| "off", "repos"?: [{"id", "default"?}] (≤100), "running"?: [command id], "held"?: {"<command id>": "open_in_terminal" \| "busy"}, "version"?, "coder"?: bool, "shell"?: "on" \| "off", "cleanup"?: "on" \| "off", "sleep"?: "on" \| "off" (runner 1.8), "awake"?: "on" \| "off" (runner 1.10: the computer's own switch for staying awake while a session runs; the hub only stores it and shows it on the computer, §8.9; `422` for another word), "agents"?: [{"id", "installed": bool, "supports": AgentSupports}] (≤10, runner 1.5), "wait"?: 0-25}` | `{"enabled": bool, "commands": [RunnerCommand], "stop": [command id], "activity_kinds": ["tool", "text", "turn_end", "plan"], "sleep"?: {"id": "sl_…", "confirmed": bool}}` (`activity_kinds`: what the activity event takes; absent on an older hub. `sleep`: a request to put the computer to sleep, only to a runner that sent `sleep: "on"`, §8.9; answers at once when one waits). Records the report, then answers at once when a command waits or one is to stop, else after `wait` seconds. Never a command while the app's switch or `computer` is off; a `shell` command only to a runner that sends `shell` (one without it gets them `failed`: too old). A command for another agent than Claude Code carries `"agent"` and goes only to a runner that reports it installed; a queued one whose agent the runner no longer reports (or a runner that sends no `agents`) ends `failed` with why, never run as Claude Code |
+| `POST /sessions/remote/runner/poll` | `{"machine", "computer": "on" \| "off", "repos"?: [{"id", "default"?}] (≤100), "running"?: [command id], "held"?: {"<command id>": "open_in_terminal" \| "busy"}, "version"?, "coder"?: bool, "shell"?: "on" \| "off", "cleanup"?: "on" \| "off", "sleep"?: "on" \| "off" (runner 1.8), "awake"?: "on" \| "off" (runner 1.10: the computer's own switch for staying awake while a session runs; the hub only stores it and shows it on the computer, §8.9; `422` for another word), "agents"?: [{"id", "installed": bool, "supports": AgentSupports}] (≤10, runner 1.5), "wait"?: 0-25}` | `{"enabled": bool, "commands": [RunnerCommand], "stop": [command id], "activity_kinds": ["tool", "text", "turn_end", "plan", "remote_control"], "sleep"?: {"id": "sl_…", "confirmed": bool}}` (`activity_kinds`: what the activity event takes; absent on an older hub. `sleep`: a request to put the computer to sleep, only to a runner that sent `sleep: "on"`, §8.9; answers at once when one waits). Records the report, then answers at once when a command waits or one is to stop, else after `wait` seconds. Never a command while the app's switch or `computer` is off; a `shell` command only to a runner that sends `shell` (one without it gets them `failed`: too old). A command for another agent than Claude Code carries `"agent"` and goes only to a runner that reports it installed; a queued one whose agent the runner no longer reports (or a runner that sends no `agents`) ends `failed` with why, never run as Claude Code |
 | `POST /sessions/remote/runner/commands/{id}/claim` | `{"machine", "run_id": 8-64 letters, digits, dashes}` | `{"command": RunnerCommand}`, now `running`. The same `run_id` again answers the same; any other `409 not_queued`. `409 remote_off`, `computer_off` |
 | `POST /sessions/remote/runner/commands/{id}/events` | `{"machine", "run_id", "event": "started" \| "progress" \| "activity" \| "done" \| "failed" \| "canceled", "detail"?: string, "rights"?: Rights (with `started` only), "items"?: [item] (with `activity` only), "diff"?: RunnerDiff (with `done`, `failed` or `canceled` only, for a command that asked for it: §8.10)}` | `{"state", "stop": bool}`. `409 not_yours` for another run's command |
 | `POST /sessions/remote/runner/commands/{id}/prompts` | `{"machine", "run_id", "kind", "tool"?, "summary"?, "detail"?, "questions"?, "risk"?: {"level", "reasons"}, "session_rules"?: [string] (≤10, kind `permission` only), "session_digest"?: 64 hex (the rules are dropped without it)}` | `201 {"prompt": Prompt}` |

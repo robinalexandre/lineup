@@ -9,6 +9,8 @@ struct SessionRow: View {
     let session: SessionSummary
     var status: WorkStatus = .idle
     var showsLastPrompt = true
+    /// Under the list's computer, repository and branch headers: the row does not repeat them.
+    var placed = false
     /// The plan window closest to its limit: the row adds the session's share of it when it is
     /// the 5-hour one.
     var tightestWindow: String?
@@ -44,25 +46,53 @@ struct SessionRow: View {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                 titleView
                 Spacer(minLength: Spacing.xs)
+                // With no context line under the title, the PR capsules sit beside the age
+                // rather than alone on a line of their own.
+                if !hasContext { capsules }
                 age(now: now)
             }
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-                contextView
-                Spacer(minLength: Spacing.xs)
-                capsules
+            if hasContext {
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+                    contextView
+                    Spacer(minLength: Spacing.xs)
+                    capsules
+                }
             }
             lastPromptView
             lastReplyView
+            agentsView
             usageView
+        }
+    }
+
+    private var hasContext: Bool { !SessionsCopy.context(of: session, placed: placed).isEmpty }
+
+    /// "3 sous-agents · 1 en cours", with the running glyph while one works.
+    @ViewBuilder
+    private var agentsView: some View {
+        if session.agents > 0 {
+            HStack(spacing: Spacing.xs) {
+                if (session.agentsWorking ?? 0) > 0 {
+                    StatusGlyph(.working).scaleEffect(0.75)
+                } else {
+                    Image(systemName: "arrow.triangle.branch")
+                }
+                Text(SessionAgentsStrip.rowLine(count: session.agents, working: session.agentsWorking))
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            .font(.hub.rowContext)
+            .foregroundStyle(.secondary)
         }
     }
 
     private func stacked(now: Date) -> some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             titleView
-            contextView
+            if hasContext { contextView }
             lastPromptView
             lastReplyView
+            agentsView
             usageView
             HStack(spacing: Spacing.s) {
                 age(now: now)
@@ -206,7 +236,7 @@ struct SessionRow: View {
 
     private var contextString: AttributedString {
         var result = AttributedString()
-        for (index, part) in SessionsCopy.context(of: session).enumerated() {
+        for (index, part) in SessionsCopy.context(of: session, placed: placed).enumerated() {
             if index > 0 { result += AttributedString("\u{00A0}· ") }
             switch part {
             case .ref(let ref):
@@ -231,6 +261,7 @@ struct SessionRow: View {
             }
         }
         if showsLastPrompt, let lastReply { parts.append(SessionsCopy.string("sessions.row.last_reply \(SessionsCopy.redacted(lastReply))")) }
+        if session.agents > 0 { parts.append(SessionAgentsStrip.rowLine(count: session.agents, working: session.agentsWorking)) }
         if session.open { parts.append(SessionsCopy.string("sessions.row.open_now")) }
         if let last = session.lastAt ?? session.startedAt { parts.append(ages.spoken(last)) }
         parts += session.prs.map { SessionsCopy.string("sessions.row.pr \($0.number)") }

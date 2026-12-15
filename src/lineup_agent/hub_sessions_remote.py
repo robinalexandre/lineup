@@ -108,7 +108,10 @@ PUSH_AFTER = 20.0
 # An app that asked about a session within this long is looking at it.
 WATCH_WINDOW = timedelta(seconds=30)
 EVENTS = ("started", "progress", "activity", "done", "failed", "canceled")
-ACTIVITY_KINDS = ("tool", "text", "turn_end", "plan")
+ACTIVITY_KINDS = ("tool", "text", "turn_end", "plan", "remote_control")
+# The session's link in the Claude app, as a runner that opened it under Remote Control sends
+# it: an https link on claude.ai and nothing else, since the apps show it as a link to open.
+REMOTE_CONTROL_URL = re.compile(r"https://claude\.ai/[A-Za-z0-9._~/?=&%-]{1,300}")
 # Items in one activity event, rows kept per command, and their sizes.
 MAX_ACTIVITY_ITEMS = 50
 MAX_ACTIVITY_ROWS = 300
@@ -1898,6 +1901,13 @@ class RemoteQueue:
         old one sees it again), the oldest rows past MAX_ACTIVITY_ROWS per command left out."""
         db = self.store.db
         for item in items:
+            if item["kind"] == "remote_control":
+                # Not something the run did: the session's own link, kept on the session.
+                db.execute(
+                    "UPDATE sessions SET remote_control_url = ? WHERE id = ?",
+                    (item["url"], row["session_id"]),
+                )
+                continue
             if item["kind"] == "text":
                 db.execute(
                     "DELETE FROM remote_activity WHERE command_id = ? AND key = ?",
@@ -3061,6 +3071,11 @@ def _activity_items(value: Any) -> list[dict[str, Any]]:
                 raise invalid(where, "A plan has its source and steps (API §8.4).")
             plan.pop("line", None)
             entry["plan"] = plan
+        elif kind == "remote_control":
+            url = item.get("url")
+            if not isinstance(url, str) or not REMOTE_CONTROL_URL.fullmatch(url):
+                raise invalid(where, "url is the session's https link on claude.ai.")
+            entry["url"] = url
         else:
             entry["text"] = clean_line(text, ACTIVITY_LINE_LIMIT) or None if text else None
         kept.append(entry)

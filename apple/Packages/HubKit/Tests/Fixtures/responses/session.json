@@ -49,7 +49,12 @@
       "type": "Explore",
       "description": "Check the other importers",
       "launched_at_index": 7,
-      "messages": 3
+      "messages": 3,
+      "state": "done",
+      "parent": null,
+      "started_at": "2026-11-26T13:09:18Z",
+      "last_at": "2026-11-26T13:12:18Z",
+      "activity": "Grep: Find fromisoformat in the importers"
     }
   ],
   "plan": {

@@ -1,6 +1,6 @@
 /**
- * The list column of Sessions (DESIGN §6.7): the filter chips, the sessions by day with their
- * footer, and the search over them (results, or recent searches and tokens while the field
+ * The list column of Sessions (DESIGN §6.7): the filter chips, the sessions by computer, repo
+ * and worktree or branch with their footer, and the search over them (results, or recent searches and tokens while the field
  * is empty). Pages load as the end of the list comes into view.
  */
 
@@ -9,15 +9,16 @@ import { Link } from 'react-router';
 import { isHubError } from '../../api/errors';
 import type { SessionSummary } from '../../api/overview';
 import type { SearchHit, SearchScope, SessionKind } from '../../api/sessions';
-import { Banner, EmptyState, SkeletonRow } from '../../design/components';
+import { Banner, EmptyState, SkeletonRow, StatusGlyph } from '../../design/components';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { clock, parseInstant } from '../../shared/format';
+import { sessionWorkStatus } from '../../shared/workStatus';
+import { usePendingPrompts } from './remote/queries';
 import { sessionsCopy } from './copy';
 import { Glyph } from './Glyph';
 import { transcriptPath } from './links';
 import {
-  dayTitle,
-  groupByDay,
+  groupByPlace,
   hasTokens,
   highlightRuns,
   indexedSince,
@@ -199,7 +200,11 @@ export function SessionsListPane({
   const list = useSessionsList(endpoint);
   const facets = useFacets().data;
   const sessions = useMemo(() => list.data?.pages.flatMap((page) => page.data.sessions) ?? [], [list.data]);
-  const groups = useMemo(() => groupByDay(dedupe(sessions)), [sessions]);
+  const prompts = usePendingPrompts().data;
+  const groups = useMemo(() => {
+    const waiting = new Set((prompts ?? []).filter((prompt) => prompt.state === 'pending').map((prompt) => prompt.session_id));
+    return groupByPlace(dedupe(sessions), (session) => sessionWorkStatus(session, { waitingPrompts: waiting.has(session.id) ? 1 : 0 }));
+  }, [sessions, prompts]);
   const sources = list.data?.pages[0]?.data.sources;
 
   let body: ReactNode;
@@ -220,22 +225,50 @@ export function SessionsListPane({
     const uploads = uploadsLine(sources?.sessions, now);
     body = (
       <>
-        {groups.map((group) => (
-          <section key={group.day} className="list-section" aria-labelledby={`sessions-day-${group.day}`}>
-            <h2 className="list-section__title t-section-header" id={`sessions-day-${group.day}`}>
-              {dayTitle(group.day, now)}
+        {groups.map((computer, index) => (
+          <section key={computer.machine} className="place-computer" aria-labelledby={`sessions-computer-${index}`}>
+            <h2 className="place-computer__head">
+              <Glyph name="computer" size={14} />
+              <span className="place-computer__name" id={`sessions-computer-${index}`}>
+                {computer.machine}
+              </span>
+              <span className="place-computer__count t-caption">{sessionsCopy.footer.count(computer.count)}</span>
             </h2>
-            <ul className="list-section__rows">
-              {group.sessions.map((session) => (
-                <SessionRow
-                  key={session.id}
-                  session={session}
-                  now={now}
-                  to={transcriptPath(session.id, {}, keep)}
-                  selected={session.id === selectedId}
-                />
-              ))}
-            </ul>
+            {computer.repos.map((repo) => (
+              <div key={repo.key} className="place-repo">
+                <h3 className={`place-repo__head${repo.repo ? '' : ' t-secondary'}`}>
+                  <Glyph name="folder" size={13} />
+                  <span className="place-repo__name">{repo.repo ?? sessionsCopy.place.noRepo}</span>
+                </h3>
+                {repo.branches.map((branch) => (
+                  <div key={branch.key} className="place-branch">
+                    <h4 className="place-branch__head">
+                      {/* The node carries its most urgent session's state; an idle one keeps the plain branch mark. */}
+                      {branch.status === 'idle' ? <Glyph name="branch" size={12} /> : <StatusGlyph work={branch.status} decorative />}
+                      <span className={`place-branch__name${branch.branch ? ' t-mono' : ' t-secondary'}`}>
+                        {branch.branch ?? sessionsCopy.place.noBranch}
+                      </span>
+                      {branch.worktree ? (
+                        <span className="capsule place-branch__worktree">{sessionsCopy.place.worktree(branch.worktree)}</span>
+                      ) : null}
+                      {branch.status === 'idle' ? null : <span className="visually-hidden">{commonCopy.work[branch.status]}</span>}
+                    </h4>
+                    <ul className="list-section__rows">
+                      {branch.sessions.map((session) => (
+                        <SessionRow
+                          key={session.id}
+                          session={session}
+                          now={now}
+                          grouped
+                          to={transcriptPath(session.id, {}, keep)}
+                          selected={session.id === selectedId}
+                        />
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            ))}
           </section>
         ))}
         {list.hasNextPage ? (

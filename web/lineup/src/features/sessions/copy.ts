@@ -64,6 +64,13 @@ const fr = {
     openPr: (label: string) => `Ouvrir la PR ${label}`,
   },
 
+  place: {
+    noRepo: 'Sans dépôt',
+    noBranch: 'Sans branche',
+    worktree: (name: string) => `worktree ${name}`,
+    backToList: 'Retour aux sessions',
+  },
+
   search: {
     prompt: 'Titres et messages',
     scope: 'Chercher dans',
@@ -135,6 +142,8 @@ const fr = {
     nextPrompt: 'Demande suivante',
     previousPrompt: 'Demande précédente',
     openOn: (machine: string) => `Ouverte sur ${machine}`,
+    openInClaude: 'Ouvrir dans l’app Claude',
+    openInClaudeTitle: 'Cette session tourne aussi sous Remote Control : ouvre-la dans claude.ai ou l’app Claude.',
   },
 
   agent: {
@@ -150,6 +159,13 @@ const fr = {
     empty: 'Aucun sous-agent dans cette session.',
     filter: 'Filtrer les sous-agents',
     none: (q: string) => `Aucun sous-agent pour «${NB}${q}${NB}».`,
+    working: (n: number) => `${n} en cours`,
+    done: (n: number) => `${n} ${pluralFr(n, 'terminé', 'terminés')}`,
+    failed: (n: number) => `${n} en échec`,
+    show: 'Voir les sous-agents',
+    hide: 'Masquer les sous-agents',
+    activity: 'Dernière activité',
+    open: 'Ouvrir',
   },
 
   find: {
@@ -199,6 +215,7 @@ const fr = {
     messages: (n: number) => `${n} ${pluralFr(n,'message', 'messages')}`,
     agents: 'Sous-agents',
     id: 'Identifiant',
+    folder: 'Dossier',
     cli: 'Terminal',
     desktop: 'App de bureau',
     sdk: 'SDK',
@@ -302,6 +319,13 @@ const en: typeof fr = {
     openPr: (label: string) => `Open PR ${label}`,
   },
 
+  place: {
+    noRepo: 'No repository',
+    noBranch: 'No branch',
+    worktree: (name: string) => `worktree ${name}`,
+    backToList: 'Back to the sessions',
+  },
+
   search: {
     prompt: 'Titles and messages',
     scope: 'Search in',
@@ -372,6 +396,8 @@ const en: typeof fr = {
     nextPrompt: 'Next prompt',
     previousPrompt: 'Previous prompt',
     openOn: (machine: string) => `Open on ${machine}`,
+    openInClaude: 'Open in the Claude app',
+    openInClaudeTitle: 'This session also runs under Remote Control: open it in claude.ai or the Claude app.',
   },
 
   agent: {
@@ -387,6 +413,13 @@ const en: typeof fr = {
     empty: 'No sub-agent in this session.',
     filter: 'Filter the sub-agents',
     none: (q: string) => `No sub-agent for “${q}”.`,
+    working: (n: number) => `${n} working`,
+    done: (n: number) => `${n} done`,
+    failed: (n: number) => `${n} failed`,
+    show: 'Show the sub-agents',
+    hide: 'Hide the sub-agents',
+    activity: 'Latest activity',
+    open: 'Open',
   },
 
   find: {
@@ -436,6 +469,7 @@ const en: typeof fr = {
     messages: (n: number) => `${n} ${pluralEn(n, 'message', 'messages')}`,
     agents: 'Sub-agents',
     id: 'ID',
+    folder: 'Folder',
     cli: 'Terminal',
     desktop: 'Desktop app',
     sdk: 'SDK',
@@ -539,6 +573,13 @@ const es: typeof fr = {
     openPr: (label: string) => `Abrir la PR ${label}`,
   },
 
+  place: {
+    noRepo: 'Sin repositorio',
+    noBranch: 'Sin rama',
+    worktree: (name: string) => `worktree ${name}`,
+    backToList: 'Volver a las sesiones',
+  },
+
   search: {
     prompt: 'Títulos y mensajes',
     scope: 'Buscar en',
@@ -609,6 +650,8 @@ const es: typeof fr = {
     nextPrompt: 'Petición siguiente',
     previousPrompt: 'Petición anterior',
     openOn: (machine: string) => `Abierta en ${machine}`,
+    openInClaude: 'Abrir en la app de Claude',
+    openInClaudeTitle: 'Esta sesión también funciona con Remote Control: ábrela en claude.ai o en la app de Claude.',
   },
 
   agent: {
@@ -624,6 +667,13 @@ const es: typeof fr = {
     empty: 'Ningún subagente en esta sesión.',
     filter: 'Filtrar los subagentes',
     none: (q: string) => `Ningún subagente para «${q}».`,
+    working: (n: number) => `${n} en curso`,
+    done: (n: number) => `${n} ${pluralEs(n, 'hecho', 'hechos')}`,
+    failed: (n: number) => `${n} ${pluralEs(n, 'fallido', 'fallidos')}`,
+    show: 'Ver los subagentes',
+    hide: 'Ocultar los subagentes',
+    activity: 'Última actividad',
+    open: 'Abrir',
   },
 
   find: {
@@ -673,6 +723,7 @@ const es: typeof fr = {
     messages: (n: number) => `${n} ${pluralEs(n, 'mensaje', 'mensajes')}`,
     agents: 'Subagentes',
     id: 'Identificador',
+    folder: 'Carpeta',
     cli: 'Terminal',
     desktop: 'App de escritorio',
     sdk: 'SDK',
@@ -776,6 +827,13 @@ const zh: typeof fr = {
     openPr: (label: string) => `打开 PR ${label}`,
   },
 
+  place: {
+    noRepo: '无仓库',
+    noBranch: '无分支',
+    worktree: (name: string) => `工作树 ${name}`,
+    backToList: '返回会话列表',
+  },
+
   search: {
     prompt: '标题和消息',
     scope: '搜索范围',
@@ -846,6 +904,8 @@ const zh: typeof fr = {
     nextPrompt: '下一条请求',
     previousPrompt: '上一条请求',
     openOn: (machine: string) => `在 ${machine} 上打开`,
+    openInClaude: '在 Claude App 中打开',
+    openInClaudeTitle: '此会话也在 Remote Control 下运行：可在 claude.ai 或 Claude App 中打开。',
   },
 
   agent: {
@@ -861,6 +921,13 @@ const zh: typeof fr = {
     empty: '此会话中没有子代理。',
     filter: '筛选子代理',
     none: (q: string) => `没有符合“${q}”的子代理。`,
+    working: (n: number) => `${n} 个进行中`,
+    done: (n: number) => `${n} 个已完成`,
+    failed: (n: number) => `${n} 个失败`,
+    show: '查看子代理',
+    hide: '隐藏子代理',
+    activity: '最近活动',
+    open: '打开',
   },
 
   find: {
@@ -910,6 +977,7 @@ const zh: typeof fr = {
     messages: (n: number) => `${n} 条消息`,
     agents: '子代理',
     id: 'ID',
+    folder: '文件夹',
     cli: '终端',
     desktop: '桌面应用',
     sdk: 'SDK',

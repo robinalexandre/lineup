@@ -43,12 +43,13 @@ import { RemoteDock } from './remote/RemoteDock';
 import { Glyph } from './Glyph';
 import { listPath, transcriptPath } from './links';
 import {
+  agentWorkStatus,
+  claudeAppLink,
   entrypointLabel,
   fold,
   isPrompt,
   kindLabel,
   liveWaitLine,
-  placeOf,
   plainRedacted,
   prLabel,
   resumeCommand,
@@ -61,6 +62,7 @@ import {
 } from './model';
 import { shownPlan } from './plan';
 import { PlanStrip } from './PlanStrip';
+import { AgentsStrip } from './AgentsStrip';
 import { copyText, useSessionDetail } from './queries';
 import {
   AgentLink,
@@ -195,7 +197,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
   const list = useRef<VirtualListHandle>(null);
   const [topKey, setTopKey] = useState<RowKey | null>(null);
   const [highlighted, setHighlighted] = useState<number | null>(null);
-  const [panel, setPanel] = useState<'outline' | 'agents' | null>(null);
+  const [panel, setPanel] = useState<'outline' | null>(null);
   const [findOpen, setFindOpen] = useState(false);
   const [findText, setFindText] = useState('');
   const [current, setCurrent] = useState<number | null>(null);
@@ -462,7 +464,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
             <AgentLink
               key={launched.stream}
               agent={launched}
-              messages={detail?.agents.find((a) => a.stream === launched.stream)?.messages}
+              detail={detail?.agents.find((a) => a.stream === launched.stream)}
               onOpen={() => openAgent(launched)}
             />
           ))}
@@ -604,7 +606,6 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
       ? sessionTitle(session)
       : sessionsCopy.title;
   const prs = (session?.prs ?? []).filter((pr) => safeUrl(pr.url));
-  const agentCount = detail?.agents.length ?? 0;
   const findCount =
     state.coverage === 'loading'
       ? sessionsCopy.find.progress(messages.length, state.total)
@@ -618,11 +619,25 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
     <div className={`transcript${panel ? ' has-panel' : ''}${narrow ? ' is-narrow' : ''}`}>
       <div className="transcript__toolbar" role="toolbar" aria-label={title}>
         {isAgent ? (
-          <Link to={transcriptPath(sessionId, {}, keep)} className="button button--plain transcript__back">
+          <Link
+            to={transcriptPath(sessionId, {}, keep)}
+            className="button button--plain transcript__back"
+            aria-label={sessionsCopy.agent.back}
+            title={sessionsCopy.agent.back}
+          >
             <Glyph name="arrowRight" size={13} className="is-mirrored" />
-            {sessionsCopy.agent.back}
+            <span className="transcript__label">{sessionsCopy.agent.back}</span>
           </Link>
-        ) : null}
+        ) : (
+          <Link
+            to={listPath(keep)}
+            className="button button--icon transcript__list-back"
+            aria-label={sessionsCopy.place.backToList}
+            title={sessionsCopy.place.backToList}
+          >
+            <Glyph name="arrowRight" size={15} className="is-mirrored" />
+          </Link>
+        )}
         <span className="transcript__toolbar-title t-headline">{title}</span>
         <div className="transcript__actions">
           {outline.length > 0 ? (
@@ -631,15 +646,6 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
               label={sessionsCopy.outline.title}
               pressed={panel === 'outline'}
               onClick={() => setPanel((value) => (value === 'outline' ? null : 'outline'))}
-            />
-          ) : null}
-          {!isAgent && agentCount > 0 ? (
-            <ToolButton
-              icon="branch"
-              label={sessionsCopy.agent.list}
-              badge={agentCount}
-              pressed={panel === 'agents'}
-              onClick={() => setPanel((value) => (value === 'agents' ? null : 'agents'))}
             />
           ) : null}
           <ToolButton icon="search" label={sessionsCopy.find.open} pressed={findOpen} onClick={() => (findOpen ? closeFind() : openFind())} shortcut="Ctrl F" />
@@ -652,13 +658,19 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
               aria-label={sessionsCopy.action.copyResume}
             >
               <Glyph name="terminal" size={14} />
-              {sessionsCopy.action.resume}
+              <span className="transcript__label">{sessionsCopy.action.resume}</span>
             </button>
           ) : null}
           {!isAgent ? (
-            <button type="button" className="button button--primary" onClick={() => setDelegating(true)}>
+            <button
+              type="button"
+              className="button button--primary transcript__delegate"
+              onClick={() => setDelegating(true)}
+              aria-label={sessionsCopy.action.delegate}
+              title={sessionsCopy.action.delegate}
+            >
               <Glyph name="sparkle" size={14} />
-              {sessionsCopy.action.delegate}
+              <span className="transcript__label">{sessionsCopy.action.delegate}</span>
             </button>
           ) : null}
           {!isAgent && (prs.length > 0 || session) ? (
@@ -751,6 +763,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
       <div className="transcript__body">
         <div className="transcript__main">
           {plan ? <PlanStrip plan={plan} /> : null}
+          {!isAgent && detail && Array.isArray(detail.agents) ? <AgentsStrip agents={detail.agents} onOpen={openAgent} /> : null}
           <div className="transcript__stage">
             {content}
             <JumpToBottom visible={!atEnd && messages.length > 0} unread={unread} label={commonCopy.jumpToLatest} onClick={toEnd} />
@@ -791,9 +804,6 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
               if (narrow) setPanel(null);
             }}
           />
-        ) : null}
-        {panel === 'agents' && detail ? (
-          <AgentsPanel agents={detail.agents} onClose={() => setPanel(null)} onOpen={openAgent} />
         ) : null}
       </div>
 
@@ -904,7 +914,7 @@ function TranscriptHeader({
   const isAgent = stream !== 'main';
   const start = parseInstant(session?.started_at);
   const end = parseInstant(session?.last_at);
-  const place = session ? placeOf(session) : null;
+  const agentState = isAgent ? agentWorkStatus(agent?.state) : null;
   const usage = usageLine(session?.usage, useTightestWindow());
   let agentSpan: string | null = null;
   if (isAgent && loaded) {
@@ -948,9 +958,9 @@ function TranscriptHeader({
               <span>{liveWaitLine(session)}</span>
             </span>
           ) : null}
-          {place ? (
+          {session.repo ? (
             <Chip icon="folder" mono>
-              {place}
+              {session.repo}
             </Chip>
           ) : null}
           {session.branch ? (
@@ -958,14 +968,36 @@ function TranscriptHeader({
               {session.branch}
             </Chip>
           ) : null}
+          {session.worktree ? (
+            <span className="meta-chip meta-chip--worktree" title={session.cwd ?? undefined}>
+              <span>{sessionsCopy.place.worktree(session.worktree)}</span>
+            </span>
+          ) : null}
           {isAgent ? (
             <>
+              {agentState ? (
+                <span className="meta-chip">
+                  <StatusGlyph work={agentState} decorative />
+                  <span>{commonCopy.work[agentState]}</span>
+                </span>
+              ) : null}
               {agent ? <span className="meta-chip">{sessionsCopy.agent.messages(agent.messages)}</span> : null}
               {agentSpan ? <Chip icon="calendar">{agentSpan}</Chip> : null}
             </>
           ) : (
             <>
               {!session.open ? <Chip icon="computer">{session.machine}</Chip> : null}
+              {claudeAppLink(session) ? (
+                <a
+                  className="meta-chip meta-chip--link"
+                  href={claudeAppLink(session) ?? undefined}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  title={sessionsCopy.transcript.openInClaudeTitle}
+                >
+                  {sessionsCopy.transcript.openInClaude}
+                </a>
+              ) : null}
               {spanText(start, end, now) ? <Chip icon="calendar">{spanText(start, end, now)}</Chip> : null}
               {sessionDuration(start, end) ? <Chip icon="clock">{sessionDuration(start, end)}</Chip> : null}
               {usage?.quota.map((share) => (
@@ -1094,6 +1126,8 @@ function TranscriptInfo({ session }: { session: SessionSummary }) {
     }
     rows.push([u.lines, usageCopy.linesTitle(usage.lines_added ?? 0, usage.lines_removed ?? 0)]);
   }
+  const folder = typeof session.cwd === 'string' ? session.cwd.trim() : '';
+  if (folder) rows.push([copy.folder, <span className="t-mono">{folder}</span>]);
   rows.push([copy.id, <span className="t-mono">{session.id}</span>]);
   return (
     <dl className="transcript-info" aria-label={copy.title}>
@@ -1158,52 +1192,3 @@ function OutlinePanel({
   );
 }
 
-/** Every sub-agent of the session, filterable: a long session launches hundreds. */
-function AgentsPanel({ agents, onOpen, onClose }: { agents: SessionAgent[]; onOpen: (agent: SessionAgent) => void; onClose: () => void }) {
-  const [filter, setFilter] = useState('');
-  const folded = fold(filter.trim());
-  const shown = folded
-    ? agents.filter((agent) => fold(`${agent.description ?? ''} ${agent.type ?? ''} ${agent.stream}`).includes(folded))
-    : agents;
-  return (
-    <aside className="side-panel" aria-label={sessionsCopy.agent.list}>
-      <div className="side-panel__head">
-        <h2 className="t-headline">
-          {sessionsCopy.agent.list} <span className="t-secondary">{agents.length}</span>
-        </h2>
-        <button type="button" className="button button--icon" onClick={onClose} aria-label={commonCopy.close}>
-          <Glyph name="close" size={14} />
-        </button>
-      </div>
-      {agents.length > 8 ? (
-        <input
-          className="field__input side-panel__filter"
-          type="search"
-          value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-          placeholder={sessionsCopy.agent.filter}
-          aria-label={sessionsCopy.agent.filter}
-        />
-      ) : null}
-      {agents.length === 0 ? (
-        <EmptyState>{sessionsCopy.agent.empty}</EmptyState>
-      ) : shown.length === 0 ? (
-        <EmptyState>{sessionsCopy.agent.none(filter.trim())}</EmptyState>
-      ) : (
-        <ul className="agents-list" data-list>
-          {shown.map((agent) => (
-            <li key={agent.stream}>
-              <button type="button" className="agents-list__item" data-list-row onClick={() => onOpen(agent)}>
-                <span className="agents-list__title">{agent.description ?? agent.type ?? agent.stream}</span>
-                <span className="agents-list__meta t-caption t-secondary">
-                  {agent.type ? <span className="t-mono">{agent.type}</span> : null}
-                  <span>{sessionsCopy.agent.messages(agent.messages)}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </aside>
-  );
-}

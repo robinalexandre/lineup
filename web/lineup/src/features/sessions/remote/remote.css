@@ -30,6 +30,7 @@
 .remote-dock {
   flex: none;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-s);
   max-height: 55%;
   overflow: auto;
@@ -112,6 +113,7 @@
 
 .remote-live {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-xs);
   padding: var(--space-s) var(--space-m);
   border-radius: var(--radius-md);
@@ -124,21 +126,32 @@
   color: var(--label-secondary);
   text-transform: uppercase;
 }
+/* Each tool line keeps to one line in a block of its own, so none can run over the reply under it. */
 .remote-live__tools {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-xxs);
   margin: 0;
-  padding: 0;
+  padding: var(--space-xs) var(--space-s);
+  border-radius: var(--radius-sm);
+  background: var(--fill-quaternary);
   list-style: none;
+  overflow: hidden;
 }
 .remote-live__tool {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
   min-width: 0;
+  height: 20px;
   color: var(--label-secondary);
 }
+.remote-live__tool > .icon {
+  flex: none;
+}
 .remote-live__tool > span {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -148,7 +161,7 @@
   margin: 0;
   overflow: auto;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 .remote-live__ended {
   margin: 0;
@@ -255,7 +268,7 @@
   flex: 1;
 }
 .remote-composer__attach {
-  align-self: flex-end;
+  flex: none;
 }
 .remote-question {
   display: grid;
@@ -295,48 +308,154 @@
 
 .remote-commands {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-xs);
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* A message sent is one compact line: state, then its text cut at the end, then Cancel. */
 .remote-command {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-s);
+  min-height: 28px;
 }
 .remote-command > .glyph {
-  margin-top: 1px;
+  flex: none;
 }
 .remote-command__text {
-  display: grid;
+  display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-s);
   min-width: 0;
 }
-.remote-command__message,
-.remote-command__detail {
+.remote-command__state {
+  flex: none;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.remote-command__message,
+.remote-command__detail {
+  flex: 1 1 0;
+  min-width: 4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A failure's reason and a shell command's result are read whole, on a line of their own. */
+.remote-command--failed .remote-command__detail,
+.remote-command--shell .remote-command__detail {
+  flex-basis: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.remote-command__cancel {
+  flex: none;
+  min-height: 28px;
+  padding: 0 var(--space-s);
+}
 
 .remote-composer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-xs);
+}
+.remote-composer__box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xxs);
+  padding: var(--space-s) var(--space-s) var(--space-xs) var(--space-m);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-lg);
+  background: var(--fill-quaternary);
+}
+.remote-composer__box:focus-within {
+  border-color: var(--tint);
+}
+.remote-composer__input {
+  width: 100%;
+  min-height: 24px;
+  max-height: 168px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font: inherit;
+  line-height: var(--leading-body);
+  outline: none;
+  resize: none;
 }
 .remote-composer__row {
   display: flex;
-  align-items: flex-end;
-  gap: var(--space-s);
-}
-.remote-composer__input {
-  flex: 1;
-  min-height: 44px;
-  resize: vertical;
-}
-.remote-composer__actions {
-  display: grid;
+  align-items: center;
   gap: var(--space-xs);
+  min-width: 0;
+  margin-inline-start: calc(-1 * var(--space-xs));
+}
+/* The mode and the send controls sit in the same toolbar as "!" and attach. */
+.remote-composer__actions {
+  display: contents;
+}
+.remote-composer__row .remote-composer__mode {
+  flex: 0 1 auto;
+  min-width: 6em;
+  max-width: 15em;
+  height: 30px;
+  min-height: 30px;
+  padding-block: 0;
+  border-color: transparent;
+  border-radius: var(--radius-capsule);
+  background-color: var(--fill-tertiary);
+  font-size: var(--text-subheadline);
+  text-overflow: ellipsis;
+}
+.remote-composer__send {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-inline-start: auto;
+}
+.remote-composer__go {
+  width: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  justify-content: center;
+}
+.remote-composer__now {
+  width: 32px;
+  min-height: 32px;
+  border-radius: 50%;
+  color: var(--status-pending-text);
+}
+.remote-composer__now:disabled {
+  color: var(--label-tertiary);
+}
+@media (max-width: 760px) {
+  .remote-dock {
+    max-height: 60%;
+    padding: var(--space-s) var(--space-m);
+  }
+  .remote-live__tool:nth-last-child(n + 4) {
+    display: none;
+  }
+  .remote-live__text {
+    max-height: 96px;
+  }
+  .remote-composer__row .remote-composer__mode {
+    max-width: 10.5em;
+  }
+  /* "Rights granted" stays in the transcript's More menu. */
+  .remote-composer .remote-composer__rights {
+    display: none;
+  }
 }
 .remote-composer__note {
   display: flex;
@@ -345,7 +464,6 @@
   margin: 0;
 }
 .remote-composer__bang {
-  align-self: flex-end;
   min-width: 32px;
   font-weight: 700;
 }

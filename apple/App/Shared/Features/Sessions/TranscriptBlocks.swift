@@ -301,17 +301,27 @@ private struct ToolCallRow: View {
 /// A sub-agent launched in this turn: "Agent : <description>", which opens its own transcript.
 struct AgentLink: View {
     let agent: MessageAgent
-    var messages: Int?
+    /// The sub-agent as the session's detail knows it: its size, and from a hub that says so,
+    /// its state and what it does now.
+    var known: SessionAgent?
     let open: () -> Void
+
+    private var messages: Int? { known?.messages }
 
     var body: some View {
         Button(action: open) {
             HStack(spacing: Spacing.m) {
-                Image(systemName: "arrow.triangle.branch")
-                    .font(Font.hub.body.weight(.medium))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(Color.hub.tint)
-                    .frame(width: HubSize.statusGlyph + Spacing.xs)
+                if let known, known.state != nil {
+                    StatusGlyph(known.workStatus)
+                        .frame(width: HubSize.statusGlyph + Spacing.xs)
+                        .accessibilityLabel(Text(SessionAgentRow.spokenState(known)))
+                } else {
+                    Image(systemName: "arrow.triangle.branch")
+                        .font(Font.hub.body.weight(.medium))
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(Color.hub.tint)
+                        .frame(width: HubSize.statusGlyph + Spacing.xs)
+                }
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(SessionsCopy.string("sessions.transcript.agent.title \(agent.description ?? agent.type ?? agent.stream)"))
                         .font(.hub.rowTitle.weight(.medium))
@@ -324,6 +334,13 @@ struct AgentLink: View {
                     }
                     .font(.hub.meta)
                     .foregroundStyle(.secondary)
+                    if let known, known.workStatus == .working, let activity = known.activity {
+                        Text(SessionsCopy.redacted(activity))
+                            .font(.hub.ref(.caption))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
                 Spacer(minLength: Spacing.s)
                 Image(systemName: "chevron.forward")

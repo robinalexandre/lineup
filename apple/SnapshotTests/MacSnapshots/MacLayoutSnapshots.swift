@@ -34,6 +34,44 @@ final class MacLayoutSnapshots: XCTestCase {
         }
     }
 
+    /// One list and one item beside it on every kind of place that opens an item: Sessions once
+    /// drew a second copy of its transcript inside the list column (#561).
+    func testPlacesWithAnItemOpen() async throws {
+        let routes: [(String, Route)] = [
+            ("session", .sessions(.transcript(id: "3f2a9c1e-7b4d-4c2a-9e51-0a8b6c1d2e3f", message: nil))),
+            ("handoff", .handoffs(.detail(id: "2026-11-26-fix-the-importer"))),
+            ("reminder", .reminders(.detail(id: "2026-11-02-point-equipe"))),
+            ("programme", .sport(.programme(guideID: "programme-haut-du-corps"))),
+            ("recipe", .recipes(.overview(guideID: "poulet-riz-brocoli"))),
+        ]
+        for (name, route) in routes {
+            let model = AppModel.preview()
+            await model.reveal(route)
+            XCTAssertEqual(model.router.detail, route, name)
+            try snapshot(model, named: "layout-open-\(name)-1440x900", size: Self.sizes[0].size)
+        }
+    }
+
+    /// What an item pushes goes on the detail column, with Back to the item: a PR's check, and a
+    /// session's sub-agent.
+    func testAPushOnTheDetailColumnPullRequest() throws {
+        let model = AppModel.preview()
+        model.router.reveal(.dev(.pullRequest(id: "widgets-412-117f2240")))
+        try snapshot(model, named: "layout-push-pr-before", size: Self.sizes[0].size)
+        model.router.push(.dev(.checkSteps(pullRequest: "widgets-412-117f2240", check: "build")))
+        try snapshot(model, named: "layout-push-pr", size: Self.sizes[0].size)
+    }
+
+    func testAPushOnTheDetailColumnSubAgent() throws {
+        let session = "3f2a9c1e-7b4d-4c2a-9e51-0a8b6c1d2e3f"
+        let model = AppModel.preview()
+        model.router.reveal(.sessions(.transcript(id: session, message: nil)))
+        try snapshot(model, named: "layout-push-agent-before", size: Self.sizes[0].size)
+        model.router.push(.sessions(.agent(session: session, agent: "agent-a7c1")))
+        XCTAssertEqual(model.router.detail, .sessions(.transcript(id: session, message: nil)), "the session's row stays selected")
+        try snapshot(model, named: "layout-push-agent", size: Self.sizes[0].size)
+    }
+
     /// A list pushed on the list column fills the window too, with Back.
     func testAListPushedOnTheList() throws {
         try snapshotEach("layout-sport-history") { model in

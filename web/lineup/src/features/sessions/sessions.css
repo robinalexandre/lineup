@@ -92,8 +92,121 @@
   outline-offset: 2px;
 }
 
+/* The list as a tree: computer, repo, then worktree or branch over its sessions. */
+.place-computer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+  padding-bottom: var(--space-m);
+}
+.place-computer__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: 32px;
+  padding: 0 var(--space-m);
+  border-radius: var(--radius-sm);
+  background: var(--fill-quaternary);
+  font-size: var(--text-subheadline);
+  font-weight: 600;
+}
+.place-computer__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.place-computer__count {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--label-secondary);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.place-repo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.place-repo__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: 28px;
+  padding: var(--space-xs) var(--space-m) 0;
+  font-size: var(--text-subheadline);
+  font-weight: 600;
+}
+.place-repo__head .icon {
+  flex: none;
+  color: var(--label-secondary);
+}
+.place-repo__name,
+.place-branch__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.place-branch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline-start: var(--space-l);
+  padding-inline-start: var(--space-xs);
+  border-inline-start: 1px solid var(--separator);
+}
+.place-branch__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: 26px;
+  margin: 0;
+  padding: 0 var(--space-s);
+  color: var(--label-secondary);
+  font-size: var(--text-footnote);
+  font-weight: 500;
+}
+.place-branch__head .glyph {
+  flex: none;
+  transform: scale(0.8);
+}
+.place-branch__head > .icon {
+  flex: none;
+  margin: 0 2px;
+}
+.place-branch__worktree {
+  display: inline-block;
+  flex: none;
+  max-width: 45%;
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .session-row {
   position: relative;
+}
+.place-branch .session-row:not(:has(.session-row__prs)) .row__link {
+  min-height: 40px;
+}
+.session-row__lines {
+  display: contents;
+}
+.session-row__lines > :first-child {
+  padding-right: var(--prs-room, 0);
+}
+.session-row__agents {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  overflow: hidden;
+  font-size: var(--text-subheadline);
+  color: var(--label-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-row__agents .icon {
+  flex: none;
 }
 .session-row .row__link {
   min-height: 52px;
@@ -328,6 +441,60 @@ a.capsule--tint:hover,
 .transcript__resume {
   gap: 6px;
 }
+.transcript .transcript__list-back {
+  display: none;
+  flex: none;
+}
+/* Beside the list on a tablet, or alone on a phone: the toolbar's actions keep their icons only. */
+.transcript.is-narrow .transcript__label {
+  display: none;
+}
+.transcript.is-narrow .transcript__resume,
+.transcript.is-narrow .transcript__delegate,
+.transcript.is-narrow .transcript__back {
+  width: 32px;
+  min-width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+/*
+ * Under 1100 px the list and a transcript do not fit side by side (the app's sidebar is there
+ * too): an open session takes the whole pane, with one back control in its own toolbar.
+ */
+@media (max-width: 1100px) {
+  .list-detail.has-selection:has(> .list-detail__detail > .transcript) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .list-detail.has-selection:has(> .list-detail__detail > .transcript) > .list-detail__list,
+  .list-detail__detail:has(> .transcript) > .list-detail__back {
+    display: none;
+  }
+  .transcript .transcript__list-back {
+    display: inline-flex;
+  }
+}
+@media (max-width: 760px) {
+  .prompt-chevrons {
+    display: none;
+  }
+  .transcript__toolbar {
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-s);
+  }
+  .transcript-header {
+    gap: var(--space-s);
+    padding: var(--space-l) 0 var(--space-m);
+  }
+  .transcript-header__title {
+    font-size: 19px;
+  }
+  .plan-strip__head {
+    padding-inline: var(--space-m);
+  }
+  .transcript__end {
+    height: 48px;
+  }
+}
 .is-flipped {
   transform: rotate(180deg);
 }
@@ -521,6 +688,18 @@ a.capsule--tint:hover,
 .meta-chip--tint {
   background: var(--fill-selected);
   color: var(--tint);
+}
+.meta-chip--worktree {
+  border: 1px solid var(--separator-strong);
+  background: transparent;
+}
+a.meta-chip--link {
+  background: transparent;
+  color: var(--tint);
+  text-decoration: none;
+}
+a.meta-chip--link:hover {
+  text-decoration: underline;
 }
 a.meta-chip--tint:hover {
   background: var(--tint);
@@ -849,10 +1028,110 @@ a.meta-chip--tint:hover {
 }
 .agent-link__meta {
   display: flex;
-  gap: var(--space-s);
+  flex-wrap: wrap;
+  gap: 0 var(--space-s);
 }
-.agent-link__chevron {
+.agent-link__activity,
+.agent-node__activity {
+  overflow: hidden;
+  color: var(--label-secondary);
+  font-size: var(--text-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-link__open {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 3px;
+  color: var(--tint);
+  font-weight: 500;
+}
+
+/* The session's sub-agents above the transcript (AgentsStrip), on the plan strip's frame. */
+.agents-strip__icon {
+  color: var(--label-secondary);
+}
+.agents-strip__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-xs);
+  padding: 0 var(--space-m) var(--space-s);
+}
+.agents-strip__filter {
+  margin: 0 var(--space-xs);
+}
+.agents-strip__none {
+  padding: var(--space-xs) var(--space-s);
+}
+.agents-strip__tree {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agent-node {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-s);
+  width: 100%;
+  min-height: 36px;
+  padding: var(--space-xs) var(--space-s);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.agent-node:hover {
+  background: var(--fill-quaternary);
+}
+.agent-node__lead {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  color: var(--label-secondary);
+}
+.agent-node__main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  min-width: 0;
+}
+.agent-node__title-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-width: 0;
+}
+.agent-node__type {
+  display: inline-block;
+  flex: none;
+  max-width: 40%;
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-node__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-node__count {
+  flex: none;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.agent-node__chevron {
+  flex: none;
+  margin-top: 4px;
   color: var(--label-tertiary);
 }
 

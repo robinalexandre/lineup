@@ -59,6 +59,8 @@ class FakeHub:
         self.prompts: dict[str, dict[str, Any]] = {}
         self.answer: dict[str, Any] = {"decision": "allow"}
         self.enabled = True
+        # What the hub says it takes as activity; None: an older hub that says nothing.
+        self.activity_kinds: list[str] | None = None
         # The worktrees reported, and whether the hub says every one may go.
         self.worktrees: list[dict[str, Any]] = []
         self.remove_all = True
@@ -93,6 +95,8 @@ class FakeHub:
                     commands = hub.queue if hub.enabled and body["computer"] == "on" else []
                     hub.queue = []
                     found = {"enabled": hub.enabled, "commands": commands, "stop": []}
+                    if hub.activity_kinds is not None:
+                        found["activity_kinds"] = hub.activity_kinds
                     return self._answer(200, found)
                 if self.path.endswith("/claim"):
                     hub.claims.append(body)
@@ -932,6 +936,23 @@ def test_a_session_from_lineup_opens_remote_control_on_its_own_process(
     assert kept[NEW]["url"] == "https://claude.ai/code/session_01Fake"
     assert [e["event"] for e in hub.events][-1] == "done"
     assert "Remote Control on https://claude.ai/code/session_01Fake" in paired.log.read_text()
+    # An older hub says nothing of what it takes: the link stays on this computer.
+    assert "remote_control" not in json.dumps(hub.events)
+
+
+def test_the_remote_control_link_goes_to_a_hub_that_takes_it(paired, hub, repo, fake_claude):
+    script, _ = fake_claude
+    remote_control_on(paired)
+    hub.activity_kinds = ["tool", "text", "turn_end", "plan", "remote_control"]
+    hub.offer(command(permission_mode="auto"))
+    found = runner(paired, script)
+    found.step(0)
+    found.join(60)
+    told = [e["items"] for e in hub.events if e["event"] == "activity"]
+    link = {"kind": "remote_control", "url": "https://claude.ai/code/session_01Fake"}
+    assert [link] in told
+    # The link alone: the remote session's id never leaves the computer.
+    assert "cse_01Fake" not in json.dumps(hub.events)
 
 
 def test_a_later_process_reattaches_to_the_same_remote_session_or_opens_a_fresh_one(

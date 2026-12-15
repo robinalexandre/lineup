@@ -42,11 +42,13 @@ function open(path: string, extra: MockRoutes = {}) {
 const main = () => document.querySelector('main')!;
 
 describe('Sessions in English', () => {
-  it('lists the sessions by day', async () => {
+  it('lists the sessions by computer, repo and branch', async () => {
     open('/session');
-    const today = await screen.findByRole('region', { name: 'Today' });
-    expect(within(today).getByRole('link', { name: 'Open PR #412' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Yesterday' })).toBeInTheDocument();
+    const mac = await screen.findByRole('region', { name: 'mac' });
+    expect(within(mac).getByRole('link', { name: 'Open PR #412' })).toBeInTheDocument();
+    expect(within(mac).getByText('5 sessions')).toBeInTheDocument();
+    expect(within(mac).getByText('worktree hub-app')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'windows' })).toBeInTheDocument();
     expect(await screen.findByText(/^Indexed since (22 Nov|Nov 22) · 8 sessions$/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Automations' })).toBeInTheDocument();
     expect(frenchLeft(main(), data)).toEqual([]);
@@ -95,8 +97,10 @@ describe('Sessions in English', () => {
     await user.click(screen.getByRole('button', { name: 'Outline' }));
     expect(screen.getByRole('complementary', { name: 'Outline' })).toBeInTheDocument();
     expect(frenchLeft(main(), data)).toEqual([]);
-    await user.click(screen.getByRole('button', { name: 'Sub-agents' }));
-    expect(screen.getByRole('complementary', { name: 'Sub-agents' })).toHaveTextContent('3 messages');
+    const strip = screen.getByRole('region', { name: 'Sub-agents' });
+    await user.click(within(strip).getByRole('button', { expanded: false }));
+    expect(strip).toHaveTextContent('3 messages');
+    expect(frenchLeft(main(), data)).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: 'Session info' }));
     expect(document.querySelector('dl.transcript-info')).toHaveAttribute('aria-label', 'Session info');

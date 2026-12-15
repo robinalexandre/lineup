@@ -32,6 +32,7 @@ import { useNow } from '../../../shared/hooks';
 import { useOptimistic } from '../../../shared/optimistic';
 import { useToast } from '../../../shared/toast';
 import { commandWorkStatus } from '../../../shared/workStatus';
+import { Glyph } from '../Glyph';
 import { placeOf } from '../model';
 import { remoteCopy } from './copy';
 import { MarkupEditor } from './MarkupEditor';
@@ -239,7 +240,7 @@ function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId:
   };
 
   return (
-    <li className={`remote-command${shell ? ' remote-command--shell' : ''}`}>
+    <li className={`remote-command remote-command--${shell ? 'shell' : command.state === 'failed' ? 'failed' : 'line'}`}>
       <StatusGlyph work={commandWorkStatus(command.state)} decorative />
       <span className="remote-command__text">
         <span className="remote-command__state t-subheadline">
@@ -277,7 +278,7 @@ function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId:
         ) : null}
       </span>
       {isActive(command) && !command.stop_requested ? (
-        <button type="button" className="button button--plain" onClick={() => void cancel()}>
+        <button type="button" className="button button--plain remote-command__cancel" onClick={() => void cancel()}>
           {remoteCopy.command.cancel}
         </button>
       ) : null}
@@ -335,6 +336,13 @@ function Composer({
   const [quick, setQuick] = useState<string | null>(null);
   const [shellHint, setShellHint] = useState(false);
   const blocker = sendBlocker(machine);
+  // The field grows with what is typed, up to the height its style allows.
+  useEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    field.style.height = 'auto';
+    if (field.scrollHeight > 0) field.style.height = `${field.scrollHeight}px`;
+  }, [text]);
   // The "!" mode exists only on a hub with `sessions_shell`, for a computer that takes work now.
   const shellShown = shellOffered() && shellTaken && !blocker;
   const shellOff = shellShown ? shellBlocker(machine) : null;
@@ -582,6 +590,23 @@ function Composer({
       {quickOn && session?.repo ? (
         <QuickCommandBar repo={session.repo} current={text} disabled={sending || Boolean(blocker)} onPick={pickQuick} />
       ) : null}
+      <div className="remote-composer__box">
+        <textarea
+          ref={input}
+          className={`remote-composer__input${inShell ? ' t-mono' : ''}`}
+          rows={1}
+          value={text}
+          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={onKey}
+          onPaste={inShell ? undefined : onPaste}
+          placeholder={inShell ? shellCopy.placeholder(machine.machine) : copy.placeholder(machine.machine)}
+          aria-label={inShell ? shellCopy.label : copy.label}
+          disabled={Boolean(blocker)}
+          maxLength={inShell ? MAX_SHELL_COMMAND : 20000}
+          spellCheck={inShell ? false : undefined}
+          autoCapitalize={inShell ? 'off' : undefined}
+          autoCorrect={inShell ? 'off' : undefined}
+        />
       <div className="remote-composer__row">
         {shellShown ? (
           <button
@@ -619,22 +644,6 @@ function Composer({
             </button>
           </>
         ) : null}
-        <textarea
-          ref={input}
-          className={`field__input remote-composer__input${inShell ? ' t-mono' : ''}`}
-          rows={2}
-          value={text}
-          onChange={(event) => onChange(event.target.value)}
-          onKeyDown={onKey}
-          onPaste={inShell ? undefined : onPaste}
-          placeholder={inShell ? shellCopy.placeholder(machine.machine) : copy.placeholder(machine.machine)}
-          aria-label={inShell ? shellCopy.label : copy.label}
-          disabled={Boolean(blocker)}
-          maxLength={inShell ? MAX_SHELL_COMMAND : 20000}
-          spellCheck={inShell ? false : undefined}
-          autoCapitalize={inShell ? 'off' : undefined}
-          autoCorrect={inShell ? 'off' : undefined}
-        />
         <div className="remote-composer__actions">
           {inShell ? (
             <>
@@ -679,41 +688,45 @@ function Composer({
               </select>
             </>
           )}
-          {inShell ? (
-            <button
-              type="button"
-              className="button button--primary"
-              onClick={submit}
-              disabled={!canSubmit}
-              title={`${shellCopy.run} (Ctrl Enter)`}
-            >
-              <Icon name="terminal" size={14} />
-              {sending ? shellCopy.sending : shellCopy.run}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="button button--primary"
-              onClick={() => void send()}
-              disabled={Boolean(blocker) || sending || !text.trim()}
-              title={`${copy.send} (Ctrl Enter)`}
-            >
-              <Icon name="paperplane" size={14} />
-              {sending ? copy.sending : copy.send}
-            </button>
-          )}
-          {sendNow && !inShell ? (
-            <button
-              type="button"
-              className="button"
-              onClick={() => void send(true)}
-              disabled={Boolean(blocker) || sending || !text.trim()}
-              title={copy.sendNowHelp}
-            >
-              {copy.sendNow}
-            </button>
-          ) : null}
+          <span className="remote-composer__send">
+            {sendNow && !inShell ? (
+              <button
+                type="button"
+                className="button button--icon remote-composer__now"
+                onClick={() => void send(true)}
+                disabled={Boolean(blocker) || sending || !text.trim()}
+                aria-label={copy.sendNow}
+                title={copy.sendNowHelp}
+              >
+                <Glyph name="bolt" size={15} />
+              </button>
+            ) : null}
+            {inShell ? (
+              <button
+                type="button"
+                className="button button--primary remote-composer__go"
+                onClick={submit}
+                disabled={!canSubmit}
+                aria-label={sending ? shellCopy.sending : shellCopy.run}
+                title={`${shellCopy.run} (Ctrl Enter)`}
+              >
+                <Icon name="terminal" size={15} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="button button--primary remote-composer__go"
+                onClick={() => void send()}
+                disabled={Boolean(blocker) || sending || !text.trim()}
+                aria-label={sending ? copy.sending : copy.send}
+                title={`${copy.send} (Ctrl Enter)`}
+              >
+                <Icon name="arrowUp" size={20} />
+              </button>
+            )}
+          </span>
         </div>
+      </div>
       </div>
       {hint ? (
         <p className="remote-composer__note t-footnote t-secondary" role="status">
