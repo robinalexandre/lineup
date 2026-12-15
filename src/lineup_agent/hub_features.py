@@ -652,7 +652,10 @@ FEATURES: tuple[Feature, ...] = (
         # (hub_worktree_manage.py, §8.13);
         # each computer's agent programs with their version, sign-in and update, its checks
         # and its connection log (hub_agent_clis.py, §8.14);
-        # each session's dev servers, opened at the computer's own address (§8.15).
+        # each session's dev servers, opened at the computer's own address (§8.15);
+        # a session's waiting messages edited, reordered and merged, a failed message that
+        # pauses its queue, a reply cut off, and one sub-agent or task stopped
+        # (hub_queue_control.py, §8.17).
         also=(
             "sessions_remote",
             "sessions_shell",
@@ -678,6 +681,7 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_worktrees",
             "computers_clis",
             "sessions_dev_servers",
+            "sessions_queue",
         ),
     ),
     Feature(

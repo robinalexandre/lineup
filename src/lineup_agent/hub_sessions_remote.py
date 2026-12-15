@@ -52,6 +52,7 @@ from lineup_agent import (
     hub_session_prs,
     hub_worktree_manage,
 )
+from lineup_agent import hub_queue_control as queue_control
 from lineup_agent.automations import PRECHECK_CODES, REPLY_TAIL, TargetRefused
 from lineup_agent.hub import (
     _MACHINE,
@@ -236,9 +237,11 @@ AGENT_SUPPORTS = (
     "compact",
     # Runner 1.16: a repository's setup file, sparse presets and per-folder variables.
     "repo_setup",
+    # Runner 1.17: stops one sub-agent or background task of a running session.
+    "stop_task",
 )
 # What an older runner never says and so never has.
-LATER_SUPPORTS = ("auto", "remote_control", "start_source", "compact", "repo_setup")
+LATER_SUPPORTS = ("auto", "remote_control", "start_source", "compact", "repo_setup", "stop_task")
 AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex"}
 MAX_AGENTS = 10
 # A runner that names no agent (older than 1.5) runs Claude Code, which can do everything
@@ -747,6 +750,7 @@ class RemoteQueue:
             "WHERE state = 'queued' AND created_at < ?",
             (stamp, "Its runner did not take it in time.", iso(now - SLEEP_QUEUE)),
         )
+        queue_control.forget_paused(db, iso(now - queue_control.PAUSE_KEPT))
         old = iso(now - KEPT_FOR)
         db.execute("DELETE FROM remote_sleeps WHERE created_at < ?", (old,))
         for table in ("remote_prompts", "remote_activity"):
@@ -775,13 +779,25 @@ class RemoteQueue:
         )
 
     def _finish(self, command_id: str, state: str, detail: str | None, stamp: str) -> None:
-        """Ends a command; the message it carried is not kept past its run."""
-        self.store.db.execute(
-            "UPDATE remote_commands SET state = ?, finished_at = ?, text = NULL, held = NULL, "
-            "detail = COALESCE(?, detail) WHERE id = ?",
-            (state, stamp, detail, command_id),
+        """Ends a command; the message it carried is not kept past its run, but for a failed
+        message of an app that handles a paused queue: it waits there for Retry or Discard."""
+        db = self.store.db
+        pauses = bool(
+            state == "failed"
+            and db.execute(
+                "SELECT 1 FROM remote_commands WHERE id = ? AND kind = 'send' AND pausable = 1 "
+                "AND text IS NOT NULL",
+                (command_id,),
+            ).fetchone()
         )
-        self.store.db.execute("DELETE FROM remote_attachments WHERE command_id = ?", (command_id,))
+        db.execute(
+            "UPDATE remote_commands SET state = ?, finished_at = ?, held = NULL, "
+            "text = CASE WHEN ? THEN text ELSE NULL END, paused = ?, "
+            "detail = COALESCE(?, detail) WHERE id = ?",
+            (state, stamp, int(pauses), int(pauses), detail, command_id),
+        )
+        if not pauses:
+            db.execute("DELETE FROM remote_attachments WHERE command_id = ?", (command_id,))
         self.store.db.execute(
             "UPDATE remote_prompts SET state = 'canceled' WHERE command_id = ? "
             "AND state = 'pending'",
@@ -1092,6 +1108,7 @@ class RemoteQueue:
         images: list[tuple[str, bytes]] | None = None,
         now: bool = False,
         picked: dict[str, str | None] | None = None,
+        pausable: bool = False,
     ) -> dict[str, Any]:
         """``picked``: the model and effort the app names for this message (None: the
         agent's default); without it the session keeps what its last message used."""
@@ -1133,6 +1150,7 @@ class RemoteQueue:
                 agent=agent,
                 model=model,
                 effort=effort,
+                pausable=pausable,
             )
 
         return self._locked(work)
@@ -1749,6 +1767,7 @@ class RemoteQueue:
         base: dict[str, str] | None = None,
         pr: dict[str, Any] | None = None,
         effort: str | None = None,
+        pausable: bool = False,
     ) -> dict[str, Any]:
         command_id, now = _new_id("rc"), self.now
         if mode == "auto":
@@ -1761,8 +1780,8 @@ class RemoteQueue:
         self.store.db.execute(
             "INSERT INTO remote_commands (id, machine, kind, session_id, repo, branch, text, "
             "permission_mode, state, created_at, created_by, expires_at, message_uuid, "
-            "send_now, attachments, timeout_seconds, agent, model, base, pr, effort) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "send_now, attachments, timeout_seconds, agent, model, base, pr, effort, pausable) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 command_id,
                 machine,
@@ -1784,6 +1803,7 @@ class RemoteQueue:
                 json.dumps(base) if base else None,
                 json.dumps(pr) if pr else None,
                 effort,
+                int(pausable),
             ),
         )
         for index, (media_type, data) in enumerate(images):
@@ -1838,6 +1858,7 @@ class RemoteQueue:
             "agent": row["agent"] or CODING_AGENTS[0],
             "model": row["model"],
             "effort": row["effort"],
+            **queue_control.fields(row),
         }
 
     def commands(
@@ -2119,7 +2140,9 @@ class RemoteQueue:
             if enabled and report["computer"] == "on":
                 rows = db.execute(
                     "SELECT * FROM remote_commands WHERE machine = ? AND state = 'queued' "
-                    "ORDER BY created_at, id LIMIT 20",
+                    "AND NOT (pausable = 1 AND session_id IN (SELECT session_id FROM "
+                    "remote_commands WHERE paused = 1)) "
+                    "ORDER BY rank IS NULL, rank, created_at, rowid LIMIT 20",
                     (machine,),
                 ).fetchall()
                 raced = self._raced([r["session_id"] for r in rows])
@@ -3070,6 +3093,12 @@ async def send_message(request: Request, device: AppDevice) -> Response:
         else None
     )
 
+    # An app that handles a paused queue says so (§8.15): a failed message then holds back
+    # the ones behind it until Retry or Discard.
+    pausable = body.get("pausable", False)
+    if not isinstance(pausable, bool):
+        raise invalid("pausable", "pausable is true or false.")
+
     async def create() -> tuple[int, Any]:
         command = await _call(
             queue.send,
@@ -3082,6 +3111,7 @@ async def send_message(request: Request, device: AppDevice) -> Response:
             images,
             now,
             picked,
+            pausable,
         )
         return 201, {"command": command}
 
@@ -3574,6 +3604,8 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
         dev = hub_dev_servers.state_of(request)
         dev.noted(machine, body.get("dev_servers"), body.get("dev_host"))
         found["dev_server_requests"] = dev.for_runner(machine)
+        # The apps' requests to stop one sub-agent or task of a session (§8.17).
+        found["task_stops"] = queue_control.stops_of(request).for_runner(machine)
         asked = (
             found["commands"]
             or found["stop"]
@@ -3582,6 +3614,7 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
             or found["worktree_requests"]
             or found["cli_requests"]
             or found["dev_server_requests"]
+            or found["task_stops"]
         )
         if asked or loop.time() >= deadline:
             return respond(request, found)
@@ -3668,6 +3701,8 @@ async def runner_event(command_id: str, request: Request, device: RunnerDevice) 
         items,
         diff,
     )
+    if event == "done" and body.get("cut_off") is not None:
+        await _call(queue_control.note_cut_off, remote_queue(request), command_id, body["cut_off"])
     center = getattr(request.app.state, "hub_push", None)
     if center is not None and getattr(center, "enabled", False):
         center.note_presence(machine, body.get("presence"))

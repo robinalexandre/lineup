@@ -3387,6 +3387,72 @@ def interrupt_line(request_id: str) -> bytes:
     return json.dumps(request).encode("ascii") + b"\n"
 
 
+# --- Stopping one task (runner 1.16) ---------------------------------------------------------
+#
+# A sub-agent or background shell of a running session is stopped with the stream-json control
+# request the Agent SDK's ``stopTask()`` sends; Claude Code answers with a control_response
+# under the same request id. The app names the task; the runner only writes that one request
+# into the session's own process, so nothing here can run a command.
+
+STOP_TASK_PREFIX = "lineup-stop-"
+STOP_TASK_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
+STOP_TASK_SECONDS = 20.0
+STOP_ID = re.compile(r"ts_[0-9a-f]{16}")
+
+
+def stop_task_line(request_id: str, task_id: str) -> bytes:
+    request = {
+        "type": "control_request",
+        "request_id": request_id,
+        "request": {"subtype": "stop_task", "task_id": task_id},
+    }
+    return json.dumps(request).encode("ascii") + b"\n"
+
+
+def stop_task_answer(event: dict[str, Any]) -> tuple[str, bool, str | None] | None:
+    """Claude Code's answer to a stop_task request: (request id, stopped, its reason when it
+    refused); None for any other line."""
+    if event.get("type") != "control_response":
+        return None
+    response = event.get("response")
+    if not isinstance(response, dict):
+        return None
+    request_id = response.get("request_id")
+    if not isinstance(request_id, str) or not request_id.startswith(STOP_TASK_PREFIX):
+        return None
+    if response.get("subtype") == "success":
+        return (request_id, True, None)
+    reason = response.get("error")
+    return (request_id, False, su.clean_line(reason, 200) if isinstance(reason, str) else None)
+
+
+def stop_task_outcome(stopped: bool, reason: str | None) -> dict[str, Any]:
+    """What the runner tells the hub of an answer: the agent's refusal is a ``refused``, with
+    ``not_found`` when it did not know the task."""
+    if stopped:
+        return {"result": "stopped"}
+    said = (reason or "").lower()
+    code = "not_found" if "not found" in said or "no such" in said else "refused"
+    return {"result": "refused", "code": code, "detail": reason or "Claude Code refused."}
+
+
+def cut_off_after(event: dict[str, Any], previous: str | None) -> str | None:
+    """How a turn's reply was cut short, from Claude Code's stream: an assistant message that
+    stopped on the output limit, or a result that hit the turn limit. A later message that
+    ended normally means Claude Code went on by itself, so the first cut no longer counts."""
+    kind = event.get("type")
+    if kind == "assistant":
+        message = event.get("message")
+        reason = message.get("stop_reason") if isinstance(message, dict) else None
+        if reason == "max_tokens":
+            return "max_tokens"
+        if isinstance(reason, str) and previous == "max_tokens":
+            return None
+    elif kind == "result" and event.get("subtype") == "error_max_turns":
+        return "max_turns"
+    return previous
+
+
 # --- Remote Control ------------------------------------------------------------------------
 #
 # `claude --remote-control` is for a terminal and `claude remote-control` is a server of its
@@ -3551,6 +3617,9 @@ class Delivery:
         self.taken = False
         # Its turn was cut by a "send now" message written after it.
         self.interrupted = False
+        # How its reply was cut short ("max_tokens", "max_turns"), told with its end so the app
+        # offers Continue (runner 1.16).
+        self.cut_off: str | None = None
         # (state, detail) once Claude ended it, reported by the process's own thread.
         self.outcome: tuple[str, str | None] | None = None
         self.reported = False
@@ -3865,6 +3934,9 @@ class Live:
         self.turn_open = False
         self.last_event = time.monotonic()
         self.mode_told = False
+        # The app's requests to stop one task, waiting for Claude Code's answer (runner 1.16).
+        self.stop_seq = 0
+        self.stop_waits: dict[str, tuple[threading.Event, list[tuple[bool, str | None]]]] = {}
         self.thread = threading.Thread(target=self._main, daemon=True)
 
     def start(self) -> None:
@@ -4009,11 +4081,16 @@ class Live:
         if answer is not None:
             self._remote_answer(*answer)
             return
+        stopped = stop_task_answer(event)
+        if stopped is not None:
+            self._stop_answered(*stopped)
+            return
         with self.lock:
             current = self._current()
             if current is not None:
                 self.activity.add(current.id, event)
                 self._tell_mode(current, event)
+                current.cut_off = cut_off_after(event, current.cut_off)
             self.last_event = time.monotonic()
             if kind in ("assistant", "stream_event"):
                 self.turn_open = True
@@ -4056,6 +4133,42 @@ class Live:
             su.note_rate_limit(self.runner.paths, event)
         if changed:
             self._save_state()
+
+    def stop_task(self, task_id: str) -> dict[str, Any]:
+        """Asks the process to stop one sub-agent or background task and waits for Claude
+        Code's answer: what to tell the hub (``stopped``, ``refused`` or ``failed``)."""
+        waiter = threading.Event()
+        with self.lock:
+            process = self.process
+            if (
+                self.closing
+                or process is None
+                or process.stdin is None
+                or process.poll() is not None
+            ):
+                return {"result": "refused", "code": "not_running"}
+            self.stop_seq += 1
+            request_id = f"{STOP_TASK_PREFIX}{self.stop_seq}"
+            self.stop_waits[request_id] = (waiter, [])
+            try:
+                process.stdin.write(stop_task_line(request_id, task_id))
+                process.stdin.flush()
+            except OSError:
+                del self.stop_waits[request_id]
+                return {"result": "failed", "code": "error", "detail": "Its process is gone."}
+        waiter.wait(STOP_TASK_SECONDS)
+        with self.lock:
+            _, answers = self.stop_waits.pop(request_id)
+        if not answers:
+            return {"result": "failed", "code": "error", "detail": "Claude Code did not answer."}
+        return stop_task_outcome(*answers[0])
+
+    def _stop_answered(self, request_id: str, stopped: bool, reason: str | None) -> None:
+        with self.lock:
+            waiting = self.stop_waits.get(request_id)
+        if waiting is not None:
+            waiting[1].append((stopped, reason))
+            waiting[0].set()
 
     def _tell_mode(self, current: Delivery, event: dict[str, Any]) -> None:
         """Under the lock: a run asked for auto mode that Claude Code started in another one
@@ -4329,6 +4442,8 @@ class Live:
         for delivery in ended:
             state, detail = delivery.outcome or ("failed", None)
             extra = {"diff": diff} if diff is not None and delivery.command.get("diff") else {}
+            if state == "done" and delivery.cut_off:
+                extra["cut_off"] = delivery.cut_off
             tell(self.runner, delivery, state, detail, **extra)
         if self.cwd is not None and getattr(self.runner, "changes_on", False):
             # The app's Changes view, fresh at the end of each message (API §8.12).
@@ -4818,6 +4933,8 @@ SUPPORTS = (
     "compact",
     # Runner 1.16: a repository's setup file, sparse presets and per-folder variables.
     "repo_setup",
+    # Runner 1.17: one sub-agent or background task of a running session stopped.
+    "stop_task",
 )
 
 
@@ -5417,6 +5534,28 @@ def send_cli(runner: Runner, request: dict[str, Any]) -> None:
     try:
         runner.hub.call(
             "POST", f"/sessions/remote/runner/cli-requests/{request['id']}", found, seconds=60
+        )
+    except (su.HubError, su.Unreachable) as error:
+        log(runner.files, f"{request['id']}: not told to the hub: {error}")
+
+
+def answer_task_stop(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
+    """One app request to stop a task, written into the session's own process and answered; a
+    session this runner does not run, or an id of an unknown shape, is refused in words."""
+    session_id, task_id = request.get("session_id"), request.get("task_id")
+    live = runner.lives.get(session_id) if isinstance(session_id, str) else None
+    if not isinstance(task_id, str) or not STOP_TASK_ID.fullmatch(task_id):
+        return {"result": "failed", "code": "error", "detail": "A request of an unknown shape."}
+    if not isinstance(live, Live) or not live.thread.is_alive():
+        return {"result": "refused", "code": "not_running"}
+    return live.stop_task(task_id)
+
+
+def send_task_stop(runner: Runner, request: dict[str, Any]) -> None:
+    found = answer_task_stop(runner, request)
+    try:
+        runner.hub.call(
+            "POST", f"/sessions/remote/runner/task-stops/{request['id']}", found, seconds=30
         )
     except (su.HubError, su.Unreachable) as error:
         log(runner.files, f"{request['id']}: not told to the hub: {error}")
@@ -6293,6 +6432,7 @@ class Runner:
         self.worktrees_requested(answer.get("worktree_requests"))
         self.clis_requested(answer.get("cli_requests"))
         self.dev_servers_step(answer.get("dev_server_requests"))
+        self.task_stops_requested(answer.get("task_stops"))
         self.auto_update()
         for command in answer.get("commands") or []:
             if not _sane(command):
@@ -6432,6 +6572,13 @@ class Runner:
                         continue
                     self.cli_busy.add(request["id"])
                 threading.Thread(target=self._cli, args=(request,), daemon=True).start()
+
+    def task_stops_requested(self, requests: Any) -> None:
+        """The app's requests to stop one task of a session (feature sessions_queue): each in a
+        thread of its own, since Claude Code's answer is waited for."""
+        for request in requests if isinstance(requests, list) else []:
+            if isinstance(request, dict) and STOP_ID.fullmatch(str(request.get("id"))):
+                threading.Thread(target=send_task_stop, args=(self, request), daemon=True).start()
 
     def _cli(self, request: dict[str, Any]) -> None:
         try:
