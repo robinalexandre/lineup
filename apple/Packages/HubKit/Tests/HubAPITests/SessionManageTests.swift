@@ -8,7 +8,7 @@ import Testing
 struct SessionManageTests {
     @Test("The routes are a PATCH with the changed fields only, and a DELETE")
     func routes() throws {
-        let manage = Routes.Sessions.manage("s 1", SessionChanges(title: "Importer", pinned: true, doneMeans: "CI green"))
+        let manage = Routes.Sessions.manage("s 1", SessionEdit(title: "Importer", pinned: true, doneMeans: "CI green"))
         #expect(manage.routeDescription == "PATCH /sessions/s%201")
         let body = try #require(manage.body)
         let sent = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
@@ -35,9 +35,9 @@ struct SessionManageTests {
     @Test("A change shows on the summary as the hub will answer it")
     func applied() {
         let session = SessionSummary(id: "s", machine: "mac", title: "Generated")
-        var next = SessionChanges(title: "Mine", pinned: true, note: "x", doneMeans: "Done").applied(to: session)
+        var next = SessionEdit(title: "Mine", pinned: true, note: "x", doneMeans: "Done").applied(to: session)
         #expect(next.title == "Mine" && next.isPinned && next.hasNote == true && next.doneMeans == "Done")
-        next = SessionChanges(note: " ", doneMeans: "").applied(to: next)
+        next = SessionEdit(note: " ", doneMeans: "").applied(to: next)
         #expect(next.hasNote == false && next.doneMeans == nil && next.title == "Mine")
     }
 
@@ -45,10 +45,10 @@ struct SessionManageTests {
     func mock() async throws {
         let client = MockHubClient()
         let first = try #require(try await client.send(Routes.Sessions.list()).sessions.first)
-        let detail = try await client.send(Routes.Sessions.manage(first.id, SessionChanges(title: "Mine", pinned: true, note: "## Plan")))
+        let detail = try await client.send(Routes.Sessions.manage(first.id, SessionEdit(title: "Mine", pinned: true, note: "## Plan")))
         #expect(detail.session.title == "Mine" && detail.session.isPinned && detail.note == "## Plan")
         #expect(try await client.send(Routes.Sessions.list()).sessions.first?.id == first.id, "pinned opens the list")
-        _ = try await client.send(Routes.Sessions.manage(first.id, SessionChanges(archived: true)))
+        _ = try await client.send(Routes.Sessions.manage(first.id, SessionEdit(archived: true)))
         #expect(try await client.send(Routes.Sessions.list()).sessions.contains { $0.id == first.id } == false)
         let archived = try await client.send(Routes.Sessions.list(.init(archivedOnly: true)))
         #expect(archived.sessions.map(\.id) == [first.id])

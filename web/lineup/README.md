@@ -266,6 +266,8 @@ What the web app does today, action by action:
 | Nuit | Adopter, refuser, oublier | Confirmed | Waits |
 | Sessions | Annuler un message | Optimistic, queued | `useOptimistic`, queued offline (a second cancel answers the same) |
 | Sessions | Couper un ordinateur | Optimistic | `useOptimistic` |
+| Sessions › Changements | Ajouter, résoudre, modifier, supprimer une note | Optimistic | `useNoteWrites` (shared with a PR's notes); a note refused because the changes moved stays with « Réessayer » |
+| Sessions › Changements | Envoyer les notes… | Confirmed | `DraftSheet`, then `POST /sessions/remote/send` and `notes/sent` |
 | Sessions | Envoyer, démarrer, répondre à une demande, allumer un ordinateur | Confirmed (passkey) | Waits: a browser passes the hub's trusted-app check with a passkey step (`trusted`), which a write shown early could not wait for |
 
 ## Adding an endpoint

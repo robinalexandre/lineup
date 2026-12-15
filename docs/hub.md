@@ -462,8 +462,9 @@ with `HUB_SESSIONS`, `sessions.sqlite` (the coding sessions) and, with `HUB_DEV`
 `pr-snapshot.json` (pr-watch's shared snapshot), `github.json` and `github-sync.json`
 (what the GitHub sync last found), `dev-repos.json` (the followed repositories),
 `dev-tokens.json` (the tokens they signed in with), `dev-provider-sync.json` (what the
-GitLab and Azure DevOps reads last found) and `pr-notes.json` (your review notes on the
-PRs' diffs). Losing it unpairs every device, and a new signing key
+GitLab and Azure DevOps reads last found), `pr-notes.json` (your review notes on the
+PRs' diffs), `session-change-notes.json` (your notes on the sessions' changes) and
+`session-changes/` (each session's latest changes, read again from its computer). Losing it unpairs every device, and a new signing key
 has to be trusted again on each computer.
 
 ## Backing it up
@@ -477,7 +478,7 @@ commit made meanwhile never leaves a ref without its objects.
 
 | In the archive | Left out, and why |
 |---|---|
-| `hub.sqlite`, `sessions.sqlite` (unless `--no-sessions`), `chat.sqlite`, `settings.json`, `features.json`, `github.json`, `push-relay.json`, `location.json`, `places.json`, `location-settings.json`, `dev-repos.json`, `dev-provider-sync.json`, `server-settings.json`, `pr-notes.json`; `kb-store/notes.git` (the knowledge base's notes on the server, from the `kb_store` volume) | `cache.json`, `pr-snapshot.json`, `kb-graph.json`, `github-sync.json`: rebuilt by the server (from the notes repository, kb or GitHub), some of them decrypted. `location-history.sqlite`: a backup would keep your positions longer than the days you chose. `handoff-key`: whoever holds the archive could sign notes that run on your computers; a lost key is made again and trusted once more. `chat-files/`: the chat's files and voice notes, kept only `FILES_KEEP_DAYS`. `dev-tokens.json`: the code hosts' tokens; signing in again is safer than an archive that reads your repositories. `server-secrets.json`: the keys and tokens set in the app's Configure sheets; entered again for the same reason. `kb-token`: made again; kb's own volume (`kb_data`): its index and model, rebuilt. |
+| `hub.sqlite`, `sessions.sqlite` (unless `--no-sessions`), `chat.sqlite`, `settings.json`, `features.json`, `github.json`, `push-relay.json`, `location.json`, `places.json`, `location-settings.json`, `dev-repos.json`, `dev-provider-sync.json`, `server-settings.json`, `pr-notes.json`, `session-change-notes.json`; `kb-store/notes.git` (the knowledge base's notes on the server, from the `kb_store` volume) | `cache.json`, `pr-snapshot.json`, `kb-graph.json`, `github-sync.json`: rebuilt by the server (from the notes repository, kb or GitHub), some of them decrypted. `location-history.sqlite`: a backup would keep your positions longer than the days you chose. `handoff-key`: whoever holds the archive could sign notes that run on your computers; a lost key is made again and trusted once more. `chat-files/`: the chat's files and voice notes, kept only `FILES_KEEP_DAYS`. `dev-tokens.json`: the code hosts' tokens; signing in again is safer than an archive that reads your repositories. `server-secrets.json`: the keys and tokens set in the app's Configure sheets; entered again for the same reason. `session-changes/`: each session's latest changes, read again from its computer. `kb-token`: made again; kb's own volume (`kb_data`): its index and model, rebuilt. |
 
 ```bash
 out=$HOME/backups/hub-$(date +%F).tar.gz

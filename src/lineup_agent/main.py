@@ -183,6 +183,8 @@ from lineup_agent.hub_repos import open_followed
 from lineup_agent.hub_repos import router as hub_repos_router
 from lineup_agent.hub_reviews import ReviewCloser
 from lineup_agent.hub_sentinel import router as hub_sentinel_router
+from lineup_agent.hub_session_changes import SessionChanges
+from lineup_agent.hub_session_changes import router as hub_session_changes_router
 from lineup_agent.hub_session_drafts import router as hub_session_drafts_router
 from lineup_agent.hub_session_live import live_rows
 from lineup_agent.hub_session_live import router as hub_session_live_router
@@ -3294,6 +3296,7 @@ def start_hub(
     app.state.hub_push = None
     app.state.hub_sessions = None
     app.state.hub_sessions_remote = None
+    app.state.hub_session_changes = None
     app.state.hub_automations = None
     app.state.hub_automation_bad_signatures = None
     app.state.handoff_wakes = None
@@ -3323,6 +3326,8 @@ def start_hub(
         # What the app sends to a session, queued for its computer's runner (the app's
         # requests only: hub_sessions_remote.py).
         app.state.hub_sessions_remote = RemoteQueue(store)
+        # Each session's changes and the user's notes on them (hub_session_changes.py).
+        app.state.hub_session_changes = SessionChanges(Path(settings.hub_path))
         # Each computer's uploader sends them: POST /refresh has nothing to read again.
         app.state.hub_refresh_skips = {"sessions": "uploaded"}
     tasks: list[asyncio.Task] = []
@@ -3449,6 +3454,7 @@ def start_hub(
             "sessions_quick_commands",
             "sessions_agents",
             "sessions_race",
+            "sessions_changes",
             "sessions_usage",
             "sessions_live_state",
             "sessions_plan",
@@ -5038,6 +5044,7 @@ app.include_router(hub_watches_router)
 app.include_router(hub_location_router)
 app.include_router(hub_passkeys_router)
 # Before the sessions' own routes: /sessions/remote is no session id.
+app.include_router(hub_session_changes_router)
 app.include_router(hub_sessions_remote_router)
 app.include_router(hub_automations_router)
 app.include_router(hub_session_drafts_router)

@@ -27,6 +27,8 @@ struct MockDatabase: Sendable {
     var sessionMessages: MessagesPage?
     /// Talking to a session from the app (§8.4): the computers, the queue, the prompts, the rights.
     var sessionsRemote = MockSessionsRemote()
+    /// Each session's changes as last read, and the notes on them (§8.12).
+    var sessionChanges = MockSessionChanges()
     /// Automations (§34): each with its runs, and the webhooks' secrets.
     var automations = MockAutomations()
     /// "Needs you" (§5.1): the version of each row of "À traiter" opened, by `kind:id`, and the

@@ -650,7 +650,7 @@ function readHunk(raw: unknown, index: number): DiffHunk {
   };
 }
 
-function readChangedFile(raw: unknown): ChangedFile | null {
+export function readChangedFile(raw: unknown): ChangedFile | null {
   const f = obj(raw);
   const path = str(f.path);
   if (!path) return null;

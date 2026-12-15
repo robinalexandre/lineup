@@ -7,9 +7,12 @@
  * With the hub's `dev_pr_notes` (§7.6), a line's number selects it (another one, or a shift-click,
  * makes a range) and "Ajouter une note" pins the user's own note under it, kept on the hub for
  * every device; "Envoyer les notes…" sends the unresolved ones to the session as one message.
+ *
+ * The diff, the selection, the note cards, the composer and the note writes are shared with a
+ * session's changes (`sessions/changes`, docs/hub-api.md §8.12).
  */
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { newIdempotencyKey } from '../../api/client';
@@ -28,7 +31,6 @@ import {
   type NewNote,
   type NoteSide,
   type PrNote,
-  type PrNotes,
 } from '../../api/prNotes';
 import { offersHunkQuestions, offersSessionFeedback, serverCode, type HunkRef } from '../../api/sessionFeedback';
 import { paths } from '../../app/links';
@@ -36,7 +38,7 @@ import { EmptyState, SkeletonRow } from '../../design/components';
 import { Icon } from '../../design/Icon';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { agoAge, parseInstant } from '../../shared/format';
-import { mutateOptimistic, rollbackReason, useOptimistic } from '../../shared/optimistic';
+import { mutateOptimistic, rollbackReason, useOptimistic, type OptimisticResult } from '../../shared/optimistic';
 import { ActionBar, Caption, DetailHeader, DetailSection, HostChip, Modal } from './components';
 import { useDevCommands } from './commands';
 import { devCopy } from './copy';
@@ -79,7 +81,7 @@ export function notePlace(side: NoteSide, start: number, end: number): string {
   return start === end ? c.line(start) : c.lines(start, end);
 }
 
-interface Selection {
+export interface Selection {
   path: string;
   hunk: number;
   side: NoteSide;
@@ -89,20 +91,146 @@ interface Selection {
   clamped: boolean;
 }
 
-/** A note as the screen shows it: from the hub, or written here and refused. */
-interface ShownNote extends PrNote {
-  failure?: { error: unknown; draft: NewNote; key: string };
+/** The selection after a tap on a line's number (shift: extend it), capped at `NOTE_LINES`. */
+export function selectLine(
+  current: Selection | null,
+  file: ChangedFile,
+  hunk: DiffHunk,
+  line: NumberedLine,
+  extend: boolean,
+): Selection | null {
+  const at = sideOf(line);
+  if (!at) return current;
+  const same = current && current.path === file.path && current.hunk === hunk.index && current.side === at.side;
+  if (same && current.start === current.end && current.start === at.number && !extend) return null;
+  if (same && (extend || current.start === current.end)) {
+    let from = Math.min(current.anchor, at.number);
+    let to = Math.max(current.anchor, at.number);
+    const clamped = to - from + 1 > NOTE_LINES;
+    if (clamped) {
+      if (at.number < current.anchor) from = current.anchor - NOTE_LINES + 1;
+      else to = current.anchor + NOTE_LINES - 1;
+    }
+    return { ...current, start: from, end: to, clamped };
+  }
+  return { path: file.path, hunk: hunk.index, side: at.side, anchor: at.number, start: at.number, end: at.number, clamped: false };
 }
 
-type Composing =
-  | { kind: 'new'; draft: Omit<NewNote, 'text'> }
+export type NotePlace = Pick<PrNote, 'path' | 'side' | 'start_line' | 'end_line'>;
+
+/** A note as the screen shows it: from the hub, or written here and refused. */
+export type ShownNote<N extends PrNote = PrNote, D = NewNote> = N & {
+  failure?: { error: unknown; draft: D; key: string };
+};
+
+export type Composing<D extends NotePlace = Omit<NewNote, 'text'>> =
+  | { kind: 'new'; draft: D }
   | { kind: 'edit'; note: PrNote };
 
+/** A note written here, shown at once while the hub has not answered. */
+export function pendingNote(id: string, draft: NotePlace & { text: string; head: string }): PrNote {
+  const at = new Date().toISOString();
+  return {
+    id,
+    path: draft.path,
+    side: draft.side,
+    start_line: draft.start_line,
+    end_line: draft.end_line,
+    text: draft.text,
+    head: draft.head,
+    code: [],
+    outdated: false,
+    resolved: false,
+    resolved_at: null,
+    sent_at: null,
+    sent_count: 0,
+    created_at: at,
+    updated_at: at,
+    pending: true,
+  };
+}
+
+type NotePatch = { text?: string; resolved?: boolean };
+
+/**
+ * Writes on notes kept in a query whose answer holds `notes`: a new note shown at once (kept on
+ * screen with its draft when the hub refuses it), resolve / edit / delete optimistic.
+ */
+export function useNoteWrites<N extends PrNote, D extends NotePlace & { text: string }>(options: {
+  key: QueryKey;
+  add: (draft: D, key: string) => Promise<N>;
+  update: (id: string, patch: NotePatch) => Promise<N>;
+  remove: (id: string) => Promise<void>;
+  pending: (draft: D, id: string) => N;
+}) {
+  type Holder = { notes: N[] };
+  const { key } = options;
+  const queryClient = useQueryClient();
+  const optimistic = useOptimistic();
+  const [failed, setFailed] = useState<ShownNote<N, D>[]>([]);
+
+  const save = async (draft: D, idempotency = newIdempotencyKey(), retryOf?: string): Promise<OptimisticResult<N>> => {
+    if (retryOf) setFailed((list) => list.filter((n) => n.id !== retryOf));
+    const temp = options.pending(draft, retryOf ?? `tmp_${idempotency}`);
+    const result = await mutateOptimistic<Holder, N>(queryClient, {
+      key,
+      apply: (d) => ({ ...d, notes: [...d.notes, temp] }),
+      send: () => options.add(draft, idempotency),
+      settle: (d, note) => ({ ...d, notes: d.notes.map((n) => (n.id === temp.id ? note : n)) }),
+      rollback: (d) => ({ ...d, notes: d.notes.filter((n) => n.id !== temp.id) }),
+    });
+    if (!result.ok) {
+      setFailed((list) => [...list, { ...temp, pending: false, failure: { error: result.error, draft, key: idempotency } }]);
+    }
+    return result;
+  };
+
+  const change = (note: N, patch: NotePatch) =>
+    void optimistic(devCopy.notes.rollback, {
+      key,
+      apply: (d: Holder) => ({
+        ...d,
+        notes: d.notes.map((n) =>
+          n.id === note.id
+            ? { ...n, ...patch, ...(patch.resolved !== undefined ? { resolved_at: patch.resolved ? nowIso() : null } : {}) }
+            : n,
+        ),
+      }),
+      send: () => options.update(note.id, patch),
+      settle: (d: Holder, answer: N) => ({ ...d, notes: d.notes.map((n) => (n.id === answer.id ? answer : n)) }),
+      rollback: (d: Holder, before: Holder) => {
+        const old = before.notes.find((n) => n.id === note.id);
+        return old ? { ...d, notes: d.notes.map((n) => (n.id === note.id ? old : n)) } : d;
+      },
+    });
+
+  const remove = (note: ShownNote<N, D>) => {
+    if (note.failure) {
+      setFailed((list) => list.filter((n) => n.id !== note.id));
+      return;
+    }
+    void optimistic(devCopy.notes.rollback, {
+      key,
+      apply: (d: Holder) => ({ ...d, notes: d.notes.filter((n) => n.id !== note.id) }),
+      send: () => options.remove(note.id),
+      rollback: (d: Holder, before: Holder) => {
+        if (d.notes.some((n) => n.id === note.id)) return d;
+        const index = before.notes.findIndex((n) => n.id === note.id);
+        const notes = [...d.notes];
+        notes.splice(index < 0 ? notes.length : Math.min(index, notes.length), 0, note);
+        return { ...d, notes };
+      },
+    });
+  };
+
+  return { failed, save, change, remove };
+}
+
 /** Where each note sits: under a row of a shown hunk, or off the diff. */
-function placeNotes(notes: ShownNote[], files: ChangedFile[]) {
-  const byRow = new Map<string, ShownNote[]>();
+export function placeNotes<N extends ShownNote<PrNote, unknown>>(notes: N[], files: ChangedFile[]) {
+  const byRow = new Map<string, N[]>();
   const placed = new Set<string>();
-  const wanted = new Map<string, ShownNote[]>();
+  const wanted = new Map<string, N[]>();
   for (const note of notes) {
     if (note.outdated) continue;
     const key = `${note.path}|${note.side}|${note.end_line}`;
@@ -111,7 +239,7 @@ function placeNotes(notes: ShownNote[], files: ChangedFile[]) {
   for (const file of files) {
     for (const hunk of file.hunks) {
       numberedLines(hunk).forEach((line, index) => {
-        const here: ShownNote[] = [];
+        const here: N[] = [];
         if (line.new !== null && line.kind !== 'del') here.push(...(wanted.get(`${file.path}|RIGHT|${line.new}`) ?? []));
         if (line.old !== null && line.kind !== 'add') here.push(...(wanted.get(`${file.path}|LEFT|${line.old}`) ?? []));
         const fresh = here.filter((n) => !placed.has(n.id));
@@ -129,7 +257,6 @@ const nowIso = () => new Date().toISOString();
 export function PullRequestFiles({ pr }: { pr: PullRequest }) {
   const commands = useDevCommands();
   const queryClient = useQueryClient();
-  const optimistic = useOptimistic();
   const query = useQuery(prFilesQuery(hub, pr.id, pr.updated ?? ''));
   const c = commands.pr(pr);
   const final = isFinal(pr.status);
@@ -142,7 +269,14 @@ export function PullRequestFiles({ pr }: { pr: PullRequest }) {
   const notesOn = offersPrNotes();
   const writes = notesOn && !final;
   const notesQuery = useQuery({ ...prNotesQuery(hub, pr.id), enabled: notesOn });
-  const [failed, setFailed] = useState<ShownNote[]>([]);
+  const writesOn = useNoteWrites<PrNote, NewNote>({
+    key: notesKey(pr.id),
+    add: (draft, key) => addNote(hub, pr.id, draft, key),
+    update: (id, patch) => updateNote(hub, pr.id, id, patch),
+    remove: (id) => deleteNote(hub, pr.id, id),
+    pending: (draft, id) => pendingNote(id, draft),
+  });
+  const failed = writesOn.failed;
   const [selection, setSelection] = useState<Selection | null>(null);
   const [composing, setComposing] = useState<Composing | null>(null);
   const [hideResolved, setHideResolved] = useState(false);
@@ -177,94 +311,16 @@ export function PullRequestFiles({ pr }: { pr: PullRequest }) {
     void notesQuery.refetch();
   };
 
-  const select = (file: ChangedFile, hunk: DiffHunk, line: NumberedLine, extend: boolean) => {
-    const at = sideOf(line);
-    if (!at) return;
-    setSelection((current) => {
-      const same = current && current.path === file.path && current.hunk === hunk.index && current.side === at.side;
-      if (same && current.start === current.end && current.start === at.number && !extend) return null;
-      if (same && (extend || current.start === current.end)) {
-        let from = Math.min(current.anchor, at.number);
-        let to = Math.max(current.anchor, at.number);
-        const clamped = to - from + 1 > NOTE_LINES;
-        if (clamped) {
-          if (at.number < current.anchor) from = current.anchor - NOTE_LINES + 1;
-          else to = current.anchor + NOTE_LINES - 1;
-        }
-        return { ...current, start: from, end: to, clamped };
-      }
-      return { path: file.path, hunk: hunk.index, side: at.side, anchor: at.number, start: at.number, end: at.number, clamped: false };
-    });
-  };
+  const select = (file: ChangedFile, hunk: DiffHunk, line: NumberedLine, extend: boolean) =>
+    setSelection((current) => selectLine(current, file, hunk, line, extend));
 
-  const save = async (draft: NewNote, key = newIdempotencyKey(), retryOf?: string) => {
-    if (retryOf) setFailed((list) => list.filter((n) => n.id !== retryOf));
-    const at = nowIso();
-    const temp: PrNote = {
-      id: retryOf ?? `tmp_${key}`,
-      ...draft,
-      code: [],
-      outdated: false,
-      resolved: false,
-      resolved_at: null,
-      sent_at: null,
-      sent_count: 0,
-      created_at: at,
-      updated_at: at,
-      pending: true,
-    };
-    const result = await mutateOptimistic<PrNotes, PrNote>(queryClient, {
-      key: notesKey(pr.id),
-      apply: (d) => ({ ...d, notes: [...d.notes, temp] }),
-      send: () => addNote(hub, pr.id, draft, key),
-      settle: (d, note) => ({ ...d, notes: d.notes.map((n) => (n.id === temp.id ? note : n)) }),
-      rollback: (d) => ({ ...d, notes: d.notes.filter((n) => n.id !== temp.id) }),
-    });
-    if (!result.ok) setFailed((list) => [...list, { ...temp, pending: false, failure: { error: result.error, draft, key } }]);
-  };
-
-  const change = (note: PrNote, patch: { text?: string; resolved?: boolean }) =>
-    void optimistic(devCopy.notes.rollback, {
-      key: notesKey(pr.id),
-      apply: (d: PrNotes) => ({
-        ...d,
-        notes: d.notes.map((n) =>
-          n.id === note.id
-            ? { ...n, ...patch, ...(patch.resolved !== undefined ? { resolved_at: patch.resolved ? nowIso() : null } : {}) }
-            : n,
-        ),
-      }),
-      send: () => updateNote(hub, pr.id, note.id, patch),
-      settle: (d: PrNotes, answer: PrNote) => ({ ...d, notes: d.notes.map((n) => (n.id === answer.id ? answer : n)) }),
-      rollback: (d: PrNotes, before: PrNotes) => {
-        const old = before.notes.find((n) => n.id === note.id);
-        return old ? { ...d, notes: d.notes.map((n) => (n.id === note.id ? old : n)) } : d;
-      },
-    });
-
-  const remove = (note: ShownNote) => {
-    if (note.failure) {
-      setFailed((list) => list.filter((n) => n.id !== note.id));
-      return;
-    }
-    void optimistic(devCopy.notes.rollback, {
-      key: notesKey(pr.id),
-      apply: (d: PrNotes) => ({ ...d, notes: d.notes.filter((n) => n.id !== note.id) }),
-      send: () => deleteNote(hub, pr.id, note.id),
-      rollback: (d: PrNotes, before: PrNotes) => {
-        if (d.notes.some((n) => n.id === note.id)) return d;
-        const index = before.notes.findIndex((n) => n.id === note.id);
-        const notes = [...d.notes];
-        notes.splice(index < 0 ? notes.length : Math.min(index, notes.length), 0, note);
-        return { ...d, notes };
-      },
-    });
-  };
+  const save = writesOn.save;
+  const change = writesOn.change;
 
   const noteActions: NoteActions = {
     resolve: (note) => change(note, { resolved: !note.resolved }),
     edit: (note) => setComposing({ kind: 'edit', note }),
-    remove,
+    remove: writesOn.remove,
     retry: (note) => note.failure && void save(note.failure.draft, note.failure.key, note.id),
     reload,
   };
@@ -401,15 +457,32 @@ function hunkRef(file: ChangedFile, hunk: DiffHunk, head: string): HunkRef {
   return { path: file.path, index: hunk.index, head };
 }
 
-interface NoteActions {
-  resolve: (note: PrNote) => void;
-  edit: (note: PrNote) => void;
-  remove: (note: ShownNote) => void;
-  retry: (note: ShownNote) => void;
+export interface NoteActions<S extends ShownNote<PrNote, unknown> = ShownNote> {
+  resolve: (note: S) => void;
+  edit: (note: S) => void;
+  remove: (note: S) => void;
+  retry: (note: S) => void;
   reload: () => void;
+  /** What a note refused because what it was written on moved says; the PR's push by default. */
+  movedText?: string;
+  /** Moved: offer "Retry" (written again on what is shown now) instead of "Reload". */
+  retryWhenMoved?: boolean;
+  /** The line above an outdated note's code; null hides it. The PR's commit by default. */
+  writtenAt?: (note: S) => string | null;
 }
 
-function FileDiff({
+/** The counts on a file's header: its status, + and −. */
+export function FileCounts({ file }: { file: ChangedFile }) {
+  const status = devCopy.files.status[file.status] ?? devCopy.files.status.changed!;
+  return (
+    <span className="dev-files__counts t-caption">
+      {status} · <span className="tone-text--ok">+{file.additions}</span>{' '}
+      <span className="tone-text--attention">−{file.deletions}</span>
+    </span>
+  );
+}
+
+export function FileDiff<S extends ShownNote<PrNote, unknown>>({
   file,
   asks,
   notes,
@@ -422,34 +495,30 @@ function FileDiff({
   onExplain,
   onAsk,
   onComment,
+  bare = false,
+  cutText = devCopy.files.fileCut,
 }: {
   file: ChangedFile;
   asks: boolean;
   /** Line numbers select lines for a note. */
   notes: boolean;
   selection: Selection | null;
-  pinned: Map<string, ShownNote[]>;
-  noteActions: NoteActions;
+  pinned: Map<string, S[]>;
+  noteActions: NoteActions<S>;
   onSelect: (hunk: DiffHunk, line: NumberedLine, extend: boolean) => void;
   onClearSelection: () => void;
   onAddNote: (selection: Selection) => void;
   onExplain: (hunk: DiffHunk) => void;
   onAsk: (hunk: DiffHunk) => void;
   onComment?: ((file: ChangedFile, line: NumberedLine) => void) | undefined;
+  /** Only the hunks: the caller draws the file's header. */
+  bare?: boolean;
+  /** Said under a file cut short. */
+  cutText?: string;
 }) {
-  const status = devCopy.files.status[file.status] ?? devCopy.files.status.changed!;
   const gutter = notes || onComment !== undefined;
-  return (
-    <DetailSection
-      title={file.path}
-      bare
-      accessory={
-        <span className="dev-files__counts t-caption">
-          {status} · <span className="tone-text--ok">+{file.additions}</span>{' '}
-          <span className="tone-text--attention">−{file.deletions}</span>
-        </span>
-      }
-    >
+  const body = (
+    <>
       {file.previous_path ? <p className="t-caption dev-files__moved">{devCopy.files.renamedFrom(file.previous_path)}</p> : null}
       {file.no_patch ? <p className="dev-card__empty">{devCopy.files.noPatch}</p> : null}
       {file.hunks.map((hunk) => {
@@ -570,7 +639,13 @@ function FileDiff({
           </div>
         );
       })}
-      {file.truncated ? <p className="field__help">{devCopy.files.fileCut}</p> : null}
+      {file.truncated ? <p className="field__help">{cutText}</p> : null}
+    </>
+  );
+  if (bare) return body;
+  return (
+    <DetailSection title={file.path} bare accessory={<FileCounts file={file} />}>
+      {body}
     </DetailSection>
   );
 }
@@ -639,12 +714,23 @@ function SelectionBar({
   );
 }
 
-function NoteCard({ note, actions, withPath = false }: { note: ShownNote; actions: NoteActions; withPath?: boolean }) {
+export function NoteCard<S extends ShownNote<PrNote, unknown>>({
+  note,
+  actions,
+  withPath = false,
+}: {
+  note: S;
+  actions: NoteActions<S>;
+  withPath?: boolean;
+}) {
   const place = notePlace(note.side, note.start_line, note.end_line);
   const sent = parseInstant(note.sent_at);
   const failure = note.failure;
-  const moved = failure ? serverCode(failure.error) === 'head_moved' : false;
+  const code = failure ? serverCode(failure.error) : null;
+  const moved = code === 'head_moved' || code === 'changes_moved';
+  const offersReload = moved && !actions.retryWhenMoved;
   const showCode = (withPath || note.outdated) && note.code.length > 0;
+  const written = actions.writtenAt ? actions.writtenAt(note) : devCopy.notes.writtenAt(note.head.slice(0, 7));
   const busy = note.pending === true;
   return (
     <article
@@ -662,18 +748,18 @@ function NoteCard({ note, actions, withPath = false }: { note: ShownNote; action
       <p className="dev-note__text">{note.text}</p>
       {showCode ? (
         <>
-          <p className="t-caption dev-note__written">{devCopy.notes.writtenAt(note.head.slice(0, 7))}</p>
+          {written ? <p className="t-caption dev-note__written">{written}</p> : null}
           <pre className="dev-note__code t-mono">{note.code.join('\n')}</pre>
         </>
       ) : null}
       {failure ? (
         <p className="field__error" role="alert">
-          {moved ? devCopy.notes.headMoved : `${devCopy.notes.notSaved} ${rollbackReason(failure.error)}`}
+          {moved ? (actions.movedText ?? devCopy.notes.headMoved) : `${devCopy.notes.notSaved} ${rollbackReason(failure.error)}`}
         </p>
       ) : null}
       <div className="dev-note__actions">
         {failure ? (
-          moved ? (
+          offersReload ? (
             <button type="button" className="button button--plain" onClick={actions.reload}>
               {devCopy.notes.reload}
             </button>
@@ -706,12 +792,12 @@ function NoteCard({ note, actions, withPath = false }: { note: ShownNote; action
   );
 }
 
-function NoteComposer({
+export function NoteComposer({
   composing,
   onCancel,
   onSave,
 }: {
-  composing: Composing;
+  composing: Composing<NotePlace>;
   onCancel: () => void;
   onSave: (text: string) => void;
 }) {

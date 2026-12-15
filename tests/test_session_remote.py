@@ -61,6 +61,8 @@ class FakeHub:
         self.enabled = True
         # What the hub says it takes as activity; None: an older hub that says nothing.
         self.activity_kinds: list[str] | None = None
+        # The requests for a session's changes; None: an older hub that lists none (§8.12).
+        self.changes: list[dict[str, Any]] | None = None
         # The worktrees reported, and whether the hub says every one may go.
         self.worktrees: list[dict[str, Any]] = []
         self.remove_all = True
@@ -97,6 +99,8 @@ class FakeHub:
                     found = {"enabled": hub.enabled, "commands": commands, "stop": []}
                     if hub.activity_kinds is not None:
                         found["activity_kinds"] = hub.activity_kinds
+                    if hub.changes is not None:
+                        found["changes"] = hub.changes
                     return self._answer(200, found)
                 if self.path.endswith("/claim"):
                     hub.claims.append(body)

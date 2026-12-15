@@ -643,13 +643,15 @@ FEATURES: tuple[Feature, ...] = (
         # a `!` command run in a session's folder, each computer turning it on itself;
         # saved quick commands per repo, offered before a free `!` command;
         # each session's coding agent, and new sessions with Codex (``agent``, per computer);
-        # one prompt raced by several agents and models, compared, one kept (§8.10).
+        # one prompt raced by several agents and models, compared, one kept (§8.10);
+        # each session's changes and the notes on them (hub_session_changes.py, §8.12).
         also=(
             "sessions_remote",
             "sessions_shell",
             "sessions_quick_commands",
             "sessions_agents",
             "sessions_race",
+            "sessions_changes",
             "dev_to_session",
             "dev_batch_send",
             "sessions_usage",

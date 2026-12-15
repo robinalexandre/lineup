@@ -1364,6 +1364,9 @@ LANGUAGES: dict[str, Strings] = {
             "note_outdated": " (written at commit {head}; these lines changed since)",
             "notes_left": "Notes left for the next message: {count}.",
             "note_code_head": "Note {number}, the code it is about (secrets masked):",
+            "changes_notes_head": "My notes on the changes in your folder{on}.",
+            "changes_notes_fact": "Notes: {count}, on the changes read at {at}.",
+            "changes_note_outdated": " (these lines changed since it was written)",
             "batch_head": "Several things to deal with on {ref}{on}.",
             "batch_ask": "Take the items below one by one on this branch, run the tests and "
             "say, item by item, what you changed or why it should stay as it is.",
@@ -2574,6 +2577,10 @@ LANGUAGES: dict[str, Strings] = {
             "{count}.",
             "note_code_head": "Note {number}, le code dont elle parle (secrets masqués)"
             "\N{NARROW NO-BREAK SPACE}:",
+            "changes_notes_head": "Mes notes sur les changements de ton dossier{on}.",
+            "changes_notes_fact": "Notes\N{NARROW NO-BREAK SPACE}: {count}, sur les changements "
+            "lus à {at}.",
+            "changes_note_outdated": " (ces lignes ont changé depuis qu'elle a été écrite)",
             "batch_head": "Plusieurs points à traiter sur {ref}{on}.",
             "batch_ask": "Prends les points ci-dessous un par un sur cette branche, lance les "
             "tests et dis, point par point, ce que tu as changé ou pourquoi cela doit rester "
@@ -3782,6 +3789,9 @@ LANGUAGES: dict[str, Strings] = {
             "note_outdated": " (escrita en el commit {head}; esas líneas cambiaron desde entonces)",
             "notes_left": "Notas que quedan para el próximo mensaje: {count}.",
             "note_code_head": "Nota {number}, el código del que habla (secretos ocultos):",
+            "changes_notes_head": "Mis notas sobre los cambios de tu carpeta{on}.",
+            "changes_notes_fact": "Notas: {count}, sobre los cambios leídos a las {at}.",
+            "changes_note_outdated": " (estas líneas cambiaron desde que se escribió)",
             "batch_head": "Varios puntos que tratar en {ref}{on}.",
             "batch_ask": "Toma los puntos de abajo uno a uno en esta rama, ejecuta las pruebas "
             "y di, punto por punto, qué cambiaste o por qué debe quedar como está.",
@@ -4930,6 +4940,9 @@ LANGUAGES: dict[str, Strings] = {
             "note_outdated": "（写于提交 {head}；这些行之后有改动）",
             "notes_left": "留待下一条消息的备注：{count} 条。",
             "note_code_head": "备注 {number} 所指的代码（密钥已隐藏）：",
+            "changes_notes_head": "我对你文件夹里改动的备注{on}。",
+            "changes_notes_fact": "备注：{count} 条，针对 {at} 读取的改动。",
+            "changes_note_outdated": "（写下之后这些行有改动）",
             "batch_head": "{ref} 上有几件事要处理{on}。",
             "batch_ask": "在这个分支上逐项处理下面的内容，运行测试，"
             "并逐项说明你改了什么，或为什么应保持原样。",

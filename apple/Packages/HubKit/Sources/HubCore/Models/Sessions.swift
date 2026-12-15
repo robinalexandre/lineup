@@ -1078,7 +1078,7 @@ public struct SessionDetail: Codable, Hashable, Sendable {
 
 /// What `PATCH /sessions/{id}` changes (§8.3, feature `sessions_manage`). A field left `nil` stays;
 /// a title, note or line given as an empty string is taken back by the hub.
-public struct SessionChanges: Codable, Hashable, Sendable {
+public struct SessionEdit: Codable, Hashable, Sendable {
     public var title: String?
     public var pinned: Bool?
     public var archived: Bool?

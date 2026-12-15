@@ -28,6 +28,8 @@ struct SessionsRootView: View {
             RaceCompareScreen(raceID: id)
         case .races:
             RacesListScreen()
+        case .changes(let id, let path):
+            SessionChangesScreen(sessionID: id, focus: path)
         }
     }
 }

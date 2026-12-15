@@ -947,6 +947,39 @@ Not seen working yet: a race on a real computer and a real hub. The runner's dif
 the tests against real git repositories on macOS, the hub against simulated runners, and the
 apps against their mocks.
 
+### A session's changes, and notes on them
+
+Each session whose computer has a runner gets a **Changes** view: what the session changed in
+its folder, shown as a pull request's files are, before any pull request exists (feature
+`sessions_changes`, [hub-api.md §8.12](hub-api.md#812-a-sessions-changes-and-notes-on-them)).
+
+- **Two lists.** *Uncommitted*: staged and unstaged edits and new files git does not ignore
+  (an ignored `.env` never). *Committed*: the commits since the base, which is the commit the
+  runner made the worktree from, else the merge base with the default branch (`origin/HEAD`,
+  then `origin/main`, `origin/master`, `main`, `master`). Each with its lines added and
+  removed and its hunks; an image (PNG, JPEG, GIF, WebP) shows before and after side by side.
+- **When it is read.** At the end of each message the runner ran for the session, and when you
+  open the view or tap Refresh. A session open in a terminal is read on Refresh only. The
+  folder is the last one the session's transcript names (a session that entered a worktree is
+  read there), and it must be inside a folder the computer offers.
+- **Read only, and the race diff's limits.** The runner (1.11) runs git with fixed arguments
+  and no shell, and never writes, stages or fetches. At most 300 files and 150 000
+  characters of patches over both lists, six images of 300 KB a side; each patch redacted on
+  the computer and again on the hub. An older runner shows nothing new: the view says the
+  computer needs an update.
+- **Notes.** Select a line or a range and write a note: notes are kept on the hub per session,
+  so every device shows them, follow their lines from one refresh to the next (a commit moves
+  them from Uncommitted to Committed) or say they are outdated. **Send notes…** shows the
+  message with every unresolved note, the code quoted as data, and sends it to the session on
+  your tap, from a trusted app only, as a pull request's review notes go. Mark a note resolved
+  once checked and it stops going out.
+- **In the transcript,** a card at the end of each turn lists the files that turn edited and
+  opens the Changes view.
+
+Not seen working yet: on a real computer and a real hub. The runner's reading was run in the
+tests against real git repositories on macOS, the hub against simulated runners, and the apps
+against their mocks.
+
 ### What the app shows
 
 The iPhone, iPad and Mac app and the web app show the same things, and only while the hub

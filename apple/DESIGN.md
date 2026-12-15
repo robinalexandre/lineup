@@ -1505,6 +1505,24 @@ itself (`session_remote.py on`).
   Every row carries its source as a capsule: "projet", "local", "runner Lineup". Footer:
   "Signalés il y a 5 min…", the truncation note, and that the user's own `~/.claude` is not
   listed. None reported yet: "Aucun lancement depuis l'app n'a encore signalé ses droits."
+- **Modifications** (`sessions_changes`, API §8.12; `plus.forwardslash.minus` in the
+  transcript's toolbar, pushed): what the session changed in its folder on its computer. A
+  card: the branch (monospaced), "Depuis la création du worktree" or "Depuis origin/main",
+  "Commit 2d4f6a8 · lu il y a 4 minutes", and in words what the computer said (a runner that
+  needs an update, a computer that does not answer with the last changes kept, a read that
+  failed with its detail or expired). Actualiser in the toolbar asks the runner (once on
+  opening when it can), with a spinner after 200 ms and stage words since it can take 20 s.
+  Then "Non commité" and "Commité", each with its counts, its files drawn by the PR files
+  screen's own cards; an image shows "Avant" and "Après" side by side ("Nouvelle image",
+  "Image supprimée" for the side that does not exist); a cut list says so. Notes work as on a
+  PR (§6.3 *Notes de revue*): pinned under their lines, "Notes hors du diff", resolve, edit,
+  delete; "Envoyer les notes…" shows the hub's one message exactly as it goes and sends it on
+  "Envoyer" (a device that may not drive the computer says why). A note written on changes
+  that moved since (`409 changes_moved`) stays failed on its card, the changes are read again
+  and a toast says to write it again. Each turn of the transcript that wrote files ends with a
+  card "2 fichiers modifiés" and their names: the card opens Modifications, a name opens it on
+  that file. An older hub shows none of it; one that does not know the session says "Ce
+  serveur ne lit pas les modifications de cette session."
 - **Refusals in words**, never a code: `403 untrusted_pairing`, `no_passkey`,
   `passkey_required`; `409 remote_off`, `no_runner`, `computer_off`, `no_repo`, `finished`,
   `answered`, `expired`, `canceled`.

@@ -483,8 +483,10 @@ private struct AskedHunk: Identifiable {
 
 // MARK: - A file
 
-/// One changed file: its status, path and counts, unfolding to its hunks.
-private struct FileCard: View {
+/// One changed file: its status, path and counts, unfolding to its hunks, or to its two sides
+/// for an image a session changed (§8.12). A session's Modifications screen draws its files
+/// with it too.
+struct FileCard: View {
     let file: PullRequestFile
     let isUnfolded: Bool
     /// "Expliquer" and "Demander…" under each hunk.
@@ -504,7 +506,10 @@ private struct FileCard: View {
             header
             if isUnfolded {
                 Divider()
-                if file.noPatch {
+                if let image = file.image {
+                    DiffImageSides(image: image)
+                        .padding(Spacing.cardPadding)
+                } else if file.noPatch {
                     note(DevCopy.string("dev.files.no_patch"), symbol: "doc.badge.ellipsis")
                 } else if file.hunks.isEmpty {
                     note(DevCopy.string("dev.files.no_lines"), symbol: "equal")
@@ -557,7 +562,9 @@ private struct FileCard: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: Spacing.s)
-                DiffCounts(additions: file.additions, deletions: file.deletions)
+                if file.image == nil {
+                    DiffCounts(additions: file.additions, deletions: file.deletions)
+                }
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -622,7 +629,7 @@ private struct FileCard: View {
 }
 
 /// "+3 −2", in the diff's colours.
-private struct DiffCounts: View {
+struct DiffCounts: View {
     let additions: Int
     let deletions: Int
 

@@ -41,6 +41,7 @@ FILES = (
     "dev-provider-sync.json",
     "server-settings.json",
     "pr-notes.json",
+    "session-change-notes.json",
 )
 # Rebuilt from the notes repository at startup, from kb or from GitHub, and some of them
 # decrypted: never worth a copy.
@@ -53,13 +54,15 @@ REBUILT = ("cache.json", "pr-snapshot.json", "kb-graph.json", "github-sync.json"
 # hosts' tokens the followed repositories signed in with: signing in again is safer than
 # an archive that reads the user's repositories. server-secrets.json holds the keys and
 # tokens set in the app's Configure sheets (feature_settings.py): entered again, for the same
-# reason.
+# reason. session-changes/ holds each session's latest changes, read again from its computer
+# at the next message or the app's next refresh.
 LEFT_OUT = (
     "location-history.sqlite",
     "handoff-key",
     "chat-files",
     "dev-tokens.json",
     "server-secrets.json",
+    "session-changes",
 )
 ARCHIVE_ROOT = "hub"
 # The notes kept on this server (kb_store.py), from KB_STORE_DIR: their repository only,
