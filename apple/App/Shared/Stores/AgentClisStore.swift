@@ -5,7 +5,7 @@ import HubStore
 import Observation
 
 /// Each computer's agent programs as its runner describes them, and the requests the app makes
-/// about them (hub-api.md §8.14, feature `computers_clis`): look again, run the checks, read the
+/// about them (hub-api.md §8.18, feature `computers_clis`): look again, run the checks, read the
 /// log, update an agent. The runner answers seconds to minutes later, so a request is followed on
 /// the hub until it ends.
 @MainActor

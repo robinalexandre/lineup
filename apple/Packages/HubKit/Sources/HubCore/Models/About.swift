@@ -146,7 +146,7 @@ public struct HubAbout: Codable, Hashable, Sendable {
     }
 
     /// The hub shows a computer's agent programs, their sign-in and update, its checks and its
-    /// connection log (hub-api.md §8.14): it lists `computers_clis`. An older hub shows none of it.
+    /// connection log (hub-api.md §8.18): it lists `computers_clis`. An older hub shows none of it.
     public var readsAgentClis: Bool {
         features?.contains(HubFeature.computersClis.rawValue) == true
     }
@@ -303,7 +303,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// `HubAbout.setsUpComputers`.
     case computersSetup = "computers_setup"
     /// A computer's agent programs (Claude Code, Codex) with their version, sign-in and update, its
-    /// checks and its connection log (§8.14). Checked with `HubAbout.readsAgentClis`.
+    /// checks and its connection log (§8.18). Checked with `HubAbout.readsAgentClis`.
     case computersClis = "computers_clis"
     /// A session's waiting messages edited, moved and merged, a failed one that pauses the queue, a
     /// reply cut off and one sub-agent or task stopped (§8.17). Checked with `HubAbout.controlsSessionQueue`.

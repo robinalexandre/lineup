@@ -1,4 +1,4 @@
-/** A computer's agents on its Settings › Devices page (docs/hub-api.md §8.14, `computers_clis`). */
+/** A computer's agents on its Settings › Devices page (docs/hub-api.md §8.18, `computers_clis`). */
 
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

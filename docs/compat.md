@@ -292,7 +292,7 @@ request. Nothing the hub answers can name a path, a branch or a command: a reque
 id the runner gave, and the runner re-checks its own record, its folder and its `manage`
 switch (on by default, separate from `cleanup`, which keeps deciding the automatic removal).
 
-A computer's agent programs (`computers_clis`, [hub-api.md §8.14](hub-api.md#814-a-computers-agent-programs))
+A computer's agent programs (`computers_clis`, [hub-api.md §8.18](hub-api.md#818-a-computers-agent-programs))
 adds routes, a runner route, two new optional fields on the runner's poll (`cli_update`,
 `cli_auto`: its own switches) and a new optional field on the poll answer (`cli_requests`). An
 app shows the agents, the checks and the log only on a hub that lists the feature; an older

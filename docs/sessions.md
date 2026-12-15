@@ -1185,7 +1185,7 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   and is listed with "Delete branch". Its own switch on the computer, `session_remote.py manage
   on|off` (on by default), allows manual removal; `cleanup` keeps deciding the automatic one.
 - **Agents on a computer's page** (feature `computers_clis`, runner 1.15,
-  [hub-api.md §8.14](hub-api.md#814-a-computers-agent-programs)): Settings > Devices > the
+  [hub-api.md §8.18](hub-api.md#818-a-computers-agent-programs)): Settings > Devices > the
   computer lists Claude Code and Codex as its runner found them: version, latest published
   version, signed in or not (yes or no only) and what each can do from the app. "Update" (a
   trusted app only) runs the agent's own update command (`claude update`; Codex documents none)

@@ -228,7 +228,7 @@ Device = {
   several agents or models, compared, one kept, §8.10) and `sessions_changes` (each session's
   changes in its folder, and the user's notes on them, §8.12) and `sessions_worktrees` (a
   computer's worktrees listed and removed on demand, §8.13) and `computers_clis` (a computer's
-  agent programs, their sign-in and update, its checks and log, §8.14) and `sessions_dev_servers` (a session's dev servers, opened at the
+  agent programs, their sign-in and update, its checks and log, §8.18) and `sessions_dev_servers` (a session's dev servers, opened at the
   computer's own address, §8.15) and `sessions_from_issue` (a session
   started from an issue or a pull request on a chosen base, §8.4) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
@@ -3731,54 +3731,6 @@ from what the dev activity (§7) already holds: no new poll of the hosts.
   (backed up with the hub's other files by the same rule as the sessions'); it reads the dev
   activity every minute and as soon as the notes repository changes.
 
-### 8.14 A computer's agent programs
-
-Feature `computers_clis` in `GET /about` (listed with `sessions`; an older server lists none and
-answers `404` on these routes), runner 1.15 and later. The runner describes the agent programs
-it knows (Claude Code, Codex), runs the computer's checks, reads its connection log and, on
-request, runs an agent's own update command. The hub never sends a command, a path or a
-program name: a request names an agent by its id (`claude`, `codex`), and the runner runs only
-its own fixed commands (`--version`, the agent's sign-in status command, `npm view <package>
-version` when `npm` is there, the agent's documented update command), with no shell and a time
-limit. Signed in is yes or no (`null` when the program could not say): never a token, an
-account or a path. Requests are answered in seconds to minutes: the app starts one (`202
-{"request": Request}`) and reads `GET …/agent-clis` until its `state` is `done`, `failed`,
-`refused` or `expired`.
-
-| Route | Body | Answer |
-| --- | --- | --- |
-| `GET /sessions/computers/{machine}/agent-clis` | | `{"machine", "runner": "ready" \| "needs_update" \| "offline" \| "none", "runner_version", "update": "on" \| "off" \| null, "auto": "on" \| "off" \| null, "reported_at", "clis": [Cli], "checked_at", "checks": [Check], "logged_at", "log": [line], "requests": [Request]}` |
-| `POST /sessions/computers/{machine}/agent-clis/refresh` | | `202 {"request"}`: asks the runner to look at its programs again. `409 runner_too_old`, `runner_offline` |
-| `POST /sessions/computers/{machine}/agent-clis/doctor` | | `202 {"request"}`: runs the computer's checks (and looks at the programs again) |
-| `POST /sessions/computers/{machine}/agent-clis/log` | | `202 {"request"}`: reads the runner's connection log |
-| `POST /sessions/computers/{machine}/agent-clis/{agent}/update` | `{"confirmed": true}` | `202 {"request"}`. A trusted device only (`403` otherwise). `409 cli_update_off` while the computer's switch is off |
-| `POST /sessions/remote/runner/cli-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "clis"?, "checks"?, "log"?}` | `{"kept": true}` |
-
-`Cli`: `{"id", "installed", "version", "latest" (the newest version npm lists, or null),
-"outdated" (true, false or null), "signed_in" (true, false or null), "can_update" (the agent
-documents a self-update command: Claude Code does, Codex does not), "supports": [names the
-agent can do from the app here]}`. `Check`: `{"id": "git" \| "disk" \| "agent_signed_in" \|
-"tool" \| "setup_script", "status": "ok" \| "warn" \| "fail", "subject", "value"}` (`subject` is
-an agent, a folder id or `folder:tool`; `value` is the free disk space in MB for `disk`); the
-app words each check and says how to fix one that is not `ok`. `Request`: `{"id", "kind":
-"scan" \| "doctor" \| "log" \| "update", "target", "state", "code", "detail", "created_at"}`.
-
-- **Update** runs the agent's own update command (`claude update`), and only when the
-  computer's own switch (`session_remote.py clis allow`, off by default, kept in `remote.json`,
-  which the hub never writes) is on (`refused` with `update_off`, and the hub refuses at once
-  with `409 cli_update_off` once its runner said so), never while a session of that runner runs
-  (`busy`), and never for an agent that documents no such command (`unsupported`). `detail` on a
-  failure is only `exit N`. `clis allow --auto` also updates a program behind its latest release
-  once a day; the outcome goes to the runner's log.
-- **Checks**: git present, free disk space (a warning under 2 GB), each installed agent signed
-  in, the tools each allowed folder needs from its marker files (`package.json` node,
-  `pnpm-lock.yaml` pnpm, `yarn.lock` yarn, `bun.lock` bun, `uv.lock` uv, `Cargo.toml` cargo,
-  `go.mod` go) and whether it has a setup script on that computer (a warning).
-- **Log**: the last 60 lines of the runner's log with paths, email addresses and long tokens
-  masked, each cut at 200 characters.
-- Requests and the latest answers are kept in the hub's memory: after a restart the app asks
-  again.
-
 ### 8.15 A session's dev servers
 
 Feature `sessions_dev_servers` in `GET /about` (an older server lists none and answers `404` on
@@ -3935,6 +3887,54 @@ request into a process it started.
 Added to a command (§8.4): `editable`, `position` (1-based among the session's messages that can
 still change, in the order the computer takes them; `null` otherwise), `paused`, `retryable`,
 `cut_off`.
+
+### 8.18 A computer's agent programs
+
+Feature `computers_clis` in `GET /about` (listed with `sessions`; an older server lists none and
+answers `404` on these routes), runner 1.15 and later. The runner describes the agent programs
+it knows (Claude Code, Codex), runs the computer's checks, reads its connection log and, on
+request, runs an agent's own update command. The hub never sends a command, a path or a
+program name: a request names an agent by its id (`claude`, `codex`), and the runner runs only
+its own fixed commands (`--version`, the agent's sign-in status command, `npm view <package>
+version` when `npm` is there, the agent's documented update command), with no shell and a time
+limit. Signed in is yes or no (`null` when the program could not say): never a token, an
+account or a path. Requests are answered in seconds to minutes: the app starts one (`202
+{"request": Request}`) and reads `GET …/agent-clis` until its `state` is `done`, `failed`,
+`refused` or `expired`.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /sessions/computers/{machine}/agent-clis` | | `{"machine", "runner": "ready" \| "needs_update" \| "offline" \| "none", "runner_version", "update": "on" \| "off" \| null, "auto": "on" \| "off" \| null, "reported_at", "clis": [Cli], "checked_at", "checks": [Check], "logged_at", "log": [line], "requests": [Request]}` |
+| `POST /sessions/computers/{machine}/agent-clis/refresh` | | `202 {"request"}`: asks the runner to look at its programs again. `409 runner_too_old`, `runner_offline` |
+| `POST /sessions/computers/{machine}/agent-clis/doctor` | | `202 {"request"}`: runs the computer's checks (and looks at the programs again) |
+| `POST /sessions/computers/{machine}/agent-clis/log` | | `202 {"request"}`: reads the runner's connection log |
+| `POST /sessions/computers/{machine}/agent-clis/{agent}/update` | `{"confirmed": true}` | `202 {"request"}`. A trusted device only (`403` otherwise). `409 cli_update_off` while the computer's switch is off |
+| `POST /sessions/remote/runner/cli-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "clis"?, "checks"?, "log"?}` | `{"kept": true}` |
+
+`Cli`: `{"id", "installed", "version", "latest" (the newest version npm lists, or null),
+"outdated" (true, false or null), "signed_in" (true, false or null), "can_update" (the agent
+documents a self-update command: Claude Code does, Codex does not), "supports": [names the
+agent can do from the app here]}`. `Check`: `{"id": "git" \| "disk" \| "agent_signed_in" \|
+"tool" \| "setup_script", "status": "ok" \| "warn" \| "fail", "subject", "value"}` (`subject` is
+an agent, a folder id or `folder:tool`; `value` is the free disk space in MB for `disk`); the
+app words each check and says how to fix one that is not `ok`. `Request`: `{"id", "kind":
+"scan" \| "doctor" \| "log" \| "update", "target", "state", "code", "detail", "created_at"}`.
+
+- **Update** runs the agent's own update command (`claude update`), and only when the
+  computer's own switch (`session_remote.py clis allow`, off by default, kept in `remote.json`,
+  which the hub never writes) is on (`refused` with `update_off`, and the hub refuses at once
+  with `409 cli_update_off` once its runner said so), never while a session of that runner runs
+  (`busy`), and never for an agent that documents no such command (`unsupported`). `detail` on a
+  failure is only `exit N`. `clis allow --auto` also updates a program behind its latest release
+  once a day; the outcome goes to the runner's log.
+- **Checks**: git present, free disk space (a warning under 2 GB), each installed agent signed
+  in, the tools each allowed folder needs from its marker files (`package.json` node,
+  `pnpm-lock.yaml` pnpm, `yarn.lock` yarn, `bun.lock` bun, `uv.lock` uv, `Cargo.toml` cargo,
+  `go.mod` go) and whether it has a setup script on that computer (a warning).
+- **Log**: the last 60 lines of the runner's log with paths, email addresses and long tokens
+  masked, each cut at 200 characters.
+- Requests and the latest answers are kept in the hub's memory: after a restart the app asks
+  again.
 
 ## 9. Guides, workouts, meals
 
@@ -4513,8 +4513,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /sessions/{id}/changes`, `POST /sessions/{id}/changes/refresh`, `POST /sessions/{id}/changes/notes`, `PUT`/`DELETE /sessions/{id}/changes/notes/{note_id}`, `POST /sessions/{id}/changes/notes/draft`, `POST /sessions/{id}/changes/notes/sent` (feature `sessions_changes`) | `app` | §8.12 |
 | `GET /sessions/computers/{machine}/worktrees`, `POST …/worktrees/refresh`, `POST …/worktrees/{id}/remove`, `POST /sessions/computers/{machine}/branches/{id}/delete` (feature `sessions_worktrees`; a removal and a branch deletion need a trusted device) | `app` | §8.13 |
 | `POST /sessions/remote/runner/worktree-requests/{id}` | `runner` | §8.13 |
-| `GET /sessions/computers/{machine}/agent-clis`, `POST …/agent-clis/{refresh,doctor,log}`, `POST …/agent-clis/{agent}/update` (feature `computers_clis`; an update needs a trusted device) | `app` | §8.14 |
-| `POST /sessions/remote/runner/cli-requests/{id}` | `runner` | §8.14 |
+| `GET /sessions/computers/{machine}/agent-clis`, `POST …/agent-clis/{refresh,doctor,log}`, `POST …/agent-clis/{agent}/update` (feature `computers_clis`; an update needs a trusted device) | `app` | §8.18 |
+| `POST /sessions/remote/runner/cli-requests/{id}` | `runner` | §8.18 |
 | `GET /sessions/{id}/dev-servers`, `POST /sessions/{id}/dev-servers/{port}/stop` (feature `sessions_dev_servers`; a stop needs a trusted device) | `app` | §8.15 |
 | `POST /sessions/remote/runner/dev-servers`, `POST /sessions/remote/runner/dev-server-requests/{id}` | `runner` | §8.15 |
 | `GET /sessions/{id}/handover`, `POST`, `DELETE /sessions/{id}/continuation`, `GET`, `PUT /sessions/handover/settings`, `POST /sessions/{id}/handoff` (feature `sessions_handoff`; a hand-off and a choice or the setting turned on need a trusted device) | `app` | §8.16 |

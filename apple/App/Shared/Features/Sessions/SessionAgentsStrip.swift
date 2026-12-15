@@ -8,7 +8,7 @@ import SwiftUI
 struct SessionAgentsStrip: View {
     let agents: [SessionAgent]
     let open: (SessionAgent) -> Void
-    /// Stops one sub-agent on its own (hub-api.md §8.15); `nil` where it cannot be.
+    /// Stops one sub-agent on its own (hub-api.md §8.17); `nil` where it cannot be.
     let stop: ((SessionAgent) -> Void)?
     @State private var expanded: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -114,7 +114,7 @@ struct SessionAgentRow: View {
     let agent: SessionAgent
     var depth = 0
     let open: () -> Void
-    /// Present where the hub, the runner and the agent can stop one sub-agent on its own (§8.15).
+    /// Present where the hub, the runner and the agent can stop one sub-agent on its own (§8.17).
     var stop: (() -> Void)?
 
     @ScaledMetric(relativeTo: .body) private var capHalf: CGFloat = 5

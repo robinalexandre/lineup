@@ -1,6 +1,6 @@
 import Foundation
 
-// A computer's agent programs seen from the app (docs/hub-api.md §8.14, feature `computers_clis`,
+// A computer's agent programs seen from the app (docs/hub-api.md §8.18, feature `computers_clis`,
 // runner 1.15): which of Claude Code and Codex are installed, their version and the latest one,
 // whether each is signed in (yes or no, never an account or a token), what each can do from the
 // app, an update started from a trusted app, the computer's checks and the runner's redacted

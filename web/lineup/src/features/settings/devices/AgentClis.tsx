@@ -1,5 +1,5 @@
 /**
- * Réglages › Appareils › a computer › Agents (`computers_clis`, docs/hub-api.md §8.14): the agent
+ * Réglages › Appareils › a computer › Agents (`computers_clis`, docs/hub-api.md §8.18): the agent
  * programs its runner found with their version, the latest one, whether each is signed in (yes or
  * no) and what each can do from the app; "Update" runs the agent's own update command (a trusted
  * app, a computer that allows it); "Run checks" and the runner's redacted connection log.

@@ -1,4 +1,4 @@
-"""The agents' command-line programs on a computer, from the apps (docs/hub-api.md §8.14, feature
+"""The agents' command-line programs on a computer, from the apps (docs/hub-api.md §8.18, feature
 ``computers_clis``): which of Claude Code and Codex are installed, their version and the latest
 one, whether each is signed in (yes or no), what each can do from the app, an update started
 from a trusted device, the computer's checks and the runner's redacted connection log (runner

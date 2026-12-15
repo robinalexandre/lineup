@@ -1,5 +1,5 @@
 /**
- * A computer's agent programs (`computers_clis`, docs/hub-api.md §8.14): `GET
+ * A computer's agent programs (`computers_clis`, docs/hub-api.md §8.18): `GET
  * /sessions/computers/{machine}/agent-clis`, a request to look again, to run the computer's checks
  * or to read its connection log, and an update that needs a trusted app. Everything is read
  * defensively: a field a hub leaves out reads as unknown, never as a failure.

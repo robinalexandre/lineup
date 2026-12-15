@@ -91,7 +91,7 @@ final class HubCapabilities {
             || (about?.features?.contains(HubFeature.sessionsHandoff.rawValue) ?? false) && offers(HubFeature.sessions)
     }
 
-    /// The strip of a session's dev servers (§8.17).
+    /// The strip of a session's dev servers (§8.15).
     var showsDevServers: Bool {
         servesEverything
             || (about?.features?.contains(HubFeature.sessionsDevServers.rawValue) ?? false) && offers(HubFeature.sessions)
@@ -147,7 +147,7 @@ final class HubCapabilities {
         servesEverything || (about?.managesWorktrees ?? false) && offers(HubFeature.sessions)
     }
 
-    /// A computer's agent programs, checks and log (hub-api.md §8.14): the hub lists
+    /// A computer's agent programs, checks and log (hub-api.md §8.18): the hub lists
     /// `computers_clis`. An older hub shows none of it.
     var readsAgentClis: Bool {
         servesEverything || (about?.readsAgentClis ?? false) && offers(HubFeature.sessions)
