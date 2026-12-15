@@ -44,6 +44,12 @@ final class DevicesStore {
         ComputerEntry.entries(statuses: statuses, devices: live)
     }
 
+    /// Every device once, for Réglages › Appareils: the computers (`statuses`) each with the app
+    /// that runs on it, the other phones and apps by themselves, this device first then by last seen.
+    func rows(_ statuses: [ComputerStatus]) -> [DeviceRow] {
+        DeviceRow.rows(statuses: statuses, devices: live)
+    }
+
     var me: Device? { state.value?.devices.first(where: \.isMe) }
 
     /// `PATCH /devices/me` with the new name. Empty names are refused before sending.
@@ -116,8 +122,9 @@ final class DevicesStore {
 
     /// "Ajouter un ordinateur" (hub-api.md §8.11): a setup code valid 10 minutes and once, and
     /// the line the hub wrote for it. `drive` needs a trusted app (`403 untrusted_pairing`).
-    func setUpComputer(machine: String, drive: Bool, folder: String?) async throws(APIError) -> ComputerSetupCode {
-        try await repository.client.send(Routes.Computers.setup(ComputerSetupBody(machine: machine, drive: drive, folder: folder)))
+    func setUpComputer(machine: String, drive: Bool, folder: String?, thisDevice: Bool = false) async throws(APIError) -> ComputerSetupCode {
+        try await repository.client.send(
+            Routes.Computers.setup(ComputerSetupBody(machine: machine, drive: drive, folder: folder, thisDevice: thisDevice)))
     }
 
     /// "Désappairer cet appareil": tells the server (best effort: an unreachable server must not

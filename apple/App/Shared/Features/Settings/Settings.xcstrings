@@ -2249,35 +2249,6 @@
         }
       }
     },
-    "settings.devices.apps" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Phones and apps"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Teléfonos y apps"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Téléphones et apps"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "手机和应用"
-          }
-        }
-      }
-    },
     "settings.devices.apps.footer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2595,6 +2566,15 @@
             "value" : "配对设备"
           }
         }
+      }
+    },
+    "settings.devices.pair.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add a phone or app" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Añadir un teléfono o una app" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ajouter un téléphone ou une app" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "添加手机或应用" } }
       }
     },
     "settings.devices.paired_by %@" : {
@@ -2986,10 +2966,10 @@
     "settings.devices.computer.driven" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Driven from Lineup" } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Controlado desde Lineup" } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Piloté depuis Lineup" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "可从 Lineup 操作" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Runs sessions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ejecuta sesiones" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Lance des sessions" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "运行会话" } }
       }
     },
     "settings.devices.computer.part.drives" : {
@@ -3094,10 +3074,37 @@
     "settings.devices.computer.sends" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sends its sessions" } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Envía sus sesiones" } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Envoie ses sessions" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "发送其会话" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Uploads sessions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sube sesiones" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Envoie des sessions" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "上传会话" } }
+      }
+    },
+    "settings.devices.cap.app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "App" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "App" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "App" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "应用" } }
+      }
+    },
+    "settings.devices.cap.awake" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Kept awake" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Se mantiene activo" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Reste éveillé" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "保持唤醒" } }
+      }
+    },
+    "settings.devices.computer.part.app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Lineup app on this computer" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "App Lineup en este ordenador" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "App Lineup sur cet ordinateur" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这台电脑上的 Lineup 应用" } }
       }
     },
     "settings.devices.computer.setup_again" : {
@@ -19638,35 +19645,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "服务器正在重启…"
-          }
-        }
-      }
-    },
-    "settings.devices.computers" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Computers"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ordenadores"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ordinateurs"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "电脑"
           }
         }
       }

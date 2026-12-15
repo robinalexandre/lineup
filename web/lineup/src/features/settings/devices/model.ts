@@ -1,11 +1,14 @@
 /**
- * Réglages › Appareils without the screen: the phones and apps, one computer per machine from the
- * computers' status and the paired devices together, and the arrival of a computer being set up
+ * Réglages › Appareils without the screen: one list of every device (a phone or app, a computer, or
+ * a computer with the app that runs on it), one computer per machine from the computers' status and
+ * the paired devices together, and the arrival of a computer being set up
  * (`POST /computers/setup`, feature `computers_setup`).
  */
 
 import type { Device } from '../../../api/devices';
 import type { ComputerStatus } from '../../../api/sessions';
+import type { IconName } from '../../../design/Icon';
+import { parseInstant } from '../../../shared/format';
 
 /** The hub's rule for a computer's name (`mac`, `work-laptop`). */
 export const MACHINE_NAME = /^[a-z0-9][a-z0-9._-]{0,39}$/;
@@ -69,6 +72,90 @@ export function computerEntries(statuses: ComputerStatus[], devices: Device[] | 
       drivable: devices ? runners.length > 0 : !!status?.runner_version,
     };
   });
+}
+
+/** What a device does for Lineup, as the chips of its row say. */
+export type Capability = 'app' | 'runs' | 'uploads' | 'awake';
+
+/** One row of the single device list: a phone or an app, a computer, or the two together. */
+export interface DeviceRow {
+  key: string;
+  name: string;
+  icon: IconName;
+  /** The Lineup app on it: a phone, a tablet, a Mac app or a browser. */
+  app: Device | null;
+  /** The computer it is (status, scripts), when it is one. */
+  computer: ComputerEntry | null;
+  capabilities: Capability[];
+  seen: Date | null;
+}
+
+function iconOf(platform: string | undefined, web = false): IconName {
+  if (web) return 'globe';
+  if (platform === 'ios') return 'phone';
+  if (platform === 'windows' || platform === 'linux') return 'monitor';
+  return 'laptop';
+}
+
+function time(device: Device): number {
+  return Date.parse(device.last_seen_at ?? device.created_at) || 0;
+}
+
+/**
+ * The app that runs on a computer: a live app whose `machine` is that computer's name, the name
+ * the person gave "This computer is" or the Mac app took when it set the Mac up. Never a guess
+ * from the device's own name. Two apps claiming one computer: the one seen last.
+ */
+export function appOn(machine: string, apps: Device[]): Device | null {
+  const claiming = apps.filter((device) => device.machine === machine);
+  return claiming.reduce<Device | null>((best, device) => (!best || time(device) > time(best) ? device : best), null);
+}
+
+/**
+ * Every device once: each computer with the app that runs on it when the hub says so (above),
+ * each other phone or app by itself; this device first, then by last seen. Without the device
+ * list (`null`: an older hub, a failure) it is the computers the status gives.
+ */
+export function deviceRows(statuses: ComputerStatus[], devices: Device[] | null): DeviceRow[] {
+  const apps = devices ? appDevices(devices) : [];
+  const taken = new Set<string>();
+  const rows: DeviceRow[] = computerEntries(statuses, devices).map((entry) => {
+    const app = appOn(entry.machine, apps);
+    if (app) taken.add(app.id);
+    const scripts = [...entry.uploaders, ...entry.runners];
+    const times = [
+      entry.status ? parseInstant(entry.status.last_seen_at ?? entry.status.observed_at) : null,
+      lastSeen(app ? [...scripts, app] : scripts),
+    ].filter((date): date is Date => date !== null);
+    const capabilities: Capability[] = [];
+    if (app) capabilities.push('app');
+    if (entry.drivable) capabilities.push('runs');
+    if (entry.sends) capabilities.push('uploads');
+    if (entry.status?.awake === 'on') capabilities.push('awake');
+    return {
+      key: `computer:${entry.machine}`,
+      name: entry.machine,
+      icon: iconOf(entry.status?.os ?? scripts[0]?.platform ?? app?.platform),
+      app,
+      computer: entry,
+      capabilities,
+      seen: times.length > 0 ? new Date(Math.max(...times.map((date) => date.getTime()))) : null,
+    };
+  });
+  for (const app of apps) {
+    if (taken.has(app.id)) continue;
+    rows.push({
+      key: `app:${app.id}`,
+      name: app.name,
+      icon: iconOf(app.platform, app.client === 'web'),
+      app,
+      computer: null,
+      capabilities: ['app'],
+      seen: lastSeen([app]),
+    });
+  }
+  const rank = (row: DeviceRow) => (row.app?.is_me ? Number.POSITIVE_INFINITY : (row.seen?.getTime() ?? 0));
+  return rows.sort((a, b) => rank(b) - rank(a));
 }
 
 /** The newest last sign of life among `devices`. */

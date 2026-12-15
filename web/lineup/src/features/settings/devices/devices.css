@@ -11,6 +11,17 @@
   padding: 0;
 }
 
+/* A device's row: its icon, then its name, chips and lines. */
+.devices__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+}
+.devices__icon {
+  flex: none;
+  color: var(--label-secondary);
+}
+
 .devices__connected {
   justify-content: flex-start;
   align-items: center;

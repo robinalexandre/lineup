@@ -73,7 +73,7 @@ function open(path: string, computers: ComputerStatus[], extra: MockRoutes = {})
 describe('Settings › Devices', () => {
   it('lists each computer with its state and system, and opens its page', async () => {
     open('/settings/devices', [mac, tower]);
-    const list = await screen.findByRole('navigation', { name: 'Computers' });
+    const list = await screen.findByRole('list', { name: 'Devices' });
     const links = await within(list).findAllByRole('link');
     expect(links[0]).toHaveTextContent('mac');
     expect(links[0]).toHaveTextContent('Online · macOS');
@@ -214,22 +214,56 @@ const macSends = device('d_up_mac', 'uploader', { name: 'mac', machine: 'mac' })
 const macDrives = device('d_run_mac', 'runner', { name: 'mac runner', machine: 'mac' });
 const laptopSends = device('d_up_laptop', 'uploader', { name: 'laptop', machine: 'laptop', platform: 'windows' });
 
-describe('Settings › Devices, two blocks', () => {
+const macApp = device('d_mac_app', 'app', { name: 'Sam’s Mac', machine: 'mac', last_seen_at: ago(2), is_me: false });
+
+describe('Settings › Devices, one list', () => {
   beforeEach(() => {
     aboutStore.set({ ...aboutStore.get(), features: [...FEATURES, 'computers_setup'] });
   });
 
-  it('lists the phones and apps apart, this one first and never revoked from here', async () => {
+  it('lists every device in one list, this one first, with what each does, and never revokes this one', async () => {
     open('/settings/devices', [mac], { 'GET /hub/v1/devices': { body: { devices: [phone, browser, macSends, macDrives] } } });
-    const apps = await screen.findByRole('list', { name: 'Phones and apps' });
-    const rows = within(apps).getAllByRole('listitem');
-    expect(rows).toHaveLength(2);
+    const list = await screen.findByRole('list', { name: 'Devices' });
+    await within(list).findByText('Sam’s iPhone');
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent('PC');
     expect(rows[0]).toHaveTextContent('This device');
     expect(rows[0]).toHaveTextContent('Browser · Linux');
     expect(within(rows[0]!).queryByRole('button', { name: 'Revoke' })).toBeNull();
-    expect(rows[1]).toHaveTextContent('Sam’s iPhone');
-    expect(within(apps).queryByText('mac runner')).toBeNull();
+    expect(rows[1]).toHaveTextContent('mac');
+    expect(rows[1]).toHaveTextContent('Runs sessions');
+    expect(rows[1]).toHaveTextContent('Uploads sessions');
+    expect(rows[2]).toHaveTextContent('Sam’s iPhone');
+    expect(rows[2]).toHaveTextContent('App');
+    expect(rows[2]).not.toHaveTextContent('Uploads sessions');
+    expect(within(list).queryByText('mac runner')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Phones and apps' })).toBeNull();
+  });
+
+  it('shows a computer and its Lineup app as one row, linked by the app’s machine', async () => {
+    open('/settings/devices', [mac], { 'GET /hub/v1/devices': { body: { devices: [macApp, macSends, macDrives, phone] } } });
+    const list = await screen.findByRole('list', { name: 'Devices' });
+    await within(list).findByText('Sam’s iPhone');
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('mac');
+    expect(rows[0]).toHaveTextContent(/AppRuns sessionsUploads sessions/);
+    expect(within(rows[0]!).getByRole('link')).toHaveAttribute('href', expect.stringContaining('/settings/devices/mac'));
+    expect(within(list).queryByText('Sam’s Mac')).toBeNull();
+  });
+
+  it('keeps a Mac app apart from the computer when nothing links them', async () => {
+    open('/settings/devices', [mac], { 'GET /hub/v1/devices': { body: { devices: [{ ...macApp, machine: null, name: 'mac' }, macSends] } } });
+    const list = await screen.findByRole('list', { name: 'Devices' });
+    await vi.waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(2));
+  });
+
+  it('shows the computers from their status alone on a hub without the device list', async () => {
+    open('/settings/devices', [mac], { 'GET /hub/v1/devices': { status: 404, body: { code: 'not_found', detail: '' } } });
+    const list = await screen.findByRole('list', { name: 'Devices' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(list).getByRole('link')).toHaveTextContent('Runs sessions');
   });
 
   it('revokes a phone once asked', async () => {
@@ -237,8 +271,8 @@ describe('Settings › Devices, two blocks', () => {
       'GET /hub/v1/devices': { body: { devices: [phone, browser] } },
       'DELETE /hub/v1/devices/d_phone': { status: 204 },
     });
-    const apps = await screen.findByRole('list', { name: 'Phones and apps' });
-    await userEvent.click(within(apps).getByRole('button', { name: 'Revoke' }));
+    const apps = await screen.findByRole('list', { name: 'Devices' });
+    await userEvent.click(await within(apps).findByRole('button', { name: 'Revoke' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Revoke Sam’s iPhone?' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }));
     await vi.waitFor(() => expect(calls.some((call) => call.method === 'DELETE' && call.path === '/hub/v1/devices/d_phone')).toBe(true));
@@ -246,15 +280,15 @@ describe('Settings › Devices, two blocks', () => {
 
   it('shows each computer once, with what it does, then Add a computer and how to set one up', async () => {
     open('/settings/devices', [mac], { 'GET /hub/v1/devices': { body: { devices: [browser, macSends, macDrives, laptopSends] } } });
-    const list = await screen.findByRole('navigation', { name: 'Computers' });
+    const list = await screen.findByRole('list', { name: 'Devices' });
     await within(list).findByText('laptop');
     const links = within(list).getAllByRole('link');
     expect(links.map((link) => link.textContent)).toEqual([
-      expect.stringMatching(/^macSends its sessionsDriven from Lineup/),
-      expect.stringMatching(/^laptopSends its sessionsWindows/),
-      'Add a computer',
+      expect.stringMatching(/^macRuns sessionsUploads sessions/),
+      expect.stringMatching(/^laptopUploads sessionsWindows/),
     ]);
-    expect(links[2]).toHaveAttribute('href', expect.stringContaining('/settings/add-computer'));
+    const add = within(screen.getByRole('navigation', { name: 'Add a computer' })).getByRole('link', { name: 'Add a computer' });
+    expect(add).toHaveAttribute('href', expect.stringContaining('/settings/add-computer'));
     expect(screen.getByText(/one command to paste in a terminal on that computer/)).toBeInTheDocument();
     expect(screen.getByText(/“Set up this Mac” prepares it for you/)).toBeInTheDocument();
   });
@@ -262,8 +296,8 @@ describe('Settings › Devices, two blocks', () => {
   it('offers no Add a computer on a hub without it, and still groups', async () => {
     aboutStore.set({ ...aboutStore.get(), features: FEATURES });
     open('/settings/devices', [mac], { 'GET /hub/v1/devices': { body: { devices: [macSends, macDrives] } } });
-    const list = await screen.findByRole('navigation', { name: 'Computers' });
-    await within(list).findByText('Driven from Lineup');
+    const list = await screen.findByRole('list', { name: 'Devices' });
+    await within(list).findByText('Runs sessions');
     expect(within(list).getAllByRole('link')).toHaveLength(1);
     expect(screen.queryByText('Add a computer')).toBeNull();
   });
@@ -289,6 +323,19 @@ describe('Settings › Devices, two blocks', () => {
     await vi.waitFor(() => expect(calls.some((call) => call.method === 'DELETE' && call.path === '/hub/v1/devices/d_run_mac')).toBe(true));
     expect(calls.some((call) => call.path === '/hub/v1/devices/d_up_mac')).toBe(false);
     expect(screen.getByRole('link', { name: 'Set up again' })).toHaveAttribute('href', expect.stringContaining('/settings/add-computer?machine=mac'));
+  });
+
+  it('lets the Lineup app on a computer be revoked from the computer’s page, but not this device’s own', async () => {
+    const { calls } = open('/settings/devices/mac', [mac], {
+      'GET /hub/v1/devices': { body: { devices: [macApp, macSends] } },
+      'DELETE /hub/v1/devices/d_mac_app': { status: 204 },
+    });
+    const section = (await screen.findByRole('heading', { name: 'On this computer' })).closest('section')!;
+    await within(section).findByText('Lineup app on this computer');
+    await userEvent.click(within(section).getAllByRole('button', { name: 'Remove' })[1]!);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Revoke Sam’s Mac?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }));
+    await vi.waitFor(() => expect(calls.some((call) => call.method === 'DELETE' && call.path === '/hub/v1/devices/d_mac_app')).toBe(true));
   });
 });
 

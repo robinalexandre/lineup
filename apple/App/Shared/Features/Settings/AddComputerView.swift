@@ -399,10 +399,11 @@ struct AddComputerView: View {
         let machine = name
         let drive = drives
         let folder = trimmedFolder
+        let thisDevice = request.thisMac
         Task {
             defer { creating = false }
             do throws(APIError) {
-                let setup = try await devices.setUpComputer(machine: machine, drive: drive, folder: folder)
+                let setup = try await devices.setUpComputer(machine: machine, drive: drive, folder: folder, thisDevice: thisDevice)
                 withAnimation { phase = .ready(Minted(setup: setup, at: HubClock.now)) }
                 #if os(macOS)
                 if request.thisMac {

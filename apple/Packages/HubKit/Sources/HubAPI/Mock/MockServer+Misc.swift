@@ -107,6 +107,9 @@ extension MockServer {
                     platform: .macos, machine: body.machine, appVersion: "1.0 (1)", createdAt: now, lastSeenAt: now,
                     pairedBy: "agent"))
         }
+        if body.thisDevice, let me = db.devices.firstIndex(where: { $0.isMe && $0.machine == nil }) {
+            db.devices[me].machine = body.machine
+        }
         let code = "K7M4P-9X2QF"
         let line = "curl -fsSL https://\(Self.host)/hub/v1/computers/install.sh | sh"
         return .json(

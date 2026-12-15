@@ -130,6 +130,43 @@ def test_without_driving_there_is_no_runner_code(client, app_token):
     assert data["uploader_code"] and data["runner_code"] is None and data["folder"] is None
 
 
+def my_machine(client, token: str):
+    devices = client.get(f"{BASE}/devices", headers=bearer(token)).json()["devices"]
+    return next(device for device in devices if device["is_me"])["machine"]
+
+
+def test_the_app_that_sets_up_its_own_computer_takes_its_name(client, app_token):
+    code = setup(client, app_token, machine="laptop", this_device=True).json()["code"]
+    assert my_machine(client, app_token) is None
+    assert claim(client, code).status_code == 200
+    assert my_machine(client, app_token) == "laptop"
+
+
+def test_without_this_device_the_app_keeps_no_machine(client, app_token):
+    code = setup(client, app_token, machine="laptop").json()["code"]
+    claim(client, code)
+    assert my_machine(client, app_token) is None
+
+
+def test_an_app_that_already_names_a_computer_keeps_it(client, app_token):
+    client.patch(f"{BASE}/devices/me", json={"machine": "mac"}, headers=bearer(app_token))
+    code = setup(client, app_token, machine="laptop", this_device=True).json()["code"]
+    claim(client, code)
+    assert my_machine(client, app_token) == "mac"
+
+
+def test_this_device_is_a_yes_or_no(client, app_token):
+    answer = setup(client, app_token, machine="laptop", this_device="yes")
+    assert answer.status_code == 422
+    assert answer.json()["field"] == "this_device"
+
+
+def test_the_agent_has_no_device_to_link(client):
+    answer = setup(client, AGENT_TOKEN, machine="laptop", this_device=True)
+    assert answer.status_code == 201
+    assert claim(client, answer.json()["code"]).status_code == 200
+
+
 def test_a_setup_code_pairs_nothing_itself(client, app_token):
     code = setup(client, app_token, machine="mac").json()["code"]
     paired = client.post(f"{BASE}/devices/pair", json={"code": code, "platform": "macos"})

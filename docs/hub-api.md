@@ -3471,6 +3471,10 @@ curl -fsSL https://<host>/hub/v1/computers/install.sh | sh -s -- ABCDE-FGHJK
   needs what a runner's pairing code needs (§2.2): a trusted native app or the agent's token;
   a browser gets `403 untrusted_pairing`. `folder` (only with `drive`, 300 characters at most):
   the folder the app may start sessions in, allowed on the computer as the default.
+- `this_device` (default false, optional): the app says it runs on this computer ("Set up this
+  Mac"). When the code is claimed, the app's own device takes the computer's name as its
+  `machine` (§2.3) if it has none, so a device list can show the two as one. An app's
+  `machine` that already names a computer is left as it is; the agent's token has no device.
 - `409 needs_https` when `PUBLIC_URL` is plain `http://` to anything but the computer itself:
   the code and the tokens never travel in clear.
 - The code lasts ten minutes and is claimed once. It pairs no device itself (`POST

@@ -12,9 +12,7 @@ const fr = {
   title: 'Appareils',
   linkFooter: 'Tes téléphones, apps et ordinateurs. Ajoute un ordinateur, réveille-le ou mets-le en veille.',
   apps: {
-    title: 'Téléphones et apps',
     footer: 'Révoquer coupe l’accès d’un appareil tout de suite. L’appairer à nouveau demande un nouveau code.',
-    none: 'Aucun téléphone ni aucune app appairés.',
     loadFailed: 'Lineup n’a pas pu lire tes appareils.',
     this: 'Cet appareil',
     browser: 'Navigateur',
@@ -23,12 +21,11 @@ const fr = {
     revokeText: 'Son accès s’arrête tout de suite. Pour l’appairer à nouveau, il faudra un nouveau code.',
     revokeFailed: 'La révocation a échoué.',
   },
-  computers: 'Ordinateurs',
   howTo: `Ajouter un ordinateur${N}: Lineup te donne une commande à coller dans un terminal de cet ordinateur (il faut Python 3.9 ou plus récent et Claude Code${N}; sur Windows, dans Git Bash). Sur un Mac où l’app Lineup est installée, «${N}Configurer ce Mac${N}» la prépare pour toi${N}: elle copie la commande et ouvre le Terminal. Le pilotage des sessions depuis Lineup s’active depuis l’app iPhone ou Mac.`,
-  none: 'Aucun ordinateur pour l’instant.',
+  none: 'Aucun appareil pour l’instant.',
   notFound: 'Lineup ne connaît pas cet ordinateur.',
   add: 'Ajouter un ordinateur',
-  does: { sends: 'Envoie ses sessions', drives: 'Piloté depuis Lineup' },
+  capabilities: { app: 'App', runs: 'Lance des sessions', uploads: 'Envoie des sessions', awake: 'Reste éveillé' } as Record<string, string>,
   wizard: {
     name: 'Nom de l’ordinateur',
     placeholder: 'mac, portable, bureau',
@@ -53,6 +50,7 @@ const fr = {
   },
   here: {
     title: 'Sur cet ordinateur',
+    app: 'App Lineup sur cet ordinateur',
     sends: 'Envoie ses sessions à Lineup',
     drives: 'Laisse Lineup piloter ses sessions',
     yes: 'Oui',
@@ -127,9 +125,7 @@ const en: typeof fr = {
   title: 'Devices',
   linkFooter: 'Your phones, apps and computers. Add a computer, wake it or put it to sleep.',
   apps: {
-    title: 'Phones and apps',
     footer: 'Revoking cuts a device’s access right away. Pairing it again needs a new code.',
-    none: 'No phone or app paired.',
     loadFailed: 'Lineup could not read your devices.',
     this: 'This device',
     browser: 'Browser',
@@ -138,13 +134,12 @@ const en: typeof fr = {
     revokeText: 'Its access stops right away. Pairing it again will need a new code.',
     revokeFailed: 'Revoking failed.',
   },
-  computers: 'Computers',
   howTo:
     'Add a computer: Lineup gives you one command to paste in a terminal on that computer (it needs Python 3.9 or later and Claude Code; on Windows, use Git Bash). On a Mac with the Lineup app, “Set up this Mac” prepares it for you: it copies the command and opens Terminal. Driving its sessions from Lineup is turned on from the iPhone or Mac app.',
-  none: 'No computer yet.',
+  none: 'No device yet.',
   notFound: 'Lineup doesn’t know this computer.',
   add: 'Add a computer',
-  does: { sends: 'Sends its sessions', drives: 'Driven from Lineup' },
+  capabilities: { app: 'App', runs: 'Runs sessions', uploads: 'Uploads sessions', awake: 'Kept awake' },
   wizard: {
     name: 'Computer name',
     placeholder: 'mac, laptop, desktop',
@@ -169,6 +164,7 @@ const en: typeof fr = {
   },
   here: {
     title: 'On this computer',
+    app: 'Lineup app on this computer',
     sends: 'Sends its sessions to Lineup',
     drives: 'Lets Lineup drive its sessions',
     yes: 'Yes',
@@ -239,9 +235,7 @@ const es: typeof fr = {
   title: 'Dispositivos',
   linkFooter: 'Tus teléfonos, apps y ordenadores. Añade un ordenador, despiértalo o suspéndelo.',
   apps: {
-    title: 'Teléfonos y apps',
     footer: 'Revocar corta el acceso de un dispositivo al instante. Para vincularlo de nuevo hace falta un código nuevo.',
-    none: 'Ningún teléfono ni app vinculados.',
     loadFailed: 'Lineup no pudo leer tus dispositivos.',
     this: 'Este dispositivo',
     browser: 'Navegador',
@@ -250,13 +244,12 @@ const es: typeof fr = {
     revokeText: 'Su acceso se corta al instante. Para vincularlo de nuevo hará falta un código nuevo.',
     revokeFailed: 'No se pudo revocar.',
   },
-  computers: 'Ordenadores',
   howTo:
     'Añadir un ordenador: Lineup te da un comando para pegar en un terminal de ese ordenador (necesita Python 3.9 o posterior y Claude Code; en Windows, en Git Bash). En un Mac con la app Lineup, «Configurar este Mac» lo prepara por ti: copia el comando y abre Terminal. Controlar sus sesiones desde Lineup se activa desde la app de iPhone o Mac.',
-  none: 'Ningún ordenador por ahora.',
+  none: 'Ningún dispositivo por ahora.',
   notFound: 'Lineup no conoce este ordenador.',
   add: 'Añadir un ordenador',
-  does: { sends: 'Envía sus sesiones', drives: 'Controlado desde Lineup' },
+  capabilities: { app: 'App', runs: 'Ejecuta sesiones', uploads: 'Sube sesiones', awake: 'Se mantiene activo' },
   wizard: {
     name: 'Nombre del ordenador',
     placeholder: 'mac, portatil, oficina',
@@ -281,6 +274,7 @@ const es: typeof fr = {
   },
   here: {
     title: 'En este ordenador',
+    app: 'App Lineup en este ordenador',
     sends: 'Envía sus sesiones a Lineup',
     drives: 'Deja que Lineup controle sus sesiones',
     yes: 'Sí',
@@ -351,9 +345,7 @@ const zh: typeof fr = {
   title: '设备',
   linkFooter: '你的手机、应用和电脑。添加电脑，唤醒它或让它休眠。',
   apps: {
-    title: '手机和应用',
     footer: '撤销会立即切断设备的访问。再次配对需要新的配对码。',
-    none: '还没有配对的手机或应用。',
     loadFailed: 'Lineup 无法读取你的设备。',
     this: '此设备',
     browser: '浏览器',
@@ -362,13 +354,12 @@ const zh: typeof fr = {
     revokeText: '它的访问会立即停止。再次配对需要新的配对码。',
     revokeFailed: '撤销失败。',
   },
-  computers: '电脑',
   howTo:
     '添加电脑：Lineup 会给你一条命令，粘贴到那台电脑的终端中运行（需要 Python 3.9 或更高版本以及 Claude Code；在 Windows 上请用 Git Bash）。在装有 Lineup 应用的 Mac 上，“设置这台 Mac”会帮你准备好：它会复制命令并打开“终端”。从 Lineup 操控会话需在 iPhone 或 Mac 应用中开启。',
-  none: '还没有电脑。',
+  none: '还没有设备。',
   notFound: 'Lineup 不认识这台电脑。',
   add: '添加电脑',
-  does: { sends: '发送它的会话', drives: '可从 Lineup 操控' },
+  capabilities: { app: '应用', runs: '运行会话', uploads: '上传会话', awake: '保持唤醒' },
   wizard: {
     name: '电脑名称',
     placeholder: 'mac、laptop、desktop',
@@ -393,6 +384,7 @@ const zh: typeof fr = {
   },
   here: {
     title: '在这台电脑上',
+    app: '这台电脑上的 Lineup 应用',
     sends: '把会话发送到 Lineup',
     drives: '允许 Lineup 操控它的会话',
     yes: '是',

@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Request, Response
 
 from lineup_agent.hub import (
+    AGENT,
     ROUTE,
     HubError,
     _budget_key,
@@ -133,11 +134,20 @@ def _machine(body: dict[str, Any]) -> str:
     return value.strip()
 
 
-def _drive(body: dict[str, Any]) -> bool:
-    value = body.get("drive", False)
+def _flag(body: dict[str, Any], name: str) -> bool:
+    value = body.get(name, False)
     if not isinstance(value, bool):
-        raise invalid("drive", "drive must be true or false.")
+        raise invalid(name, f"{name} must be true or false.")
     return value
+
+
+def _link_app_to_machine(store: Any, device_id: str, machine: str) -> None:
+    """The app that asked to set up the computer it runs on is that computer's app: it takes
+    the computer's name as its own ``machine``, unless it already names one (the person's
+    choice stays), so a device list shows the two as one."""
+    device = store.device(device_id)
+    if device is not None and device.revoked_at is None and device.machine is None:
+        store.update(device_id, {"machine": machine})
 
 
 # --- The app's side ----------------------------------------------------------------------
@@ -151,7 +161,8 @@ async def mint_setup(request: Request) -> Response:
     minter, trusted = _minter(request)
     body = await read_json(request)
     machine = _machine(body)
-    drive = _drive(body)
+    drive = _flag(body, "drive")
+    this_device = _flag(body, "this_device")
     folder = text_field(body, "folder", FOLDER_LIMIT) if drive else None
     if drive and not trusted:
         raise HubError(
@@ -166,7 +177,9 @@ async def mint_setup(request: Request) -> Response:
             "needs_https",
             "Computers reach the hub over HTTPS only: set PUBLIC_URL to an https:// address.",
         )
-    setup = {"machine": machine, "drive": drive, "folder": folder}
+    setup: dict[str, Any] = {"machine": machine, "drive": drive, "folder": folder}
+    if this_device and minter != AGENT:
+        setup["this_device"] = True
     minted = hub_store(request).mint_setup_code(setup, minter, trusted=trusted)
     log.info(
         "Hub setup code for computer %s%s minted by %s from %s",
@@ -217,6 +230,8 @@ async def claim_setup(request: Request) -> Response:
         if setup.get("drive") and trusted
         else None
     )
+    if setup.get("this_device") and machine:
+        _link_app_to_machine(store, minter, machine)
     log.info(
         "Hub computer %s claimed its setup code from %s%s",
         machine,

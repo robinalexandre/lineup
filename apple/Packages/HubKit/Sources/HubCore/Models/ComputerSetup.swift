@@ -102,11 +102,37 @@ public struct ComputerSetupBody: Codable, Hashable, Sendable {
     public var drive: Bool
     /// Where the app may start new sessions there (`~/dev`); only with `drive`.
     public var folder: String?
+    /// "Configurer ce Mac": this app runs on that computer. Once the computer claims the code, the hub
+    /// gives this app's device the computer's name as its `machine`, so Devices lists the two as one.
+    /// Sent only when true; an older hub ignores it.
+    public var thisDevice: Bool
 
-    public init(machine: String, drive: Bool, folder: String? = nil) {
+    public init(machine: String, drive: Bool, folder: String? = nil, thisDevice: Bool = false) {
         self.machine = machine
         self.drive = drive
         self.folder = folder
+        self.thisDevice = thisDevice
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case machine, drive, folder
+        case thisDevice = "this_device"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        machine = try c.decode(String.self, forKey: .machine)
+        drive = try c.decode(Bool.self, forKey: .drive)
+        folder = try c.decodeIfPresent(String.self, forKey: .folder)
+        thisDevice = try c.decodeIfPresent(Bool.self, forKey: .thisDevice) ?? false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(machine, forKey: .machine)
+        try c.encode(drive, forKey: .drive)
+        try c.encodeIfPresent(folder, forKey: .folder)
+        if thisDevice { try c.encode(true, forKey: .thisDevice) }
     }
 }
 

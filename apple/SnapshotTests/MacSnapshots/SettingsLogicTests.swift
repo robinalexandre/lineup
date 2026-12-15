@@ -81,7 +81,7 @@ final class SettingsLogicTests: XCTestCase {
         let mac = try XCTUnwrap(model.devices.apps.first { !$0.isMe })
         try await model.devices.revoke(mac)
         XCTAssertFalse(model.devices.apps.contains { $0.id == mac.id })
-        XCTAssertEqual(model.devices.uploaders.count, 2)
+        XCTAssertEqual(model.devices.computers([]).filter(\.sends).count, 2)
     }
 
     func testPairingCode() async throws {
