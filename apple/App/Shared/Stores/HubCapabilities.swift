@@ -190,6 +190,9 @@ final class HubCapabilities {
     /// keeps Today as it was: no prompts in it, no read state shared, no mutes.
     var servesNeedsYou: Bool { about?.listsNeedsYou ?? false }
 
+    /// "Mark as handled" on any row of "À traiter" (hub-api.md §5.1, `needs_you_handled`).
+    var servesNeedsYouHandled: Bool { about?.listsNeedsYouHandled ?? false }
+
     /// Hide on a watch's listings and Hidden listings (hub-api.md §26, `watches_hide`). An older
     /// hub offers neither.
     var hidesWatchOffers: Bool { (about?.hidesWatchOffers ?? false) && offers(HubFeature.watches) }

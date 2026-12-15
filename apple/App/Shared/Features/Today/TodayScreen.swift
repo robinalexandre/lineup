@@ -513,7 +513,9 @@ struct TodayInbox: View {
 
     private func itemRow(_ item: AttentionItem, value: Overview) -> some View {
         link(item.id, TodayMapping.route(for: item)) {
-            TodayItemRow(item: item, showsSpace: model.scope == .all, asLastSeen: workIsStale(value), readSynced: overview.readsSynced)
+            TodayItemRow(
+                item: item, showsSpace: model.scope == .all, asLastSeen: workIsStale(value), readSynced: overview.readsSynced,
+                handle: actions.handle(item).map { (actions.handledTitle, $0) })
         }
         .itemActions(leading: actions.leading(for: item), trailing: actions.trailing(for: item))
         .proLockRedacted(space: item.space)

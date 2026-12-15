@@ -34,6 +34,7 @@ struct MockDatabase: Sendable {
     /// "Needs you" (§5.1): the version of each row of "À traiter" opened, by `kind:id`, and the
     /// mutes and sounds every device shares.
     var needsYouSeen: [String: String] = [:]
+    var needsYouHandled: [String: String] = [:]
     var needsYouSettings = NeedsYouSettings(
         sounds: Dictionary(uniqueKeysWithValues: PushCategory.allCases.map { ($0.rawValue, NotificationSound.default) }))
     /// The devices that get pushes and their rules for the pushes of sessions (§11.3).

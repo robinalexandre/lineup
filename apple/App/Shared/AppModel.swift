@@ -126,6 +126,9 @@ final class AppModel {
         let servesNeedsYou: @MainActor () -> Bool = { mode.isMock || capabilities.servesNeedsYou }
         overview.servesNeedsYou = servesNeedsYou
         placesOverview.servesNeedsYou = servesNeedsYou
+        let servesNeedsYouHandled: @MainActor () -> Bool = { mode.isMock || capabilities.servesNeedsYouHandled }
+        overview.servesNeedsYouHandled = servesNeedsYouHandled
+        placesOverview.servesNeedsYouHandled = servesNeedsYouHandled
         // Terminal sessions waiting in their terminal (`live=1`): a hub that lists
         // `sessions_live_state`, or the demo.
         let listsLiveSessions: @MainActor () -> Bool = { mode.isMock || capabilities.listsLiveSessions }

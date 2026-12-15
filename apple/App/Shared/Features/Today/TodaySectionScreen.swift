@@ -108,7 +108,8 @@ struct TodaySectionScreen: View {
         TodayItemRow(
             item: item, showsSpace: model.scope == .all,
             asLastSeen: TodayMapping.freshness(.ado, in: value.sources)?.level(now: HubClock.now) == .stale,
-            readSynced: overview.readsSynced)
+            readSynced: overview.readsSynced,
+            handle: actions.handle(item).map { (actions.handledTitle, $0) })
     }
 
     private var actions: TodayActions {

@@ -18,7 +18,7 @@ extension MockServer {
         let needsYou = request.value("needs_you") == "1"
         if needsYou {
             let terminal = request.value("live") == "1" ? terminalRows() : []
-            lists.attention = (lists.attention + promptRows() + terminal).map(withNeedsYou)
+            lists.attention = (lists.attention + promptRows() + terminal).filter { !isHandled($0) }.map(withNeedsYou)
         } else {
             // An app that did not ask gets the overview of a hub without "Needs you".
             lists.attention = lists.attention.map(Self.withoutNeedsYou)

@@ -71,6 +71,23 @@ struct MockNeedsYouTests {
         #expect(try await mock.send(Routes.overview(needsYou: true)).attention.first { $0.id == row.id }?.seen == false)
     }
 
+    @Test("A row marked handled leaves À traiter, whatever its kind, until it changes")
+    func handled() async throws {
+        let mock = MockHubClient(options: MockOptions())
+        let before = try await mock.send(Routes.overview(needsYou: true))
+        let rows = Array(before.attention.prefix(2))
+        #expect(rows.count == 2)
+        _ = try await mock.send(Routes.NeedsYou.seen(SeenRequest([rows[0]], handled: true)))
+        let after = try await mock.send(Routes.overview(needsYou: true))
+        #expect(!after.attention.contains { $0.id == rows[0].id })
+        #expect(after.attention.contains { $0.id == rows[1].id })
+        #expect(after.counts.attention == before.counts.attention - 1)
+
+        // Opened only: still there.
+        _ = try await mock.send(Routes.NeedsYou.seen(SeenRequest([rows[1]])))
+        #expect(try await mock.send(Routes.overview(needsYou: true)).attention.contains { $0.id == rows[1].id })
+    }
+
     @Test("Mutes and sounds are kept for every device; a row of a muted repository says so")
     func settings() async throws {
         let mock = MockHubClient(options: MockOptions())

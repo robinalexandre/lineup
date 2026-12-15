@@ -36,8 +36,11 @@ export function putNeedsYouSettings(
 }
 
 /** The rows of Today opened, at the version they were shown. */
-export function markSeen(client: HubClient, items: AttentionItem[]): Promise<{ seen: string[] }> {
-  const body = { items: items.map((item) => ({ kind: item.kind, id: item.id, version: item.version ?? '' })) };
+export function markSeen(client: HubClient, items: AttentionItem[], handled = false): Promise<{ seen: string[] }> {
+  // `handled` is sent only when set: a server without `needs_you_handled` never sees it.
+  const body = {
+    items: items.map((item) => ({ kind: item.kind, id: item.id, version: item.version ?? '', ...(handled ? { handled: true } : {}) })),
+  };
   return client.request<{ seen: string[] }>('/overview/seen', { method: 'POST', body });
 }
 

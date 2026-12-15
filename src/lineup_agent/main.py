@@ -3399,7 +3399,7 @@ def start_hub(
     # What runs, for GET /hub/v1/about: it lists what of it the user did not turn off
     # (hub_features.py), so the app offers only the screens served here. The overview
     # (Today) is built from whatever else is served, so it is always there.
-    features = {"settings", "overview", "needs_you"}
+    features = {"settings", "overview", "needs_you", "needs_you_handled"}
     features |= {"push"} if app.state.hub_push.enabled else set()
     features |= {
         name

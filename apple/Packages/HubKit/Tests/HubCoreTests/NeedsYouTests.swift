@@ -134,6 +134,21 @@ struct NeedsYouTests {
         #expect(SeenRequest([versioned[0]]).items == [SeenRequest.Item(kind: "pr", id: "p0", version: "v")])
     }
 
+    @Test func handledIsSentOnlyWhenSetSoAnOlderHubNeverSeesIt() throws {
+        let row = AttentionItem(kind: .pr, itemID: "p", space: .pro, title: "t", reason: .reviewRequested, tone: .attention, version: "v")
+        let plain = String(decoding: try JSONEncoder().encode(SeenRequest([row])), as: UTF8.self)
+        #expect(!plain.contains("handled"))
+        let handled = String(decoding: try JSONEncoder().encode(SeenRequest([row], handled: true)), as: UTF8.self)
+        #expect(handled.contains("\"handled\":true"))
+    }
+
+    @Test func theHubListsHandledOnlyWithNeedsYou() throws {
+        let both = try decode(HubAbout.self, #"{"version": "1", "features": ["needs_you", "needs_you_handled"]}"#)
+        #expect(both.listsNeedsYouHandled)
+        let older = try decode(HubAbout.self, #"{"version": "1", "features": ["needs_you"]}"#)
+        #expect(!older.listsNeedsYouHandled)
+    }
+
     @Test func settingsDecodeLeniently() throws {
         let settings = try decode(
             NeedsYouSettings.self,

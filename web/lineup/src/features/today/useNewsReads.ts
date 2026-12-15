@@ -10,7 +10,9 @@ import { useCallback, useMemo } from 'react';
 import { acknowledgeBuild, DEV_KEY, markIssueRead, markNewsRead, markPullRequestRead, newsReadBatches } from '../../api/dev';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
+import { markSeen } from '../../api/needsYou';
 import type { AttentionItem } from '../../api/overview';
+import { offers } from '../../shared/assistant';
 import { commonCopy } from '../../shared/copy';
 import { useStaging } from '../../shared/staging';
 import { useToast } from '../../shared/toast';
@@ -28,14 +30,18 @@ export interface NewsReads {
   /** The rows taken away, by `kind:id`, until the overview read after their write answers. */
   hidden: ReadonlySet<string>;
   markRead: (item: AttentionItem) => void;
+  /** « Marquer comme traité » on a row of À traiter, whatever its kind; absent without `needs_you_handled`. */
+  markHandled?: (item: AttentionItem) => void;
   /** Only the rows given, so what arrived after the section was drawn stays unread. */
   markAllRead: (items: AttentionItem[]) => void;
   undoLast: () => boolean;
 }
 
 const ALL = 'news:all';
+const HANDLED = 'handled:';
 
-function sendOne(item: AttentionItem): Promise<unknown> {
+function sendOne(item: AttentionItem, handled: boolean): Promise<unknown> {
+  if (handled) return markSeen(hub, [item], true);
   switch (item.kind) {
     case 'issue':
       return markIssueRead(hub, item.id);
@@ -65,7 +71,7 @@ export function useNewsReads(): NewsReads {
     async function sendRead(id: string, items: AttentionItem[]): Promise<void> {
       try {
         if (id === ALL) await sendAll(items);
-        else await sendOne(items[0]!);
+        else await sendOne(items[0]!, id.startsWith(HANDLED));
         void queryClient.invalidateQueries({ queryKey: DEV_KEY });
         // The rows stay away until the overview read after the write no longer lists them.
         await queryClient.invalidateQueries({ queryKey: ['overview'] });
@@ -98,6 +104,9 @@ export function useNewsReads(): NewsReads {
     return {
       hidden,
       markRead: (item: AttentionItem) => later(rowKey(item), [item], todayCopy.read.toast),
+      ...(offers('needs_you_handled')
+        ? { markHandled: (item: AttentionItem) => later(HANDLED + rowKey(item), [item], todayCopy.handled.toast) }
+        : {}),
       markAllRead: (items: AttentionItem[]) => {
         const readable = items.filter((item) => readsAsNews(item) && !hidden.has(rowKey(item)));
         if (readable.length > 0) later(ALL, readable, todayCopy.read.allToast);

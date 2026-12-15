@@ -9,11 +9,15 @@ public struct SeenRequest: Codable, Hashable, Sendable {
         public var kind: String
         public var id: String
         public var version: String
+        /// Marked handled (`needs_you_handled`): the row leaves Today until something new
+        /// happens on it. Left out of the body when not set, so an older hub never sees it.
+        public var handled: Bool?
 
-        public init(kind: String, id: String, version: String) {
+        public init(kind: String, id: String, version: String, handled: Bool? = nil) {
             self.kind = kind
             self.id = id
             self.version = version
+            self.handled = handled
         }
     }
 
@@ -23,10 +27,11 @@ public struct SeenRequest: Codable, Hashable, Sendable {
         self.items = items
     }
 
-    /// The rows that carry a version (from a hub with "Needs you"), at most the hub's 100.
-    public init(_ rows: [AttentionItem]) {
+    /// The rows that carry a version (from a hub with "Needs you"), at most the hub's 100;
+    /// `handled` marks them handled, not only opened.
+    public init(_ rows: [AttentionItem], handled: Bool = false) {
         items = rows.prefix(100).compactMap { row in
-            row.version.map { Item(kind: row.kind.rawValue, id: row.itemID, version: $0) }
+            row.version.map { Item(kind: row.kind.rawValue, id: row.itemID, version: $0, handled: handled ? true : nil) }
         }
     }
 }

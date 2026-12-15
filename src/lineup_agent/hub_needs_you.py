@@ -148,11 +148,13 @@ async def needs_you_items(request: Request, ctx: Context) -> dict[str, list[dict
 # --- Routes ------------------------------------------------------------------------------
 
 
-def _seen_body(body: dict[str, Any]) -> dict[str, str]:
+def _seen_body(body: dict[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
+    """The versions opened, and among them those marked handled (``handled: true``)."""
     items = body.get("items")
     if not isinstance(items, list) or not items or len(items) > SEEN_ITEMS:
         raise invalid("items", f"items lists 1 to {SEEN_ITEMS} rows of Today.")
     versions: dict[str, str] = {}
+    handled: dict[str, str] = {}
     for index, item in enumerate(items):
         if not isinstance(item, dict):
             raise invalid(f"items[{index}]", "Each item is {kind, id, version}.")
@@ -163,18 +165,24 @@ def _seen_body(body: dict[str, Any]) -> dict[str, str]:
             raise invalid(f"items[{index}].id", "id is the row's id.")
         if not isinstance(version, str) or len(version) > 200:
             raise invalid(f"items[{index}].version", "version is the row's version.")
-        versions[seen_key(kind, item_id)] = version
-    return versions
+        key = seen_key(kind, item_id)
+        versions[key] = version
+        flag = item.get("handled", False)
+        if not isinstance(flag, bool):
+            raise invalid(f"items[{index}].handled", "handled is true or false.")
+        if flag:
+            handled[key] = version
+    return versions, handled
 
 
 @router.post("/overview/seen")
 async def mark_seen(request: Request, me: AppDevice) -> Response:
-    """Rows of Today the user opened: read on every device at once, and their notifications
-    cleared there."""
+    """Rows of Today the user opened (or, with ``handled``, marked handled): read on every
+    device at once, and their notifications cleared there."""
     body = await read_json(request)
-    versions = _seen_body(body)
+    versions, handled = _seen_body(body)
     store = request.app.state.hub
-    await run_in_threadpool(store.mark_seen, versions)
+    await run_in_threadpool(store.mark_seen, versions, handled)
     center = getattr(request.app.state, "hub_push", None)
     if center is not None and center.enabled:
         pairs = [

@@ -65,6 +65,13 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.needsYou.rawValue) == true
     }
 
+    /// The hub keeps rows of "À traiter" marked handled (hub-api.md §5.1): it lists
+    /// `needs_you_handled` with `needs_you`. An older hub offers no such action.
+    public var listsNeedsYouHandled: Bool {
+        guard let features else { return false }
+        return [HubFeature.needsYou, .needsYouHandled].allSatisfy { features.contains($0.rawValue) }
+    }
+
     /// The hub hides one listing of a watch for good and brings it back (hub-api.md §26): it
     /// lists `watches_hide` with `watches`. An older hub, or one that lists no features, offers
     /// no Hide.
@@ -239,6 +246,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// traiter", read state synced across devices, mutes and sounds (§5.1). Checked with
     /// `HubAbout.listsNeedsYou`.
     case needsYou = "needs_you"
+    /// Any row of "À traiter" marked handled, on every device, until something new happens on
+    /// it (§5.1). Checked with `HubAbout.listsNeedsYouHandled`.
+    case needsYouHandled = "needs_you_handled"
     /// The live state of terminal sessions (working, needs you, done, failed) from their
     /// computer's hooks, on each session (`live`, §8.3), and "Needs you" rows for those that
     /// wait in their terminal (§5.1, `live=1`). Checked with `HubAbout.listsLiveSessions`.

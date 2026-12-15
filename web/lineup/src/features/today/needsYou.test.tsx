@@ -127,6 +127,27 @@ describe('Aujourd’hui: À traiter is the “Needs you” inbox', () => {
     expect(calls.filter((call) => call.method === 'POST')).toEqual([]);
   });
 
+  it('marks a row handled, whatever its kind, behind the cancel toast', async () => {
+    const calls = hub();
+    renderApp('/today');
+    await screen.findByRole('region', { name: 'À traiter' });
+    await userEvent.click(within(rowOf('Bash: npm test')).getByRole('button', { name: 'Marquer comme traité' }));
+    expect(rowOf('Bash: npm test')).toBeUndefined();
+    expect(await screen.findByText('Marqué comme traité')).toBeInTheDocument();
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true), { timeout: 8000 });
+    const post = calls.find((call) => call.method === 'POST');
+    expect(post?.path).toBe('/hub/v1/overview/seen');
+    expect(post?.body).toEqual({ items: [{ kind: 'prompt', id: PROMPT.id, version: PROMPT.version, handled: true }] });
+  }, 15000);
+
+  it('offers no handled button to a hub without needs_you_handled', async () => {
+    aboutStore.set({ assistant_name: 'Sam', languages: ['fr', 'en'], features: FEATURES.filter((name) => name !== 'needs_you_handled') });
+    hub();
+    renderApp('/today');
+    await screen.findByRole('region', { name: 'À traiter' });
+    expect(within(attention()).queryByRole('button', { name: 'Marquer comme traité' })).toBeNull();
+  });
+
   it('opens a deployment waiting on GitHub, in a new tab', () => {
     expect(itemLink(DEPLOYMENT)).toEqual({ to: null, href: DEPLOYMENT.url });
     expect(itemLink({ ...DEPLOYMENT, url: 'javascript:alert(1)' })).toBeNull();

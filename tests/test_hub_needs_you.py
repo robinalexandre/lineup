@@ -176,9 +176,53 @@ def test_a_row_that_changes_is_unread_again(client, app_token):
     assert item["seen"] is False and item["version"] == "conflict_fix|"
 
 
+def test_the_about_route_lists_handled(client, app_token):
+    assert "needs_you_handled" in get(client, app_token, "/about")["features"]
+
+
+@pytest.mark.parametrize(
+    "kind", ["pr", "review", "build", "issue", "reminder", "handoff", "prompt"]
+)
+def test_a_row_marked_handled_leaves_until_it_changes(client, app_token, kind):
+    store = client.app.state.hub
+    request = SimpleNamespace(app=client.app)
+
+    def row(reason="review_requested", at="2026-11-26T14:20:00Z"):
+        return {"kind": kind, "id": "x-1", "reason": reason, "at": at}
+
+    version = hub_overview.version_of(row())
+    found = client.post(
+        f"{BASE}/overview/seen",
+        json={"items": [{"kind": kind, "id": "x-1", "version": version, "handled": True}]},
+        headers=bearer(app_token),
+    )
+    assert found.status_code == 200, found.text
+    assert store.seen_versions() == {f"{kind}:x-1": version}
+    assert store.handled_versions() == {f"{kind}:x-1": version}
+    same, newer, other = [row()], [row(at="2026-11-26T15:00:00Z")], [{**row(), "id": "x-2"}]
+    for rows in (same, newer, other):
+        hub_overview.with_needs_you(request, rows)  # type: ignore[arg-type]
+    assert same == []
+    assert [r["seen"] for r in newer] == [False]
+    assert [r["id"] for r in other] == ["x-2"]
+
+
+def test_an_opened_row_is_not_handled(client, app_token):
+    row = {"kind": "pr", "id": "x-1", "version": "review_requested|t"}
+    seen(client, app_token, [row])
+    item = {"kind": "pr", "id": "x-1", "reason": "review_requested", "at": "t"}
+    rows = [item]
+    hub_overview.with_needs_you(SimpleNamespace(app=client.app), rows)  # type: ignore[arg-type]
+    assert rows == [item] and item["seen"] is True
+
+
 @pytest.mark.parametrize(
     "body, field",
     [
+        (
+            {"items": [{"kind": "pr", "id": "x", "version": "v", "handled": "yes"}]},
+            "items[0].handled",
+        ),
         ({}, "items"),
         ({"items": []}, "items"),
         ({"items": [{"kind": "spaceship", "id": "x", "version": ""}]}, "items[0].kind"),
