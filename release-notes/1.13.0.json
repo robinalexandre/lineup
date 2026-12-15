@@ -1,0 +1,37 @@
+{
+  "version": "1.13.0",
+  "notes": {
+    "en": [
+      "Sessions: a session started from the app runs in automatic mode, and a Claude Code session can also be followed in the Claude app.",
+      "Computers: add one with a single code and a single command; the Devices page shows each computer once, and it stays awake while a session runs.",
+      "Sessions: grouped by computer, project and worktree, with their sub-agents, and a single transcript column on the Mac.",
+      "Sessions: see what a session changed and send it notes on lines, start one from an issue or a pull request, rename, pin or archive it.",
+      "Notifications: a push when a session finishes, fails or stops, with your own rules on each device.",
+      "Automations: more GitHub triggers, a check before each run, ready-made templates, and the cost of each run."
+    ],
+    "fr": [
+      "Sessions : une session lancée depuis l’app tourne en mode automatique, et une session Claude Code se suit aussi dans l’app Claude.",
+      "Ordinateurs : ajoute-en un avec un seul code et une seule commande ; la page Appareils montre chaque ordinateur une fois, et il reste éveillé pendant une session.",
+      "Sessions : rangées par ordinateur, projet et worktree, avec leurs sous-agents, et une seule colonne de transcription sur Mac.",
+      "Sessions : vois ce qu’une session a changé et envoie-lui des notes sur les lignes, lance-en une depuis une issue ou une pull request, renomme, épingle ou archive-la.",
+      "Notifications : un push quand une session se termine, échoue ou s’arrête, avec tes propres règles sur chaque appareil.",
+      "Automatisations : plus de déclencheurs GitHub, une vérification avant chaque exécution, des modèles prêts à l’emploi et le coût de chaque exécution."
+    ],
+    "es": [
+      "Sesiones: una sesión iniciada desde la app funciona en modo automático, y una sesión de Claude Code también se puede seguir en la app de Claude.",
+      "Ordenadores: añade uno con un solo código y un solo comando; la página Dispositivos muestra cada ordenador una vez, y se mantiene despierto mientras una sesión trabaja.",
+      "Sesiones: agrupadas por ordenador, proyecto y worktree, con sus subagentes, y una sola columna de transcripción en el Mac.",
+      "Sesiones: mira lo que cambió una sesión y envíale notas sobre líneas, inicia una desde una issue o una pull request, renómbrala, fíjala o archívala.",
+      "Notificaciones: un aviso cuando una sesión termina, falla o se detiene, con tus propias reglas en cada dispositivo.",
+      "Automatizaciones: más disparadores de GitHub, una comprobación antes de cada ejecución, plantillas listas y el coste de cada ejecución."
+    ],
+    "zh-Hans": [
+      "会话：从应用启动的会话以自动模式运行，Claude Code 会话也可以在 Claude 应用中跟进。",
+      "电脑：只需一个代码和一条命令即可添加；“设备”页面每台电脑只显示一次，会话运行时电脑保持唤醒。",
+      "会话：按电脑、项目和工作树分组，显示其子代理，Mac 上只有一列对话记录。",
+      "会话：查看会话改动了什么并在代码行上给它留言，从 issue 或拉取请求启动会话，重命名、置顶或归档会话。",
+      "通知：会话完成、失败或停止时推送，每台设备可设置自己的规则。",
+      "自动化：更多 GitHub 触发器、每次运行前的检查、现成模板，以及每次运行的费用。"
+    ]
+  }
+}
