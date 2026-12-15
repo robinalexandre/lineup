@@ -1,0 +1,25 @@
+{
+  "version": "1.13.1",
+  "notes": {
+    "en": [
+      "Devices: phones, apps and computers are now in one list, the most recently seen first.",
+      "Devices: each row says what the device does, such as running or sending sessions, with its state and when it was last seen.",
+      "Devices: a Mac set up from its own Lineup app shows as a single row, and removing its app can also remove the apps it paired."
+    ],
+    "fr": [
+      "Appareils : téléphones, apps et ordinateurs sont maintenant dans une seule liste, les plus récents en premier.",
+      "Appareils : chaque ligne dit ce que fait l’appareil, comme lancer ou envoyer des sessions, avec son état et quand il a été vu.",
+      "Appareils : un Mac configuré depuis sa propre app Lineup tient sur une ligne, et retirer son app peut aussi retirer les apps qu’elle a appairées."
+    ],
+    "es": [
+      "Dispositivos: teléfonos, apps y ordenadores están ahora en una sola lista, los más recientes primero.",
+      "Dispositivos: cada fila dice lo que hace el dispositivo, como iniciar o enviar sesiones, con su estado y cuándo se vio.",
+      "Dispositivos: un Mac configurado desde su propia app Lineup ocupa una sola fila, y quitar su app también puede quitar las apps que emparejó."
+    ],
+    "zh-Hans": [
+      "设备：手机、应用和电脑现在显示在同一个列表中，最近在线的排在前面。",
+      "设备：每一行说明设备的用途，例如运行或发送会话，并显示其状态和最近在线时间。",
+      "设备：通过自身 Lineup 应用设置的 Mac 只占一行，移除其应用时也可以一并移除它配对的应用。"
+    ]
+  }
+}
