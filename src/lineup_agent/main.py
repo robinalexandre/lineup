@@ -3466,6 +3466,9 @@ def start_hub(
             "sessions_last_reply",
             "sessions_manage",
         }
+        if app.state.hub_push.enabled:
+            # Each device's rules for the pushes of sessions (hub_session_live.py).
+            features.add("sessions_alerts")
     if app.state.hub_pr_snapshot is not None:
         features |= {"dev"}
         if getattr(app.state, "hub_github", None) is not None:

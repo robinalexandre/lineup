@@ -423,6 +423,9 @@ the app report through the runner instead (below).
 - **A push** when a wait lasted `HUB_SESSIONS_LIVE_PUSH_SECONDS` (60 by default), so you are
   not pinged at the keyboard: once per wait, in the `session_prompt` category, under the
   app's mutes (a muted repository or computer pushes nothing and its row stays, marked).
+  A turn that ends (`Stop`: done; `StopFailure`: failed) pushes the same way, once per turn,
+  after that delay and only if the session did not start working again: typing your next
+  prompt at the keyboard cancels it. It follows [each device's rules](#when-a-session-ends).
 - **A new session** shows in the list once its transcript is in: the first state change
   of a session never uploaded also sends its transcript.
 
@@ -440,6 +443,43 @@ terminal itself answered its query. Reading them means wrapping the terminal (a 
 between the terminal and Claude Code, as Orca's own terminal is), which this uploader does
 not do; the hooks above give the same states. The reasons sent use the protocol's kinds
 (permission, question, auth) where they match. No code was ported.
+
+## When a session ends
+
+A session pushes when it asks for you (a permission prompt, a question, a plan, a wait in a
+terminal) and also when a turn ends, so you need not watch it:
+
+| Kind | When | State word first |
+|---|---|---|
+| `session.done` | A run started or continued from the app finished, or a terminal session's turn ended | "Done · Claude Code on mac finished" |
+| `session.failed` | The run failed, or the terminal turn ended on an error | "Failed · …" |
+| `session.stopped` | A run from the app was stopped | "Idle · …" |
+
+Each opens the session and carries its title (the reason, for a failure). Once per turn.
+Nothing is sent when another message of the session already waits or runs (a newer message
+took over), for a `!` command, while an app shows the session (it read or polled it in the
+last 30 seconds), or for a muted repository or computer (the row stays in Today). A
+terminal session's turn pushes after `HUB_SESSIONS_LIVE_PUSH_SECONDS`, and not at all if you
+type the next prompt first.
+
+**Rules per device**, in Settings › Notifications of the Apple app and of the web app (shown
+while the hub lists `sessions_alerts`; the web app sets each phone's or Mac's):
+
+- a switch for each kind: **needs you** (prompts and waits), **done**, **failed** (a stop
+  follows it);
+- **only when I'm away from the computer**: nothing while the computer the session runs on
+  says you are at it. Its runner (with the end of a run) or its uploader (with a terminal
+  turn's end, and with its status every 15 minutes) reports the seconds since your last key
+  or mouse event and whether the screen is locked (macOS and Linux with systemd; Windows
+  reports nothing). You count as away when the screen is locked or the computer was idle for
+  5 minutes. With no recent report the push is sent, never held back;
+- **not for the session I'm looking at**: nothing about a session this device read or polled
+  in the last 30 seconds.
+
+By default every kind is on, away-only is off and "not for the session I'm looking at" is on.
+Opening a session on one device, or answering its prompt, removes its delivered notifications
+on the others. Not seen on a phone: the pushes and rules were run against the hub's tests and
+the apps' mocks only, and the idle and lock probes on a Mac only (the Linux one from a fixture).
 
 ## From the app
 
@@ -700,6 +740,7 @@ unexpected: the hook denies. What the computer's own Claude Code settings alread
   that session (no app asked about it in the last 30 seconds): one per prompt, through the
   hub's pushes ([hub-api.md §11](hub-api.md#11-push-notifications)), category
   `session_prompt`.
+- **A push when the turn ends** ([below](#when-a-session-ends)): done, failed or stopped.
 - Limit: if the hook itself cannot run (Python missing, a crash), Claude Code waits for
   an answer the runner never gives, and the run ends at its time limit.
 

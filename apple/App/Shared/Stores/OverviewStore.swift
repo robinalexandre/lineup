@@ -332,6 +332,38 @@ final class OverviewStore {
             settle: { needsYouSettings = $0 })
     }
 
+    // MARK: Pushes of sessions (hub-api.md §11.3)
+
+    /// This device's rules for the pushes of sessions, once read from a hub that lists
+    /// `sessions_alerts`; `nil` before, on an older hub, or while the device has no push token.
+    private(set) var sessionAlerts: SessionAlertDevice?
+
+    func loadSessionAlerts() async {
+        guard let list = try? await repository.client.send(Routes.Sessions.alerts()) else { return }
+        sessionAlerts = list.devices.first { $0.isMe }
+    }
+
+    /// One switch of this device's rules, optimistic and rolled back when the hub refuses or
+    /// cannot be reached (a rule that waits would push meanwhile).
+    func setSessionAlerts(_ update: SessionAlertsUpdate, label: String) async {
+        guard let current = sessionAlerts else { return }
+        var next = current
+        next.rules.needsYou = update.needsYou ?? next.rules.needsYou
+        next.rules.done = update.done ?? next.rules.done
+        next.rules.failed = update.failed ?? next.rules.failed
+        next.rules.onlyAway = update.onlyAway ?? next.rules.onlyAway
+        next.rules.skipViewed = update.skipViewed ?? next.rules.skipViewed
+        _ = await repository.mutate(
+            label, Routes.Sessions.updateAlerts(current.id, update), queues: false,
+            apply: { sessionAlerts = next },
+            rollback: { sessionAlerts = current },
+            settle: { answer in
+                var settled = answer.device
+                settled.isMe = true
+                sessionAlerts = settled
+            })
+    }
+
     /// The overview answered: a row the hub now says is read, or that changed or left, needs no
     /// local stand-in any more.
     private func settleSeen(in value: Overview) {

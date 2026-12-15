@@ -6181,6 +6181,71 @@ def _windows_probes(now: float) -> dict[str, Any]:  # pragma: no cover (Windows 
     }
 
 
+def parse_hid_idle(text: str) -> int | None:
+    """`ioreg -c IOHIDSystem`: whole seconds since the last key or mouse event (HIDIdleTime
+    is in nanoseconds)."""
+    found = re.search(r'"HIDIdleTime"\s*=\s*(\d+)', text)
+    return int(found.group(1)) // 1_000_000_000 if found else None
+
+
+def parse_console_locked(text: str) -> bool | None:
+    """`ioreg -n Root -d1 -a`: whether the console's screen is locked (IOConsoleLocked)."""
+    found = re.search(r"<key>IOConsoleLocked</key>\s*<(true|false)/>", text)
+    return found.group(1) == "true" if found else None
+
+
+def parse_login_session(text: str, now: float) -> tuple[int | None, bool | None]:
+    """`loginctl show-session -p IdleHint -p IdleSinceHint -p LockedHint`: how long the
+    session has been idle (0 when it is not), and whether it is locked."""
+    values = dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+    idle: int | None = None
+    if values.get("IdleHint") == "no":
+        idle = 0
+    elif values.get("IdleHint") == "yes" and values.get("IdleSinceHint", "").isdigit():
+        since = int(values["IdleSinceHint"]) / 1_000_000
+        idle = max(0, int(now - since)) if since > 0 else None
+    locked = {"yes": True, "no": False}.get(values.get("LockedHint", ""))
+    return idle, locked
+
+
+def computer_presence(
+    now: float | None = None, platform: str | None = None
+) -> dict[str, Any] | None:
+    """Whether the user is at this computer, for the hub's "only when I'm away" (hub-api.md
+    §11.3): seconds since the last key or mouse event and whether the screen is locked, each
+    left out when this computer cannot tell. None when it can tell nothing. Never raises."""
+    now = time.time() if now is None else now
+    name = probe_platform(platform)
+    idle: int | None = None
+    locked: bool | None = None
+    try:
+        if name == "macos":
+            idle = parse_hid_idle(_probe_command(["ioreg", "-c", "IOHIDSystem", "-d", "4"]) or "")
+            locked = parse_console_locked(
+                _probe_command(["ioreg", "-n", "Root", "-d1", "-a"]) or ""
+            )
+        elif name == "linux":
+            session = os.environ.get("XDG_SESSION_ID")
+            if session:
+                shown = _probe_command(
+                    ["loginctl", "show-session", session]
+                    + [
+                        arg
+                        for key in ("IdleHint", "IdleSinceHint", "LockedHint")
+                        for arg in ("-p", key)
+                    ]
+                )
+                idle, locked = parse_login_session(shown or "", now)
+    except Exception:  # noqa: BLE001 (presence is a hint: it must never break an upload)
+        return None
+    report: dict[str, Any] = {}
+    if idle is not None:
+        report["idle_seconds"] = idle
+    if locked is not None:
+        report["locked"] = locked
+    return report or None
+
+
 STATUS_PROBES: dict[str, Callable[[float], dict[str, Any]]] = {
     "macos": _macos_probes,
     "linux": _linux_probes,
@@ -6226,6 +6291,9 @@ def send_status(
     if not status_due(state, now):
         return False
     body = {"machine": machine, **computer_status(now), "uploader_version": VERSION}
+    presence = computer_presence(now)
+    if presence:
+        body["presence"] = presence
     try:
         client.call("PUT", "/sessions/status", body)
     except HubError as error:
@@ -6452,6 +6520,7 @@ def send_live(
         return {"ok": False, "reason": "retry_later"}
     state, reason, tool = found
     event: dict[str, Any] = {"session_id": session_id, "state": state, "at": _iso_ms(now)}
+    presence = computer_presence(now) if state in ("done", "failed") else None
     if reason:
         event["reason"] = reason
         if tool:
@@ -6462,10 +6531,11 @@ def send_live(
     client = Client(
         settings_found.url, settings_found.token, lambda: max(0.25, deadline - time.monotonic())
     )
+    sent: dict[str, Any] = {"machine": settings_found.machine, "events": [event]}
+    if presence:
+        sent["presence"] = presence
     try:
-        client.call(
-            "POST", "/sessions/live", {"machine": settings_found.machine, "events": [event]}
-        )
+        client.call("POST", "/sessions/live", sent)
     except HubError as error:
         if error.status == 404:
             kept["unsupported_until"] = now + LIVE_UNSUPPORTED_PAUSE

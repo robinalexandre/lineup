@@ -34,6 +34,7 @@ import asyncio
 import base64
 import binascii
 import json
+import logging
 import re
 import secrets
 from datetime import datetime, timedelta
@@ -86,6 +87,7 @@ from lineup_agent.i18n import strings
 from lineup_agent.session_plan import read_plan
 
 router = APIRouter(prefix=ROUTE, include_in_schema=False)
+log = logging.getLogger(__name__)
 
 COMMAND_KINDS = ("send", "start", "shell")
 STATES = ("queued", "running", "done", "failed", "canceled", "expired")
@@ -2223,9 +2225,10 @@ class RemoteQueue:
                 if row["state"] == "failed" and event in ("done", "failed", "canceled"):
                     # Reported lost while the computer slept: its own word wins.
                     self._finish(command_id, event, detail, stamp)
-                    return {"state": event, "stop": False}
+                    return {"state": event, "stop": False, "ended": True}
                 raise Refused(409, "finished", "This command already ended.")
-            if event in ("started", "progress", "activity"):
+            ended = event not in ("started", "progress", "activity")
+            if not ended:
                 self.store.db.execute(
                     "UPDATE remote_commands SET seen_at = ?, detail = COALESCE(?, detail) "
                     "WHERE id = ?",
@@ -2241,7 +2244,40 @@ class RemoteQueue:
                     # The computer's precheck stopped it: the session never began.
                     self._drop_placeholder(row["session_id"])
             after = self._command(command_id)
-            return {"state": after["state"], "stop": bool(after["stop_requested"])}
+            return {
+                "state": after["state"],
+                "stop": bool(after["stop_requested"]),
+                "ended": ended,
+            }
+
+        return self._locked(work)
+
+    def ended_run(self, command_id: str) -> dict[str, Any] | None:
+        """What the push of an ended turn says: the command and its session's own fields
+        (the title, repository and folder the space rule reads). None for a command that
+        is no turn (a shell one), or when another message of the session waits or runs: the
+        turn did not really end, a newer message took over."""
+
+        def work() -> dict[str, Any] | None:
+            row = self._command(command_id)
+            if row is None or row["kind"] not in ("send", "start"):
+                return None
+            newer = self.store.db.execute(
+                "SELECT 1 FROM remote_commands WHERE session_id = ? AND id != ? "
+                "AND kind IN ('send', 'start') AND state IN ('queued', 'running') LIMIT 1",
+                (row["session_id"], command_id),
+            ).fetchone()
+            if newer is not None:
+                return None
+            session = self.store.db.execute(
+                "SELECT repo, worktree, branch, cwd, custom_title, ai_title, agent_title, "
+                "first_prompt FROM sessions WHERE id = ?",
+                (row["session_id"],),
+            ).fetchone()
+            return {
+                "command": self._command_json(row),
+                "session": {k: session[k] for k in session.keys()} if session else {},
+            }
 
         return self._locked(work)
 
@@ -3143,7 +3179,7 @@ async def put_issue_template(request: Request, device: AppDevice) -> Response:
 
 
 @router.get("/sessions/remote/commands")
-async def list_commands(request: Request, _: AppDevice) -> Response:
+async def list_commands(request: Request, device: AppDevice) -> Response:
     session_id = request.query_params.get("session_id")
     if session_id is not None and not _SESSION.fullmatch(session_id):
         raise bad_request("session_id is a session's id.")
@@ -3158,19 +3194,19 @@ async def list_commands(request: Request, _: AppDevice) -> Response:
         raise bad_request(f"limit is 1 to {MAX_LIST}.")
     queue = remote_queue(request)
     if session_id:
-        queue.watch(session_id)
+        looked_at(request, queue, session_id, device)
     found = await _call(queue.commands, session_id, machine, active == "true", int(limit))
     return respond(request, {"commands": found})
 
 
 @router.get("/sessions/remote/commands/{command_id}")
-async def get_command(command_id: str, request: Request, _: AppDevice) -> Response:
+async def get_command(command_id: str, request: Request, device: AppDevice) -> Response:
     found = None
     if _COMMAND_ID.fullmatch(command_id):
         found = await _call(remote_queue(request).command, command_id)
     if found is None:
         raise not_found("No such command.")
-    remote_queue(request).watch(found["session_id"])
+    looked_at(request, remote_queue(request), found["session_id"], device)
     return respond(request, {"command": found})
 
 
@@ -3183,7 +3219,7 @@ async def cancel_command(command_id: str, request: Request, _: AppDevice) -> Res
 
 
 @router.get("/sessions/remote/prompts")
-async def list_prompts(request: Request, _: AppDevice) -> Response:
+async def list_prompts(request: Request, device: AppDevice) -> Response:
     state = request.query_params.get("state")
     if state is not None and state not in PROMPT_STATES:
         raise bad_request(f"state is one of {PROMPT_STATES}.")
@@ -3192,7 +3228,7 @@ async def list_prompts(request: Request, _: AppDevice) -> Response:
         raise bad_request("session_id is a session's id.")
     queue = remote_queue(request)
     if session_id:
-        queue.watch(session_id)
+        looked_at(request, queue, session_id, device)
     found = await _call(queue.prompts, state, session_id)
     return respond(request, {"prompts": found})
 
@@ -3223,7 +3259,7 @@ async def answer_prompt(prompt_id: str, request: Request, device: AppDevice) -> 
         scope,
         body.get("session_digest"),
     )
-    answered_everywhere(request.app, prompt_id)
+    answered_everywhere(request.app, prompt_id, found.get("session_id"))
     return respond(request, {"prompt": found})
 
 
@@ -3380,6 +3416,11 @@ async def runner_event(command_id: str, request: Request, device: RunnerDevice) 
         items,
         diff,
     )
+    center = getattr(request.app.state, "hub_push", None)
+    if center is not None and getattr(center, "enabled", False):
+        center.note_presence(machine, body.get("presence"))
+    if found.pop("ended", False):
+        await _run_ended(request.app, remote_queue(request), command_id, found["state"])
     return respond(request, found)
 
 
@@ -3442,7 +3483,7 @@ def _activity_items(value: Any) -> list[dict[str, Any]]:
 
 
 @router.get("/sessions/remote/activity")
-async def session_activity(request: Request, _: AppDevice) -> Response:
+async def session_activity(request: Request, device: AppDevice) -> Response:
     """What runs from the app are doing in a session, live (API §8.4): a long poll that
     answers at once when something newer than ``after`` is there, else after ``wait``."""
     session_id = request.query_params.get("session_id") or ""
@@ -3460,7 +3501,7 @@ async def session_activity(request: Request, _: AppDevice) -> Response:
         if found is None:
             raise not_found("No such session.")
         # An app waiting here is looking at the session: its prompts need no push.
-        queue.watch(session_id)
+        looked_at(request, queue, session_id, device)
         if found["items"] or loop.time() >= deadline or await request.is_disconnected():
             return respond(request, found)
         await asyncio.sleep(min(1.0, max(0.0, deadline - loop.time())))
@@ -3579,12 +3620,39 @@ def _refresh(app: Any, cleared: list[str]) -> None:
         center.refresh_devices({"sessions", "overview"}, cleared)
 
 
-def answered_everywhere(app: Any, prompt_id: str) -> None:
-    """A prompt answered on one device leaves Today and the Notification Center on all."""
+def answered_everywhere(app: Any, prompt_id: str, session_id: str | None = None) -> None:
+    """A prompt answered on one device leaves Today and the Notification Center on all, and
+    so does what was delivered about its session (a run that ended, a wait)."""
     center = getattr(app.state, "hub_push", None)
     if center is None or not getattr(center, "enabled", False):
         return
-    _refresh(app, center.store.clear_notifications([("session", prompt_id)]))
+    items = [("session", prompt_id)]
+    if session_id:
+        items.append(("session", session_id))
+    _refresh(app, center.store.clear_notifications(items))
+
+
+def looked_at(request: Request, queue: RemoteQueue, session_id: str, device: Device) -> None:
+    """An app asked about this session now: its prompts need no push, a turn that ends
+    meanwhile sends none, and what was delivered about it leaves the other devices."""
+    queue.watch(session_id)
+    center = getattr(request.app.state, "hub_push", None)
+    if center is not None and getattr(center, "enabled", False):
+        center.read_session(device.id, session_id)
+
+
+async def _run_ended(app: Any, queue: RemoteQueue, command_id: str, state: str) -> None:
+    """The push of a turn that ended: finished, failed or stopped. Never fails the runner's
+    report."""
+    center = getattr(app.state, "hub_push", None)
+    if center is None or not getattr(center, "enabled", False):
+        return
+    try:
+        ended = await _call(queue.ended_run, command_id)
+        if ended is not None:
+            center.notify(run_end_event(app, ended["command"], ended["session"], state))
+    except Exception:  # noqa: BLE001 (a push never fails the runner's event)
+        log.exception("The push of an ended run failed")
 
 
 def push_later(app: Any, queue: RemoteQueue, prompt: dict[str, Any]) -> None:
@@ -3679,6 +3747,51 @@ def prompt_event(app: Any, prompt: dict[str, Any]) -> Event:
         occurrence=prompt["id"],
         repo=item.get("repo") or None,
         machine=machine,
+        session_id=prompt["session_id"],
+    )
+
+
+def run_end_event(app: Any, command: dict[str, Any], session: dict[str, Any], state: str) -> Event:
+    """The push of a turn that ended (``done``, ``failed`` or ``canceled``): the computer,
+    the session's title, and for a failure its reason (redacted already). Once per command,
+    opening the session; the space follows the session's own fields like a prompt's."""
+    settings = getattr(app.state, "settings", None)
+    s = strings(getattr(settings, "language", None) or "en")
+    machine = command["machine"]
+    kind, text = {
+        "failed": ("session.failed", s.hub_push_session_failed),
+        "canceled": ("session.stopped", s.hub_push_session_stopped),
+    }.get(state, ("session.done", s.hub_push_session_done))
+    title = text.format(machine=machine)
+    named = next(
+        (
+            session[key]
+            for key in ("custom_title", "ai_title", "agent_title", "first_prompt")
+            if isinstance(session.get(key), str) and session[key].strip()
+        ),
+        command.get("repo") or "",
+    )
+    body = clean_line(named, 100)
+    if kind == "session.failed" and command.get("detail"):
+        body = f"{body}: {command['detail']}" if body else command["detail"]
+    item = {
+        **{k: v for k, v in session.items() if isinstance(v, str)},
+        "machine": machine,
+        "title": title,
+        "body": body,
+    }
+    return Event(
+        kind=kind,
+        item_id=command["session_id"],
+        space=prompt_space(app, item),
+        title=title,
+        body=clean_line(body, 140),
+        thread="sessions",
+        url=f"hub://sessions/{command['session_id']}",
+        occurrence=f"run:{command['id']}",
+        repo=item.get("repo") or None,
+        machine=machine,
+        session_id=command["session_id"],
     )
 
 

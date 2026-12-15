@@ -1075,6 +1075,12 @@ class FakePush:
     def refresh_devices(self, changed, cleared):
         self.refreshed.append((set(changed), list(cleared)))
 
+    def note_presence(self, machine, report):
+        self.presence = (machine, report)
+
+    def read_session(self, device_id, session_id):
+        self.read = (device_id, session_id)
+
     async def aclose(self) -> None:
         pass
 
@@ -1135,8 +1141,12 @@ def test_a_prompt_the_app_is_looking_at_or_answered_does_not_push(
     # Raised, then answered: every device reads its sessions and Today again, and the
     # answered prompt's notification leaves every device.
     assert center.refreshed[0] == ({"sessions", "overview"}, [])
-    assert center.refreshed[-1] == ({"sessions", "overview"}, [f"n_{answered['id']}"])
-    assert center.store.cleared == [("session", answered["id"])]
+    # What was delivered about the session leaves with it.
+    assert center.refreshed[-1] == (
+        {"sessions", "overview"},
+        [f"n_{answered['id']}", f"n_{SID}"],
+    )
+    assert center.store.cleared == [("session", answered["id"]), ("session", SID)]
 
 
 class FakeRule:

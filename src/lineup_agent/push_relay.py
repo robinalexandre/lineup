@@ -88,6 +88,9 @@ CATEGORIES = frozenset(
         "chat.reply",
         "chat.proposal",
         "session.prompt",
+        "session.done",
+        "session.failed",
+        "session.stopped",
         "channel.down",
     }
 )

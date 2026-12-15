@@ -22,6 +22,7 @@ import { settingsCopy as copy } from './copy';
 import { ConfidentialSection } from './ConfidentialSection';
 import { MainChannelsSection } from './MainChannelsSection';
 import { NeedsYouSection } from './NeedsYouSection';
+import { SessionAlertsSection } from './SessionAlertsSection';
 import { UpdatesSection } from './UpdatesSection';
 import './settings.css';
 
@@ -125,6 +126,7 @@ export function SettingsScreen() {
       </div>
       <MainChannelsSection />
       <NeedsYouSection />
+      <SessionAlertsSection />
       <ConfidentialSection />
       <UpdatesSection />
       {links.length > 0 ? (

@@ -322,6 +322,10 @@ public enum PushKind: String, LenientEnum, CaseIterable {
     case chatReply = "chat.reply"
     case chatProposal = "chat.proposal"
     case sessionPrompt = "session.prompt"
+    /// A turn of a session ended (§11.3): finished, failed, stopped. Each opens the session.
+    case sessionDone = "session.done"
+    case sessionFailed = "session.failed"
+    case sessionStopped = "session.stopped"
     case unknown
 
     public static let unknownValue = PushKind.unknown
@@ -343,7 +347,8 @@ public enum PushKind: String, LenientEnum, CaseIterable {
         case .issueUpdated: .issue
         case .handoffNew, .handoffNeedsYou, .handoffDone: .handoff
         case .reminderDue: .reminder
-        case .mealEstimated, .chatReply, .chatProposal, .sessionPrompt, .unknown: .unknown
+        case .mealEstimated, .chatReply, .chatProposal, .sessionPrompt, .sessionDone, .sessionFailed, .sessionStopped,
+            .unknown: .unknown
         }
     }
 }

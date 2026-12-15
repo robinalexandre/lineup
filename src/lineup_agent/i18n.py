@@ -603,6 +603,10 @@ class Strings:
     hub_push_session_prompt: str  # {machine}
     hub_push_session_question: str  # {machine}
     hub_push_session_plan: str  # {machine}
+    # A run from the app, or a terminal session, ended (API §11.3); led by its state's word.
+    hub_push_session_done: str  # {machine}
+    hub_push_session_failed: str  # {machine}
+    hub_push_session_stopped: str  # {machine}
     # A terminal session waiting for the user (API §8.7); answered in that terminal only.
     hub_push_session_terminal: str  # {machine}
     hub_push_session_terminal_body: str  # {what}
@@ -1713,6 +1717,9 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_session_prompt="Claude Code on {machine} asks for your go",
         hub_push_session_question="Claude Code on {machine} has a question",
         hub_push_session_plan="Claude Code on {machine} has a plan for you",
+        hub_push_session_done="Claude Code on {machine} finished",
+        hub_push_session_failed="Claude Code on {machine} failed",
+        hub_push_session_stopped="Claude Code on {machine} was stopped",
         hub_push_session_terminal="Claude Code on {machine} is waiting for you",
         hub_push_session_terminal_body="{what} · answer in the terminal",
         hub_push_session_waits={
@@ -2954,6 +2961,9 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_session_prompt="Claude Code sur {machine} attend ton accord",
         hub_push_session_question="Claude Code sur {machine} a une question",
         hub_push_session_plan="Claude Code sur {machine} te propose un plan",
+        hub_push_session_done="Claude Code sur {machine} a terminé",
+        hub_push_session_failed="Claude Code sur {machine} a échoué",
+        hub_push_session_stopped="Claude Code sur {machine} s'est arrêté",
         hub_push_session_terminal="Claude Code sur {machine} t'attend",
         hub_push_session_terminal_body="{what} · réponds dans le terminal",
         hub_push_session_waits={
@@ -4161,6 +4171,9 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_session_prompt="Claude Code en {machine} espera tu aprobación",
         hub_push_session_question="Claude Code en {machine} tiene una pregunta",
         hub_push_session_plan="Claude Code en {machine} te propone un plan",
+        hub_push_session_done="Claude Code en {machine} ha terminado",
+        hub_push_session_failed="Claude Code en {machine} ha fallado",
+        hub_push_session_stopped="Claude Code en {machine} se ha detenido",
         hub_push_session_terminal="Claude Code en {machine} te espera",
         hub_push_session_terminal_body="{what} · responde en el terminal",
         hub_push_session_waits={
@@ -5278,6 +5291,9 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_session_prompt="{machine} 上的 Claude Code 等你同意",
         hub_push_session_question="{machine} 上的 Claude Code 有个问题",
         hub_push_session_plan="{machine} 上的 Claude Code 有个计划给你",
+        hub_push_session_done="{machine} 上的 Claude Code 完成了",
+        hub_push_session_failed="{machine} 上的 Claude Code 出错了",
+        hub_push_session_stopped="{machine} 上的 Claude Code 已停止",
         hub_push_session_terminal="{machine} 上的 Claude Code 在等你",
         hub_push_session_terminal_body="{what} · 请在终端中回答",
         hub_push_session_waits={

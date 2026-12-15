@@ -288,6 +288,9 @@ def test_the_status_goes_at_most_every_fifteen_minutes(paired, hub, monkeypatch)
 def test_only_numbers_and_the_computer_name_leave(paired, hub, monkeypatch):
     now = time.time()
     client = su.Client(hub.url, su.load_token(paired))
+    monkeypatch.setattr(
+        su, "computer_presence", lambda now=None: {"idle_seconds": 7, "locked": False}
+    )
     assert su.send_status(paired, client, "mac", {}, now=now)
     (sent,) = hub.statuses
     assert set(sent) == {
@@ -300,7 +303,9 @@ def test_only_numbers_and_the_computer_name_leave(paired, hub, monkeypatch):
         "disk",
         "uptime_seconds",
         "uploader_version",
+        "presence",
     }
+    assert sent["presence"] == {"idle_seconds": 7, "locked": False}
     assert sent["uploader_version"] == su.VERSION
     assert str(paired.home) not in str(sent)
 
@@ -327,6 +332,32 @@ def test_an_unreachable_hub_is_logged_and_retried_at_the_next_run(paired, hub, m
     client = su.Client(hub.url, su.load_token(paired))
     assert not su.send_status(paired, client, "mac", state, now=now)
     assert su.status_due(state, now + 1)
+
+
+def test_presence_is_read_from_what_each_system_says(monkeypatch):
+    assert su.parse_hid_idle('    | |   "HIDIdleTime" = 212511139833\n') == 212
+    assert su.parse_hid_idle("nothing") is None
+    assert su.parse_console_locked("<key>IOConsoleLocked</key>\n\t<true/>") is True
+    assert su.parse_console_locked("<key>IOConsoleLocked</key>\n\t<false/>") is False
+    assert su.parse_console_locked("<dict/>") is None
+    assert su.parse_login_session("IdleHint=no\nLockedHint=no\n", 100.0) == (0, False)
+    since = 1_000_000 * 40
+    assert su.parse_login_session(
+        f"IdleHint=yes\nIdleSinceHint={since}\nLockedHint=yes\n", 100.0
+    ) == (60, True)
+    assert su.parse_login_session("", 100.0) == (None, None)
+
+    answers = {
+        "IOHIDSystem": '"HIDIdleTime" = 5000000000',
+        "-a": "<key>IOConsoleLocked</key><true/>",
+    }
+    monkeypatch.setattr(
+        su, "_probe_command", lambda argv: answers["IOHIDSystem" if "IOHIDSystem" in argv else "-a"]
+    )
+    assert su.computer_presence(0.0, "darwin") == {"idle_seconds": 5, "locked": True}
+    monkeypatch.setattr(su, "_probe_command", lambda argv: None)
+    assert su.computer_presence(0.0, "darwin") is None
+    assert su.computer_presence(0.0, "win32") is None
 
 
 def test_the_upload_sends_the_status_after_the_transcripts(paired, hub, monkeypatch):

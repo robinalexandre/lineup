@@ -2931,8 +2931,16 @@ async def search_sessions(request: Request, _: AppDevice) -> Response:
     return respond(request, found)
 
 
+def read_by(request: Request, device: Device, session_id: str) -> None:
+    """A device reads a session: what was delivered about it leaves the other devices
+    (docs/hub-api.md §11.3)."""
+    center = getattr(request.app.state, "hub_push", None)
+    if center is not None and getattr(center, "enabled", False):
+        center.read_session(device.id, session_id)
+
+
 @router.get("/sessions/{session_id}")
-async def get_session(session_id: str, request: Request, _: AppDevice) -> Response:
+async def get_session(session_id: str, request: Request, device: AppDevice) -> Response:
     store = session_store(request)
     detail = (
         await run_in_threadpool(store.detail, session_id)
@@ -2941,6 +2949,7 @@ async def get_session(session_id: str, request: Request, _: AppDevice) -> Respon
     )
     if detail is None:
         raise not_found("No such session.")
+    read_by(request, device, session_id)
     await with_prs(request, store, [detail["session"]])
     return respond(request, detail)
 
@@ -3100,7 +3109,7 @@ async def delete_session(session_id: str, request: Request, device: AppDevice) -
 
 
 @router.get("/sessions/{session_id}/messages")
-def get_session_messages(session_id: str, request: Request, _: AppDevice) -> Response:
+def get_session_messages(session_id: str, request: Request, device: AppDevice) -> Response:
     stream = request.query_params.get("stream", MAIN)
     anchors = [key for key in ("after", "before", "around") if key in request.query_params]
     if len(anchors) > 1:
@@ -3117,6 +3126,11 @@ def get_session_messages(session_id: str, request: Request, _: AppDevice) -> Res
         page = session_store(request).messages(session_id, stream, anchor, limit)
     if page is None:
         raise not_found("No such session or stream.")
+    # This route runs in a thread: it only notes the app looks at the session (the detail,
+    # read first, is what clears the notifications on the other devices).
+    center = getattr(request.app.state, "hub_push", None)
+    if center is not None and getattr(center, "enabled", False):
+        center.note_viewing(device.id, session_id)
     return respond(request, page)
 
 
