@@ -18,6 +18,8 @@ struct SessionsRootView: View {
             TranscriptOutlineRoute(sessionID: id)
         case .newSession:
             NewSessionSheet()
+        case .newSessionFrom(let prefill):
+            NewSessionSheet(prefill: prefill)
         case .rights(let id):
             SessionRightsScreen(sessionID: id)
         case .automations:

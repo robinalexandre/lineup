@@ -20,6 +20,9 @@ enum SessionsRemoteCopy {
     static func message(for error: APIError) -> String {
         if let refusal = error.sessionRemoteRefusal { return named("sessions.remote.refusal.\(refusal.rawValue)") }
         if case .server(409, "too_many"?, _) = error { return string("sessions.remote.shell.quick.too_many") }
+        if case .invalid(let field?, _) = error, field == "base" || field.hasPrefix("source") {
+            return string("sessions.remote.new.base.old")
+        }
         if case .invalid(let field?, _) = error {
             if field == "repo" || field == "label" || field.hasPrefix("commands") { return string("sessions.remote.shell.quick.invalid") }
             if field == "branch" { return string("sessions.remote.new.branch.invalid") }

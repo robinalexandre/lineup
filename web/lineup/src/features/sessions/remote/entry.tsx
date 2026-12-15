@@ -6,7 +6,8 @@ import { paths } from '../../../app/links';
 import { Icon } from '../../../design/Icon';
 import { remoteCopy } from './copy';
 import { NewSessionDialog } from './NewSessionDialog';
-import { usePendingPrompts, useRemoteStatus } from './queries';
+import type { StartSourceInput } from '../../../api/sessionsRemote';
+import { fromIssueOffered, usePendingPrompts, useRemoteStatus } from './queries';
 import './remote.css';
 
 /** « Nouvelle session » and the way to the computers' switches, above the list. */
@@ -31,6 +32,18 @@ export function SessionsRemoteBar() {
       {starting ? <NewSessionDialog status={status.data} onClose={() => setStarting(false)} /> : null}
     </div>
   );
+}
+
+/** New session opened from an issue's or a pull request's page, pre-filled with it. */
+export function StartFromSourceSheet({ source, onClose }: { source: StartSourceInput; onClose: () => void }) {
+  const status = useRemoteStatus();
+  if (!status.data) return null;
+  return <NewSessionDialog status={status.data} onClose={onClose} prefill={source} />;
+}
+
+/** Whether an issue's or a pull request's page offers "Start a session". */
+export function startFromSourceOffered(): boolean {
+  return fromIssueOffered();
 }
 
 /** How many prompts and questions wait for the user, on every computer. */

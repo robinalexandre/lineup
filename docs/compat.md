@@ -211,6 +211,15 @@ Code commands. An uploader 1.7 sends `coding_agent` and `native_id`, which an ol
 as unknown fields: there, a Codex session is listed like any other, without its agent's name,
 and its resume line is Claude Code's.
 
+Starting from an issue or a pull request (`sessions_from_issue`,
+[sessions.md](sessions.md#starting-from-an-issue-or-a-pull-request)) adds optional `source` and
+`base` fields to a start, two routes (`/sessions/remote/issue-templates`) and `source` on a
+session; `base` and `pr` on a runner's command, and `start_source` in an agent's `supports`.
+An app offers the source and base fields only on a hub that lists the feature, and sends a base
+or a pull request only to a computer whose runner says `start_source`; an older hub never sees
+the fields, and a hub refuses them with `422 agent_unsupported` for an older runner. An older
+runner ignores unknown command fields, which is why the hub never sends them there.
+
 Racing agents (`sessions_race`, [hub-api.md §8.10](hub-api.md#810-racing-agents-on-one-task))
 are new routes and optional fields: `models` on a computer's agents, `model` on a command and
 on a start's body, `model` and `diff` on a runner's command, `diff` on a runner's ending event.

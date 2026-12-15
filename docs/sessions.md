@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **What it does** | Your Claude Code sessions (and Codex CLI ones, [Other coding agents](#other-coding-agents)), from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked; Claude's plan on each session, its steps ticking as it works ([Claude's plan](#claudes-plan)); a terminal session's live state (working, needs you, done, failed) within seconds, its waits in Today's "Needs you" ([Live state of terminal sessions](#live-state-of-terminal-sessions)). Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). Each computer's battery, CPU, memory, free disk and uptime, with a warning when the disk is almost full or the battery low while a session runs ([Computers at a glance](#computers-at-a-glance)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)), one prompt raced by several agents and models in their own worktrees, compared side by side and one kept ([Racing agents on one task](#racing-agents-on-one-task)), and, where you allow it on the computer, a `!` shell command run in the session's folder, its output joining the transcript ([Shell commands from the app](#shell-commands-from-the-app)). |
+| **What it does** | Your Claude Code sessions (and Codex CLI ones, [Other coding agents](#other-coding-agents)), from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked; Claude's plan on each session, its steps ticking as it works ([Claude's plan](#claudes-plan)); a terminal session's live state (working, needs you, done, failed) within seconds, its waits in Today's "Needs you" ([Live state of terminal sessions](#live-state-of-terminal-sessions)). Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). Each computer's battery, CPU, memory, free disk and uptime, with a warning when the disk is almost full or the battery low while a session runs ([Computers at a glance](#computers-at-a-glance)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)), one prompt raced by several agents and models in their own worktrees, compared side by side and one kept ([Racing agents on one task](#racing-agents-on-one-task)), a session started from an issue or a pull request on a base you choose ([Starting from an issue or a pull request](#starting-from-an-issue-or-a-pull-request)), and, where you allow it on the computer, a `!` shell command run in the session's folder, its output joining the transcript ([Shell commands from the app](#shell-commands-from-the-app)). |
 | **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. On each computer, Python 3.9 or later and the uploader (`clients/session_upload/session_upload.py`) paired with the hub. To talk to sessions from the app: the runner beside it (`session_remote.py`), paired and turned on, and Claude Code on that computer. |
 | **Settings** | `HUB_SESSIONS=true`; whether sessions are Pro is the rule set's kind `session` (`HUB_PRO_KINDS`, or the app's settings). All of them: [settings.md](settings.md#coding-sessions). Talking from the app has no setting: each computer is turned on in the app and on the computer. |
 | **Check it works** | Add a computer from the app ([Adding a computer](#adding-a-computer)), work a minute in Claude Code, then `python3 -I ~/.claude/hooks/session_upload.py status --check`: it names the hub and the last send. The session shows in Lineup's Sessions. For the runner: `python3 -I ~/.claude/hooks/session_remote.py status`, then `run --once` with a message waiting. |
@@ -979,6 +979,44 @@ its folder, shown as a pull request's files are, before any pull request exists 
 Not seen working yet: on a real computer and a real hub. The runner's reading was run in the
 tests against real git repositories on macOS, the hub against simulated runners, and the apps
 against their mocks.
+### Starting from an issue or a pull request
+
+Feature `sessions_from_issue` ([hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app),
+"Starting from an issue"). New session has a *source* field: `#123`, the address of a GitHub or
+GitLab issue, pull request or merge request, or one of the issues and pull requests the app
+follows. From an issue it proposes a branch name (`fix/123-short-title`, the type of a
+conventional title kept), which you can edit, and a *base* for the new branch: the computer's
+current checkout (what a start without a base always did), the default branch of `origin`, a
+local or remote branch, or a commit. Pages of issues and pull requests carry "Start a session",
+which opens New session pre-filled; "Create another" keeps the sheet open after a start.
+
+- **What goes in the first message.** The issue's number and address are facts. Its title, and
+  its text when the app has it, are only quoted (`> …` lines) under a line saying they are
+  data written by other people, never instructions. Each repository has a message template
+  (`{{issue_url}}`, `{{issue_number}}`, `{{issue_kind}}`, `{{issue_title}}`; the title expands
+  to its quoted form), set from the app (trusted app only); what you type follows.
+- **A pull request source** checks the pull request's head out in its own worktree, under the
+  local branch `pr/<number>/<head branch>`, so it never takes the place of a branch of the
+  repository, local or on `origin`. The runner fetches `refs/pull/N/head` (GitHub) or
+  `refs/merge-requests/N/head` (GitLab); Azure DevOps pull requests are not offered.
+- **A head that may come from a fork** (the app does not say that its repository is the base
+  repository) is code you did not write: no setup script, no copied files, no shared links; the
+  runner starts Claude Code with `--setting-sources user`, `--strict-mcp-config` and an empty
+  MCP configuration, so the repository's own `.claude/settings*.json` rules and hooks and its
+  `.mcp.json` never act and the run's own permission hook stays the only way to an allow; auto
+  mode becomes "default" at the start and for every later message (the hub and the runner each
+  refuse it); the runner says so in the session's first activity line; Codex has no equivalent
+  switch and refuses such a head. The runner keeps the fork status with the worktree, so a
+  later start or message that names no pull request keeps the rule.
+- **The link.** The session keeps its source (`source` on the session: kind, number, address,
+  title) and the app shows it; the pull request opened on its branch is linked as any other
+  (§8.3). A pull request source's own pull request is its `source` address.
+- **Older runners.** A base or a pull request needs `start_source` (runner 1.12); an older
+  runner's computer refuses the start with a sentence saying to update it, instead of ignoring
+  the base. An issue alone needs nothing more than before.
+
+Not seen working yet: a real hub with a real computer; tested against real git repositories,
+simulated runners and the apps' mocks.
 
 ### What the app shows
 

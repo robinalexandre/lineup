@@ -26,8 +26,12 @@ import {
   type BarButton,
   type MenuEntry,
 } from './components';
+import { fromIssueCopy } from '../sessions/remote/fromIssueCopy';
+import { startFromSourceOffered } from '../sessions/remote/entry';
+import { fromPullRequest } from '../sessions/remote/startSource';
 import { useDevCommands } from './commands';
 import { devCopy } from './copy';
+import { useDevUi } from './DevUi';
 import { Mark } from './DevIcon';
 import { Markdown } from './Markdown';
 import {
@@ -142,10 +146,21 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
   const stackedOn = pr.after !== null ? query.data?.data.prs.find((p) => p.number === pr.after && p.repo === pr.repo) : undefined;
   const note = trackingNote(pr);
   const latestSession = pr.sessions?.[0];
+  const ui = useDevUi();
+  const startSource = fromPullRequest(pr);
 
   return (
     <article className="dev-detail">
-      <ActionBar title={ref} primary={primaryButton} entries={entries} />
+      <ActionBar
+        title={ref}
+        primary={primaryButton}
+        entries={entries}
+        extra={
+          startSource && startFromSourceOffered() && !isFinal(pr.status)
+            ? { label: fromIssueCopy.start, onClick: () => ui.open({ kind: 'startSession', source: startSource }) }
+            : null
+        }
+      />
       <DetailHeader title={pr.title} subtitle={`${pr.source} → ${pr.target}`}>
         <HostChip host={pr.host} />
         {note ? <Chip icon="person">{note}</Chip> : null}

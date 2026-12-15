@@ -207,6 +207,20 @@ export interface SessionSummary {
   /** What the user said done means for this piece of work, given to the agent with the first message. */
   done_means?: string | null;
   has_note?: boolean;
+  /** The issue or pull request the session was started from (`sessions_from_issue`); its pull
+   * request, once one is opened on its branch, is in `prs`. Absent on an older hub. */
+  source?: SessionSource | null;
+}
+
+export interface SessionSource {
+  kind: 'issue' | 'pr';
+  number: number;
+  url: string;
+  title: string;
+  host?: 'github' | 'gitlab';
+  head?: string;
+  /** A pull request whose head may come from a fork: no setup, asks before every action. */
+  fork?: boolean;
 }
 
 /** A session's tokens and lines, counted by its computer; the cost is an estimate at list price. */

@@ -43,7 +43,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.11"
+VERSION = "1.12"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -296,6 +296,144 @@ def worktree_for(repo: str, branch: str, made: Callable[[str, bool], None] | Non
     return target
 
 
+COMMIT = re.compile(r"[0-9a-f]{7,64}")
+BASE_KINDS = ("default", "branch", "commit")
+PR_HOSTS = {"github": "refs/pull/{}/head", "gitlab": "refs/merge-requests/{}/head"}
+
+
+def valid_base(base: Any) -> bool:
+    """``{"kind": "default"}``, ``{"kind": "branch", "ref": <plain branch, or origin/<branch>>}``
+    or ``{"kind": "commit", "ref": <hex id>}``: nothing git would take as an option."""
+    if not isinstance(base, dict) or set(base) - {"kind", "ref"}:
+        return False
+    kind, ref = base.get("kind"), base.get("ref")
+    if kind == "default":
+        return ref is None
+    if kind == "branch":
+        return isinstance(ref, str) and valid_branch(ref)
+    return kind == "commit" and isinstance(ref, str) and bool(COMMIT.fullmatch(ref))
+
+
+def valid_pr(pr: Any) -> bool:
+    if not isinstance(pr, dict) or set(pr) - {"number", "host", "fork"}:
+        return False
+    number = pr.get("number")
+    return (
+        type(number) is int
+        and 0 < number < 10**9
+        and pr.get("host") in PR_HOSTS
+        and pr.get("fork") in (None, True, False)
+    )
+
+
+def pr_branch(pr: dict[str, Any]) -> str:
+    """Where a pull request's head lives here: ``pr/<number>/<head branch>``."""
+    return f"pr/{pr['number']}/"
+
+
+def pr_untrusted(pr: Any) -> bool:
+    """A head that may come from another repository: anything but a head said to be this
+    repository's own."""
+    return isinstance(pr, dict) and pr.get("fork") is not False
+
+
+UNTRUSTED_AUTO = "Code from a pull request head that may be a fork never runs in auto mode."
+UNTRUSTED_CODEX = (
+    "Codex cannot ignore a repository's own configuration: a pull request head that may be "
+    "a fork runs with Claude Code only."
+)
+
+
+def untrusted_run(files: Files, command: dict[str, Any], cwd: str | None) -> bool:
+    """Whether a command runs on code that may come from a fork: a pull request start that
+    is not vouched for, a worktree recorded as one (so every later message keeps the rule
+    even when it names no pull request), or any ``pr/`` branch."""
+    entry = made_worktrees(files).get(worktree_id(cwd)) if cwd else None
+    if entry and entry.get("fork"):
+        return True
+    if command.get("pr") is not None:
+        return pr_untrusted(command["pr"])
+    return str(command.get("branch") or "").startswith("pr/")
+
+
+def _fetch(repo: str, *refspec: str) -> bool:
+    try:
+        return _git(repo, "fetch", "--quiet", "origin", *refspec).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def _resolved(repo: str, ref: str) -> str | None:
+    found = _git(repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+    return found.stdout.strip() if found.returncode == 0 and found.stdout.strip() else None
+
+
+def start_point(repo: str, base: dict[str, Any]) -> str:
+    """The commit a new branch starts from. The default branch and a named branch are
+    refreshed from ``origin`` first (best effort: an offline computer starts from what it
+    has); a commit must already be known here."""
+    kind, ref = base["kind"], base.get("ref")
+    if kind == "commit":
+        found = _resolved(repo, ref)
+        if found is None:
+            raise RuntimeError("that commit is not known on this computer")
+        return found
+    if kind == "default":
+        head = _git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+        name = head.stdout.strip().removeprefix("origin/") if head.returncode == 0 else ""
+        names = [name] if name and valid_branch(name) else ["main", "master"]
+    else:
+        names = [ref.removeprefix("origin/")]
+    for name in names:
+        _fetch(repo, f"refs/heads/{name}:refs/remotes/origin/{name}")
+        found = _resolved(repo, f"refs/remotes/origin/{name}") or _resolved(
+            repo, f"refs/heads/{name}"
+        )
+        if found:
+            return found
+    raise RuntimeError("that base is not a branch of this repository")
+
+
+def pr_head_commit(repo: str, pr: dict[str, Any]) -> str:
+    """The commit a pull request's head branch is at, fetched from ``origin``."""
+    if not _fetch(repo, PR_HOSTS[pr["host"]].format(pr["number"])):
+        raise RuntimeError("git could not fetch that pull request")
+    found = _resolved(repo, "FETCH_HEAD")
+    if found is None:
+        raise RuntimeError("git could not fetch that pull request")
+    return found
+
+
+def worktree_from(
+    repo: str,
+    branch: str,
+    base: dict[str, Any] | None,
+    pr: dict[str, Any] | None,
+    made: Callable[[str, bool], None] | None = None,
+) -> str:
+    """``worktree_for``, but a branch that does not exist yet starts from the base asked for,
+    or from the head of the pull request (its head branch, checked out in its own worktree).
+    A branch that exists, or has a worktree, is used as it is."""
+    if base is None and pr is None:
+        return worktree_for(repo, branch, made)
+    if not valid_branch(branch) or _git(repo, "check-ref-format", "--branch", branch).returncode:
+        raise RuntimeError("not a plain branch name")
+    if pr and not branch.startswith(pr_branch(pr)):
+        # Never a branch of the repository itself, local or on origin.
+        raise RuntimeError("a pull request is checked out under pr/<number>/")
+    taken = [f"refs/heads/{branch}"] + ([] if pr else [f"refs/remotes/origin/{branch}"])
+    if any(_git(repo, "show-ref", "--verify", "--quiet", ref).returncode == 0 for ref in taken):
+        return worktree_for(repo, branch, made)
+    start = pr_head_commit(repo, pr) if pr else start_point(repo, base or {"kind": "default"})
+    target = worktree_path(repo, branch)
+    added = _git(repo, "worktree", "add", "--no-track", "-b", branch, target, start)
+    if added.returncode:
+        raise RuntimeError("git could not add a worktree: " + added.stderr.strip()[:200])
+    if made is not None:
+        made(target, True)
+    return target
+
+
 def open_in_a_terminal(paths: Any, session_id: str, own: set[int]) -> bool:
     """The session runs in a process this runner did not start (a terminal, an IDE)."""
     for record in paths.registry.glob("*.json"):
@@ -386,9 +524,16 @@ def _save_worktrees(files: Files, made: dict[str, dict[str, Any]]) -> None:
 
 
 def remember_worktree(
-    files: Files, repo: str, folder: str, branch: str, path: str, new_branch: bool
+    files: Files,
+    repo: str,
+    folder: str,
+    branch: str,
+    path: str,
+    new_branch: bool,
+    fork: bool = False,
 ) -> None:
-    """A worktree this runner just added, and whether it made its branch too."""
+    """A worktree this runner just added, whether it made its branch too, and whether it
+    holds a pull request head that may come from a fork (kept for every later message)."""
     with _worktrees_lock:
         made = made_worktrees(files)
         made[worktree_id(path)] = {
@@ -399,6 +544,7 @@ def remember_worktree(
             "made_branch": new_branch,
             "made_at": su.iso(time.time()),
             "sessions": [],
+            **({"fork": True} if fork else {}),
         }
         # The commit it started from: a race's diff is everything since (worktree_diff).
         base = _git(path, "rev-parse", "HEAD")
@@ -1830,6 +1976,7 @@ def claude_args(
     settings_file: Path,
     resume: bool | None = None,
     shared: bool = False,
+    untrusted: bool = False,
 ) -> list[str]:
     """The command line: fixed flags and checked values only. The user's messages go on
     stdin as stream-json lines, never here, so nothing they type is read as an option or
@@ -1849,7 +1996,15 @@ def claude_args(
     # ExitPlanMode. The run's PermissionRequest hook answers every prompt first (and denies
     # on any failure), so nothing waits on this stdin for an answer.
     args += ["--permission-prompt-tool", "stdio"]
+    if untrusted and mode == "auto":
+        raise RuntimeError(UNTRUSTED_AUTO)
     args += ["--permission-mode", mode, "--settings", str(settings_file)]
+    if untrusted:
+        # Code that may come from a fork: its own .claude/settings*.json (allow rules, hooks),
+        # .mcp.json and servers are never read, so the run's PermissionRequest hook stays the
+        # only way to an allow.
+        args += ["--setting-sources", "user", "--strict-mcp-config", "--mcp-config"]
+        args += ['{"mcpServers":{}}']
     args += model_args("claude", command)
     args += ["--resume", session_id] if resume else ["--session-id", session_id]
     if shared:
@@ -2130,19 +2285,42 @@ def folder_for(
         raise RuntimeError("this folder is gone")
     branch = command.get("branch")
     if branch:
+        pr = command.get("pr")
+        fork = pr_untrusted(pr) if pr is not None else str(branch).startswith("pr/")
 
         def made(path: str, new_branch: bool) -> None:
-            remember_worktree(runner.files, repo, root, branch, path, new_branch)
+            remember_worktree(runner.files, repo, root, branch, path, new_branch, fork)
+            if fork:
+                # Code from a head that may be a fork: no copied files, no shared links, no
+                # setup script.
+                return
             share = AGENTS[agent].supports["shared_folders"]
             prepare_worktree(runner.files, config, repo, root, path, share=share)
             if added is not None:
                 added(repo, root, path)
 
-        folder = worktree_for(folder, branch, made)
+        folder = worktree_from(folder, branch, command.get("base"), command.get("pr"), made)
         if not allowed(config, folder):
             raise RuntimeError("that branch's worktree is outside the folders allowed here")
     note_session(runner.files, folder, command["session_id"])
     return folder
+
+
+FORK_NOTICE = (
+    "Pull request head that may come from a fork: no setup script, copied files or shared "
+    "links, and every action asks first (not auto mode)."
+)
+
+
+def tell_fork(runner: Runner, delivery: Delivery) -> None:
+    """The first activity line of a session on a pull request head that may be a fork."""
+    if pr_untrusted(delivery.command.get("pr")):
+        tell(
+            runner,
+            delivery,
+            "activity",
+            items=[{"kind": "tool", "tool": "Lineup", "text": FORK_NOTICE}],
+        )
 
 
 def tell(
@@ -2662,6 +2840,7 @@ class Live:
                 cwd = self.cwd = folder_for(
                     self.runner, self.first.command, lambda *made: added.append(made)
                 )
+            tell_fork(self.runner, self.first)
             # Outside the lock (it may take minutes); the worktree counts as in use meanwhile.
             for repo, folder, path in added:
                 run_setup_script(
@@ -2682,7 +2861,12 @@ class Live:
                 self.runner.paths, self.session_id
             )
             args = claude_args(
-                self.runner.claude, self.first.command, settings_file, resume, shared
+                self.runner.claude,
+                self.first.command,
+                settings_file,
+                resume,
+                shared,
+                untrusted_run(files, self.first.command, cwd),
             )
             # The rights the session gets from its folder, for the app's page about them.
             self.rights = rights_of(cwd, self.runner.config, self.mode, settings, shared)
@@ -2993,6 +3177,9 @@ class CodexRun(Live):
                 cwd = self.cwd = folder_for(
                     self.runner, self.first.command, lambda *made: added.append(made), "codex"
                 )
+            tell_fork(self.runner, self.first)
+            if untrusted_run(files, self.first.command, cwd):
+                raise RuntimeError(UNTRUSTED_CODEX)
             for repo, folder, path in added:
                 run_setup_script(
                     files, self.runner.config, repo, folder, path, lambda: bool(self.stops)
@@ -3300,6 +3487,8 @@ SUPPORTS = (
     # Runner 1.9: the "auto" permission mode, and the session shown in the agent's own app.
     "auto",
     "remote_control",
+    # Runner 1.12: a new branch from a chosen base, and a pull request's head branch.
+    "start_source",
 )
 
 
@@ -3362,6 +3551,7 @@ class Codex:
         "live": True,
         "plan": True,
         "auto": True,
+        "start_source": True,
     }
 
     def supports_here(self, files: Files) -> dict[str, bool]:
@@ -3403,6 +3593,8 @@ class Codex:
             return "Shell commands from Lineup run in Claude Code sessions only."
         if command.get("attachments"):
             return "Codex sessions take text only from Lineup."
+        if pr_untrusted(command.get("pr")):
+            return UNTRUSTED_CODEX
         return None
 
     def run(self, runner: Runner, delivery: Delivery) -> CodexRun:
@@ -4391,6 +4583,17 @@ def _sane(command: Any) -> bool:
     if model is not None and not (isinstance(model, str) and MODEL.fullmatch(model)):
         return False
     if command.get("diff") not in (None, True, False):
+        return False
+    base, pr = command.get("base"), command.get("pr")
+    if (base is not None and not valid_base(base)) or (pr is not None and not valid_pr(pr)):
+        return False
+    if (base is not None or pr is not None) and not branch:
+        return False
+    if pr is not None and (
+        not isinstance(branch, str)
+        or not branch.startswith(pr_branch(pr))
+        or (pr_untrusted(pr) and command.get("permission_mode") == "auto")
+    ):
         return False
     if command.get("kind") == "shell":
         # A shell command: its command and its time limit, nothing that would reach Claude.

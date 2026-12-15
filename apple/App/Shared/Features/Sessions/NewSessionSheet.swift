@@ -6,6 +6,10 @@ import SwiftUI
 /// "Nouvelle session" (DESIGN §6.7): a computer that is ready, a repository it allows, an
 /// optional branch, the mode and the first message. The session is listed at once and opens.
 struct NewSessionSheet: View {
+    /// Set when the sheet is opened from an issue or a pull request page.
+    var prefill: StartPrefill?
+
+    @Environment(DevStore.self) private var dev
     @Environment(SessionsRemoteStore.self) private var remote
     @Environment(SessionsStore.self) private var sessions
     @Environment(Router.self) private var router
@@ -25,6 +29,22 @@ struct NewSessionSheet: View {
     @State private var problem: String?
     /// One key for the sheet: a start whose answer was lost and is tapped again starts once.
     @State private var key = UUID().uuidString.lowercased()
+    /// What the source field holds as typed, and what it was understood as.
+    @State private var sourceText = ""
+    @State private var source: StartSource?
+    /// The branch the sheet proposed from the source: a branch still equal to it is replaced by
+    /// the next proposal, one the user changed is never touched.
+    @State private var proposedBranch = ""
+    @State private var prefillApplied = false
+    @State private var baseChoice = BaseChoice.checkout
+    @State private var baseRef = ""
+    /// "Create another" keeps the sheet open after a start.
+    @State private var another = false
+    @State private var editingTemplate = false
+
+    enum BaseChoice: Hashable, CaseIterable {
+        case checkout, `default`, branch, commit
+    }
     /// "Course entre agents" (§8.10): the same message to 2 to 4 runs, each an agent and a model.
     @State private var racing = false
     @State private var raceRuns = [RaceChoice(), RaceChoice()]
@@ -41,11 +61,101 @@ struct NewSessionSheet: View {
     private var trimmedBranch: String { branch.trimmingCharacters(in: .whitespaces) }
     private var branchIsValid: Bool { trimmedBranch.isEmpty || RemoteStart.isPlainBranch(trimmedBranch) }
     private var trimmedText: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    // MARK: Source and base (hub-api.md §8.4, "Starting from an issue")
+
+    private var offersSource: Bool { capabilities.startsFromIssue && !racing }
+    private var isPullRequest: Bool { source?.kind == .pr }
+    /// A pull request is checked out on its own head branch; the other branch is the field's.
+    private var effectiveBranch: String { source?.kind == .pr ? (source?.head ?? "") : trimmedBranch }
+    private var runnerTakesBase: Bool { chosen?.supports(agent).startSource == true }
+    private var trimmedBaseRef: String { baseRef.trimmingCharacters(in: .whitespaces) }
+    private var base: StartBase? {
+        switch baseChoice {
+        case .checkout: nil
+        case .default: StartBase(kind: .default)
+        case .branch: StartBase(kind: .branch, ref: trimmedBaseRef)
+        case .commit: StartBase(kind: .commit, ref: trimmedBaseRef.lowercased())
+        }
+    }
+    /// A base needs the branch to make from it, a valid ref, and a runner that can start from one.
+    private var baseProblem: String? {
+        guard offersSource, !isPullRequest, let base else { return nil }
+        if !runnerTakesBase { return SessionsRemoteCopy.string("sessions.remote.new.base.old") }
+        if effectiveBranch.isEmpty { return SessionsRemoteCopy.string("sessions.remote.new.base.needs_branch") }
+        if !base.isValid { return SessionsRemoteCopy.string("sessions.remote.new.base.invalid") }
+        return nil
+    }
+    private var sourceProblem: String? {
+        if sourceText.trimmingCharacters(in: .whitespaces).isEmpty || source != nil { return nil }
+        switch StartSourceParser.parse(sourceText) {
+        case nil: return SessionsRemoteCopy.string("sessions.remote.new.source.unknown")
+        default: return SessionsRemoteCopy.string("sessions.remote.new.source.notfollowed")
+        }
+    }
+    private var followedChoices: [StartSource] {
+        let issues = (dev.activity?.issues ?? []).filter { $0.state == .open }.compactMap { StartSource(issue: $0) }
+        let prs = (dev.activity?.prs ?? []).filter { $0.status == .open || $0.status == .active }.compactMap { StartSource(pullRequest: $0) }
+        return Array((issues + prs).prefix(40))
+    }
+
+    /// What a typed `#123` or address is among the followed issues and pull requests; an address
+    /// alone is an issue (its title unknown), never a pull request (its head branch is unknown).
+    private func resolve(_ typed: String) -> StartSource? {
+        let choices = followedChoices
+        switch StartSourceParser.parse(typed) {
+        case nil: return nil
+        case .number(let number)?:
+            let here = choices.filter { $0.number == number && repoMatches($0) }
+            return here.first ?? choices.first { $0.number == number }
+        case .url(let kind, let number, let url, let host)?:
+            if let known = choices.first(where: { $0.url == url }) { return known }
+            return kind == .issue ? StartSource(kind: .issue, number: number, url: url, title: "", host: host) : nil
+        }
+    }
+
+    private func repoMatches(_ item: StartSource) -> Bool {
+        guard let url = URL(string: item.url) else { return false }
+        return url.path.split(separator: "/").contains { $0 == Substring(repo) }
+    }
+
+    private func setSource(_ picked: StartSource?) {
+        source = picked
+        if let picked {
+            sourceText = picked.url
+            if let name = picked.repoName, let match = chosen?.repos.first(where: { $0.id == name }) { repo = match.id }
+            if picked.kind == .issue {
+                let proposal = StartSourceParser.proposedBranch(number: picked.number, title: picked.title)
+                if branch.isEmpty || branch == proposedBranch { branch = proposal }
+                proposedBranch = proposal
+                if baseChoice == .checkout, runnerTakesBase { baseChoice = .default }
+            } else {
+                if branch == proposedBranch { branch = "" }
+                proposedBranch = ""
+            }
+        } else {
+            if branch == proposedBranch { branch = "" }
+            proposedBranch = ""
+        }
+    }
+
+    private func applyPrefill() {
+        guard !prefillApplied, let prefill, chosen != nil else { return }
+        prefillApplied = true
+        sourceText = prefill.source.url
+        if let repo = prefill.repo, let match = chosen?.repos.first(where: { $0.id == repo }) { self.repo = match.id }
+        setSource(prefill.source)
+    }
+
+    private var forkNote: Bool { isPullRequest && (mode == "auto") }
     /// Only the agents the computer's runner found, on a hub that names them.
     private var agents: [MachineAgent] { chosen?.startAgents(offered: capabilities.drivesOtherAgents) ?? MachineAgent.claudeOnly }
 
     private var canStart: Bool {
-        guard !isStarting, chosen != nil, !(chosen?.repos.isEmpty ?? true), branchIsValid, !trimmedText.isEmpty else { return false }
+        guard !isStarting, chosen != nil, !(chosen?.repos.isEmpty ?? true), branchIsValid, !trimmedText.isEmpty || source != nil,
+            baseProblem == nil
+        else { return false }
+        if source?.kind == .pr, !runnerTakesBase { return false }
         if racing {
             return Race.runs.contains(raceRuns.count) && raceRuns.allSatisfy { run in agents.contains(where: { $0.id == run.agent }) }
         }
@@ -92,7 +202,11 @@ struct NewSessionSheet: View {
             pickDefaults()
             await sessions.refreshPlanUsage()
         }
+        .task { if capabilities.startsFromIssue { await remote.refreshIssueTemplates() } }
         .onChange(of: machine) { _, _ in pickRepo() }
+        .sheet(isPresented: $editingTemplate) {
+            IssueTemplateSheet(repo: repo, template: remote.issueTemplate(for: repo))
+        }
         .interactiveDismissDisabled(!trimmedText.isEmpty)
         .presentationDetents([.large])
         #if os(macOS)
@@ -102,6 +216,7 @@ struct NewSessionSheet: View {
 
     private var form: some View {
         Form {
+            if offersSource { sourceSection }
             Section {
                 Picker(SessionsRemoteCopy.string("sessions.remote.new.computer"), selection: $machine) {
                     ForEach(ready) { machine in
@@ -125,21 +240,33 @@ struct NewSessionSheet: View {
                     }
                 }
                 .disabled(chosen?.repos.isEmpty ?? true)
-                TextField(SessionsRemoteCopy.string("sessions.remote.new.branch"), text: $branch, prompt: Text(verbatim: "feat/export-csv"))
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .accessibilityIdentifier("NewSessionBranch")
+                if let head = source?.head, isPullRequest {
+                    LabeledContent(SessionsRemoteCopy.string("sessions.remote.new.branch")) {
+                        Text(verbatim: head).font(.hub.ref(.body)).textSelection(.enabled)
+                    }
+                } else {
+                    TextField(SessionsRemoteCopy.string("sessions.remote.new.branch"), text: $branch, prompt: Text(verbatim: "feat/export-csv"))
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                        .accessibilityIdentifier("NewSessionBranch")
+                }
                 if !branchIsValid {
                     Text(SessionsRemoteCopy.string("sessions.remote.new.branch.invalid"))
                         .font(.hub.footnote)
                         .foregroundStyle(Color.hub.statusAttentionText)
                 }
+                if offersSource, !isPullRequest { baseRows }
                 Picker(SessionsRemoteCopy.string("sessions.remote.composer.mode"), selection: $mode) {
                     ForEach(remote.overview?.permissionModes ?? RemoteOverview.knownModes, id: \.self) { mode in
                         Text(SessionsRemoteCopy.mode(mode)).tag(mode)
                     }
+                }
+                if forkNote {
+                    Text(SessionsRemoteCopy.string("sessions.remote.new.fork.mode"))
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
                 }
             } footer: {
                 Text(
@@ -147,7 +274,7 @@ struct NewSessionSheet: View {
                         ? SessionsRemoteCopy.string("sessions.race.branch.footer")
                         : SessionsRemoteCopy.string("sessions.remote.new.branch.footer"))
             }
-            if capabilities.raceOffered {
+            if capabilities.raceOffered, source == nil {
                 raceSection
             }
             if chosen?.repos.isEmpty == true {
@@ -172,10 +299,108 @@ struct NewSessionSheet: View {
                     Text(SessionsRemoteCopy.string("sessions.remote.new.footer"))
                 }
             }
+            if offersSource {
+                Section {
+                    Toggle(SessionsRemoteCopy.string("sessions.remote.new.another"), isOn: $another)
+                        .accessibilityIdentifier("NewSessionAnother")
+                } footer: {
+                    Text(SessionsRemoteCopy.string("sessions.remote.new.another.help"))
+                }
+            }
         }
         .formStyle(.grouped)
         .tint(Color.hub.tint)
         .disabled(isStarting)
+    }
+
+    /// The issue or pull request the session starts from: typed (`#123`, an address) or picked
+    /// among the followed ones. Its title and number are the first message, never its body.
+    @ViewBuilder
+    private var sourceSection: some View {
+        Section {
+            if let source {
+                LabeledContent(SessionsRemoteCopy.string("sessions.remote.new.source")) {
+                    HStack {
+                        Text(verbatim: source.title.isEmpty ? source.label : "\(source.label) \(source.title)")
+                            .lineLimit(2)
+                        Button { setSource(nil); sourceText = "" } label: {
+                            Label(SessionsRemoteCopy.string("sessions.remote.new.source.clear"), systemImage: "xmark.circle.fill")
+                                .labelStyle(.iconOnly)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+                if let head = source.head {
+                    Text(SessionsRemoteCopy.string("sessions.remote.new.source.head \(head)"))
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                    Text(SessionsRemoteCopy.string("sessions.remote.new.source.fork"))
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if source.kind == .issue {
+                    Button(SessionsRemoteCopy.string("sessions.remote.template.edit")) { editingTemplate = true }
+                        .accessibilityIdentifier("NewSessionTemplate")
+                }
+            } else {
+                TextField(
+                    SessionsRemoteCopy.string("sessions.remote.new.source"), text: $sourceText,
+                    prompt: Text(SessionsRemoteCopy.string("sessions.remote.new.source.placeholder"))
+                )
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+                #endif
+                .onChange(of: sourceText) { _, typed in
+                    if let found = resolve(typed) { setSource(found) }
+                }
+                .accessibilityIdentifier("NewSessionSource")
+                if !followedChoices.isEmpty {
+                    Menu(SessionsRemoteCopy.string("sessions.remote.new.source.pick")) {
+                        ForEach(followedChoices, id: \.url) { item in
+                            Button("\(item.label) \(item.title)") { setSource(item) }
+                        }
+                    }
+                }
+                if let sourceProblem {
+                    Text(sourceProblem).font(.hub.footnote).foregroundStyle(Color.hub.statusAttentionText)
+                }
+            }
+        } footer: {
+            if source != nil { Text(SessionsRemoteCopy.string("sessions.remote.new.source.footer")) }
+        }
+    }
+
+    /// Where a new branch starts: the folder's checkout (as before), the default branch, a local or
+    /// remote branch, or a commit.
+    @ViewBuilder
+    private var baseRows: some View {
+        Picker(SessionsRemoteCopy.string("sessions.remote.new.base"), selection: $baseChoice) {
+            Text(SessionsRemoteCopy.string("sessions.remote.new.base.checkout")).tag(BaseChoice.checkout)
+            Text(SessionsRemoteCopy.string("sessions.remote.new.base.default")).tag(BaseChoice.default)
+            Text(SessionsRemoteCopy.string("sessions.remote.new.base.branch")).tag(BaseChoice.branch)
+            Text(SessionsRemoteCopy.string("sessions.remote.new.base.commit")).tag(BaseChoice.commit)
+        }
+        .accessibilityIdentifier("NewSessionBase")
+        if baseChoice == .branch || baseChoice == .commit {
+            TextField(
+                SessionsRemoteCopy.string("sessions.remote.new.base"), text: $baseRef,
+                prompt: Text(
+                    baseChoice == .branch
+                        ? SessionsRemoteCopy.string("sessions.remote.new.base.branch.prompt")
+                        : SessionsRemoteCopy.string("sessions.remote.new.base.commit.prompt"))
+            )
+            .font(.hub.ref(.body))
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+            .accessibilityIdentifier("NewSessionBaseRef")
+        }
+        if let baseProblem {
+            Text(baseProblem).font(.hub.footnote).foregroundStyle(Color.hub.statusAttentionText)
+        }
     }
 
     /// The race: a switch, then 2 to 4 runs of an agent and a model the computer offers, what it
@@ -253,6 +478,7 @@ struct NewSessionSheet: View {
             modeApplied = true
         }
         pickRepo()
+        applyPrefill()
     }
 
     private func pickRepo() {
@@ -273,14 +499,22 @@ struct NewSessionSheet: View {
             startRace()
             return
         }
+        let fromSource = offersSource ? source : nil
         let request = RemoteStart(
-            machine: machine, repo: repo.isEmpty ? nil : repo, branch: trimmedBranch.isEmpty ? nil : trimmedBranch,
-            text: String(trimmedText.prefix(20_000)), permissionMode: mode == "default" ? nil : mode, agent: agent)
+            machine: machine, repo: repo.isEmpty ? nil : repo,
+            branch: fromSource?.kind == .pr || trimmedBranch.isEmpty ? nil : trimmedBranch,
+            text: String(trimmedText.prefix(20_000)), permissionMode: mode == "default" ? nil : mode, agent: agent,
+            source: fromSource, base: offersSource && !isPullRequest ? base : nil)
         Task {
             defer { isStarting = false }
             do throws(APIError) {
                 let command = try await remote.start(request, key: key)
                 await sessions.refresh()
+                if another {
+                    reset()
+                    toasts.show(ToastItem(SessionsRemoteCopy.string("sessions.remote.new.another.done"), symbol: "play.circle", duration: 3))
+                    return
+                }
                 dismiss()
                 toasts.show(ToastItem(SessionsRemoteCopy.string("sessions.remote.new.waiting"), symbol: "play.circle", duration: 3))
                 router.open(.sessions(.transcript(id: command.sessionID, message: nil)))
@@ -289,6 +523,17 @@ struct NewSessionSheet: View {
                 if error.sessionRemoteRefusal != nil { await remote.refreshOverview() }
             }
         }
+    }
+
+    /// "Create another": the source, branch and message go; the computer, folder, mode and base stay.
+    private func reset() {
+        source = nil
+        sourceText = ""
+        branch = ""
+        proposedBranch = ""
+        text = ""
+        problem = nil
+        key = UUID().uuidString.lowercased()
     }
 
     /// Every run at once, or none: the hub checks each as a start of its own.

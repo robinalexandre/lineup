@@ -196,6 +196,8 @@ enum SessionsRoute: Hashable, Sendable {
     case outline(id: String)
     /// "Nouvelle session": a computer, a repository, a branch, a mode and the first message (§8.4).
     case newSession
+    /// "Nouvelle session" opened from an issue or a pull request page, its source filled in.
+    case newSessionFrom(StartPrefill)
     /// "Droits accordés": the rules, modes and hooks the latest run from the app had (§8.4).
     case rights(id: String)
     /// Automatisations: prompts sent on a schedule or an event to a session or a coding job
@@ -213,7 +215,7 @@ enum SessionsRoute: Hashable, Sendable {
 
     var presentation: Route.Presentation {
         switch self {
-        case .outline, .newSession: .sheet
+        case .outline, .newSession, .newSessionFrom: .sheet
         default: .push
         }
     }
