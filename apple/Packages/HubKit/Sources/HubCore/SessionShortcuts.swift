@@ -44,6 +44,15 @@ public enum SessionShortcut: String, CaseIterable, Sendable {
         }
     }
 
+    /// Answers a prompt or sends a message: never broadcast, only given to the visible card or
+    /// composer of the key window, after a grace period, and never on a question.
+    public var isGuarded: Bool {
+        switch self {
+        case .approve, .deny, .sendNow: true
+        default: false
+        }
+    }
+
     public var key: ShortcutKey {
         switch self {
         case .palette: ShortcutKey("k", command: true)

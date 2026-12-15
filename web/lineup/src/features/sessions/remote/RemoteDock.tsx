@@ -913,6 +913,7 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
 
   const risky = prompt.risk.level === 'high';
   const denyFirst = defaultDecision(prompt) === 'deny';
+  const shownAt = useRef(Date.now());
   const always = offersSessionScope(prompt);
 
   return (
@@ -921,6 +922,8 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
       role="listitem"
       aria-label={promptTitle(prompt)}
       data-session={sessionId}
+      data-shown-at={shownAt.current}
+      data-confirm={risky || denyFirst ? 'true' : undefined}
     >
       <header className="remote-prompt__head">
         <Icon name="attention" size={14} />
@@ -984,7 +987,7 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
         <button
           type="button"
           className={denyFirst ? 'button button--primary' : 'button'}
-          data-shortcut="deny"
+          data-shortcut={questions.length === 0 ? 'deny' : undefined}
           onClick={deny}
           disabled={working}
         >
@@ -1006,7 +1009,6 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
           <button
             type="button"
             className={denyFirst ? 'button' : 'button button--primary'}
-            data-shortcut="approve"
             disabled={working || answers === null}
             onClick={() => answers && void answer({ decision: 'allow', answers }, copy.answered)}
           >

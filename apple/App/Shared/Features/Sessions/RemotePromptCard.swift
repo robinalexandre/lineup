@@ -17,6 +17,24 @@ struct RemotePromptCard: View {
     @State private var asksReason = false
     @State private var reason = ""
     @State private var isSending = false
+    @State private var confirmsAllow = false
+    /// A card just shown is not answered by a key: the press may have been meant for what was there before.
+    @State private var shownAt = Date()
+    private static let grace: TimeInterval = 0.7
+
+    private var settled: Bool { Date().timeIntervalSince(shownAt) >= Self.grace }
+
+    /// A risky or deny-first prompt only asks to confirm; nothing is allowed by the key alone.
+    private func approveByKey() {
+        guard settled, !isSending else { return }
+        if prompt.isRisky || deniesFirst { confirmsAllow = true } else { send(.allow) }
+    }
+
+    private func denyByKey() {
+        guard settled, !isSending else { return }
+        reason = ""
+        asksReason = true
+    }
 
     private let ages = RelativeAge()
 
@@ -70,14 +88,13 @@ struct RemotePromptCard: View {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder((prompt.isRisky ? Color.hub.statusAttention : Color.hub.statusPending).opacity(0.6), lineWidth: 1))
         .accessibilityElement(children: .contain)
-        .onSessionShortcut(.approve) {
-            if !prompt.isQuestion, !isSending { send(.allow) }
-        }
-        .onSessionShortcut(.deny) {
-            if !isSending {
-                reason = ""
-                asksReason = true
-            }
+        .focusedSceneValue(\.sessionApprove, prompt.isQuestion ? nil : approveByKey)
+        .focusedSceneValue(\.sessionDeny, prompt.isQuestion ? nil : denyByKey)
+        .alert(SessionsRemoteCopy.string("sessions.remote.prompt.allow"), isPresented: $confirmsAllow) {
+            Button(SessionsRemoteCopy.string("sessions.remote.prompt.allow")) { send(.allow) }
+            Button(CommonCopy.cancel, role: .cancel) {}
+        } message: {
+            Text(SessionsRemoteCopy.promptTitle(prompt))
         }
         .alert(SessionsRemoteCopy.string("sessions.remote.prompt.deny"), isPresented: $asksReason) {
             TextField(SessionsRemoteCopy.string("sessions.remote.prompt.deny.reason"), text: $reason)

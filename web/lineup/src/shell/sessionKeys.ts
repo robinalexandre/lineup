@@ -46,7 +46,23 @@ export function sameKey(a: ShortcutKey, b: ShortcutKey): boolean {
   return a.code === b.code && a.mod === b.mod && a.alt === b.alt && a.shift === b.shift;
 }
 
-export function matchShortcut(event: Pick<KeyboardEvent, 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): Shortcut | null {
+type KeyEventLike = Pick<KeyboardEvent, 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'> &
+  Partial<Pick<KeyboardEvent, 'key' | 'repeat' | 'getModifierState'>>;
+
+/** Shortcuts that answer or send: never on a held key. */
+export const GUARDED: readonly ShortcutId[] = ['approve', 'deny', 'sendNow'];
+
+/** AltGr (and Ctrl+Alt on layouts that type with it) produces a character: that is typing, not a chord. */
+function typesACharacter(event: KeyEventLike): boolean {
+  if (event.getModifierState?.('AltGraph')) return true;
+  const key = event.key;
+  if (!event.ctrlKey || !event.altKey || event.metaKey || !key || key.length !== 1) return false;
+  const base = event.code.startsWith('Key') ? event.code.slice(3).toLowerCase() : null;
+  return base !== null && key.toLowerCase() !== base;
+}
+
+export function matchShortcut(event: KeyEventLike): Shortcut | null {
+  if (typesACharacter(event)) return null;
   const pressed: ShortcutKey = {
     code: event.code,
     mod: event.metaKey || event.ctrlKey,
@@ -85,6 +101,39 @@ function press(selector: string): boolean {
   return true;
 }
 
+/** How long a prompt card must have been shown before a key may answer it. */
+export const PROMPT_GRACE_MS = 700;
+
+function editing(): boolean {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) return false;
+  return active.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName);
+}
+
+function inViewport(element: HTMLElement): boolean {
+  const box = element.getBoundingClientRect();
+  return box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth;
+}
+
+/**
+ * Answers the prompt card in view, never by accident: not from a text field, not on a card shown
+ * a moment ago or scrolled out of sight, and a risky or deny-first card only has its Allow button
+ * focused, so the answer stays a deliberate press. A question has no shortcut button at all.
+ */
+export function answerPrompt(id: 'approve' | 'deny', now: number): boolean {
+  if (editing()) return false;
+  const button = document.querySelector<HTMLButtonElement>(`[data-shortcut="${id}"]`);
+  const card = button?.closest<HTMLElement>('[data-shown-at]');
+  if (!button || !card || button.disabled) return false;
+  if (now - Number(card.dataset.shownAt) < PROMPT_GRACE_MS || !inViewport(card)) return false;
+  if (id === 'approve' && card.dataset.confirm === 'true') {
+    button.focus();
+    return true;
+  }
+  button.click();
+  return true;
+}
+
 /** Runs a session shortcut on the screen in view; false when there is nothing to act on. */
 export function runSessionShortcut(id: ShortcutId): boolean {
   switch (id) {
@@ -107,9 +156,8 @@ export function runSessionShortcut(id: ShortcutId): boolean {
     case 'sendNow':
       return press('[data-shortcut="send-now"]');
     case 'approve':
-      return press('[data-shortcut="approve"]');
     case 'deny':
-      return press('[data-shortcut="deny"]');
+      return answerPrompt(id, Date.now());
     case 'changes':
       return press('[data-shortcut="changes"]');
     default:

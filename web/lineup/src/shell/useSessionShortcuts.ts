@@ -4,7 +4,7 @@
  */
 
 import { useEffect } from 'react';
-import { matchShortcut, runSessionShortcut, SHORTCUTS_HELP_EVENT } from './sessionKeys';
+import { GUARDED, matchShortcut, runSessionShortcut, SHORTCUTS_HELP_EVENT } from './sessionKeys';
 
 function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -22,6 +22,10 @@ export function useSessionShortcuts(openHelp: () => void): void {
       }
       const shortcut = matchShortcut(event);
       if (!shortcut || shortcut.id === 'palette') return;
+      if (event.repeat && GUARDED.includes(shortcut.id)) {
+        event.preventDefault();
+        return;
+      }
       if (shortcut.id === 'help') {
         event.preventDefault();
         openHelp();

@@ -11,6 +11,7 @@ enum SessionShortcutBus {
 
     @MainActor
     static func post(_ shortcut: SessionShortcut) {
+        guard !shortcut.isGuarded else { return }
         NotificationCenter.default.post(name: name, object: shortcut.rawValue)
     }
 }
@@ -22,6 +23,14 @@ extension View {
             if (note.object as? String) == shortcut.rawValue { action() }
         }
     }
+}
+
+extension FocusedValues {
+    /// What answers or sends, published by the visible card or composer of the key window's scene
+    /// only, so a key never reaches a window or a transcript that is not in front.
+    @Entry var sessionApprove: (@MainActor () -> Void)?
+    @Entry var sessionDeny: (@MainActor () -> Void)?
+    @Entry var sessionSendNow: (@MainActor () -> Void)?
 }
 
 private extension ShortcutKey {
@@ -64,6 +73,9 @@ struct SessionShortcutKeys: ViewModifier {
     let step: (Int) -> Void
     var openSearch: (() -> Void)?
     @State private var showsHelp = false
+    @FocusedValue(\.sessionApprove) private var approve
+    @FocusedValue(\.sessionDeny) private var deny
+    @FocusedValue(\.sessionSendNow) private var sendNow
 
     func body(content: Content) -> some View {
         content
@@ -73,10 +85,10 @@ struct SessionShortcutKeys: ViewModifier {
                     key(.next) { step(1) }
                     key(.previous) { step(-1) }
                     key(.composer) { SessionShortcutBus.post(.composer) }
-                    key(.sendNow) { SessionShortcutBus.post(.sendNow) }
+                    key(.sendNow) { sendNow?() }
                     key(.changes) { SessionShortcutBus.post(.changes) }
-                    key(.approve) { SessionShortcutBus.post(.approve) }
-                    key(.deny) { SessionShortcutBus.post(.deny) }
+                    key(.approve) { approve?() }
+                    key(.deny) { deny?() }
                     if let openSearch { key(.palette, perform: openSearch) }
                 }
                 .opacity(0)

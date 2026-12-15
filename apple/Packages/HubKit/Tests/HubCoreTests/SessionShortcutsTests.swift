@@ -23,6 +23,12 @@ struct SessionShortcutsTests {
         #expect(SessionShortcut.approve.key.display == "⌥⌘Y")
     }
 
+    @Test("answering and sending are guarded, the rest is not")
+    func guarded() {
+        let guarded = Set(SessionShortcut.allCases.filter(\.isGuarded))
+        #expect(guarded == [.approve, .deny, .sendNow])
+    }
+
     @Test("every group lists something")
     func groups() {
         for group in SessionShortcut.Group.allCases { #expect(!SessionShortcut.list(in: group).isEmpty) }
