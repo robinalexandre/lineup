@@ -197,6 +197,24 @@ def mask_secrets(text: str) -> str:
     return text
 
 
+STDERR_READ = 256 * 1024
+
+
+def hold_secret_prefix(text: str, final: bool) -> str:
+    """Streamed text masked: before the final flush a trailing suffix that is a proper prefix
+    of a known secret is held back until the next piece completes (or ends) it."""
+    text = mask_secrets(text)
+    if final:
+        return text
+    held = 0
+    for value in _KNOWN_SECRETS:
+        for size in range(min(len(value) - 1, len(text)), held, -1):
+            if text.endswith(value[:size]):
+                held = size
+                break
+    return text[: len(text) - held]
+
+
 def mask_deep(value: Any) -> Any:
     if isinstance(value, str):
         return mask_secrets(value)
@@ -3678,8 +3696,9 @@ VERBS = {
 def activity_line(tool: str, tool_input: Any) -> str:
     """One short line of what a tool call does ("Running Bash: npm test", "Editing
     src/app.py"), from the same label the uploader sends, redacted."""
-    tool = su.clean_line(tool, 100) or "a tool"
-    label = su._label(tool_input)
+    tool = su.clean_line(mask_secrets(str(tool)), 100) or "a tool"
+    # Masked on the whole input, before the label and the line are cut.
+    label = su._label(mask_deep(tool_input))
     if tool == "Bash":
         line = f"Running Bash: {label}" if label else "Running Bash"
     elif tool == "AskUserQuestion":
@@ -3813,7 +3832,8 @@ class Activity:
         texts: dict[str, list[dict[str, Any]]] = {}
         for slot in sorted(self.dirty):
             raw = self.texts.get(slot, "")
-            shown = raw if slot in self.final else _whole_words(raw)
+            final = slot in self.final
+            shown = hold_secret_prefix(raw if final else _whole_words(raw), final)
             text = su.clean(shown, MAX_ACTIVITY_TEXT).rstrip() if shown.strip() else ""
             if text and text != self.sent.get(slot):
                 self.sent[slot] = text
@@ -4336,12 +4356,20 @@ class Live:
 
 
 def _stderr_tail(path: Path) -> str:
+    # A bounded tail, masked whole, then cut: a value straddling the 2000 cut is whole when
+    # masked. When the read itself cut the file, the first max-secret-length characters may
+    # hold half a value and are dropped.
     try:
-        raw = path.read_bytes()[-2000:]
+        with path.open("rb") as fh:
+            size = fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, size - STDERR_READ))
+            raw = fh.read(STDERR_READ)
     except OSError:
         return "Claude Code failed"
-    # Masked before the cut, so a value never survives as the half of one.
-    text = mask_secrets(raw.decode("utf-8", "replace"))
+    text = raw.decode("utf-8", "replace")
+    if size > STDERR_READ:
+        text = text[max((len(v) for v in _KNOWN_SECRETS), default=0) :]
+    text = mask_secrets(text)[-2000:]
     lines = [line for line in text.splitlines() if line.strip()]
     return su.clean_line(lines[-1], 300) if lines else "Claude Code failed"
 
