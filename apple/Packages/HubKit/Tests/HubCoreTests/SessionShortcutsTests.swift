@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import HubCore
 
@@ -27,6 +28,14 @@ struct SessionShortcutsTests {
     func guarded() {
         let guarded = Set(SessionShortcut.allCases.filter(\.isGuarded))
         #expect(guarded == [.approve, .deny, .sendNow])
+    }
+
+    @Test("Return twice never allows: Cancel is the default and Allow waits for the sheet to settle")
+    func confirmation() {
+        let opened = Date()
+        #expect(AllowConfirmation.defaultButton == .cancel)
+        #expect(!AllowConfirmation.accepts(openedAt: opened, now: opened.addingTimeInterval(0.1)))
+        #expect(AllowConfirmation.accepts(openedAt: opened, now: opened.addingTimeInterval(0.6)))
     }
 
     @Test("every group lists something")

@@ -26,7 +26,7 @@ import {
   type RemotePrompt,
 } from '../../../api/sessionsRemote';
 import { StatusGlyph } from '../../../design/components';
-import { Dialog } from '../../../design/Dialog';
+import { AllowConfirm } from './AllowConfirm';
 import { commonCopy } from '../../../shared/copy';
 import { CONFIRM_ALLOW_EVENT } from '../../../shell/sessionKeys';
 import { Icon } from '../../../design/Icon';
@@ -1038,36 +1038,19 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
         )}
       </div>
       {confirming ? (
-        <Dialog
+        <AllowConfirm
           title={promptTitle(prompt)}
-          onClose={() => setConfirming(false)}
-          footer={
-            <>
-              <button type="button" className="button" onClick={() => setConfirming(false)}>
-                {commonCopy.cancel}
-              </button>
-              <button
-                type="button"
-                className="button button--primary"
-                data-autofocus
-                disabled={working}
-                onClick={() => {
-                  setConfirming(false);
-                  void answer({ decision: 'allow' }, copy.allowed);
-                }}
-              >
-                {copy.allow}
-              </button>
-            </>
-          }
-        >
-          {prompt.summary ? <p data-hub-content>{prompt.summary}</p> : null}
-          {prompt.detail ? (
-            <pre className="remote-prompt__detail t-mono" data-hub-content>
-              {prompt.detail}
-            </pre>
-          ) : null}
-        </Dialog>
+          riskNote={risky ? (prompt.risk.reasons.length > 0 ? copy.risky(prompt.risk.reasons.join(', ')) : copy.riskyAny) : null}
+          summary={prompt.summary}
+          detail={prompt.detail}
+          labels={{ cancel: commonCopy.cancel, allow: copy.allow }}
+          working={working}
+          onCancel={() => setConfirming(false)}
+          onAllow={() => {
+            setConfirming(false);
+            void answer({ decision: 'allow' }, copy.allowed);
+          }}
+        />
       ) : null}
     </article>
   );

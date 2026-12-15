@@ -88,6 +88,20 @@ public enum SessionShortcut: String, CaseIterable, Sendable {
     }
 }
 
+/// The confirmation a key opens before a prompt is allowed: it takes no answer for a moment, and
+/// its default button is Cancel, so pressing Return twice never allows.
+public enum AllowConfirmation {
+    public static let settleDelay: TimeInterval = 0.5
+
+    public static func accepts(openedAt: Date, now: Date) -> Bool {
+        now.timeIntervalSince(openedAt) >= settleDelay
+    }
+
+    /// What Return does on the sheet.
+    public enum DefaultButton: Sendable { case cancel, allow }
+    public static let defaultButton = DefaultButton.cancel
+}
+
 public enum SessionStepper {
     /// The session after (`+1`) or before (`-1`) the open one, stopping at the ends; the first, or
     /// the last, when none is open.
