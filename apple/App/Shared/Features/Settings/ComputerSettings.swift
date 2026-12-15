@@ -105,6 +105,12 @@ private struct ComputerPartsSection: View {
             }
         }
         .confirmationDialog(title, isPresented: isAsking, titleVisibility: .visible, presenting: asking) { part in
+            if part == .app, !pairedByApp.isEmpty {
+                // A stolen token can mint a code and pair another device: offer to take those too.
+                Button(SettingsCopy.string("settings.devices.revoke.cascade \(pairedByApp.count)"), role: .destructive) {
+                    remove(part, cascade: true)
+                }
+            }
             Button(SettingsCopy.string("settings.devices.computer.part.remove"), role: .destructive) { remove(part) }
             Button(CommonCopy.cancel, role: .cancel) {}
         } message: { part in
@@ -133,6 +139,11 @@ private struct ComputerPartsSection: View {
             LabeledContent(
                 SettingsCopy.string(Self.label(part)),
                 value: SettingsCopy.string(present ? "settings.devices.computer.part.yes" : "settings.devices.computer.part.no"))
+            if part == .app, let pairer {
+                Text(SettingsCopy.string("settings.devices.paired_by \(pairer)"))
+                    .font(.hub.rowContext)
+                    .foregroundStyle(.secondary)
+            }
             if !paired.isEmpty {
                 if removing == part {
                     ProgressView().controlSize(.small)
@@ -157,7 +168,27 @@ private struct ComputerPartsSection: View {
         Binding { asking != nil } set: { if !$0 { asking = nil } }
     }
 
-    private func remove(_ part: Part) {
+    /// The other apps the linked app paired, which a stolen token could have minted.
+    private var pairedByApp: [Device] {
+        app.map { DeviceRow.paired(by: $0, among: devices.apps) } ?? []
+    }
+
+    /// Who paired the linked app: another listed app, nil when the assistant did.
+    private var pairer: String? {
+        guard let id = app?.pairedBy, id != "agent" else { return nil }
+        return devices.apps.first { $0.id == id }?.name
+    }
+
+    private func remove(_ part: Part, cascade: Bool = false) {
+        if part == .app, cascade, let app {
+            removing = part
+            problem = nil
+            Task {
+                defer { removing = nil }
+                do throws(APIError) { try await devices.revoke(app, cascade: true) } catch { withAnimation { problem = error } }
+            }
+            return
+        }
         let paired: [Device]
         switch part {
         case .sends: paired = entry.uploaders

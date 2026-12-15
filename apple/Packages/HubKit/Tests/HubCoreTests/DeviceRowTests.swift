@@ -83,6 +83,19 @@ struct DeviceRowTests {
         #expect(rows.first { $0.id == "computer:mac" }?.capabilities == [.uploads])
     }
 
+    @Test("Revoking the linked app can take the apps it paired, never this device")
+    func cascade() {
+        let mac = device("mac", .app, "mac")
+        var child = device("child", .app, platform: .ios)
+        child.pairedBy = "mac"
+        var mine = device("mine", .app, platform: .ios, me: true)
+        mine.pairedBy = "mac"
+        var other = device("other", .app, platform: .ios)
+        other.pairedBy = "agent"
+        #expect(DeviceRow.paired(by: mac, among: [mac, child, mine, other]).map(\.id) == ["child"])
+        #expect(DeviceRow.paired(by: child, among: [mac, child, mine, other]).isEmpty)
+    }
+
     @Test("Kept awake shows only when the computer says on")
     func awake() {
         let off = DeviceRow.rows(statuses: [status("mac", awake: "off"), status("pc", awake: nil)], devices: [])

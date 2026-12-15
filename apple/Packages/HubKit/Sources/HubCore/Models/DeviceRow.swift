@@ -46,6 +46,11 @@ public struct DeviceRow: Hashable, Sendable, Identifiable {
             .max { ($0.lastSeenAt ?? $0.createdAt) < ($1.lastSeenAt ?? $1.createdAt) }
     }
 
+    /// The other apps `app` paired: revoking it can take them too.
+    public static func paired(by app: Device, among apps: [Device]) -> [Device] {
+        apps.filter { $0.pairedBy == app.id && !$0.isMe }
+    }
+
     /// Every device once: each computer with the app that runs on it, each other phone or app by
     /// itself; this device first, then the last seen first. `devices` are the live ones (§2.3);
     /// `statuses` the computers' status (§8.9), none from a hub without it.
