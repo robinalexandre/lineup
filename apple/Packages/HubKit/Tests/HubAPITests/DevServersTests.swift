@@ -20,7 +20,7 @@ struct DevServersTests {
     func answer() throws {
         let json = #"""
             {"machine": "mac", "host": "mac.local", "something_new": 1, "servers": [
-              {"port": 3000, "title": "My app", "bind": "all", "url": "http://mac.local:3000/docs",
+              {"port": 3000, "process": "node", "bind": "all", "url": "http://mac.local:3000/docs",
                "open_blocked": null, "stop": {"state": "sent", "code": null}},
               {"port": 4000, "bind": "local", "url": null, "open_blocked": "local_only"},
               {"port": 5000, "url": "file:///etc/passwd"},
@@ -30,6 +30,7 @@ struct DevServersTests {
         let found = try HubJSON.decode(SessionDevServers.self, from: Data(json.utf8))
         #expect(found.servers.map(\.port) == [3000, 4000, 5000])
         #expect(found.servers[0].url?.absoluteString == "http://mac.local:3000/docs")
+        #expect(found.servers[0].process == "node")
         #expect(found.servers[0].isStopping && !found.servers[1].isStopping)
         #expect(found.servers[1].url == nil && found.servers[1].openBlocked == "local_only")
         #expect(found.servers[2].url == nil)

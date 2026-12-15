@@ -39,7 +39,7 @@ def beat(client, runner, switch="on", host="mac.local"):
 
 
 def server(port=3000, **extra):
-    return {"session_id": SESSION, "port": port, "bind": "all", "title": "My app", **extra}
+    return {"session_id": SESSION, "port": port, "bind": "all", "process": "node", **extra}
 
 
 def test_a_runner_reports_only_sessions_its_computer_owns(client, app_token, runner):
@@ -78,7 +78,7 @@ def test_a_server_opens_at_the_address_the_user_set_and_nowhere_else(client, app
     first, second = view["servers"]
     assert view["host"] == "mac.local" and view["machine"] == "mac"
     assert first["url"] == "http://mac.local:3000/docs" and first["open_blocked"] is None
-    assert first["title"] == "My app"
+    assert first["process"] == "node"
     assert second["url"] is None and second["open_blocked"] == "local_only"
     beat(client, runner, host="localhost")
     assert get(client, app_token, ROUTE)["servers"][1]["url"] == "http://localhost:4000"
@@ -104,14 +104,14 @@ def test_what_a_runner_reports_is_cleaned(client, app_token, runner):
         {"port": 80},
         "no",
         server(3000, path="http://evil.example/"),
-        server(3001, title="x" * 500, pid=1, folder="/Users/me", token="secret"),
+        server(3001, process="x" * 500, title="Page", pid=1, folder="/Users/me", token="secret"),
     ]
     report(client, runner, junk)
     servers = get(client, app_token, ROUTE)["servers"]
     assert [s["port"] for s in servers] == [3000, 3001]
     assert servers[0]["url"] == "http://mac.local:3000"
-    assert len(servers[1]["title"]) == 80
-    assert set(servers[1]) == {"port", "title", "bind", "url", "open_blocked", "stop"}
+    assert len(servers[1]["process"]) == 40
+    assert set(servers[1]) == {"port", "process", "bind", "url", "open_blocked", "stop"}
 
 
 def test_one_runner_cannot_report_for_another_computer(client, app_token, runner):

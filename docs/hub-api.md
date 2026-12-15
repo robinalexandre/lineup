@@ -3782,8 +3782,9 @@ app words each check and says how to fix one that is not `ok`. `Request`: `{"id"
 
 Feature `sessions_dev_servers` in `GET /about` (an older server lists none and answers `404` on
 these routes), runner 1.16 and later. The runner tells the hub the local TCP ports that
-programs started from a session's folder listen on, with the page's title when the port answers
-HTML on that computer. Nothing is reported for a computer whose runner has not turned it on
+programs started from a session's folder listen on, with the program's name (`node`, never its
+arguments or path). The runner makes no request to the servers: it reads the ports from the
+system only. Nothing is reported for a computer whose runner has not turned it on
 (`session_remote.py ports allow`, off by default, kept in `remote.json`, which the hub never
 writes): the hub drops a report from a computer whose last poll said `dev_servers: "off"`.
 
@@ -3799,10 +3800,10 @@ that listens on that computer alone (`bind: "local"`) has a `url` only for a loo
 | --- | --- | --- |
 | `GET /sessions/{id}/dev-servers` | | `{"session_id", "machine", "host", "reported_at", "servers": [Server]}`: empty while the switch is off or the report is older than two minutes |
 | `POST /sessions/{id}/dev-servers/{port}/stop` | `{"confirmed": true}` | `202 {"stop": {"id", "state", "code"}}`. A trusted device only (`403` otherwise); `422 invalid` without `confirmed`; `404` for a port the computer did not report for this session; `409 runner_offline`, `runner_too_old` |
-| `POST /sessions/remote/runner/dev-servers` (`runner`) | `{"servers": [{"session_id", "port", "bind", "title"?, "path"?}]}` | `{"kept": bool}` (`false`, and nothing kept, while the computer's switch is off) |
+| `POST /sessions/remote/runner/dev-servers` (`runner`) | `{"servers": [{"session_id", "port", "bind", "process"?, "path"?}]}` | `{"kept": bool}` (`false`, and nothing kept, while the computer's switch is off) |
 | `POST /sessions/remote/runner/dev-server-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?: "off" \| "not_found" \| "failed" \| "invalid"}` | `{"kept": true}` |
 
-`Server`: `{"port", "title", "bind": "local" \| "all", "url", "open_blocked", "stop": {"id",
+`Server`: `{"port", "process", "bind": "local" \| "all", "url", "open_blocked", "stop": {"id",
 "state": "queued" \| "sent" \| "done" \| "refused" \| "failed" \| "expired", "code"} \| null}`.
 The runner's poll carries two optional fields, `dev_servers` (`"on"` or `"off"`) and `dev_host`,
 and the poll answer an optional `dev_server_requests: [{"id", "session_id", "port"}]`.
@@ -3812,8 +3813,7 @@ and the poll answer an optional `dev_server_requests: [{"id", "session_id", "por
   it ran; the 20 latest), read with `lsof` about every 20 seconds. The runner's own agent
   processes are left out. A computer without `lsof` reports nothing.
 - **Ownership**: the hub keeps only the servers of sessions its store says belong to the
-  reporting computer, and reads and stops a session through that computer alone. The title probe
-  of each port has a 3-second total limit.
+  reporting computer, and reads and stops a session through that computer alone.
 - **Stop** names a session and a port, never a process: the runner looks the listener up again,
   refuses (`not_found`) when it no longer belongs to the session's folder, and sends it SIGTERM
   only with its switch on (`off` otherwise).

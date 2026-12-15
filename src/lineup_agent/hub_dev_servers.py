@@ -1,5 +1,5 @@
 """A session's dev servers, from the apps (docs/hub-api.md §8.15, feature ``sessions_dev_servers``):
-the local ports that programs started from the session's folder listen on, with the page's title,
+the local ports that programs started from the session's folder listen on, with the program's name,
 the address the app opens, and a stop from a trusted device (runner 1.16).
 
 Nothing here is proxied: the hub never relays a preview. The runner reports only the ports of
@@ -73,7 +73,7 @@ def server_of(item: Any) -> dict[str, Any] | None:
     return {
         "session_id": session_id,
         "port": port,
-        "title": _line(item.get("title"), 80),
+        "process": _line(item.get("process"), 40),
         "bind": "all" if item.get("bind") == "all" else "local",
         "path": path if isinstance(path, str) and _PATH.fullmatch(path) else None,
     }
@@ -246,7 +246,7 @@ def _view(request: Request, session_id: str) -> dict[str, Any]:
             servers.append(
                 {
                     "port": server["port"],
-                    "title": server["title"],
+                    "process": server["process"],
                     "bind": server["bind"],
                     "url": url,
                     "open_blocked": why,

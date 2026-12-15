@@ -32,8 +32,8 @@ public struct SessionDevServers: Codable, Hashable, Sendable {
 
 public struct DevServer: Codable, Hashable, Sendable, Identifiable {
     public var port: Int
-    /// The page's title when the port answered HTML on its computer.
-    public var title: String?
+    /// The name of the program that listens (never its arguments or path).
+    public var process: String?
     /// `local` (this computer alone) or `all`.
     public var bind: String
     /// Where to open it; `nil` when it cannot be opened from here (see `openBlocked`).
@@ -46,11 +46,11 @@ public struct DevServer: Codable, Hashable, Sendable, Identifiable {
     public var id: Int { port }
 
     public init(
-        port: Int, title: String? = nil, bind: String = "local", url: URL? = nil, openBlocked: String? = nil,
+        port: Int, process: String? = nil, bind: String = "local", url: URL? = nil, openBlocked: String? = nil,
         stop: DevServerStop? = nil
     ) {
         self.port = port
-        self.title = title
+        self.process = process
         self.bind = bind
         self.url = url
         self.openBlocked = openBlocked
@@ -58,14 +58,14 @@ public struct DevServer: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case port, title, bind, url, stop
+        case port, process, bind, url, stop
         case openBlocked = "open_blocked"
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         port = try c.decode(Int.self, forKey: .port)
-        title = try? c.decodeIfPresent(String.self, forKey: .title)
+        process = try? c.decodeIfPresent(String.self, forKey: .process)
         bind = (try? c.decodeIfPresent(String.self, forKey: .bind)) ?? "local"
         let address = try? c.decodeIfPresent(String.self, forKey: .url)
         url = address.flatMap(URL.init(string:)).flatMap { Self.isWeb($0) ? $0 : nil }

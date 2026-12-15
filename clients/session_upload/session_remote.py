@@ -27,8 +27,6 @@ import binascii
 import contextlib
 import hashlib
 import hmac
-import html
-import http.client
 import importlib.util
 import json
 import os
@@ -37,7 +35,6 @@ import re
 import shlex
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import threading
@@ -5454,19 +5451,15 @@ def clis_command(files: Files, config: dict[str, Any], state: str | None, auto: 
 #
 # With this computer's own switch (``ports allow``, off by default) the runner looks, every 20
 # seconds or so, for the TCP ports that processes of this user listen on and whose working folder
-# is inside a folder one of its sessions ran in. Only those are told to the hub, with the page's
-# title when the port answers on this computer, and the hub never proxies them: the app opens the
-# address the user set here (``ports host``). A stop from a trusted device ends the one process
-# that listens on that port, looked up again at that moment and only when it still belongs to
-# the session's folder.
+# is inside a folder one of its sessions ran in. Only those are told to the hub, with the name of
+# the program (never its arguments or path); the runner makes no request to the server itself,
+# and the hub never proxies them: the app opens the address the user set here (``ports host``).
+# A stop from a trusted device ends the one process that listens on that port, looked up again
+# at that moment and only when it still belongs to the session's folder.
 
 DEV_ID = re.compile(r"ds_[0-9a-f]{16}")
 DEV_SCAN_EVERY = 20.0
 DEV_SESSIONS = 20
-DEV_PROBE_SECONDS = 1.5
-DEV_PROBE_TOTAL = 3.0
-DEV_PROBE_BYTES = 64 * 1024
-DEV_PROBE_CHUNK = 4096
 DEV_HOST = re.compile(r"(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:]{2,45}\])")
 _DEV_URL = re.compile(
     r"https?://(?:localhost|127\.0\.0\.1|\[::1\]):(\d{2,5})(/[A-Za-z0-9._~/%+-]{0,199})?"
@@ -5510,12 +5503,15 @@ def parse_listeners(text: str) -> list[dict[str, Any]]:
     it listens on this computer alone (``local``) or on every address (``all``)."""
     found: dict[tuple[int, int], dict[str, Any]] = {}
     pid = uid = None
+    command = ""
     for line in text.splitlines():
         tag, value = line[:1], line[1:]
         if tag == "p" and value.isdigit():
-            pid, uid = int(value), None
+            pid, uid, command = int(value), None, ""
         elif tag == "u" and value.isdigit():
             uid = int(value)
+        elif tag == "c":
+            command = "".join(c for c in value if c.isprintable() and c not in "/\\")[:40]
         elif tag == "n" and pid is not None and ":" in value:
             host, _, port = value.rpartition(":")
             if not port.isdigit() or not 1 <= int(port) <= 65535:
@@ -5527,6 +5523,7 @@ def parse_listeners(text: str) -> list[dict[str, Any]]:
                 found[key] = {
                     "pid": pid,
                     "uid": uid,
+                    "command": command,
                     "port": int(port),
                     "bind": bind,
                     "host": "127.0.0.1" if host in _DEV_ALL else host.strip("[]"),
@@ -5546,64 +5543,13 @@ def parse_cwds(text: str) -> dict[int, str]:
     return found
 
 
-def cut_probe(connection: http.client.HTTPConnection) -> None:
-    """Ends a probe's connection from another thread: a shutdown is what wakes a blocked read."""
-    sock = connection.sock
-    if sock is not None:
-        with contextlib.suppress(OSError):
-            sock.shutdown(socket.SHUT_RDWR)
-    connection.close()
-
-
-def dev_title(host: str, port: int) -> str | None:
-    """The page's title when the port answers HTML on this computer (a short read, no redirect
-    followed), else nothing."""
-    connection = http.client.HTTPConnection(host, port, timeout=DEV_PROBE_SECONDS)
-    deadline = time.monotonic() + DEV_PROBE_TOTAL
-    # Slow headers or a silent peer: the socket is closed from a timer, whatever it waits for.
-    timer = threading.Timer(DEV_PROBE_TOTAL, cut_probe, args=(connection,))
-    timer.daemon = True
-    timer.start()
-    chunks: list[bytes] = []
-    try:
-        connection.request(
-            "GET", "/", headers={"User-Agent": "lineup-runner", "Accept": "text/html"}
-        )
-        response = connection.getresponse()
-        if "html" not in (response.getheader("Content-Type") or "").lower():
-            return None
-        size = 0
-        while size < DEV_PROBE_BYTES and time.monotonic() < deadline:
-            chunk = response.read1(DEV_PROBE_CHUNK)
-            if not chunk:
-                break
-            chunks.append(chunk)
-            size += len(chunk)
-            if b"</title>" in b"".join(chunks).lower():
-                break
-    except (OSError, http.client.HTTPException, ValueError):
-        pass
-    finally:
-        timer.cancel()
-        connection.close()
-    page = b"".join(chunks).decode("utf-8", "replace")
-    lower = page.lower()
-    start = lower.find("<title")
-    opened = lower.find(">", start) if start >= 0 else -1
-    end = lower.find("</title>", opened) if opened >= 0 else -1
-    if end < 0:
-        return None
-    title = " ".join(html.unescape(page[opened + 1 : end]).split())
-    return title[:80] or None
-
-
 def session_listeners(runner: Runner) -> list[dict[str, Any]]:
     """The listening ports of processes of this user whose folder is inside a session's, each
     with that session's id, deepest folder first when two nest."""
     folders = {k: v for k, v in list(runner.dev_folders.items()) if os.path.isdir(v)}
     if not folders:
         return []
-    code, text = dev_exec(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpun"], 10)
+    code, text = dev_exec(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcun"], 10)
     if code not in (0, 1) or not text:
         return []
     own = runner.own_pids() | {os.getpid()}
@@ -5636,7 +5582,7 @@ def dev_scan(runner: Runner) -> list[dict[str, Any]]:
             "session_id": item["session_id"],
             "port": item["port"],
             "bind": item["bind"],
-            "title": dev_title(item["host"], item["port"]),
+            "process": item["command"] or None,
         }
         path = runner.dev_paths.get((item["session_id"], item["port"]))
         if path:
@@ -7642,7 +7588,7 @@ def _parser() -> argparse.ArgumentParser:
         help="show the ports a session's programs listen on in the app (allow, deny)",
         description=(
             "Dev servers in Lineup: with allow, this runner tells the app which local ports the "
-            "programs started from a session's folder listen on, with the page's title, and a "
+            "programs started from a session's folder listen on, with the program's name, and a "
             "trusted app's Stop ends that program. Off by default; kept in remote.json, which the "
             "hub never writes. Lineup never proxies a preview: the app's Open uses --host, the "
             "address of this computer you reach on your own network or tailnet (a server "

@@ -4,7 +4,7 @@ import HubDesign
 import SwiftUI
 
 /// The ports a session's programs listen on, above its transcript (hub-api.md §8.15): the page's
-/// title or "localhost:3000", "Open" at the address the user set on that computer (never through
+/// program's name and port ("node · localhost:3000"), "Open" at the address the user set on that computer (never through
 /// the hub), and "Stop" after a confirmation. It shows nothing while the computer reports none.
 struct SessionDevServersStrip: View {
     let sessionID: String
@@ -53,7 +53,7 @@ struct SessionDevServersStrip: View {
     private func row(_ server: DevServer) -> some View {
         HStack(spacing: Spacing.s) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(server.title ?? "localhost:\(server.port)")
+                Text([server.process, "localhost:\(server.port)"].compactMap { $0 }.joined(separator: " · "))
                     .font(.hub.meta)
                     .lineLimit(1)
                 Text(detail(server))
