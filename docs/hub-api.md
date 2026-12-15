@@ -2518,7 +2518,7 @@ AgentSupports = {                // what the agent can take from the app on that
   "auto": true,                  // runner 1.9: takes the "auto" mode (false before: "auto" is queued as "default")
   "remote_control": true,        // runner 1.9: its sessions also open in the agent's own app
                                  // (Claude Code's Remote Control, the computer's own switch); false for Codex
-  "stop_task": true              // runner 1.16: one sub-agent or task of a running session stopped (§8.15); false for Codex
+  "stop_task": true              // runner 1.17: one sub-agent or task of a running session stopped (§8.15); false for Codex
 }
 
 CleanupPreview = {
@@ -3339,7 +3339,7 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "awake": "on" | "off" | null}],             // kept awake while a session runs, its
                                                             // own switch (null: no runner, or one
                                                             // older than 1.10)
- "expected_versions": {"uploader": "1.7", "runner": "1.18"}}
+ "expected_versions": {"uploader": "1.7", "runner": "1.19"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
@@ -3917,14 +3917,14 @@ not handed to the runner until Retry or Discard. A message from an app that does
 `pausable` is never held back, and a failure of one keeps nothing, as before.
 
 **A reply cut off.** A command carries `cut_off`: `"max_tokens"` or `"max_turns"` when the
-runner (1.16) saw the agent stop on its output or turn limit and told it with the `done` event
+runner (1.17) saw the agent stop on its output or turn limit and told it with the `done` event
 (`cut_off`, any other value is ignored), `"interrupted"` for a turn the user stopped (`canceled`
 with `stop_requested`), else `null`. The app offers **Continue** under the session's latest
 command when it is cut off and nothing newer waits: it is an ordinary send of "Continue".
 
 **Stopping one sub-agent or task.** `task_id` is the id of a sub-agent (the file name of its
 stream without `agent-`) or of a background task. The hub asks only when the agent's `supports`
-(§8.9) has `stop_task` (runner 1.16, Claude Code; `409 unsupported`) and a message of the session
+(§8.9) has `stop_task` (runner 1.17, Claude Code; `409 unsupported`) and a message of the session
 runs (`409 not_running`). The runner writes Claude Code's own `stop_task` control request into
 that session's process and tells what it answered: `stopped`, `refused` (with `code`
 `not_found` when the agent does not know the task) or `failed`. `Stop`: `{"id", "session_id",

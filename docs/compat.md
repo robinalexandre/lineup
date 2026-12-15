@@ -333,9 +333,9 @@ event, `task_stops` on the runner's poll answer and `stop_task` among an agent's
 app shows the queue's controls only on a hub that lists the feature, and sends `pausable` only
 there; an older hub answers `404` on the routes and ignores `pausable`. A message from an app
 that does not say `pausable` is never held back by a failure, so an older app behaves as
-before. A runner older than 1.16 never says `stop_task` (the hub refuses `409 unsupported`),
-never tells `cut_off` and ignores `task_stops`; a runner 1.16 on an older hub never receives
-one. The hub's expected runner version rises to 1.16. Editing, reordering, merging, Retry and
+before. A runner older than 1.17 never says `stop_task` (the hub refuses `409 unsupported`),
+never tells `cut_off` and ignores `task_stops`; a runner 1.17 on an older hub never receives
+one. The hub's expected runner version rises to 1.17. Editing, reordering, merging, Retry and
 Stop take the trust sending takes; none of them queues a message that was not sent.
 
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,

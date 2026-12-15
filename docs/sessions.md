@@ -1209,8 +1209,8 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   "Stop" (a trusted app only, after a confirmation) ends the one process that listens on that
   port. Only processes of your own user whose working folder is inside a folder of a session
   that runner ran since it started are shown; it needs `lsof`.
-- **The queue under your hand** (feature `sessions_queue`, runner 1.16,
-  [hub-api.md §8.15](hub-api.md#815-a-sessions-queue-under-the-users-hand)): a message still
+- **The queue under your hand** (feature `sessions_queue`, runner 1.19,
+  [hub-api.md §8.17](hub-api.md#817-a-sessions-queue-under-the-users-hand)): a message still
   waiting for its computer can be edited, moved up or down and merged with the ones next to it,
   on the web, iPhone and Mac, until the computer takes it. A message that fails holds back the
   ones behind it (this session only) until you Retry it, which puts it first again, or Discard
