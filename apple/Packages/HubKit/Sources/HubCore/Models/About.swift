@@ -272,7 +272,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// with `sessions`; an older hub has no `PATCH` or `DELETE /sessions/{id}`.
     case sessionsManage = "sessions_manage"
     /// A session's PR news as lines of its transcript, and the per-session switch that fixes
-    /// failed checks by itself, capped (§8.13). Only with `sessions`; an older hub has no route.
+    /// failed checks by itself, capped (§8.14). Only with `sessions`; an older hub has no route.
     case sessionsCiWatch = "sessions_ci_watch"
     /// Each computer's battery, CPU, memory, free disk and uptime, with when it was last seen
     /// (§8.9). Only with `sessions`; an older hub has no route for it.

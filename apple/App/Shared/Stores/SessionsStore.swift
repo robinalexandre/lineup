@@ -176,7 +176,7 @@ final class SessionsStore {
         }
     }
 
-    // MARK: A session's PR news and its fix-by-itself switch (hub-api.md §8.13)
+    // MARK: A session's PR news and its fix-by-itself switch (hub-api.md §8.14)
 
     /// The session's PR news and switch; `nil` when the hub has none for it (an older one).
     func ciWatch(_ id: String) async -> CiWatchState? {

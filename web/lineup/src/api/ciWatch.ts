@@ -1,5 +1,5 @@
 /**
- * A session's pull request, watched (docs/hub-api.md §8.13): the PR's news as lines of the
+ * A session's pull request, watched (docs/hub-api.md §8.14): the PR's news as lines of the
  * transcript, and the per-session switch that fixes failed checks by itself, capped.
  */
 

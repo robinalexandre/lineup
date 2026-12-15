@@ -1,6 +1,6 @@
 /**
  * The words of a session's PR news and of the switch that fixes failed checks by itself
- * (docs/hub-api.md §8.13, the native `Sessions.xcstrings`), one table per language.
+ * (docs/hub-api.md §8.14, the native `Sessions.xcstrings`), one table per language.
  */
 
 import { localized } from '../../shared/i18n';

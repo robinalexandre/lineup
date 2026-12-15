@@ -1,5 +1,5 @@
 /**
- * A session's PR news above its transcript (docs/hub-api.md §8.13): the CI and review events
+ * A session's PR news above its transcript (docs/hub-api.md §8.14): the CI and review events
  * as lines, and the switch that fixes failed checks by itself. A browser can turn it off but
  * not on: that stays with a trusted Apple app.
  */

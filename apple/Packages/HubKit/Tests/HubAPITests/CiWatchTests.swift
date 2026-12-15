@@ -4,7 +4,7 @@ import Testing
 
 @testable import HubAPI
 
-@Suite("A session's PR news and its fix-by-itself switch (hub-api.md §8.13)")
+@Suite("A session's PR news and its fix-by-itself switch (hub-api.md §8.14)")
 struct CiWatchTests {
     @Test("The routes name the session, and the cap is kept to 1...5")
     func routes() throws {

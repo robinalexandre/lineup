@@ -3,7 +3,7 @@ import HubCore
 import HubDesign
 import SwiftUI
 
-/// A session's PR news above its transcript (hub-api.md §8.13): the CI and review events as
+/// A session's PR news above its transcript (hub-api.md §8.14): the CI and review events as
 /// lines, and the per-session switch that fixes failed checks by itself, at most N times. It
 /// sits above the messages, never in the composer.
 struct SessionCiWatchStrip: View {

@@ -1,4 +1,4 @@
-/** The lines of a session's PR news (docs/hub-api.md §8.13), in the app's words. */
+/** The lines of a session's PR news (docs/hub-api.md §8.14), in the app's words. */
 
 import type { CiWatchEvent } from '../../api/ciWatch';
 import { ciWatchCopy } from './ciWatchCopy';

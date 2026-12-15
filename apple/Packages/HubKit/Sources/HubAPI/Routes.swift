@@ -671,7 +671,7 @@ public enum Routes {
             return "/sessions/\(segment(id))/pr-links/\(place.joined(separator: "/"))/\(number)"
         }
 
-        /// Feature `sessions_ci_watch` (§8.13): the session's PR news and its fix-by-itself switch.
+        /// Feature `sessions_ci_watch` (§8.14): the session's PR news and its fix-by-itself switch.
         public static func ciWatch(_ id: String) -> Endpoint<CiWatchState> {
             .get("/sessions/\(segment(id))/ci-watch")
         }

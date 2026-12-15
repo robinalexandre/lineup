@@ -1,6 +1,6 @@
 import Foundation
 
-/// A session's pull request, watched (hub-api.md §8.13, feature `sessions_ci_watch`): the PR's
+/// A session's pull request, watched (hub-api.md §8.14, feature `sessions_ci_watch`): the PR's
 /// news as lines of the transcript, and the per-session switch that fixes failed checks by
 /// itself, capped. `GET` and `PUT /sessions/{id}/ci-watch` answer the same.
 public struct CiWatchState: Codable, Hashable, Sendable {
