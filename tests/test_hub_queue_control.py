@@ -144,6 +144,8 @@ def test_the_waiting_messages_are_reordered(client, app_token, uploader, runner)
     done = post(client, app_token, "/sessions/remote/reorder", {"session_id": SID, "ids": ids})
     assert [c["id"] for c in done.json()["commands"]] == ids
     assert waiting(client, runner) == ["three", "one", "two"]
+    places = {c["id"]: c["position"] for c in done.json()["commands"]}
+    assert places == {three["id"]: 1, one["id"]: 2, two["id"]: 3}
     # A list that is not the whole queue is refused: it changed meanwhile.
     short = post(client, app_token, "/sessions/remote/reorder", {"session_id": SID, "ids": ids[:2]})
     assert code_of(short, 409) == "changed"

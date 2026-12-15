@@ -451,6 +451,8 @@ export function minutesLeft(prompt: RemotePrompt, now: Date): number | null {
 /** The latest active commands first, then the few last finished ones. */
 export function shownCommands(commands: readonly RemoteCommand[], finished = 3): RemoteCommand[] {
   const active = commands.filter(isActive);
-  const done = commands.filter((command) => !isActive(command)).slice(0, finished);
-  return [...active, ...done];
+  // A failed message that holds its queue stays until Retry or Discard, however old.
+  const paused = commands.filter((command) => command.paused === true && !isActive(command));
+  const done = commands.filter((command) => !isActive(command) && command.paused !== true).slice(0, finished);
+  return [...active, ...paused, ...done];
 }

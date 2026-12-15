@@ -171,7 +171,7 @@ describe('a session from Lineup', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText('Sent. mac runs it as soon as it can.')).toBeInTheDocument();
     const [send] = posted(calls, '/hub/v1/sessions/remote/send');
-    expect(send?.body).toEqual({ session_id: SESSION_ID, text: 'Now the docs', permission_mode: 'plan' });
+    expect(send?.body).toEqual({ session_id: SESSION_ID, text: 'Now the docs', permission_mode: 'plan', pausable: true });
     expect(send?.headers.get('Idempotency-Key')).toBeTruthy();
     expect(box).toHaveValue('');
     expect(screen.getByRole('link', { name: 'Rights granted' })).toHaveAttribute('href', `/lineup/session/${SESSION_ID}/rights`);
@@ -384,6 +384,7 @@ describe('a hub and a runner with live activity, images and richer prompts', () 
       permission_mode: 'default',
       attachments: [{ type: 'image', media_type: 'image/png', data: 'iVBORw0K' }],
       now: true,
+      pausable: true,
     });
     expect(screen.queryByRole('img', { name: 'shot.png' })).toBeNull();
   });

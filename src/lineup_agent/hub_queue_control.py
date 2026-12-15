@@ -54,14 +54,28 @@ def cut_off_of(row: Any) -> str | None:
     return None
 
 
-def fields(row: Any) -> dict[str, Any]:
+def fields(db: Any, row: Any) -> dict[str, Any]:
     """What a command's JSON adds for the apps: whether it can still be edited, reordered or
-    merged (queued, unclaimed), whether it paused its queue, and how its reply ended."""
+    merged (queued, unclaimed) and its place among those, whether it paused its queue, and how
+    its reply ended."""
     kept = row["text"] is not None
     editable = row["state"] == "queued" and row["kind"] == "send" and not row["attempts"] and kept
     paused = bool(row["paused"]) and row["state"] == "failed"
+    place = None
+    if editable:
+        ids = [
+            r["id"]
+            for r in db.execute(
+                "SELECT id FROM remote_commands WHERE session_id = ? AND kind = 'send' "
+                "AND state = 'queued' AND attempts = 0 "
+                "ORDER BY rank IS NULL, rank, created_at, rowid",
+                (row["session_id"],),
+            ).fetchall()
+        ]
+        place = ids.index(row["id"]) + 1 if row["id"] in ids else None
     return {
         "editable": editable,
+        "position": place,
         "paused": paused,
         "retryable": paused and kept,
         "cut_off": cut_off_of(row),

@@ -86,6 +86,7 @@ import {
   agentsOffered,
   COMMANDS_KEY,
   PROMPTS_KEY,
+  queueOffered,
   quickCommandsOffered,
   shellOffered,
   STATUS_KEY,
@@ -95,6 +96,7 @@ import {
   useSessionCommands,
   useSessionPrompts,
 } from './queries';
+import { ContinueButton, QueueActions, waitingOf } from './QueueActions';
 import { QuickCommandBar } from './QuickCommands';
 import { ShellConfirmDialog } from './ShellConfirmDialog';
 import './remote.css';
@@ -139,6 +141,7 @@ export function RemoteDock({
   if (!available || !status.data) return null;
   const pending = (prompts.data ?? []).filter((prompt) => prompt.state === 'pending');
   const shown = shownCommands(commands.data ?? []);
+  const waiting = waitingOf(commands.data ?? []);
   const composer = machine?.enabled ? machine : null;
   if (pending.length === 0 && shown.length === 0 && !composer) return null;
   // The activity route answering means a hub that takes images and "send now"; the runner must too.
@@ -160,10 +163,11 @@ export function RemoteDock({
       {shown.length > 0 ? (
         <ul className="remote-commands" aria-label={remoteCopy.command.list}>
           {shown.map((command) => (
-            <CommandRow key={command.id} command={command} sessionId={sessionId} />
+            <CommandRow key={command.id} command={command} sessionId={sessionId} waiting={waiting} />
           ))}
         </ul>
       ) : null}
+      <ContinueButton commands={commands.data ?? []} sessionId={sessionId} />
       {live.active && live.items.length > 0 ? <LivePanel items={live.items} /> : null}
       {composer ? (
         <Composer
@@ -215,7 +219,15 @@ function LivePanel({ items }: { items: ActivityItem[] }) {
   );
 }
 
-function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId: string }) {
+function CommandRow({
+  command,
+  sessionId,
+  waiting,
+}: {
+  command: RemoteCommand;
+  sessionId: string;
+  waiting: readonly RemoteCommand[];
+}) {
   const toast = useToast();
   const queryClient = useQueryClient();
   const optimistic = useOptimistic();
@@ -288,6 +300,7 @@ function CommandRow({ command, sessionId }: { command: RemoteCommand; sessionId:
             {command.detail}
           </span>
         ) : null}
+        <QueueActions command={command} waiting={waiting} sessionId={sessionId} />
       </span>
       {isActive(command) && !command.stop_requested ? (
         <button type="button" className="button button--plain remote-command__cancel" onClick={() => void cancel()}>
@@ -472,6 +485,7 @@ function Composer({
             ...(now ? { now: true } : {}),
             ...(pickedModel !== null ? { model: pickedModel || null } : {}),
             ...(pickedEffort !== null ? { effort: pickedEffort || null } : {}),
+            ...(queueOffered() ? { pausable: true } : {}),
           },
           key,
         ),

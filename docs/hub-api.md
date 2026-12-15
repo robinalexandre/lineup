@@ -3903,8 +3903,8 @@ back after a runner restart (the agent may have it already), it never does (`409
 Edit, reorder, merge, retry and stop take the bar sending takes (§8.4): a trusted native app or a
 browser with a live passkey check (`403 untrusted_pairing`, `no_passkey`, `passkey_required`),
 the hub's switch for the computer on, its runner paired and its own switch on (`409 remote_off`,
-`no_runner`, `computer_off`). Editing relaxes none of it. Discard, like cancel, takes any paired
-app: it only drops what the user sent.
+`no_runner`, `computer_off`). Editing relaxes none of it. Discard resumes the queue, so it takes
+the trust Retry takes (the computer's switches are not needed: nothing runs).
 
 **Order.** A reorder gives each message a place; the runner is handed a session's messages in
 that order, a message sent later goes last, a retried one first.
@@ -3932,7 +3932,9 @@ that session's process and tells what it answered: `stopped`, `refused` (with `c
 "detail"}`, kept in memory for 10 minutes. The runner never runs a command: it writes that one
 request into a process it started.
 
-Added to a command (§8.4): `editable`, `paused`, `retryable`, `cut_off`.
+Added to a command (§8.4): `editable`, `position` (1-based among the session's messages that can
+still change, in the order the computer takes them; `null` otherwise), `paused`, `retryable`,
+`cut_off`.
 
 ## 9. Guides, workouts, meals
 

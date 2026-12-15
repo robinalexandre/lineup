@@ -1858,7 +1858,7 @@ class RemoteQueue:
             "agent": row["agent"] or CODING_AGENTS[0],
             "model": row["model"],
             "effort": row["effort"],
-            **queue_control.fields(row),
+            **queue_control.fields(self.store.db, row),
         }
 
     def commands(

@@ -9,13 +9,23 @@ import type { SessionAgent } from '../../api/sessions';
 import { StatusGlyph } from '../../design/components';
 import { commonCopy } from '../../shared/copy';
 import { sessionsCopy } from './copy';
+import { remoteCopy } from './remote/copy';
 import { Glyph } from './Glyph';
 import { agentsSummary, agentsSummaryLine, agentTree, agentWorkStatus, fold } from './model';
 
 const FILTER_FROM = 9;
 const MAX_INDENT = 4;
 
-export function AgentsStrip({ agents, onOpen }: { agents: SessionAgent[]; onOpen: (agent: SessionAgent) => void }) {
+export function AgentsStrip({
+  agents,
+  onOpen,
+  onStop,
+}: {
+  agents: SessionAgent[];
+  onOpen: (agent: SessionAgent) => void;
+  /** Present where the hub, the runner and the agent can stop one sub-agent on its own (§8.15). */
+  onStop?: (agent: SessionAgent) => void;
+}) {
   const copy = sessionsCopy.agent;
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('');
@@ -62,7 +72,11 @@ export function AgentsStrip({ agents, onOpen }: { agents: SessionAgent[]; onOpen
                 const state = agentWorkStatus(agent.state);
                 const activity = typeof agent.activity === 'string' ? agent.activity.trim() : '';
                 return (
-                  <li key={agent.stream} style={{ paddingInlineStart: (folded ? 0 : Math.min(depth, MAX_INDENT)) * 18 }}>
+                  <li
+                    key={agent.stream}
+                    className={onStop && state === 'working' ? 'agents-strip__row' : undefined}
+                    style={{ paddingInlineStart: (folded ? 0 : Math.min(depth, MAX_INDENT)) * 18 }}
+                  >
                     <button type="button" className="agent-node" data-list-row title={copy.hint} onClick={() => onOpen(agent)}>
                       <span className="agent-node__lead">
                         {state ? <StatusGlyph work={state} decorative /> : <Glyph name="branch" size={14} />}
@@ -85,6 +99,11 @@ export function AgentsStrip({ agents, onOpen }: { agents: SessionAgent[]; onOpen
                       <span className="agent-node__count t-caption t-secondary">{copy.messages(agent.messages)}</span>
                       <Glyph name="arrowRight" size={12} className="agent-node__chevron" />
                     </button>
+                    {onStop && state === 'working' ? (
+                      <button type="button" className="button button--plain agents-strip__stop" onClick={() => onStop(agent)}>
+                        {remoteCopy.queue.stop}
+                      </button>
+                    ) : null}
                   </li>
                 );
               })}

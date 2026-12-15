@@ -47,6 +47,11 @@ export function shellOffered(): boolean {
   return remoteOffered() && offers('sessions_shell');
 }
 
+/** Whether this hub lets the queue be edited, a failed message be retried and a task be stopped (`sessions_queue`, §8.15). */
+export function queueOffered(): boolean {
+  return remoteOffered() && offers('sessions_queue');
+}
+
 /** Whether this hub says which coding agent each session is, and starts other agents (`sessions_agents`). */
 export function agentsOffered(): boolean {
   return offers('sessions') && offers('sessions_agents');

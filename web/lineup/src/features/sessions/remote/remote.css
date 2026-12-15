@@ -360,6 +360,21 @@
   padding: 0 var(--space-s);
 }
 
+.remote-queue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+}
+.remote-queue--edit textarea {
+  flex: 1 1 100%;
+}
+.remote-queue .button {
+  min-height: 28px;
+  padding: 0 var(--space-s);
+}
+
 .remote-composer {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
