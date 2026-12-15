@@ -44,7 +44,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.13"
+VERSION = "1.14"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -123,6 +123,11 @@ class Files:
     def worktrees(self) -> Path:
         """The worktrees this runner made, the only ones it may ever remove."""
         return self.home / "remote-worktrees.json"
+
+    @property
+    def kept_branches(self) -> Path:
+        """The branches this runner made whose worktree went but whose commits are on no remote."""
+        return self.home / "remote-kept-branches.json"
 
     @property
     def setup_logs(self) -> Path:
@@ -724,6 +729,8 @@ def remove_worktree(runner: Runner, entry: dict[str, Any], target: str) -> bool:
         ahead = _git(folder, "rev-list", "--count", f"refs/heads/{branch}", "--not", "--remotes")
         if ahead.returncode == 0 and ahead.stdout.strip() == "0":
             _git(folder, "branch", "-D", branch)
+        elif ahead.returncode == 0 and ahead.stdout.strip().isdigit():
+            keep_branch(runner.files, entry, int(ahead.stdout))
     log(runner.files, f"worktree {entry['repo']} {branch} removed: its pull requests ended")
     return True
 
@@ -1238,6 +1245,375 @@ def tidy_quietly(runner: Runner) -> None:
         tidy(runner)
     except (su.HubError, su.Unreachable, OSError, subprocess.SubprocessError) as error:
         log(runner.files, f"worktrees: {error}")
+
+
+# --- Managing the worktrees from the app (feature sessions_worktrees, runner 1.14) ------------
+#
+# The app lists the worktrees this runner made (with their size and git state) and asks to
+# remove one or to delete a branch the runner kept. Every request names a worktree or a branch
+# by the id this runner gave it: the hub never sends a path, a branch name or a command, and
+# the runner only ever touches what it recorded itself, with fixed git arguments and no shell.
+
+MANAGE_ID = re.compile(r"wm_[0-9a-f]{16}")
+BRANCH_ID = re.compile(r"br_[0-9a-f]{16}")
+MANAGE_KINDS = ("list", "remove", "delete_branch")
+MAX_KEPT_BRANCHES = 100
+SIZE_SECONDS = 8.0
+
+
+def manage_on(config: dict[str, Any]) -> bool:
+    """This computer's own switch for removing a worktree from the app: on unless turned off
+    here. It is not ``cleanup``'s, which decides the automatic removal only."""
+    manage = config.get("manage")
+    return not (isinstance(manage, dict) and manage.get("enabled") is False)
+
+
+def branch_id(folder: str, branch: str) -> str:
+    digest = hashlib.sha256(f"{_real(folder)}\0{branch}".encode("utf-8", "surrogatepass"))
+    return "br_" + digest.hexdigest()[:16]
+
+
+def kept_branches(files: Files) -> dict[str, dict[str, Any]]:
+    """The branches this runner made and kept when it removed their worktree."""
+    data = su.read_json(files.kept_branches, {})
+    found = data.get("branches") if isinstance(data, dict) else None
+    if not isinstance(found, dict):
+        return {}
+    return {
+        key: dict(item)
+        for key, item in found.items()
+        if BRANCH_ID.fullmatch(key)
+        and isinstance(item, dict)
+        and all(isinstance(item.get(name), str) for name in ("folder", "repo", "branch"))
+    }
+
+
+def _save_kept_branches(files: Files, kept: dict[str, dict[str, Any]]) -> None:
+    su.private_dir(files.home)
+    su.write_json(files.kept_branches, {"version": 1, "branches": kept})
+
+
+def keep_branch(files: Files, entry: dict[str, Any], commits: int) -> None:
+    """A branch the runner made, left in the repository with commits no remote has."""
+    with _worktrees_lock:
+        kept = kept_branches(files)
+        key = branch_id(entry["folder"], entry["branch"])
+        kept[key] = {
+            "folder": entry["folder"],
+            "repo": entry["repo"],
+            "branch": entry["branch"],
+            "commits": commits,
+            "removed_at": su.iso(time.time()),
+        }
+        if len(kept) > MAX_KEPT_BRANCHES:
+            oldest = sorted(kept, key=lambda k: str(kept[k].get("removed_at")))
+            for old in oldest[: len(kept) - MAX_KEPT_BRANCHES]:
+                del kept[old]
+        _save_kept_branches(files, kept)
+
+
+def dir_size(path: str, seconds: float = SIZE_SECONDS) -> tuple[int, bool]:
+    """The bytes under a folder, links never followed, and whether the walk finished in time."""
+    end = time.monotonic() + seconds
+    total, stack = 0, [path]
+    while stack:
+        if time.monotonic() > end:
+            return total, False
+        with contextlib.suppress(OSError), os.scandir(stack.pop()) as items:
+            for item in items:
+                with contextlib.suppress(OSError):
+                    junction = getattr(item, "is_junction", lambda: False)()
+                    if item.is_symlink() or junction:
+                        continue
+                    if item.is_dir(follow_symlinks=False):
+                        stack.append(item.path)
+                    else:
+                        total += item.stat(follow_symlinks=False).st_size
+    return total, True
+
+
+def last_activity(paths: Any, entry: dict[str, Any], target: str) -> str:
+    """The latest write to one of the worktree's session transcripts, else when it was made."""
+    latest = 0.0
+    for path in {entry["path"], target}:
+        folder = paths.projects / re.sub(r"[^A-Za-z0-9]", "-", path)
+        with contextlib.suppress(OSError):
+            for transcript in folder.glob("*.jsonl"):
+                with contextlib.suppress(OSError):
+                    latest = max(latest, transcript.stat().st_mtime)
+    if latest:
+        return su.iso(latest)
+    made = entry.get("made_at")
+    return made if isinstance(made, str) else su.iso(time.time())
+
+
+def _count(target: str, *args: str) -> int | None:
+    done = _git(target, *args)
+    if done.returncode or not done.stdout.strip().isdigit():
+        return None
+    return int(done.stdout)
+
+
+def worktree_item(runner: Runner, key: str, entry: dict[str, Any], target: str) -> dict[str, Any]:
+    """What the app shows of one worktree: its sessions, size, last activity and git state."""
+    sessions = _sessions_in(runner.paths, entry, target)
+    status = _git(target, "status", "--porcelain", "--untracked-files=all")
+    changed = (
+        len([line for line in status.stdout.splitlines() if line])
+        if not status.returncode
+        else None
+    )
+    ignored = lost_if_removed(target, entry)
+    size, complete = dir_size(target)
+    item: dict[str, Any] = {
+        "id": key,
+        "repo": entry["repo"],
+        "branch": entry["branch"],
+        "name": os.path.basename(target),
+        "sessions": sessions,
+        "size_bytes": size,
+        "size_complete": complete,
+        "last_activity": last_activity(runner.paths, entry, target),
+        "local": local_state(runner, entry, sessions, target),
+        "uncommitted": changed,
+        "unpushed": _count(target, "rev-list", "--count", "HEAD", "--not", "--remotes"),
+        "ignored_files": len(ignored) if ignored is not None else None,
+        "made_branch": entry.get("made_branch") is True,
+    }
+    archive = archive_state(entry, runner.config)
+    if archive is not None:
+        item["archive"] = archive
+    return item
+
+
+def branch_item(key: str, kept: dict[str, Any]) -> dict[str, Any] | None:
+    """A kept branch as it stands now: None once it is gone or fully on a remote."""
+    folder = os.path.realpath(kept["folder"])
+    branch = kept["branch"]
+    if not valid_branch(branch) or not os.path.isdir(folder):
+        return None
+    if _git(folder, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode:
+        return None
+    commits = _count(folder, "rev-list", "--count", f"refs/heads/{branch}", "--not", "--remotes")
+    if not commits:
+        return None
+    return {"id": key, "repo": kept["repo"], "branch": branch, "commits": commits}
+
+
+def manage_inventory(runner: Runner) -> dict[str, Any]:
+    """Every worktree this runner made that still exists, and the branches it kept."""
+    worktrees, gone = [], set()
+    with _worktrees_lock:
+        made = made_worktrees(runner.files)
+    for key, entry in made.items():
+        if not os.path.lexists(entry["path"]):
+            gone.add(key)
+            continue
+        target = safe_target(entry, runner.config)
+        if target is None:
+            continue
+        item = worktree_item(runner, key, entry, target)
+        if item["local"] == "missing":
+            gone.add(key)
+            continue
+        worktrees.append(item)
+    _forget_worktrees(runner.files, gone)
+    branches, dropped = [], set()
+    for key, kept in kept_branches(runner.files).items():
+        item = branch_item(key, kept)
+        if item is None:
+            dropped.add(key)
+        else:
+            branches.append(item)
+    if dropped:
+        with _worktrees_lock:
+            now = kept_branches(runner.files)
+            for key in dropped:
+                now.pop(key, None)
+            _save_kept_branches(runner.files, now)
+    return {"worktrees": worktrees, "branches": branches}
+
+
+def _under_root(entry: dict[str, Any], target: str) -> bool:
+    """The last check before a removal: the target is inside ``<folder>/.claude/worktrees``."""
+    root = os.path.join(os.path.realpath(entry["folder"]), ".claude", "worktrees")
+    return target != root and inside(target, root)
+
+
+def lost_summary(runner: Runner, entry: dict[str, Any], target: str) -> dict[str, Any]:
+    """What a forced removal would lose, for the second confirmation."""
+    status = _git(target, "status", "--porcelain", "--untracked-files=all")
+    changed = (
+        len([line for line in status.stdout.splitlines() if line])
+        if not status.returncode
+        else None
+    )
+    ignored = lost_if_removed(target, entry)
+    return {
+        "uncommitted": changed,
+        "unpushed": _count(target, "rev-list", "--count", "HEAD", "--not", "--remotes"),
+        "ignored_files": len(ignored) if ignored is not None else None,
+    }
+
+
+def _removal_refusal(
+    runner: Runner, entry: dict[str, Any], target: str, force: bool
+) -> dict[str, Any] | None:
+    """Why the worktree cannot go now, or None. A session working in it, a lock or a state git
+    cannot tell is never overridden; work that would be lost needs ``force``."""
+    if _picking(runner):
+        return {"result": "refused", "code": "busy", "detail": "A session is starting."}
+    sessions = _sessions_in(runner.paths, entry, target)
+    state = local_state(runner, entry, sessions, target)
+    if state in ("open_session", "locked", "other_branch", "unknown", "missing"):
+        code = "not_found" if state == "missing" else state
+        return {"result": "refused", "code": code, "detail": f"It cannot go now: {state}."}
+    if state != "clean" and not force:
+        return {
+            "result": "refused",
+            "code": "needs_force",
+            "detail": "Removing it would lose work.",
+            "lost": lost_summary(runner, entry, target),
+        }
+    return None
+
+
+def remove_now(runner: Runner, key: str, force: bool) -> dict[str, Any]:
+    """The app's Remove now: the folder's archive script first, then ``git worktree remove``.
+    Without ``force`` a worktree with work that would be lost is refused (``needs_force`` and
+    what would be lost); ``force`` removes it anyway, but never one a session works in nor a
+    locked one. The branch goes too when this runner made it and every commit is on a remote;
+    otherwise it is kept and listed."""
+    if not manage_on(runner.config):
+        return {
+            "result": "refused",
+            "code": "manage_off",
+            "detail": "Removal from the app is off here.",
+        }
+    with _worktrees_lock:
+        entry = made_worktrees(runner.files).get(key)
+    if entry is None:
+        return {"result": "failed", "code": "not_found", "detail": "This runner did not make it."}
+    target = safe_target(entry, runner.config)
+    if target is None or not _under_root(entry, target):
+        return {
+            "result": "failed",
+            "code": "not_found",
+            "detail": "That folder is gone or not one to remove.",
+        }
+    refusal = _removal_refusal(runner, entry, target, force)
+    if refusal is not None:
+        return refusal
+    size, _ = dir_size(target)
+    # The script may take minutes: it runs outside the lock a run holds while it picks a folder.
+    if not run_archive(runner, key, entry, target) and not force:
+        return {
+            "result": "refused",
+            "code": "archive_failed",
+            "detail": "The archive script failed.",
+        }
+    with selection_lock:
+        refusal = _removal_refusal(runner, entry, target, force)
+        if refusal is not None:
+            return refusal
+        folder = os.path.realpath(entry["folder"])
+        unlinked = unlink_shared(target, entry)
+        args = ["worktree", "remove", *(["--force"] if force else []), target]
+        gone = _git(folder, *args)
+        if gone.returncode:
+            relink_shared(target, unlinked)
+            log(
+                runner.files,
+                f"worktree {entry['repo']} {entry['branch']} kept: {gone.stderr[:200]}",
+            )
+            return {"result": "failed", "code": "git_refused", "detail": gone.stderr.strip()[:200]}
+        branch = entry["branch"]
+        kept = False
+        if entry.get("made_branch") is True:
+            ahead = _count(
+                folder, "rev-list", "--count", f"refs/heads/{branch}", "--not", "--remotes"
+            )
+            if ahead == 0:
+                _git(folder, "branch", "-D", branch)
+            elif ahead is not None:
+                keep_branch(runner.files, entry, ahead)
+                kept = True
+        _forget_worktrees(runner.files, {key})
+        log(runner.files, f"worktree {entry['repo']} {branch} removed from the app")
+    return {"result": "done", "freed_bytes": size, "branch_kept": kept}
+
+
+def delete_kept_branch(runner: Runner, key: str) -> dict[str, Any]:
+    """The app's Delete branch: a branch this runner made and kept, unless a worktree has it
+    checked out. ``git branch -D`` with the recorded name; nothing else."""
+    if not manage_on(runner.config):
+        return {
+            "result": "refused",
+            "code": "manage_off",
+            "detail": "Removal from the app is off here.",
+        }
+    kept = kept_branches(runner.files).get(key)
+    if kept is None:
+        return {"result": "failed", "code": "not_found", "detail": "This runner did not keep it."}
+    branch, folder = kept["branch"], os.path.realpath(kept["folder"])
+    allowed = runner.config["repos"].get(kept["repo"])
+    if not valid_branch(branch) or not isinstance(allowed, str) or _real(allowed) != _real(folder):
+        return {
+            "result": "failed",
+            "code": "not_found",
+            "detail": "That folder is not one allowed here.",
+        }
+    listed = _git(folder, "worktree", "list", "--porcelain")
+    if listed.returncode or f"branch refs/heads/{branch}" in listed.stdout.splitlines():
+        return {
+            "result": "refused",
+            "code": "checked_out",
+            "detail": "A worktree has it checked out.",
+        }
+    done = _git(folder, "branch", "-D", branch)
+    if (
+        done.returncode
+        and not _git(folder, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode
+    ):
+        return {"result": "failed", "code": "git_refused", "detail": done.stderr.strip()[:200]}
+    with _worktrees_lock:
+        now = kept_branches(runner.files)
+        now.pop(key, None)
+        _save_kept_branches(runner.files, now)
+    log(runner.files, f"branch {kept['repo']} {branch} deleted from the app")
+    return {"result": "done"}
+
+
+def answer_manage(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
+    """One app request, done and answered; any failure is said in words, never raised."""
+    kind, key = request.get("kind"), request.get("target")
+    try:
+        if kind == "list":
+            found: dict[str, Any] = {"result": "done", "inventory": manage_inventory(runner)}
+        elif kind == "remove" and isinstance(key, str) and WORKTREE_ID.fullmatch(key):
+            found = remove_now(runner, key, request.get("force") is True)
+        elif kind == "delete_branch" and isinstance(key, str) and BRANCH_ID.fullmatch(key):
+            found = delete_kept_branch(runner, key)
+        else:
+            found = {
+                "result": "failed",
+                "code": "invalid",
+                "detail": "A request of an unknown shape.",
+            }
+    except (OSError, subprocess.SubprocessError) as error:
+        found = {"result": "failed", "code": "error", "detail": str(error)[:200]}
+    return found
+
+
+def send_manage(runner: Runner, request: dict[str, Any]) -> None:
+    """Does the request and tells the hub how it went; a hub out of reach is logged."""
+    found = answer_manage(runner, request)
+    try:
+        runner.hub.call(
+            "POST", f"/sessions/remote/runner/worktree-requests/{request['id']}", found, seconds=60
+        )
+    except (su.HubError, su.Unreachable) as error:
+        log(runner.files, f"{request['id']}: not told to the hub: {error}")
 
 
 # --- A new worktree, ready to work -------------------------------------------------------
@@ -4467,6 +4843,10 @@ class Runner:
         self.renamed: dict[str, str] = {}
         # Whether the hub takes a session's changes (API §8.12): its poll answer lists them.
         self.changes_on = False
+        # The app's worktree requests being done (one at a time) and which they are.
+        self.manage_lock = threading.Lock()
+        self.manage_one = threading.Lock()
+        self.managing: set[str] = set()
 
     def upload(self) -> None:
         """The reply on its way: the uploader sends what the transcript gained."""
@@ -4497,6 +4877,8 @@ class Runner:
             # Whether this computer removes worktrees at all (its own switch, `cleanup`): off,
             # the app's preview shows what a pass would remove and nothing goes.
             "cleanup": "on" if cleanup_on(self.config) else "off",
+            # Whether the app may remove a worktree by hand (its own switch, `manage`).
+            "manage": "on" if manage_on(self.config) else "off",
             # Whether the app may put this computer to sleep (its own switch, `sleep`): the
             # hub sends no request while it is off.
             "sleep": "on" if sleep_on(self.config) else "off",
@@ -4576,6 +4958,7 @@ class Runner:
         if isinstance(request, dict) and SLEEP_ID.fullmatch(str(request.get("id"))):
             self.sleep(request)
         self.changes_requested(answer.get("changes"))
+        self.worktrees_requested(answer.get("worktree_requests"))
         for command in answer.get("commands") or []:
             if not _sane(command):
                 log(self.files, f"skipped a command of an unknown shape: {command.get('id')}")
@@ -4683,6 +5066,29 @@ class Runner:
             threading.Thread(
                 target=send_changes, args=(self, session_id, cwd, request_id), daemon=True
             ).start()
+
+    def worktrees_requested(self, requests: Any) -> None:
+        """The app's requests about the worktrees (feature sessions_worktrees): each done in
+        a thread of its own, one at a time, never holding the poll."""
+        for request in requests if isinstance(requests, list) else []:
+            if (
+                isinstance(request, dict)
+                and MANAGE_ID.fullmatch(str(request.get("id")))
+                and request.get("kind") in MANAGE_KINDS
+            ):
+                with self.manage_lock:
+                    if request["id"] in self.managing:
+                        continue
+                    self.managing.add(request["id"])
+                threading.Thread(target=self._manage, args=(request,), daemon=True).start()
+
+    def _manage(self, request: dict[str, Any]) -> None:
+        try:
+            with self.manage_one:
+                send_manage(self, request)
+        finally:
+            with self.manage_lock:
+                self.managing.discard(request["id"])
 
     def _sleep_said(self, sleep_id: str, result: str, detail: str | None) -> None:
         body: dict[str, Any] = {"result": result}
@@ -5768,6 +6174,17 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     cl.add_argument("state", nargs="?", choices=("on", "off"))
+    mg = commands.add_parser(
+        "manage",
+        help="let the app remove a worktree or delete a kept branch here (on, off)",
+        description=(
+            "Manual removal: on (the default), a trusted app's Remove now and Delete branch "
+            "act on the worktrees and branches this runner made, after the folder's archive "
+            "script. It is not the automatic clean-up switch (cleanup). Kept in remote.json, "
+            "which the hub never writes. With no state, shows where it stands."
+        ),
+    )
+    mg.add_argument("state", nargs="?", choices=("on", "off"))
     aw = commands.add_parser(
         "awake",
         help="keep this computer awake while a session runs (on, off)",
@@ -5997,6 +6414,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return awake_command_switch(files, config, args.state)
     if args.command == "cleanup":
         return cleanup_command(files, config, args.state)
+    if args.command == "manage":
+        return manage_command(files, config, args.state)
     if args.command == "remote-control":
         return remote_control_command(files, config, args.state)
     if args.command in ("worktrees", "tidy"):
@@ -6287,6 +6706,18 @@ def cleanup_command(files: Files, config: dict[str, Any], state: str | None) -> 
     return 0
 
 
+def manage_command(files: Files, config: dict[str, Any], state: str | None) -> int:
+    """``manage on|off``: this computer's own switch for the app's Remove now and Delete
+    branch, changed here only and said to the hub; with no state, where it stands."""
+    if state is None:
+        print(f"Removal from the app: {'on' if manage_on(config) else 'off'}.")
+        return 0
+    config["manage"] = {"enabled": state == "on"}
+    save_config(files, config)
+    print(f"Removal from the app: {state} on this computer ({tell_hub(files)}).")
+    return 0
+
+
 def worktrees_command(
     files: Files, config: dict[str, Any], remove: bool, dry_run: bool = False
 ) -> int:
@@ -6353,6 +6784,7 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         f"  Sleep from app    {'allowed' if sleep_on(config) else 'denied · run sleep allow'}",
         f"  Kept awake        {'on' if awake_on(config) else 'off · run awake on'}",
         f"  Worktree clean-up {'on' if cleanup_on(config) else 'off · preview only'}",
+        f"  Manual removal    {'on' if manage_on(config) else 'off · run manage on'}",
         f"  Remote Control    {'on' if remote_control_on(config) else 'off · Lineup only'}",
         f"  Hub              {where}",
         f"  Service           {service_summary(service_platform())}",

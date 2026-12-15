@@ -19,6 +19,7 @@ import { CleanupPreview } from './CleanupPreview';
 import { remoteCopy } from './copy';
 import { computerLine, machineName, pollLine, remoteErrorText } from './model';
 import { REMOTE_KEY, trusted, useRemoteStatus } from './queries';
+import { WorktreesPanel } from './worktrees/Worktrees';
 import './remote.css';
 
 export function RemoteSettingsScreen() {
@@ -151,6 +152,7 @@ function MachineSwitch({ machine, now, busy, onChange }: { machine: RemoteMachin
         ))}
       </ul>
       {machine.runner && machine.cleanup ? <CleanupPreview cleanup={machine.cleanup} now={now} /> : null}
+      <WorktreesPanel machine={machine} now={now} />
     </div>
   );
 }

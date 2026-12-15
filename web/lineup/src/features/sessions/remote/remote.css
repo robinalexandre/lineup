@@ -574,6 +574,32 @@
   padding: 0;
   list-style: none;
 }
+.remote-worktrees,
+.remote-worktrees__body,
+.remote-worktrees__confirm {
+  display: grid;
+  gap: var(--space-xs);
+}
+.remote-worktrees__body p,
+.remote-worktrees__confirm p {
+  margin: 0;
+}
+.remote-worktrees__body {
+  padding-top: var(--space-xs);
+}
+.remote-worktrees__confirm ul {
+  margin: 0;
+  padding-inline-start: var(--space-l);
+}
+.remote-worktrees__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+}
+.remote-worktrees .button {
+  justify-self: start;
+  min-height: 44px;
+}
 .remote-cleanup__list li {
   display: grid;
   gap: 2px;

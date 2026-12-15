@@ -226,7 +226,8 @@ Device = {
   sessions with Codex where a computer has it, §8.4) and `sessions_manage` (a session renamed,
   pinned, archived, annotated and deleted from the hub, §8.3) and `sessions_race` (one prompt raced by
   several agents or models, compared, one kept, §8.10) and `sessions_changes` (each session's
-  changes in its folder, and the user's notes on them, §8.12) and `sessions_from_issue` (a session
+  changes in its folder, and the user's notes on them, §8.12) and `sessions_worktrees` (a
+  computer's worktrees listed and removed on demand, §8.13) and `sessions_from_issue` (a session
   started from an issue or a pull request on a chosen base, §8.4) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
@@ -3300,7 +3301,7 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "awake": "on" | "off" | null}],             // kept awake while a session runs, its
                                                             // own switch (null: no runner, or one
                                                             // older than 1.10)
- "expected_versions": {"uploader": "1.7", "runner": "1.13"}}
+ "expected_versions": {"uploader": "1.7", "runner": "1.14"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
@@ -3587,6 +3588,49 @@ ChangeNote = Note (§7.6) + {"list": "committed" | "uncommitted"}
 - **Sending** quotes each note's code as data with the same draft as §7.6 (topic `notes`):
   the user's words first, numbered, the code in fences nothing can close, secrets masked.
   Nothing is sent without the user's tap on the confirmation.
+
+### 8.13 Managing a computer's worktrees
+
+Feature `sessions_worktrees` in `GET /about` (listed with `sessions_remote`; an older server
+lists none and answers `404` on these routes), runner 1.14 and later. The runner lists the
+worktrees it made, removes one on request and deletes a branch it kept. The hub never sends a
+path, a branch name or a command: a request names a worktree (`wt_…`) or a branch (`br_…`) by
+the id its runner gave, and the runner re-checks its own record, that the folder is where it
+makes worktrees and its own switch `manage` (`session_remote.py manage on|off`, on by default;
+the automatic clean-up keeps its own `cleanup` switch). Requests are answered in a few
+seconds to minutes: the app starts one (`202 {"request": Request}`) and reads
+`GET …/worktrees` until the request's `state` is `done`, `failed`, `refused` or `expired`.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /sessions/computers/{machine}/worktrees` | | `{"machine", "runner": "ready" \| "needs_update" \| "offline" \| "none", "runner_version", "manage": "on" \| "off" \| null, "reported_at", "worktrees": [Worktree], "branches": [Branch], "requests": [Request]}` |
+| `POST /sessions/computers/{machine}/worktrees/refresh` | | `202 {"request"}`: asks the runner to list again (size and git state). `409 runner_too_old`, `runner_offline` |
+| `POST /sessions/computers/{machine}/worktrees/{id}/remove` | `{"confirmed": true, "force"?: bool}` | `202 {"request"}`. `force` removes a worktree with work that would be lost and needs a trusted device (`403` otherwise) |
+| `POST /sessions/computers/{machine}/branches/{id}/delete` | `{"confirmed": true}` | `202 {"request"}`. A trusted device only: the branch's commits are on no remote |
+| `POST /sessions/remote/runner/worktree-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "freed_bytes"?, "lost"?, "branch_kept"?, "inventory"?}` | `{"kept": true}` |
+
+`Worktree`: `{"id", "repo", "branch", "name", "sessions": [uuid], "size_bytes", "size_complete"
+(false when the walk stopped at its time limit: a lower bound), "last_activity", "local":
+"clean" \| "uncommitted" \| "ignored_files" \| "unpushed" \| "open_session" \| "other_branch" \|
+"locked" \| "unknown", "uncommitted": n, "unpushed": n, "ignored_files": n, "made_branch",
+"archive"?, "prs": [PR], "kept": reason \| null}`. `Branch`: `{"id", "repo", "branch",
+"commits"}` (commits on no remote). `Request`: `{"id", "kind": "list" \| "remove" \|
+"delete_branch", "target", "state", "code", "detail", "freed_bytes", "lost", "created_at"}`.
+
+- **Remove now** runs the folder's archive script first (a failing one refuses with
+  `archive_failed`, unless `force`), then `git worktree remove`. A worktree with work that would
+  be lost (`uncommitted`, `ignored_files`, `unpushed`) is refused with `code: "needs_force"`
+  and `lost: {"uncommitted", "unpushed", "ignored_files"}`: the app asks a second time with
+  what would be lost, then sends `force: true`. A worktree a session works in (`open_session`),
+  a locked one or one on another branch is never removed, forced or not. On success
+  `freed_bytes` is the disk space freed. The branch goes with it when the runner made it and
+  every commit is on a remote; otherwise it stays and is listed in `branches`
+  (`branch_kept: true`).
+- **Delete branch** is `git branch -D` of a branch the runner made and kept, refused while a
+  worktree has it checked out (`checked_out`).
+- `refused` is the runner's own switch (`manage_off`) or a state that forbids it; `failed` is
+  git or a missing record. Requests and the latest list are kept in the hub's memory: after a
+  restart the app asks for a fresh list.
 
 ## 9. Guides, workouts, meals
 
@@ -4163,6 +4207,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/remote/runner/poll`, `POST /sessions/remote/runner/commands/{id}/claim`, `/events`, `/prompts`, `GET /sessions/remote/runner/prompts/{id}` | `runner` | §8.4 |
 | `POST /sessions/remote/races`, `GET /sessions/remote/races`, `GET /sessions/remote/races/{id}`, `POST /sessions/remote/races/{id}/keep` (feature `sessions_race`) | `app` | §8.10 |
 | `GET /sessions/{id}/changes`, `POST /sessions/{id}/changes/refresh`, `POST /sessions/{id}/changes/notes`, `PUT`/`DELETE /sessions/{id}/changes/notes/{note_id}`, `POST /sessions/{id}/changes/notes/draft`, `POST /sessions/{id}/changes/notes/sent` (feature `sessions_changes`) | `app` | §8.12 |
+| `GET /sessions/computers/{machine}/worktrees`, `POST …/worktrees/refresh`, `POST …/worktrees/{id}/remove`, `POST /sessions/computers/{machine}/branches/{id}/delete` (feature `sessions_worktrees`; a forced removal and a branch deletion need a trusted device) | `app` | §8.13 |
+| `POST /sessions/remote/runner/worktree-requests/{id}` | `runner` | §8.13 |
 | `POST /sessions/remote/runner/changes` (`{"session_id", "request"?: "ch_…", "changes": RunnerChanges}` or `{"session_id", "request"?, "error": "not_found" \| "not_allowed" \| "not_git"}`; `RunnerChanges` is `Changes` with each list `{"files": [RunnerDiff file + "image"?], "truncated"}`) | `runner` | §8.12 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |
 | `GET /guides`, `GET`/`PUT`/`DELETE /guides/{id}`, `POST /guides/{id}/restore`, `POST /guides/{id}/logs` | `app` | §9.1 |

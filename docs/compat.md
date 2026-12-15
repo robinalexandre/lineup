@@ -260,6 +260,17 @@ shows `removal: null` and no archive state, and its removals go on as before. An
 a `kept` reason it does not know shows a generic "kept". Nothing the hub answers can start a
 script or flip the removal switch: both are set on the computer only.
 
+Managing the worktrees from the app (`sessions_worktrees`, [hub-api.md §8.13](hub-api.md#813-managing-a-computers-worktrees))
+adds routes, a runner route, a new optional field on the runner's poll (`manage`, its own
+switch) and a new optional field on the poll answer (`worktree_requests`, the requests
+waiting). An app shows the worktree list only on a hub that lists the feature; an older hub
+answers `404` on the routes. A runner older than 1.14 ignores `worktree_requests`: the hub
+reports it as `runner: "needs_update"`, refuses a request with `409 runner_too_old` and the
+apps say the computer needs an update. A runner 1.14 on an older hub simply never receives a
+request. Nothing the hub answers can name a path, a branch or a command: a request holds an
+id the runner gave, and the runner re-checks its own record, its folder and its `manage`
+switch (on by default, separate from `cleanup`, which keeps deciding the automatic removal).
+
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is
 listed, and an older app never calls them. A session an automation starts is an ordinary
