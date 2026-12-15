@@ -98,9 +98,10 @@ private struct TabPanes<Root: View>: View {
     let tab: Router.Tab
     @ViewBuilder let root: Root
     @Environment(Router.self) private var router
+    @AppStorage(SessionsListFocus.key) private var listHidden = false
 
     var body: some View {
-        AdaptivePanes(path: router.stack(for: tab), isList: \.isList, companion: Self.companion) {
+        AdaptivePanes(path: router.stack(for: tab), isList: \.isList, companion: Self.companion, hidesList: hidesList) {
             root
                 .unpairedBanner()
         } destination: { route in
@@ -109,11 +110,32 @@ private struct TabPanes<Root: View>: View {
         .proLock(space: tab.space == .pro ? .pro : nil)
     }
 
+    /// An open session takes the whole width beside its list: always on the Duo, which has
+    /// Back to the list, and on the iPad when the person hid the list.
+    private func hidesList(_ route: Route) -> Bool {
+        guard TranscriptTarget(route: route)?.isAgent == false else { return false }
+        return ListFocus.hidesList(isSplit: true, itemFocuses: true, forced: Router.isPhone, preferred: listHidden)
+    }
+
     /// Savoir in the list pane: the groups, or the fiche of the selected node, beside it
     /// (DESIGN §7.12.3), instead of an empty pane.
     private static func companion(_ list: Route?) -> AnyView? {
         guard case .knowledge(.home) = list else { return nil }
         return AnyView(KnowledgeCompanionPane())
+    }
+}
+
+extension Router {
+    /// The phone family, the Duo included: it has no sidebar to fold, so an open session
+    /// always takes the width.
+    static var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    /// The tab's item of the detail pane (what its leading lists opened), when there is one.
+    var detailItem: Route? { ListFocus.detailItem(in: stacks[tab] ?? [], isList: \.isList) }
+
+    /// Back to the list: closes the detail pane's item.
+    func closeDetailItem() {
+        stacks[tab] = ListFocus.closingDetail(of: stacks[tab] ?? [], isList: \.isList)
     }
 }
 

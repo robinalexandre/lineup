@@ -309,6 +309,20 @@ describe('Transcript', () => {
     expect(back).toHaveAttribute('href', '/lineup/session?kind=all');
   });
 
+  it('hides and shows the list around an open session, and remembers it on this device', async () => {
+    const user = userEvent.setup();
+    window.localStorage.removeItem('lineup.sessions.listHidden');
+    open(`/session/${SESSION_ID}`);
+    const hide = await screen.findByRole('button', { name: 'Masquer la liste des sessions' });
+    expect(document.querySelector('.sessions-focus')).not.toHaveClass('is-list-hidden');
+    await user.click(hide);
+    expect(document.querySelector('.sessions-focus')).toHaveClass('is-list-hidden');
+    expect(window.localStorage.getItem('lineup.sessions.listHidden')).toBe('true');
+    await user.click(screen.getByRole('button', { name: 'Afficher la liste des sessions' }));
+    expect(document.querySelector('.sessions-focus')).not.toHaveClass('is-list-hidden');
+    window.localStorage.removeItem('lineup.sessions.listHidden');
+  });
+
   it('jumps to the message of a deep link and highlights it', async () => {
     const { calls } = open(`/session/${SESSION_ID}?m=12`);
     await screen.findByText('Ouvre la PR.', { selector: '.prompt-block__text' });

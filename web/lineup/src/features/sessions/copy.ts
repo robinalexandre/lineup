@@ -69,6 +69,8 @@ const fr = {
     noBranch: 'Sans branche',
     worktree: (name: string) => `worktree ${name}`,
     backToList: 'Retour aux sessions',
+    hideList: 'Masquer la liste des sessions',
+    showList: 'Afficher la liste des sessions',
   },
 
   search: {
@@ -324,6 +326,8 @@ const en: typeof fr = {
     noBranch: 'No branch',
     worktree: (name: string) => `worktree ${name}`,
     backToList: 'Back to the sessions',
+    hideList: 'Hide the sessions list',
+    showList: 'Show the sessions list',
   },
 
   search: {
@@ -578,6 +582,8 @@ const es: typeof fr = {
     noBranch: 'Sin rama',
     worktree: (name: string) => `worktree ${name}`,
     backToList: 'Volver a las sesiones',
+    hideList: 'Ocultar la lista de sesiones',
+    showList: 'Mostrar la lista de sesiones',
   },
 
   search: {
@@ -832,6 +838,8 @@ const zh: typeof fr = {
     noBranch: '无分支',
     worktree: (name: string) => `工作树 ${name}`,
     backToList: '返回会话列表',
+    hideList: '隐藏会话列表',
+    showList: '显示会话列表',
   },
 
   search: {

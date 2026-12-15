@@ -445,6 +445,25 @@ a.capsule--tint:hover,
   display: none;
   flex: none;
 }
+.sessions-focus {
+  display: contents;
+}
+.transcript .transcript__list-toggle {
+  display: none;
+  flex: none;
+}
+/* Wide screens: a control hides the list so the open session takes the whole width. */
+@media (min-width: 1101px) {
+  .transcript .transcript__list-toggle {
+    display: inline-flex;
+  }
+  .sessions-focus.is-list-hidden .list-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sessions-focus.is-list-hidden .list-detail > .list-detail__list {
+    display: none;
+  }
+}
 /* Beside the list on a tablet, or alone on a phone: the toolbar's actions keep their icons only. */
 .transcript.is-narrow .transcript__label {
   display: none;
