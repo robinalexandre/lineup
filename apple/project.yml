@@ -149,6 +149,18 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: Lineup-iOS
         TARGETED_DEVICE_FAMILY: "1,2"
+  # The Mac shell driven as a person would: its sheets close.
+  LineupUITests-macOS:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [UITests/macOS]
+    dependencies:
+      - { target: Lineup-macOS }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(LINEUP_BUNDLE_ID).uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Lineup-macOS
   # A19: widgets, controls and the Live Activities (A20's code, same extension on iOS).
   HubWidgets-iOS:
     type: app-extension
@@ -282,6 +294,9 @@ schemes:
     test: { targets: [LineupUITests-iOS], language: fr, region: FR }
   Lineup-macOS:
     build: { targets: { Lineup-macOS: all } }
+  Lineup-macOS-UITests:
+    build: { targets: { Lineup-macOS: all, LineupUITests-macOS: [test] } }
+    test: { targets: [LineupUITests-macOS], language: en, region: US }
   Lineup-macOS-Snapshots:
     build: { targets: { Lineup-macOS: all } }
     test: { targets: [MacSnapshots], language: fr, region: FR }
