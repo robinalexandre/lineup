@@ -444,6 +444,8 @@ public struct AutomationsPage: Codable, Hashable, Sendable {
     /// The server's zone, which schedules are read in.
     public var timezone: String?
     public var sessionModes: [String]
+    /// The mode a new session target starts on (`auto` since the agents' auto mode); nil from an older hub.
+    public var defaultSessionMode: String?
     public var complexities: [String]
     public var limits: AutomationLimits
 
@@ -454,6 +456,7 @@ public struct AutomationsPage: Codable, Hashable, Sendable {
         automations: [Automation] = [], targets: [String: Bool] = ["session": true, "job": true],
         triggers: [String: Bool] = ["schedule": true, "check_failed": true, "issue_labeled": true, "webhook": true],
         timezone: String? = nil, sessionModes: [String] = AutomationsPage.knownModes,
+        defaultSessionMode: String? = nil,
         complexities: [String] = AutomationsPage.knownComplexities, limits: AutomationLimits = AutomationLimits()
     ) {
         self.automations = automations
@@ -461,6 +464,7 @@ public struct AutomationsPage: Codable, Hashable, Sendable {
         self.triggers = triggers
         self.timezone = timezone
         self.sessionModes = sessionModes
+        self.defaultSessionMode = defaultSessionMode
         self.complexities = complexities
         self.limits = limits
     }
@@ -468,6 +472,12 @@ public struct AutomationsPage: Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case automations, targets, triggers, timezone, complexities, limits
         case sessionModes = "session_modes"
+        case defaultSessionMode = "default_session_mode"
+    }
+
+    /// The mode a new session target starts on: the hub's own default when it offers it, else `default`.
+    public var startingSessionMode: String {
+        RemoteOverview.startingMode(sessionModes, preferred: defaultSessionMode)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -478,6 +488,7 @@ public struct AutomationsPage: Codable, Hashable, Sendable {
         timezone = (try? c.decodeIfPresent(String.self, forKey: .timezone))
         let modes = (try? c.decodeIfPresent([String].self, forKey: .sessionModes)) ?? []
         sessionModes = modes.isEmpty ? Self.knownModes : modes
+        defaultSessionMode = try? c.decodeIfPresent(String.self, forKey: .defaultSessionMode)
         let levels = (try? c.decodeIfPresent([String].self, forKey: .complexities)) ?? []
         complexities = levels.isEmpty ? Self.knownComplexities : levels
         limits = (try? c.decodeIfPresent(AutomationLimits.self, forKey: .limits)) ?? AutomationLimits()

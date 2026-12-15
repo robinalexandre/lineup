@@ -17,6 +17,7 @@ import {
   cancelCommandRequest,
   sendShell,
   sendToSession,
+  startingMode,
   type ActivityItem,
   type Answer,
   type ImageUpload,
@@ -161,6 +162,7 @@ export function RemoteDock({
           session={session}
           machine={composer}
           modes={status.data.permission_modes}
+          defaultMode={status.data.default_permission_mode}
           queueHours={status.data.queue_hours.default}
           images={newer && supports.images}
           sendNow={newer && turnRunning && supports.send_now}
@@ -288,6 +290,7 @@ function Composer({
   session,
   machine,
   modes,
+  defaultMode,
   queueHours,
   images: takesImages,
   sendNow,
@@ -298,6 +301,8 @@ function Composer({
   session: SessionSummary | undefined;
   machine: RemoteMachine;
   modes: string[];
+  /** The server's default mode ("auto" since the agent's auto mode), when it names one. */
+  defaultMode: string | null;
   queueHours: number;
   /** The hub and the computer's runner take images (and "send now"). */
   images: boolean;
@@ -317,7 +322,7 @@ function Composer({
   const fileInput = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
-  const [mode, setMode] = useState(modes.includes('default') ? 'default' : (modes[0] ?? 'default'));
+  const [mode, setMode] = useState(startingMode(modes, defaultMode));
   const [key, setKey] = useState(newIdempotencyKey);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

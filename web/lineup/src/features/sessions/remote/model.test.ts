@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { HubError } from '../../../api/errors';
-import { readActivity, readCommand, readPrompt, readSessionRights, readStatus, type PromptQuestion } from '../../../api/sessionsRemote';
+import { readActivity, readCommand, readPrompt, readSessionRights, readStatus, startingMode, type PromptQuestion } from '../../../api/sessionsRemote';
 import { inEnglish } from '../../../test/english';
 import {
   answersOf,
@@ -10,6 +10,7 @@ import {
   imageProblem,
   liveView,
   mergeActivity,
+  modeLabel,
   offersSessionScope,
   plainBranch,
   remoteErrorText,
@@ -34,6 +35,19 @@ describe('reading the hub leniently', () => {
     ]);
     expect(readStatus({}).permission_modes).toEqual(['default', 'acceptEdits', 'plan']);
     expect(readStatus({}).queue_hours).toEqual({ default: 48, max: 168 });
+  });
+
+  it('starts the mode pickers on auto where the server offers it, on default elsewhere', () => {
+    const newer = readStatus({ ...remoteStatus, permission_modes: ['default', 'acceptEdits', 'plan', 'auto'], default_permission_mode: 'auto' });
+    expect(startingMode(newer.permission_modes, newer.default_permission_mode)).toBe('auto');
+    // An older server: no "auto", no default named.
+    const older = readStatus(remoteStatus);
+    expect(older.default_permission_mode).toBeNull();
+    expect(startingMode(older.permission_modes, older.default_permission_mode)).toBe('default');
+    // A default the server does not offer is never picked.
+    expect(startingMode(['default', 'plan'], 'auto')).toBe('default');
+    expect(startingMode(['plan'], null)).toBe('plan');
+    expect(modeLabel('auto')).toBe('Automatic, checked by the agent');
   });
 
   it('keeps an unknown state readable', () => {

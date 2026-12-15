@@ -2442,7 +2442,10 @@ RemoteMachine = {
 AgentSupports = {                // what the agent can take from the app on that computer
   "prompts": true, "questions": true, "plan_approval": true, "session_rules": true,
   "images": true, "send_now": true, "follow_up": true, "shell": true,
-  "shared_folders": true, "live": true, "plan": true
+  "shared_folders": true, "live": true, "plan": true,
+  "auto": true,                  // runner 1.9: takes the "auto" mode (false before: "auto" is queued as "default")
+  "remote_control": true         // runner 1.9: its sessions also open in the agent's own app
+                                 // (Claude Code's Remote Control, the computer's own switch); false for Codex
 }
 
 CleanupPreview = {
@@ -2474,7 +2477,7 @@ Command = {
   "kind": "send" | "start" | "shell", // shell: a `!` command (feature sessions_shell, below)
   "session_id": "3f2a…uuid",     // for a start, the new session's id, chosen by the hub
   "repo": "widgets" | null, "branch": "feat/export/csv" | null,
-  "permission_mode": "default" | "acceptEdits" | "plan",
+  "permission_mode": "default" | "acceptEdits" | "plan" | "auto", // as queued: "auto" asked of a runner before 1.9 is "default"
   "text": "Run the tests again" | null, // the message; null once the command ended
   "state": "queued" | "running" | "done" | "failed" | "canceled" | "expired",
   "held": "open_in_terminal" | "busy" | null, // why a queued one waits on its computer
@@ -2517,9 +2520,9 @@ Prompt = {
 
 | Method + path | Request | Response |
 |---|---|---|
-| `GET /sessions/remote` | | `{"machines": [RemoteMachine], "queue_hours": {"default": 48, "max": 168}, "prompt_minutes": 30, "permission_modes": ["default", "acceptEdits", "plan"]}`: every computer that sent sessions, has a runner or a switch, by name |
+| `GET /sessions/remote` | | `{"machines": [RemoteMachine], "queue_hours": {"default": 48, "max": 168}, "prompt_minutes": 30, "permission_modes": ["default", "acceptEdits", "plan", "auto"], "default_permission_mode": "auto"}`: every computer that sent sessions, has a runner or a switch, by name. `default_permission_mode` (absent before the auto mode) is the mode the apps' pickers start on; an app that finds none starts on `default` and never offers a mode the list leaves out |
 | `PUT /sessions/remote/machines/{machine}` | `{"enabled": bool}` | `{"machine": RemoteMachine}`. Allowed before a runner is paired |
-| `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan", "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
+| `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan" \| "auto" (the agent's auto mode: its own reviewer decides each call; queued as `default` for an agent whose runner does not report `supports.auto`), "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
 | `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" (feature `sessions_agents`), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
 | `GET /sessions/remote/commands?session_id=&machine=&active=true\|false&limit=` | `limit` 1-200 (default 50) | `{"commands": [Command]}`, newest first; `active=true` keeps `queued` and `running` |
 | `GET /sessions/remote/commands/{id}` | | `{"command": Command}` |
@@ -2706,7 +2709,7 @@ for a session no run from the app has reported yet.
   "session_id": "3f2a…", "machine": "mac" | null, "command_id": "rc_…" | null,
   "reported_at": instant | null,          // when the latest run from the app started
   "rights": {
-    "permission_mode": "default" | "acceptEdits" | "plan", // the run's own mode
+    "permission_mode": "default" | "acceptEdits" | "plan" | "auto", // the run's own mode
     "default_mode": {"value": "acceptEdits", "source": "project"} | null, // permissions.defaultMode
     "permissions": [{"kind": "allow" | "ask" | "deny", "rule": "Bash(npm test:*)", "source": "project"}],
     "hooks": [{"event": "PostToolUse", "matcher": "Edit" | null, "type": "command",
@@ -5656,7 +5659,7 @@ coding session on one of their computers or to a coding job (`hub_automations.py
   an event is read: never an issue's or a PR's text, never a webhook's body.
 - **Tainted runs.** A run started by an event (`cause` `event` or `webhook`) has `tainted:
   true`: a session target runs in `default` mode even when the automation says
-  `acceptEdits`, so whatever Claude Code does not already allow asks in the app (and is
+  `acceptEdits` or `auto`, so whatever Claude Code does not already allow asks in the app (and is
   denied unanswered, §8.4).
 - **Once per event.** Each automation runs once per event id (kept 30 days): a check run
   that failed (`check:owner/name#12:<check>:<its run>`), a workflow run (`run:<its link>`),
@@ -5668,7 +5671,7 @@ coding session on one of their computers or to a coding job (`hub_automations.py
 
 | Method + path | Request | Response |
 |---|---|---|
-| `GET /automations` | | `{"automations": [Automation], "targets": {"session": bool, "job": bool}, "triggers": {"schedule": bool, "check_failed": bool, "issue_labeled": bool, "webhook": true}, "timezone", "session_modes", "complexities", "causes", "limits": {"automations", "name", "prompt", "runs_per_hour"}}`. A target or trigger `false` cannot run here now (no runner, no coding jobs, no task scheduler, the dev activity off): offer it disabled, with why |
+| `GET /automations` | | `{"automations": [Automation], "targets": {"session": bool, "job": bool}, "triggers": {"schedule": bool, "check_failed": bool, "issue_labeled": bool, "webhook": true}, "timezone", "session_modes", "default_session_mode" (`"auto"`; absent on an older server: start on `"default"`), "complexities", "causes", "limits": {"automations", "name", "prompt", "runs_per_hour"}}`. A target or trigger `false` cannot run here now (no runner, no coding jobs, no task scheduler, the dev activity off): offer it disabled, with why |
 | `POST /automations` | `{"name", "prompt", "target", "trigger"}` (trusted); `Idempotency-Key` | `201 {"automation": Automation, "webhook_secret"?}`: the secret only here, once, for a `webhook` trigger; `422` with its `field`; `409 too_many` past `limits.automations` |
 | `GET /automations/{id}` | | `{"automation": Automation, "runs": [Run]}` (newest first, the last 20); `404` |
 | `GET /automations/{id}/runs` | | `{"runs": [Run]}` |
@@ -5684,7 +5687,7 @@ Automation = {
   "id": "au_0123456789ab", "name": "Nightly dependency bump", "prompt": "Bump the ...",
   "enabled": false,
   "target": {"kind": "session", "machine": "mac", "repo": "widgets", "branch": "chore/deps" | null,
-             "mode": "default" | "acceptEdits" | "plan"}
+             "mode": "default" | "acceptEdits" | "plan" | "auto"} // none given: "default"
           | {"kind": "job", "repo": "me/widgets", "complexity": "simple" | "normal" | "complex"},
   "trigger": {"kind": "schedule", "cron": "0 3 * * *", "next_at": "2026-12-13T02:00:00Z" | null}
            | {"kind": "check_failed", "repo": "me/widgets", "check": "test" | null}

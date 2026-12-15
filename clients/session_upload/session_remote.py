@@ -42,7 +42,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.8"
+VERSION = "1.9"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -56,7 +56,10 @@ MAX_RUNS = 2
 MAX_MINUTES = 120
 MAX_DETAIL = 4_000
 BACKOFF = (5.0, 15.0, 30.0, 60.0)
-MODES = ("default", "acceptEdits", "plan")
+# The permission modes a run may start in. "auto" lets the agent's own reviewer decide each
+# call (Claude Code's classifier, Codex's auto-reviewer); a mode that skips every check
+# (bypassPermissions, dontAsk, Codex's danger-full-access) is never one of them.
+MODES = ("default", "acceptEdits", "plan", "auto")
 COMMAND_ID = re.compile(r"rc_[0-9a-f]{16}")
 PROMPT_ID = re.compile(r"rp_[0-9a-f]{16}")
 RUN_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
@@ -1701,6 +1704,88 @@ def interrupt_line(request_id: str) -> bytes:
     return json.dumps(request).encode("ascii") + b"\n"
 
 
+# --- Remote Control ------------------------------------------------------------------------
+#
+# `claude --remote-control` is for a terminal and `claude remote-control` is a server of its
+# own, so neither fits a headless run. The run asks its own process instead, with the
+# stream-json control request `/remote-control` sends in a terminal (the coder's jobs use the
+# same one, docs/jobs.md): the session stays this runner's, with its transcript, prompts and
+# messages, and is also shown in claude.ai/code and the Claude app. A failure (no full
+# claude.ai login, Remote Control off by policy) only leaves the session out of the app.
+
+REMOTE_CONTROL_ID = "lineup-remote-control"
+BRIDGE_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
+BRIDGE_URL = re.compile(r"https://[A-Za-z0-9.-]{1,100}/[A-Za-z0-9._~/?=&%-]{0,300}")
+MAX_BRIDGES = 500
+
+
+def remote_control_name(cwd: str, branch: Any = None) -> str:
+    """The session's name in the Claude app: the folder, and the branch it works on. Never
+    the user's message, which may hold what the redaction would have to catch."""
+    folder = os.path.basename(os.path.normpath(cwd)) or "session"
+    name = f"Lineup · {folder}"
+    if isinstance(branch, str) and valid_branch(branch):
+        name += f" · {branch}"
+    return su.clean_line(name, 80)
+
+
+def remote_control_line(name: str, reattach: str | None = None) -> bytes:
+    """The control request that opens Remote Control on the process's session, reattached
+    to the remote session an earlier process of the same session opened."""
+    request: dict[str, Any] = {
+        "subtype": "remote_control",
+        "enabled": True,
+        "name": name,
+        "keep_session_on_exit": True,
+    }
+    if reattach is not None and BRIDGE_ID.fullmatch(reattach):
+        request["reattach_session_id"] = reattach
+    line = {"type": "control_request", "request_id": REMOTE_CONTROL_ID, "request": request}
+    return json.dumps(line).encode("ascii") + b"\n"
+
+
+def remote_control_answer(event: dict[str, Any]) -> tuple[str, dict[str, str] | None] | None:
+    """Claude Code's answer to the runner's remote_control request: ("ok", its remote
+    session and link) or ("error", None); None for any other line."""
+    if event.get("type") != "control_response":
+        return None
+    response = event.get("response")
+    if not isinstance(response, dict) or response.get("request_id") != REMOTE_CONTROL_ID:
+        return None
+    if response.get("subtype") != "success":
+        return ("error", None)
+    body = response.get("response")
+    body = body if isinstance(body, dict) else {}
+    bridge, url = body.get("bridge_session_id"), body.get("session_url")
+    if not isinstance(bridge, str) or not BRIDGE_ID.fullmatch(bridge):
+        return ("error", None)
+    shown = url if isinstance(url, str) and BRIDGE_URL.fullmatch(url) else ""
+    return ("ok", {"bridge": bridge, "url": shown})
+
+
+def remote_bridges_file(files: Files) -> Path:
+    return files.home / "remote-control.json"
+
+
+def remote_bridge(files: Files, session_id: str) -> str | None:
+    """The remote session an earlier process of this session opened, to reattach to."""
+    found = su.read_json(remote_bridges_file(files), {})
+    entry = found.get(session_id) if isinstance(found, dict) else None
+    bridge = entry.get("bridge") if isinstance(entry, dict) else None
+    return bridge if isinstance(bridge, str) and BRIDGE_ID.fullmatch(bridge) else None
+
+
+def remember_bridge(files: Files, session_id: str, opened: dict[str, str]) -> None:
+    """Keeps the session's remote session and link (this computer only), the newest few."""
+    found = su.read_json(remote_bridges_file(files), {})
+    found = found if isinstance(found, dict) else {}
+    found.pop(session_id, None)
+    found[session_id] = {**opened, "at": su.iso(time.time())}
+    kept = dict(list(found.items())[-MAX_BRIDGES:])
+    su.private_dir(files.home)
+    su.write_json(remote_bridges_file(files), kept)
+
+
 def taken_in_transcript(paths: Any, session_id: str, message_uuid: str) -> bool:
     """Whether the session's transcript on this computer holds the user message written
     under ``message_uuid``: Claude took it, so it is never sent again."""
@@ -2018,6 +2103,15 @@ class Live:
         # The folder it runs in, once known: a worktree it works in is never removed.
         self.cwd: str | None = None
         self.activity = Activity()
+        # Remote Control: the name asked for, the remote session reattached, what it opened.
+        self.remote_name: str | None = None
+        self.remote_reattach: str | None = None
+        self.remote: dict[str, str] | None = None
+        # A turn runs, whoever started it: a message typed in the Claude app has no delivery
+        # here, and the process must not be closed under it.
+        self.turn_open = False
+        self.last_event = time.monotonic()
+        self.mode_told = False
         self.thread = threading.Thread(target=self._main, daemon=True)
 
     def start(self) -> None:
@@ -2155,10 +2249,20 @@ class Live:
         runner's uuids count: a plugin or a hook may start turns of its own."""
         kind = event.get("type")
         changed = False
+        answer = remote_control_answer(event)
+        if answer is not None:
+            self._remote_answer(*answer)
+            return
         with self.lock:
             current = self._current()
             if current is not None:
                 self.activity.add(current.id, event)
+                self._tell_mode(current, event)
+            self.last_event = time.monotonic()
+            if kind in ("assistant", "stream_event"):
+                self.turn_open = True
+            elif kind == "result":
+                self.turn_open = False
             if kind == "user":
                 delivery = self._find(event.get("uuid"))
                 if delivery is not None and not delivery.taken:
@@ -2196,6 +2300,51 @@ class Live:
             su.note_rate_limit(self.runner.paths, event)
         if changed:
             self._save_state()
+
+    def _tell_mode(self, current: Delivery, event: dict[str, Any]) -> None:
+        """Under the lock: a run asked for auto mode that Claude Code started in another one
+        (auto mode turned off by a policy or a setting, an account or a model without it)
+        says so once in the app's activity: its prompts keep coming to the app."""
+        if self.mode_told or event.get("type") != "system" or event.get("subtype") != "init":
+            return
+        actual = event.get("permissionMode")
+        if self.mode != "auto" or not isinstance(actual, str) or actual == "auto":
+            return
+        self.mode_told = True
+        shown = su.clean_line(actual, 40)
+        line = f"Auto mode is off here: Claude Code runs in {shown} mode and asks you in Lineup"
+        self.activity.items.setdefault(current.id, []).append(
+            {"kind": "tool", "tool": "Lineup", "text": line}
+        )
+        log(self.files, f"{self.key}: auto mode refused, running in {shown}")
+
+    def _remote_answer(self, state: str, opened: dict[str, str] | None) -> None:
+        """Claude Code answered the remote_control request: the remote session kept for the
+        next process of this session, or one more try on a fresh one when reattaching
+        failed. A failure only leaves the session out of the Claude app."""
+        if state == "ok" and opened is not None:
+            self.remote = opened
+            with contextlib.suppress(OSError):
+                remember_bridge(self.files, self.session_id, opened)
+            log(self.files, f"{self.key}: Remote Control on {opened['url'] or opened['bridge']}")
+            return
+        if self.remote_reattach is not None and self.remote_name is not None:
+            self.remote_reattach = None
+            with self.lock:
+                self._ask_remote_control()
+            return
+        log(self.files, f"{self.key}: Remote Control not opened (claude.ai login needed)")
+
+    def _ask_remote_control(self) -> None:
+        """Under the lock: the remote_control request on stdin."""
+        process = self.process
+        if self.remote_name is None or process is None or process.stdin is None:
+            return
+        if self.closing or process.poll() is not None:
+            return
+        with contextlib.suppress(OSError):
+            process.stdin.write(remote_control_line(self.remote_name, self.remote_reattach))
+            process.stdin.flush()
 
     def _read(self, stream: Any) -> None:
         for raw in stream:
@@ -2282,6 +2431,13 @@ class Live:
                     **spawn_options(),
                 )
                 with self.lock:
+                    if remote_control_on(self.runner.config):
+                        branch = self.first.command.get("branch")
+                        self.remote_name = remote_control_name(cwd, branch)
+                        self.remote_reattach = remote_bridge(files, self.session_id)
+                        # Not waited for: the message goes right after, and a failure only
+                        # leaves the session out of the Claude app.
+                        self._ask_remote_control()
                     try:
                         written = self._write(self.first, interrupt=False)
                     except RuntimeError as error:
@@ -2327,7 +2483,13 @@ class Live:
             self._report()
             with self.lock:
                 active = [d for d in self.deliveries if d.active]
-            if active:
+                # A turn typed in the Claude app (Remote Control) keeps the process too.
+                foreign_turn = (
+                    self.turn_open and not active and now - self.last_event < self.runner.keep_alive
+                )
+            if foreign_turn:
+                idle_since = now
+            elif active:
                 idle_since = now
                 oldest = min(d.written_at or now for d in active)
                 if now - oldest > limit:
@@ -2507,7 +2669,11 @@ class CodexRun(Live):
         if thread != self.session_id:
             su.remember_codex_id(self.runner.paths, self.session_id, thread)
         su.private_dir(self.files.runs)
-        state = {"command": self.first.id, "run": self.first.run_id}
+        state = {
+            "command": self.first.id,
+            "run": self.first.run_id,
+            "mode": self.first.command["permission_mode"],
+        }
         su.write_json(codex_state_file(self.files, thread), state)
 
     def _write(self, delivery: Delivery, interrupt: bool) -> bool:
@@ -2638,6 +2804,8 @@ def codex_rights(mode: str, files: Files) -> dict[str, Any]:
     hooked = codex_hook_installed(files)
     sandbox, approval = CODEX_SANDBOX.get(mode, "read-only"), CODEX_APPROVAL.get(mode, "never")
     asks = "asks you in Lineup" if hooked else "is rejected (no Lineup hook in Codex)"
+    if CODEX_REVIEWER.get(mode) == "auto_review":
+        asks = "is decided by Codex's auto-reviewer (Lineup's hook stays out of it)"
     permissions = [
         {"kind": "allow", "rule": f"Codex sandbox {sandbox}", "source": "runner"},
         {
@@ -2857,6 +3025,9 @@ SUPPORTS = (
     "shared_folders",
     "live",
     "plan",
+    # Runner 1.9: the "auto" permission mode, and the session shown in the agent's own app.
+    "auto",
+    "remote_control",
 )
 
 
@@ -2881,7 +3052,7 @@ class ClaudeCode:
     supports = dict.fromkeys(SUPPORTS, True)
 
     def supports_here(self, files: Files) -> dict[str, bool]:
-        return dict(self.supports)
+        return {**self.supports, "remote_control": remote_control_on(load_config(files))}
 
     def session_cwd(self, paths: Any, session_id: str) -> str | None:
         return session_cwd(paths, session_id)
@@ -2918,6 +3089,7 @@ class Codex:
         **dict.fromkeys(SUPPORTS, False),
         "live": True,
         "plan": True,
+        "auto": True,
     }
 
     def supports_here(self, files: Files) -> dict[str, bool]:
@@ -2994,16 +3166,32 @@ def model_args(agent: str, command: dict[str, Any]) -> list[str]:
 
 # A rollout written this recently by another process means a Codex session open elsewhere.
 CODEX_QUIET = 30.0
-# The sandbox and the approval policy of each mode: never danger-full-access, never a bypass.
-CODEX_SANDBOX = {"default": "read-only", "acceptEdits": "workspace-write", "plan": "read-only"}
-CODEX_APPROVAL = {"default": "on-request", "acceptEdits": "on-request", "plan": "never"}
+# The sandbox, the approval policy and who reviews a request of each mode: never
+# danger-full-access, never a bypass. Auto is Codex's own "approve for me": writes inside the
+# workspace, and what would leave the sandbox is decided by Codex's auto-reviewer instead of
+# waiting for a person (what it declines is declined; Codex tries another way).
+CODEX_SANDBOX = {
+    "default": "read-only",
+    "acceptEdits": "workspace-write",
+    "plan": "read-only",
+    "auto": "workspace-write",
+}
+CODEX_APPROVAL = {
+    "default": "on-request",
+    "acceptEdits": "on-request",
+    "plan": "never",
+    "auto": "on-request",
+}
+CODEX_REVIEWER = {"auto": "auto_review"}
 CODEX_WAIT_STATE = 5.0
 
 
 def codex_args(codex: str, command: dict[str, Any], thread: str | None) -> list[str]:
     """``codex exec`` with fixed flags and checked values only; the message goes on stdin
-    (``-``). The sandbox and the approval policy come from the mode, the approvals go to a
-    person (the hook, else a rejection), and hooks stay on so the runner's can answer."""
+    (``-``). The sandbox, the approval policy and the reviewer come from the mode, each set
+    here so no config.toml widens them: the approvals go to a person (the hook, else a
+    rejection), or in auto mode to Codex's auto-reviewer; hooks stay on so the runner's can
+    answer."""
     mode = command["permission_mode"]
     if mode not in MODES:
         raise RuntimeError(f"permission mode {mode!r} refused")
@@ -3018,7 +3206,12 @@ def codex_args(codex: str, command: dict[str, Any], thread: str | None) -> list[
         *model_args("codex", command),
     ]
     args += ["-c", f'approval_policy="{CODEX_APPROVAL[mode]}"']
-    args += ["-c", 'approvals_reviewer="user"', "-c", "features.hooks=true"]
+    reviewer = CODEX_REVIEWER.get(mode, "user")
+    args += ["-c", f'approvals_reviewer="{reviewer}"', "-c", "features.hooks=true"]
+    if reviewer == "auto_review":
+        # On by default since Codex 0.170; set so a config.toml can't leave auto mode
+        # without its reviewer (exec would then reject every request).
+        args += ["-c", "features.guardian_approval=true"]
     return [*args, "resume", thread, "-"] if thread else [*args, "-"]
 
 
@@ -3106,6 +3299,13 @@ def shell_on(config: dict[str, Any]) -> bool:
     """This computer's own switch for shell commands from the app: off unless set here."""
     shell = config.get("shell")
     return isinstance(shell, dict) and shell.get("enabled") is True
+
+
+def remote_control_on(config: dict[str, Any]) -> bool:
+    """This computer's own switch for Remote Control: on unless turned off here. On, every
+    Claude Code session the runner starts also opens in claude.ai/code and the Claude app."""
+    remote = config.get("remote_control")
+    return not (isinstance(remote, dict) and remote.get("enabled") is False)
 
 
 # --- Sleep from the app (API §8.9, "Wake and sleep") --------------------------------------
@@ -4269,7 +4469,12 @@ def session_updates(
                 kept.append(
                     {"type": "addDirectories", "directories": folders, "destination": "session"}
                 )
-        elif kind == "setMode" and item.get("mode") in SAFE_MODES:
+        elif (
+            kind == "setMode"
+            and item.get("mode") in SAFE_MODES
+            # From auto mode, acceptEdits would only bring the prompts back.
+            and request.get("permission_mode") != "auto"
+        ):
             kept.append({"type": "setMode", "mode": item["mode"], "destination": "session"})
     if shared and request.get("tool_name") == "Bash":
         tool_input = request.get("tool_input")
@@ -4534,7 +4739,7 @@ def codex_permission(files: Files, stdin: Any = None) -> dict[str, Any] | None:
     ``updatedInput`` or ``updatedPermissions`` (it fails closed on them), so neither a
     question nor "always for this session" is offered. For any other thread it answers
     nothing: Codex then decides as it always does (a terminal asks, ``codex exec``
-    rejects)."""
+    rejects), and the same for a run in auto mode (Codex's auto-reviewer decides)."""
     try:
         request = json.loads((stdin or sys.stdin).read() or "{}")
     except ValueError:
@@ -4550,6 +4755,10 @@ def codex_permission(files: Files, stdin: Any = None) -> dict[str, Any] | None:
         time.sleep(0.2)
         state = su.read_json(codex_state_file(files, thread), None)
     if not isinstance(state, dict):
+        return None
+    if state.get("mode") == "auto":
+        # Codex runs its hooks before its reviewer and a hook's answer wins: in auto mode
+        # this one answers nothing, so the auto-reviewer decides instead of a wait on the app.
         return None
     command_id, run_id = str(state.get("command") or ""), str(state.get("run") or "")
     sent = prompt_of(request, load_config(files))
@@ -4713,6 +4922,19 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     cl.add_argument("state", nargs="?", choices=("on", "off"))
+    rc = commands.add_parser(
+        "remote-control",
+        help="show the sessions started from Lineup in the Claude app too (on, off)",
+        description=(
+            "Remote Control: on (the default), every Claude Code session this runner starts "
+            "or continues also opens in claude.ai/code and the Claude app, where you can "
+            "watch it and type in it; Lineup keeps its transcript, prompts and messages. It "
+            "needs Claude Code signed in with a claude.ai account; without one the session "
+            "runs in Lineup only. Codex has no such feature. Kept in remote.json, which the "
+            "hub never writes. With no state, shows where it stands."
+        ),
+    )
+    rc.add_argument("state", nargs="?", choices=("on", "off"))
     commands.add_parser("worktrees", help="the worktrees this runner made, and why each stays")
     ti = commands.add_parser("tidy", help="remove now the worktrees whose pull requests ended")
     ti.add_argument(
@@ -4895,6 +5117,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return sleep_switch_command(files, config, args.state)
     if args.command == "cleanup":
         return cleanup_command(files, config, args.state)
+    if args.command == "remote-control":
+        return remote_control_command(files, config, args.state)
     if args.command in ("worktrees", "tidy"):
         return worktrees_command(
             files, config, args.command == "tidy", args.command == "tidy" and args.dry_run
@@ -4948,6 +5172,21 @@ def shell_command(files: Files, config: dict[str, Any], state: str | None) -> in
     print(f"Shell commands from Lineup: {state} on this computer ({told}).")
     if state == "on" and not config["enabled"]:
         print("Sessions from Lineup are still off here: run 'on' too.")
+    return 0
+
+
+def remote_control_command(files: Files, config: dict[str, Any], state: str | None) -> int:
+    """``remote-control on|off``: whether the Claude Code sessions started from Lineup also
+    open in the Claude app, changed here only and said to the hub; with no state, where it
+    stands."""
+    if state is not None:
+        config["remote_control"] = {"enabled": state == "on"}
+        save_config(files, config)
+        told = tell_hub(files)
+        print(f"Remote Control for sessions from Lineup: {state} on this computer ({told}).")
+        return 0
+    now = "on" if remote_control_on(config) else "off"
+    print(f"Remote Control for sessions from Lineup: {now} on this computer.")
     return 0
 
 
@@ -5139,7 +5378,8 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         f"  Shell commands    {'on' if shell_on(config) else 'off · run shell on to allow'}",
         f"  Sleep from app    {'allowed' if sleep_on(config) else 'denied · run sleep allow'}",
         f"  Worktree clean-up {'on' if cleanup_on(config) else 'off · preview only'}",
-        f"  Hub               {where}",
+        f"  Remote Control    {'on' if remote_control_on(config) else 'off · Lineup only'}",
+        f"  Hub              {where}",
         f"  Service           {service_summary(service_platform())}",
         "  Folders         " + (", ".join(sorted(config["repos"])) or "none · run allow"),
         f"  Default           {config.get('default') or '-'}",

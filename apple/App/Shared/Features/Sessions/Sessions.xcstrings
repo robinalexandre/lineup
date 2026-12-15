@@ -4767,6 +4767,35 @@
         }
       }
     },
+    "sessions.remote.mode.auto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic, checked by the agent"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automático, revisado por el agente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatique, vérifié par l’agent"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动，由智能体把关"
+          }
+        }
+      }
+    },
     "sessions.remote.mode.default" : {
       "extractionState" : "manual",
       "localizations" : {

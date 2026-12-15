@@ -489,10 +489,46 @@ as an option or by a shell: Claude Code runs with `--input-format stream-json
 --output-format stream-json --replay-user-messages`, and each message is one JSON line,
 its text and its images (each checked again on the computer: a PNG, JPEG, GIF or WebP by
 its own bytes, 3.75 MB at most) as content blocks. The command line holds fixed flags and
-checked values only: the session id, the permission mode (`default`, `acceptEdits` or
-`plan`; never one that skips prompts) and a settings file of the run's own. The reply
-comes back through the uploader, which the runner calls every 20 seconds while a run
-lasts and as each message ends; the transcript is redacted as always.
+checked values only: the session id, the permission mode (`auto`, `default`,
+`acceptEdits` or `plan`; never one that skips every check) and a settings file of the run's
+own. The reply comes back through the uploader, which the runner calls every 20 seconds
+while a run lasts and as each message ends; the transcript is redacted as always.
+
+**Auto mode, the default.** The app's mode pickers start on **Automatic** (`auto`): Claude
+Code's own auto mode (`--permission-mode auto`), where its classifier checks each call
+before it runs and blocks what looks risky (a destructive command, data sent out, a change
+past the task), and Claude tries another way. Nothing waits for you, subagents included,
+so a session no longer stalls on a prompt nobody sees. What the classifier would still
+put to a person reaches the app through the same `PermissionRequest` hook as before, and
+questions (`AskUserQuestion`) and plans (`ExitPlanMode`) always do. The other modes stay
+in the picker; `bypassPermissions` and `dontAsk` are refused by the hub and the runner. A
+run that asked for auto mode and that Claude Code started in another one (auto mode off by
+a managed policy or a setting, a plan or a model without it) says so once in the live
+activity, and its prompts come to the app as in `default`. Backward compatible both ways:
+a request without a mode still means `default` (an older Apple app leaves the field out for
+it), an older app never sees `auto`, and an older runner (before 1.9) that cannot take it
+gets `default` instead, never more access. An automation's run that read others' words (an
+event's facts) starts in `default` instead of `auto` or `acceptEdits`.
+
+**Remote Control.** Every Claude Code session the runner starts or continues also opens in
+claude.ai/code and the Claude app, under Claude Code's Remote Control, named
+`Lineup · <folder> · <branch>`: you can watch it and type in it there, and Lineup keeps its
+transcript, live activity, prompts and messages. `claude --remote-control` is for a
+terminal and `claude remote-control` is a server of its own, so neither fits; the runner
+asks its own process instead, with the stream-json control request that `/remote-control`
+sends in a terminal (the coder's jobs use the same one, [jobs.md](jobs.md)), right before
+the first message, without waiting for it. The remote session is kept on the computer
+(`~/.claude/session-upload/remote-control.json`) and the session's next process reattaches
+to it, or opens a fresh one when it expired. A turn typed in the Claude app keeps the
+process alive while it runs. It needs Claude Code signed in with a claude.ai account
+(`claude auth login`); with an API key, a setup-token, or Remote Control off by an
+organization's policy, the request fails, the runner logs it in `remote.log`, and the
+session runs in Lineup only, as before. On by default; `session_remote.py remote-control
+off` turns it off on that computer (kept in `remote.json`, which the hub never writes), and
+the runner reports it in its agents' `supports.remote_control`. Limits: the process ends 3
+minutes after its last turn, and the session then shows idle in the Claude app until the
+next message from Lineup reattaches it; never run against an organization whose policy
+locks Remote Control.
 
 **Each message once.** The hub gives every message a uuid, and the runner writes it to
 Claude Code under that uuid; Claude Code echoes it when it takes the message and keeps it
@@ -537,7 +573,8 @@ unexpected: the hook denies. What the computer's own Claude Code settings alread
 - **Always for this session.** Next to Allow and Deny, the app offers what Claude Code
   itself suggests with the request (an allow rule such as `Bash(npm test:*)`, a folder,
   accepting edits), kept by the runner to this session: never written to a settings
-  file, a folder only inside the allowed ones, no mode but `acceptEdits`. The process
+  file, a folder only inside the allowed ones, no mode but `acceptEdits` (and none from
+  auto mode, where it would only bring the prompts back). The process
   stops asking for it, and the allow rules start the session's next processes too (a
   file per session in `~/.claude/session-upload/remote-session-rules/`); another session
   still asks. What applies is exactly what the app showed (at most 10 lines, none changed
@@ -761,8 +798,9 @@ cannot keep a guard refuses the action instead of running it unguarded.
 | Listed, with its transcript | `~/.claude/projects/**/*.jsonl` | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl` (`~/.codex` by default; compressed `.jsonl.zst` rollouts are skipped); sub-agent threads are left out |
 | Tokens counted | yes, priced | yes (cached input apart), never priced: OpenAI models are not in the price table |
 | Start one, send a message | `claude -p --input-format stream-json`, the process kept for the next message | `codex exec --json -` per message, `codex exec … resume <thread> -` after the first; the message on stdin |
-| Mode | `default`, `acceptEdits`, `plan` as Claude Code has them | `default` read-only sandbox, approvals on request; `acceptEdits` workspace-write sandbox, approvals on request; `plan` read-only, no approvals. Never `danger-full-access`, `--full-auto` or a bypass flag |
-| Permission prompts in the app | `PermissionRequest` hook | `PermissionRequest` hook in `$CODEX_HOME/hooks.json`, installed with `session_remote.py codex-hook install` and trusted once in Codex (`/hooks`); without it, or untrusted, `codex exec` rejects every approval request, so nothing that needs one runs |
+| Mode | `auto`, `default`, `acceptEdits`, `plan` as Claude Code has them | `auto` is Codex's own "approve for me": workspace-write sandbox, approvals on request, decided by Codex's auto-reviewer (`approvals_reviewer="auto_review"`, `features.guardian_approval=true`), every value set by the runner so no `config.toml` widens it; `default` read-only sandbox, approvals on request; `acceptEdits` workspace-write sandbox, approvals on request; `plan` read-only, no approvals. Never `danger-full-access`, `--yolo` or a bypass flag |
+| Permission prompts in the app | `PermissionRequest` hook | `PermissionRequest` hook in `$CODEX_HOME/hooks.json`, installed with `session_remote.py codex-hook install` and trusted once in Codex (`/hooks`); without it, or untrusted, `codex exec` rejects every approval request, so nothing that needs one runs. In `auto` the hook answers nothing (Codex runs hooks before its reviewer and a hook's answer wins), so the auto-reviewer decides; what it declines is declined |
+| Remote Control | on by default: the session also opens in claude.ai/code and the Claude app (above) | none: `codex remote-control` serves Codex's app-server daemon, not a `codex exec` run, and is still experimental; a Codex session stays in Lineup only |
 | Questions, plan approval, "always for this session" | yes | no |
 | Images, "send now" | yes | no |
 | `!` shell commands | yes | no (the hub and the runner refuse them) |

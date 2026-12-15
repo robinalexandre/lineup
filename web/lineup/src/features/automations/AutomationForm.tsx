@@ -22,6 +22,7 @@ import {
 import { newIdempotencyKey } from '../../api/client';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
+import { startingMode } from '../../api/sessionsRemote';
 import { paths } from '../../app/links';
 import { Dialog, FieldProblem } from '../../design/Dialog';
 import { PendingButton } from '../../design/PendingButton';
@@ -86,7 +87,9 @@ export function AutomationForm({
   const [pickedFolder, setFolder] = useState(target?.kind === 'session' ? target.repo : '');
   const folder = pickedFolder || firstFolder(offered);
   const [branch, setBranch] = useState(target?.kind === 'session' ? (target.branch ?? '') : '');
-  const [mode, setMode] = useState(target?.kind === 'session' ? target.mode : 'default');
+  const [mode, setMode] = useState(
+    target?.kind === 'session' ? target.mode : startingMode(list.session_modes, list.default_session_mode),
+  );
   const [jobRepo, setJobRepo] = useState(target?.kind === 'job' ? target.repo : '');
   const [complexity, setComplexity] = useState(target?.kind === 'job' ? target.complexity : 'normal');
   const firstTrigger = TRIGGER_KINDS.find((kind) => list.triggers[kind]) ?? 'schedule';

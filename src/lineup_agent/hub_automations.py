@@ -29,6 +29,7 @@ from lineup_agent.automations import (
     AUTOMATION_ID,
     CAUSES,
     COMPLEXITIES,
+    DEFAULT_SESSION_MODE,
     EVENT_ID,
     MAX_AUTOMATIONS,
     NAME_LIMIT,
@@ -156,6 +157,7 @@ async def list_automations(request: Request, _me: AppDevice) -> Response:
             **runner.available(),
             "timezone": request.app.state.settings.timezone,
             "session_modes": list(SESSION_MODES),
+            "default_session_mode": DEFAULT_SESSION_MODE,
             "complexities": list(COMPLEXITIES),
             "causes": list(CAUSES),
             "limits": {

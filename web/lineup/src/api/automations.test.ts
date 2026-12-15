@@ -21,6 +21,11 @@ describe('reading the automations leniently', () => {
     expect(list.triggers).toEqual({ schedule: true, check_failed: true, issue_labeled: false, webhook: true });
     expect(list.timezone).toBe('Europe/Paris');
     expect(list.limits.runs_per_hour).toBe(6);
+    // An older server names no default mode for a session target.
+    expect(list.default_session_mode).toBeNull();
+    const newer = readAutomationList(listOf([], { session_modes: ['default', 'acceptEdits', 'plan', 'auto'], default_session_mode: 'auto' }));
+    expect(newer.default_session_mode).toBe('auto');
+    expect(newer.session_modes).toContain('auto');
   });
 
   it('keeps the others when one automation cannot be read', () => {

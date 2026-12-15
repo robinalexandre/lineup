@@ -98,6 +98,7 @@ const fr = {
     default: 'Demander avant d’agir',
     acceptEdits: 'Accepter les modifications',
     plan: 'Planifier d’abord',
+    auto: 'Automatique, vérifié par l’agent',
   } as Record<string, string>,
 
   composer: {
@@ -400,6 +401,7 @@ const en: typeof fr = {
     default: 'Ask before acting',
     acceptEdits: 'Accept edits',
     plan: 'Plan first',
+    auto: 'Automatic, checked by the agent',
   } as Record<string, string>,
 
   composer: {
@@ -703,6 +705,7 @@ const es: typeof fr = {
     default: 'Preguntar antes de actuar',
     acceptEdits: 'Aceptar los cambios',
     plan: 'Planificar primero',
+    auto: 'Automático, revisado por el agente',
   } as Record<string, string>,
 
   composer: {
@@ -1005,6 +1008,7 @@ const zh: typeof fr = {
     default: '行动前先询问',
     acceptEdits: '接受修改',
     plan: '先做计划',
+    auto: '自动，由智能体把关',
   } as Record<string, string>,
 
   composer: {

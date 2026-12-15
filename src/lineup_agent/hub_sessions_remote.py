@@ -89,7 +89,13 @@ STATES = ("queued", "running", "done", "failed", "canceled", "expired")
 ACTIVE = ("queued", "running")
 FINAL = ("done", "failed", "canceled", "expired")
 HELD = ("open_in_terminal", "busy")
-PERMISSION_MODES = ("default", "acceptEdits", "plan")
+# "auto": the agent's own reviewer decides each call (Claude Code's classifier, Codex's
+# auto-reviewer). A mode that skips every check (bypassPermissions, dontAsk) is never here.
+PERMISSION_MODES = ("default", "acceptEdits", "plan", "auto")
+# The mode the apps' pickers start on. A request that names no mode still means "default"
+# (an older Apple app leaves the field out for it), and "auto" for an agent whose runner
+# can't take it (older than 1.9) is queued as "default": never more access than asked for.
+DEFAULT_MODE = "auto"
 PROMPT_KINDS = ("permission", "question", "plan")
 PROMPT_STATES = ("pending", "answered", "expired", "canceled")
 DECISIONS = ("allow", "deny")
@@ -204,11 +210,22 @@ AGENT_SUPPORTS = (
     "shared_folders",
     "live",
     "plan",
+    # Runner 1.9: takes the "auto" mode; shows its sessions in the agent's own app too.
+    "auto",
+    "remote_control",
 )
+# What an older runner never says and so never has.
+LATER_SUPPORTS = ("auto", "remote_control")
 AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex"}
 MAX_AGENTS = 10
-# A runner that names no agent (older than 1.5) runs Claude Code, which can do everything.
-CLAUDE_ONLY = ({"id": "claude", "supports": dict.fromkeys(AGENT_SUPPORTS, True)},)
+# A runner that names no agent (older than 1.5) runs Claude Code, which can do everything
+# that runner knew of.
+CLAUDE_ONLY = (
+    {
+        "id": "claude",
+        "supports": {name: name not in LATER_SUPPORTS for name in AGENT_SUPPORTS},
+    },
+)
 # The models a runner (1.6) offers per agent, by the names the agent's own --model takes.
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,79}")
 MAX_MODELS = 20
@@ -280,6 +297,12 @@ def _mode(body: dict[str, Any]) -> str:
     if value not in PERMISSION_MODES:
         raise invalid("permission_mode", f"permission_mode is one of {PERMISSION_MODES}.")
     return value
+
+
+def mode_for(supports: dict[str, Any], mode: str) -> str:
+    """The mode a command is queued in: "auto" only for an agent whose runner takes it,
+    "default" (every prompt asked) otherwise."""
+    return mode if mode != "auto" or supports.get("auto") else "default"
 
 
 def _agent(body: dict[str, Any]) -> str:
@@ -1262,6 +1285,11 @@ class RemoteQueue:
         model: str | None = None,
     ) -> dict[str, Any]:
         command_id, now = _new_id("rc"), self.now
+        if mode == "auto":
+            found = next(
+                (a for a in agents_of(self._machine_row(machine)) if a.get("id") == agent), None
+            )
+            mode = mode_for((found or {}).get("supports") or {}, mode)
         images = images or []
         listed = [{"type": "image", "media_type": t, "bytes": len(d)} for t, d in images]
         self.store.db.execute(
@@ -2435,6 +2463,9 @@ async def remote_overview(request: Request, _: AppDevice) -> Response:
             "queue_hours": {"default": QUEUE_HOURS, "max": MAX_QUEUE_HOURS},
             "prompt_minutes": int(PROMPT_LIFETIME.total_seconds() // 60),
             "permission_modes": list(PERMISSION_MODES),
+            # The mode the apps pick first; a computer whose agent can't take it runs the
+            # session in "default" (its agent's supports.auto says which).
+            "default_permission_mode": DEFAULT_MODE,
             "coding_agents": list(CODING_AGENTS),
         },
     )
