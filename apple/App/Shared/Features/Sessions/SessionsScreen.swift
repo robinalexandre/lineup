@@ -17,6 +17,7 @@ struct SessionsScreen: View {
 
     @Environment(SessionsStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(SessionsRemoteStore.self) private var remote
     #if os(iOS)
     /// The tab's panes, which hold this list.
     @Environment(\.paneContext) private var tabPanes
@@ -63,7 +64,23 @@ struct SessionsScreen: View {
     var body: some View {
         panes
             .modifier(SectionActionsWhen(isPublished: publishesActions, find: { searchFocused = true }, refresh: { await refresh() }))
+            .modifier(SessionShortcutKeys(step: stepSession, openSearch: searchOpener))
             .onAppear(perform: applyLaunch)
+    }
+
+    private var searchOpener: (() -> Void)? {
+        #if os(iOS)
+        { router.open(.search(.home(query: nil))) }
+        #else
+        nil
+        #endif
+    }
+
+    private func stepSession(_ direction: Int) {
+        guard let page = store.state.value else { return }
+        let ids = SessionOrder.visibleIDs(page, archivedOnly: store.filter.archivedOnly, status: remote.workStatus(of:))
+        guard let id = SessionStepper.step(ids, from: detailTarget?.sessionID, by: direction) else { return }
+        selection.wrappedValue = .session(id)
     }
 
     /// ⌘F and ⌘R belong to the open transcript on the Mac, which publishes its own from the

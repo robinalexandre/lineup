@@ -640,6 +640,7 @@ function Composer({
       <div className="remote-composer__box">
         <textarea
           ref={input}
+          data-shortcut="composer"
           className={`remote-composer__input${inShell ? ' t-mono' : ''}`}
           rows={1}
           value={text}
@@ -805,6 +806,7 @@ function Composer({
               <button
                 type="button"
                 className="button button--icon remote-composer__now"
+                data-shortcut="send-now"
                 onClick={() => void send(true)}
                 disabled={Boolean(blocker) || sending || !text.trim()}
                 aria-label={copy.sendNow}
@@ -979,7 +981,13 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
         </div>
       ) : null}
       <div className="remote-prompt__actions">
-        <button type="button" className={denyFirst ? 'button button--primary' : 'button'} onClick={deny} disabled={working}>
+        <button
+          type="button"
+          className={denyFirst ? 'button button--primary' : 'button'}
+          data-shortcut="deny"
+          onClick={deny}
+          disabled={working}
+        >
           {copy.deny}
         </button>
         {always ? (
@@ -998,6 +1006,7 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
           <button
             type="button"
             className={denyFirst ? 'button' : 'button button--primary'}
+            data-shortcut="approve"
             disabled={working || answers === null}
             onClick={() => answers && void answer({ decision: 'allow', answers }, copy.answered)}
           >
@@ -1007,6 +1016,7 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
           <button
             type="button"
             className={denyFirst ? 'button' : 'button button--primary'}
+            data-shortcut="approve"
             disabled={working}
             onClick={() => void answer({ decision: 'allow' }, copy.allowed)}
           >

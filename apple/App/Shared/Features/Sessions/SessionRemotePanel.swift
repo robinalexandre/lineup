@@ -610,6 +610,8 @@ struct SessionRemotePanel: View {
                 .textFieldStyle(.plain)
                 .focused($composerFocused)
                 .onSubmit { sendDraft() }
+                .onSessionShortcut(.composer) { composerFocused = true }
+                .onSessionShortcut(.sendNow) { if offersSendNow { sendDraft(now: true) } }
                 .accessibilityIdentifier("SessionComposer")
         } toolbar: {
             Menu {

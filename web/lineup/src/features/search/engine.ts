@@ -16,6 +16,7 @@ import { parseInstant, parseMoment, timeOfDay } from '../../shared/format';
 import { locale } from '../../shared/i18n';
 import { handoffRunWorkStatus, runWorkStatus } from '../../shared/workStatus';
 import { ALL_PLACES, offered, type PlaceId } from '../../shell/places';
+import { shortcutsCopy } from '../../shell/shortcutsCopy';
 import { itemLink, itemStatus } from '../today/todayModel';
 import { addDays, displayTitle, localDay, placeOf, prLabel, resumeCommand } from '../sessions/model';
 import { searchCopy } from './copy';
@@ -511,6 +512,7 @@ export type Command =
   | { kind: 'open'; to: string; state?: unknown }
   | { kind: 'scope'; scope: Scope }
   | { kind: 'refresh' }
+  | { kind: 'help' }
   | { kind: 'sessions'; q: string }
   | { kind: 'web'; url: string }
   | { kind: 'copy'; text: string; done: string };
@@ -592,8 +594,29 @@ function verbs(scope: Scope): Verb[] {
             aliases: ['sessions', 'chercher', 'transcript', 'search'],
             command: { kind: 'open' as const, to: paths.sessions() },
           },
+          {
+            id: 'sessions.new',
+            title: shortcutsCopy.newSession,
+            icon: 'sessions' as const,
+            aliases: ['nouvelle', 'new', 'start', 'démarrer', 'session'],
+            command: { kind: 'open' as const, to: paths.sessions(), state: { newSession: true } },
+          },
+          {
+            id: 'computers',
+            title: shortcutsCopy.computers,
+            icon: 'settings' as const,
+            aliases: ['ordinateurs', 'machines', 'devices', 'computers', 'mac'],
+            command: { kind: 'open' as const, to: paths.devices() },
+          },
         ]
       : []),
+    {
+      id: 'shortcuts',
+      title: shortcutsCopy.help,
+      icon: 'command',
+      aliases: ['raccourcis', 'clavier', 'keyboard', 'shortcuts', 'aide', 'help'],
+      command: { kind: 'help' },
+    },
     { id: 'refresh', title: searchCopy.verb.refresh, icon: 'refresh', aliases: ['rafraîchir', 'synchroniser', 'recharger', 'reload', 'sync'], command: { kind: 'refresh' } },
   ];
   for (const target of ['all', 'pro', 'perso'] as Scope[]) {

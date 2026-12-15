@@ -70,6 +70,15 @@ struct RemotePromptCard: View {
             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder((prompt.isRisky ? Color.hub.statusAttention : Color.hub.statusPending).opacity(0.6), lineWidth: 1))
         .accessibilityElement(children: .contain)
+        .onSessionShortcut(.approve) {
+            if !prompt.isQuestion, !isSending { send(.allow) }
+        }
+        .onSessionShortcut(.deny) {
+            if !isSending {
+                reason = ""
+                asksReason = true
+            }
+        }
         .alert(SessionsRemoteCopy.string("sessions.remote.prompt.deny"), isPresented: $asksReason) {
             TextField(SessionsRemoteCopy.string("sessions.remote.prompt.deny.reason"), text: $reason)
             Button(SessionsRemoteCopy.string("sessions.remote.prompt.deny"), role: .destructive) {

@@ -7,6 +7,8 @@ enum PaletteCommand: Hashable, Sendable {
     case open(Route)
     case scope(Scope)
     case refresh
+    /// The shortcuts help sheet, shown over the sessions list.
+    case showShortcuts
     case createReminder(PaletteReminder)
     case startTimer(PaletteTimer)
     case searchSessions(String)
@@ -395,6 +397,12 @@ struct PaletteEngine: Sendable {
                  aliases: ["handoff", "confier"], command: .open(.handoffs(.new))),
             Verb(id: "sessions.search", title: SearchCopy.string("search.verb.sessions.search"), symbol: "text.magnifyingglass",
                  aliases: ["sessions", "chercher", "transcript"], command: .open(.sessions(.list))),
+            Verb(id: "session.new", title: SearchCopy.string("search.verb.session.new"), symbol: "plus.bubble",
+                 aliases: ["nouvelle", "new", "start", "démarrer", "session"], command: .open(.sessions(.newSession))),
+            Verb(id: "computers", title: SearchCopy.string("search.verb.computers"), symbol: "desktopcomputer",
+                 aliases: ["ordinateurs", "machines", "computers", "mac"], command: .open(.settings(.section(.devices)))),
+            Verb(id: "shortcuts", title: SearchCopy.string("search.verb.shortcuts"), symbol: "keyboard",
+                 aliases: ["raccourcis", "clavier", "keyboard", "shortcuts", "aide", "help"], command: .showShortcuts),
             Verb(id: "refresh", title: SearchCopy.string("search.verb.refresh"), symbol: "arrow.clockwise",
                  aliases: ["rafraîchir", "synchroniser", "recharger"], command: .refresh),
             Verb(id: "settings", title: SearchCopy.string("search.verb.settings"), symbol: "gearshape",

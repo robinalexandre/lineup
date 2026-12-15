@@ -14,6 +14,7 @@ import { useScope } from '../../shared/scope';
 import { useToast } from '../../shared/toast';
 import { useOverview } from '../../shared/useOverview';
 import { listPath } from '../sessions/links';
+import { SHORTCUTS_HELP_EVENT } from '../../shell/sessionKeys';
 import { copyText, useDebounced } from '../sessions/queries';
 import { searchCopy } from './copy';
 import { useCorpus } from './corpus';
@@ -88,6 +89,9 @@ export function useRunCommand(): (command: Command, options?: { itemId?: string;
           break;
         case 'refresh':
           mutate();
+          break;
+        case 'help':
+          window.dispatchEvent(new Event(SHORTCUTS_HELP_EVENT));
           break;
         case 'sessions':
           navigate(listPath(undefined, { q: command.q }));
