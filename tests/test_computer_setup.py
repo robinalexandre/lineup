@@ -347,6 +347,24 @@ def test_without_a_code_a_computer_set_up_is_updated(installer):
     assert ["session_remote.py", "service", "install"] in installer.calls
 
 
+def test_a_runner_that_did_not_start_is_said_and_nothing_is_called_done(
+    installer, monkeypatch, capsys
+):
+    paired(installer, "token", "runner-token")
+    asked: list[list[str]] = []
+
+    def call(command):
+        asked.append([Path(command[2]).name, *command[3:]])
+        return 1 if command[3:] == ["service", "install"] else 0
+
+    monkeypatch.setattr(installer.subprocess, "call", call)
+    assert installer.main(["--url", URL]) == 1
+    out = capsys.readouterr().out
+    assert "the runner did not start" in out and "service install" in out
+    assert "Done:" not in out
+    assert asked[-1] == ["session_upload.py", "status", "--check"]
+
+
 def test_a_used_code_on_a_computer_set_up_still_updates(installer):
     paired(installer, "token")
     assert installer.main(["USED", "--url", URL]) == 0

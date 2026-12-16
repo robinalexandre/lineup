@@ -8746,6 +8746,21 @@ def service_exec(argv: list[str]) -> tuple[int, str]:
     return done.returncode, (done.stdout + done.stderr).strip()
 
 
+# launchctl answers a bootout before the old runner has ended, and refuses to load the new one
+# until it has ("Bootstrap failed: 5"): asked again for as long as launchd lets it end.
+BOOTSTRAP_WAIT = 30.0
+BOOTSTRAP_EVERY = 1.0
+
+
+def launchd_load(domain: str, target: Path) -> tuple[int, str]:
+    until = time.monotonic() + BOOTSTRAP_WAIT
+    while True:
+        code, out = service_exec(["launchctl", "bootstrap", domain, str(target)])
+        if code == 0 or time.monotonic() >= until:
+            return code, out
+        time.sleep(BOOTSTRAP_EVERY)
+
+
 def service_uid() -> int:
     return os.getuid()
 
@@ -8922,7 +8937,7 @@ def service_install(files: Files, platform: str) -> int:
         target.write_bytes(service_plist(files, command, service_path()))
         domain = f"gui/{service_uid()}"
         service_exec(["launchctl", "bootout", f"{domain}/{SERVICE_LABEL}"])
-        code, out = service_exec(["launchctl", "bootstrap", domain, str(target)])
+        code, out = launchd_load(domain, target)
         if code != 0:
             return _service_failed("launchctl bootstrap", out)
         print(f"Service installed and started: {target}")

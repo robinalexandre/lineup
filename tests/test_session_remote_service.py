@@ -106,8 +106,24 @@ def test_macos_install_twice_is_the_same_install(shell, files, monkeypatch):
 def test_macos_install_reports_a_refused_load(shell, files, monkeypatch, capsys):
     on(monkeypatch, "macos")
     shell.answers["bootstrap"] = (5, "Bootstrap failed: 5: Input/output error")
+    monkeypatch.setattr(sr, "BOOTSTRAP_WAIT", 0.0)
     assert sr.main(["service", "install"], files) == 1
     assert "Input/output error" in capsys.readouterr().err
+
+
+def test_macos_install_waits_for_the_old_runner_to_end(shell, files, monkeypatch, capsys):
+    on(monkeypatch, "macos")
+    monkeypatch.setattr(sr, "BOOTSTRAP_EVERY", 0.0)
+    refusals = [(5, "Bootstrap failed: 5: Input/output error")] * 3
+
+    def launchctl(argv):
+        shell(argv)
+        return refusals.pop() if argv[1] == "bootstrap" and refusals else (0, "")
+
+    monkeypatch.setattr(sr, "service_exec", launchctl)
+    assert sr.main(["service", "install"], files) == 0
+    assert [c[1] for c in shell.calls] == ["bootout"] + ["bootstrap"] * 4
+    assert "installed and started" in capsys.readouterr().out
 
 
 def test_macos_uninstall_unloads_and_removes_the_file(shell, files, monkeypatch, capsys):
