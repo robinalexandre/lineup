@@ -25,7 +25,8 @@ export function hubFeatureName(feature: Feature): string {
     feature === 'sessions_live_state' ||
     feature === 'computers_status' ||
     feature === 'computers_clis' ||
-    feature === 'sessions_queue'
+    feature === 'sessions_queue' ||
+    feature === 'sessions_take_over'
   ) {
     return 'sessions';
   }

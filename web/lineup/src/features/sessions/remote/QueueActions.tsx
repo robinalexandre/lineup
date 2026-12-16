@@ -15,6 +15,7 @@ import {
   mergeCommands,
   reorderCommands,
   retryCommand,
+  sendCommandNow,
   sendToSession,
   stopTask,
   type RemoteCommand,
@@ -24,7 +25,8 @@ import type { SessionAgent } from '../../../api/sessions';
 import { useToast } from '../../../shared/toast';
 import { remoteCopy } from './copy';
 import { agentSupports, remoteErrorText, sessionAgent } from './model';
-import { agentsOffered, COMMANDS_KEY, queueOffered, trusted, useRemoteStatus } from './queries';
+import { agentsOffered, COMMANDS_KEY, queueOffered, takeOverOffered, trusted, useRemoteStatus } from './queries';
+import { TakeOverDialog } from './TakeOver';
 
 /** The session's messages that can still change, in the order its computer takes them. */
 export function waitingOf(commands: readonly RemoteCommand[]): RemoteCommand[] {
@@ -48,18 +50,24 @@ function useQueueWrite(sessionId: string) {
   };
 }
 
+const HELD_BY_TERMINAL = ['open_in_terminal', 'terminal_busy', 'terminal_stays'];
+
 export function QueueActions({
   command,
   waiting,
   sessionId,
+  takesOver = false,
 }: {
   command: RemoteCommand;
   waiting: readonly RemoteCommand[];
   sessionId: string;
+  /** The computer's runner can close the session in its terminal. */
+  takesOver?: boolean;
 }) {
   const copy = remoteCopy.queue;
   const write = useQueueWrite(sessionId);
   const [editing, setEditing] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   if (!queueOffered()) return null;
 
   if (command.retryable) {
@@ -113,6 +121,22 @@ export function QueueActions({
   }
   return (
     <span className="remote-queue" role="group">
+      {takesOver && takeOverOffered() && HELD_BY_TERMINAL.includes(command.held ?? '') ? (
+        <button type="button" className="button button--plain" onClick={() => setConfirming(true)}>
+          {remoteCopy.composer.sendNow}
+        </button>
+      ) : null}
+      {confirming ? (
+        <TakeOverDialog
+          machine={command.machine}
+          now
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            void write(() => sendCommandNow(hub, command.id));
+          }}
+        />
+      ) : null}
       <button type="button" className="button button--plain" onClick={() => setEditing(command.text ?? '')}>
         {copy.edit}
       </button>

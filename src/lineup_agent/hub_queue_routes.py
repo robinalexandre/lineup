@@ -79,6 +79,25 @@ async def edit_message(command_id: str, request: Request, device: AppDevice) -> 
     return respond(request, {"command": await _run(request, work)})
 
 
+@router.post("/sessions/remote/commands/{command_id}/send-now")
+async def send_message_now(command_id: str, request: Request, device: AppDevice) -> Response:
+    """A waiting message sent now, its session closed in the terminal it is open in."""
+    check_trusted(request, device)
+    _command_id(command_id)
+    if (await read_json(request)).get("confirmed") is not True:
+        raise invalid("confirmed", "confirmed is true: the session closes in its terminal.")
+
+    def work(queue: Any) -> dict[str, Any]:
+        row = control._row(queue, command_id)
+        if not _supports(_ready_row(queue, request, row["machine"]), row["agent"], "take_over"):
+            raise Refused(
+                409, "unsupported", "This computer's runner cannot close a session in a terminal."
+            )
+        return control.send_now(queue, command_id)
+
+    return respond(request, {"command": await _run(request, work)})
+
+
 @router.post("/sessions/remote/reorder")
 async def reorder_messages(request: Request, device: AppDevice) -> Response:
     """The order its computer takes a session's waiting messages in: all of them, first first."""
@@ -163,10 +182,7 @@ async def stop_task(request: Request, device: AppDevice) -> Response:
             raise Refused(404, "not_found", "No such session.")
         machine = session["machine"]
         row = _ready_row(queue, request, machine)
-        found = next(
-            (a for a in agents_of(row) if a.get("id") == (session["agent"] or "claude")), {}
-        )
-        if not (found.get("supports") or {}).get("stop_task"):
+        if not _supports(row, session["agent"], "stop_task"):
             raise Refused(
                 409, "unsupported", "This computer's runner or agent cannot stop a single task."
             )
@@ -195,6 +211,11 @@ async def stop_task(request: Request, device: AppDevice) -> Response:
 
 def _ready_row(queue: Any, request: Request, machine: str) -> Any:
     return queue._ready(machine, _runners(request))
+
+
+def _supports(machine_row: Any, agent: str | None, what: str) -> bool:
+    found = next((a for a in agents_of(machine_row) if a.get("id") == (agent or "claude")), {})
+    return bool((found.get("supports") or {}).get(what))
 
 
 @router.get("/sessions/remote/stop-task/{request_id}")

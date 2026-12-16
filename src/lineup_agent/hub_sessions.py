@@ -1227,6 +1227,10 @@ _SCHEMA = (
     ALTER TABLE remote_commands ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE remote_commands ADD COLUMN cut_off TEXT;
     """,
+    # A message that may close its session in a terminal (API §8.17): "turn_end", "now" or NULL.
+    """
+    ALTER TABLE remote_commands ADD COLUMN take_over TEXT;
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word

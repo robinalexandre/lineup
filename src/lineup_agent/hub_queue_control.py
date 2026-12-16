@@ -79,6 +79,7 @@ def fields(db: Any, row: Any) -> dict[str, Any]:
         "paused": paused,
         "retryable": paused and kept,
         "cut_off": cut_off_of(row),
+        "take_over": row["take_over"],
     }
 
 
@@ -146,6 +147,23 @@ def reorder(queue: Any, session_id: str, ids: list[str]) -> list[dict[str, Any]]
     return [queue._command_json(queue._command(i)) for i in ids]
 
 
+def send_now(queue: Any, command_id: str) -> dict[str, Any]:
+    """A waiting message goes first and no longer waits for its session's turn: the session is
+    closed in the terminal it is open in, at once. The user confirmed it in the app."""
+    row = _row(queue, command_id)
+    _editable(row)
+    db = queue.store.db
+    front = db.execute(
+        "SELECT MIN(rank) AS r FROM remote_commands WHERE session_id = ? AND state = 'queued'",
+        (row["session_id"],),
+    ).fetchone()["r"]
+    db.execute(
+        "UPDATE remote_commands SET send_now = 1, take_over = 'now', rank = ? WHERE id = ?",
+        ((front or 0) - 1, command_id),
+    )
+    return queue._command_json(queue._command(command_id))
+
+
 def merge(queue: Any, ids: list[str], limit: int) -> dict[str, Any]:
     """Two or more waiting messages of one session as one, at the place of the first: their
     texts one after another, their images together. Only messages that run the same way."""
@@ -188,8 +206,20 @@ def merge(queue: Any, ids: list[str], limit: int) -> dict[str, Any]:
                 (target["id"], offset, other),
             )
     db.execute(
-        "UPDATE remote_commands SET text = ?, attachments = ?, send_now = ? WHERE id = ?",
-        (text, json.dumps(images), int(any(r["send_now"] for r in ordered)), target["id"]),
+        "UPDATE remote_commands SET text = ?, attachments = ?, send_now = ?, take_over = ? "
+        "WHERE id = ?",
+        (
+            text,
+            json.dumps(images),
+            int(any(r["send_now"] for r in ordered)),
+            # The merged message closes a terminal only as far as each of them was let to.
+            None
+            if any(r["take_over"] is None for r in ordered)
+            else "now"
+            if any(r["take_over"] == "now" for r in ordered)
+            else "turn_end",
+            target["id"],
+        ),
     )
     for row in ordered[1:]:
         queue._finish(row["id"], "canceled", f"Merged into {target['id']}.", stamp)

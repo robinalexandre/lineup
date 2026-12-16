@@ -24,6 +24,7 @@ import argparse
 import atexit
 import base64
 import binascii
+import calendar
 import contextlib
 import hashlib
 import hmac
@@ -44,7 +45,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.19"
+VERSION = "1.20"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -533,6 +534,121 @@ def open_in_a_terminal(paths: Any, session_id: str, own: set[int]) -> bool:
         if su.alive(pid) and int(pid) not in own:
             return True
     return False
+
+
+# --- Taking a session over from a terminal (runner 1.20) ---------------------------------
+#
+# Two writers to one transcript would lose messages, so a message to a session open in a
+# terminal waits. Sent with ``take_over``, its user accepted that Claude Code closes there:
+# at the end of its turn, or at once. Only a Claude Code a person started by hand in a
+# terminal is ever closed, asked to end and never forced.
+
+TAKE_OVERS = ("turn_end", "now")
+# A turn that just ended may go on by itself (a background task's news): a short rest first.
+TAKE_OVER_REST = 5.0
+TAKE_OVER_WAIT = 10.0
+TAKE_OVER_AGAIN = 60.0
+
+
+def process_started(pid: int) -> float | None:
+    """When a process started (epoch seconds), None when the system does not say."""
+    if os.name == "nt":
+        return _started_on_windows(pid)
+    try:
+        found = subprocess.run(  # noqa: S603
+            ["ps", "-o", "lstart=", "-p", str(pid)],  # noqa: S607
+            capture_output=True,
+            text=True,
+            timeout=5,
+            env={**os.environ, "LC_ALL": "C", "TZ": "UTC"},
+        )
+        parsed = time.strptime(" ".join(found.stdout.split()), "%a %b %d %H:%M:%S %Y")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return float(calendar.timegm(parsed))
+
+
+def _started_on_windows(pid: int) -> float | None:
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    times = ctypes.POINTER(wintypes.FILETIME)
+    kernel32.GetProcessTimes.restype = wintypes.BOOL
+    kernel32.GetProcessTimes.argtypes = (wintypes.HANDLE, times, times, times, times)
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    process_query_limited_information = 0x1000
+    handle = kernel32.OpenProcess(process_query_limited_information, False, pid)
+    if not handle:
+        return None
+    created, ended, kernel, user = (wintypes.FILETIME() for _ in range(4))
+    try:
+        ok = kernel32.GetProcessTimes(
+            handle,
+            ctypes.byref(created),
+            ctypes.byref(ended),
+            ctypes.byref(kernel),
+            ctypes.byref(user),
+        )
+    finally:
+        kernel32.CloseHandle(handle)
+    ticks = (created.dwHighDateTime << 32) + created.dwLowDateTime
+    return ticks / 1e7 - 11_644_473_600 if ok else None
+
+
+def _is_the_one(record: dict[str, Any]) -> bool:
+    """The process is still the one that wrote the record: it started before the record says
+    the session did. Another program given the same number since would have started later."""
+    at, started = record.get("startedAt"), process_started(int(record["pid"]))
+    if started is None or isinstance(at, bool) or not isinstance(at, (int, float)):
+        return False
+    return started <= at / 1000 + 1
+
+
+def terminals_of(paths: Any, session_id: str, own: set[int]) -> list[dict[str, Any]] | None:
+    """The terminals the session is open in, as Claude Code's registry describes them; None
+    when one of them may not be closed: an editor's or another program's, or one that is not
+    surely that process."""
+    found = []
+    for path in paths.registry.glob("*.json"):
+        data = su.read_json(path, {})
+        if not isinstance(data, dict) or data.get("sessionId") != session_id:
+            continue
+        if not su.alive(data.get("pid")) or int(data["pid"]) in own:
+            continue
+        by_hand = data.get("kind") == "interactive" and data.get("entrypoint") == "cli"
+        if not by_hand or not _is_the_one(data):
+            return None
+        found.append(data)
+    return found
+
+
+def at_rest(record: dict[str, Any], now: float) -> bool:
+    """Its turn is over, for a few seconds, and nothing of it runs in the background
+    (Claude Code then says ``shell``)."""
+    since = record.get("statusUpdatedAt")
+    return (
+        record.get("status") == "idle"
+        and isinstance(since, (int, float))
+        and now - since / 1000 >= TAKE_OVER_REST
+    )
+
+
+def close_terminals(records: list[dict[str, Any]], wait: float = TAKE_OVER_WAIT) -> bool:
+    """Asks each to end (SIGTERM: Claude Code saves and quits; on Windows it ends at once) and
+    waits for it. False when one is still there, which is left alone."""
+    pids = [int(record["pid"]) for record in records]
+    for pid in pids:
+        with contextlib.suppress(OSError):
+            os.kill(pid, signal.SIGTERM)
+    until = time.monotonic() + wait
+    while any(su.alive(pid) for pid in pids):
+        if time.monotonic() >= until:
+            return False
+        time.sleep(0.1)
+    return True
 
 
 # --- The worktrees this runner made ------------------------------------------------------
@@ -4963,6 +5079,8 @@ SUPPORTS = (
     "repo_setup",
     # Runner 1.19: one sub-agent or background task of a running session stopped.
     "stop_task",
+    # Runner 1.20: a session open in a terminal closed there, then continued from the app.
+    "take_over",
 )
 
 
@@ -6308,6 +6426,8 @@ class Runner:
         # One agent process, or one shell command, per session, by session id.
         self.lives: dict[str, Live | ShellRun] = {}
         self.held: dict[str, str] = {}
+        # Sessions whose terminal did not close when asked, and when to ask again.
+        self.take_over_again: dict[str, float] = {}
         self._uploader = uploader
         # The live activity kinds the hub takes beyond the first three (its poll answer's
         # ``activity_kinds``): "plan" from a hub that shows Claude's plan.
@@ -6503,8 +6623,10 @@ class Runner:
                 if (command["kind"] == "send" or restarted) and agent.open_elsewhere(
                     self, command["session_id"]
                 ):
-                    self.held[command["id"]] = "open_in_terminal"
-                    continue
+                    why = self._take_over(command, agent)
+                    if why is not None:
+                        self.held[command["id"]] = why
+                        continue
             delivery = self._claim(command)
             if delivery is None:
                 continue
@@ -6523,6 +6645,35 @@ class Runner:
             self.lives[delivery.command["session_id"]] = live
             live.start()
         return answer
+
+    def _take_over(self, command: dict[str, Any], agent: Any) -> str | None:
+        """Closes the session in its terminal when the message may, None once it is free;
+        else why the message waits."""
+        how, session_id = command.get("take_over"), command["session_id"]
+        if how not in TAKE_OVERS or command["kind"] != "send" or not agent.supports["take_over"]:
+            return "open_in_terminal"
+        if time.monotonic() < self.take_over_again.get(session_id, 0.0):
+            return "terminal_stays"
+        terminals = terminals_of(self.paths, session_id, self.own_pids())
+        # Nothing is closed for a session that could not go on here afterwards.
+        folder = latest_cwd(self.paths, session_id)
+        if terminals is None or not folder or not os.path.isdir(folder):
+            return "open_in_terminal"
+        if how == "turn_end" and not all(at_rest(t, time.time()) for t in terminals):
+            return "terminal_busy"
+        closed = close_terminals(terminals)
+        log(
+            self.files,
+            f"{command['id']}: session {session_id} "
+            + (
+                "closed in its terminal, continued here" if closed else "stays open in its terminal"
+            ),
+        )
+        if not closed:
+            self.take_over_again[session_id] = time.monotonic() + TAKE_OVER_AGAIN
+            return "terminal_stays"
+        self.take_over_again.pop(session_id, None)
+        return None
 
     def sleep(self, request: dict[str, Any], platform: str | None = None) -> str:
         """Puts this computer to sleep for the app: only with its own switch on, and while

@@ -187,6 +187,8 @@ export function commandStateText(command: RemoteCommand): string {
     case 'queued':
       if (command.held === 'open_in_terminal') return copy.heldTerminal;
       if (command.held === 'busy') return copy.heldBusy;
+      if (command.held === 'terminal_busy') return copy.heldTerminalBusy;
+      if (command.held === 'terminal_stays') return copy.heldTerminalStays;
       return copy.queued(command.machine);
     case 'running':
       return command.stop_requested ? copy.stopping : copy.running(command.machine);
@@ -334,6 +336,22 @@ export function agentSupports(machine: RemoteMachine | undefined, agent: CodingA
   if (found) return found.supports;
   const none = { prompts: false, questions: false, session_rules: false, images: false, send_now: false, shell: false };
   return agent === 'claude' ? (CLAUDE_ONLY[0]?.supports ?? none) : none;
+}
+
+const RECENT_RUN_MS = 10 * 60_000;
+
+/**
+ * The session is open in a terminal, as far as the app can tell: open on its computer, and not by
+ * a message sent from Lineup, whose process stays a few minutes after its turn.
+ */
+export function openInTerminal(open: boolean, commands: readonly RemoteCommand[], now: Date): boolean {
+  if (!open) return false;
+  return !commands.some((command) => {
+    if (command.kind === 'shell' || command.state === 'queued') return false;
+    if (command.state === 'running') return true;
+    const ended = command.started_at ? parseInstant(command.finished_at) : null;
+    return ended !== null && now.getTime() - ended.getTime() < RECENT_RUN_MS;
+  });
 }
 
 /** The models and efforts the computer's runner offers for an agent: none for one that says none. */

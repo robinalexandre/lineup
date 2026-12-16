@@ -338,6 +338,15 @@ never tells `cut_off` and ignores `task_stops`; a runner 1.19 on an older hub ne
 one. The hub's expected runner version rises to 1.19. Editing, reordering, merging, Retry and
 Stop take the trust sending takes; none of them queues a message that was not sent.
 
+Taking a session over from a terminal (`sessions_take_over`, hub-api.md §8.17) adds an optional
+`take_over` on a send, the route `send-now`, a `take_over` field on a command and the `held`
+values `terminal_busy` and `terminal_stays`. A send that does not say `take_over` waits for the
+terminal as before, so an older app never closes one. A runner older than 1.20 never says it
+supports it: the hub then drops the field (`409 unsupported` on `send-now`). A runner 1.20
+reports the new `held` values only for a command that carries `take_over`, which an older hub
+never sends. An older app shows those two values as a plain "waiting". The hub's expected runner
+version rises to 1.20.
+
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is
 listed, and an older app never calls them. A session an automation starts is an ordinary

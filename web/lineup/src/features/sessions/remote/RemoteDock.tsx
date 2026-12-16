@@ -57,6 +57,7 @@ import {
   MAX_IMAGES,
   MAX_SHELL_COMMAND,
   machineName,
+  openInTerminal,
   minutesLeft,
   modeLabel,
   offersSessionScope,
@@ -90,6 +91,7 @@ import {
   quickCommandsOffered,
   shellOffered,
   STATUS_KEY,
+  takeOverOffered,
   trusted,
   useLiveActivity,
   useRemoteStatus,
@@ -99,6 +101,7 @@ import {
 import { ContinueButton, QueueActions, waitingOf } from './QueueActions';
 import { QuickCommandBar } from './QuickCommands';
 import { ShellConfirmDialog } from './ShellConfirmDialog';
+import { takeOverAgreed, TakeOverDialog } from './TakeOver';
 import './remote.css';
 
 /** An image picked in the composer, ready to send. */
@@ -150,6 +153,8 @@ export function RemoteDock({
   // Another agent than Claude Code takes only what its runner says it can: never offered otherwise.
   const agent = sessionAgent(session?.agent, agentsOffered());
   const supports = agentSupports(machine, agent);
+  const takesOver = takeOverOffered() && supports.take_over === true;
+  const inTerminal = takesOver && openInTerminal(session?.open === true, commands.data ?? [], new Date());
 
   return (
     <section className="remote-dock" aria-label={remoteCopy.composer.label}>
@@ -163,7 +168,7 @@ export function RemoteDock({
       {shown.length > 0 ? (
         <ul className="remote-commands" aria-label={remoteCopy.command.list}>
           {shown.map((command) => (
-            <CommandRow key={command.id} command={command} sessionId={sessionId} waiting={waiting} />
+            <CommandRow key={command.id} command={command} sessionId={sessionId} waiting={waiting} takesOver={takesOver} />
           ))}
         </ul>
       ) : null}
@@ -178,7 +183,9 @@ export function RemoteDock({
           defaultMode={status.data.default_permission_mode}
           queueHours={status.data.queue_hours.default}
           images={newer && supports.images}
-          sendNow={newer && turnRunning && supports.send_now}
+          sendNow={(newer && turnRunning && supports.send_now) || inTerminal}
+          takesOver={takesOver}
+          inTerminal={inTerminal}
           shellTaken={supports.shell}
           notes={agentNotes(agent, supports)}
           picks={agentPicks(composer, agent)}
@@ -223,10 +230,12 @@ function CommandRow({
   command,
   sessionId,
   waiting,
+  takesOver,
 }: {
   command: RemoteCommand;
   sessionId: string;
   waiting: readonly RemoteCommand[];
+  takesOver: boolean;
 }) {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -300,7 +309,7 @@ function CommandRow({
             {command.detail}
           </span>
         ) : null}
-        <QueueActions command={command} waiting={waiting} sessionId={sessionId} />
+        <QueueActions command={command} waiting={waiting} sessionId={sessionId} takesOver={takesOver} />
       </span>
       {isActive(command) && !command.stop_requested ? (
         <button type="button" className="button button--plain remote-command__cancel" onClick={() => void cancel()}>
@@ -320,6 +329,8 @@ function Composer({
   queueHours,
   images: takesImages,
   sendNow,
+  takesOver,
+  inTerminal,
   shellTaken,
   notes,
   picks,
@@ -335,8 +346,12 @@ function Composer({
   queueHours: number;
   /** The hub and the computer's runner take images (and "send now"). */
   images: boolean;
-  /** Offer "Send now": a turn of this session runs, on a hub and runner that take it. */
+  /** Offer "Send now": a turn of this session runs, on a hub and runner that take it, or it is open in a terminal. */
   sendNow: boolean;
+  /** The runner can close the session in a terminal, which the user agrees to first. */
+  takesOver: boolean;
+  /** The session is open in a terminal now. */
+  inTerminal: boolean;
   /** The session's agent takes `!` commands (Claude Code only today). */
   shellTaken: boolean;
   /** What the session's agent cannot do from here, said once above the field. */
@@ -376,6 +391,8 @@ function Composer({
   const [limit, setLimit] = useState<number>(DEFAULT_SHELL_TIMEOUT);
   const [shellKey, setShellKey] = useState(newIdempotencyKey);
   const [confirming, setConfirming] = useState(false);
+  const agreed = takeOverAgreed.use();
+  const [closing, setClosing] = useState<'turn_end' | 'now' | null>(null);
   const [quick, setQuick] = useState<string | null>(null);
   const [shellHint, setShellHint] = useState(false);
   const blocker = sendBlocker(machine);
@@ -460,9 +477,13 @@ function Composer({
     void addImages(files);
   };
 
-  const send = async (now = false) => {
+  const send = async (now = false, confirmed = false) => {
     const typed = text.trim();
     if (!typed || sending || blocker) return;
+    if (inTerminal && !confirmed && (now || !agreed)) {
+      setClosing(now ? 'now' : 'turn_end');
+      return;
+    }
     const message = takesImages ? withNotes(typed, notesText(images.map((image) => image.marks ?? []))) : typed;
     if (message.length > MAX_MESSAGE_CHARS) {
       setProblem(copy.tooLong);
@@ -486,6 +507,7 @@ function Composer({
             ...(pickedModel !== null ? { model: pickedModel || null } : {}),
             ...(pickedEffort !== null ? { effort: pickedEffort || null } : {}),
             ...(queueOffered() ? { pausable: true } : {}),
+            ...(takesOver && (confirmed || agreed) ? { take_over: true } : {}),
           },
           key,
         ),
@@ -590,6 +612,18 @@ function Composer({
 
   return (
     <div className={`remote-composer${inShell ? ' remote-composer--shell' : ''}`}>
+      {closing ? (
+        <TakeOverDialog
+          machine={machine.machine}
+          now={closing === 'now'}
+          onCancel={() => setClosing(null)}
+          onConfirm={() => {
+            if (closing === 'turn_end') takeOverAgreed.set(true);
+            setClosing(null);
+            void send(closing === 'now', true);
+          }}
+        />
+      ) : null}
       {blocker ? (
         <p className="remote-composer__note t-footnote" role="status">
           <Icon name="warning" size={12} />

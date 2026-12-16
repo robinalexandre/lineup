@@ -3433,6 +3433,64 @@
         }
       }
     },
+    "sessions.remote.command.held.terminal_busy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting: the turn in the terminal to end"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En espera: fin del turno en el terminal"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente : fin du tour dans le terminal"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待中：等终端里的这一轮结束"
+          }
+        }
+      }
+    },
+    "sessions.remote.command.held.terminal_stays" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting: the terminal did not close"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En espera: el terminal no se cerró"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente : le terminal ne s’est pas fermé"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待中：终端没有关闭"
+          }
+        }
+      }
+    },
     "sessions.remote.command.held.open_in_terminal" : {
       "extractionState" : "manual",
       "localizations" : {

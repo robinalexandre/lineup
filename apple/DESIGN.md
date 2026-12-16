@@ -1459,6 +1459,12 @@ itself (`session_remote.py on`).
   order it will run: its glyph, its text, why it waits (after it when both fit, else under it)
   and `ellipsis.circle` with Modifier, Monter, Descendre, Fusionner avec le suivant and
   Annuler; the same row serves a message waiting in the outbox.
+- **A session open in a terminal** (`sessions_take_over`): the composer shows `bolt.fill`
+  beside Send as during a run, and so does each message a terminal holds. Send waits for the end
+  of the turn there and asks once per device ("Continuer cette session depuis Lineup ?",
+  "Envoyer à la fin du tour"); the bolt asks every time ("Envoyer maintenant ?", destructive) and
+  says what is cut. Both say Claude closes in that terminal and how to go back to it. The states:
+  "En attente : fin du tour dans le terminal", "En attente : le terminal ne s'est pas fermé".
 - **Keyboard**: pulling the transcript down takes it away, and while it is up
   `keyboard.chevron.compact.down` sits at the end of the field's line.
 - **Prompt cards** (`hubCard`, an amber hairline): `hand.raised` "Autorisation demandée" with

@@ -101,7 +101,9 @@ COMMAND_KINDS = ("send", "start", "shell")
 STATES = ("queued", "running", "done", "failed", "canceled", "expired")
 ACTIVE = ("queued", "running")
 FINAL = ("done", "failed", "canceled", "expired")
-HELD = ("open_in_terminal", "busy")
+# The last two only for a message that may close its terminal (runner 1.20): its turn is not
+# over there, or it did not close.
+HELD = ("open_in_terminal", "busy", "terminal_busy", "terminal_stays")
 # "auto": the agent's own reviewer decides each call (Claude Code's classifier, Codex's
 # auto-reviewer). A mode that skips every check (bypassPermissions, dontAsk) is never here.
 PERMISSION_MODES = ("default", "acceptEdits", "plan", "auto")
@@ -239,9 +241,19 @@ AGENT_SUPPORTS = (
     "repo_setup",
     # Runner 1.19: stops one sub-agent or background task of a running session.
     "stop_task",
+    # Runner 1.20: closes a session open in a terminal, then continues it from the app.
+    "take_over",
 )
 # What an older runner never says and so never has.
-LATER_SUPPORTS = ("auto", "remote_control", "start_source", "compact", "repo_setup", "stop_task")
+LATER_SUPPORTS = (
+    "auto",
+    "remote_control",
+    "start_source",
+    "compact",
+    "repo_setup",
+    "stop_task",
+    "take_over",
+)
 AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex"}
 MAX_AGENTS = 10
 # A runner that names no agent (older than 1.5) runs Claude Code, which can do everything
@@ -1109,9 +1121,11 @@ class RemoteQueue:
         now: bool = False,
         picked: dict[str, str | None] | None = None,
         pausable: bool = False,
+        take_over: bool = False,
     ) -> dict[str, Any]:
         """``picked``: the model and effort the app names for this message (None: the
-        agent's default); without it the session keeps what its last message used."""
+        agent's default); without it the session keeps what its last message used.
+        ``take_over``: the user accepts that the session closes in a terminal for it."""
 
         def work() -> dict[str, Any]:
             row = self.store.db.execute(
@@ -1151,6 +1165,9 @@ class RemoteQueue:
                 model=model,
                 effort=effort,
                 pausable=pausable,
+                take_over=("now" if now else "turn_end")
+                if take_over and supports.get("take_over")
+                else None,
             )
 
         return self._locked(work)
@@ -1768,6 +1785,7 @@ class RemoteQueue:
         pr: dict[str, Any] | None = None,
         effort: str | None = None,
         pausable: bool = False,
+        take_over: str | None = None,
     ) -> dict[str, Any]:
         command_id, now = _new_id("rc"), self.now
         if mode == "auto":
@@ -1780,8 +1798,9 @@ class RemoteQueue:
         self.store.db.execute(
             "INSERT INTO remote_commands (id, machine, kind, session_id, repo, branch, text, "
             "permission_mode, state, created_at, created_by, expires_at, message_uuid, "
-            "send_now, attachments, timeout_seconds, agent, model, base, pr, effort, pausable) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "send_now, attachments, timeout_seconds, agent, model, base, pr, effort, pausable, "
+            "take_over) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 command_id,
                 machine,
@@ -1804,6 +1823,7 @@ class RemoteQueue:
                 json.dumps(pr) if pr else None,
                 effort,
                 int(pausable),
+                take_over,
             ),
         )
         for index, (media_type, data) in enumerate(images):
@@ -2682,6 +2702,9 @@ def _runner_command(
         "now": bool(row["send_now"]),
         "attachments": images if images is not None else _listed(row),
     }
+    if row["take_over"]:
+        # The user accepted that the session closes in its terminal (runner 1.20).
+        found["take_over"] = row["take_over"]
     if row["agent"] and row["agent"] != CODING_AGENTS[0]:
         # The agent to run it with (Claude Code when absent, as for every runner before
         # 1.5); a runner that does not report that agent never gets it (agents_of).
@@ -3098,6 +3121,9 @@ async def send_message(request: Request, device: AppDevice) -> Response:
     pausable = body.get("pausable", False)
     if not isinstance(pausable, bool):
         raise invalid("pausable", "pausable is true or false.")
+    take_over = body.get("take_over", False)
+    if not isinstance(take_over, bool):
+        raise invalid("take_over", "take_over is true or false.")
 
     async def create() -> tuple[int, Any]:
         command = await _call(
@@ -3112,6 +3138,7 @@ async def send_message(request: Request, device: AppDevice) -> Response:
             now,
             picked,
             pausable,
+            take_over,
         )
         return 201, {"command": command}
 

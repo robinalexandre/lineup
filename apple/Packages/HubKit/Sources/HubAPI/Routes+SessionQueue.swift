@@ -22,6 +22,12 @@ extension Routes {
             .send(.post, "/sessions/remote/merge", body: RemoteMerge(ids: ids))
         }
 
+        /// A waiting message first and at once: its session closes in the terminal it is open in.
+        /// `409 unsupported` where the computer's runner cannot.
+        public static func sendNow(_ id: String) -> Endpoint<RemoteCommandAnswer> {
+            .send(.post, "/sessions/remote/commands/\(segment(id))/send-now", body: RemoteSendNow())
+        }
+
         /// The failed message that paused its queue, sent again from the front. `409 not_paused`.
         public static func retry(_ id: String) -> Endpoint<RemoteCommandAnswer> {
             .send(.post, "/sessions/remote/commands/\(segment(id))/retry", body: RemoteEmptyBody())

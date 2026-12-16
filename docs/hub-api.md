@@ -2518,7 +2518,8 @@ AgentSupports = {                // what the agent can take from the app on that
   "auto": true,                  // runner 1.9: takes the "auto" mode (false before: "auto" is queued as "default")
   "remote_control": true,        // runner 1.9: its sessions also open in the agent's own app
                                  // (Claude Code's Remote Control, the computer's own switch); false for Codex
-  "stop_task": true              // runner 1.19: one sub-agent or task of a running session stopped (§8.17); false for Codex
+  "stop_task": true,             // runner 1.19: one sub-agent or task of a running session stopped (§8.17); false for Codex
+  "take_over": true              // runner 1.20: a session open in a terminal closed there, continued from the app (§8.17); false for Codex
 }
 
 CleanupPreview = {
@@ -2553,7 +2554,7 @@ Command = {
   "permission_mode": "default" | "acceptEdits" | "plan" | "auto", // as queued: "auto" asked of a runner before 1.9 is "default"
   "text": "Run the tests again" | null, // the message; null once the command ended
   "state": "queued" | "running" | "done" | "failed" | "canceled" | "expired",
-  "held": "open_in_terminal" | "busy" | null, // why a queued one waits on its computer
+  "held": "open_in_terminal" | "busy" | "terminal_busy" | "terminal_stays" | null, // why a queued one waits on its computer (the last two: §8.17)
   "stop_requested": false,
   "created_at": instant, "expires_at": instant,
   "started_at": instant | null, "finished_at": instant | null,
@@ -2595,7 +2596,7 @@ Prompt = {
 |---|---|---|
 | `GET /sessions/remote` | | `{"machines": [RemoteMachine], "queue_hours": {"default": 48, "max": 168}, "prompt_minutes": 30, "permission_modes": ["default", "acceptEdits", "plan", "auto"], "default_permission_mode": "auto"}`: every computer that sent sessions, has a runner or a switch, by name. `default_permission_mode` (absent before the auto mode) is the mode the apps' pickers start on; an app that finds none starts on `default` and never offers a mode the list leaves out |
 | `PUT /sessions/remote/machines/{machine}` | `{"enabled": bool}` | `{"machine": RemoteMachine}`. Allowed before a runner is paired |
-| `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan" \| "auto" (the agent's auto mode: its own reviewer decides each call; queued as `default` for an agent whose runner does not report `supports.auto`), "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false), "pausable"?: bool (default false; §8.17: a failure of this message holds back the ones behind it until Retry or Discard)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
+| `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan" \| "auto" (the agent's auto mode: its own reviewer decides each call; queued as `default` for an agent whose runner does not report `supports.auto`), "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false), "pausable"?: bool (default false; §8.17: a failure of this message holds back the ones behind it until Retry or Discard), "take_over"?: bool (default false; §8.17: the user accepts that the session closes in the terminal it is open in)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
 | `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" (feature `sessions_agents`), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session), "source"?: Source, "base"?: Base (feature `sessions_from_issue`, below)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
 | `GET /sessions/remote/commands?session_id=&machine=&active=true\|false&limit=` | `limit` 1-200 (default 50) | `{"commands": [Command]}`, newest first; `active=true` keeps `queued` and `running` |
 | `GET /sessions/remote/commands/{id}` | | `{"command": Command}` |
@@ -2609,7 +2610,8 @@ Prompt = {
   session behind.
 - **Held on the computer.** A message for a session open in a terminal (or an IDE) stays
   `queued` with `held: "open_in_terminal"` until that terminal session ends: two writers to
-  one transcript would lose messages. `held: "busy"` while the session's running process
+  one transcript would lose messages. A message sent with `take_over` closes it there
+  instead (§8.17). `held: "busy"` while the session's running process
   has another permission mode, or the computer runs as many processes as it takes at once.
 - **Permission prompts and questions** (`kind` `permission`, `question` for Claude's
   `AskUserQuestion`, `plan` for `ExitPlanMode`) wait 30 minutes (`expires_at`), then
@@ -2918,7 +2920,7 @@ computer's `machine`; every body carries `machine`, which must be the token's, e
 
 | Method + path | Request | Response |
 |---|---|---|
-| `POST /sessions/remote/runner/poll` | `{"machine", "computer": "on" \| "off", "repos"?: [{"id", "default"?}] (≤100), "running"?: [command id], "held"?: {"<command id>": "open_in_terminal" \| "busy"}, "version"?, "coder"?: bool, "shell"?: "on" \| "off", "cleanup"?: "on" \| "off", "sleep"?: "on" \| "off" (runner 1.8), "awake"?: "on" \| "off" (runner 1.10: the computer's own switch for staying awake while a session runs; the hub only stores it and shows it on the computer, §8.9; `422` for another word), "agents"?: [{"id", "installed": bool, "supports": AgentSupports}] (≤10, runner 1.5), "wait"?: 0-25}` | `{"enabled": bool, "commands": [RunnerCommand], "stop": [command id], "activity_kinds": ["tool", "text", "turn_end", "plan", "remote_control"], "sleep"?: {"id": "sl_…", "confirmed": bool}}` (`activity_kinds`: what the activity event takes; absent on an older hub. `sleep`: a request to put the computer to sleep, only to a runner that sent `sleep: "on"`, §8.9; answers at once when one waits). Records the report, then answers at once when a command waits or one is to stop, else after `wait` seconds. Never a command while the app's switch or `computer` is off; a `shell` command only to a runner that sends `shell` (one without it gets them `failed`: too old). A command for another agent than Claude Code carries `"agent"` and goes only to a runner that reports it installed; a queued one whose agent the runner no longer reports (or a runner that sends no `agents`) ends `failed` with why, never run as Claude Code |
+| `POST /sessions/remote/runner/poll` | `{"machine", "computer": "on" \| "off", "repos"?: [{"id", "default"?}] (≤100), "running"?: [command id], "held"?: {"<command id>": "open_in_terminal" \| "busy" \| "terminal_busy" \| "terminal_stays"}, "version"?, "coder"?: bool, "shell"?: "on" \| "off", "cleanup"?: "on" \| "off", "sleep"?: "on" \| "off" (runner 1.8), "awake"?: "on" \| "off" (runner 1.10: the computer's own switch for staying awake while a session runs; the hub only stores it and shows it on the computer, §8.9; `422` for another word), "agents"?: [{"id", "installed": bool, "supports": AgentSupports}] (≤10, runner 1.5), "wait"?: 0-25}` | `{"enabled": bool, "commands": [RunnerCommand], "stop": [command id], "activity_kinds": ["tool", "text", "turn_end", "plan", "remote_control"], "sleep"?: {"id": "sl_…", "confirmed": bool}}` (`activity_kinds`: what the activity event takes; absent on an older hub. `sleep`: a request to put the computer to sleep, only to a runner that sent `sleep: "on"`, §8.9; answers at once when one waits). Records the report, then answers at once when a command waits or one is to stop, else after `wait` seconds. Never a command while the app's switch or `computer` is off; a `shell` command only to a runner that sends `shell` (one without it gets them `failed`: too old). A command for another agent than Claude Code carries `"agent"` and goes only to a runner that reports it installed; a queued one whose agent the runner no longer reports (or a runner that sends no `agents`) ends `failed` with why, never run as Claude Code |
 | `POST /sessions/remote/runner/commands/{id}/claim` | `{"machine", "run_id": 8-64 letters, digits, dashes}` | `{"command": RunnerCommand}`, now `running`. The same `run_id` again answers the same; any other `409 not_queued`. `409 remote_off`, `computer_off` |
 | `POST /sessions/remote/runner/commands/{id}/events` | `{"machine", "run_id", "event": "started" \| "progress" \| "activity" \| "done" \| "failed" \| "canceled", "detail"?: string, "rights"?: Rights (with `started` only), "items"?: [item] (with `activity` only), "diff"?: RunnerDiff (with `done`, `failed` or `canceled` only, for a command that asked for it: §8.10)}` | `{"state", "stop": bool}`. `409 not_yours` for another run's command |
 | `POST /sessions/remote/runner/commands/{id}/prompts` | `{"machine", "run_id", "kind", "tool"?, "summary"?, "detail"?, "questions"?, "risk"?: {"level", "reasons"}, "session_rules"?: [string] (≤10, kind `permission` only), "session_digest"?: 64 hex (the rules are dropped without it)}` | `201 {"prompt": Prompt}` |
@@ -3339,7 +3341,7 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "awake": "on" | "off" | null}],             // kept awake while a session runs, its
                                                             // own switch (null: no runner, or one
                                                             // older than 1.10)
- "expected_versions": {"uploader": "1.7", "runner": "1.19"}}
+ "expected_versions": {"uploader": "1.7", "runner": "1.20"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
@@ -3846,13 +3848,14 @@ back after a runner restart (the agent may have it already), it never does (`409
 | `POST /sessions/remote/commands/{id}/edit` | `{"text"}` (as in §8.4) | `{"command"}` with the new text. The message's mode, model, effort and images stay |
 | `POST /sessions/remote/reorder` | `{"session_id", "ids": [id]}`: every message of the session that can still change, first first | `{"commands": [Command]}`. `409 changed` when the queue is no longer that list |
 | `POST /sessions/remote/merge` | `{"ids": [id, …]}`, 2 to 10 | `{"command"}`: the messages' texts one after another (blank line between), their images together (4 at most), at the place of the first in the queue; the others end `canceled` with `Merged into <id>.`. `409 mixed` when they differ in session, mode, model, effort or agent; `422 too_long`, `too_many_images` |
+| `POST /sessions/remote/commands/{id}/send-now` | `{"confirmed": true}` | `{"command"}`: the message goes first, with `now` and `take_over: "now"` (below). `422` without `confirmed`; `409 unsupported` when the computer's runner or the session's agent cannot take a session over |
 | `POST /sessions/remote/commands/{id}/retry` | `{"expires_in_hours"?}` | `{"command"}`: the failed message that paused its queue, queued again at the front under a new message uuid. `409 not_paused` |
 | `POST /sessions/remote/commands/{id}/discard` | | `{"command"}`: that failed message dropped (its text and images with it), the queue goes on |
 | `POST /sessions/remote/stop-task` | `{"session_id", "task_id"}` | `200 {"stop": Stop}` once the runner answered, `202` while it has not (read `GET /sessions/remote/stop-task/{id}`) |
 | `GET /sessions/remote/stop-task/{id}` | | `{"stop": Stop}` |
 | `POST /sessions/remote/runner/task-stops/{id}` (`runner`) | `{"result": "stopped" \| "refused" \| "failed", "code"?, "detail"?}` | `{"kept": true}` |
 
-Edit, reorder, merge, retry and stop take the bar sending takes (§8.4): a trusted native app or a
+Edit, reorder, merge, send now, retry and stop take the bar sending takes (§8.4): a trusted native app or a
 browser with a live passkey check (`403 untrusted_pairing`, `no_passkey`, `passkey_required`),
 the hub's switch for the computer on, its runner paired and its own switch on (`409 remote_off`,
 `no_runner`, `computer_off`). Editing relaxes none of it. Discard resumes the queue, so it takes
@@ -3884,9 +3887,28 @@ that session's process and tells what it answered: `stopped`, `refused` (with `c
 "detail"}`, kept in memory for 10 minutes. The runner never runs a command: it writes that one
 request into a process it started.
 
+**A session open in a terminal** (feature `sessions_take_over`, an agent whose `supports` has
+`take_over`: runner 1.20, Claude Code). Two processes on one transcript would lose messages, so a
+message to such a session waits (`held: "open_in_terminal"`). Sent with `"take_over": true`, its
+user accepted that Claude Code closes in that terminal, and the session then continues as a run
+from the app: at the end of the turn under way there, or at once with `"now": true`, which cuts
+that turn with its sub-agents and background commands. `take_over` is kept only where the agent
+supports it, and its command then carries `"turn_end"` or `"now"` (`null` otherwise), as does the
+runner's. An app asks its user first: each time for "now", once per device for the end of the turn.
+
+The runner closes only a Claude Code a person started by hand in a terminal (`kind`
+`interactive`, `entrypoint` `cli` in Claude Code's registry), after checking that the process is
+still the one the registry names (it started before the session did), and only a session that can
+go on there (its folder exists). An editor's session stays held as before. The end of a turn is
+Claude Code's own `idle` for 5 seconds: a turn, a question or a background command still holds the
+message (`held: "terminal_busy"`). Closing is a request (`SIGTERM`: Claude Code saves and quits;
+on Windows the process ends at once), never forced: still there after 10 seconds, the message
+waits with `held: "terminal_stays"` and it is asked again a minute later. A merged message keeps
+`take_over` only when each of its messages had it.
+
 Added to a command (§8.4): `editable`, `position` (1-based among the session's messages that can
 still change, in the order the computer takes them; `null` otherwise), `paused`, `retryable`,
-`cut_off`.
+`cut_off`, `take_over`.
 
 ### 8.18 A computer's agent programs
 

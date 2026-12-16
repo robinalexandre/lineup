@@ -37,6 +37,14 @@ public struct RemoteMerge: Codable, Hashable, Sendable {
     }
 }
 
+/// `POST /sessions/remote/commands/{id}/send-now`: the session closes in its terminal, which the
+/// user just confirmed.
+public struct RemoteSendNow: Codable, Hashable, Sendable {
+    public var confirmed = true
+
+    public init() {}
+}
+
 public struct RemoteReordered: Codable, Hashable, Sendable {
     public var commands: [RemoteCommand]
 
@@ -97,5 +105,17 @@ extension RemoteCommand {
     /// The messages of a session that can still change, in the order its computer takes them.
     public static func waiting(in commands: [RemoteCommand]) -> [RemoteCommand] {
         commands.filter(\.editable).sorted { ($0.position ?? .max) < ($1.position ?? .max) }
+    }
+
+    /// The session is open in a terminal, as far as the app can tell: open on its computer, and not
+    /// by a message sent from the app, whose process stays a few minutes after its turn.
+    public static func openInTerminal(_ open: Bool, commands: [RemoteCommand], now: Date) -> Bool {
+        open
+            && !commands.contains { command in
+                guard command.kind != "shell", command.state != .queued else { return false }
+                if command.state == .running { return true }
+                guard command.startedAt != nil, let ended = command.finishedAt else { return false }
+                return now.timeIntervalSince(ended) < 10 * 60
+            }
     }
 }

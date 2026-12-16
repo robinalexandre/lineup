@@ -52,6 +52,11 @@ export function queueOffered(): boolean {
   return remoteOffered() && offers('sessions_queue');
 }
 
+/** Whether this hub lets a message close the terminal its session is open in (`sessions_take_over`, §8.17). */
+export function takeOverOffered(): boolean {
+  return remoteOffered() && offers('sessions_take_over');
+}
+
 /** Whether this hub says which coding agent each session is, and starts other agents (`sessions_agents`). */
 export function agentsOffered(): boolean {
   return offers('sessions') && offers('sessions_agents');

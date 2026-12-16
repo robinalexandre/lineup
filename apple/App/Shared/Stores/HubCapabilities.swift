@@ -159,6 +159,11 @@ final class HubCapabilities {
         servesEverything || (about?.controlsSessionQueue ?? false) && offers(HubFeature.sessions)
     }
 
+    /// A message may close the terminal its session is open in, once the user agreed.
+    var takesSessionsOver: Bool {
+        servesEverything || (about?.takesSessionsOver ?? false) && offers(HubFeature.sessions)
+    }
+
     /// A session started from an issue or a pull request, on a chosen base (hub-api.md §8.4): the
     /// hub lists `sessions_from_issue`. An older hub offers neither.
     var startsFromIssue: Bool {

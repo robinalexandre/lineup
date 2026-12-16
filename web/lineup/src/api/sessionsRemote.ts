@@ -32,6 +32,8 @@ export interface AgentSupports {
   repo_setup?: boolean;
   /** One sub-agent or task of a running session can be stopped on its own (runner 1.19); absent before. */
   stop_task?: boolean;
+  /** A session open in a terminal can be closed there and continued from here (runner 1.20); absent before. */
+  take_over?: boolean;
 }
 
 export interface MachineAgent {
@@ -438,6 +440,7 @@ function readAgents(raw: unknown): MachineAgent[] {
           ...(s.compact === undefined ? {} : { compact: bool(s.compact) }),
           ...(s.repo_setup === undefined ? {} : { repo_setup: bool(s.repo_setup) }),
           ...(s.stop_task === undefined ? {} : { stop_task: bool(s.stop_task) }),
+          ...(s.take_over === undefined ? {} : { take_over: bool(s.take_over) }),
         },
         // Absent from a hub or a runner older than races: the agent's default only.
         models: Array.isArray(a.models) ? a.models.filter((model): model is string => typeof model === 'string') : undefined,
@@ -892,6 +895,8 @@ export async function sendToSession(
     effort?: string | null;
     /** Sent where the hub lists `sessions_queue`: a failure of this message holds the ones behind it (§8.17). */
     pausable?: boolean;
+    /** The user accepted that the session closes in the terminal it is open in: at the end of its turn, or at once with `now` (§8.17). */
+    take_over?: boolean;
   },
   idempotencyKey: string,
 ): Promise<RemoteCommand> {
@@ -1077,6 +1082,13 @@ export async function reorderCommands(client: HubClient, sessionId: string, ids:
 
 export async function mergeCommands(client: HubClient, ids: string[]): Promise<RemoteCommand> {
   return commandOf(await client.request<unknown>('/sessions/remote/merge', { method: 'POST', body: { ids } }));
+}
+
+/** A waiting message first and at once: its session closes in the terminal it is open in, which the user just confirmed. */
+export async function sendCommandNow(client: HubClient, id: string): Promise<RemoteCommand> {
+  return commandOf(
+    await client.request<unknown>(`/sessions/remote/commands/${enc(id)}/send-now`, { method: 'POST', body: { confirmed: true } }),
+  );
 }
 
 export async function retryCommand(client: HubClient, id: string): Promise<RemoteCommand> {

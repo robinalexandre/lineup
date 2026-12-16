@@ -161,6 +161,8 @@ const fr = {
     queued: (machine: string) => `En attente de ${machine}`,
     heldTerminal: 'En attente · la session est ouverte dans un terminal',
     heldBusy: 'En attente · un autre message tourne',
+    heldTerminalBusy: 'En attente · fin du tour dans le terminal',
+    heldTerminalStays: 'En attente · le terminal ne s’est pas fermé',
     running: (machine: string) => `En cours sur ${machine}`,
     stopping: 'Arrêt en cours…',
     done: 'Terminé',
@@ -171,6 +173,18 @@ const fr = {
     started: 'Nouvelle session',
     cancel: 'Annuler',
     canceledToast: 'Message annulé.',
+  },
+
+  takeOver: {
+    endTitle: 'Continuer cette session depuis Lineup ?',
+    endBody: (machine: string) =>
+      `Elle est ouverte dans un terminal sur ${machine}. À la fin de son tour, Claude se fermera dans ce terminal, puis ton message partira. Lineup ne te le redemandera pas sur cet appareil.`,
+    endAction: 'Envoyer à la fin du tour',
+    nowTitle: 'Envoyer maintenant ?',
+    nowBody: (machine: string) =>
+      `Claude se ferme tout de suite dans le terminal sur ${machine}, puis ton message part. Le tour en cours, ses sous-agents et ses commandes en arrière-plan sont coupés.`,
+    nowAction: 'Envoyer maintenant',
+    back: 'Pour reprendre la session dans un terminal : claude --resume.',
   },
 
   queue: {
@@ -518,6 +532,8 @@ const en: typeof fr = {
     queued: (machine: string) => `Waiting for ${machine}`,
     heldTerminal: 'Waiting · the session is open in a terminal',
     heldBusy: 'Waiting · another message is running',
+    heldTerminalBusy: 'Waiting · the turn in the terminal to end',
+    heldTerminalStays: 'Waiting · the terminal did not close',
     running: (machine: string) => `Running on ${machine}`,
     stopping: 'Stopping…',
     done: 'Done',
@@ -528,6 +544,18 @@ const en: typeof fr = {
     started: 'New session',
     cancel: 'Cancel',
     canceledToast: 'Message canceled.',
+  },
+
+  takeOver: {
+    endTitle: 'Continue this session from Lineup?',
+    endBody: (machine: string) =>
+      `It is open in a terminal on ${machine}. At the end of its turn, Claude closes in that terminal, then your message goes. Lineup will not ask again on this device.`,
+    endAction: 'Send at the end of the turn',
+    nowTitle: 'Send now?',
+    nowBody: (machine: string) =>
+      `Claude closes at once in the terminal on ${machine}, then your message goes. The turn under way, its sub-agents and its background commands are cut off.`,
+    nowAction: 'Send now',
+    back: 'To pick the session up in a terminal again: claude --resume.',
   },
 
   queue: {
@@ -875,6 +903,8 @@ const es: typeof fr = {
     queued: (machine: string) => `Esperando a ${machine}`,
     heldTerminal: 'En espera · la sesión está abierta en un terminal',
     heldBusy: 'En espera · otro mensaje se está ejecutando',
+    heldTerminalBusy: 'En espera · fin del turno en el terminal',
+    heldTerminalStays: 'En espera · el terminal no se cerró',
     running: (machine: string) => `En curso en ${machine}`,
     stopping: 'Deteniendo…',
     done: 'Terminado',
@@ -885,6 +915,18 @@ const es: typeof fr = {
     started: 'Nueva sesión',
     cancel: 'Cancelar',
     canceledToast: 'Mensaje cancelado.',
+  },
+
+  takeOver: {
+    endTitle: '¿Continuar esta sesión desde Lineup?',
+    endBody: (machine: string) =>
+      `Está abierta en un terminal en ${machine}. Al final de su turno, Claude se cerrará en ese terminal y luego saldrá tu mensaje. Lineup no volverá a preguntarlo en este dispositivo.`,
+    endAction: 'Enviar al final del turno',
+    nowTitle: '¿Enviar ahora?',
+    nowBody: (machine: string) =>
+      `Claude se cierra enseguida en el terminal en ${machine} y luego sale tu mensaje. El turno en curso, sus subagentes y sus comandos en segundo plano se cortan.`,
+    nowAction: 'Enviar ahora',
+    back: 'Para retomar la sesión en un terminal: claude --resume.',
   },
 
   queue: {
@@ -1231,6 +1273,8 @@ const zh: typeof fr = {
     queued: (machine: string) => `等待 ${machine}`,
     heldTerminal: '等待中 · 会话在终端中打开着',
     heldBusy: '等待中 · 另一条消息正在运行',
+    heldTerminalBusy: '等待中 · 等终端里的这一轮结束',
+    heldTerminalStays: '等待中 · 终端没有关闭',
     running: (machine: string) => `正在 ${machine} 上运行`,
     stopping: '正在停止…',
     done: '已完成',
@@ -1241,6 +1285,18 @@ const zh: typeof fr = {
     started: '新会话',
     cancel: '取消',
     canceledToast: '消息已取消。',
+  },
+
+  takeOver: {
+    endTitle: '从 Lineup 继续这个会话？',
+    endBody: (machine: string) =>
+      `它在 ${machine} 的终端中打开着。这一轮结束后，Claude 会在那个终端里关闭，然后发送你的消息。Lineup 在这台设备上不会再问。`,
+    endAction: '这一轮结束后发送',
+    nowTitle: '立即发送？',
+    nowBody: (machine: string) =>
+      `Claude 会立即在 ${machine} 的终端里关闭，然后发送你的消息。当前这一轮、它的子智能体和后台命令都会中断。`,
+    nowAction: '立即发送',
+    back: '要在终端里重新接上这个会话：claude --resume。',
   },
 
   queue: {

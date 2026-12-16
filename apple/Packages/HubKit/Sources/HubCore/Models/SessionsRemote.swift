@@ -56,6 +56,8 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     public var compact: Bool
     /// Runner 1.19: one sub-agent or task of a running session can be stopped on its own.
     public var stopTask: Bool
+    /// Runner 1.20: a session open in a terminal can be closed there and continued from the app.
+    public var takeOver: Bool
 
     public static let everything = AgentSupports(
         prompts: true, questions: true, sessionRules: true, images: true, sendNow: true, shell: true,
@@ -65,8 +67,9 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     public init(
         prompts: Bool = false, questions: Bool = false, sessionRules: Bool = false, images: Bool = false,
         sendNow: Bool = false, shell: Bool = false, startSource: Bool = false, compact: Bool = false,
-        stopTask: Bool = false
+        stopTask: Bool = false, takeOver: Bool = false
     ) {
+        self.takeOver = takeOver
         self.stopTask = stopTask
         self.compact = compact
         self.startSource = startSource
@@ -81,6 +84,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case prompts, questions, images, shell, compact
         case stopTask = "stop_task"
+        case takeOver = "take_over"
         case startSource = "start_source"
         case sessionRules = "session_rules"
         case sendNow = "send_now"
@@ -97,6 +101,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
         startSource = (try? c.decodeIfPresent(Bool.self, forKey: .startSource)) ?? false
         compact = (try? c.decodeIfPresent(Bool.self, forKey: .compact)) ?? false
         stopTask = (try? c.decodeIfPresent(Bool.self, forKey: .stopTask)) ?? false
+        takeOver = (try? c.decodeIfPresent(Bool.self, forKey: .takeOver)) ?? false
     }
 }
 
@@ -399,9 +404,16 @@ public enum RemoteCommandHeld: String, LenientEnum, CaseIterable {
     case openInTerminal = "open_in_terminal"
     /// Another message to the session runs, or the computer runs as many as it takes.
     case busy
+    /// The message may close that terminal (§8.17): once its turn there is over.
+    case terminalBusy = "terminal_busy"
+    /// Claude Code was asked to close there and did not.
+    case terminalStays = "terminal_stays"
     case unknown
 
     public static let unknownValue = RemoteCommandHeld.unknown
+
+    /// A terminal holds the message back: "send now" closes it.
+    public var isTerminal: Bool { self == .openInTerminal || self == .terminalBusy || self == .terminalStays }
 }
 
 /// A message to a session, a new session or a shell command, queued for a computer.
@@ -974,12 +986,16 @@ public struct RemoteSend: Codable, Hashable, Sendable {
     /// Said where the hub lists `sessions_queue`: a failure of this message holds the ones behind it
     /// until Retry or Discard. Left out unless true, so an older hub sees the body it knew.
     public var pausable: Bool?
+    /// The user accepted that the session closes in the terminal it is open in (feature
+    /// `sessions_take_over`): at the end of its turn, or at once with `now`. Left out unless true.
+    public var takeOver: Bool?
 
     public init(
         sessionID: String, text: String, permissionMode: String? = nil, expiresInHours: Int? = nil,
         attachments: [RemoteImage] = [], now: Bool = false, model: RemoteChoice = .unchanged,
-        effort: RemoteChoice = .unchanged, pausable: Bool = false
+        effort: RemoteChoice = .unchanged, pausable: Bool = false, takeOver: Bool = false
     ) {
+        self.takeOver = takeOver ? true : nil
         self.pausable = pausable ? true : nil
         self.model = model
         self.effort = effort
@@ -993,6 +1009,7 @@ public struct RemoteSend: Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case text, attachments, now, model, effort, pausable
+        case takeOver = "take_over"
         case sessionID = "session_id"
         case permissionMode = "permission_mode"
         case expiresInHours = "expires_in_hours"
@@ -1007,6 +1024,7 @@ public struct RemoteSend: Codable, Hashable, Sendable {
         attachments = try? c.decodeIfPresent([RemoteImage].self, forKey: .attachments)
         now = try? c.decodeIfPresent(Bool.self, forKey: .now)
         pausable = try? c.decodeIfPresent(Bool.self, forKey: .pausable)
+        takeOver = try? c.decodeIfPresent(Bool.self, forKey: .takeOver)
         model = RemoteChoice(c, .model)
         effort = RemoteChoice(c, .effort)
     }
@@ -1020,6 +1038,7 @@ public struct RemoteSend: Codable, Hashable, Sendable {
         try c.encodeIfPresent(attachments, forKey: .attachments)
         try c.encodeIfPresent(now, forKey: .now)
         try c.encodeIfPresent(pausable, forKey: .pausable)
+        try c.encodeIfPresent(takeOver, forKey: .takeOver)
         try model.encode(into: &c, key: .model)
         try effort.encode(into: &c, key: .effort)
     }
