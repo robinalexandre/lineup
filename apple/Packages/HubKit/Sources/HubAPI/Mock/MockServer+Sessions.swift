@@ -240,7 +240,7 @@ extension MockServer {
             MockDatabase.make(
                 Message.self,
                 [
-                    "index": start + offset, "ts": Instant.format(at.addingTimeInterval(Double(offset + 1) * 30)),
+                    "index": start + offset, "ts": Instant.format(line.at ?? at.addingTimeInterval(Double(offset + 1) * 30)),
                     "role": line.role, "kind": line.kind, "text": line.text, "origin": line.role == "user" ? "human" : nil,
                     "images": 0, "ok": line.ok,
                 ])

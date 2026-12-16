@@ -16,6 +16,8 @@ struct SessionRemotePanel: View {
     let session: SessionSummary
     /// Reads the transcript's new messages: a reply arrives through the uploader.
     let refreshTranscript: @MainActor () async -> Void
+    /// The user sent something: the transcript goes to its end, where the run shows.
+    var onSend: @MainActor () -> Void = {}
 
     @Environment(SessionsRemoteStore.self) private var remote
     @Environment(HubCapabilities.self) private var capabilities
@@ -266,10 +268,10 @@ struct SessionRemotePanel: View {
     #endif
 
     private var hasUpper: Bool {
-        !prompts.isEmpty || showsLive || !waitingMessages.isEmpty || !shownCommands.isEmpty || !queuedMessages.isEmpty
+        !prompts.isEmpty || !waitingMessages.isEmpty || !shownCommands.isEmpty || !queuedMessages.isEmpty
     }
 
-    /// The prompt waiting, the live lines, the messages sent.
+    /// The prompt waiting, the messages sent.
     private var upper: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             // The oldest first: it expires first. The others follow once it is answered.
@@ -282,7 +284,6 @@ struct SessionRemotePanel: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            if showsLive { liveView }
             ForEach(queuedMessages) { queuedRow($0) }
             if sendableCount > 1 {
                 Button {
@@ -353,74 +354,8 @@ struct SessionRemotePanel: View {
 
     private var feed: RemoteActivityFeed { remote.activity(for: session.id) }
 
-    /// While a message of the session waits or runs: the transcript stays the record.
+    /// The transcript shows what the run does at its end (`TranscriptLiveTail`).
     private var showsLive: Bool { feed.active && !feed.isEmpty }
-
-    /// What the run does now: its last tool lines, the reply as it streams, a turn's end.
-    private var liveView: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            HStack(spacing: Spacing.s) {
-                StatusGlyph(.running)
-                Text(SessionsRemoteCopy.string("sessions.remote.live"))
-                    .font(.hub.kicker)
-                Spacer(minLength: 0)
-            }
-            // Each tool line is its own row, one line high, so a long command never runs into
-            // the line under it; a narrow screen keeps the latest three.
-            ForEach(feed.tools().suffix(Self.liveToolLines)) { item in
-                HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
-                    Image(systemName: "wrench.and.screwdriver")
-                        .imageScale(.small)
-                        .accessibilityHidden(true)
-                    Text(SessionsCopy.redacted(item.text ?? item.tool ?? ""))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .font(.hub.ref(.caption))
-                .foregroundStyle(.secondary)
-            }
-            if let reply = feed.reply?.text {
-                Text(SessionsCopy.redacted(Self.tail(reply, limit: Self.liveReplyLimit)))
-                    .font(.hub.footnote)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let end = feed.turnEnded {
-                Label {
-                    if let text = end.text {
-                        Text(SessionsCopy.redacted(text))
-                    } else {
-                        Text(SessionsRemoteCopy.string("sessions.remote.live.turn_end"))
-                    }
-                } icon: {
-                    Image(systemName: end.text == nil ? "checkmark.circle" : "exclamationmark.circle")
-                }
-                .font(.hub.footnote)
-                .foregroundStyle(.secondary)
-            }
-        }
-        .padding(Spacing.s)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.08), in: .rect(cornerRadius: Radius.thumbnail))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("SessionLiveActivity")
-    }
-
-    #if os(macOS)
-        static let liveToolLines = 6
-        static let liveReplyLimit = 600
-    #else
-        static let liveToolLines = 3
-        static let liveReplyLimit = 240
-    #endif
-
-    /// The end of a long reply: what is being written now.
-    static func tail(_ text: String, limit: Int = 600) -> String {
-        guard text.count > limit else { return text }
-        return "…" + String(text.suffix(limit))
-    }
 
     /// The session's agent, Claude Code on a hub that names none or lacks `sessions_agents`.
     private var agent: String { capabilities.drivesOtherAgents ? session.codingAgent : MachineAgent.claude }
@@ -996,6 +931,7 @@ struct SessionRemotePanel: View {
         let key = shellKey
         sendingShell = true
         problem = nil
+        onSend()
         Task {
             defer { sendingShell = false }
             do throws(APIError) {
@@ -1164,6 +1100,7 @@ struct SessionRemotePanel: View {
         images = []
         markups = [:]
         draftKey = UUID().uuidString.lowercased()
+        onSend()
         Task {
             let outcome = await remote.send(
                 message, key: typed.key, machine: session.machine, label: SessionsRemoteCopy.messageLabel(text))

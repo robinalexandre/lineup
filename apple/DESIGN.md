@@ -1360,15 +1360,18 @@ itself (`session_remote.py on`).
   transcript keeps the height; Back brings the tab bar with the list. Beside its list (two
   panes on the open Duo) and for a sub-agent's transcript, the tab bar stays.
 - **Foot of the transcript** (main stream only, on the `bar` material, 680 pt column): the
-  cards of what the session waits on, then "En direct", then the messages sent from the app,
+  cards of what the session waits on, then the messages sent from the app,
   all in a scroll area of at most about a third of the screen, then the composer. Read
   again every 4 s while shown, and the transcript's tail with it while a message runs, so the
   reply appears by itself.
-- **En direct** (a running glyph and "En direct", while a message of the session waits or
-  runs): the last six tool lines on the Mac, three on iPhone (`wrench.and.screwdriver`,
-  monospaced, "Running Bash: npm test"), each its own row of one line, cut in the middle, so
-  a long command never runs into the line under it; the reply as it streams in the footnote
-  size (its last 600 characters on the Mac, 240 on iPhone), "Tour terminé" or why it failed.
+- **En direct** (while a message of the session waits or runs): at the transcript's end, never
+  in a card of its own. The tool lines the transcript does not hold yet (the last six on the
+  Mac, three on iPhone; `wrench.and.screwdriver`, "Running Bash: npm test"), each one line cut
+  in the middle; the reply as it streams, drawn as any reply; then a running glyph and "En
+  direct", or why the turn failed. Each part leaves as its message arrives through the
+  uploader, so nothing shows twice; a finished run's reply waits for its message one minute at
+  most. Sending a message goes to the end; a reader there stays there as it grows, and one
+  who scrolls higher up is not moved.
   A long poll of `GET /sessions/remote/activity` while the transcript is shown, ended when it
   leaves; a hub that answers `404` shows none of it, nor images, nor "Envoyer maintenant".
 - **Images and "Envoyer maintenant"** (a hub that answered the live activity, a runner 1.1 or
