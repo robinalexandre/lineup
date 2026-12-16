@@ -13,6 +13,7 @@ struct SessionsScreen: View {
     var initialQuery: String?
     @State private var query = ""
     @State private var scope: SessionSearchQuery.Scope = .all
+    @AppStorage(SessionFolds.storageKey) private var folds = SessionFolds()
     @FocusState private var searchFocused: Bool
 
     @Environment(SessionsStore.self) private var store
@@ -78,7 +79,8 @@ struct SessionsScreen: View {
 
     private func stepSession(_ direction: Int) {
         guard let page = store.state.value else { return }
-        let ids = SessionOrder.visibleIDs(page, archivedOnly: store.filter.archivedOnly, status: remote.workStatus(of:))
+        let ids = SessionOrder.visibleIDs(
+            page, archivedOnly: store.filter.archivedOnly, folds: folds, status: remote.workStatus(of:))
         guard let id = SessionStepper.step(ids, from: detailTarget?.sessionID, by: direction) else { return }
         selection.wrappedValue = .session(id)
     }
@@ -310,6 +312,8 @@ struct SessionsList: View {
 
     @Environment(SessionsStore.self) private var store
     @Environment(SessionsRemoteStore.self) private var remote
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(SessionFolds.storageKey) private var folds = SessionFolds()
 
     var body: some View {
         SessionsSelectableList(selection: $selection) {
@@ -408,28 +412,45 @@ struct SessionsList: View {
         }
         ForEach(tree.computers) { computer in
             Section {
-                ForEach(computer.repos) { repo in
-                    SessionRepoHeader(repo: repo)
-                    ForEach(repo.branches) { branch in
-                        SessionBranchHeader(branch: branch)
-                        ForEach(branch.sessions) { session in
-                            SessionLinkRow(session: session, placed: true)
-                                .listRowInsets(SessionsMetrics.treeRowInsets)
+                if !folds.contains(.computer(computer.id)) {
+                    ForEach(computer.repos) { repo in
+                        SessionRepoHeader(repo: repo, isFolded: folds.contains(.repo(repo.id))) { fold(.repo(repo.id)) }
+                        if !folds.contains(.repo(repo.id)) {
+                            ForEach(repo.branches) { branch in
+                                SessionBranchHeader(branch: branch, isFolded: folds.contains(.branch(branch.id))) {
+                                    fold(.branch(branch.id))
+                                }
+                                if !folds.contains(.branch(branch.id)) {
+                                    ForEach(branch.sessions) { session in
+                                        SessionLinkRow(session: session, placed: true)
+                                            .listRowInsets(SessionsMetrics.treeRowInsets)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             } header: {
-                SessionComputerHeader(computer: computer)
+                SessionComputerHeader(computer: computer, isFolded: folds.contains(.computer(computer.id))) {
+                    fold(.computer(computer.id))
+                }
             }
         }
         if page.nextCursor != nil {
             if store.loadMoreFailed {
                 SessionsRetryRow { Task { await store.loadMore() } }
             } else {
+                // A row of its own per page: with groups folded, the end can still be in view
+                // once a page is read, and the next one is then asked for too.
                 SessionsSkeletonRows(count: 2)
+                    .id(page.nextCursor)
                     .onAppear { Task { await store.loadMore() } }
             }
         }
+    }
+
+    private func fold(_ group: SessionFolds.Group) {
+        withAnimation(HubMotion.adapted(HubMotion.spring, reduceMotion: reduceMotion)) { folds.toggle(group) }
     }
 
     private func footer(_ page: SessionsPage) -> some View {
@@ -738,6 +759,8 @@ enum SessionsMetrics {
     static var treeRowInsets: EdgeInsets {
         EdgeInsets(top: 0, leading: Spacing.screenMargin + treeIndent, bottom: 0, trailing: Spacing.screenMargin)
     }
+    /// A header of the tree on a touch screen: shorter than a 44 pt row, its full width a target.
+    static let treeHeaderHeight: CGFloat = 36
     /// `FilterChip`'s padding, which `HubDesign` keeps inside the component.
     static let chipVerticalPadding: CGFloat = 7
     static let chipHorizontalPadding: CGFloat = 12

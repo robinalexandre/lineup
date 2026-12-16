@@ -1,6 +1,42 @@
 {
   "sourceLanguage" : "fr",
   "strings" : {
+    "tree.folded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "folded" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "contraída" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "replié" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已折叠" } }
+      }
+    },
+    "tree.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "unfolded" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "desplegada" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "déplié" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已展开" } }
+      }
+    },
+    "composer.hide_keyboard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hide the keyboard" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ocultar el teclado" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Fermer le clavier" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "收起键盘" } }
+      }
+    },
+    "queue.actions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Actions on this message" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Acciones de este mensaje" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Actions sur ce message" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "此消息的操作" } }
+      }
+    },
     "queue.edit" : {
       "extractionState" : "manual",
       "localizations" : {

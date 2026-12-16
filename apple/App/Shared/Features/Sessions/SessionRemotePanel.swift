@@ -21,6 +21,9 @@ struct SessionRemotePanel: View {
     @Environment(HubCapabilities.self) private var capabilities
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
+    #if os(iOS)
+        @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
     @State private var draft = ""
     @State private var draftLoaded = false
     @State private var mode = "default"
@@ -86,7 +89,8 @@ struct SessionRemotePanel: View {
 
     private var shownCommands: [RemoteCommand] {
         let now = HubClock.now
-        let all = remote.commands(for: session.id).filter { !remote.isQueued(shownID: $0.id) }
+        let waiting = Set(waitingMessages.map(\.id))
+        let all = remote.commands(for: session.id).filter { !remote.isQueued(shownID: $0.id) && !waiting.contains($0.id) }
         let active = all.filter(\.state.isActive)
         let lastFinished = all.first { !$0.state.isActive }
             .flatMap { command -> RemoteCommand? in
@@ -98,6 +102,7 @@ struct SessionRemotePanel: View {
         return active + paused + (lastFinished.map { [$0] } ?? [])
     }
 
+    /// The messages the computer has not taken yet, in the order it will: one short row each.
     private var waitingMessages: [RemoteCommand] {
         capabilities.controlsSessionQueue ? RemoteCommand.waiting(in: remote.commands(for: session.id)) : []
     }
@@ -106,8 +111,7 @@ struct SessionRemotePanel: View {
     /// this computer on and something is missing on its side.
     var isVisible: Bool {
         remote.isAvailable
-            && (remote.canDrive(session) || !prompts.isEmpty || !shownCommands.isEmpty || !queuedMessages.isEmpty
-                || machine?.enabled == true)
+            && (remote.canDrive(session) || hasUpper || machine?.enabled == true)
     }
 
     var body: some View {
@@ -116,18 +120,15 @@ struct SessionRemotePanel: View {
             Color.clear.frame(height: 0)
             if isVisible {
                 VStack(alignment: .leading, spacing: Spacing.s) {
-                    // What waits and runs scrolls past a height, so the transcript keeps its room.
-                    // Nothing measured (a layout loop guard forbids it): the content as it is when
-                    // it fits, else the same in a scroll area of that height.
+                    // What waits and runs scrolls past a height, so the transcript keeps its room;
+                    // under it, it takes its own height and no more.
                     if hasUpper {
-                        ViewThatFits(in: .vertical) {
-                            upper.padding(.top, Spacing.s)
+                        CappedHeight(limit: upperMaxHeight) {
                             ScrollView {
                                 upper.padding(.top, Spacing.s)
                             }
-                            .scrollIndicators(.automatic)
+                            .scrollBounceBehavior(.basedOnSize)
                         }
-                        .frame(maxHeight: Self.upperMaxHeight)
                     }
                     if remote.canDrive(session) {
                         if let machine, !machine.online {
@@ -247,12 +248,14 @@ struct SessionRemotePanel: View {
 
     /// What waits and runs stops there and scrolls, so the transcript keeps the larger part.
     #if os(macOS)
-        static let upperMaxHeight: CGFloat = 160
+        private var upperMaxHeight: CGFloat { 160 }
     #else
-        static let upperMaxHeight: CGFloat = 220
+        private var upperMaxHeight: CGFloat { verticalSizeClass == .compact ? 120 : 220 }
     #endif
 
-    private var hasUpper: Bool { !prompts.isEmpty || showsLive || !shownCommands.isEmpty || !queuedMessages.isEmpty }
+    private var hasUpper: Bool {
+        !prompts.isEmpty || showsLive || !waitingMessages.isEmpty || !shownCommands.isEmpty || !queuedMessages.isEmpty
+    }
 
     /// The prompt waiting, the live lines, the messages sent.
     private var upper: some View {
@@ -279,6 +282,9 @@ struct SessionRemotePanel: View {
                 .accessibilityIdentifier("SessionQueuedSendAll")
             }
             ForEach(shownCommands) { commandRow($0) }
+            ForEach(waitingMessages) { command in
+                SessionWaitingRow(command: command, waiting: waitingMessages, sessionID: session.id) { cancel(command) }
+            }
             if capabilities.controlsSessionQueue {
                 SessionContinueButton(commands: remote.commands(for: session.id), sessionID: session.id)
             }
@@ -289,29 +295,17 @@ struct SessionRemotePanel: View {
     private var sendableCount: Int { queuedMessages.filter { !$0.isFailed }.count }
 
     private func queuedRow(_ message: QueuedSessionMessage) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+        HStack(spacing: Spacing.s) {
             StatusGlyph(message.isFailed ? .attention : .waiting)
-            VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text(SessionsRemoteCopy.string(message.isFailed ? "sessions.remote.queued.refused" : "sessions.remote.queued.waiting"))
-                    .font(.hub.rowContext.weight(.medium))
-                Text(SessionsCopy.redacted(message.send.text))
-                    .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                if let count = message.send.attachments?.count, count > 0 {
-                    Label(
-                        SessionsRemoteCopy.string("sessions.remote.command.images \(count)"), systemImage: "photo.on.rectangle")
-                        .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+            SessionWaitingLine(
+                text: message.send.text, images: message.send.attachments?.count ?? 0,
+                state: SessionsRemoteCopy.string(message.isFailed ? "sessions.remote.queued.refused" : "sessions.remote.queued.waiting"))
+            SessionWaitingMenu {
+                Button(SessionsRemoteCopy.string("sessions.remote.queued.edit"), systemImage: "pencil") { edit(message) }
+                Button(SessionsRemoteCopy.string("sessions.remote.command.cancel"), systemImage: "xmark", role: .destructive) {
+                    drop(message)
                 }
             }
-            Spacer(minLength: Spacing.s)
-            Button(SessionsRemoteCopy.string("sessions.remote.queued.edit")) { edit(message) }
-                .buttonStyle(.borderless)
-                .font(.hub.rowContext)
-            Button(SessionsRemoteCopy.string("sessions.remote.command.cancel"), role: .destructive) { drop(message) }
-                .buttonStyle(.borderless)
-                .font(.hub.rowContext)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("SessionQueuedMessage")
@@ -673,15 +667,41 @@ struct SessionRemotePanel: View {
         @ViewBuilder field: () -> Field, @ViewBuilder toolbar: () -> Toolbar
     ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            field()
-                .padding(.horizontal, Spacing.m)
-                .padding(.top, Spacing.s + 2)
-                .padding(.bottom, Spacing.xs)
+            HStack(alignment: .top, spacing: Spacing.xs) {
+                field()
+                    .padding(.top, Spacing.s + 2)
+                    .padding(.bottom, Spacing.xs)
+                #if os(iOS)
+                    if composerFocused || shellFocused { hideKeyboardButton }
+                #endif
+            }
+            .padding(.leading, Spacing.m)
+            .padding(.trailing, Spacing.xs)
             HStack(spacing: Spacing.xs, content: toolbar)
                 .padding(.horizontal, Spacing.xs)
         }
         .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
+
+    #if os(iOS)
+        /// Beside the field while the keyboard is up: Return writes a new line here, so nothing else
+        /// on a phone would put the keyboard away without sending.
+        private var hideKeyboardButton: some View {
+            Button {
+                composerFocused = false
+                shellFocused = false
+            } label: {
+                Label(SessionQueueCopy.string("composer.hide_keyboard"), systemImage: "keyboard.chevron.compact.down")
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(.secondary)
+                    .frame(width: HubSize.touchTarget, height: HubSize.touchTarget)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.borderless)
+            .padding(.bottom, -Spacing.s)
+            .accessibilityIdentifier("SessionHideKeyboard")
+        }
+    #endif
 
     private var canSend: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1032,8 +1052,8 @@ struct SessionRemotePanel: View {
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if capabilities.controlsSessionQueue, !command.isShell {
-                    SessionQueueControls(command: command, waiting: waitingMessages, sessionID: session.id)
+                if capabilities.controlsSessionQueue, command.retryable {
+                    SessionPausedQueue(command: command, sessionID: session.id)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

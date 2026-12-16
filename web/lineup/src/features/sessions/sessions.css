@@ -110,6 +110,39 @@
   font-size: var(--text-subheadline);
   font-weight: 600;
 }
+.place-fold {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-s);
+  min-width: 0;
+  min-height: inherit;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.place-fold > .icon:last-child {
+  flex: none;
+  margin: 0;
+  margin-inline-start: auto;
+  color: var(--label-secondary);
+}
+.place-computer__count + .icon:last-child {
+  margin-inline-start: 0;
+}
+.place-fold__count {
+  flex: none;
+  padding: 1px var(--space-s);
+  border-radius: 999px;
+  background: var(--fill-quaternary);
+  color: var(--label-secondary);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
 .place-computer__name {
   min-width: 0;
   overflow: hidden;

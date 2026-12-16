@@ -82,6 +82,35 @@ describe('Sessions list', () => {
     expect(screen.getByText(/^mac · il y a 5/)).toBeInTheDocument();
   });
 
+  it('folds a branch, a repo and a computer, and remembers it', async () => {
+    window.localStorage.removeItem('lineup.sessions.folded');
+    const user = userEvent.setup({ delay: null });
+    const view = open('/session');
+    const mac = await screen.findByRole('region', { name: 'mac' });
+    const fold = (name: RegExp) => within(mac).getByRole('button', { name });
+    const importer = () => within(mac).queryByRole('link', { name: /Fix the statement importer dates/ });
+
+    await user.click(fold(/^fix\/importer\/paris-dates/));
+    expect(importer()).toBeNull();
+    expect(fold(/^fix\/importer\/paris-dates/)).toHaveAttribute('aria-expanded', 'false');
+    await user.click(fold(/^fix\/importer\/paris-dates/));
+    expect(importer()).toBeInTheDocument();
+
+    await user.click(fold(/^widgets/));
+    expect(importer()).toBeNull();
+    expect(within(mac).getAllByRole('heading', { level: 3 })[0]).toHaveTextContent('widgets3');
+
+    await user.click(fold(/^mac/));
+    expect(within(mac).queryAllByRole('heading', { level: 3 })).toEqual([]);
+    expect(within(mac).getByText('5 sessions')).toBeInTheDocument();
+
+    view.unmount();
+    open('/session');
+    const again = await screen.findByRole('region', { name: 'mac' });
+    expect(within(again).queryAllByRole('link')).toEqual([]);
+    window.localStorage.removeItem('lineup.sessions.folded');
+  });
+
   it('puts the computer whose session needs the user first, and says how many sub-agents work', async () => {
     const [first, second, ...rest] = sessionFixtures.sessions.sessions;
     const live = { state: 'needs_you', reason: 'permission', tool: 'Bash', at: '2026-11-26T14:30:00Z', since: '2026-11-26T14:30:00Z' };
