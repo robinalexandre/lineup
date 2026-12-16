@@ -239,7 +239,7 @@ def setup(args: argparse.Namespace) -> int:
         step(f"Sending the last {args.days:g} days once")
         run(uploader, "backfill", "--days", str(args.days), check=False)
 
-    runner_now = False
+    runner_now, runner_stopped = False, 0
     if codes.get("runner_code") and not driving:
         step("Pairing the runner: Lineup can drive Claude Code sessions here")
         run(runner, "pair", "--url", base, "--code", codes["runner_code"], *machine)
@@ -254,10 +254,16 @@ def setup(args: argparse.Namespace) -> int:
         if runner_now:
             run(runner, "on")
         step("Keeping the runner running at login")
-        run(runner, "service", "install", check=False)
+        runner_stopped = run(runner, "service", "install", check=False)
 
     step("Checking")
     run(uploader, "status", "--check", check=False)
+    if runner_stopped:
+        raise Stop(
+            "Not finished: the scripts are installed, but the runner did not start (above), so "
+            "Lineup cannot drive sessions here.\n"
+            f"Start it with: {sys.executable} -I {runner} service install"
+        )
     say("\nDone: this computer shows in Lineup, Settings > Devices.")
     return 0
 
