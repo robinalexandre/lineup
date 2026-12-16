@@ -58,6 +58,11 @@ struct SessionRemotePanel: View {
     @State private var modelPick: String?
     @State private var effortPick: String?
     @State private var showsCompact = false
+    /// The user agreed, on this device, that a message closes the terminal its session is open in at
+    /// the end of the turn there.
+    @AppStorage("sessions.takeOver.agreed") private var agreesToTakeOver = false
+    @State private var confirmsEnd = false
+    @State private var confirmsNow = false
 
     private struct ImageMarkup {
         var original: Data
@@ -232,6 +237,13 @@ struct SessionRemotePanel: View {
             effortPick = nil
             showsCompact = false
         }
+        .takeOverConfirmation(now: false, machine: session.machine, isPresented: $confirmsEnd) {
+            agreesToTakeOver = true
+            sendDraft(confirmed: true)
+        }
+        .takeOverConfirmation(now: true, machine: session.machine, isPresented: $confirmsNow) {
+            sendDraft(now: true, confirmed: true)
+        }
         .sheet(isPresented: $confirmsShell) {
             ShellCommandSheet(
                 command: trimmedShell, machine: session.machine, folder: folderLine, timeoutSeconds: shellTimeout,
@@ -283,7 +295,7 @@ struct SessionRemotePanel: View {
             }
             ForEach(shownCommands) { commandRow($0) }
             ForEach(waitingMessages) { command in
-                SessionWaitingRow(command: command, waiting: waitingMessages, sessionID: session.id) { cancel(command) }
+                SessionWaitingRow(command: command, waiting: waitingMessages, sessionID: session.id, takesOver: takesOver) { cancel(command) }
             }
             if capabilities.controlsSessionQueue {
                 SessionContinueButton(commands: remote.commands(for: session.id), sessionID: session.id)
@@ -419,7 +431,17 @@ struct SessionRemotePanel: View {
     private var takesImages: Bool { remote.takesImagesAndSendNow(session) && agentSupports.images }
 
     /// "Send now" interrupts the turn under way: only while one runs.
-    private var offersSendNow: Bool { remote.takesImagesAndSendNow(session) && agentSupports.sendNow && remote.isRunning(session.id) }
+    private var offersSendNow: Bool {
+        isInTerminal || remote.takesImagesAndSendNow(session) && agentSupports.sendNow && remote.isRunning(session.id)
+    }
+
+    private var takesOver: Bool { capabilities.takesSessionsOver && agentSupports.takeOver }
+
+    /// Open in a terminal now: a message closes it there, which the user agrees to first.
+    private var isInTerminal: Bool {
+        takesOver
+            && RemoteCommand.openInTerminal(session.open, commands: remote.commands(for: session.id), now: HubClock.now)
+    }
 
     /// What a Codex session cannot do from here, said once above the composer.
     private var agentNotes: [String] {
@@ -1117,9 +1139,13 @@ struct SessionRemotePanel: View {
     /// The message shows under the transcript at once and the composer empties (DESIGN §4.5).
     /// Offline, it waits in the outbox. Refused, the composer gets its text and images back with
     /// the same key, and says why under them.
-    private func sendDraft(now: Bool = false) {
+    private func sendDraft(now: Bool = false, confirmed: Bool = false) {
         let typedText = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend, !typedText.isEmpty else { return }
+        if isInTerminal, !confirmed, now || !agreesToTakeOver {
+            if now { confirmsNow = true } else { confirmsEnd = true }
+            return
+        }
         let notes = takesImages ? ScreenshotMarkup.notesText(images.map { markups[$0.id]?.marks ?? [] }) : ""
         let text = ScreenshotMarkup.withNotes(typedText, notes)
         guard text.count <= ScreenshotMarkup.maxMessageCharacters else {
@@ -1130,9 +1156,9 @@ struct SessionRemotePanel: View {
         let attachments = takesImages ? images.compactMap { RemoteImage(data: $0.data) } : []
         let message = RemoteSend(
             sessionID: session.id, text: String(text.prefix(20_000)), permissionMode: mode == "default" ? nil : mode,
-            attachments: attachments, now: now && offersSendNow,
+            attachments: attachments, now: now && (confirmed || offersSendNow),
             model: models.isEmpty ? .unchanged : modelChoice, effort: efforts.isEmpty ? .unchanged : effortChoice,
-            pausable: capabilities.controlsSessionQueue)
+            pausable: capabilities.controlsSessionQueue, takeOver: takesOver && (confirmed || agreesToTakeOver))
         let typed = (draft: draft, images: images, markups: markups, key: draftKey)
         draft = ""
         images = []

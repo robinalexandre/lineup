@@ -347,3 +347,86 @@ def test_only_the_runner_of_the_computer_answers_a_stop(client, app_token, uploa
     )
     assert other.status_code == 422
     assert RUN
+
+
+# --- A session open in a terminal, closed there and continued from the app ---------------
+
+
+def taking_over(can: bool = True) -> list[dict]:
+    (claude,) = agents_stopping(True)
+    return [{**claude, "supports": {**claude["supports"], "take_over": can}}]
+
+
+def ready_to_take_over(client, app_token, uploader, runner, can=True):
+    a_session(client, uploader)
+    base.switch(client, app_token)
+    poll(client, runner, version="1.20", agents=taking_over(can))
+
+
+def test_the_runner_hears_that_a_message_may_close_the_terminal(
+    client, app_token, uploader, runner
+):
+    ready_to_take_over(client, app_token, uploader, runner)
+    plain, at_end, now = (
+        send(client, app_token, text, **extra).json()["command"]
+        for text, extra in (
+            ("a", {}),
+            ("b", {"take_over": True}),
+            ("c", {"take_over": True, "now": True}),
+        )
+    )
+    assert [c["take_over"] for c in (plain, at_end, now)] == [None, "turn_end", "now"]
+    commands = poll(client, runner, version="1.20", agents=taking_over())["commands"]
+    assert [c.get("take_over") for c in commands] == [None, "turn_end", "now"]
+    for why in ("terminal_busy", "terminal_stays"):
+        poll(client, runner, version="1.20", agents=taking_over(), held={at_end["id"]: why})
+        found = get(client, app_token, f"/sessions/remote/commands/{at_end['id']}")["command"]
+        assert found["held"] == why
+    assert code_of(send(client, app_token, "d", take_over="yes"), 422) == "invalid"
+
+
+def test_an_older_runner_is_never_told(client, app_token, uploader, runner):
+    ready_to_take_over(client, app_token, uploader, runner, can=False)
+    command = send(client, app_token, "a", take_over=True, now=True).json()["command"]
+    assert command["take_over"] is None
+    path = f"/sessions/remote/commands/{command['id']}/send-now"
+    assert code_of(post(client, app_token, path, {"confirmed": True}), 409) == "unsupported"
+
+
+def test_a_waiting_message_is_sent_now_first_and_only_once_confirmed(
+    client, app_token, uploader, runner
+):
+    ready_to_take_over(client, app_token, uploader, runner)
+    first, second = queued(client, app_token, "one", "two")
+    path = f"/sessions/remote/commands/{second['id']}/send-now"
+    assert code_of(post(client, app_token, path), 422) == "invalid"
+    found = post(client, app_token, path, {"confirmed": True}).json()["command"]
+    assert (found["take_over"], found["now"], found["position"]) == ("now", True, 1)
+    commands = poll(client, runner, version="1.20", agents=taking_over())["commands"]
+    assert [(c["text"], c.get("take_over")) for c in commands] == [("two", "now"), ("one", None)]
+    claim(client, runner, second["id"])
+    assert code_of(post(client, app_token, path, {"confirmed": True}), 409) == "not_queued"
+
+
+def test_sending_now_needs_the_bar_sending_needs(client, app_token, uploader, runner):
+    ready_to_take_over(client, app_token, uploader, runner)
+    (command,) = queued(client, app_token, "one")
+    path = f"/sessions/remote/commands/{command['id']}/send-now"
+    for token in web_and_untrusted(client):
+        assert post(client, token, path, {"confirmed": True}).status_code == 403
+    base.switch(client, app_token, enabled=False)
+    assert post(client, app_token, path, {"confirmed": True}).status_code == 409
+
+
+def test_a_merged_message_closes_a_terminal_only_if_each_one_could(
+    client, app_token, uploader, runner
+):
+    ready_to_take_over(client, app_token, uploader, runner)
+    ids = [
+        send(client, app_token, text, **extra).json()["command"]["id"]
+        for text, extra in (("a", {"take_over": True}), ("b", {"take_over": True}), ("c", {}))
+    ]
+    merged = post(client, app_token, "/sessions/remote/merge", {"ids": ids[:2]}).json()["command"]
+    assert merged["take_over"] == "turn_end"
+    merged = post(client, app_token, "/sessions/remote/merge", {"ids": [ids[0], ids[2]]}).json()
+    assert merged["command"]["take_over"] is None

@@ -45,13 +45,17 @@ struct SessionWaitingRow: View {
     let command: RemoteCommand
     let waiting: [RemoteCommand]
     let sessionID: String
+    /// The computer's runner can close the session in its terminal.
+    let takesOver: Bool
     let cancel: () -> Void
 
     @Environment(SessionsRemoteStore.self) private var remote
     @Environment(ToastCenter.self) private var toasts
     @State private var editing: String?
+    @State private var confirmsNow = false
 
     private var index: Int? { waiting.firstIndex { $0.id == command.id } }
+    private var offersNow: Bool { takesOver && command.held?.isTerminal == true }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -59,17 +63,37 @@ struct SessionWaitingRow: View {
                 StatusGlyph(SessionsRemoteCopy.tone(of: command))
                 SessionWaitingLine(
                     text: command.text ?? "", images: command.attachments.count, state: SessionsRemoteCopy.state(of: command))
+                if offersNow {
+                    Button {
+                        confirmsNow = true
+                    } label: {
+                        Label(SessionQueueCopy.string("take_over.now.action"), systemImage: "bolt.fill")
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.borderless)
+                    .padding(.vertical, -(HubSize.touchTarget - 24) / 2)
+                    .help(SessionQueueCopy.string("take_over.now.action"))
+                    .accessibilityIdentifier("SessionWaitingSendNow")
+                }
                 SessionWaitingMenu { actions }
             }
             if let text = editing { editor(text) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("SessionWaitingMessage")
+        .takeOverConfirmation(now: true, machine: command.machine, isPresented: $confirmsNow) {
+            run(Routes.SessionQueueRoutes.sendNow(command.id))
+        }
     }
 
     @ViewBuilder
     private var actions: some View {
         Section {
+            if offersNow {
+                Button(SessionQueueCopy.string("take_over.now.action"), systemImage: "bolt") { confirmsNow = true }
+            }
             Button(SessionQueueCopy.string("queue.edit"), systemImage: "pencil") { editing = command.text ?? "" }
             if let index, index > 0 {
                 Button(SessionQueueCopy.string("queue.up"), systemImage: "arrow.up") { move(-1) }
@@ -117,6 +141,21 @@ struct SessionWaitingRow: View {
 
     private func run<Answer: Sendable>(_ endpoint: Endpoint<Answer>) {
         remote.run(endpoint, session: sessionID, toasts: toasts)
+    }
+}
+
+extension View {
+    /// What sending does to a session open in a terminal (hub-api.md §8.17), said before it does it:
+    /// Claude Code closes there, at once or at the end of its turn.
+    func takeOverConfirmation(now: Bool, machine: String, isPresented: Binding<Bool>, confirm: @escaping () -> Void) -> some View {
+        alert(SessionQueueCopy.string(now ? "take_over.now.title" : "take_over.end.title"), isPresented: isPresented) {
+            Button(SessionQueueCopy.string(now ? "take_over.now.action" : "take_over.end.action"), role: now ? .destructive : nil, action: confirm)
+            Button(SessionsRemoteCopy.string("sessions.remote.command.cancel"), role: .cancel) {}
+        } message: {
+            Text(
+                SessionQueueCopy.string(now ? "take_over.now.body \(machine)" : "take_over.end.body \(machine)")
+                    + "\n\n" + SessionQueueCopy.string("take_over.back"))
+        }
     }
 }
 

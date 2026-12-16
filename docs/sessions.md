@@ -811,7 +811,12 @@ Allow only folders whose settings and remotes you trust.
 **A session open in a terminal** cannot take a message from outside, and a second process
 writing the same transcript would lose messages. So the message waits (`held:
 "open_in_terminal"` in the app) until that terminal session ends, then runs as a resumed
-headless run. Close the terminal session, or send it to a new session instead. Two
+headless run. With runner 1.20 the app offers to close it for you, after saying what it does
+([hub-api.md §8.17](hub-api.md#817-a-sessions-queue-under-the-users-hand)): a plain message
+waits for the end of the turn in the terminal, "Send now" closes Claude Code there at once and
+cuts the turn, its sub-agents and its background commands. Either way the session goes on from
+the app with all it knew; `claude --resume` picks it up in a terminal again. Only a Claude Code
+you started by hand in a terminal is closed, never an editor's, and never by force. Two
 messages to one session go to one process, one turn after the other; a computer runs two
 processes at once by default (`max_runs` in `remote.json`).
 

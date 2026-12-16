@@ -85,4 +85,33 @@ struct SessionQueueTests {
         #expect(!HubAbout(features: ["sessions", "computers_clis"]).controlsSessionQueue)
         #expect(HubFeature(rawValue: "sessions_queue") == .sessionsQueue)
     }
+
+    @Test("A message says it may close the terminal only once agreed, and why it waits there")
+    func takeOver() throws {
+        func body(_ send: RemoteSend) throws -> String { String(decoding: try JSONEncoder().encode(send), as: UTF8.self) }
+        #expect(try !body(RemoteSend(sessionID: "s1", text: "a")).contains("take_over"))
+        #expect(try body(RemoteSend(sessionID: "s1", text: "a", takeOver: true)).contains(#""take_over":true"#))
+        let now = Routes.SessionQueueRoutes.sendNow("rc_1")
+        #expect(now.path == "/sessions/remote/commands/rc_1/send-now")
+        #expect(try String(decoding: JSONEncoder().encode(RemoteSendNow()), as: UTF8.self) == #"{"confirmed":true}"#)
+        #expect(["open_in_terminal", "terminal_busy", "terminal_stays"].allSatisfy { RemoteCommandHeld(rawValue: $0)?.isTerminal == true })
+        #expect(!RemoteCommandHeld.busy.isTerminal)
+        let agents = try HubJSON.decode(AgentSupports.self, from: Data(#"{"take_over": true}"#.utf8))
+        #expect(agents.takeOver && !AgentSupports.everything.takeOver)
+        #expect(HubAbout(features: ["sessions_take_over"]).takesSessionsOver && !HubAbout(features: ["sessions_queue"]).takesSessionsOver)
+    }
+
+    @Test("A session is in a terminal unless the app's own message keeps it open")
+    func inTerminal() {
+        let now = Date(timeIntervalSince1970: 10_000)
+        func command(_ state: RemoteCommandState, ended: TimeInterval? = nil) -> RemoteCommand {
+            RemoteCommand(
+                id: "rc_1", machine: "mac", sessionID: "s1", state: state, startedAt: state == .queued ? nil : now,
+                finishedAt: ended.map { now.addingTimeInterval(-$0) })
+        }
+        func open(_ commands: [RemoteCommand]) -> Bool { RemoteCommand.openInTerminal(true, commands: commands, now: now) }
+        #expect(open([]) && open([command(.queued)]) && open([command(.done, ended: 3600)]))
+        #expect(!open([command(.running)]) && !open([command(.done, ended: 60)]))
+        #expect(!RemoteCommand.openInTerminal(false, commands: [], now: now))
+    }
 }

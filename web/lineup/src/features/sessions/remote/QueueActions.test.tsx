@@ -4,7 +4,7 @@
  * that does not list the feature.
  */
 
-import { screen } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FEATURES } from '../../../api/about';
@@ -127,6 +127,74 @@ describe('a reply cut off', () => {
     open([queue[0], cutOff]);
     await screen.findByText('First message');
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+  });
+});
+
+describe('a session open in a terminal', () => {
+  const held = { ...waiting('rc_00000000000000d1', 'On we go', 1), held: 'open_in_terminal' };
+  const status = {
+    ...shellStatus,
+    machines: shellStatus.machines.map((machine) => ({
+      ...machine,
+      agents: [
+        {
+          id: 'claude',
+          supports: { prompts: true, questions: true, session_rules: true, images: true, send_now: true, shell: true, take_over: true },
+        },
+      ],
+    })),
+  };
+  const send = { 'POST /hub/v1/sessions/remote/send': { status: 201, body: { command: held } } };
+
+  beforeEach(() => window.localStorage.removeItem('lineup.sessions.takeOver'));
+
+  it('sends a waiting message now, once confirmed', async () => {
+    const user = userEvent.setup();
+    const path = '/hub/v1/sessions/remote/commands/rc_00000000000000d1/send-now';
+    const { calls } = open([held], { 'GET /hub/v1/sessions/remote': { body: status }, [`POST ${path}`]: { body: { command: held } } });
+    const row = (await screen.findByText('On we go')).closest('li')!;
+    await user.click(within(row).getByRole('button', { name: 'Send now' }));
+    expect(posted(calls, path)).toHaveLength(0);
+    const dialog = screen.getByRole('dialog', { name: 'Send now?' });
+    expect(dialog).toHaveTextContent('background commands are cut off');
+    await user.click(within(dialog).getByRole('button', { name: 'Send now' }));
+    expect(posted(calls, path)[0]?.body).toEqual({ confirmed: true });
+  });
+
+  it('asks once per device before a plain message closes the terminal at the end of the turn', async () => {
+    const user = userEvent.setup();
+    const { calls } = open([], { 'GET /hub/v1/sessions/remote': { body: status }, ...send });
+    const box = await screen.findByRole('textbox', { name: /message/i });
+    await user.type(box, 'Go on');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(posted(calls, '/hub/v1/sessions/remote/send')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Send at the end of the turn' }));
+    await waitFor(() => expect(posted(calls, '/hub/v1/sessions/remote/send')).toHaveLength(1));
+    expect(posted(calls, '/hub/v1/sessions/remote/send')[0]?.body).toMatchObject({ text: 'Go on', take_over: true });
+    expect(posted(calls, '/hub/v1/sessions/remote/send')[0]?.body).not.toHaveProperty('now');
+
+    await waitFor(() => expect(box).toHaveValue(''));
+    await user.type(box, 'And then');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(posted(calls, '/hub/v1/sessions/remote/send')).toHaveLength(2));
+  });
+
+  it('asks each time before sending now', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem('lineup.sessions.takeOver', 'true');
+    const { calls } = open([], { 'GET /hub/v1/sessions/remote': { body: status }, ...send });
+    await user.type(await screen.findByRole('textbox', { name: /message/i }), 'Stop that');
+    await user.click(screen.getByRole('button', { name: 'Send now' }));
+    expect(posted(calls, '/hub/v1/sessions/remote/send')).toHaveLength(0);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send now' }));
+    await waitFor(() => expect(posted(calls, '/hub/v1/sessions/remote/send')).toHaveLength(1));
+    expect(posted(calls, '/hub/v1/sessions/remote/send')[0]?.body).toMatchObject({ now: true, take_over: true });
+  });
+
+  it('offers none of it with an older runner', async () => {
+    open([held]);
+    await screen.findByText('On we go');
+    expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
   });
 });
 

@@ -1,6 +1,69 @@
 {
   "sourceLanguage" : "fr",
   "strings" : {
+    "take_over.back" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "To pick the session up in a terminal again: claude --resume." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Para retomar la sesión en un terminal: claude --resume." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pour reprendre la session dans un terminal : claude --resume." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "要在终端里重新接上这个会话：claude --resume。" } }
+      }
+    },
+    "take_over.end.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue this session from Lineup?" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Continuar esta sesión desde Lineup?" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Continuer cette session depuis Lineup ?" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "从 Lineup 继续这个会话？" } }
+      }
+    },
+    "take_over.end.body %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "It is open in a terminal on %@. At the end of its turn, Claude closes in that terminal, then your message goes. Lineup will not ask again on this device." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Está abierta en un terminal en %@. Al final de su turno, Claude se cerrará en ese terminal y luego saldrá tu mensaje. Lineup no volverá a preguntarlo en este dispositivo." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Elle est ouverte dans un terminal sur %@. À la fin de son tour, Claude se fermera dans ce terminal, puis ton message partira. Lineup ne te le redemandera pas sur cet appareil." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "它在 %@ 的终端中打开着。这一轮结束后，Claude 会在那个终端里关闭，然后发送你的消息。Lineup 在这台设备上不会再问。" } }
+      }
+    },
+    "take_over.end.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Send at the end of the turn" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Enviar al final del turno" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Envoyer à la fin du tour" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这一轮结束后发送" } }
+      }
+    },
+    "take_over.now.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Send now?" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Enviar ahora?" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Envoyer maintenant ?" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "立即发送？" } }
+      }
+    },
+    "take_over.now.body %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Claude closes at once in the terminal on %@, then your message goes. The turn under way, its sub-agents and its background commands are cut off." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Claude se cierra enseguida en el terminal en %@ y luego sale tu mensaje. El turno en curso, sus subagentes y sus comandos en segundo plano se cortan." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Claude se ferme tout de suite dans le terminal sur %@, puis ton message part. Le tour en cours, ses sous-agents et ses commandes en arrière-plan sont coupés." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Claude 会立即在 %@ 的终端里关闭，然后发送你的消息。当前这一轮、它的子智能体和后台命令都会中断。" } }
+      }
+    },
+    "take_over.now.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Send now" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Enviar ahora" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Envoyer maintenant" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "立即发送" } }
+      }
+    },
     "tree.folded" : {
       "extractionState" : "manual",
       "localizations" : {

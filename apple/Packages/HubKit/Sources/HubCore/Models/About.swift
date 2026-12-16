@@ -157,6 +157,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.sessionsQueue.rawValue) == true
     }
 
+    /// A message may close the terminal its session is open in (hub-api.md §8.17): the hub lists
+    /// `sessions_take_over`. With an older one such a message waits until the terminal is closed.
+    public var takesSessionsOver: Bool {
+        features?.contains(HubFeature.sessionsTakeOver.rawValue) == true
+    }
+
     /// The hub keeps a watch's radius in metres (hub-api.md §26): it lists `watches_radius_m`.
     /// An older hub keeps whole kilometres, and gets them.
     public var keepsWatchRadiusMetres: Bool {
@@ -308,6 +314,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A session's waiting messages edited, moved and merged, a failed one that pauses the queue, a
     /// reply cut off and one sub-agent or task stopped (§8.17). Checked with `HubAbout.controlsSessionQueue`.
     case sessionsQueue = "sessions_queue"
+    /// A session open in a terminal closed there and continued from the app (§8.17). Checked with
+    /// `HubAbout.takesSessionsOver`.
+    case sessionsTakeOver = "sessions_take_over"
     /// The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
     case sessionsLastReply = "sessions_last_reply"
     /// A push when a run or a terminal session ends, and each device's delivery rules for the

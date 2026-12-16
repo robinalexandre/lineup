@@ -66,7 +66,7 @@ WARNINGS = ("disk_low", "battery_low")
 # The versions of clients/session_upload this hub expects (API §8.9): a computer whose uploader
 # or runner reports an older one shows "needs update". Raised with the client's own VERSION.
 EXPECTED_UPLOADER = "1.7"
-EXPECTED_RUNNER = "1.19"
+EXPECTED_RUNNER = "1.20"
 MAX_VERSION = 20
 
 # A computer's state (API §8.9): online while its runner asks (it polls at least every 25 s;
