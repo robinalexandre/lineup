@@ -48,6 +48,12 @@ the settings.
   for an option is written out in the message and the option points to it. When the
   agent lists what waits again, a tick in the earlier choice still counts, and what you
   were shown keeps waiting for 14 days even once the conversation itself is over.
+- **After your go** the agent's reply alone says what was done. The code never echoes an
+  action with its arguments or the note a tool leaves for the agent; it writes a short line
+  under the choice only for an action that failed ("❌ Not done: Start the job "…" on
+  owner/repo", before the reply), or one ✅ line per action done when the agent has
+  nothing to add. An approved plan says nothing there: its own run answers next. The same
+  holds for the app's card.
 - **Questions with a few answers** come as a choice too (`ask_in_poll`): one tap
   answers, with `CHAT_VOTE_GRACE_SECONDS` (5 s) to change your mind before the agent
   acts on it.

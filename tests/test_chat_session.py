@@ -8,10 +8,12 @@ import pytest
 from lineup_agent.agent import AgentReply
 from lineup_agent.chat import DONE, FAILED
 from lineup_agent.chat_session import (
+    MAX_SHORT_SUMMARY_CHARS,
     PLAN_TAG,
     RESUME_TAG,
     ChatSession,
     choice_options,
+    short_summary,
 )
 from lineup_agent.conversations import Attachment, Conversation
 from lineup_agent.i18n import strings
@@ -349,9 +351,15 @@ async def test_a_go_that_finds_things_changed_asks_again_in_a_new_choice():
 
     await chat.session.chose("P1", [first, second, VALIDATE])
 
-    report = chat.channel.sent[0]
-    assert "✅ Change — before: 22/08 (already up to date, nothing written)" in report
-    assert "❌ Change — before: End of August: Nothing written" in report
+    # The failure first, short; the agent had nothing to add, so a line names what ran.
+    # Neither the tool's note nor its error is shown: the agent reads them.
+    failed, done = chat.channel.sent
+    assert failed.startswith("❌ Not done: Change — before: End of August\n")
+    assert S.waiting_in_poll in failed
+    assert done == "✅ Change — before: 22/08"
+    assert "already up to date" not in failed + done and "Nothing written" not in failed + done
+    assert chat.channel.replied_to == ["P1", "P1"]
+    assert "already up to date" in str(chat.conv.messages)
     assert chat.channel.choices[-1][1][0] == "Change — before: October"
     assert chat.channel.marks == [("P1", FAILED)]
 
@@ -381,7 +389,131 @@ async def test_after_the_go_the_agent_picks_up_the_request_by_itself():
     assert resumed.startswith(RESUME_TAG) and "handoffs/2026-11-12-shelf.md" in resumed
     # Only the agent's own write's result comes with it: the request is the user's own.
     assert chat.agent.options[-1]["tainted"] is False
-    assert chat.channel.sent[-1] == "Handoff written, now the reminder."
+    # Its own words alone: no code line echoing the write and its result before them.
+    assert chat.channel.sent == ["Handoff written, now the reminder."]
+
+
+JOB_NOTE = "Started. It works on its own; the user hears from it only when it ends."
+
+
+async def describe_job(args):
+    return f'Start the job "{args["title"]}" on {args["repo"]}: {args["request"]}'
+
+
+async def vote_for_a_job(chat, start_job):
+    tool = Tool("start_job", "", {"type": "object"}, start_job, needs_clean_turn=True)
+    tool.describe = describe_job
+    registry = chat.use(tool)
+    read_a_page = ToolContext(conversation=chat.conv)
+    read_a_page.read_page("example.com")
+    args = {
+        "title": "Ticked polls",
+        "repo": "sam/shelf",
+        "request": "When I tick a poll, do not copy each action back.",
+    }
+    await registry.run("start_job", args, read_a_page)
+    chat.shown("Shall I start it?", read_a_page)
+    await chat.session.send_choices()
+    ((_, options),) = chat.channel.choices
+    await chat.session.chose("P1", [options[0], VALIDATE])
+
+
+async def test_a_go_that_starts_a_job_leaves_only_the_agents_reply():
+    # 2026-12-16: the go sent the action, its whole request and the tool's English note
+    # first, then the agent's own words; only those are wanted.
+    chat = Chat()
+
+    async def start_job(_args, _ctx):
+        return {"job": "54ba", "note": JOB_NOTE}
+
+    chat.agent.resume_reply = "On it: job 54ba runs, about 2 min."
+
+    await vote_for_a_job(chat, start_job)
+
+    assert chat.channel.sent == ["On it: job 54ba runs, about 2 min."]
+    assert chat.channel.marks == [("P1", DONE)]
+    assert JOB_NOTE in chat.agent.calls[-1]  # the agent still reads the note
+
+
+async def test_a_go_the_agent_says_nothing_after_gets_one_short_line():
+    chat = Chat()
+
+    async def start_job(_args, _ctx):
+        return {"job": "54ba", "note": JOB_NOTE}
+
+    await vote_for_a_job(chat, start_job)
+
+    assert chat.channel.sent == ['✅ Start the job "Ticked polls" on sam/shelf']
+    assert chat.channel.replied_to == ["P1"]
+
+
+async def test_a_go_whose_turn_breaks_names_what_ran_without_its_note():
+    chat = Chat()
+
+    async def start_job(_args, _ctx):
+        return {"job": "54ba", "note": JOB_NOTE}
+
+    async def broken(conv, text, context=None, **options):
+        raise RuntimeError("boom")
+
+    chat.agent.ask = broken
+
+    await vote_for_a_job(chat, start_job)
+
+    assert chat.channel.sent == ['✅ Start the job "Ticked polls" on sam/shelf', S.fallback_reply]
+    assert not any("Started." in said for said in chat.channel.sent)
+
+
+async def test_a_failed_write_keeps_a_short_line_before_the_agents_reply():
+    chat = Chat()
+
+    async def start_job(_args, _ctx):
+        raise ToolError('repo must look like "owner/name".')
+
+    chat.agent.resume_reply = "The job could not start: the repository is misspelt."
+
+    await vote_for_a_job(chat, start_job)
+
+    assert chat.channel.sent == [
+        '❌ Not done: Start the job "Ticked polls" on sam/shelf',
+        "The job could not start: the repository is misspelt.",
+    ]
+    assert chat.channel.replied_to == ["P1", None]
+    assert chat.channel.marks == [("P1", FAILED)]
+
+
+async def test_the_short_lines_follow_the_users_language():
+    chat = Chat(language="fr")
+    fr = strings("fr")
+
+    async def start_job(_args, _ctx):
+        raise ToolError("nope")
+
+    tool = Tool("start_job", "", {"type": "object"}, start_job, needs_clean_turn=True)
+    tool.describe = describe_job
+    registry = chat.use(tool)
+    read_a_page = ToolContext(conversation=chat.conv)
+    read_a_page.read_page("example.com")
+    await registry.run(
+        "start_job", {"title": "T", "repo": "sam/shelf", "request": "x"}, read_a_page
+    )
+    chat.shown("", read_a_page)
+    await chat.session.send_choices()
+    ((_, options),) = chat.channel.choices
+    await chat.session.chose("P1", [options[0], fr.poll_validate])
+
+    assert chat.channel.sent == ['❌ Pas fait : Start the job "T" on sam/shelf']
+
+
+def test_a_write_is_named_without_its_long_arguments():
+    job = 'Start the job "Ticked polls" on sam/shelf: When I tick: a poll'
+    assert short_summary(job) == 'Start the job "Ticked polls" on sam/shelf'
+    french = "Lancer le job « Sondages » sur sam/shelf : Quand je coche : un sondage"
+    assert short_summary(french) == "Lancer le job « Sondages » sur sam/shelf"
+    assert short_summary("Save — to folder: B") == "Save — to folder: B"
+    long = "File " + "the invoice " * 20
+    assert short_summary(long).endswith("…")
+    assert len(short_summary(long)) <= MAX_SHORT_SUMMARY_CHARS
 
 
 async def test_what_the_go_itself_read_taints_the_request_that_picks_up():

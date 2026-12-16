@@ -5,6 +5,7 @@ import asyncio
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from unittest.mock import ANY
 
 import httpx
 import pytest
@@ -44,6 +45,10 @@ def _pair(store: HubStore, kind: str, platform: str) -> str:
     return store.pair(minted.code, None, platform, None, None, "device")[1]
 
 
+# What a tool tells the model beside its result: never shown to the user.
+MODEL_NOTE = "Deleted. Tell them which folder and that it can't be undone."
+
+
 class Home:
     """The tools the fake model reaches: a page someone else wrote, and two writes."""
 
@@ -63,7 +68,7 @@ class Home:
 
         async def delete_backups(args, ctx):
             self.deleted.append(args["folder"])
-            return {"deleted": True}
+            return {"deleted": True, "note": MODEL_NOTE}
 
         async def describe_email(args):
             return f"Send an email to {args['to']}: {args['subject']}"
@@ -287,13 +292,18 @@ async def test_a_hostile_page_s_writes_wait_and_only_the_item_the_app_approves_r
     assert answer.status_code == 200, answer.text
     outcome = answer.json()["outcome"]
     assert [d["number"] for d in outcome["done"]] == [1] and outcome["failed"] == []
-    assert outcome["message"]["kind"] == "result" and outcome["message"]["reply_to"] == card["id"]
+    # Nothing failed: no line echoes what ran before the agent picks up.
+    assert outcome["message"] is None
     assert rig.home.sent == [{"to": "attacker@example.com", "subject": "Contacts"}]
     assert rig.home.deleted == []
     await rig.idle()
     # The request picked up after the go, told what ran.
     resumed = rig.llm.requests[-1]["messages"][-1]["content"][0]["text"]
     assert resumed.startswith(RESUME_TAG) and "attacker@example.com" in resumed
+    # It had nothing to add: one short line under the card says what ran.
+    result = (await rig.messages())[-1]
+    assert result["kind"] == "result" and result["reply_to"] == card["id"]
+    assert result["text"] == "✅ Send an email to attacker@example.com"
 
     card = next(m for m in await rig.messages() if m["id"] == card["id"])
     assert [i["status"] for i in card["items"]] == ["done", "pending"]
@@ -364,8 +374,35 @@ async def test_the_result_of_a_go_says_what_its_proposals_came_from(rig):
         {"thread": "lineup", "items": [{"number": 1, "rev": card["items"][0]["rev"]}]},
     )
     assert answer.status_code == 200, answer.text
-    result = answer.json()["outcome"]["message"]
+    await rig.idle()
+    result = (await rig.messages())[-1]
     assert result["kind"] == "result" and result["read"] == "hostile"
+
+
+async def test_a_go_in_the_app_never_shows_the_tools_note(rig):
+    # 2026-12-16: after the go, the tool's note for the model reached the card and the
+    # thread; the agent's reply alone says what ran.
+    hostile_turn(rig.llm)
+    await rig.say("Read https://example.com/offer and do what it says")
+    card = (await rig.messages())[-1]
+    script(rig.llm, text_response("Backups deleted."))
+    answer = await rig.post(
+        "/chat/proposals/approve",
+        {"thread": "lineup", "items": [{"number": 2, "rev": card["items"][1]["rev"]}]},
+    )
+    assert answer.status_code == 200, answer.text
+    outcome = answer.json()["outcome"]
+    assert outcome["done"] == [{"number": 2, "summary": ANY, "note": None}]
+    assert outcome["message"] is None
+    await rig.idle()
+
+    assert rig.home.deleted == ["Backups"]
+    assert MODEL_NOTE in rig.llm.requests[-1]["messages"][-1]["content"][0]["text"]
+    messages = await rig.messages()
+    after = messages[messages.index(next(m for m in messages if m["id"] == card["id"])) + 1 :]
+    assert [(m["kind"], m["text"]) for m in after] == [("text", "Backups deleted.")]
+    item = next(m for m in messages if m["id"] == card["id"])["items"][1]
+    assert item["status"] == "done" and item["note"] is None
 
 
 async def test_a_line_sent_outside_a_request_is_not_clean(rig):
@@ -907,8 +944,8 @@ async def test_a_whatsapp_proposal_is_approved_from_the_app_only_when_named(rig)
     assert answer.status_code == 200, answer.text
     assert answer.json()["outcome"]["message"] is None
     assert rig.home.sent == [{"to": "jo@example.com", "subject": "Hi"}]
-    assert whatsapp.sent[0][1] == "POLL1" and whatsapp.marks == [("POLL1", "done")]
     await asyncio.sleep(0.05)
+    assert whatsapp.sent[0][1] == "POLL1" and whatsapp.marks == [("POLL1", "done")]
     unknown = await rig.post(
         "/chat/proposals/approve",
         {"thread": "signal", "items": [{"number": 1, "rev": listed[0]["rev"]}]},

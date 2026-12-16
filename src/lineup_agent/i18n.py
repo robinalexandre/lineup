@@ -149,7 +149,6 @@ class Strings:
     poll_nothing_ticked: str
     go_done: str
     go_failed: str
-    go_note: str
     # Marking other WhatsApp chats as read (tools/whatsapp_chats.py).
     whatsapp_mark_read_summary: str
     # Sets the register of a voice message for the speech model (transcription.py).
@@ -864,9 +863,8 @@ LANGUAGES: dict[str, Strings] = {
         poll_cancelled="Cancelled, I do nothing from this list.",
         poll_cancelled_note="Cancelled.",
         poll_nothing_ticked="Nothing ticked: tick what I should do, then Go.",
-        go_done="✅ {summary}{note}",
-        go_failed="❌ {summary}: {error}",
-        go_note=" ({note})",
+        go_done="✅ {summary}",
+        go_failed="❌ Not done: {summary}",
         whatsapp_mark_read_summary="Mark as read on WhatsApp the messages of: {names}",
         voice_prompt="Voice message to my assistant: remind me tomorrow, tonight, next week.",
         progress_waiting="waiting",
@@ -2039,9 +2037,8 @@ LANGUAGES: dict[str, Strings] = {
         poll_cancelled="Annulé, je ne fais rien de cette liste.",
         poll_cancelled_note="Annulé.",
         poll_nothing_ticked="Rien de coché : coche ce que je fais, puis Valider.",
-        go_done="✅ {summary}{note}",
-        go_failed="❌ {summary} : {error}",
-        go_note=" ({note})",
+        go_done="✅ {summary}",
+        go_failed="❌ Pas fait : {summary}",
         whatsapp_mark_read_summary="Marquer comme lus sur WhatsApp les messages de : {names}",
         voice_prompt=(
             "Message vocal à mon assistant : rappelle-moi demain, ce soir, la semaine prochaine."
@@ -3274,9 +3271,8 @@ LANGUAGES: dict[str, Strings] = {
         poll_cancelled="Cancelado, no hago nada de esta lista.",
         poll_cancelled_note="Cancelado.",
         poll_nothing_ticked="No has marcado nada: marca lo que debo hacer y luego Adelante.",
-        go_done="✅ {summary}{note}",
-        go_failed="❌ {summary}: {error}",
-        go_note=" ({note})",
+        go_done="✅ {summary}",
+        go_failed="❌ No hecho: {summary}",
         whatsapp_mark_read_summary="Marcar como leídos en WhatsApp los mensajes de: {names}",
         voice_prompt=(
             "Mensaje de voz a mi asistente: recuérdame mañana, esta noche, la semana que viene."
@@ -4476,9 +4472,8 @@ LANGUAGES: dict[str, Strings] = {
         poll_cancelled="已取消，这个列表里的事我都不做。",
         poll_cancelled_note="已取消。",
         poll_nothing_ticked="什么都没勾选：勾选要我做的事，然后点“执行”。",
-        go_done="✅ {summary}{note}",
-        go_failed="❌ {summary}：{error}",
-        go_note="（{note}）",
+        go_done="✅ {summary}",
+        go_failed="❌ 未完成：{summary}",
         whatsapp_mark_read_summary="在 WhatsApp 上把这些人的消息标为已读：{names}",
         voice_prompt="给我的助手的语音消息：明天提醒我，今晚，下周。",
         progress_waiting="等待中",

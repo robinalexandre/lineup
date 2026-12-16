@@ -5073,10 +5073,10 @@ Proposal = {
 }
 
 Outcome = {"thread": "lineup",
-           "done": [{"number": 3, "summary": "…", "note": string | null}],
+           "done": [{"number": 3, "summary": "…", "note": string | null}],  // note: an email's send only
            "failed": [{"number": 4, "summary": "…", "error": "…"}],
            "declined": [5],
-           "message": Message | null}       // the result as the lineup thread shows it
+           "message": Message | null}       // the result as the lineup thread shows it: null when nothing failed (the agent's reply says what ran)
 ```
 
 - **Kinds.** `text`: a message of the user's or the assistant's reply. `voice`: a voice

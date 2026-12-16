@@ -1,6 +1,6 @@
 ---
 source: docs/chat.md
-source-sha256: c9f173a7ea831bf3e4100cd6a63de5b0869f8eb186064029bc7335e85f3c983c
+source-sha256: b6711c5d7ed514734c27b32344ce8f54ba15e5a8b2b200548ab460b59147ae2d
 ---
 
 # Les messageries
@@ -58,6 +58,12 @@ parler ? ») et écrit les réglages.
   est écrite en entier dans le message, et l'option y renvoie. Quand l'agent liste à
   nouveau ce qui attend, cocher dans le choix précédent compte toujours, et ce qui vous a
   été montré attend 14 jours, même une fois la conversation elle-même terminée.
+- **Après votre accord**, seule la réponse de l'agent dit ce qui a été fait. Le code ne
+  recopie jamais une action avec ses arguments ni la note qu'un outil laisse à l'agent ;
+  il n'écrit une ligne courte sous le choix que pour une action qui a échoué (« ❌ Pas
+  fait : Lancer le job « … » sur owner/repo », avant la réponse), ou une ligne ✅ par
+  action faite quand l'agent n'a rien à ajouter. Un plan approuvé ne dit rien là : son
+  exécution répond ensuite. Il en va de même pour la carte de l'app.
 - **Les questions à quelques réponses** arrivent aussi sous forme de choix
   (`ask_in_poll`) : un geste suffit pour répondre, avec `CHAT_VOTE_GRACE_SECONDS` (5 s)
   pour changer d'avis avant que l'agent agisse.
