@@ -4821,35 +4821,6 @@
         }
       }
     },
-    "sessions.remote.live.turn_end" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn ended"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turno terminado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tour terminé"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本轮已结束"
-          }
-        }
-      }
-    },
     "sessions.remote.mode.acceptEdits" : {
       "extractionState" : "manual",
       "localizations" : {

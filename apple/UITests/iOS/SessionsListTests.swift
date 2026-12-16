@@ -69,4 +69,34 @@ final class SessionsListTests: XCTestCase {
         XCTAssertTrue(hide.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
     }
+
+    func testARunShowsAtTheTranscriptsEnd() {
+        let app = launch(["-HubRoute", "hub://session/3f2a9c1e-7b4d-4c2a-9e51-0a8b6c1d2e3f"])
+        let field = app.descendants(matching: .any)["SessionComposer"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20), app.debugDescription)
+        let waiting = app.buttons["RemotePromptAllow"].firstMatch
+        XCTAssertTrue(waiting.waitForExistence(timeout: 10), "the demo's own prompt")
+        waiting.tap()
+        XCTAssertTrue(waiting.waitForNonExistence(timeout: 10))
+        field.tap()
+        if !app.buttons["SessionHideKeyboard"].waitForExistence(timeout: 3) { field.tap() }
+        field.typeText("Run the tests again")
+        app.buttons["Envoyer"].firstMatch.tap()
+        app.buttons["SessionHideKeyboard"].tap()
+
+        let tool = app.staticTexts["Running Bash: npm test"]
+        XCTAssertTrue(tool.waitForExistence(timeout: 20), app.debugDescription)
+        snapshot("session-live-running")
+        XCTAssertTrue(tool.isHittable, "sending goes to the end, where the run shows")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'En direct'")).count, 1)
+
+        app.buttons["RemotePromptAllow"].firstMatch.tap()
+        XCTAssertTrue(tool.waitForNonExistence(timeout: 20), "the live lines leave once recorded")
+        snapshot("session-live-done")
+        let replies = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'C’est fait'"))
+        let shown = replies.count
+        XCTAssertGreaterThan(shown, 0)
+        XCTAssertTrue(app.staticTexts["En direct"].waitForNonExistence(timeout: 20))
+        XCTAssertEqual(replies.count, shown, "the reply does not show twice while the run ends")
+    }
 }

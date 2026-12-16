@@ -46,6 +46,11 @@ private struct TranscriptContent: View {
     @State private var pin = ReadingPin()
     @State private var focusFindOnAppear = false
     @State private var nearEnd = true
+    /// The reader rests at the end: what the run adds there keeps it in view.
+    @State private var followsEnd = false
+    /// A jump to the end is under way: what arrives meanwhile does not leave it short.
+    @State private var isJumpingToEnd = false
+    @State private var sends = 0
     /// The last message index the reader has seen: later ones are unread while they are up.
     @State private var seenTail: Int?
     @FocusState private var findFocused: Bool
@@ -143,7 +148,7 @@ private struct TranscriptContent: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !target.isAgent, let session, remote.isAvailable {
-                    SessionRemotePanel(session: session) { await refreshTranscript() }
+                    SessionRemotePanel(session: session, refreshTranscript: refreshTranscript) { sends += 1 }
                 }
             }
             .inspectorSheet(isPresented: $showsOutline) {
@@ -201,6 +206,7 @@ private struct TranscriptContent: View {
 
     private var transcript: some View {
         let edits = showsChanges ? TurnEdits.files(in: model.messages) : [:]
+        let live = liveTail
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -213,6 +219,10 @@ private struct TranscriptContent: View {
                             .id(row.element.index)
                     }
                     if model.hasLater { edge(.bottom) }
+                    if !live.isEmpty {
+                        TranscriptLiveTail(tail: live)
+                            .padding(.top, Spacing.l)
+                    }
                     Color.clear.frame(height: Spacing.jumbo + Spacing.xxl)
                         .id(Self.footerID)
                 }
@@ -222,11 +232,17 @@ private struct TranscriptContent: View {
             .scrollPosition(id: $scrolledID, anchor: .top)
             .scrollDismissesKeyboard(.interactively)
             .onScrollPhaseChange { _, phase in
-                if phase == .interacting { pin.release() }
+                if phase == .interacting {
+                    pin.release()
+                    isJumpingToEnd = false
+                }
                 isScrolling = phase.isScrolling
                 if phase.isScrolling {
                     withAnimation(HubMotion.adapted(.easeOut(duration: 0.2), reduceMotion: reduceMotion)) { chevronsAwake = true }
                 } else {
+                    followsEnd = nearEnd || isJumpingToEnd
+                    isJumpingToEnd = false
+                    keepEnd(proxy)
                     restCount += 1
                 }
             }
@@ -234,12 +250,16 @@ private struct TranscriptContent: View {
                 ScrollEnd(geometry).isReached
             } action: { _, end in
                 nearEnd = end
+                if end { followsEnd = true }
             }
+            .onChange(of: live) { _, _ in keepEnd(proxy) }
+            .onChange(of: sends) { _, _ in jumpToEnd(proxy) }
             .onChange(of: atEnd, initial: true) { _, end in
                 if end { seenTail = tail }
             }
             .onChange(of: model.total) { _, _ in
                 if atEnd { seenTail = tail }
+                keepEnd(proxy)
             }
             .task(id: restCount) {
                 guard restCount > 0 else { return }
@@ -262,6 +282,23 @@ private struct TranscriptContent: View {
     /// view is at its bottom.
     private var atEnd: Bool { nearEnd && !model.hasLater }
     private var tail: Int { model.total - 1 }
+
+    /// What the run does that the transcript does not hold yet, once its end is loaded.
+    private var liveTail: RemoteActivityTail {
+        guard !target.isAgent, remote.isAvailable, !model.hasLater else { return RemoteActivityTail() }
+        let feed = remote.activity(for: target.sessionID)
+        guard let commandID = feed.items.first?.commandID else { return RemoteActivityTail() }
+        let command = remote.commands(for: target.sessionID).first { $0.id == commandID }
+        return RemoteActivityTail(
+            feed: feed, messages: model.messages, prompt: command?.text, startedAt: command?.startedAt, now: HubClock.now)
+    }
+
+    /// Stays at the end as the run adds to it, never while the reader scrolls or reads higher up.
+    private func keepEnd(_ proxy: ScrollViewProxy) {
+        guard followsEnd, !isScrolling, !voiceOver, !model.hasLater else { return }
+        pin.release()
+        proxy.scrollTo(Self.footerID, anchor: .bottom)
+    }
 
     /// Messages that arrived since the reader last saw the end.
     private var unread: Int {
@@ -286,6 +323,9 @@ private struct TranscriptContent: View {
     private func jumpToEnd(_ proxy: ScrollViewProxy) {
         Task {
             if model.hasLater { _ = await model.reveal(tail, using: store) }
+            pin.release()
+            isJumpingToEnd = !nearEnd
+            followsEnd = true
             withAnimation(HubMotion.adapted(HubMotion.spring, reduceMotion: reduceMotion)) {
                 proxy.scrollTo(Self.footerID, anchor: .bottom)
             }
@@ -780,6 +820,7 @@ private struct TranscriptContent: View {
 
     private func jump(to index: Int) {
         pin.release()
+        followsEnd = false
         withAnimation(HubMotion.adapted(.easeInOut(duration: 0.35), reduceMotion: reduceMotion)) {
             scrolledID = index
         }

@@ -143,6 +143,8 @@ struct MockTranscriptLine: Sendable {
     var text: String
     /// A `shell_output`'s exit status was 0.
     var ok: Bool? = nil
+    /// When a run from the app wrote it.
+    var at: Date? = nil
 }
 
 extension MockServer {
@@ -863,7 +865,7 @@ extension MockDatabase {
     private mutating func reply(to command: RemoteCommand, after prompt: RemotePrompt?) {
         var lines = sessionsRemote.replies[command.sessionID] ?? []
         if let text = sessionsRemote.commands.first(where: { $0.id == command.id })?.text {
-            lines.append(MockTranscriptLine(role: "user", kind: "prompt", text: text))
+            lines.append(MockTranscriptLine(role: "user", kind: "prompt", text: text, at: clock.now))
         }
         let answer: String =
             switch (prompt?.state, prompt?.decision) {
@@ -871,7 +873,7 @@ extension MockDatabase {
             case (.answered, .deny): words("D’accord, je n’ai rien lancé.")
             default: words("Pas de réponse : je n’ai rien lancé.")
             }
-        lines.append(MockTranscriptLine(role: "assistant", kind: "text", text: answer))
+        lines.append(MockTranscriptLine(role: "assistant", kind: "text", text: answer, at: clock.now))
         addActivity(.text, for: command.id, key: "msg_\(command.id):0", text: answer)
         addActivity(.turnEnd, for: command.id)
         sessionsRemote.replies[command.sessionID] = lines
