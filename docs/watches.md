@@ -111,7 +111,7 @@ the town and postcode when the app knows them.
   words like "near home".
 - **Too far**: an offer whose place is known and farther than the radius is left out. Its
   place comes from the site's own data (a point), else its town is looked up on
-  OpenStreetMap's Nominatim (`NOMINATIM_URL`, 10 towns per run at most, cached): only the
+  OpenStreetMap's Nominatim (`NOMINATIM_URL`, every town of the run, one request a second, cached): only the
   town's words are sent, never your position. An offer without a place is kept and shown
   **place unknown**.
 - **Where a listing is**: read from the page's structured data (its address, its point).
@@ -119,7 +119,8 @@ the town and postcode when the app knows them.
   one about the same thing (same link, else same name) gives the place; never the site's
   own organization, business or website. Still none: a postcode with its town in the
   listing's title ("44200 Nantes", "Rezé (44400)"), then its description, then its link's
-  folders (`/box/nantes-44300/…`). A listing saved without a place takes it at the next run.
+  folders (`/box/nantes-44300/…`). A listing saved without a place takes it at the next run;
+  one saved with a town and no point (the geocoder was down) is looked up again.
   A place the model read on a page is kept as it gave it.
 - **In words** (the chat, an older app, a watch made before): a place that names one of your
   places ("near home", "à côté de mon domicile", "near the office") takes its point; another
@@ -138,12 +139,26 @@ bridge ([private-bridge.md](private-bridge.md)) when `WATCHES_COMPUTER` names it
 computer is off, the site says **needs your computer** in Lineup and the watch goes on with
 its other sources. A product page you gave that answers a bot check is treated the same way.
 
+**Any other page a bot check answers** (one a web search found, a site named by its domain,
+a feed) is tried in this order:
+
+1. **Through your home connection**, when the remote browser's home exit is set up
+   (`BROWSER_HOME_PROXY`, a Raspberry Pi at home is enough: [browser.md](browser.md)): the
+   same plain request, leaving from your home's address, with no cookie and none of your
+   sessions. Every hop is checked public first. It gets through a site that refuses data
+   centres' addresses; a check that wants a real browser (DataDome on leboncoin, Cloudflare's
+   challenge) still turns it away. `WATCHES_THROUGH_HOME=false` turns it off.
+2. **On your computer**, only for a site you listed in `WATCHES_COMPUTER_SITES` (each with
+   its subdomains) and in the bridge's own setup: there a page a search found opens too.
+3. Else **blocked**, as before.
+
 Your browser is logged in to your accounts and sits on your network: it only ever opens a
 catalogue site's search page or an address you typed for that watch, never one a search or
 a page found (that one says **needs your computer** instead). The address must be a public
 website of the site asked; after it opened, where the browser landed is checked the same
-way, and its text is dropped when it left the site. The watch never solves a check, logs in,
-or clicks anything: it opens the page and reads it.
+way, and its text is dropped when it left the site. A site you list in
+`WATCHES_COMPUTER_SITES` is yours to trust: any of its pages a search finds may open there.
+The watch never solves a check, logs in, or clicks anything: it opens the page and reads it.
 
 ## Cost cap
 

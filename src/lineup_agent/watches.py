@@ -142,8 +142,6 @@ HOME_WORDS = (
     "home", "my place", "domicile", "maison", "chez moi", "casa", "hogar", "mi piso",
     "家", "住处", "住所",
 )  # fmt: skip
-# Offers' towns looked up per run at most (a geocoder's request each, cached).
-MAX_LOCATE = 10
 
 
 def iso(moment: datetime) -> str:
@@ -993,7 +991,7 @@ class WatchRunner:
             self._running.discard(watch["id"])
         if self.store.get(watch["id"]) is None:
             return []  # deleted while it ran
-        await self._locate_offers(results, criteria)
+        await self._locate_offers(watch, results, criteria)
         first = not watch.get("runs")
         events, fresh = merge(watch, results, now, criteria)
         watch["spent"]["calls"] += budget.spent
@@ -1040,25 +1038,34 @@ class WatchRunner:
         return criteria
 
     async def _locate_offers(
-        self, results: dict[str, SiteResult], criteria: dict[str, Any]
+        self, watch: dict[str, Any], results: dict[str, SiteResult], criteria: dict[str, Any]
     ) -> None:
-        """Each offer's town found on the map, when the watch has a place: a few per run."""
+        """Every offer's town found on the map, when the watch has a place: the offers of
+        this run, then those the watch kept with a town and no point (a geocoder that was
+        down). Each town is asked once; the geocoder keeps to its pace and its cache."""
         if self.locate is None or criteria.get("latitude") is None:
             return
         asked: dict[str, tuple[float, float] | None] = {}
+
+        async def point_of(place: str) -> tuple[float, float] | None:
+            key = " ".join(normal_text(place).split())
+            if key not in asked:
+                asked[key] = await self._safely(self.locate(place))
+            return asked[key]
+
         for result in results.values():
             for found in result.offers:
                 if found.latitude is not None or not found.place:
                     continue
                 if is_listing(found.title, found.url):
                     continue
-                key = " ".join(normal_text(found.place).split())
-                if key not in asked:
-                    if len(asked) >= MAX_LOCATE:
-                        continue
-                    asked[key] = await self._safely(self.locate(found.place))
-                if point := asked[key]:
+                if point := await point_of(found.place):
                     found.latitude, found.longitude = point
+        for offer in watch["offers"]:
+            if offer.get("latitude") is not None or not offer.get("place") or offer.get("gone"):
+                continue
+            if point := await point_of(offer["place"]):
+                offer["latitude"], offer["longitude"] = point
 
     @staticmethod
     async def _safely(call: Awaitable[Any]) -> Any:

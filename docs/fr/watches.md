@@ -1,6 +1,6 @@
 ---
 source: docs/watches.md
-source-sha256: 6f200731718662432cb8ab57cf08a1363f90ed00ee26b402d0d70040a6d3ec32
+source-sha256: ca072ee46c55fe9fdd7585210d5b03d7b71ae066c98e6be838eeb87b8342fdf7
 ---
 
 # Veilles
@@ -128,7 +128,7 @@ connaît.
   champ de lieu), jamais des mots comme « à côté de chez moi ».
 - **Trop loin** : une offre dont le lieu est connu et plus loin que le rayon est écartée. Son
   lieu vient des données du site (un point), sinon sa ville est cherchée sur Nominatim
-  d'OpenStreetMap (`NOMINATIM_URL`, 10 villes par passage au plus, gardées en cache) : seuls
+  d'OpenStreetMap (`NOMINATIM_URL`, toutes les villes du passage, une requête par seconde, gardées en cache) : seuls
   les mots de la ville partent, jamais votre position. Une offre sans lieu est gardée et
   affichée **lieu inconnu**.
 - **Où est une annonce** : lu dans les données structurées de la page (son adresse, son
@@ -137,7 +137,8 @@ connaît.
   l'organisation, l'entreprise ou le site web du site lui-même. Toujours rien : un code
   postal avec sa ville dans le titre de l'annonce (« 44200 Nantes », « Rezé (44400) »), puis
   dans sa description, puis dans les dossiers de son lien (`/box/nantes-44300/…`). Une
-  annonce enregistrée sans lieu le reçoit au passage suivant. Un lieu que le modèle a lu sur
+  annonce enregistrée sans lieu le reçoit au passage suivant ; une annonce enregistrée avec une
+  ville sans point (le géocodeur ne répondait pas) est cherchée à nouveau. Un lieu que le modèle a lu sur
   une page est gardé tel qu'il l'a donné.
 - **En mots** (la discussion, une app plus ancienne, une veille créée avant) : un lieu qui
   nomme un de vos lieux (« near home », « à côté de mon domicile », « près du bureau ») prend
@@ -159,12 +160,29 @@ faut votre ordinateur** dans Lineup et la veille continue avec ses autres source
 produit que vous avez donnée et qui répond par une vérification anti-robot est traitée de la
 même façon.
 
+**Toute autre page bloquée** (trouvée par une recherche web, d'un site donné par son domaine,
+un flux) est essayée dans cet ordre :
+
+1. **Par votre connexion de la maison**, quand la sortie maison du navigateur distant est
+   configurée (`BROWSER_HOME_PROXY`, un Raspberry Pi à la maison suffit :
+   [browser.md](../browser.md)) : la même requête simple, partie de l'adresse de votre
+   maison, sans cookie ni aucune de vos sessions. Chaque étape est vérifiée publique avant.
+   Elle passe un site qui refuse les adresses des centres de données ; une vérification qui
+   exige un vrai navigateur (DataDome sur leboncoin, le défi de Cloudflare) la refuse encore.
+   `WATCHES_THROUGH_HOME=false` la coupe.
+2. **Sur votre ordinateur**, seulement pour un site listé dans `WATCHES_COMPUTER_SITES`
+   (avec ses sous-domaines) et dans la configuration du pont : là, une page trouvée par une
+   recherche s'ouvre aussi.
+3. Sinon **bloquée**, comme avant.
+
 Votre navigateur est connecté à vos comptes et se trouve sur votre réseau : il n'ouvre que la
 page de recherche d'un site du catalogue ou une adresse que vous avez tapée pour cette
 veille, jamais une adresse trouvée par une recherche ou sur une page (celle-ci affiche alors
 **il faut votre ordinateur**). L'adresse doit être un site web public, du site demandé ; après
 l'ouverture, la page où le navigateur est arrivé est vérifiée de même, et son texte est
-écarté si elle a quitté le site. La veille ne passe jamais une vérification, ne se connecte
+écarté si elle a quitté le site. Un site listé dans `WATCHES_COMPUTER_SITES` est à vous de
+lui faire confiance : toute page de ce site trouvée par une recherche peut s'y ouvrir.
+La veille ne passe jamais une vérification, ne se connecte
 pas et ne clique sur rien : elle ouvre la page et la lit.
 
 ## Plafond de coût

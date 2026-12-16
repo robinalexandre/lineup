@@ -50,7 +50,14 @@ from lineup_agent.engine import NoApiKey, subscription_first
 from lineup_agent.llm import LLMClient
 from lineup_agent.tools.base import ToolError
 from lineup_agent.tools.web import SUBSCRIPTION_TURNS, SearchEngine, _final_text
-from lineup_agent.tools.web_pages import check_public, speaks_to_assistant, urls_in
+from lineup_agent.tools.web_pages import (
+    MAX_BYTES,
+    MAX_REDIRECTS,
+    USER_AGENT,
+    check_public,
+    speaks_to_assistant,
+    urls_in,
+)
 
 if TYPE_CHECKING:
     from lineup_agent.engines import PlanEngine
@@ -920,6 +927,40 @@ class SearchUrls:
 Search = Callable[[str], Awaitable[list[str]]]
 
 
+def home_fetcher(
+    proxy: str,
+    *,
+    timeout: float = 30,
+    check: Callable[[str], Awaitable[None]] = check_public,
+) -> Fetch:
+    """Pages fetched through an HTTP proxy whose connections leave from the user's home
+    (BROWSER_HOME_PROXY): a residential address for the sites that refuse a server's. No
+    cookie, no session of the user's. Every hop is checked public here before it goes; the
+    proxy resolves the name itself (compose/browser-home.yml's checks it again)."""
+
+    async def fetch(url: str) -> Page:
+        async with httpx.AsyncClient(
+            proxy=proxy, trust_env=False, follow_redirects=False, timeout=timeout
+        ) as client:
+            for _ in range(MAX_REDIRECTS + 1):
+                await check(url)
+                async with client.stream("GET", url, headers={"User-Agent": USER_AGENT}) as resp:
+                    if resp.is_redirect and "location" in resp.headers:
+                        url = urljoin(url, resp.headers["location"])
+                        continue
+                    body = bytearray()
+                    async for chunk in resp.aiter_bytes():
+                        body.extend(chunk)
+                        if len(body) > MAX_BYTES:
+                            raise ToolError("This page is larger than 10 MB.")
+                    mimetype = resp.headers.get("content-type", "").split(";")[0].strip()
+                    text = bytes(body).decode(resp.encoding or "utf-8", errors="replace")
+                    return Page(url, resp.status_code, mimetype.lower(), text)
+        raise ToolError("Too many redirects.")
+
+    return fetch
+
+
 # --- The adapters ------------------------------------------------------------------------
 
 
@@ -934,6 +975,27 @@ class Reader:
     browse: Browse | None = None
     # Raises ToolError for an address that is not a public website (web_pages.check_public).
     check: Callable[[str], Awaitable[None]] = check_public
+    # A page fetched again through the user's home connection (BROWSER_HOME_PROXY), with
+    # no session of theirs: tried first for any page a bot check answered.
+    home: Fetch | None = None
+    # Sites whose pages may open on the user's computer even when a search found them
+    # (WATCHES_COMPUTER_SITES), each with its subdomains: the user listed them.
+    computer_sites: tuple[str, ...] = ()
+
+    def on_computer_list(self, host: str) -> bool:
+        return any(host == site or host.endswith(f".{site}") for site in self.computer_sites)
+
+    async def through_home(self, url: str) -> Page | None:
+        """The page through the user's home connection, or None when there is none, it
+        failed, or the site turned it away there too."""
+        if self.home is None:
+            return None
+        try:
+            page = await self.home(url)
+        except Exception as exc:  # home is off, the proxy refused, a hop not public
+            log.info("Watch page through home failed for %s: %s", site_of(url), exc)
+            return None
+        return None if blocked(page) else page
 
     async def offers_on(
         self, page: Page, watch: WatchQuery, budget: Budget, site: str
@@ -967,9 +1029,13 @@ class Reader:
         except ToolError as exc:
             return visited(SiteResult(status=FAILED, note=str(exc)[:200]), host, how)
         if blocked(page):
-            if not own:
-                return visited(SiteResult(status=NEEDS_COMPUTER), host, how, BLOCKED)
-            return await self.on_computer(url, watch, budget, site_of(url))
+            # The user's home connection first (no session of theirs), then their computer,
+            # only for an address they gave or a site they listed for it.
+            page = await self.through_home(url)
+            if page is None:
+                if not (own or self.on_computer_list(host)):
+                    return visited(SiteResult(status=NEEDS_COMPUTER), host, how, BLOCKED)
+                return await self.on_computer(url, watch, budget, host)
         if page.status >= 400:
             return visited(SiteResult(status=FAILED, note=f"HTTP {page.status}"), host, how)
         offers, status = await self.offers_on(page, watch, budget, site)
@@ -1109,7 +1175,7 @@ class Feed:
             page = await self._reader.fetch(self._url)
         except ToolError as exc:
             return visited(SiteResult(status=FAILED, note=str(exc)[:200]), host, "feed")
-        if blocked(page):
+        if blocked(page) and (page := await self._reader.through_home(self._url)) is None:
             return visited(SiteResult(status=NEEDS_COMPUTER), host, "feed", BLOCKED)
         if page.status >= 400:
             return visited(SiteResult(status=FAILED, note=f"HTTP {page.status}"), host, "feed")
