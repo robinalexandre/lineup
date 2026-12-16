@@ -220,6 +220,7 @@ private struct TranscriptContent: View {
                 .readingColumn()
             }
             .scrollPosition(id: $scrolledID, anchor: .top)
+            .scrollDismissesKeyboard(.interactively)
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting { pin.release() }
                 isScrolling = phase.isScrolling

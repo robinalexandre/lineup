@@ -210,6 +210,10 @@ function activityOf(session: SessionSummary): number {
   return (parseInstant(session.last_at) ?? parseInstant(session.started_at))?.getTime() ?? 0;
 }
 
+export function mostUrgent(statuses: readonly WorkStatus[]): WorkStatus {
+  return MOST_URGENT.find((status) => statuses.includes(status)) ?? 'idle';
+}
+
 interface Ranked {
   rank: number;
   latest: number;

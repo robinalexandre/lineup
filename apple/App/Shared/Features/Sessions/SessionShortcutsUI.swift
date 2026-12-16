@@ -56,14 +56,15 @@ private extension ShortcutKey {
 }
 
 /// The session list's order on screen: the pinned ones, then each computer's repositories and
-/// branches, as `SessionsList` draws them.
+/// branches, as `SessionsList` draws them, without the folded groups.
 enum SessionOrder {
-    static func visibleIDs(_ page: SessionsPage, archivedOnly: Bool, status: @escaping (SessionSummary) -> WorkStatus) -> [String] {
+    static func visibleIDs(
+        _ page: SessionsPage, archivedOnly: Bool, folds: SessionFolds, status: @escaping (SessionSummary) -> WorkStatus
+    ) -> [String] {
         let shown = page.sessions.filter { $0.isArchived == archivedOnly }
         let pinned = archivedOnly ? [] : shown.filter(\.isPinned)
         let tree = SessionTree(archivedOnly ? shown : shown.filter { !$0.isPinned }, status: status)
-        let grouped = tree.computers.flatMap(\.repos).flatMap(\.branches).flatMap(\.sessions)
-        return (pinned + grouped).map(\.id)
+        return (pinned + tree.visibleSessions(folds)).map(\.id)
     }
 }
 

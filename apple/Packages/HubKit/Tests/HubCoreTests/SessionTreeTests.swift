@@ -97,4 +97,32 @@ struct SessionTreeTests {
         #expect(newer.activity == "Bash: ls")
         #expect([SessionAgent(stream: "a", state: .done)].overallStatus == .done)
     }
+
+    @Test("A folded group hides its sessions, at every level, and is remembered")
+    func folds() {
+        let sessions = [
+            SessionSummary(id: "a", machine: "mac", repo: "widgets", branch: "main"),
+            SessionSummary(id: "b", machine: "mac", repo: "widgets", branch: "fix"),
+            SessionSummary(id: "c", machine: "mac", repo: "lineup", branch: "main"),
+            SessionSummary(id: "d", machine: "windows", repo: "widgets", branch: "main"),
+        ]
+        let tree = SessionTree(sessions) { $0.id == "b" ? .needsYou : .idle }
+        func shown(_ folds: SessionFolds) -> Set<String> { Set(tree.visibleSessions(folds).map(\.id)) }
+        let mac = tree.computers.first { $0.machine == "mac" }!
+        let widgets = mac.repos.first { $0.repo == "widgets" }!
+        #expect(mac.status == .needsYou && widgets.status == .needsYou)
+
+        var folds = SessionFolds()
+        #expect(shown(folds) == ["a", "b", "c", "d"])
+        folds.toggle(.branch(widgets.branches.first { $0.branch == "fix" }!.id))
+        #expect(shown(folds) == ["a", "c", "d"])
+        folds.toggle(.repo(widgets.id))
+        #expect(shown(folds) == ["c", "d"])
+        folds.toggle(.computer(mac.id))
+        #expect(shown(folds) == ["d"])
+        #expect(SessionFolds(rawValue: folds.rawValue) == folds)
+        folds.toggle(.computer(mac.id))
+        folds.toggle(.repo(widgets.id))
+        #expect(shown(folds) == ["a", "c", "d"], "a branch folded before stays folded")
+    }
 }

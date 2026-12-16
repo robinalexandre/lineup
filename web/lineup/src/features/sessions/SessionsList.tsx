@@ -11,11 +11,13 @@ import type { SessionSummary } from '../../api/overview';
 import { offersSessionManage, type SearchHit, type SearchScope, type SessionKind } from '../../api/sessions';
 import { manageCopy } from './manageCopy';
 import { Banner, EmptyState, SkeletonRow, StatusGlyph } from '../../design/components';
+import { Icon } from '../../design/Icon';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { clock, parseInstant } from '../../shared/format';
-import { sessionWorkStatus } from '../../shared/workStatus';
+import { sessionWorkStatus, type WorkStatus } from '../../shared/workStatus';
 import { usePendingPrompts } from './remote/queries';
 import { sessionsCopy } from './copy';
+import { useFolds } from './folds';
 import { Glyph } from './Glyph';
 import { transcriptPath } from './links';
 import {
@@ -25,6 +27,7 @@ import {
   indexedSince,
   isDefaultFilter,
   listEndpointFilter,
+  mostUrgent,
   parseQuery,
   plainSnippet,
   queryFilter,
@@ -194,6 +197,29 @@ function failureState(error: unknown, retry: () => void): ReactNode {
 
 // --- The list ------------------------------------------------------------------------------
 
+/** A header's line as a button that folds its group; folded, it says how many sessions it hides. */
+function FoldButton({ folded, onToggle, hidden, children }: { folded: boolean; onToggle: () => void; hidden?: number; children: ReactNode }) {
+  return (
+    <button type="button" className="place-fold" aria-expanded={!folded} onClick={onToggle}>
+      {children}
+      {folded && hidden !== undefined ? <span className="place-fold__count">{hidden}</span> : null}
+      <Icon name={folded ? 'chevronRight' : 'chevronDown'} size={11} />
+    </button>
+  );
+}
+
+/** What a folded group must still show: a session that needs a hand, failed or works. */
+function FoldedStatus({ statuses }: { statuses: readonly WorkStatus[] }) {
+  const status = mostUrgent(statuses);
+  if (status === 'idle' || status === 'done') return null;
+  return (
+    <>
+      <StatusGlyph work={status} decorative />
+      <span className="visually-hidden">{commonCopy.work[status]}</span>
+    </>
+  );
+}
+
 export function SessionsListPane({
   filter,
   onFilter,
@@ -218,6 +244,7 @@ export function SessionsListPane({
   }, [sessions, prompts, filter.archived]);
   const pinned = useMemo(() => (filter.archived ? [] : dedupe(sessions).filter((session) => session.pinned)), [sessions, filter.archived]);
   const sources = list.data?.pages[0]?.data.sources;
+  const folds = useFolds();
 
   let body: ReactNode;
   if (!list.data) {
@@ -251,52 +278,75 @@ export function SessionsListPane({
             </ul>
           </section>
         ) : null}
-        {groups.map((computer, index) => (
-          <section key={computer.machine} className="place-computer" aria-labelledby={`sessions-computer-${index}`}>
-            <h2 className="place-computer__head">
-              <Glyph name="computer" size={14} />
-              <span className="place-computer__name" id={`sessions-computer-${index}`}>
-                {computer.machine}
-              </span>
-              <span className="place-computer__count t-caption">{sessionsCopy.footer.count(computer.count)}</span>
-            </h2>
-            {computer.repos.map((repo) => (
-              <div key={repo.key} className="place-repo">
-                <h3 className={`place-repo__head${repo.repo ? '' : ' t-secondary'}`}>
-                  <Glyph name="folder" size={13} />
-                  <span className="place-repo__name">{repo.repo ?? sessionsCopy.place.noRepo}</span>
-                </h3>
-                {repo.branches.map((branch) => (
-                  <div key={branch.key} className="place-branch">
-                    <h4 className="place-branch__head">
-                      {/* The node carries its most urgent session's state; an idle one keeps the plain branch mark. */}
-                      {branch.status === 'idle' ? <Glyph name="branch" size={12} /> : <StatusGlyph work={branch.status} decorative />}
-                      <span className={`place-branch__name${branch.branch ? ' t-mono' : ' t-secondary'}`}>
-                        {branch.branch ?? sessionsCopy.place.noBranch}
-                      </span>
-                      {branch.worktree ? (
-                        <span className="capsule place-branch__worktree">{sessionsCopy.place.worktree(branch.worktree)}</span>
-                      ) : null}
-                      {branch.status === 'idle' ? null : <span className="visually-hidden">{commonCopy.work[branch.status]}</span>}
-                    </h4>
-                    <ul className="list-section__rows">
-                      {branch.sessions.map((session) => (
-                        <SessionRow
-                          key={session.id}
-                          session={session}
-                          now={now}
-                          grouped
-                          to={transcriptPath(session.id, {}, keep)}
-                          selected={session.id === selectedId}
-                        />
-                      ))}
-                    </ul>
+        {groups.map((computer, index) => {
+          const computerFolded = folds.isFolded('computer', computer.machine);
+          return (
+            <section key={computer.machine} className="place-computer" aria-labelledby={`sessions-computer-${index}`}>
+              <h2 className="place-computer__head">
+                <FoldButton folded={computerFolded} onToggle={() => folds.toggle('computer', computer.machine)}>
+                  <Glyph name="computer" size={14} />
+                  <span className="place-computer__name" id={`sessions-computer-${index}`}>
+                    {computer.machine}
+                  </span>
+                  {computerFolded ? <FoldedStatus statuses={computer.repos.flatMap((repo) => repo.branches.map((branch) => branch.status))} /> : null}
+                  <span className="place-computer__count t-caption">{sessionsCopy.footer.count(computer.count)}</span>
+                </FoldButton>
+              </h2>
+              {(computerFolded ? [] : computer.repos).map((repo) => {
+                const repoFolded = folds.isFolded('repo', repo.key);
+                return (
+                  <div key={repo.key} className="place-repo">
+                    <h3 className={`place-repo__head${repo.repo ? '' : ' t-secondary'}`}>
+                      <FoldButton
+                        folded={repoFolded}
+                        onToggle={() => folds.toggle('repo', repo.key)}
+                        hidden={repo.branches.reduce((count, branch) => count + branch.sessions.length, 0)}
+                      >
+                        <Glyph name="folder" size={13} />
+                        <span className="place-repo__name">{repo.repo ?? sessionsCopy.place.noRepo}</span>
+                        {repoFolded ? <FoldedStatus statuses={repo.branches.map((branch) => branch.status)} /> : null}
+                      </FoldButton>
+                    </h3>
+                    {(repoFolded ? [] : repo.branches).map((branch) => {
+                      const branchFolded = folds.isFolded('branch', branch.key);
+                      return (
+                        <div key={branch.key} className="place-branch">
+                          <h4 className="place-branch__head">
+                            <FoldButton folded={branchFolded} onToggle={() => folds.toggle('branch', branch.key)} hidden={branch.sessions.length}>
+                              {/* The node carries its most urgent session's state; an idle one keeps the plain branch mark. */}
+                              {branch.status === 'idle' ? <Glyph name="branch" size={12} /> : <StatusGlyph work={branch.status} decorative />}
+                              <span className={`place-branch__name${branch.branch ? ' t-mono' : ' t-secondary'}`}>
+                                {branch.branch ?? sessionsCopy.place.noBranch}
+                              </span>
+                              {branch.worktree ? (
+                                <span className="capsule place-branch__worktree">{sessionsCopy.place.worktree(branch.worktree)}</span>
+                              ) : null}
+                              {branch.status === 'idle' ? null : <span className="visually-hidden">{commonCopy.work[branch.status]}</span>}
+                            </FoldButton>
+                          </h4>
+                          {branchFolded ? null : (
+                            <ul className="list-section__rows">
+                              {branch.sessions.map((session) => (
+                                <SessionRow
+                                  key={session.id}
+                                  session={session}
+                                  now={now}
+                                  grouped
+                                  to={transcriptPath(session.id, {}, keep)}
+                                  selected={session.id === selectedId}
+                                />
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                ))}
-              </div>
-            ))}
-          </section>
-        ))}
+                );
+              })}
+            </section>
+          );
+        })}
         {list.hasNextPage ? (
           <MoreRows
             failed={list.isFetchNextPageError}

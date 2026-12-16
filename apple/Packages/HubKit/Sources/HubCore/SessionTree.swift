@@ -1,5 +1,37 @@
 import Foundation
 
+/// Which groups of the sessions tree are folded, kept on the device as one line per group.
+/// Every group is open until the user folds it.
+public struct SessionFolds: Hashable, Sendable, RawRepresentable {
+    public enum Group: Hashable, Sendable {
+        case computer(String)
+        case repo(String)
+        case branch(String)
+
+        var key: String {
+            switch self {
+            case .computer(let id): "computer\u{1F}\(id)"
+            case .repo(let id): "repo\u{1F}\(id)"
+            case .branch(let id): "branch\u{1F}\(id)"
+            }
+        }
+    }
+
+    private var keys: Set<String>
+
+    public init(rawValue: String = "") {
+        keys = Set(rawValue.split(separator: "\n").map(String.init))
+    }
+
+    public var rawValue: String { keys.sorted().joined(separator: "\n") }
+
+    public func contains(_ group: Group) -> Bool { keys.contains(group.key) }
+
+    public mutating func toggle(_ group: Group) {
+        if keys.remove(group.key) == nil { keys.insert(group.key) }
+    }
+}
+
 /// The sessions of a list as a tree: computer, then repository, then worktree or branch
 /// (DESIGN §6.7). Every level is ordered by what needs a hand first, then by the latest
 /// activity; the sessions of a branch keep the list's order (newest first).
@@ -10,6 +42,7 @@ public struct SessionTree: Hashable, Sendable {
 
         public var id: String { machine }
         public var sessions: [SessionSummary] { repos.flatMap(\.sessions) }
+        public var status: WorkStatus { repos.map(\.status).min() ?? .idle }
     }
 
     public struct Repo: Hashable, Sendable, Identifiable {
@@ -20,6 +53,7 @@ public struct SessionTree: Hashable, Sendable {
 
         public var id: String { "\(machine)\u{1F}\(repo ?? "")" }
         public var sessions: [SessionSummary] { branches.flatMap(\.sessions) }
+        public var status: WorkStatus { branches.map(\.status).min() ?? .idle }
     }
 
     /// One checkout: a worktree with its branch, or a branch of the main checkout.
@@ -76,6 +110,14 @@ public struct SessionTree: Hashable, Sendable {
     }
 
     public var isEmpty: Bool { computers.isEmpty }
+
+    /// The sessions on screen, in order: those under a folded computer, repository or branch are not.
+    public func visibleSessions(_ folds: SessionFolds) -> [SessionSummary] {
+        computers.filter { !folds.contains(.computer($0.id)) }
+            .flatMap(\.repos).filter { !folds.contains(.repo($0.id)) }
+            .flatMap(\.branches).filter { !folds.contains(.branch($0.id)) }
+            .flatMap(\.sessions)
+    }
 
     /// Needs a hand or broke, then runs, then the rest: the order of the groups.
     private static func urgency(of status: WorkStatus) -> Int {

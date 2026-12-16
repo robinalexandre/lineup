@@ -1230,8 +1230,12 @@ monospace; a chip "worktree hub-app" when the checkout is a worktree), then its 
 newest first, indented under it. At every level the group that holds a session needing you or
 failed comes first, then one that works, then the rest, ties by the latest activity; the
 order is `SessionTree` (HubCore) and `groupByPlace` (web). The headers are not rows: they
-are never selected and VoiceOver reads them as headings ("Branche fix/x, À toi"). The next
-page is read when the end of the list comes in view. Search results stay a flat list of
+are never selected and VoiceOver reads them as headings ("Branche fix/x, À toi"). Each one is
+a button over its whole width that folds its group (`chevron.down`, turned to the side when
+folded), at the three levels; a folded header keeps its state glyph while a session under it
+needs you, failed or works, and says how many sessions it hides. What is folded stays on the
+device (`sessions.tree.folded`, `lineup.sessions.folded` on the web), and the next and previous session keys skip it.
+The next page is read when the end of the list comes in view. Search results stay a flat list of
 sessions with their hits. Search field always visible.
 
 - Row: the session's status glyph (§4.2: what its computer reports, sharpened by a remote
@@ -1446,10 +1450,17 @@ itself (`session_remote.py on`).
 - **Messages sent**: the running and waiting ones, then the last one ended (for 15 min),
   each on one line: its status glyph, its state, the message's text after it (secondary, cut
   at the tail) and "Annuler" on the trailing edge. What a running message does now is not
-  repeated under it while "En direct" shows it. The states: "En attente de l'ordinateur", "En attente : la
-  session est ouverte dans un terminal" (`held: open_in_terminal`), "En attente : un autre
+  repeated under it while "En direct" shows it. The states: "En attente de l'ordinateur", "En attente :
+  ouverte dans un terminal" (`held: open_in_terminal`), "En attente : un autre
   message tourne" (`busy`), "En cours", "Arrêt demandé", "Terminé", "Échec" (with the hub's
   detail), "Annulé", "Expiré : jamais envoyé"; "Annuler" on a waiting or running one.
+  The whole area takes the height of what it holds, 220 pt at most (120 on a phone held
+  sideways), then scrolls. A message its computer has not taken yet is one short row, in the
+  order it will run: its glyph, its text, why it waits (after it when both fit, else under it)
+  and `ellipsis.circle` with Modifier, Monter, Descendre, Fusionner avec le suivant and
+  Annuler; the same row serves a message waiting in the outbox.
+- **Keyboard**: pulling the transcript down takes it away, and while it is up
+  `keyboard.chevron.compact.down` sits at the end of the field's line.
 - **Prompt cards** (`hubCard`, an amber hairline): `hand.raised` "Autorisation demandée" with
   the tool as a monospaced capsule, the summary and the detail (the command, the edit) in a
   monospaced, horizontally scrolling block; "Autoriser" (prominent) and "Refuser", which asks
