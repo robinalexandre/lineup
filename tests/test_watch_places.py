@@ -184,6 +184,57 @@ async def test_offers_towns_and_a_town_typed_are_found_on_the_map(make):
     assert matching == ["Desk A", "Desk C"]
 
 
+class CachedLocate:
+    """A geocoder that remembers its answers, as Geocoder does."""
+
+    def __init__(self):
+        self.cache, self.requests = {}, []
+
+    async def __call__(self, words):
+        if words not in self.cache:
+            self.requests.append(words)
+            self.cache[words] = (48.80 + len(self.cache) / 1000, 2.30)
+        return self.cache[words]
+
+
+async def test_every_offer_s_town_is_found_in_one_run(make):
+    """The real case: a bike watch on a site listing 30 ads, as many towns. Only the first
+    10 towns were ever looked up, and the others stayed "place unknown"."""
+    locate = CachedLocate()
+    store, runner = make(locate=locate)
+    towns = [f"Ville{n} 440{n:02d}" for n in range(30)]
+    source = Source([
+        offer_at(f"Vélo {n}", f"https://a.example.com/{n}", 100 + n, place=town)
+        for n, town in enumerate(towns)
+    ])  # fmt: skip
+    runner.sources.adapter = lambda _source: source
+    watch = store.add(spec_from({"query": "vélo", "sites": ["https://shop.example.com/p"],
+                                 "criteria": {"place": "near home", "radius_km": 50}},
+                                None, PLACES))  # fmt: skip
+    await runner.run(watch)
+    assert locate.requests == towns
+    assert not [o["title"] for o in watch["offers"] if o["place_unknown"]]
+    await runner.run(watch)
+    assert len(locate.requests) == 30  # asked once each
+
+
+async def test_a_kept_offer_with_a_town_and_no_point_is_found_later(make):
+    """A listing a search found once (not found again) keeps its town: it is located too."""
+    locate = CachedLocate()
+    store, runner = make(locate=locate)
+    watch = store.add(spec_from({"query": "vélo", "sites": ["https://shop.example.com/p"],
+                                 "criteria": {"place": "near home", "radius_km": 50}},
+                                None, PLACES))  # fmt: skip
+    merge(watch, {"any": SiteResult([offer_at("Vélo", "https://a.example.com/1", 90,
+                                              place="Rezé 44400")])}, NOW)  # fmt: skip
+    assert watch["offers"][0]["place_unknown"]
+    source = Source([])
+    runner.sources.adapter = lambda _source: source
+    await runner.run(watch)
+    assert locate.requests == ["Rezé 44400"]
+    assert not watch["offers"][0]["place_unknown"] and watch["offers"][0]["distance_km"]
+
+
 async def test_a_point_s_town_and_postcode_go_into_the_search(make):
     async def area_of(lat, lon):
         return "75007 Paris" if (lat, lon) == HOME else ""

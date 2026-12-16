@@ -472,6 +472,7 @@ from lineup_agent.watch_sites import (
     Reader,
     SearchUrls,
     ebay_marketplace,
+    home_fetcher,
 )
 from lineup_agent.watches import Sources, WatchRunner, WatchStore, build_watch_tools
 from lineup_agent.whatsapp import Waha, WhatsAppChannel
@@ -1371,6 +1372,16 @@ def build_watches(
         model=model,
         search=search,
         browse=bridge.browse if bridge is not None else None,
+        home=(
+            home_fetcher(settings.browser_home_proxy)
+            if settings.watches_through_home and settings.browser_home_proxy
+            else None
+        ),
+        computer_sites=tuple(
+            d.strip().lower().strip(".").removeprefix("www.")
+            for d in settings.watches_computer_sites
+            if d.strip()
+        ),
     )
     ebay = None
     if settings.watches_ebay_client_id and settings.watches_ebay_client_secret:

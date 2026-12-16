@@ -35,6 +35,7 @@ from lineup_agent.watch_sites import (
     checked_offers,
     ebay_marketplace,
     feed_offers,
+    home_fetcher,
     price_in,
     source_of,
     structured_offers,
@@ -346,6 +347,71 @@ async def test_an_address_a_search_or_a_page_found_never_reaches_the_computer():
     assert result.status == NEEDS_COMPUTER and computer.opened == []
     result = await SiteSearch("shop.example.com", reader).collect(WatchQuery("gravel"), Budget(4))
     assert result.status == NEEDS_COMPUTER and computer.opened == []
+
+
+async def test_a_page_a_bot_check_turned_away_goes_through_home_first():
+    """A page a search found, blocked from the server: fetched again through the home
+    connection (no session of the user's), never on the computer."""
+    blocked_url = "https://annonces.example.com/v/1"
+    web = Web({blocked_url: (403, DATADOME)}, {"gravel": [blocked_url]})
+    home_web = Web({blocked_url: PRODUCT})
+    computer = Computer(PRODUCT)
+    reader = Reader(fetch=web.fetch, search=web.search, browse=computer, check=public,
+                    home=home_web.fetch)  # fmt: skip
+    result = await AnySite(reader).collect(WatchQuery("gravel"), Budget(4))
+    assert result.status == OK and result.offers[0].price == 549.0
+    assert home_web.fetched == [blocked_url] and computer.opened == []
+    assert [(v.host, v.outcome) for v in result.visits] == [("annonces.example.com", "read")]
+    # Turned away at home too: blocked, as before.
+    home_web.pages[blocked_url] = (403, DATADOME)
+    result = await AnySite(reader).collect(WatchQuery("gravel"), Budget(4))
+    assert result.status == NEEDS_COMPUTER and computer.opened == []
+
+    async def home_off(url):
+        raise httpx.ConnectError("refused")
+
+    reader.home = home_off
+    result = await AnySite(reader).collect(WatchQuery("gravel"), Budget(4))
+    assert result.status == NEEDS_COMPUTER and computer.opened == []
+
+
+async def test_a_site_the_user_listed_for_the_computer_opens_there_even_found_by_a_search():
+    found = "https://www.annonces.example.com/v/1"
+    other = "https://shop.example.com/s"
+    web = Web({found: (403, DATADOME), other: (403, DATADOME)},
+              {"gravel": [found, other]})  # fmt: skip
+    computer = Computer(PRODUCT)
+    reader = Reader(fetch=web.fetch, search=web.search, browse=computer, check=public,
+                    computer_sites=("annonces.example.com",))  # fmt: skip
+    result = await AnySite(reader).collect(WatchQuery("gravel"), Budget(4))
+    assert computer.opened == [found]
+    assert [o.price for o in result.offers] == [549.0]
+    # A listed name never lets in another site that merely ends the same way.
+    assert not reader.on_computer_list("evilannonces.example.com")
+    assert reader.on_computer_list("annonces.example.com")
+
+
+@respx.mock
+async def test_the_home_connection_checks_every_hop_and_sends_no_cookie():
+    respx.get("https://annonces.example.com/v/1").mock(
+        return_value=httpx.Response(301, headers={"location": "/v/1/"})
+    )
+    respx.get("https://annonces.example.com/v/1/").mock(
+        return_value=httpx.Response(200, text=PRODUCT, headers={"content-type": "text/html"})
+    )
+    respx.get("https://annonces.example.com/v/2").mock(
+        return_value=httpx.Response(302, headers={"location": "http://router.example.com/"})
+    )
+    fetch = home_fetcher("http://home-proxy:8888", check=public)
+    page = await fetch("https://annonces.example.com/v/1")
+    assert (page.url, page.status, page.mimetype) == (
+        "https://annonces.example.com/v/1/",
+        200,
+        "text/html",
+    )
+    assert "cookie" not in respx.calls.last.request.headers
+    with pytest.raises(ToolError):
+        await fetch("https://annonces.example.com/v/2")
 
 
 async def test_the_computer_opens_only_public_addresses_of_the_site_asked():

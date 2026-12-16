@@ -503,6 +503,8 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `WATCHES_EBAY_CLIENT_ID`, `WATCHES_EBAY_CLIENT_SECRET` | unset | An eBay application's keys (developer.ebay.com), for its Browse API; unset, eBay is read through a web search restricted to it. |
 | `WATCHES_EBAY_MARKETPLACE` | after `HOME_COUNTRY` | `EBAY_FR`, `EBAY_US`, `EBAY_GB`...; `EBAY_US` for a country eBay has no site for. |
 | `WATCHES_COMPUTER` | unset | The `MCP_SERVERS` name of the private bridge ([private-bridge.md](private-bridge.md)): the sites that refuse servers are read in the browser on your computer. Unset, they say "needs your computer". |
+| `WATCHES_COMPUTER_SITES` | unset | Sites (comma-separated domains, each with its subdomains) whose pages open on that computer even when a web search found them. List them in the bridge's own setup too. |
+| `WATCHES_THROUGH_HOME` | `true` | A page a bot check answered is fetched again through the home connection (`BROWSER_HOME_PROXY`, [browser.md](browser.md)), with no session of yours, when it is set. |
 
 ### Connectors and hosting
 

@@ -1228,6 +1228,13 @@ class Settings(BaseSettings):
     # servers are read in the browser on your computer. Empty: they show "needs your
     # computer".
     watches_computer: str = ""
+    # Sites read on that computer even when a search found their pages (a site that refuses
+    # servers and isn't in the catalogue), each with its subdomains. List them in the
+    # bridge's own setup too: it opens nothing else.
+    watches_computer_sites: CsvList = []
+    # A page a bot check answered is fetched again through the home connection
+    # (BROWSER_HOME_PROXY, docs/browser.md), with no session of the user's, when it is set.
+    watches_through_home: bool = True
 
     # --- Health: Withings scale (weigh-ins, read-only; docs/health.md) -----------------
     withings_client_id: str | None = None
