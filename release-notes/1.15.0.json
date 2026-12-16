@@ -1,0 +1,29 @@
+{
+  "version": "1.15.0",
+  "notes": {
+    "en": [
+      "Sessions: write to a session left open in a terminal. It goes on from the app at the end of its turn, or at once with Send now.",
+      "Sessions: fold the list by computer, repository and branch.",
+      "Sessions: waiting messages take one short line each, with their actions in a menu.",
+      "Sessions: close the keyboard by pulling the conversation down, or with its new button."
+    ],
+    "fr": [
+      "Sessions : écris à une session restée ouverte dans un terminal. Elle continue depuis l’app à la fin du tour, ou tout de suite avec Envoyer maintenant.",
+      "Sessions : replie la liste par ordinateur, dépôt et branche.",
+      "Sessions : les messages en attente tiennent sur une courte ligne, avec leurs actions dans un menu.",
+      "Sessions : ferme le clavier en tirant la conversation vers le bas, ou avec son nouveau bouton."
+    ],
+    "es": [
+      "Sesiones: escribe a una sesión abierta en un terminal. Sigue desde la app al final de su turno, o enseguida con Enviar ahora.",
+      "Sesiones: contrae la lista por ordenador, repositorio y rama.",
+      "Sesiones: los mensajes en espera ocupan una línea corta, con sus acciones en un menú.",
+      "Sesiones: cierra el teclado tirando de la conversación hacia abajo, o con su nuevo botón."
+    ],
+    "zh-Hans": [
+      "会话：可以给仍在终端中打开的会话发消息。它会在这一轮结束后从 App 继续，或用“立即发送”马上继续。",
+      "会话：可按电脑、仓库和分支折叠列表。",
+      "会话：等待中的消息各占一小行，操作都在菜单里。",
+      "会话：向下拉对话即可收起键盘，也可以用新的按钮。"
+    ]
+  }
+}
