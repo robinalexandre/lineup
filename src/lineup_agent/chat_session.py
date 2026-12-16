@@ -56,6 +56,10 @@ HEARTBEAT_SECONDS = 5 * 60
 PLAN_TAG = "[Plan you proposed and the user approved as shown; do it now as their request:"
 # How the agent learns that the writes it waited for ran on the user's go.
 RESUME_TAG = "[The user gave their go in the chat:"
+# A write named in the chat once it ran, without its arguments (short_summary).
+MAX_SHORT_SUMMARY_CHARS = 90
+# Cut at a colon past this: before it, "Save — to folder: B" would say nothing.
+MIN_SHORT_SUMMARY_CHARS = 30
 MAX_RESUME_CHARS = 30_000
 # A proposal's option when its go is the app's only (an email to send it can't show whole).
 IN_APP = "\x00in-app"
@@ -77,6 +81,8 @@ class Go:
     summaries: dict[int, str]
     report: str
     read: bool
+    # The choice it was answered under, where the code's lines about it go.
+    under: str | None = None
 
 
 class AgentLike(Protocol):
@@ -325,37 +331,60 @@ class ChatSession:
                 result = {"done": [], "failed": [{"number": n, "error": str(exc)} for n in numbers]}
             finally:
                 await ctx.finish()
-            lines = [
-                s.go_done.format(summary=summaries[d["number"]], note=self._noted(d["result"]))
-                for d in result["done"]
-            ]
-            lines += [
-                s.go_failed.format(summary=summaries[f["number"]], error=f["error"])
-                for f in result["failed"]
-            ]
             # What the go itself asked again (something that changed since): a new choice.
             asked = [a for a in ctx.actions if a.get("type") == "proposal"]
-            report = self._with_waiting("\n".join(lines), asked, conv, channel.option_chars)
+            # The model reads back every result, its notes included; the chat shows only a
+            # short line for a write that failed, the agent saying the rest (go_on).
+            ran = self._with_waiting(ran_text(result, summaries), asked, conv)
+            failed = [
+                s.go_failed.format(summary=short_summary(summaries.get(f["number"], "")))
+                for f in result["failed"]
+            ]
+            report = self._with_waiting("\n".join(failed), asked, conv, channel.option_chars)
             conv.messages += [
                 {"role": "user", "content": f"[The user approved in the chat: {numbers}]"},
-                {"role": "assistant", "content": [{"type": "text", "text": report}]},
+                {"role": "assistant", "content": [{"type": "text", "text": ran}]},
             ]
             self._save(conv)
         for poll_id in dict.fromkeys([*([under] if under else []), *(p.poll_id for p in voted)]):
             if poll_id:
                 await channel.mark(poll_id, FAILED if result["failed"] else DONE)
-        await channel.send(report, reply_to=choice_id or None)
+        if report := report.strip():
+            await channel.send(report, reply_to=choice_id or None)
         await self.share_files(conv, ctx.actions)
         if asked:
             await self.send_choices()
-        return Go(voted, result, summaries, report, ctx.tainted)
+        return Go(voted, result, summaries, report, ctx.tainted, choice_id or None)
 
     async def go_on(self, go: Go) -> None:
         """After the user's go: the request it came from picks up, then the plans it
         approved run, each as a request of its own."""
         # An approved plan already runs as a request of its own (run_plans).
-        if any(p.tool != "propose_plan" for p in go.voted):
-            await self.resume_after_go(go.result, go.summaries, read=go.read)
+        resumed = any(p.tool != "propose_plan" for p in go.voted)
+        reply = (
+            await self.resume_after_go(go.result, go.summaries, read=go.read) if resumed else None
+        )
+        # Its apology when the turn broke says nothing of what ran: the code's lines do.
+        if not reply or reply == self._s.fallback_reply:
+            plans = {p.number for p in go.voted if p.tool == "propose_plan"}
+            done = [
+                self._s.go_done.format(summary=short_summary(go.summaries.get(d["number"], "")))
+                for d in go.result["done"]
+                if d["number"] not in plans
+            ]
+            if done:
+                # The line names what ran: it carries what those writes' requests read.
+                ctx = ToolContext(conversation=self.conversation())
+                ctx.read_floor = strictest_read(*(p.read for p in go.voted))
+                token = request_context.set(ctx)
+                try:
+                    await self.channel.send("\n".join(done), reply_to=go.under)
+                finally:
+                    request_context.reset(token)
+        if reply:
+            await self.channel.send(reply)
+        if resumed:
+            await self.send_choices()
         await self.run_plans()
 
     async def decline(
@@ -674,24 +703,46 @@ class ChatSession:
         except Exception:
             log.exception("Another chat could not be told (%s)", self.name)
 
-    def _noted(self, result: object) -> str:
-        """What a write run on the user's go says beside it (nothing to do, a read-back)."""
-        note = result.get("note") if isinstance(result, dict) else None
-        return self._s.go_note.format(note=plain(str(note))) if note else ""
-
-    async def resume_after_go(self, result: dict, summaries: dict[int, str], *, read: bool) -> None:
+    async def resume_after_go(
+        self, result: dict, summaries: dict[int, str], *, read: bool
+    ) -> str | None:
         """The user's go is their answer; the agent picks up where it stopped. What the
-        approved actions read (a page, a search) comes with it, so that run is tainted."""
+        approved actions read (a page, a search) comes with it, so that run is tainted.
+        Its reply, for the caller to send; None when it had nothing to say."""
         if not (result["done"] or result["failed"]):
-            return
-        reply = await self.ask(resume_text(result, summaries), tainted=read, may_be_silent=True)
-        if reply:
-            await self.channel.send(reply)
-        await self.send_choices()
+            return None
+        return await self.ask(resume_text(result, summaries), tainted=read, may_be_silent=True)
 
 
 def _key(choice_id: str) -> str:
     return choice_id.rsplit("_", 1)[-1]
+
+
+def short_summary(summary: str) -> str:
+    """A write in one short line: what it does, without the long arguments its summary
+    shows after a colon (a job's whole request, a message's text)."""
+    summary = " ".join(summary.split())
+    cuts = [
+        at for sep in (" : ", ": ", "：") if (at := summary.find(sep, MIN_SHORT_SUMMARY_CHARS)) > 0
+    ]
+    if cuts and min(cuts) <= MAX_SHORT_SUMMARY_CHARS:
+        return summary[: min(cuts)]
+    if len(summary) <= MAX_SHORT_SUMMARY_CHARS:
+        return summary
+    return summary[: MAX_SHORT_SUMMARY_CHARS - 1].rsplit(" ", 1)[0] + "…"
+
+
+def ran_text(result: dict, summaries: dict[int, str]) -> str:
+    """What ran on the user's go, as the model reads it back: each write with its result's
+    note or its error. Never shown in the chat."""
+    lines = []
+    for d in result["done"]:
+        note = d["result"].get("note") if isinstance(d["result"], dict) else None
+        lines.append(
+            f"✅ {summaries.get(d['number'], '')}" + (f" ({plain(str(note))})" if note else "")
+        )
+    lines += [f"❌ {summaries.get(f['number'], '')}: {f['error']}" for f in result["failed"]]
+    return "\n".join(lines)
 
 
 def resume_text(result: dict, summaries: dict[int, str]) -> str:

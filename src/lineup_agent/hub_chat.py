@@ -1468,10 +1468,13 @@ async def _decide(request: Request, me: Any, approving: bool) -> Response:
 
 def _went(chat: AppChat, thread: str, go: Go, outcome: dict[str, Any]) -> None:
     notes: dict[int, str] = {}
+    # A tool's note is for the model, in English: the agent's reply says what ran. Only an
+    # email's send writes its note for the card (mail_send.Outbox.note), in the user's words.
+    cards = {p.number for p in go.voted if p.card is not None}
     for done in go.result["done"]:
         result = done["result"]
-        note = result.get("note") if isinstance(result, dict) else None
         number = done["number"]
+        note = result.get("note") if isinstance(result, dict) and number in cards else None
         outcome["done"].append(
             {"number": number, "summary": go.summaries.get(number, ""), "note": note}
         )
