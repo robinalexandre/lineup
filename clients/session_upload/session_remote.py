@@ -5456,6 +5456,8 @@ SUPPORTS = (
     "take_over",
     # Runner 1.23: the conversation rewound to a message and forked from it.
     "rewind",
+    # Runner 1.23: the commands and skills a session's folder and its user have, for the app's menu.
+    "slash",
 )
 
 
@@ -5520,6 +5522,7 @@ class Codex:
         "auto": True,
         "start_source": True,
         "compact": False,
+        "slash": True,
     }
 
     def supports_here(self, files: Files) -> dict[str, bool]:
@@ -6850,7 +6853,7 @@ def clis_command(files: Files, config: dict[str, Any], state: str | None, auto: 
 # computer's own switch (``mcp deny``, on by default) refuses the change.
 
 MCP_ID = re.compile(r"mc_[0-9a-f]{16}")
-MCP_KINDS = ("scan", "set")
+MCP_KINDS = ("scan", "set", "commands")
 MCP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@ -]{0,79}")
 MCP_BARE_KEY = re.compile(r"[A-Za-z0-9_-]{1,64}")
 MAX_MCP_SERVERS = 200
@@ -7106,6 +7109,153 @@ def mcp_rights(
     }
 
 
+SLASH_HEAD = 8192
+SLASH_DESCRIPTION = 160
+SLASH_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
+MAX_SLASH_ITEMS = 300
+SLASH_DEPTH = 2
+
+
+def _slash_held(path: Path, limit: Path | None) -> bool:
+    """Whether what ``path`` really is lies inside ``limit``, links resolved. With no limit (the
+    user's own folders, whose links are theirs) anything goes."""
+    if limit is None:
+        return True
+    return inside(os.path.realpath(path), os.path.realpath(limit))
+
+
+def _slash_description(path: Path, limit: Path | None = None) -> str | None:
+    """The ``description`` of a file's front matter (its first lines only), on one line and cut.
+    Nothing else of the file is read or kept."""
+    try:
+        if not _slash_held(path, limit) or not path.is_file():
+            return None
+        with path.open("rb") as fh:
+            head = fh.read(SLASH_HEAD).decode("utf-8", "replace")
+    except OSError:
+        return None
+    lines = head.replace("\r\n", "\n").split("\n")
+    if not lines or lines[0].strip() != "---":
+        return None
+    found: str | None = None
+    for index, line in enumerate(lines[1:], start=1):
+        if line.strip() == "---":
+            break
+        key, _, value = line.partition(":")
+        if key.strip() != "description":
+            continue
+        value = value.strip()
+        if value in ("", ">", "|", ">-", "|-", ">+", "|+"):
+            block = []
+            for follow in lines[index + 1 :]:
+                if not follow.startswith((" ", "\t")):
+                    break
+                block.append(follow.strip())
+            value = " ".join(part for part in block if part)
+        if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        found = value
+        break
+    if not found:
+        return None
+    return su.redact(su.clean_line(found, SLASH_DESCRIPTION)) or None
+
+
+def _slash_skills(folder: Path, limit: Path | None = None) -> list[tuple[str, str | None]]:
+    """The skills in ``folder`` (a directory with a ``SKILL.md``): name and description. With a
+    ``limit`` (a repository's top level, a plugin's root), the folder, each skill and its file must
+    really lie inside it: a link that leaves it is skipped."""
+    found = []
+    try:
+        if not _slash_held(folder, limit):
+            return []
+        for entry in sorted(folder.iterdir()):
+            skill = entry / "SKILL.md"
+            if SLASH_NAME.fullmatch(entry.name) and _slash_held(skill, limit) and skill.is_file():
+                found.append((entry.name, _slash_description(skill, limit)))
+    except OSError:
+        return []
+    return found[:100]
+
+
+def _slash_commands(
+    folder: Path, limit: Path | None = None, depth: int = 1
+) -> list[tuple[str, str | None]]:
+    """The custom commands in ``folder`` (Markdown files, one level of sub-folders too): name
+    and description, under the same ``limit`` as the skills."""
+    found = []
+    try:
+        if not _slash_held(folder, limit):
+            return []
+        for entry in sorted(folder.iterdir()):
+            if not _slash_held(entry, limit):
+                continue
+            if entry.is_dir() and depth < SLASH_DEPTH:
+                found.extend(_slash_commands(entry, limit, depth + 1))
+            elif entry.suffix == ".md" and SLASH_NAME.fullmatch(entry.stem) and entry.is_file():
+                found.append((entry.stem, _slash_description(entry, limit)))
+    except OSError:
+        return []
+    return found[:100]
+
+
+def slash_items(files: Files, config: dict[str, Any], agent: str, cwd: str) -> list[dict[str, Any]]:
+    """The commands and skills a run of ``agent`` in ``cwd`` would take: the user's, the folder's
+    (and its git top's) and the enabled plugins'. A name, a kind, the kind of place and one line of
+    description; never a file's content or a path. The folder must be one offered to the app."""
+    home = files.paths.claude.parent
+    bases = [cwd]
+    top = _git(cwd, "rev-parse", "--show-toplevel").stdout.strip()
+    if top and top != cwd and allowed(config, top):
+        bases.append(top)
+    # A repository may commit a link: nothing of its own folders is read from outside its top level.
+    fence = Path(top if top and allowed(config, top) else cwd)
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def add(kind: str, scope: str, listed: list[tuple[str, str | None]], prefix: str = "") -> None:
+        for name, description in listed:
+            key = (kind, f"{prefix}{name}")
+            if key not in found and len(found) < MAX_SLASH_ITEMS:
+                found[key] = {
+                    "name": key[1],
+                    "kind": kind,
+                    "scope": scope,
+                    "description": description,
+                }
+
+    if agent == "claude":
+        for base in bases:
+            add("command", "project", _slash_commands(Path(base) / ".claude" / "commands", fence))
+            add("skill", "project", _slash_skills(Path(base) / ".claude" / "skills", fence))
+        add("command", "user", _slash_commands(home / ".claude" / "commands"))
+        add("skill", "user", _slash_skills(home / ".claude" / "skills"))
+        for plugin, root in _claude_plugins(home):
+            if SLASH_NAME.fullmatch(plugin):
+                add("command", "plugin", _slash_commands(root / "commands", root), f"{plugin}:")
+                add("skill", "plugin", _slash_skills(root / "skills", root), f"{plugin}:")
+    elif agent == "codex":
+        for base in bases:
+            add("skill", "project", _slash_skills(Path(base) / ".agents" / "skills", fence))
+        add("skill", "user", _slash_skills(home / ".codex" / "skills"))
+        add("skill", "user", _slash_skills(home / ".agents" / "skills"))
+    return list(found.values())
+
+
+def slash_answer(runner: Runner, request: dict[str, Any], cwd: str | None) -> dict[str, Any]:
+    """The menu of a session's commands and skills, or why not: the folder must be one this
+    computer offers to the app."""
+    session_id, agent = request.get("target"), request.get("agent")
+    if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
+        return {"result": "failed", "code": "invalid", "detail": "A request of an unknown shape."}
+    if agent not in MCP_AGENTS:
+        return {"result": "failed", "code": "invalid", "detail": "A request of an unknown shape."}
+    if not cwd:
+        return {"result": "refused", "code": "not_found"}
+    if not os.path.isdir(cwd) or not allowed(runner.config, cwd):
+        return {"result": "refused", "code": "not_allowed"}
+    return {"result": "done", "items": slash_items(runner.files, runner.config, agent, cwd)}
+
+
 def set_mcp(runner: Runner, target: Any) -> dict[str, Any]:
     """Turns a server off or on for the runs of this computer (``agent:name:off|on``). The name
     must be one the scan finds; only this runner's own file changes."""
@@ -7140,7 +7290,9 @@ def answer_mcp(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
             return {"result": "done", **scan_mcp(runner.files, runner.config)}
         if request.get("kind") == "set":
             return set_mcp(runner, request.get("target"))
-    except (OSError, ValueError) as error:
+        if request.get("kind") == "commands":
+            return slash_answer(runner, request, request.get("cwd"))
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         return {"result": "failed", "code": "error", "detail": str(error)[:200]}
     return {"result": "failed", "code": "invalid", "detail": "A request of an unknown shape."}
 
@@ -10274,7 +10426,22 @@ class Runner:
                     if request["id"] in self.mcp_busy:
                         continue
                     self.mcp_busy.add(request["id"])
+                request = {k: v for k, v in request.items() if k != "cwd"}
+                if request["kind"] == "commands":
+                    request["cwd"] = self._slash_folder(request.get("target"), request.get("agent"))
                 threading.Thread(target=self._mcp, args=(request,), daemon=True).start()
+
+    def _slash_folder(self, session_id: Any, agent: Any) -> str | None:
+        """The folder a session works in, found here and never taken from the hub."""
+        if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
+            return None
+        live = self.lives.get(session_id)
+        cwd = live.cwd if isinstance(live, Live) and live.cwd else None
+        if cwd is None and agent == "claude":
+            cwd = latest_cwd(self.paths, session_id)
+        if cwd is None and agent in AGENTS:
+            cwd = AGENTS[agent].session_cwd(self.paths, session_id)
+        return cwd
 
     def _mcp(self, request: dict[str, Any]) -> None:
         try:

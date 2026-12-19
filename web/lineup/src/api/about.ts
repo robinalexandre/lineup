@@ -122,6 +122,9 @@ export const FEATURES = [
   'computers_accounts',
   // The agent time, sessions started and pull requests per week, computer and repository (§8.27).
   'sessions_stats',
+  // A session's commands and skills for the `/` menu, and prompts saved per repository or for all (§8.26).
+  'sessions_slash',
+  'sessions_saved_prompts',
   // The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
   'sessions_last_reply',
   // A push when a run or a terminal session ends, and each device's delivery rules (§11.3).

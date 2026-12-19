@@ -134,6 +134,7 @@ def test_each_computer_lists_the_agents_its_runner_found(client, app_token, runn
             "stop_task",
             "take_over",
             "rewind",
+            "slash",
         ),
         False,
     )

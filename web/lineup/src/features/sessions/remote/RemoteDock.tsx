@@ -111,6 +111,11 @@ import { takeOverAgreed, TakeOverDialog } from './TakeOver';
 import { promptHistory, rememberPrompt, stepRecall, withQuote, withSpoken, type Recall } from './composerAids';
 import { QuoteButton } from './QuoteButton';
 import { useDictation } from './useDictation';
+import { aidsCopy } from '../aids/copy';
+import { withPrompt } from '../aids/model';
+import { SavedPromptsMenu } from '../aids/SavedPrompts';
+import { useAidsMenu } from '../aids/useAidsMenu';
+import '../aids/aids.css';
 import './remote.css';
 
 /** An image picked in the composer, ready to send. */
@@ -200,6 +205,7 @@ export function RemoteDock({
           picks={agentPicks(composer, agent)}
           latest={latestPick(commands.data ?? [])}
           compactTaken={supports.compact === true}
+          agent={agent}
         />
       ) : null}
     </section>
@@ -345,9 +351,12 @@ function Composer({
   picks,
   latest,
   compactTaken,
+  agent,
 }: {
   sessionId: string;
   session: SessionSummary | undefined;
+  /** The session's coding agent: what its `@` mentions and its `/` or `$` commands look like. */
+  agent: string;
   machine: RemoteMachine;
   modes: string[];
   /** The server's default mode ("auto" since the agent's auto mode), when it names one. */
@@ -444,6 +453,18 @@ function Composer({
   const shellOff = shellShown ? shellBlocker(machine) : null;
   const inShell = shell && shellShown && !shellOff;
   const hint = shellOff && (shellHint || text.startsWith('!')) ? shellOff : null;
+  const aids = useAidsMenu({
+    sessionId,
+    agent,
+    enabled: !inShell && !blocker,
+    text,
+    field: input,
+    apply: (value, at) => {
+      setRecall(null);
+      setText(value);
+      requestAnimationFrame(() => input.current?.setSelectionRange(at, at));
+    },
+  });
 
   // A terminal exists only on a hub with `sessions_terminal`, for a computer that takes work now.
   const terminalShown = terminalOffered() && !blocker;
@@ -474,6 +495,7 @@ function Composer({
     if (inShell) setShellKey(newIdempotencyKey());
     setRecall(null);
     setText(value);
+    aids.track();
   };
 
   const finishMarking = (index: number, flattened: Flattened | null, marks: Mark[]) => {
@@ -659,7 +681,18 @@ function Composer({
     input.current?.focus();
   };
 
+  /** A saved prompt goes into the box at the caret and the box keeps the focus: nothing is sent. */
+  const insertPrompt = (prompt: string) => {
+    const next = withPrompt(text, input.current?.selectionStart ?? text.length, prompt);
+    setRecall(null);
+    setText(next.text);
+    toast.show({ text: aidsCopy.saved.inserted });
+    input.current?.focus();
+    requestAnimationFrame(() => input.current?.setSelectionRange(next.caret, next.caret));
+  };
+
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (aids.onKey(event)) return;
     if (
       !inShell &&
       (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
@@ -770,6 +803,7 @@ function Composer({
       ) : null}
       {!inShell && !blocker ? <QuoteButton onQuote={onQuote} /> : null}
       <div className="remote-composer__box">
+        {aids.menu}
         <textarea
           ref={input}
           data-shortcut="composer"
@@ -778,6 +812,10 @@ function Composer({
           value={text}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKey}
+          onSelect={aids.track}
+          onFocus={aids.onFocus}
+          onBlur={aids.onBlur}
+          {...aids.field}
           onPaste={inShell ? undefined : onPaste}
           placeholder={inShell ? shellCopy.placeholder(machine.machine) : copy.placeholder(machine.machine)}
           aria-label={inShell ? shellCopy.label : copy.label}
@@ -864,6 +902,9 @@ function Composer({
               </ul>
             ) : null}
           </div>
+        ) : null}
+        {!inShell ? (
+          <SavedPromptsMenu repo={session?.repo ?? null} current={text} disabled={Boolean(blocker)} onInsert={insertPrompt} />
         ) : null}
         {!inShell && dictation.supported ? (
           <button
