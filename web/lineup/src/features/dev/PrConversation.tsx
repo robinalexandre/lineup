@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { conversationQuery, REACTIONS, type Conversation, type PrComment, type PullRequest, type Reaction } from '../../api/dev';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
-import { offersAutoMerge, offersPrActions } from '../../api/sessionFeedback';
+import { offersAutoMerge, offersPrActions, offersPrManage } from '../../api/sessionFeedback';
 import { EmptyState, SkeletonRow } from '../../design/components';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { agoAge, parseInstant } from '../../shared/format';
@@ -65,6 +65,8 @@ export function stateEntries(
     setDraft: (head: string, draft: boolean) => void;
     setState: (head: string, state: 'open' | 'closed') => void;
     setAutoMerge?: (head: string, enabled: boolean) => void;
+    editPr?: (talk: Conversation) => void;
+    editReviewers?: (talk: Conversation) => void;
   },
 ): MenuEntry[] {
   if (!talk || !talk.can_act || talk.state !== 'open' || isFinal(pr.status)) return [];
@@ -76,7 +78,15 @@ export function stateEntries(
             : { label: devCopy.batch.autoMergeOn, onSelect: () => c.setAutoMerge!(talk.head, true), disabled: offline },
         ]
       : [];
+  const manage: MenuEntry[] =
+    offersPrManage() && c.editPr && c.editReviewers
+      ? [
+          { label: devCopy.conversation.edit, onSelect: () => c.editPr!(talk), disabled: offline },
+          { label: devCopy.conversation.reviewersEdit, onSelect: () => c.editReviewers!(talk), disabled: offline },
+        ]
+      : [];
   return [
+    ...manage,
     ...autoMerge,
     talk.draft
       ? { label: devCopy.conversation.ready, onSelect: () => c.setDraft(talk.head, false), disabled: offline }
@@ -118,6 +128,9 @@ export function ConversationSection({ pr, offline }: { pr: PullRequest; offline:
         <>
           {talk.draft ? <p className="field__help">{devCopy.conversation.isDraft}</p> : null}
           {talk.auto_merge ? <p className="field__help">{devCopy.batch.autoMergeIs}</p> : null}
+          {talk.reviewers && talk.reviewers.length > 0 ? (
+            <p className="field__help">{devCopy.conversation.reviewersAre(talk.reviewers.join(', '))}</p>
+          ) : null}
           {talk.comments.length === 0 ? <p className="dev-card__empty">{devCopy.conversation.none}</p> : null}
           <ul className="dev-rows dev-thread-list">
             {threads.map((thread) => (

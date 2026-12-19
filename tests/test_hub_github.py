@@ -1671,6 +1671,18 @@ async def test_a_run_rerun_keeps_the_odd_rows_of_builds_json(routes):
     assert rows[0]["status"] == "queued" and rows[1:] == ["odd", 3]
 
 
+async def test_rerun_only_the_failed_jobs_of_a_run(routes):
+    path = f"/dev/builds/{build_id(RUN_URL)}/rerun"
+    answer = await post(routes.app, path, routes.token, {"failed_only": True})
+    assert answer.status_code == 202, answer.text
+    assert routes.w.host.asked("POST") == ["repos/acme/widgets/actions/runs/900/rerun-failed-jobs"]
+    assert answer.json()["build"]["status"] == "queued"
+    for wrong in ("yes", 1, None):
+        answer = await post(routes.app, path, routes.token, {"failed_only": wrong})
+        assert_error(answer, 422, "invalid", "failed_only")
+    assert len(routes.w.host.asked("POST")) == 1
+
+
 async def test_rerun_a_run_requeues_it_and_drops_its_old_steps(routes):
     answer = await post(routes.app, f"/dev/builds/{build_id(RUN_URL)}/rerun", routes.token)
     assert answer.status_code == 202, answer.text

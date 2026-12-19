@@ -90,6 +90,17 @@ export function useDevCommands() {
                 (data, answer) => putPr(data, answer.pr),
               ),
           }),
+        editPr: (talk: { head: string; title?: string; description?: string | null }) =>
+          ui.open({
+            kind: 'editPr',
+            prId: item.id,
+            ref,
+            head: talk.head,
+            title: talk.title ?? item.title,
+            description: talk.description === undefined ? null : talk.description,
+          }),
+        editReviewers: (talk: { head: string; reviewers?: string[] }) =>
+          ui.open({ kind: 'reviewers', prId: item.id, ref, head: talk.head, reviewers: talk.reviewers ?? [] }),
         explainHunk: (hunk: HunkRef) =>
           ui.open({ kind: 'toSession', request: { about: { kind: 'pr', id: item.id }, topic: 'hunk', hunk } }),
         askHunk: (hunk: HunkRef) => ui.open({ kind: 'askHunk', prId: item.id, hunk }),
@@ -223,6 +234,16 @@ export function useDevCommands() {
         acknowledge: () => actions.undoable(devCopy.toast.runAcked(title), devWrites.acknowledgeRun(hub, item.id, null)),
         acknowledgeOptions: () => ui.open({ kind: 'ackRun', runId: item.id, title }),
         reactivate: () => actions.undoable(devCopy.toast.runReactivated(title), devWrites.unacknowledgeRun(hub, item.id)),
+        rerunFailed: () =>
+          ui.open({
+            kind: 'confirm',
+            title: devCopy.confirm.confirmRerunFailed(title),
+            button: devCopy.confirm.rerunFailed,
+            onConfirm: () =>
+              actions.host(devCopy.toast.rerun(title), () => rerunBuild(hub, item.id, undefined, true), (data, answer) =>
+                putBuild(data, answer.build),
+              ),
+          }),
         rerun: () =>
           ui.open({
             kind: 'confirm',

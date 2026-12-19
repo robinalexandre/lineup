@@ -138,6 +138,18 @@ GitHub only: Azure DevOps and GitLab PRs show none of these. Verified against re
 GitHub answers only; the GraphQL calls for ready and draft were never run against GitHub
 from here.
 
+**Reviewers, title and description, failed jobs.** On an open GitHub PR the menu also asks
+people to review it (their GitHub logins) and stops asking the ones already asked, and edits
+the PR's title and description. Same rules: the head commit shown goes with it, a push in
+between refuses, GitHub's own refusal is shown as is. The description is edited as GitHub has
+it: when it is too long or looks like it holds a key, it is left alone and edited on GitHub.
+On a failed GitHub Actions run, "Re-run failed jobs" runs again only what failed, where the
+run's "Re-run" runs it all
+([hub-api.md §7.3 and §7.4](hub-api.md#74-a-pull-requests-conversation-and-its-actions-github-only)).
+Verified against recorded GitHub answers only; never run against GitHub from here. Not built
+yet: marking files viewed (synced with GitHub), the merge queue, resolving review threads
+once the session's next push lands, and stacked pull requests.
+
 **Deployments waiting for you.** A GitHub Actions run deploying to a protected environment
 waits for one of the reviewers the environment names. Lineup lists those runs in the
 repositories you follow for CI, with what they deploy (workflow, branch, commit), and, when

@@ -739,12 +739,14 @@ FEATURES: tuple[Feature, ...] = (
         # user's review notes pinned on them (hub_pr_notes.py), its conversation and the
         # actions taken in it (hub_pr_actions.py), and the deployments waiting for the
         # user's review (hub_deployments.py), and GitHub's auto-merge turned on or off
-        # (hub_pr_actions.py).
+        # (hub_pr_actions.py), reviewers asked and taken off, a title and a description
+        # edited, and only a run's failed jobs run again (dev_pr_manage).
         also=(
             "dev_pr_files",
             "dev_pr_notes",
             "dev_pr_actions",
             "dev_auto_merge",
+            "dev_pr_manage",
             "dev_deployments",
         ),
     ),

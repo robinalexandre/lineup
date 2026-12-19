@@ -110,7 +110,11 @@ draft's new topic `batch` with its optional `items`: an older server lists no su
 app offers one send per item as before; an older app never asks. GitHub's auto-merge
 (`dev_auto_merge`, listed with `dev`, [hub-api.md §7.4](hub-api.md#74-a-pull-requests-conversation-and-its-actions-github-only))
 adds one route and an optional `auto_merge` field on the conversation: an older app skips
-the field, an older server lists no name and the app shows no auto-merge toggle.
+the field, an older server lists no name and the app shows no auto-merge toggle. Reviewers
+asked and removed, a PR's title and description edited, and only a run's failed jobs re-run
+(`dev_pr_manage`, listed with `dev`, same section) add two routes, the optional `failed_only`
+of the run re-run and the optional `title`, `description` and `reviewers` of the conversation:
+an older app skips the fields, an older server lists no name and the app offers none of it.
 
 A watch's radius in metres (`watches_radius_m`, listed with `watches`,
 [hub-api.md §26](hub-api.md#26-watches)) is one new field, `radius_m`, beside `radius_km`.

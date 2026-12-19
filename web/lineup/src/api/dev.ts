@@ -502,8 +502,13 @@ export function rerunCheck(client: HubClient, id: string, name: string, key = ne
   });
 }
 
-export function rerunBuild(client: HubClient, id: string, key = newIdempotencyKey()) {
-  return client.request<BuildAnswer>(`/dev/builds/${enc(id)}/rerun`, { method: 'POST', idempotencyKey: key });
+export function rerunBuild(client: HubClient, id: string, key = newIdempotencyKey(), failedOnly = false) {
+  return client.request<BuildAnswer>(`/dev/builds/${enc(id)}/rerun`, {
+    method: 'POST',
+    // Only the failed jobs: `dev_pr_manage`; the body is left empty for the whole run, as before.
+    ...(failedOnly ? { body: { failed_only: true } } : {}),
+    idempotencyKey: key,
+  });
 }
 
 // --- A GitHub PR's conversation and its actions (§7.4, feature `dev_pr_actions`) ------------
@@ -534,6 +539,11 @@ export interface Conversation {
   draft: boolean;
   /** GitHub's auto-merge is on (`dev_auto_merge`); absent on an older server. */
   auto_merge?: boolean;
+  /** The PR's title, its description (null: too long or holding a key, edited on GitHub) and the
+   * logins asked to review (`dev_pr_manage`); absent on an older server. */
+  title?: string;
+  description?: string | null;
+  reviewers?: string[];
   author: string;
   me: string | null;
   can_act: boolean;
@@ -583,6 +593,36 @@ export function setAutoMerge(client: HubClient, id: string, head: string, enable
   return client.request<PRAnswer & { auto_merge: boolean }>(`/dev/prs/${enc(id)}/auto-merge`, {
     method: 'POST',
     body: { head, enabled },
+    idempotencyKey: key,
+  });
+}
+
+/** Ask people to review and stop asking others (`dev_pr_manage`, §7.4). */
+export function setReviewers(
+  client: HubClient,
+  id: string,
+  head: string,
+  change: { add: string[]; remove: string[] },
+  key = newIdempotencyKey(),
+) {
+  return client.request<PRAnswer & { reviewers: string[] }>(`/dev/prs/${enc(id)}/reviewers`, {
+    method: 'POST',
+    body: { head, ...change },
+    idempotencyKey: key,
+  });
+}
+
+/** Change the title and the description of an open PR (`dev_pr_manage`, §7.4). */
+export function editPullRequest(
+  client: HubClient,
+  id: string,
+  head: string,
+  change: { title?: string; description?: string },
+  key = newIdempotencyKey(),
+) {
+  return client.request<PRAnswer & { title: string; description: string | null }>(`/dev/prs/${enc(id)}/edit`, {
+    method: 'POST',
+    body: { head, ...change },
     idempotencyKey: key,
   });
 }

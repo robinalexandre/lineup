@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { buildQuery, type Build, type BuildStep, type Issue, type ReviewRequest } from '../../api/dev';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
-import { offersSessionFeedback } from '../../api/sessionFeedback';
+import { offersPrManage, offersSessionFeedback } from '../../api/sessionFeedback';
 import { SkeletonRow } from '../../design/components';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { agoAge, clock, parseInstant, parseMoment, shortDate } from '../../shared/format';
@@ -138,6 +138,9 @@ export function RunDetail({ run }: { run: Build }) {
   if (run.ack) entries.push({ label: devCopy.action.reactivate, onSelect: c.reactivate });
   const toSession = offersSessionFeedback() && (run.status === 'failed' || run.status === 'partially succeeded');
   if (toSession) entries.push({ label: devCopy.toSession.menuCi, onSelect: c.sendCi });
+  if (offersPrManage() && canRerun && run.status === 'failed') {
+    entries.push({ label: devCopy.confirm.rerunFailed, onSelect: c.rerunFailed, disabled: offline });
+  }
   entries.push(
     { label: devCopy.action.diagnose, onSelect: c.diagnose },
     'separator',

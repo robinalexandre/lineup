@@ -1036,6 +1036,8 @@ class GitHubHost:
 
     async def rerun_run(self, ref: RunRef) -> None:
         await self.call("POST", f"repos/{ref.owner}/{ref.repo}/actions/runs/{ref.run}/rerun")
+        """Re-runs the run whole, or only its failed jobs (and the jobs that need them)."""
+        again = "rerun-failed-jobs" if failed_only else "rerun"
 
     async def job(self, ref: PullRef, job: int) -> Any:
         return await self._get(f"repos/{ref.owner}/{ref.repo}/actions/jobs/{job}")
@@ -2142,7 +2144,7 @@ def _builds(github: HubGitHub) -> list[dict[str, Any]]:
 @router.post("/dev/builds/{build}/rerun")
 async def rerun_build(build: str, request: Request, me: AppDevice) -> Response:
     github = github_of(request)
-    await read_json(request)
+    body = await read_json(request)
     if not _BUILD_ID.fullmatch(build):
         raise not_found("No such run.")
     row = next((r for r in _builds(github) if build_id(r["url"]) == build), None)
@@ -2156,8 +2158,11 @@ async def rerun_build(build: str, request: Request, me: AppDevice) -> Response:
     ref = run_ref(url)
     if ref is None:
         raise HubError(409, "host_unreachable", "Not a GitHub Actions run the hub can reach.")
+    failed_only = body.get("failed_only", False)
+    if not isinstance(failed_only, bool):
+        raise invalid("failed_only", "failed_only is true (only the failed jobs) or false.")
     try:
-        await github.host.rerun_run(ref)
+        await github.host.rerun_run(ref, failed_only)
     except (HostDown, HostRefused) as exc:
         raise _host_error(exc) from exc
     log.info("Hub: run %s of %s/%s rerun from device %s", ref.run, ref.owner, ref.repo, me.id)
