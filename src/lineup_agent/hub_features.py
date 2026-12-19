@@ -642,7 +642,8 @@ FEATURES: tuple[Feature, ...] = (
         # several of a PR's items in one message (the draft's topic ``batch``, §8.5);
         # a `!` command run in a session's folder, each computer turning it on itself;
         # saved quick commands per repo, offered before a free `!` command;
-        # each session's coding agent, and new sessions with Codex (``agent``, per computer);
+        # each session's coding agent, and new sessions with Codex or an ACP agent (Gemini,
+        # OpenCode, Copilot, Cursor) (``agent``, per computer);
         # one prompt raced by several agents and models, compared, one kept (§8.10);
         # each session's changes and the notes on them (hub_session_changes.py, §8.12);
         # each session's files, listed and opened read-only, and a file added from a trusted

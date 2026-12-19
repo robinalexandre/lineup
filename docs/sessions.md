@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **What it does** | Your Claude Code sessions (and Codex CLI ones, [Other coding agents](#other-coding-agents)), from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked; Claude's plan on each session, its steps ticking as it works ([Claude's plan](#claudes-plan)); a terminal session's live state (working, needs you, done, failed) within seconds, its waits in Today's "Needs you" ([Live state of terminal sessions](#live-state-of-terminal-sessions)). Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). Each computer's battery, CPU, memory, free disk and uptime, with a warning when the disk is almost full or the battery low while a session runs ([Computers at a glance](#computers-at-a-glance)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)), one prompt raced by several agents and models in their own worktrees, compared side by side and one kept ([Racing agents on one task](#racing-agents-on-one-task)), a session started from an issue or a pull request on a base you choose ([Starting from an issue or a pull request](#starting-from-an-issue-or-a-pull-request)), and, where you allow it on the computer, a `!` shell command run in the session's folder, its output joining the transcript ([Shell commands from the app](#shell-commands-from-the-app)). |
+| **What it does** | Your Claude Code sessions (and Codex CLI ones, and driven from the app Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor's CLI, [Other coding agents](#other-coding-agents)), from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked; Claude's plan on each session, its steps ticking as it works ([Claude's plan](#claudes-plan)); a terminal session's live state (working, needs you, done, failed) within seconds, its waits in Today's "Needs you" ([Live state of terminal sessions](#live-state-of-terminal-sessions)). Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). Each computer's battery, CPU, memory, free disk and uptime, with a warning when the disk is almost full or the battery low while a session runs ([Computers at a glance](#computers-at-a-glance)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)), one prompt raced by several agents and models in their own worktrees, compared side by side and one kept ([Racing agents on one task](#racing-agents-on-one-task)), a session started from an issue or a pull request on a base you choose ([Starting from an issue or a pull request](#starting-from-an-issue-or-a-pull-request)), and, where you allow it on the computer, a `!` shell command run in the session's folder, its output joining the transcript ([Shell commands from the app](#shell-commands-from-the-app)). |
 | **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. On each computer, Python 3.9 or later and the uploader (`clients/session_upload/session_upload.py`) paired with the hub. To talk to sessions from the app: the runner beside it (`session_remote.py`), paired and turned on, and Claude Code on that computer. |
 | **Settings** | `HUB_SESSIONS=true`; whether sessions are Pro is the rule set's kind `session` (`HUB_PRO_KINDS`, or the app's settings). All of them: [settings.md](settings.md#coding-sessions). Talking from the app has no setting: each computer is turned on in the app and on the computer. |
 | **Check it works** | Add a computer from the app ([Adding a computer](#adding-a-computer)), work a minute in Claude Code, then `python3 -I ~/.claude/hooks/session_upload.py status --check`: it names the hub and the last send. The session shows in Lineup's Sessions. For the runner: `python3 -I ~/.claude/hooks/session_remote.py status`, then `run --once` with a message waiting. |
@@ -1015,6 +1015,59 @@ in the last 30 seconds, the same rule as an open Claude Code session.
 A session started from the app keeps the hub's id; the Codex thread it became is kept on the
 computer (`~/.claude/session-upload/codex-sessions.json`) and sent as the session's
 `native_id`, which the resume line uses.
+
+#### Agents through the Agent Client Protocol
+
+[Gemini CLI](https://github.com/google-gemini/gemini-cli), [OpenCode](https://opencode.ai),
+[GitHub Copilot CLI](https://github.com/github/copilot-cli) and Cursor's CLI
+(`cursor-agent`) are driven from the app through the [Agent Client
+Protocol](https://agentclientprotocol.com) (ACP): JSON-RPC on the agent's own stdin and
+stdout. One adapter in the runner speaks it for all four (`AcpRun`); what differs per agent
+is a table (`ACP_QUIRKS` in `session_remote.py`), from how Orca (MIT, stablyai/orca)
+launches each. Each message starts the agent's ACP server, which ends with the turn:
+`initialize`, then `session/new` (or `session/load`, or `session/resume`, for a session the
+runner already opened, the replay of its past never shown), the text as one `session/prompt`,
+the agent's `session/update` notifications as the live activity (tool calls as one line each,
+each reply as it streams, its plan as the plan, its thoughts never), and `session/cancel`
+then the process's end for a stop from the app.
+
+| Agent | Program, as started | Minimum release | Environment | Transcript on disk |
+|---|---|---|---|---|
+| Gemini CLI | `gemini --acp --approval-mode default` (the flag overrides a saved `defaultApprovalMode` that would approve edits unasked) | 0.68.0 | `NO_BROWSER=true` (signed out, it would open a browser here and wait) | `~/.gemini` (not listed yet) |
+| OpenCode | `opencode acp` | 1.18.31 (1.x), 2.0.14 (2.x) | `OPENCODE_CLIENT=acp`, `OPENCODE_ENABLE_QUESTION_TOOL=false` (1.x cannot answer ACP questions) | `~/.local/share/opencode` (not listed yet) |
+| GitHub Copilot CLI | `copilot --acp` | 1.0.88 | `COPILOT_ALLOW_ALL` and `COPILOT_ASSISTED_APPROVAL` removed (they would widen what asks you, or abort its startup) | `~/.copilot` (not listed yet) |
+| Cursor CLI | `cursor-agent --disable-auto-update acp` | 2.0.13 (2.x), 2026.10.21 (calendar builds) | none | `~/.cursor/acp-sessions` (not listed yet) |
+
+The runner reads `--version` before each run and refuses a release below its line's minimum,
+in words. The program is found on the `PATH` (or named in `remote.json`: `"gemini":
+"/path/to/gemini"`), and the computer reports the agent as installed only when it is; the
+app lists what the runner reports.
+
+What these agents do from the app, and what they never do:
+
+- **Every permission request goes to the app.** The agent asks (`session/request_permission`)
+  and the app's yes answers with the agent's own *allow once* option; a no, no answer in time
+  or any failure answers *reject once* (or a cancel when the agent offers none). The runner
+  never picks an "always" option. In `acceptEdits` mode only a request for a file edit is
+  answered by the runner itself, as allowed once; everything else still asks you.
+- **No `plan` or `auto` mode,** because ACP has no read-only mode every agent keeps and no
+  reviewer of Lineup's own to trust: the runner refuses them in words. No flag that skips an
+  agent's approvals is ever passed, and the environment variables that would are removed.
+- **Nothing offered through the protocol:** no `fs` and no `terminal` capability, so an agent
+  writes and runs only through its own tools, each of which asks. The agent's own settings
+  (a saved allow-all, say) are the agent's: Lineup removes the ones it knows of, not all.
+- **Text only, no model or effort from the app, no questions, no "always for this session",
+  no `!` shell command, no "send now", no Remote Control, no take over, no Compact,** and no
+  pull request head that may come from a fork or worktree sharing `node_modules` or `.venv`
+  (Lineup cannot guard these agents there), as for Codex.
+- **A session is the agent's own.** The runner keeps the agent's session id, its folder and the
+  commands it sent in `~/.claude/session-upload/acp-sessions.json`, to open the same session for
+  the next message; a command the runner already wrote before it restarted is never sent twice.
+  The agent's own transcript is not read yet, so these sessions are listed by what the app
+  started, with their live activity, and have no resume line in the app.
+
+Not seen working yet: none of the four ran for real. The protocol was written from the ACP
+specification and Orca's launch table and run against a stand-in on stdio.
 
 ### Racing agents on one task
 

@@ -43,6 +43,7 @@ import tempfile
 import threading
 import time
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
@@ -5306,7 +5307,7 @@ find_claude = find_program
 # message on stdin and never on the command line. What an adapter cannot guard it refuses
 # (``refusal``) rather than run unguarded. Claude Code is the reference.
 
-AGENT_IDS = ("claude", "codex")
+AGENT_IDS = ("claude", "codex", "gemini", "opencode", "copilot", "cursor")
 # What each agent can do from the app, as the runner reports it (``agents`` of its poll).
 SUPPORTS = (
     "prompts",
@@ -5446,7 +5447,719 @@ class Codex:
         return CodexRun(runner, delivery)
 
 
-AGENTS: dict[str, Any] = {"claude": ClaudeCode(), "codex": Codex()}
+# --- ACP agents: Gemini CLI, OpenCode, GitHub Copilot CLI, Cursor's CLI -------------------
+#
+# The Agent Client Protocol (agentclientprotocol.com): JSON-RPC 2.0 on the agent's stdin and
+# stdout, one JSON object per line. The runner is the client: it starts the agent's own ACP
+# server per message (the way ``CodexRun`` starts ``codex exec``), opens or loads the agent's
+# session, sends the prompt and reads the agent's updates for the app's live activity. What
+# differs from one agent to the next (its command line, environment, the release it takes
+# ACP from) is the ``ACP_QUIRKS`` table; the protocol code knows no agent by name.
+#
+# What the runner never does, whatever the agent asks: write a file or run a program for it
+# (it offers no ``fs`` or ``terminal`` capability), approve a request on its own past the
+# mode's rule, pick an "always" option, or start the agent with a flag that skips its
+# approvals. The agent decides what needs a request; every request reaches the app.
+
+ACP_PROTOCOL_VERSION = 1
+ACP_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
+ACP_STEP_SECONDS = 180
+ACP_CANCEL_WAIT = 10
+ACP_PLAN_STATUS = {"pending": "", "in_progress": "in_progress", "completed": "completed"}
+# ACP's tool kinds, as the names the app already knows from Claude Code's tools.
+ACP_TOOLS = {
+    "read": "Read",
+    "edit": "Edit",
+    "delete": "Edit",
+    "move": "Edit",
+    "search": "Grep",
+    "execute": "Bash",
+    "fetch": "WebFetch",
+    "think": "Think",
+}
+# The modes an ACP agent takes from the app. ``plan`` and ``auto`` are not here: ACP has no
+# read-only mode every agent keeps, and no reviewer of Lineup's own to trust.
+ACP_MODES = ("default", "acceptEdits")
+ACP_UNSUPPORTED_MODE = (
+    "{name} runs in the default and accept-edits modes from Lineup: every request it makes "
+    "asks you (accept-edits allows its file edits)."
+)
+UNTRUSTED_ACP = (
+    "{name} cannot ignore a repository's own configuration: a pull request head that may be "
+    "a fork runs with Claude Code only."
+)
+
+
+@dataclass(frozen=True)
+class AcpQuirks:
+    """What one agent's ACP server needs, from how Orca (MIT, stablyai/orca) launches it.
+
+    ``floors`` are the lowest releases that serve ACP, ascending: a version is checked against
+    the last floor at or below its major release (the first one for older majors), so two
+    release lines (OpenCode 1.x and 2.x) each have their own."""
+
+    id: str
+    name: str
+    program: str
+    args: tuple[str, ...]
+    floors: tuple[str, ...] = ()
+    env: tuple[tuple[str, str], ...] = ()
+    # Variables taken out of the agent's environment: they would widen its approvals.
+    scrub: tuple[str, ...] = ()
+    # The agent's own transcript or session store, where one is known (docs/sessions.md).
+    store: str = ""
+
+
+ACP_QUIRKS: dict[str, AcpQuirks] = {
+    "gemini": AcpQuirks(
+        id="gemini",
+        name="Gemini CLI",
+        program="gemini",
+        # The flag overrides a saved defaultApprovalMode that would approve edits unasked.
+        args=("--acp", "--approval-mode", "default"),
+        # 0.68.0 is the first that finishes replaying a loaded session before answering.
+        floors=("0.68.0",),
+        # Signed out, Gemini would open a browser on this computer and wait for it.
+        env=(("NO_BROWSER", "true"),),
+        store="~/.gemini",
+    ),
+    "opencode": AcpQuirks(
+        id="opencode",
+        name="OpenCode",
+        program="opencode",
+        args=("acp",),
+        floors=("1.18.31", "2.0.14"),
+        # 1.x cannot answer ACP's questions: its question tool stays off.
+        env=(("OPENCODE_CLIENT", "acp"), ("OPENCODE_ENABLE_QUESTION_TOOL", "false")),
+        store="~/.local/share/opencode",
+    ),
+    "copilot": AcpQuirks(
+        id="copilot",
+        name="GitHub Copilot CLI",
+        program="copilot",
+        args=("--acp",),
+        # Earlier releases ran ACP without the enterprise's managed settings.
+        floors=("1.0.88",),
+        # An inherited allow-all would widen what asks you; the assisted one aborts startup.
+        scrub=("COPILOT_ALLOW_ALL", "COPILOT_ASSISTED_APPROVAL"),
+        store="~/.copilot",
+    ),
+    "cursor": AcpQuirks(
+        id="cursor",
+        name="Cursor CLI",
+        program="cursor-agent",
+        args=("--disable-auto-update", "acp"),
+        # Calendar-versioned builds (2026.10.21) and the 2.x line each have a floor; the
+        # ascending order is by release date, so the major picks (see acp_floor).
+        floors=("2026.10.21", "2.0.13"),
+        store="~/.cursor",
+    ),
+}
+
+
+def acp_floor(quirks: AcpQuirks, version: str) -> str | None:
+    """The lowest release of ``version``'s own line that serves ACP, None when the agent has
+    no floor. Cursor's calendar builds (a major of 2000 or more) and its 2.x line are told
+    apart by the major; any other agent's floors are tried the way Orca's are."""
+    if not quirks.floors:
+        return None
+
+    def major(text: str) -> int:
+        head = text.split(".")[0]
+        return int(head) if head.isdigit() else 0
+
+    mine = major(version)
+    same = [f for f in quirks.floors if (major(f) >= 2000) == (mine >= 2000)] or list(quirks.floors)
+    same.sort(key=major)
+    below = [f for f in same if major(f) <= mine]
+    return below[-1] if below else same[0]
+
+
+def acp_version_refusal(quirks: AcpQuirks, found: str | None) -> str | None:
+    """Why this release of the agent is not run: older than the first that serves ACP. A
+    version that cannot be read is let through (the agent's own error then says why)."""
+    if found is None:
+        return None
+    floor = acp_floor(quirks, found)
+    if floor is None:
+        return None
+    try:
+        old = tuple(int(p) for p in found.split(".")) < tuple(int(p) for p in floor.split("."))
+    except ValueError:
+        return None
+    if not old:
+        return None
+    return (
+        f"{quirks.name} {found} is too old to be driven from Lineup: update it to {floor} or later."
+    )
+
+
+def acp_args(quirks: AcpQuirks, program: str, command: dict[str, Any]) -> list[str]:
+    """The agent's own ACP command line, fixed per agent: never a flag from the command, and
+    never one that skips its approvals."""
+    if command["permission_mode"] not in ACP_MODES:
+        raise RuntimeError(ACP_UNSUPPORTED_MODE.format(name=quirks.name))
+    return [program, *quirks.args]
+
+
+def acp_env(quirks: AcpQuirks, base: dict[str, str]) -> dict[str, str]:
+    env = dict(base)
+    for name in quirks.scrub:
+        env.pop(name, None)
+    env.update(quirks.env)
+    return env
+
+
+def acp_state(files: Files) -> dict[str, dict[str, Any]]:
+    """The runner's map of the hub's session ids to the agent's own session (id, folder and
+    the commands it took): an ACP agent keeps its sessions itself, and the runner keeps what it
+    needs to open the same one for the next message."""
+    data = su.read_json(files.home / "acp-sessions.json", {})
+    if not isinstance(data, dict):
+        return {}
+    return {
+        k: v
+        for k, v in data.items()
+        if isinstance(k, str) and SESSION_ID.fullmatch(k) and isinstance(v, dict)
+    }
+
+
+def acp_remember(files: Files, session_id: str, **fields: Any) -> None:
+    if not SESSION_ID.fullmatch(session_id):
+        return
+    known = acp_state(files)
+    entry = dict(known.get(session_id, {}))
+    entry.update(fields)
+    known[session_id] = entry
+    su.private_dir(files.home)
+    su.write_json(files.home / "acp-sessions.json", dict(list(known.items())[-5000:]))
+
+
+def acp_tool_input(kind: str, update: dict[str, Any]) -> dict[str, Any]:
+    """A tool call as the app's labels read it (``Bash`` with a command, ``Edit`` with a
+    file), from an ACP tool call's raw input, locations and title."""
+    raw = update.get("rawInput")
+    raw = raw if isinstance(raw, dict) else {}
+    where = update.get("locations")
+    path = None
+    if isinstance(where, list) and where and isinstance(where[0], dict):
+        path = where[0].get("path")
+    for key in ("file_path", "path", "filePath", "filepath"):
+        if path is None and isinstance(raw.get(key), str):
+            path = raw[key]
+    title = update.get("title") if isinstance(update.get("title"), str) else ""
+    if kind == "execute":
+        command = raw.get("command")
+        if isinstance(command, list):
+            command = " ".join(str(part) for part in command)
+        return {"command": command if isinstance(command, str) else title}
+    if kind in ("edit", "delete", "move", "read") and isinstance(path, str):
+        return {"file_path": path}
+    return {"description": title} if title else {}
+
+
+class AcpStopped(Exception):
+    """The run ended on a stop from the app, or past its time limit."""
+
+
+class AcpActivity(CodexActivity):
+    """What an ACP agent does, from its ``session/update`` notifications: a line per tool call
+    (once, under its call id), each reply's text as it streams, its plan as the app's plan and
+    the turn's end. Its thoughts never leave."""
+
+    def add(self, command_id: str, event: dict[str, Any]) -> None:
+        update = event.get("update") if isinstance(event, dict) else None
+        if not isinstance(update, dict):
+            return
+        kind = update.get("sessionUpdate")
+        if kind == "agent_message_chunk":
+            content = update.get("content")
+            text = content.get("text") if isinstance(content, dict) else None
+            if isinstance(text, str) and text:
+                self._text(command_id, "acp", text, append=True)
+        elif kind == "tool_call":
+            call_id = str(update.get("toolCallId") or "")[:100]
+            what = update.get("kind") if isinstance(update.get("kind"), str) else "other"
+            tool = ACP_TOOLS.get(what, "Tool")
+            title = update.get("title") if isinstance(update.get("title"), str) else ""
+            if tool in ("Bash", "Edit", "Read", "Grep", "WebFetch"):
+                line = activity_line(tool, acp_tool_input(what, update))
+            else:
+                line = activity_line(title or "a tool", None)
+            self._tool(command_id, call_id, tool, line)
+        elif kind == "plan":
+            entries = update.get("entries")
+            todos = (
+                [
+                    {
+                        "content": e.get("content"),
+                        "status": ACP_PLAN_STATUS.get(str(e.get("status")), ""),
+                    }
+                    for e in entries
+                    if isinstance(e, dict)
+                ]
+                if isinstance(entries, list)
+                else []
+            )
+            if su.plan_tool_use(self.plan, "TodoWrite", {"todos": todos}, None, su.clean_line):
+                self.planned.add(command_id)
+
+
+class AcpRun(Live):
+    """One message to an ACP agent: its server started for it (``initialize``, then
+    ``session/new``, or ``session/load`` for a session it already has), the text as one
+    ``session/prompt``, its updates read for the live activity and its answer for the end.
+    Its permission requests go to the app; a second message to the session waits for this one
+    (the process ends with its turn); stopping sends ``session/cancel`` and then ends it."""
+
+    def __init__(self, runner: Runner, first: Delivery) -> None:
+        super().__init__(runner, first)
+        self.agent = agent_of(first.command)
+        self.quirks = ACP_QUIRKS[self.agent]
+        self.activity = AcpActivity()
+        self.acp_session: str | None = None
+        self.replaying = False
+        self.ids = 0
+        self.waiting: dict[int, tuple[threading.Event, list[Any]]] = {}
+        self.writing = threading.Lock()
+        self.capabilities: dict[str, Any] = {}
+
+    def accepts(self, command: dict[str, Any]) -> bool:
+        return False
+
+    def add(self, delivery: Delivery) -> bool:
+        return False
+
+    # --- JSON-RPC ----------------------------------------------------------------------
+
+    def _send(self, message: dict[str, Any]) -> bool:
+        process = self.process
+        if process is None or process.stdin is None or process.poll() is not None:
+            return False
+        line = json.dumps({"jsonrpc": "2.0", **message}) + "\n"
+        try:
+            with self.writing:
+                process.stdin.write(line.encode("utf-8"))
+                process.stdin.flush()
+        except (OSError, ValueError):
+            return False
+        return True
+
+    def _call(self, method: str, params: dict[str, Any], seconds: float | None) -> dict[str, Any]:
+        """A request and its answer's result. Waits while the process lives, watching for a
+        stop from the app (``session/cancel``, then the process ended) and the time limit;
+        raises with the agent's own error words, or when the process ended first."""
+        with self.lock:
+            self.ids += 1
+            request_id = self.ids
+            slot: tuple[threading.Event, list[Any]] = (threading.Event(), [])
+            self.waiting[request_id] = slot
+        if not self._send({"id": request_id, "method": method, "params": params}):
+            raise RuntimeError(f"{self.quirks.name} is not running.")
+        started = last = time.monotonic()
+        cancelled_at: float | None = None
+        limit = 60 * self.runner.max_minutes
+        while not slot[0].wait(0.2):
+            now = time.monotonic()
+            process = self.process
+            if process is None or process.poll() is not None:
+                raise RuntimeError(f"{self.quirks.name} ended before it answered.")
+            self._report()
+            if self.stops and cancelled_at is None:
+                cancelled_at = now
+                if not self.acp_session:
+                    raise AcpStopped("canceled")
+                self._send({"method": "session/cancel", "params": {"sessionId": self.acp_session}})
+            if cancelled_at is not None and now - cancelled_at > ACP_CANCEL_WAIT:
+                raise AcpStopped("canceled")
+            if seconds is not None and now - started > seconds:
+                raise RuntimeError(f"{self.quirks.name} did not answer {method} in time.")
+            if seconds is None and now - started > limit:
+                raise AcpStopped(f"stopped after {self.runner.max_minutes} minutes")
+            if seconds is None and now - last >= PROGRESS_EVERY:
+                last = now
+                self.runner.upload()
+                with self.lock:
+                    active = [d for d in self.deliveries if d.active]
+                for delivery in active:
+                    if tell(self.runner, delivery, "progress"):
+                        self.stop(delivery.id)
+        reply = slot[1][0]
+        if "error" in reply:
+            error = reply["error"] if isinstance(reply["error"], dict) else {}
+            code, text = error.get("code"), error.get("message")
+            said = su.clean_line(mask_secrets(str(text)), 300) if text else "an error"
+            if code in (-32000, 401) or "auth" in said.lower():
+                raise RuntimeError(f"{self.quirks.name} is not signed in on this computer: {said}")
+            raise RuntimeError(f"{self.quirks.name}: {said}")
+        result = reply.get("result")
+        return result if isinstance(result, dict) else {}
+
+    def _read(self, stream: Any) -> None:
+        for raw in stream:
+            with contextlib.suppress(ValueError):
+                message = json.loads(raw)
+                if isinstance(message, dict):
+                    self.on_message(message)
+        # The agent's end answers whatever still waited.
+        with self.lock:
+            for event, answers in self.waiting.values():
+                if not answers:
+                    answers.append({"error": {"code": -32603, "message": "it ended"}})
+                event.set()
+
+    def on_message(self, message: dict[str, Any]) -> None:
+        method, request_id = message.get("method"), message.get("id")
+        if isinstance(method, str):
+            params = message.get("params")
+            params = params if isinstance(params, dict) else {}
+            if request_id is None:
+                if method == "session/update":
+                    self.on_update(params)
+            elif method == "session/request_permission":
+                threading.Thread(
+                    target=self._permission, args=(request_id, params), daemon=True
+                ).start()
+            else:
+                # fs/* and terminal/* were never offered; anything else is not known here.
+                self._send(
+                    {"id": request_id, "error": {"code": -32601, "message": "Method not found"}}
+                )
+        elif isinstance(request_id, int):
+            with self.lock:
+                slot = self.waiting.get(request_id)
+            if slot is not None:
+                slot[1].append(message)
+                slot[0].set()
+
+    def on_update(self, params: dict[str, Any]) -> None:
+        if self.replaying or params.get("sessionId") != self.acp_session:
+            # What ``session/load`` replays of the session so far is the past, not the turn.
+            return
+        with self.lock:
+            delivery = self._current() or self.first
+            if delivery.active:
+                delivery.taken = True
+                self.activity.add(delivery.id, params)
+
+    # --- Permission requests -------------------------------------------------------------
+
+    def _permission(self, request_id: Any, params: dict[str, Any]) -> None:
+        """A ``session/request_permission``: the app's yes picks the agent's own allow-once
+        option, anything else its reject-once one (or a cancel when it offers none). Never an
+        "always" option; accept-edits answers an edit's request itself."""
+        options = params.get("options")
+        options = [o for o in options if isinstance(o, dict)] if isinstance(options, list) else []
+        call = params.get("toolCall")
+        call = call if isinstance(call, dict) else {}
+
+        def pick(*kinds: str) -> dict[str, Any]:
+            for kind in kinds:
+                for option in options:
+                    if option.get("kind") == kind and isinstance(option.get("optionId"), str):
+                        return {"outcome": {"outcome": "selected", "optionId": option["optionId"]}}
+            return {"outcome": {"outcome": "cancelled"}}
+
+        what = call.get("kind") if isinstance(call.get("kind"), str) else "other"
+        if self.mode == "acceptEdits" and what == "edit":
+            self._send({"id": request_id, "result": pick("allow_once")})
+            return
+        with self.lock:
+            delivery = self._current() or self.first
+        tool = ACP_TOOLS.get(what, "Tool")
+        shown = tool if tool != "Tool" else str(call.get("title") or "Tool")
+        request = {"tool_name": shown, "tool_input": acp_tool_input(what, call)}
+        sent = prompt_of(request, load_config(self.files))
+        sent.update(session_rules=[], session_digest=None)
+        prompt = ask_app(self.files, delivery.id, delivery.run_id, sent)
+        if (
+            prompt is not None
+            and prompt.get("state") == "answered"
+            and prompt.get("decision") == "allow"
+        ):
+            answer = pick("allow_once")
+        else:
+            answer = pick("reject_once")
+        self._send({"id": request_id, "result": answer})
+
+    # --- The run --------------------------------------------------------------------------
+
+    def _main(self) -> None:
+        files, adapter, quirks = self.files, AGENTS[self.agent], self.quirks
+        errors_file = files.runs / f"{self.key}.stderr"
+        try:
+            refusal = adapter.refusal(self.first.command)
+            if refusal:
+                raise RuntimeError(refusal)
+            added: list[tuple[str, str, str]] = []
+            with selection_lock:
+                cwd = self.cwd = folder_for(
+                    self.runner,
+                    self.first.command,
+                    lambda *made: added.append(made),
+                    self.agent,
+                )
+            tell_fork(self.runner, self.first)
+            if untrusted_run(files, self.first.command, cwd):
+                raise RuntimeError(UNTRUSTED_ACP.format(name=quirks.name))
+            for repo, folder, path in added:
+                run_setup_script(
+                    files, self.runner.config, repo, folder, path, lambda: bool(self.stops)
+                )
+            if self.stops:
+                self.first.outcome = ("canceled", "Stopped from the app.")
+                self._report()
+                return
+            if shared_links(files, cwd):
+                raise RuntimeError(ACP_SHARED.format(name=quirks.name))
+            program = self.runner.program(self.agent)
+            code, text = cli_exec([program, "--version"], CLI_PROBE_SECONDS)
+            old = acp_version_refusal(quirks, version_in(text) if code == 0 else None)
+            if old:
+                raise RuntimeError(old)
+            args = acp_args(quirks, program, self.first.command)
+            self.rights = acp_rights(quirks, self.mode)
+            self.rights["setup"] = env_report(files, self.runner.config, cwd, self.first.command)
+            if tell(self.runner, self.first, "started", rights=self.rights):
+                self.stop(self.first.id)
+            su.private_dir(files.runs)
+            known = acp_state(files).get(self.session_id, {})
+            wanted = known.get("acp") if isinstance(known.get("acp"), str) else None
+            if self.first.command["kind"] == "send" and wanted is None:
+                raise RuntimeError(f"{quirks.name} has no session of this one on this computer.")
+            fd = os.open(str(errors_file), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as errors:
+                self.process = subprocess.Popen(  # noqa: S603 (acp_args: a fixed table)
+                    args,
+                    cwd=cwd,
+                    env=acp_env(quirks, session_env(self.runner, cwd, self.first.command)),
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=errors,
+                    **spawn_options(),
+                )
+                reader = threading.Thread(
+                    target=self._read, args=(self.process.stdout,), daemon=True
+                )
+                reader.start()
+                ending: str | None = None
+                try:
+                    self._turn(cwd, wanted)
+                except AcpStopped as stopped:
+                    ending = str(stopped)
+                except RuntimeError as error:
+                    said = str(error)
+                    if "ended before" in said:
+                        said += ": " + _stderr_tail(errors_file)
+                    with self.lock:
+                        if self.first.active:
+                            self.first.outcome = ("failed", said)
+                finally:
+                    self.close()
+                    try:
+                        self.process.wait(5)
+                    except subprocess.TimeoutExpired:
+                        _end(self.process)
+                reader.join(5)
+            self._settle(ending, errors_file)
+        except Exception as error:  # noqa: BLE001 (any failure ends the run, told to the app)
+            log(files, f"{self.key}: {self.agent}: {type(error).__name__}: {error}")
+            with self.lock:
+                if self.first.active:
+                    self.first.outcome = ("failed", str(error))
+            self._report()
+        finally:
+            with self.lock:
+                self.closing = True
+            with contextlib.suppress(OSError):
+                errors_file.unlink()
+
+    def _turn(self, cwd: str, wanted: str | None) -> None:
+        """The protocol's part of the run: initialize, the session, the prompt, its end."""
+        init = self._call(
+            "initialize",
+            {
+                "protocolVersion": ACP_PROTOCOL_VERSION,
+                # No fs and no terminal: the agent works in its own sandbox and the app sees
+                # every request it makes.
+                "clientCapabilities": {
+                    "fs": {"readTextFile": False, "writeTextFile": False},
+                    "terminal": False,
+                },
+                "clientInfo": {"name": "lineup", "version": VERSION},
+            },
+            ACP_STEP_SECONDS,
+        )
+        capabilities = init.get("agentCapabilities")
+        self.capabilities = capabilities if isinstance(capabilities, dict) else {}
+        base = {"cwd": cwd, "mcpServers": []}
+        if wanted is None:
+            opened = self._call("session/new", base, ACP_STEP_SECONDS)
+            session = opened.get("sessionId")
+        else:
+            sessions = self.capabilities.get("sessionCapabilities")
+            can_resume = isinstance(sessions, dict) and sessions.get("resume") is not None
+            if self.capabilities.get("loadSession") is True:
+                # The agent replays the session's past as updates before it answers.
+                self.replaying, self.acp_session = True, wanted
+                try:
+                    self._call("session/load", {**base, "sessionId": wanted}, ACP_STEP_SECONDS)
+                finally:
+                    self.replaying = False
+            elif can_resume:
+                self.acp_session = wanted
+                self._call("session/resume", {**base, "sessionId": wanted}, ACP_STEP_SECONDS)
+            else:
+                raise RuntimeError(f"{self.quirks.name} cannot continue a session from Lineup.")
+            session = wanted
+        if not isinstance(session, str) or not ACP_ID.fullmatch(session):
+            raise RuntimeError(f"{self.quirks.name} opened no session.")
+        self.acp_session = session
+        # Kept before the prompt goes: a runner that restarts mid-turn never sends it twice.
+        before = acp_state(self.files).get(self.session_id, {}).get("taken")
+        taken = [*(before if isinstance(before, list) else [])[-19:], self.first.id]
+        acp_remember(
+            self.files, self.session_id, acp=session, cwd=cwd, agent=self.agent, taken=taken
+        )
+        text = str(self.first.command["text"])
+        self.first.written_at = time.monotonic()
+        done = self._call(
+            "session/prompt",
+            {"sessionId": session, "prompt": [{"type": "text", "text": text}]},
+            None,
+        )
+        reason = done.get("stopReason")
+        with self.lock:
+            delivery = self.first
+            self.activity._end(delivery.id, None)
+            if not delivery.active:
+                return
+            if reason == "cancelled":
+                delivery.outcome = ("canceled", "Stopped from the app.")
+            elif reason == "refusal":
+                delivery.outcome = ("failed", f"{self.quirks.name} refused to answer.")
+            else:
+                if reason == "max_tokens":
+                    delivery.cut_off = "max_tokens"
+                elif reason == "max_turn_requests":
+                    delivery.cut_off = "max_turns"
+                delivery.outcome = ("done", None)
+
+    def _settle(self, ending: str | None, errors_file: Path) -> None:
+        tail = _stderr_tail(errors_file).replace("Claude Code failed", f"{self.quirks.name} failed")
+        with self.lock:
+            delivery = self.first
+            if delivery.active:
+                if ending == "canceled":
+                    delivery.outcome = ("canceled", "Stopped from the app.")
+                elif ending:
+                    delivery.outcome = ("failed", ending)
+                else:
+                    delivery.outcome = ("failed", tail)
+        self._report()
+
+
+ACP_SHARED = (
+    "This worktree shares node_modules or .venv with the main checkout, and Lineup cannot "
+    "guard {name} there: run it in a folder without shared links (setup NAME --no-link)."
+)
+
+
+def acp_rights(quirks: AcpQuirks, mode: str) -> dict[str, Any]:
+    """What an ACP run may do, for the session's rights page: each of its requests asks in
+    Lineup, an edit's request only answered by the runner in accept-edits mode."""
+    permissions = [
+        {
+            "kind": "ask",
+            "rule": f"{quirks.name} permission requests: asked in Lineup, only a yes allows "
+            '(never an "always" option)',
+            "source": "runner",
+        },
+        {
+            "kind": "deny",
+            "rule": "No file or terminal access offered to the agent through the protocol",
+            "source": "runner",
+        },
+    ]
+    if mode == "acceptEdits":
+        permissions.insert(
+            0, {"kind": "allow", "rule": f"{quirks.name} file edits", "source": "runner"}
+        )
+    return {
+        "permission_mode": mode,
+        "default_mode": None,
+        "permissions": permissions,
+        "hooks": [],
+        "files": [
+            {"source": "runner", "path": f"{quirks.program} {' '.join(quirks.args)}", "found": True}
+        ],
+        "truncated": False,
+    }
+
+
+class Acp:
+    """An agent reached through the Agent Client Protocol (``ACP_QUIRKS`` says which and
+    how): one ACP server process per message, the message as the protocol's prompt, every
+    permission request asked in the app. No questions, no "always for this session", no
+    images, no shell commands, no plan or auto mode, no model from the app, and never in a
+    worktree whose node_modules or .venv is shared: Lineup cannot guard the agent there."""
+
+    supports = {
+        **dict.fromkeys(SUPPORTS, False),
+        "prompts": True,
+        "live": True,
+        "plan": True,
+        "start_source": True,
+    }
+
+    def __init__(self, quirks: AcpQuirks) -> None:
+        self.quirks = quirks
+        self.id, self.name, self.short = quirks.id, quirks.name, quirks.name
+
+    def supports_here(self, files: Files) -> dict[str, bool]:
+        return dict(self.supports)
+
+    def _entry(self, paths: Any, session_id: str) -> dict[str, Any]:
+        return acp_state(Files(paths)).get(session_id, {})
+
+    def session_cwd(self, paths: Any, session_id: str) -> str | None:
+        cwd = self._entry(paths, session_id).get("cwd")
+        return cwd if isinstance(cwd, str) else None
+
+    def has_session(self, paths: Any, session_id: str) -> bool:
+        return isinstance(self._entry(paths, session_id).get("acp"), str)
+
+    def took(self, paths: Any, delivery: Delivery) -> bool:
+        """This runner wrote the message to the agent before it restarted: the command ids it
+        kept per session (the agent's own store is not read)."""
+        taken = self._entry(paths, delivery.command["session_id"]).get("taken")
+        return isinstance(taken, list) and delivery.id in taken
+
+    def open_elsewhere(self, runner: Runner, session_id: str) -> bool:
+        return False
+
+    def refusal(self, command: dict[str, Any]) -> str | None:
+        if command["kind"] == "shell":
+            return "Shell commands from Lineup run in Claude Code sessions only."
+        if command.get("attachments"):
+            return f"{self.name} sessions take text only from Lineup."
+        if command.get("model") is not None:
+            return f"{self.name} takes no model from Lineup: it uses its own."
+        if command["permission_mode"] not in ACP_MODES:
+            return ACP_UNSUPPORTED_MODE.format(name=self.name)
+        if pr_untrusted(command.get("pr")):
+            return UNTRUSTED_ACP.format(name=self.name)
+        return None
+
+    def run(self, runner: Runner, delivery: Delivery) -> AcpRun:
+        return AcpRun(runner, delivery)
+
+
+AGENTS: dict[str, Any] = {
+    "claude": ClaudeCode(),
+    "codex": Codex(),
+    **{agent: Acp(quirks) for agent, quirks in ACP_QUIRKS.items()},
+}
 # The models offered from the app per agent, as each agent's own --model takes them: Claude
 # Code's aliases by default, none for Codex (its own default). `models AGENT NAME…` sets them.
 DEFAULT_MODELS: dict[str, tuple[str, ...]] = {"claude": ("opus", "sonnet", "haiku"), "codex": ()}
@@ -5819,6 +6532,9 @@ def scan_clis(runner: Runner) -> list[dict[str, Any]]:
     no) and what it can do from the app."""
     found = []
     for agent in AGENTS.values():
+        if agent.id not in CLI_COMMANDS:
+            # The other agents' scans and updates are not offered from the app yet.
+            continue
         program = runner.program(agent.id)
         item: dict[str, Any] = {
             "id": agent.id,
@@ -7938,6 +8654,10 @@ class Runner:
         self.paths = files.paths
         self.claude = claude or find_program(str(config.get("claude") or "claude"))
         self.codex = codex or find_program(str(config.get("codex") or "codex"))
+        self.acp_programs = {
+            agent: find_program(str(config.get(agent) or quirks.program))
+            for agent, quirks in ACP_QUIRKS.items()
+        }
         # When each Codex thread's last run here ended: its own writes are not another
         # process's (Codex.open_elsewhere).
         self.codex_ended: dict[str, float] = {}
@@ -8064,6 +8784,8 @@ class Runner:
         return report
 
     def program(self, agent: str) -> str:
+        if agent in ACP_QUIRKS:
+            return self.acp_programs[agent]
         return self.codex if agent == "codex" else self.claude
 
     def agents(self) -> list[dict[str, Any]]:
@@ -10344,7 +11066,12 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         where = f"refused: {error}"
     found = []
     for agent in AGENTS.values():
-        program = find_program(str(config.get(agent.id) or agent.id))
+        program = find_program(
+            str(
+                config.get(agent.id)
+                or (ACP_QUIRKS[agent.id].program if agent.id in ACP_QUIRKS else agent.id)
+            )
+        )
         if installed(program):
             hooked = agent.id != "codex" or codex_hook_installed(files)
             found.append(agent.name + ("" if hooked else " (no prompts: run codex-hook install)"))
@@ -10384,7 +11111,7 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
 SERVICE_LABEL = "tech.lineup.session-remote"
 SERVICE_UNIT = "lineup-session-remote.service"
 SERVICE_TASK = "Lineup session runner"
-SERVICE_TOOLS = ("claude", "codex", "git", "node")
+SERVICE_TOOLS = ("claude", "codex", "gemini", "opencode", "copilot", "cursor-agent", "git", "node")
 SERVICE_DIRS = (
     "~/.local/bin",
     "/opt/homebrew/bin",

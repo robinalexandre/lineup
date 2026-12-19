@@ -225,6 +225,8 @@ shows no version and no "needs update". An uploader 1.6 sends `uploader_version`
 status, which an older hub skips as an unknown field; an older uploader sends none, and the
 hub then never claims it is outdated.
 
+Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor's CLI (`gemini`, `opencode`, `copilot`, `cursor`, runner 1.22) use the same fields: a runner older than 1.22 never reports them, so no command for them is queued for it, and an older hub leaves them out of the agents a runner reports (it skips an agent it does not know), so an older hub or runner shows what it always showed.
+
 Other coding agents (`sessions_agents`, same section) are optional fields only: `agent` and
 `native_id` on a session, `agents` on a computer and `agent` on a command and on a start's
 body. An older app never sends `agent` (it checks the name) and shows every session as Claude

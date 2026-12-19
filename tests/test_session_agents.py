@@ -174,9 +174,9 @@ def test_claude_code_is_the_reference_adapter():
     claude = sr.AGENTS["claude"]
     assert claude.name == "Claude Code" and all(claude.supports.values())
     assert sr.agent_of({}) == "claude" and sr.agent_of({"agent": "codex"}) == "codex"
-    assert sr.agent_of({"agent": "gemini"}) == "claude"
+    assert sr.agent_of({"agent": "aider"}) == "claude"
     # ...which is why a command for an agent without an adapter is never run at all.
-    assert not sr._sane(command(agent="gemini"))
+    assert not sr._sane(command(agent="aider"))
     assert sr._sane(command(agent="codex")) and sr._sane(command(agent="claude"))
 
 
@@ -286,7 +286,7 @@ def test_the_runner_reports_its_agents(paired, tmp_path):
     found = runner(paired)
     found.codex = str(tmp_path / "nowhere" / "codex")
     agents = {a["id"]: a for a in found.report(0)["agents"]}
-    assert set(agents) == {"claude", "codex"}
+    assert set(agents) == {"claude", "codex", *sr.ACP_QUIRKS}
     assert agents["codex"]["installed"] is False
     assert agents["codex"]["supports"]["images"] is False
     # Both take auto mode; only Claude Code has Remote Control, which this computer has off.

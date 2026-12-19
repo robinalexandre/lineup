@@ -79,6 +79,10 @@ describe('the model', () => {
     expect(agentName(null)).toBe('Claude Code');
     expect(agentName('codex')).toBe('Codex');
     expect(agentName('later')).toBe('later');
+    expect(agentName('gemini')).toBe('Gemini CLI');
+    expect(agentName('opencode')).toBe('OpenCode');
+    expect(agentName('copilot')).toBe('GitHub Copilot CLI');
+    expect(agentName('cursor')).toBe('Cursor CLI');
     const machine = readMachine(withAgents([{ id: 'codex', supports: CODEX }, { id: 'claude', supports: EVERYTHING }]).machines[0])!;
     expect(startAgents(machine, true).map((agent) => agent.id)).toEqual(['claude', 'codex']);
     // A hub without the feature never offers another agent.
@@ -93,6 +97,9 @@ describe('the model', () => {
     expect(agentNotes('claude', EVERYTHING)).toEqual([]);
     expect(agentNotes('codex', CODEX)).toHaveLength(1);
     expect(agentNotes('codex', { ...CODEX, prompts: false })).toHaveLength(2);
+    // An agent driven through ACP says what it takes, once, whatever its runner reports.
+    expect(agentNotes('gemini', CODEX)).toHaveLength(1);
+    expect(agentNotes('cursor', { ...CODEX, prompts: false })).toHaveLength(1);
   });
 
   it('resumes a Codex session with codex, under its own thread id', () => {
