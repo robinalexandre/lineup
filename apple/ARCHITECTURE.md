@@ -1007,8 +1007,11 @@ the repository does not hold for Xcode Cloud: it installs XcodeGen, writes
 `Config/Signing.xcconfig` from the workflow's environment variables (`LINEUP_TEAM_ID`
 required; `LINEUP_BUNDLE_ID`, `LINEUP_APP_GROUP`, `LINEUP_KEYCHAIN_SERVICE`, `LINEUP_ID_PREFIX`,
 `LINEUP_LINK_HOST` and `LINEUP_UNIVERSAL_LINKS` optional, §0), generates
-the project and copies HubKit's `Package.resolved` into it, since Xcode Cloud resolves no
-package by itself. No key lives in the repository. The testers' "What to test" is written
+the project and copies `apple/Package.resolved` into it, since Xcode Cloud resolves no
+package by itself. After changing a package in `project.yml` or HubKit, build the app once: Xcode
+writes the app's pins over `Packages/HubKit/Package.resolved`. Copy that file to
+`apple/Package.resolved`, then restore HubKit's own pins with `git checkout` or `swift test`. SwiftTerm has a build plugin: Xcode asks to trust it on the first
+build, and `xcodebuild` needs `-skipPackagePluginValidation`. No key lives in the repository. The testers' "What to test" is written
 for each build by `ci_scripts/ci_post_xcodebuild.sh` into `TestFlight/WhatToTest.<locale>.txt`
 (Xcode Cloud reads `TestFlight/` next to the project): `ci_scripts/testflight_notes.sh` lists
 the latest feat, fix and perf pull requests that touched `apple/`, newest first, under the

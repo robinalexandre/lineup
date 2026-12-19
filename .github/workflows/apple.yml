@@ -48,10 +48,12 @@ jobs:
         run: >
           xcodebuild -project Lineup.xcodeproj -scheme Lineup-iOS
           -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DerivedData
+          -skipPackagePluginValidation
           CODE_SIGNING_ALLOWED=NO build
       - name: macOS
         if: steps.xcode.outputs.ok == 'true'
         run: >
           xcodebuild -project Lineup.xcodeproj -scheme Lineup-macOS
           -destination 'platform=macOS' -derivedDataPath build/DerivedData
+          -skipPackagePluginValidation
           CODE_SIGNING_ALLOWED=NO build
