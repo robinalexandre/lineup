@@ -1,6 +1,6 @@
 ---
 source: docs/app-store.md
-source-sha256: 3af98a1449e0a8814516f28c9545297d33879ff4dc73a0c9c213fb2496f21a08
+source-sha256: 64e21383fb35e1d9006a92f5603077c677a30b13eae5cb8c98f70154007e9423
 ---
 
 # Publier Lineup sur l'App Store
