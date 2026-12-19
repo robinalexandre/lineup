@@ -13,6 +13,8 @@ extension MockServer {
             return try manageRoute(request, id: parts[0])
         }
         if parts.count >= 2, parts[1] == "changes" { return try sessionChangesRoute(request, parts: parts) }
+        if parts.count >= 2, parts[1] == "files" { return try sessionFilesRoute(request, parts: parts) }
+        if parts.count >= 2, parts[1] == "git" { return try sessionGitRoute(request, parts: parts) }
         if parts.first == "alerts" { return try sessionAlertsRoute(request, parts: parts) }
         guard request.method == "GET" else { throw .forbidden }
         let id = parts.first ?? ""

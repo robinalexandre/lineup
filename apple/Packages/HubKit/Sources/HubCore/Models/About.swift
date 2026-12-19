@@ -121,6 +121,24 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.sessionsChanges.rawValue) == true
     }
 
+    /// The hub keeps each session's own status line and phase (hub-api.md §8.20): it lists
+    /// `sessions_status`. An older hub shows none of it.
+    public var showsSessionStatus: Bool {
+        features?.contains(HubFeature.sessionsStatus.rawValue) == true
+    }
+
+    /// The hub lists, opens and adds files of a session's folder (hub-api.md §8.21): it lists
+    /// `sessions_files`. An older hub shows no "Fichiers".
+    public var readsSessionFiles: Bool {
+        features?.contains(HubFeature.sessionsFiles.rawValue) == true
+    }
+
+    /// The hub commits, pushes and opens a pull request from a session's folder (hub-api.md
+    /// §8.19): it lists `sessions_git`. An older hub shows none of it.
+    public var runsSessionGit: Bool {
+        features?.contains(HubFeature.sessionsGit.rawValue) == true
+    }
+
     /// The hub lists a computer's worktrees and removes them on request (hub-api.md §8.13): it
     /// lists `sessions_worktrees`. An older hub shows none of it.
     public var managesWorktrees: Bool {
@@ -312,8 +330,14 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// older hub has no route for it.
     case sessionsTerminal = "sessions_terminal"
     /// Commit, push and open a pull request from a session's folder (§8.19). Only with
-    /// `sessions`; an older hub has no route for it. The app has no screen for it yet.
+    /// `sessions`; an older hub has no route for it. Checked with `HubAbout.runsSessionGit`.
     case sessionsGit = "sessions_git"
+    /// A session's own one-line status and phase on its summaries (§8.20). Only with `sessions`;
+    /// an older hub sends none. Checked with `HubAbout.showsSessionStatus`.
+    case sessionsStatus = "sessions_status"
+    /// A session's files listed, opened read-only and added to (§8.21). Only with `sessions`; an
+    /// older hub has no route for it. Checked with `HubAbout.readsSessionFiles`.
+    case sessionsFiles = "sessions_files"
     /// Each computer's battery, CPU, memory, free disk and uptime, with when it was last seen
     /// (§8.9). Only with `sessions`; an older hub has no route for it.
     case computersStatus = "computers_status"

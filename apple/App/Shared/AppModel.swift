@@ -72,6 +72,11 @@ final class AppModel {
     let sessionsRemote: SessionsRemoteStore
     /// A session's changes on its computer and the notes on them (§8.12).
     let sessionChanges: SessionChangesStore
+    /// A session's files, read on its computer (§8.21), the paths picked to mention in its next
+    /// message, and commit, push and pull request from its folder (§8.19).
+    let sessionFiles: SessionFilesStore
+    let sessionMentions: SessionMentionsStore
+    let sessionGit: SessionGitStore
     let worktrees: WorktreesStore
     /// A computer's agent programs, checks and log (§8.18).
     let agentClis: AgentClisStore
@@ -161,6 +166,9 @@ final class AppModel {
         sessionsRemote.isOffered = { capabilities.offers(HubFeature.sessions) && capabilities.offers(HubFeature.sessionsRemote) }
         sessionsRemote.onAbsent = { capabilities.record(.sessionsRemote, served: false) }
         sessionChanges = SessionChangesStore(repository: repository)
+        sessionFiles = SessionFilesStore(repository: repository)
+        sessionMentions = SessionMentionsStore()
+        sessionGit = SessionGitStore(repository: repository)
         worktrees = WorktreesStore(repository: repository)
         agentClis = AgentClisStore(repository: repository)
         agentMcp = AgentMcpStore(repository: repository)
@@ -685,6 +693,9 @@ extension View {
             .environment(model.sessions)
             .environment(model.sessionsRemote)
             .environment(model.sessionChanges)
+            .environment(model.sessionFiles)
+            .environment(model.sessionMentions)
+            .environment(model.sessionGit)
             .environment(model.worktrees)
             .environment(model.agentClis)
             .environment(model.agentMcp)

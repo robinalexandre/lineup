@@ -4047,7 +4047,7 @@ show and to send to the session. The runner's poll carries `git_writes` and its 
 - Requests and the latest state are kept in the hub's memory: after a restart the app reads the
   folder again.
 - Not in this version: a message drafted by a model, GitLab and Azure DevOps pull requests, and
-  the apps' screens.
+  the web app's screens. The iPhone and Mac apps have them (a "Git" screen in a session's menu).
 
 ### 8.20 A session's own status and phase
 

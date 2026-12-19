@@ -32,6 +32,10 @@ struct SessionsRootView: View {
             RacesListScreen()
         case .changes(let id, let path):
             SessionChangesScreen(sessionID: id, focus: path)
+        case .files(let id):
+            SessionFilesScreen(sessionID: id)
+        case .git(let id):
+            SessionGitScreen(sessionID: id)
         }
     }
 }
