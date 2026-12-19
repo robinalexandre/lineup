@@ -17,8 +17,14 @@ extension MockServer {
         if parts.count >= 2, parts[1] == "git" { return try sessionGitRoute(request, parts: parts) }
         if parts.count >= 2, parts[1] == "rewind" || parts[1] == "fork" { return try sessionRewindRoute(request, parts: parts) }
         if parts.first == "alerts" { return try sessionAlertsRoute(request, parts: parts) }
+        if parts.count >= 3, parts[0] == "computers", parts[2] == "agent-accounts" {
+            return try agentAccountsRoute(request, parts: parts)
+        }
         guard request.method == "GET" else { throw .forbidden }
         let id = parts.first ?? ""
+        if parts == ["stats"] {
+            return .json(sessionStats(scope: request.value("space").flatMap(Scope.init(rawValue:)) ?? .all))
+        }
         if parts.count == 2, parts[1] == "rights" { return try sessionRightsRoute(id) }
         if parts == ["usage"] { return .json(planUsage()) }
         if parts == ["computers"] { return .json(computersStatus()) }

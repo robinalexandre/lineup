@@ -190,6 +190,18 @@ final class HubCapabilities {
         servesEverything || (about?.readsAgentMcp ?? false) && offers(HubFeature.sessions)
     }
 
+    /// A computer's accounts per agent, switched from a trusted device (hub-api.md §8.27): the hub
+    /// lists `computers_accounts`. An older hub shows none of it.
+    var readsAgentAccounts: Bool {
+        servesEverything || (about?.readsAgentAccounts ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// The agents' time, sessions started and pull requests per week (hub-api.md §8.27): the hub
+    /// lists `sessions_stats`. An older hub shows none of it.
+    var readsSessionStats: Bool {
+        servesEverything || (about?.readsSessionStats ?? false) && offers(HubFeature.sessions)
+    }
+
     /// A session's queue edited, a failed message retried, a reply continued and a task stopped
     /// (hub-api.md §8.17): the hub lists `sessions_queue`. An older hub shows none of it.
     var controlsSessionQueue: Bool {

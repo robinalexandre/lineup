@@ -83,6 +83,8 @@ final class AppModel {
     let agentClis: AgentClisStore
     /// A computer's MCP servers and skills, and the off switch for the app's runs (§8.23).
     let agentMcp: AgentMcpStore
+    let agentAccounts: AgentAccountsStore
+    let sessionStats: SessionStatsStore
     /// Linear and Jira accounts, what they follow and the open issues (§37).
     let trackers: TrackersStore
     let githubProjects: GithubProjectsStore
@@ -177,6 +179,8 @@ final class AppModel {
         worktrees = WorktreesStore(repository: repository)
         agentClis = AgentClisStore(repository: repository)
         agentMcp = AgentMcpStore(repository: repository)
+        agentAccounts = AgentAccountsStore(repository: repository)
+        sessionStats = SessionStatsStore(repository: repository)
         trackers = TrackersStore(repository: repository)
         githubProjects = GithubProjectsStore(repository: repository)
         connectedTools = ConnectedToolsStore(repository: repository)
@@ -707,6 +711,8 @@ extension View {
             .environment(model.worktrees)
             .environment(model.agentClis)
             .environment(model.agentMcp)
+            .environment(model.agentAccounts)
+            .environment(model.sessionStats)
             .environment(model.trackers)
             .environment(model.githubProjects)
             .environment(model.connectedTools)

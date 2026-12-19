@@ -181,6 +181,18 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.computersMcp.rawValue) == true
     }
 
+    /// The hub shows a computer's accounts per agent and switches the one the next runs use
+    /// (hub-api.md §8.27): it lists `computers_accounts`. An older hub shows none of it.
+    public var readsAgentAccounts: Bool {
+        features?.contains(HubFeature.computersAccounts.rawValue) == true
+    }
+
+    /// The hub counts the agents' time, the sessions started and the pull requests per week,
+    /// computer and repository (hub-api.md §8.27): it lists `sessions_stats`.
+    public var readsSessionStats: Bool {
+        features?.contains(HubFeature.sessionsStats.rawValue) == true
+    }
+
     /// The hub lets a session's queue be edited, a failed message be retried and a task be stopped
     /// (hub-api.md §8.17): it lists `sessions_queue`. An older hub offers none of it.
     public var controlsSessionQueue: Bool {
@@ -376,6 +388,12 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A computer's MCP servers and skills, and an off switch for the runs the app starts
     /// (§8.23). Checked with `HubAbout.readsAgentMcp`.
     case computersMcp = "computers_mcp"
+    /// Several accounts per agent on a computer, switched for the next runs from a trusted device
+    /// (§8.27). Checked with `HubAbout.readsAgentAccounts`.
+    case computersAccounts = "computers_accounts"
+    /// The agent time, sessions started and pull requests per week, computer and repository
+    /// (§8.27). Checked with `HubAbout.readsSessionStats`.
+    case sessionsStats = "sessions_stats"
     /// A session's waiting messages edited, moved and merged, a failed one that pauses the queue, a
     /// reply cut off and one sub-agent or task stopped (§8.17). Checked with `HubAbout.controlsSessionQueue`.
     case sessionsQueue = "sessions_queue"
