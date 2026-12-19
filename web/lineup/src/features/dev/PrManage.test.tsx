@@ -5,7 +5,6 @@ import type { Conversation } from '../../api/dev';
 import { aboutStore } from '../../shared/assistant';
 import { fixtures } from '../../test/fixtures';
 import { mockFetch, renderApp, signIn, type FetchCall, type MockRoutes } from '../../test/renderApp';
-import { orderThreads, threadsOf } from './PrConversation';
 import { devFixtures } from './testFixtures';
 import { devWriteTiming } from './useDev';
 
