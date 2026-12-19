@@ -83,7 +83,7 @@ export const FEATURES = [
   // Rename, pin, archive, note and delete a session, and its "done means" line (§8.3): absent from a
   // hub that predates it.
   'sessions_manage',
-  // A session's own one-line status and phase, shown on its row (§8.19).
+  // A session's own one-line status and phase, shown on its row (§8.20).
   'sessions_status',
   // A session's PR news as lines, and the switch that fixes failed checks by itself (§8.14).
   'sessions_ci_watch',

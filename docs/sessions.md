@@ -1260,7 +1260,7 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   a server with no address says why (none set on that computer, or reachable there only). Only processes of your own user whose working folder is inside a folder of a session
   that runner ran since it started are shown; it needs `lsof`.
 - **A session's own status** (feature `sessions_status`,
-  [hub-api.md §8.19](hub-api.md#819-a-sessions-own-status-and-phase)): a session can say in one line
+  [hub-api.md §8.20](hub-api.md#820-a-sessions-own-status-and-phase)): a session can say in one line
   (140 characters) where it stands and in which phase (to do, in progress, in review, done),
   with `session_upload.py progress` on its computer. The line and the phase show on its row
   on the web. It is the agent's own text, shown as text and acted on by nothing, and only
