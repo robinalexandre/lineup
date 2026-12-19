@@ -401,6 +401,8 @@ install made before keeps working after `git pull`:
 The test suite covers the code without the network, against simulated services. What
 was **not run against the real service** yet, collected from the feature pages:
 
+- **Files kept before each message**: tested against real git repositories on Linux only;
+  never on a real session, and nothing in the apps uses them yet.
 - **A session's dev servers**: tested against a fake hub and a fake `lsof`; never run with a
   real dev server on a phone or in a browser.
 - **Continuing a session after its usage limit resets**: tested against a fake hub and

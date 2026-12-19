@@ -38,6 +38,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -913,12 +914,14 @@ def remove_worktree(runner: Runner, entry: dict[str, Any], target: str) -> bool:
     go first, as links: whatever a removal does with a link or a Windows junction, the
     main checkout's folder behind it is never reached."""
     folder = os.path.realpath(entry["folder"])
+    where = os.path.realpath(target)
     unlinked = unlink_shared(target, entry)
     gone = _git(folder, "worktree", "remove", target)
     if gone.returncode:
         relink_shared(target, unlinked)
         log(runner.files, f"worktree {entry['repo']} {entry['branch']} kept: {gone.stderr[:200]}")
         return False
+    prune_checkpoints(folder, worktree=where)
     branch = entry["branch"]
     if entry.get("made_branch") is True:
         ahead = _git(folder, "rev-list", "--count", f"refs/heads/{branch}", "--not", "--remotes")
@@ -3840,6 +3843,235 @@ def tell_fork(runner: Runner, delivery: Delivery) -> None:
         )
 
 
+# --- Checkpoints: the worktree as it was before each message (issue #572) ------------------
+#
+# Before a message from the app runs, the files of its folder (tracked and untracked, never
+# ignored) are written as a commit under a hidden ref, ``refs/lineup/checkpoints/<session>/<n>``.
+# Built on a temporary index file: the folder's index, HEAD and branch are never touched.
+# "Also restore files" of a rewind puts the folder back to one of them.
+
+CHECKPOINT_REFS = "refs/lineup/checkpoints"
+CHECKPOINT_DAYS = 14
+CHECKPOINT_SUBJECT = "lineup checkpoint "
+CHECKPOINT_ID = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
+_CHECKPOINT_IDENTITY = {
+    "GIT_AUTHOR_NAME": "Lineup",
+    "GIT_AUTHOR_EMAIL": "lineup@localhost",
+    "GIT_COMMITTER_NAME": "Lineup",
+    "GIT_COMMITTER_EMAIL": "lineup@localhost",
+}
+
+
+def checkpoints_on(config: dict[str, Any]) -> bool:
+    """On unless this computer turned it off (``checkpoints`` ``enabled`` false in remote.json)."""
+    block = config.get("checkpoints")
+    return not (isinstance(block, dict) and block.get("enabled") is False)
+
+
+def _git_index(
+    folder: str,
+    index: str,
+    *args: str,
+    stdin: str | None = None,
+    extra: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess:
+    """git in ``folder`` on a temporary index file, never the folder's own."""
+    env = {**os.environ, "GIT_INDEX_FILE": index, **(extra or {})}
+    return subprocess.run(  # noqa: S603 (a list, no shell; every value checked)
+        ["git", "-C", folder, *args],  # noqa: S607
+        capture_output=True,
+        text=True,
+        input=stdin,
+        timeout=120,
+        check=False,
+        env=env,
+    )
+
+
+def _snapshot_tree(folder: str, index: str) -> str | None:
+    """The tree of the folder's files on ``index``: HEAD's files, then every change made,
+    every new file not ignored and every deletion."""
+    if _git(folder, "rev-parse", "--verify", "-q", "HEAD").returncode == 0:
+        if _git_index(folder, index, "read-tree", "HEAD").returncode:
+            return None
+    if _git_index(folder, index, "add", "-A", "--", ".").returncode:
+        return None
+    tree = _git_index(folder, index, "write-tree")
+    out = tree.stdout.strip()
+    return out if tree.returncode == 0 and CHECKPOINT_ID.fullmatch(out) else None
+
+
+def _checkpoint_refs(folder: str, session_id: str | None = None) -> list[dict[str, Any]]:
+    """Every checkpoint of the repository (of one session): ref, number, time, message, folder."""
+    prefix = f"{CHECKPOINT_REFS}/{session_id}/" if session_id else CHECKPOINT_REFS + "/"
+    found = _git(
+        folder,
+        "for-each-ref",
+        "--format=%(refname)%09%(committerdate:unix)%09%(subject)",
+        prefix.rstrip("/"),
+    )
+    items: list[dict[str, Any]] = []
+    for line in found.stdout.splitlines() if found.returncode == 0 else []:
+        ref, _, rest = line.partition("\t")
+        stamp, _, subject = rest.partition("\t")
+        parts = ref[len(CHECKPOINT_REFS) + 1 :].split("/")
+        said = subject[len(CHECKPOINT_SUBJECT) :].split(" ", 1)
+        if len(parts) != 2 or not parts[1].isdigit() or not subject.startswith(CHECKPOINT_SUBJECT):
+            continue
+        items.append(
+            {
+                "ref": ref,
+                "session_id": parts[0],
+                "n": int(parts[1]),
+                "at": int(stamp) if stamp.isdigit() else 0,
+                "message": said[0],
+                "folder": said[1] if len(said) > 1 else "",
+            }
+        )
+    return sorted(items, key=lambda x: (x["session_id"], x["n"]))
+
+
+def take_checkpoint(folder: str, session_id: str, message_uuid: str) -> str | None:
+    """Snapshots the folder under the session's next ref and returns it, None where there is
+    nothing to snapshot (not a git work tree, a failure): a run never waits for or fails
+    on it. Checkpoints older than CHECKPOINT_DAYS go at the same time."""
+    if not (SESSION_ID.fullmatch(session_id) and MESSAGE_UUID.fullmatch(message_uuid)):
+        return None
+    try:
+        inside = _git(folder, "rev-parse", "--is-inside-work-tree")
+        if inside.returncode or inside.stdout.strip() != "true":
+            return None
+        top = os.path.realpath(folder)
+        scratch = tempfile.mkdtemp(prefix="lineup-checkpoint-")
+        try:
+            index = os.path.join(scratch, "index")
+            tree = _snapshot_tree(folder, index)
+            if tree is None:
+                return None
+            args = ["commit-tree", tree]
+            head = _git(folder, "rev-parse", "--verify", "-q", "HEAD")
+            if head.returncode == 0:
+                args += ["-p", head.stdout.strip()]
+            args += ["-m", f"{CHECKPOINT_SUBJECT}{message_uuid} {top}"]
+            made = _git_index(folder, index, *args, extra=_CHECKPOINT_IDENTITY)
+            commit = made.stdout.strip()
+            if made.returncode or not CHECKPOINT_ID.fullmatch(commit):
+                return None
+            known = [c["n"] for c in _checkpoint_refs(folder, session_id)]
+            ref = f"{CHECKPOINT_REFS}/{session_id}/{max(known, default=0) + 1}"
+            if _git(folder, "update-ref", ref, commit).returncode:
+                return None
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+        prune_checkpoints(folder)
+        return ref
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def prune_checkpoints(
+    folder: str, worktree: str | None = None, now: float | None = None, days: int = CHECKPOINT_DAYS
+) -> int:
+    """Deletes the repository's checkpoints made more than ``days`` ago, and those of the
+    worktree ``worktree`` (a removed one) when given. Returns how many went."""
+    cutoff = (time.time() if now is None else now) - days * 86400
+    gone = os.path.realpath(worktree) if worktree else None
+    count = 0
+    for item in _checkpoint_refs(folder):
+        if item["at"] < cutoff or (gone is not None and item["folder"] == gone):
+            if _git(folder, "update-ref", "-d", item["ref"]).returncode == 0:
+                count += 1
+    return count
+
+
+def _checkpoint_changes(folder: str, ref: str) -> list[dict[str, str]] | None:
+    """What putting the folder back to ``ref`` changes: the paths to write (``restore``) and
+    those to remove (``delete``), the folder's files now against the checkpoint's."""
+    if not ref.startswith(CHECKPOINT_REFS + "/") or ".." in ref or ref.endswith("/"):
+        return None
+    target = _git(folder, "rev-parse", "--verify", "-q", ref + "^{tree}")
+    if target.returncode:
+        return None
+    scratch = tempfile.mkdtemp(prefix="lineup-checkpoint-")
+    try:
+        now = _snapshot_tree(folder, os.path.join(scratch, "index"))
+        if now is None:
+            return None
+        diff = _git(
+            folder,
+            "diff-tree",
+            "-r",
+            "--no-renames",
+            "-z",
+            "--name-status",
+            now,
+            target.stdout.strip(),
+        )
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    if diff.returncode:
+        return None
+    parts = diff.stdout.split("\0")
+    changes: list[dict[str, str]] = []
+    for status, path in zip(parts[0::2], parts[1::2]):
+        if status in ("A", "M", "T"):
+            changes.append({"path": path, "action": "restore"})
+        elif status == "D":
+            changes.append({"path": path, "action": "delete"})
+    return changes
+
+
+def checkpoint_preview(folder: str, ref: str) -> list[dict[str, str]] | None:
+    """The list a confirmation shows before a restore; None for a checkpoint not found."""
+    return _checkpoint_changes(folder, ref)
+
+
+def checkpoint_restore(folder: str, ref: str) -> list[dict[str, str]] | None:
+    """Puts the folder's files back to the checkpoint's: what it held is written again, what
+    was made since (and is not ignored) removed. The folder's index, HEAD and branch stay
+    as they are. Returns what changed, None if it could not be done."""
+    changes = _checkpoint_changes(folder, ref)
+    if changes is None:
+        return None
+    top = os.path.realpath(folder)
+    writes = [c["path"] for c in changes if c["action"] == "restore"]
+    if writes:
+        scratch = tempfile.mkdtemp(prefix="lineup-checkpoint-")
+        try:
+            index = os.path.join(scratch, "index")
+            if _git_index(folder, index, "read-tree", ref).returncode:
+                return None
+            wrote = _git_index(
+                folder,
+                index,
+                "checkout-index",
+                "-f",
+                "-q",
+                "-z",
+                "--stdin",
+                stdin="\0".join(writes) + "\0",
+            )
+            if wrote.returncode:
+                return None
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+    for change in changes:
+        if change["action"] != "delete":
+            continue
+        path = os.path.realpath(os.path.join(top, os.path.dirname(change["path"])))
+        if os.path.commonpath([top, path]) != top:
+            continue
+        with contextlib.suppress(OSError):
+            os.remove(os.path.join(path, os.path.basename(change["path"])))
+        while path != top:
+            try:
+                os.rmdir(path)
+            except OSError:
+                break
+            path = os.path.dirname(path)
+    return changes
+
+
 def tell(
     runner: Runner, delivery: Delivery, name: str, detail: str | None = None, **extra: Any
 ) -> bool:
@@ -4153,8 +4385,17 @@ class Live:
         delivery.written_at = time.monotonic()
         return True
 
+    def _checkpoint(self, delivery: Delivery) -> None:
+        """The folder's files kept before this message runs (a hidden ref, issue #572)."""
+        if self.cwd is None or not checkpoints_on(self.runner.config):
+            return
+        ref = take_checkpoint(self.cwd, self.session_id, delivery.uuid)
+        if ref is not None:
+            log(self.files, f"{delivery.id}: checkpoint {ref}")
+
     def add(self, delivery: Delivery) -> bool:
         """A message for the running process; False when it can no longer take one."""
+        self._checkpoint(delivery)
         with self.lock:
             busy = any(d.active and d.written_at is not None for d in self.deliveries)
             self.deliveries.append(delivery)
@@ -4457,6 +4698,7 @@ class Live:
                     stderr=errors,
                     **spawn_options(),
                 )
+                self._checkpoint(self.first)
                 with self.lock:
                     if remote_control_on(self.runner.config):
                         branch = self.first.command.get("branch")
@@ -4798,6 +5040,7 @@ class CodexRun(Live):
                     stderr=errors,
                     **spawn_options(),
                 )
+                self._checkpoint(self.first)
                 with self.lock:
                     if not self._write(self.first, interrupt=False):
                         self.first.outcome = ("failed", "Codex did not take the message.")

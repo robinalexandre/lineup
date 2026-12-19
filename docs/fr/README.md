@@ -438,6 +438,8 @@ installation faite avant continue de marcher après `git pull` :
 Les tests couvrent le code sans le réseau, face à des services simulés. Ce qui **n'a pas
 encore été essayé avec le vrai service**, repris des pages des fonctions :
 
+- **Les fichiers gardés avant chaque message** : testés sur de vrais dépôts git, sous Linux
+  seulement ; jamais sur une vraie session, et rien dans les apps ne s'en sert encore.
 - **Les serveurs de dev d'une session** : testés face à un faux hub et à un faux `lsof` ;
   jamais essayés avec un vrai serveur de dev sur un téléphone ni dans un navigateur.
 - **Reprendre une session après la réinitialisation de sa limite d'usage** : testé face à un
