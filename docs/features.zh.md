@@ -174,6 +174,7 @@ iPhone、iPad 和 Mac 版已上架 App Store，网页版也可以用：「今天
 - **唤醒并转动 Aqara 摄像头**: 为拍照唤醒它，转向你要看的方向，再让它休眠。 _可选: 一台 Aqara 摄像头（非官方 API）._ [了解更多](home-devices.md#an-aqara-camera-woken-and-turned-unofficial) <!-- tools: aqara -->
 - **保存摄像头事件**: 摄像头为某个事件拍下的照片或短视频，保存下来并发给你。 _可选: Netatmo 摄像头._ [了解更多](home-devices.md#cameras) <!-- tools: cameras -->
 - **宠物喂食器和猫砂盆**: 它们的状态，立即喂一顿，立即清理，以及猫粮或猫砂快用完时的推送。 _可选: PetKit 设备._ [了解更多](home-devices.md#petkit-feeder-and-litter-box) <!-- tools: petkit; hub: home_devices -->
+- **动物翻译（测试版）**: 从你自己的录音中学习宠物的叫声，每段录音附上几个词的情境，然后为每个新叫声给出最可能的情境及其置信度，作为猜测呈现；它学习的是你的动物，而不是一种语言。 _可选: 在“功能”中开启；Lineup App._ [了解更多](animal-translation.md) <!-- hub: animal_translation -->
 - **谁在家**: 你网络上的设备以及谁的手机在家，只读。 _可选: 一台受支持的路由器（目前为 Orange Livebox）._ [了解更多](home-devices.md#router) <!-- tools: router, livebox; hub: router -->
 - **Home Assistant，另一种方式**: 你的 Home Assistant 控制的一切，通过它的服务查找、读取和控制，代替直接控制的设备或与之并用（每台设备只归其中一种方式）；门锁、警报和卷帘需要你在之后的一条消息里同意。目前只用模拟的 Home Assistant 测试过。 _可选: Home Assistant._ [了解更多](home-devices.md#2-home-assistant) <!-- tools: home_assistant; hub: home_assistant -->
 - **在哪儿都能连到家里**: 即使 Lineup 运行在很远的服务器上，也能通过家里的 Tailscale 子网路由器（一台 Apple TV、一台树莓派）连到你家的设备。 _可选: Tailscale 或 VPN._ [了解更多](home-devices.md#reaching-the-home-network) <!-- tools: tunnel -->

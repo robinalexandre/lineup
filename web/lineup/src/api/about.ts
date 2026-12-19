@@ -41,6 +41,8 @@ export const FEATURES = [
   'password_fill',
   // Long-term goals and the Activity view (docs/hub-api.md §30): absent from a hub that predates it.
   'goals',
+  // Animal translation, beta (§37): one animal's sounds learned from recordings; absent before.
+  'animal_translation',
   // Projects: plans of dated steps whose validated ones are reminders (§33); absent before.
   'projects',
   // Talking to a session and starting one from the app (§8.4): absent from a hub that predates it.
