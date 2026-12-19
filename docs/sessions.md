@@ -1168,20 +1168,49 @@ against their mocks.
 
 Before a message from the app runs, the runner (a folder that is a git work tree) writes the
 folder's files as a commit under a hidden ref, `refs/lineup/checkpoints/<session>/<n>` (issue
-#572, first part of "Rewind to here"). Tracked and untracked files are kept, ignored ones
+#572, what "Rewind to here" puts back). Tracked and untracked files are kept, ignored ones
 (a `.env`) never. The commit is built on a temporary index file, so the folder's own index,
 HEAD, branch and files stay exactly as they were; its subject names the message and the folder.
 
 - **How long.** A worktree's checkpoints go when the runner removes the worktree; every
   checkpoint goes after 14 days, checked each time a new one is made.
 - **Off.** `"checkpoints": {"enabled": false}` in `~/.claude/session-upload/remote.json`.
-- **Put back.** The runner can list what returning to a checkpoint changes (files written
-  again, files removed since) and apply it without touching the index, HEAD or the branch.
-  Nothing in the hub or the apps asks for it yet.
+- **Put back.** "Rewind to here" (below) lists what returning to a checkpoint changes (files
+  written again, files removed since) and applies it without touching the index, HEAD or the
+  branch.
 - **Limits.** A message written into a turn already running is kept as the folder is at that
   moment. The same holds for every agent the runner drives.
 
 Not seen working yet: on a real computer. Run in the tests against real git repositories.
+
+### Rewind to here and Fork from here
+
+Feature `sessions_rewind` ([hub-api.md §8.25](hub-api.md#825-rewind-to-a-message-and-fork-a-session),
+runner 1.23, Claude Code sessions only). On each message you sent, the transcript offers two
+actions.
+
+- **Rewind to here.** The conversation continues as it was before that message (Claude Code's
+  own `--resume-session-at`; the later messages stay in its file, but the app stops listing
+  them) and the message goes back into the message box, before what you had typed. With "Also
+  put the files back", the app first lists the files that would be written again and those that
+  would be removed (names only), and the computer checks that list once more when you confirm.
+  Before it writes, the runner keeps the files as they are now in a new checkpoint: the dialog
+  then offers "Undo putting the files back". git's index, HEAD, the branch and ignored files are
+  never touched. Nothing happens while the session works or is open in a terminal.
+- **Fork from here.** A new session starts with the conversation as it was before that message
+  (Claude Code's `--fork-session`), in the same folder or in a new worktree on a branch you name;
+  the message is its first one, which you can change. The source session does not change.
+- **Who and where.** A trusted app or a browser with a passkey. The computer allows rewinding
+  and forking by default; putting files back needs `session_remote.py rewind --files allow` there
+  (`rewind deny` turns both off). An agent other than Claude Code, or a runner older than 1.23,
+  shows the actions off with the reason. A session on code that may come from a fork (a pull
+  request head) is never forked: start a new session; rewinding it in place stays possible.
+- **Limits.** A message typed in a terminal can be rewound to, but no copy of the files was
+  kept before it. A new-worktree fork starts from your branch, not from the checkpoint's files.
+  A Claude Code too old for the flags fails the next message with a sentence saying so.
+
+Not seen working yet: with a real Claude Code (the flags were checked in the installed 2.1.353
+with no model call). Run in the tests against real git repositories and a stand-in for Claude.
 
 ### Starting from an issue or a pull request
 

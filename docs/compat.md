@@ -413,6 +413,19 @@ it against its own folders, never reads a `.env`-like or key file, a link or an 
 adds a file only with its second switch (`files --upload allow`, off by default), never over an
 existing one.
 
+Rewinding a session to a message and forking it (`sessions_rewind`,
+[hub-api.md §8.25](hub-api.md#825-rewind-to-a-message-and-fork-a-session)) adds four app routes,
+one runner route, a `fork` field on a start command, a `uuid` on the user messages of
+`GET /sessions/{id}/messages`, a `rewind` flag in an agent's `supports`, two poll fields
+(`rewind`, `rewind_files`) and `rewind_requests` on the poll answer. An older hub lists no
+feature and the apps show no action; an agent or a runner older than 1.23 reports no `rewind`
+support, and the routes refuse in words (`409 agent_unsupported`, `409 runner_too_old`). An
+older app ignores the new fields. The hub's expected runner version rises to 1.23. The runner
+never trusts the hub for what it writes: files only after a list the user saw and that still
+holds, only with its own second switch (`rewind --files allow`, off by default), a copy of the
+current files kept first, nothing while the session works, and no fork of code that may come
+from a fork.
+
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is
 listed, and an older app never calls them. A session an automation starts is an ordinary
