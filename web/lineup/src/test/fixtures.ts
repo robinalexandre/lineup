@@ -43,6 +43,7 @@ import logCreated from './responses/log-created.json';
 import logUpdated from './responses/log-updated.json';
 import exerciseHistory from './responses/exercise-history.json';
 import activity from './responses/activity.json';
+import animalTranslation from './responses/animal-translation.json';
 import projects from './responses/projects.json';
 import meals from './responses/meals.json';
 import mealsEmpty from './responses/meals-empty.json';
@@ -63,6 +64,7 @@ import taskMoved from './responses/task-moved.json';
 import type { Guide, GuideSummary, Log, LogsResponse, ExerciseHistory, StepsGuide, WorkoutGuide } from '../api/guides';
 import type { AssistantRequest } from '../api/assistant';
 import type { ActivityResponse } from '../api/goals';
+import type { AnimalTranslation } from '../api/animalTranslation';
 import type { ProjectsResponse } from '../api/projects';
 import type { Meal, MealsResponse } from '../api/meals';
 import type { AssistantTask, TasksResponse } from '../api/tasks';
@@ -158,6 +160,7 @@ export const fixtures = {
   logUpdated: logUpdated as unknown as { log: Log },
   exerciseHistory: exerciseHistory as unknown as ExerciseHistory,
   activity: activity as unknown as ActivityResponse,
+  animalTranslation: animalTranslation as unknown as AnimalTranslation,
   projects: projects as unknown as ProjectsResponse,
   meals: meals as unknown as MealsResponse,
   mealsEmpty: mealsEmpty as unknown as MealsResponse,

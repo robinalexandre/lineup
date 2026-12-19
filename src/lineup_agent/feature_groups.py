@@ -387,6 +387,19 @@ GROUPS: tuple[Group, ...] = (
                 doc="home-devices.md",
             ),
             Item(
+                "animal_translation",
+                _l(
+                    "Animal translation (beta)",
+                    "Traduction animale (bêta)",
+                    "Traducción animal (beta)",
+                    "动物翻译（测试版）",
+                ),
+                hub=("animal_translation",),
+                on={"ANIMAL_TRANSLATION_ENABLED": "true"},
+                wizard="animal-translation",
+                doc="animal-translation.md",
+            ),
+            Item(
                 "home_assistant",
                 _l("Home Assistant", "Home Assistant", "Home Assistant", "Home Assistant"),
                 hub=("home_assistant",),

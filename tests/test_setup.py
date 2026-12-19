@@ -224,7 +224,7 @@ def test_the_lineup_app_with_pushes_through_the_relay(tmp_path):
         access=("caddy", "agent.example.com"),
         # The app, then what it shows: the guides and the food journal (health), location
         # (places), the handoffs that run by themselves, the sessions, the dev activity.
-        features="hub, guides, meals, location, signing, sessions, dev",
+        features="hub, guides, meals, animal-translation, location, signing, sessions, dev",
     )
     # Pushes through the relay: an address that is not https is asked again.
     answers += ["relay", "http://relay.example.com", "https://relay.example.com"]
@@ -236,6 +236,7 @@ def test_the_lineup_app_with_pushes_through_the_relay(tmp_path):
     assert env["HUB_ENABLED"] == "true" and env["HUB_PUSH"] == "relay"
     assert env["HUB_PUSH_RELAY_URL"] == "https://relay.example.com"
     assert env["GUIDES_ENABLED"] == "true" and env["MEALS_ENABLED"] == "true"
+    assert env["ANIMAL_TRANSLATION_ENABLED"] == "true"
     assert env["LOCATION_ENABLED"] == "true" and env["LOCATION_PLACE_NAMES"] == "true"
     assert env["NOMINATIM_USER_AGENT"] == "my-home/1.0 (sam@example.com)"
     assert env["DEPARTURE_ON_LEAVING_HOME"] == "true"

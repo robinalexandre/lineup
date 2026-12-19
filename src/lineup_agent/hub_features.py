@@ -500,6 +500,29 @@ FEATURES: tuple[Feature, ...] = (
         paths=("/goals", "/activity"),
     ),
     Feature(
+        "animal_translation",
+        "ANIMAL_TRANSLATION_ENABLED",
+        {
+            "en": "Animal translation (beta)",
+            "fr": "Traduction animale (bêta)",
+            "es": "Traducción animal (beta)",
+            "zh": "动物翻译（测试版）",
+        },
+        _wizard(
+            "Needs ANIMAL_TRANSLATION_ENABLED",
+            "Il faut ANIMAL_TRANSLATION_ENABLED",
+            "Necesita ANIMAL_TRANSLATION_ENABLED",
+            "需要 ANIMAL_TRANSLATION_ENABLED",
+        ),
+        _about(
+            "Your pet's sounds learned from your recordings, then a guess at each new one.",
+            "Les cris de ton animal appris de tes enregistrements, puis une supposition.",
+            "Los sonidos de tu mascota aprendidos de tus grabaciones, luego una suposición.",
+            "从你的录音中学习宠物的叫声，然后对每个新叫声给出猜测。",
+        ),
+        paths=("/animal-translation",),
+    ),
+    Feature(
         "apple_health",
         "APPLE_HEALTH_ENABLED",
         {"en": "Apple Health", "fr": "Apple Santé", "es": "Apple Salud", "zh": "苹果健康"},

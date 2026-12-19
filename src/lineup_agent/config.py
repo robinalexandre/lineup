@@ -1164,6 +1164,14 @@ class Settings(BaseSettings):
     # Where they are kept. Empty: DATA_DIR/goals.
     goals_dir: str = ""
 
+    # --- Animal translation, beta (docs/animal-translation.md) ------------------------------
+    # The sounds of one animal learned from your own recordings, each with a few words of
+    # context, then a guess for each new one, in Lineup. Needs HUB_ENABLED. Off: the routes
+    # answer 404 and the app offers nothing.
+    animal_translation_enabled: bool = False
+    # Where the recordings are kept. Empty: DATA_DIR/animal-translation.
+    animal_translation_dir: str = ""
+
     # --- Apple Health (docs/apple-health.md) ------------------------------------------------
     # What the Lineup app on an iPhone or iPad reads from Apple Health, type by type as the
     # user allows it, sent to this server only and merged with Withings in the health tools.
@@ -1679,6 +1687,12 @@ class Settings(BaseSettings):
     def goals_path(self) -> str:
         """Where the goals are kept: GOALS_DIR, else DATA_DIR/goals."""
         return self.goals_dir or str(Path(self.data_dir) / "goals")
+
+    @property
+    def animal_translation_path(self) -> str:
+        """Where the animal's recordings are kept: ANIMAL_TRANSLATION_DIR, else
+        DATA_DIR/animal-translation."""
+        return self.animal_translation_dir or str(Path(self.data_dir) / "animal-translation")
 
     @property
     def projects_path(self) -> str:

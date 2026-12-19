@@ -181,6 +181,8 @@ export const paths = {
   sport: (day?: string | null) => withQuery('/sport', { day }),
   recipes: () => '/recipes',
   activity: () => '/activity',
+  /** Animal translation, beta (§37): a web path only, the native app has no hub:// link for it yet. */
+  animalTranslation: () => '/animal-translation',
   projects: (space: 'pro' | 'perso') => withQuery('/projects', { space }),
   project: (id: string) => `/project/${enc(id)}`,
   guides: () => '/guides',

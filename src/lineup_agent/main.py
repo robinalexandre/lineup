@@ -43,6 +43,7 @@ from lineup_agent.activity_alerts import (
     build_activity_alert_tools,
 )
 from lineup_agent.agent import REPEATING_TAG, TASK_TAG, Agent, Brain
+from lineup_agent.animal_translation import AnimalSoundStore
 from lineup_agent.apple_health import DB_FILE as HEALTH_DB
 from lineup_agent.apple_health import AppleHealthWorkouts, HealthStore
 from lineup_agent.automations import FILE as AUTOMATIONS_FILE
@@ -116,6 +117,7 @@ from lineup_agent.hub import open_hub
 from lineup_agent.hub_accounts import router as hub_accounts_router
 from lineup_agent.hub_agent_clis import CliRequests
 from lineup_agent.hub_agent_clis import router as hub_agent_clis_router
+from lineup_agent.hub_animal_translation import router as hub_animal_translation_router
 from lineup_agent.hub_apns import build_apns
 from lineup_agent.hub_assistant import open_assistant
 from lineup_agent.hub_assistant import router as hub_assistant_router
@@ -1219,6 +1221,13 @@ def build_registry(
     )
     registry.goals = GoalStore(Path(settings.goals_path)) if settings.goals_enabled else None
     registry.extend(build_goal_tools(registry.goals, registry.goal_sources, settings.language))
+    # One animal's sounds learned from the user's recordings, beta (docs/animal-translation.md):
+    # the hub serves the store (hub_animal_translation.py), the assistant has no tool for it.
+    registry.animal_translation = (
+        AnimalSoundStore(Path(settings.animal_translation_path))
+        if settings.animal_translation_enabled
+        else None
+    )
     # Long tasks planned in dated steps whose validated ones are reminders (docs/projects.md);
     # the hub serves the same store with the goals (hub_projects.py).
     registry.projects = (
@@ -3421,6 +3430,7 @@ def start_hub(
     serve_guides(app, getattr(registry, "guides", None))
     serve_meals(app, getattr(registry, "meals", None))
     serve_goals(app, getattr(registry, "goals", None), getattr(registry, "goal_sources", None))
+    serve_animal_translation(app, getattr(registry, "animal_translation", None))
     serve_projects(app, settings, getattr(registry, "projects", None))
     serve_watches(app, getattr(registry, "watches", None))
     app.state.health = getattr(registry, "health", None)
@@ -3446,6 +3456,7 @@ def start_hub(
             "watches",
             "goals",
             "projects",
+            "animal_translation",
         )
         if getattr(app.state, name) is not None
     }
@@ -3610,6 +3621,16 @@ def serve_goals(app: FastAPI, store: GoalStore | None, sources: GoalSources | No
         )
 
 
+def serve_animal_translation(app: FastAPI, store: AnimalSoundStore | None) -> None:
+    """The animal's recordings the hub serves; a change refreshes the apps."""
+    app.state.animal_translation = store
+    if store is not None:
+        loop, push = asyncio.get_running_loop(), app.state.hub_push
+        store.on_changed.append(
+            lambda: loop.call_soon_threadsafe(push.refresh_devices, {"animal_translation"}, [])
+        )
+
+
 def serve_projects(app: FastAPI, settings: Settings, store: PlanStore | None) -> None:
     """The plans the hub serves, with the goals as measured projects. A validated step is
     written as a reminder in the notes repository, when the hub has one; a change refreshes
@@ -3742,6 +3763,12 @@ def live_switches(
             app.state.hub_features.add("goals")
         return (getattr(registry, "goals", None) is not None) == on
 
+    def animal_translation(on: bool) -> bool:
+        if on and app.state.animal_translation is None:
+            serve_animal_translation(app, AnimalSoundStore(Path(settings.animal_translation_path)))
+            app.state.hub_features.add("animal_translation")
+        return (getattr(registry, "animal_translation", None) is not None) == on
+
     def apple_health(on: bool) -> bool:
         if on and app.state.health is None:
             app.state.health = HealthStore(Path(settings.hub_path) / HEALTH_DB)
@@ -3862,6 +3889,7 @@ def live_switches(
         "models": models,
         "meals": meals,
         "goals": goals,
+        "animal_translation": animal_translation,
         "apple_health": apple_health,
         "usage_analytics": usage_analytics,
         "projects": projects,
@@ -5102,6 +5130,7 @@ app.include_router(server_bricks_router)
 app.include_router(hub_guides_router)
 app.include_router(hub_meals_router)
 app.include_router(hub_goals_router)
+app.include_router(hub_animal_translation_router)
 app.include_router(hub_health_router)
 app.include_router(hub_usage_router)
 app.include_router(hub_projects_router)
