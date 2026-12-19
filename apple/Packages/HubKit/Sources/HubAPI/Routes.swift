@@ -500,6 +500,11 @@ public enum Routes {
         public static func rerun(build id: String) -> Endpoint<BuildResponse> {
             .send(.post, "/dev/builds/\(segment(id))/rerun")
         }
+
+        /// Only the run's failed jobs, and the jobs that need them (feature `dev_pr_manage`).
+        public static func rerun(failedJobsOf build: String) -> Endpoint<BuildResponse> {
+            .send(.post, "/dev/builds/\(segment(build))/rerun", body: RerunBuildRequest(failedOnly: true))
+        }
     }
 
     // MARK: Followed repositories (§29)

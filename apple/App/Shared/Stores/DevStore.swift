@@ -347,6 +347,15 @@ final class DevStore {
         }
     }
 
+    /// Only the failed jobs of a GitHub run again (feature `dev_pr_manage`).
+    func rerunFailedJobs(run id: String) async throws(APIError) {
+        let answer = try await repository.client.send(Routes.Dev.rerun(failedJobsOf: id))
+        edit { $0.replace(answer.build) }
+        if let detail = runDetails[id]?.value {
+            runDetails[id] = .fresh(BuildDetail(build: answer.build, steps: [], stepsAvailable: detail.stepsAvailable), at: HubClock.now)
+        }
+    }
+
     // MARK: A PR's conversation and its actions (§7.4), GitHub only, never queued
 
     // Each names the head commit shown; a push in between answers `409 head_moved`, nothing is
@@ -405,6 +414,33 @@ final class DevStore {
         do throws(APIError) {
             answer = try await repository.client.send(
                 Routes.Dev.autoMerge(pr: id, PullRequestAutoMergeRequest(head: head, enabled: enabled)))
+        } catch {
+            await reloadAfterRefusal(pr: id, error)
+            throw error
+        }
+        edit { $0.replace(answer.pr) }
+        await reloadAfterAction(pr: id)
+    }
+
+    /// Reviewers asked and removed, at the head shown (feature `dev_pr_manage`). `key` is the
+    /// sheet's own, so a second tap sends once.
+    func setReviewers(pr id: String, _ request: PullRequestReviewersRequest, key: String) async throws(APIError) {
+        let answer: PRResponse
+        do throws(APIError) {
+            answer = try await repository.client.send(Routes.Dev.reviewers(pr: id, request, idempotencyKey: key))
+        } catch {
+            await reloadAfterRefusal(pr: id, error)
+            throw error
+        }
+        edit { $0.replace(answer.pr) }
+        await reloadAfterAction(pr: id)
+    }
+
+    /// The title and/or the description, at the head shown (feature `dev_pr_manage`).
+    func editPullRequest(pr id: String, _ request: PullRequestEditRequest, key: String) async throws(APIError) {
+        let answer: PRResponse
+        do throws(APIError) {
+            answer = try await repository.client.send(Routes.Dev.edit(pr: id, request, idempotencyKey: key))
         } catch {
             await reloadAfterRefusal(pr: id, error)
             throw error

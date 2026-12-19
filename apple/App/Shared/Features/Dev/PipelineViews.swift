@@ -89,6 +89,7 @@ struct RunDetailView: View {
     @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
     @State private var confirmsRerun = false
+    @State private var confirmsRerunFailed = false
     @State private var unfolded: Set<String> = []
     @State private var isWorking = false
 
@@ -166,6 +167,13 @@ struct RunDetailView: View {
             Button(CommonCopy.cancel, role: .cancel) {}
         }
         .sensoryFeedback(.warning, trigger: confirmsRerun) { _, new in new }
+        .confirmationDialog(
+            DevCopy.string("dev.confirm.rerun_failed \(run.runTitle)"), isPresented: $confirmsRerunFailed, titleVisibility: .visible
+        ) {
+            Button(DevCopy.string("dev.action.rerun_failed")) { rerun(run, failedOnly: true) }
+            Button(CommonCopy.cancel, role: .cancel) {}
+        }
+        .sensoryFeedback(.warning, trigger: confirmsRerunFailed) { _, new in new }
         .refreshable { await store.loadRun(run.id) }
         .menuBarActions(\.itemActions, itemActions(run))
     }
@@ -298,6 +306,10 @@ struct RunDetailView: View {
         }
         ToolbarItem(placement: barPlacement) {
             Menu {
+                if run.status == .failed && run.host == .github && HubCapabilities.managingPullRequests {
+                    Button(DevCopy.string("dev.action.rerun_failed"), systemImage: "arrow.clockwise") { confirmsRerunFailed = true }
+                        .disabled(isOffline || isWorking)
+                }
                 if run.status == .failed && run.ack == nil {
                     Button(DevCopy.string("dev.action.ack"), systemImage: "bell.slash") { acknowledge(run) }
                     Button(DevCopy.string("dev.action.ack_run_note"), systemImage: "bell.badge.slash") {
@@ -338,12 +350,17 @@ struct RunDetailView: View {
         }
     }
 
-    private func rerun(_ run: Build) {
+    private func rerun(_ run: Build, failedOnly: Bool = false) {
         isWorking = true
         Task {
             defer { isWorking = false }
             _ = await actions.host(DevCopy.string("dev.toast.rerun \(run.runTitle)"), symbol: "arrow.clockwise") {
-                () async throws(APIError) in try await store.rerun(run: run.id)
+                () async throws(APIError) in
+                if failedOnly {
+                    try await store.rerunFailedJobs(run: run.id)
+                } else {
+                    try await store.rerun(run: run.id)
+                }
             }
         }
     }

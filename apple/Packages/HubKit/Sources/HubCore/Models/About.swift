@@ -263,6 +263,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     case devBatchSend = "dev_batch_send"
     /// GitHub's auto-merge turned on or off on a PR (§7.4). Checked with `HubAbout.togglesAutoMerge`.
     case devAutoMerge = "dev_auto_merge"
+    /// A PR's title and description edited, reviewers requested or removed (§7.4), and a run's
+    /// failed jobs alone re-run (§7.3). Checked with `HubAbout.managesPullRequests`.
+    case devPrManage = "dev_pr_manage"
     /// GitHub deployments waiting for a review, approved or rejected from the app (§7.5).
     /// Checked with `HubAbout.reviewsDeployments`.
     case devDeployments = "dev_deployments"

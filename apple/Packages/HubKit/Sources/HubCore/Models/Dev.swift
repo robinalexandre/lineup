@@ -1096,6 +1096,19 @@ public struct MergeRequest: Codable, Hashable, Sendable {
     }
 }
 
+/// `POST /dev/builds/{id}/rerun` with `failed_only` (feature `dev_pr_manage`).
+public struct RerunBuildRequest: Codable, Hashable, Sendable {
+    public var failedOnly: Bool
+
+    public init(failedOnly: Bool) {
+        self.failedOnly = failedOnly
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case failedOnly = "failed_only"
+    }
+}
+
 /// `POST /dev/prs/{id}/checks/rerun`
 public struct RerunCheckRequest: Codable, Hashable, Sendable {
     public var name: String
