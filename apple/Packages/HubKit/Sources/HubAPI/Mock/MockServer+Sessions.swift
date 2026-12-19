@@ -5,7 +5,9 @@ import HubCore
 
 extension MockServer {
     func sessionsRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
+        if parts == ["remote", "saved-prompts"] { return try savedPromptsRoute(request) }
         if parts.first == "remote" { return try sessionsRemoteRoute(request, parts: Array(parts.dropFirst())) }
+        if parts.count == 2, parts[1] == "slash-commands" { return try slashCommandsRoute(request, session: parts[0]) }
         if ["PUT", "DELETE"].contains(request.method), parts.count >= 3, parts[1] == "pr-links" {
             return try prLinkRoute(request, parts: parts)
         }

@@ -139,6 +139,17 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.sessionsRewind.rawValue) == true
     }
 
+    /// The hub lists a session's commands and skills for the `/` menu (hub-api.md §8.26): it lists
+    /// `sessions_slash`. An older hub shows no such menu.
+    public var readsSlashCommands: Bool {
+        features?.contains(HubFeature.sessionsSlash.rawValue) == true
+    }
+
+    /// The hub keeps prompts saved per repository or for all (§8.26): it lists `sessions_saved_prompts`.
+    public var keepsSavedPrompts: Bool {
+        features?.contains(HubFeature.sessionsSavedPrompts.rawValue) == true
+    }
+
     /// The hub commits, pushes and opens a pull request from a session's folder (hub-api.md
     /// §8.19): it lists `sessions_git`. An older hub shows none of it.
     public var runsSessionGit: Bool {
@@ -372,6 +383,12 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// (§8.25). Only with `sessions`; an older hub has no route for it. Checked with
     /// `HubAbout.rewindsSessions`.
     case sessionsRewind = "sessions_rewind"
+    /// A session's commands and skills for the `/` menu (§8.26). Only with `sessions`. Checked with
+    /// `HubAbout.readsSlashCommands`.
+    case sessionsSlash = "sessions_slash"
+    /// Prompts saved per repository or for all (§8.26). Only with `sessions`. Checked with
+    /// `HubAbout.keepsSavedPrompts`.
+    case sessionsSavedPrompts = "sessions_saved_prompts"
     /// Each computer's battery, CPU, memory, free disk and uptime, with when it was last seen
     /// (§8.9). Only with `sessions`; an older hub has no route for it.
     case computersStatus = "computers_status"
