@@ -693,7 +693,7 @@ def test_the_menu_is_in_the_setup_pages_groups_and_a_groups_name_picks_all_of_it
     # Every item of the groups is set up by an entry of the menu (but the check before you
     # leave, the usage summary and the models picked in the app, on by default and set by hand,
     # and the connectors: one line of JSON that scripts/mcp_login.py prints, docs/connectors.md).
-    by_hand = {"departure", "usage_analytics", "models", "connectors"}
+    by_hand = {"departure", "usage_analytics", "models", "connectors", "mcp_server"}
     for item in setup.feature_groups.ITEMS.values():
         assert item.wizard in setup.FEATURES or item.key in by_hand, item.key
     # A group's name picks all of it; none picks nothing.

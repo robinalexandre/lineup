@@ -43,6 +43,9 @@ public enum AttentionKind: String, LenientEnum, CaseIterable {
     /// A chat channel that needs the user (§5.1): WhatsApp stuck after the server's restarts,
     /// or waiting for its QR code. Opens Settings, where the channel says the same.
     case channel
+    /// A connected tool asks to send a message (§39): read whole, then allowed or refused, in
+    /// Connected tools.
+    case tool
     case unknown
 
     public static let unknownValue = AttentionKind.unknown
@@ -84,6 +87,8 @@ public enum AttentionReason: String, LenientEnum, CaseIterable {
     case auth
     /// A terminal session waits for the user's answer.
     case input
+    /// A connected tool asks to send a message to a session (a `tool` row).
+    case toolRequest = "tool_request"
     // En cours
     case running
     // Nouveautés, depuis hier, prêt

@@ -128,6 +128,9 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
     case sessionDone = "session.done"
     case sessionFailed = "session.failed"
     case sessionStopped = "session.stopped"
+    /// A connected tool asks to send a message (§39). Its whole text is read before any answer, so
+    /// the notification only opens Connected tools: no button allows it.
+    case toolRequest = "tool.request"
     /// Local: a kitchen timer reached its end.
     case timerDone = "timer.done"
     /// Local: the next step of a workout while the app is in the background.
@@ -155,13 +158,13 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
         case .reminderDueRepeating: [.doneForToday, .inAnHour, .tomorrow]
         case .timerDone: [.stopTimer, .addMinute]
         case .chatReply: [.reply, .open]
-        case .chatProposal, .sessionPrompt, .sessionDone, .sessionFailed, .sessionStopped: [.open]
+        case .chatProposal, .sessionPrompt, .sessionDone, .sessionFailed, .sessionStopped, .toolRequest: [.open]
         }
     }
 
     public var space: Space {
         switch self {
-        case .reminderDue, .reminderDueRepeating, .mealEstimated, .timerDone, .workoutStep, .chatReply, .chatProposal: .perso
+        case .reminderDue, .reminderDueRepeating, .mealEstimated, .timerDone, .workoutStep, .chatReply, .chatProposal, .toolRequest: .perso
         default: .pro
         }
     }
@@ -185,6 +188,7 @@ public enum NotificationCategory: String, CaseIterable, Sendable {
         case .chatReply, .chatProposal: .chat
         case .sessionPrompt: .sessionsRemote
         case .sessionDone, .sessionFailed, .sessionStopped: .sessionsAlerts
+        case .toolRequest: .mcpServer
         case .timerDone: nil
         }
     }
@@ -218,6 +222,7 @@ extension PushPayload {
         // or Pro push from an older hub, whose text names none), the Sessions list, whose badge
         // counts it.
         if kind == .sessionPrompt { return URL(string: "hub://sessions") }
+        if kind == .toolRequest { return URL(string: "hub://tools") }
         guard let id, let host = kind.linkHost else { return nil }
         var components = URLComponents()
         components.scheme = "hub"
@@ -240,7 +245,7 @@ extension PushKind {
         case .reviewRequested: "review"
         case .mealEstimated: "meals"
         case .sessionDone, .sessionFailed, .sessionStopped: "sessions"
-        case .chatReply, .chatProposal, .sessionPrompt, .unknown: nil
+        case .chatReply, .chatProposal, .sessionPrompt, .toolRequest, .unknown: nil
         }
     }
 }

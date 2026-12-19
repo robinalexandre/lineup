@@ -925,6 +925,30 @@ FEATURES: tuple[Feature, ...] = (
         paths=("/models",),
     ),
     Feature(
+        "mcp_server",
+        "CONNECTED_TOOLS",
+        {
+            "en": "Connected tools",
+            "fr": "Outils connectés",
+            "es": "Herramientas conectadas",
+            "zh": "已连接的工具",
+        },
+        _wizard(
+            "Needs CONNECTED_TOOLS",
+            "Il faut CONNECTED_TOOLS",
+            "Necesita CONNECTED_TOOLS",
+            "需要 CONNECTED_TOOLS",
+        ),
+        _about(
+            "Other tools read what you allow, over MCP, and ask before they send.",
+            "D'autres outils lisent ce que tu permets, par MCP, et demandent avant d'envoyer.",
+            "Otras herramientas leen lo que permites, por MCP, y preguntan antes de enviar.",
+            "其他工具可通过 MCP 读取你允许的内容，发送前会先征求同意。",
+        ),
+        # The route tools call answers 404 until the user makes a first token (hub_mcp.py).
+        paths=("/mcp",),
+    ),
+    Feature(
         "sentinel",
         "SENTINEL",
         {

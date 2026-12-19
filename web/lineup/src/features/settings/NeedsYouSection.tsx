@@ -23,6 +23,7 @@ export const SOUND_CATEGORIES = [
   'pr_attention',
   'run_failed',
   'deploy_waiting',
+  'tool_request',
 ] as const;
 
 type ListKey = 'muted_repos' | 'muted_machines';
@@ -73,7 +74,7 @@ export function NeedsYouSection() {
         />
       </FormSection>
       <FormSection title={copy.sounds} footer={copy.soundsFooter}>
-        {SOUND_CATEGORIES.map((category) => (
+        {SOUND_CATEGORIES.filter((category) => category !== 'tool_request' || offers('mcp_server')).map((category) => (
           <SoundRow
             key={category}
             label={copy.categories[category]}

@@ -132,6 +132,8 @@ export const FEATURES = [
   // The sites a watch's runs reached, in its "…" menu (§26): absent from a hub that predates it,
   // and the watch then offers no Sites visited.
   'watches_visited',
+  // Connected tools: tokens for tools that read Lineup over MCP and the messages they ask to send (§39).
+  'mcp_server',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

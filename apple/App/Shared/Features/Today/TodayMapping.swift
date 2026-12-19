@@ -22,6 +22,8 @@ enum TodayMapping {
         case .terminal: .sessions(.transcript(id: item.sessionID ?? item.itemID, message: nil))
         // A chat that needs the user: Settings › Assistant, where the chat says what to do.
         case .channel: .settings(.section(.assistant))
+        // What a connected tool asks to send: Connected tools, where its whole text is read (§39).
+        case .tool: .settings(.tools)
         // "L’assistant a estimé tes repas" comes with no kind of its own.
         case .unknown: item.reason == .estimated ? .meals(.day(nil)) : nil
         }

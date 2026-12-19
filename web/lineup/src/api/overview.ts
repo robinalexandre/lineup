@@ -18,6 +18,8 @@ export type AttentionKind =
   | 'deployment'
   // A chat channel that needs the user (WhatsApp stuck or unlinked), with "Needs you".
   | 'channel'
+  // With "Needs you": a connected tool asks to send a message (§39).
+  | 'tool'
   // With the live state (`live=1`): a terminal session that waits for the user, answered there.
   | 'terminal';
 export type Tone = 'attention' | 'pending' | 'ok' | 'quiet';
@@ -55,6 +57,7 @@ export type AttentionReason =
   | 'channel_stuck'
   | 'channel_relink'
   | 'channel_failed'
+  | 'tool_request'
   | (string & {});
 
 export interface AttentionItem {

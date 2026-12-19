@@ -142,6 +142,21 @@ struct FeaturesSettings: View {
                 }
                 .task { await model.githubProjects.probe() }
             }
+            if model.capabilities.offers(HubFeature.mcpServer), !model.connectedTools.isAbsent {
+                Section {
+                    NavigationLink(value: SettingsRoute.tools) {
+                        Label {
+                            RowText(
+                                ConnectedToolsCopy.string("connectedTools.title"),
+                                detail: ConnectedToolsCopy.string("connectedTools.row.detail"))
+                        } icon: {
+                            Image(systemName: "powerplug").foregroundStyle(Color.hub.tint)
+                        }
+                    }
+                    .accessibilityIdentifier("feature.tools")
+                }
+                .task { await model.connectedTools.probe() }
+            }
             if let features {
                 FeaturesList(
                     features: features, toConnect: toConnect, assistant: model.capabilities.assistantName,

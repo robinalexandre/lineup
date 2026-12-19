@@ -392,6 +392,7 @@ Notes d'Apple et la connexion iCloud, tout service doté d'un serveur MCP.
 - **Notes Apple** : cherchées et lues. _En option : une connexion iCloud._ [En savoir plus](apple.md) <!-- tools: apple_notes; hub: icloud -->
 - **La connexion iCloud depuis la discussion** : quand Apple met fin à la session, la connexion se refait depuis une page à usage unique, jamais dans la discussion. _En option : une connexion iCloud._ [En savoir plus](apple.md#when-the-login-expires)
 - **Connecteurs** : tout service qui propose un connecteur pour les assistants IA (un fournisseur cloud, un outil de gestion locative…), connecté une fois : lu librement, un changement toujours montré d'abord, ou en lecture seule. _En option : le connecteur du service (un serveur MCP) et une connexion._ [En savoir plus](connectors.md) <!-- tools: connectors, mcp_client; hub: connectors -->
+- **D'autres outils lisent Lineup** : un agent de code ou un autre client IA lit par MCP l'agenda, les rappels, les sessions de code et les pull requests que vous cochez, avec un jeton à lui qui expire et que vous pouvez couper à tout moment ; un message qu'il veut envoyer à une session attend que vous lisiez le texte exact et l'acceptiez. Rien de Pro, de confidentiel ni de laissé de côté ne sort, et rien n'arrive à votre assistant. Claude dans Slack et claude.ai ne peuvent pas encore se connecter. Essayé seulement avec des données inventées sur un serveur local. _En option : un jeton créé dans l'app._ [En savoir plus](mcp.md) <!-- hub: mcp_server -->
 
 ## Sécurité
 

@@ -68,6 +68,8 @@ export const DEEP_LINKS = {
   project: 'project/:id',
   /** The issue trackers' screen (§37), where a followed issue's push leads. */
   trackers: 'trackers',
+  /** Connected tools (§39), where the push of a tool that asks to send something leads. */
+  tools: 'tools',
 } as const;
 
 export type DeepLinkKind = keyof typeof DEEP_LINKS;
@@ -130,6 +132,8 @@ export const PAGES = {
   /** GitHub Projects, as a board by status or a table, and one of them (docs/hub-api.md §38). */
   githubProjects: 'settings/github-projects',
   githubProject: 'settings/github-projects/:id',
+  /** Other tools reaching Lineup over MCP, and what they ask to send (docs/hub-api.md §39). */
+  tools: 'settings/tools',
   /** Portrait's long lists in full: what is remembered, the guesses checked. */
   portraitFacts: 'portrait/facts',
   portraitGuesses: 'portrait/guesses',
@@ -222,6 +226,7 @@ export const paths = {
   trackers: () => '/settings/trackers',
   githubProjects: () => '/settings/github-projects',
   githubProject: (id: string) => `/settings/github-projects/${enc(id)}`,
+  tools: () => '/settings/tools',
   portraitFacts: () => '/portrait/facts',
   portraitGuesses: () => '/portrait/guesses',
 } as const;

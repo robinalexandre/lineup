@@ -372,6 +372,7 @@ extension HubFeature {
         case .terminal: self = .sessions
         // A chat that needs the user (§5.1): every hub that sends it shows it.
         case .channel: return nil
+        case .tool: self = .mcpServer
         case .unknown:
             guard item.reason == .estimated else { return nil }
             self = .meals
@@ -390,6 +391,7 @@ extension HubFeature {
         case "handoff": self = .handoffs
         case "session": self = .sessions
         case "note": self = .knowledge
+        case "tools": self = .mcpServer
         default: return nil
         }
     }

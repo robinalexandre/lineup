@@ -391,6 +391,7 @@ Notas de Apple y el inicio de sesión de iCloud, cualquier servicio con un servi
 - **Notas de Apple**: buscadas y leídas. _Opcional: un inicio de sesión de iCloud._ [Más información](apple.md) <!-- tools: apple_notes; hub: icloud -->
 - **Inicio de sesión de iCloud desde el chat**: cuando Apple cierra la sesión, se vuelve a iniciar desde una página de un solo uso, nunca en el chat. _Opcional: un inicio de sesión de iCloud._ [Más información](apple.md#when-the-login-expires)
 - **Conectores**: cualquier servicio que ofrezca un conector para asistentes de IA (un proveedor en la nube, una herramienta de alquileres…), con un inicio de sesión una vez: leído libremente, un cambio siempre enseñado antes, o en solo lectura. _Opcional: el conector del servicio (un servidor MCP) y un inicio de sesión._ [Más información](connectors.md) <!-- tools: connectors, mcp_client; hub: connectors -->
+- **Otras herramientas leen Lineup**: un agente de código u otro cliente de IA lee por MCP la agenda, los recordatorios, las sesiones de código y las pull requests que marcas, con un token propio que caduca y que puedes cortar cuando quieras; un mensaje que quiera enviar a una sesión espera a que leas el texto exacto y lo permitas. Nada de lo que es Pro, confidencial o dejas fuera sale, y nunca llega a tu asistente. Claude en Slack y claude.ai aún no pueden conectarse. Probado solo con datos inventados en un servidor local. _Opcional: un token creado en la app._ [Más información](mcp.md) <!-- hub: mcp_server -->
 
 ## Seguridad
 

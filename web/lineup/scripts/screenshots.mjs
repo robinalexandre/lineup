@@ -323,6 +323,71 @@ const FEATURES_SCREENS = [
   },
 ];
 
+// Réglages › Outils connectés (§39): a message a tool asks to send, the tools, and a new one's
+// rights; then the token, shown once.
+const TOOL = {
+  id: 'm_0000000a',
+  kind: 'mcp',
+  name: 'Mon éditeur',
+  scopes: ['reminders', 'sessions', 'sessions_send'],
+  state: 'live',
+  created_at: '2026-11-20T10:00:00Z',
+  expires_at: '2027-02-18T10:00:00Z',
+  last_used_at: '2026-11-26T14:20:00Z',
+};
+const TOOLS_API = {
+  'GET /hub/v1/about': () => {
+    const answer = JSON.parse(fixture('about'));
+    return JSON.stringify({ ...answer, features: [...answer.features, 'mcp_server'] });
+  },
+  'GET /hub/v1/mcp/tokens': () =>
+    JSON.stringify({
+      endpoint: 'https://lineup.example.com/hub/v1/mcp',
+      tokens: [TOOL],
+      scopes: ['agenda', 'reminders', 'sessions', 'pull_requests', 'sessions_send'].map((name) => ({
+        name,
+        writes: name === 'sessions_send',
+        available: name !== 'agenda',
+      })),
+      days: { default: 90, max: 365 },
+    }),
+  'GET /hub/v1/mcp/requests': () =>
+    JSON.stringify({
+      requests: [
+        {
+          id: 'mr_0000000000000001',
+          token_id: TOOL.id,
+          name: TOOL.name,
+          tool: 'send_session_message',
+          session: { id: SESSION, title: 'Corriger l’import', machine: 'mac' },
+          text: 'Relance les tests de l’import.\nS’ils passent, dis-moi ce qui reste à faire.',
+          digest: 'd'.repeat(64),
+          state: 'pending',
+          detail: null,
+          created_at: '2026-11-26T14:20:00Z',
+          expires_at: '2026-11-26T14:50:00Z',
+          answered_at: null,
+        },
+      ],
+    }),
+  'POST /hub/v1/mcp/tokens': () => ({ status: 201, body: JSON.stringify({ token: { ...TOOL, id: 'm_2' }, secret: `hub_mcp_${'demo'.repeat(10)}abc` }) }),
+};
+const TOOLS_SCREENS = [
+  { name: 'tools', path: '/lineup/settings/tools', api: TOOLS_API },
+  { name: 'tools-end', path: '/lineup/settings/tools', api: TOOLS_API, scrollToEnd: true },
+  {
+    name: 'tools-token',
+    path: '/lineup/settings/tools',
+    api: TOOLS_API,
+    act: async (page) => {
+      await page.getByLabel('Nom', { exact: true }).fill('Mon éditeur');
+      await page.getByRole('switch', { name: 'Lire les rappels' }).click({ force: true });
+      await page.getByRole('button', { name: 'Créer le jeton' }).click();
+      await page.getByTestId('tool-secret').scrollIntoViewIfNeeded();
+    },
+  },
+];
+
 // Rappels and Handoffs, each with a note open beside its list.
 const NOTES_SCREENS = [
   { name: 'reminders', path: '/lineup/reminder/2026-11-20-appeler-le-comptable' },
@@ -521,6 +586,10 @@ try {
     for (const screen of FEATURES_SCREENS) {
       files.push(await shoot(browser, base, { ...wide, ...screen }));
       files.push(await shoot(browser, base, { ...wide, ...screen, width: 420, height: 844 }));
+    }
+    for (const screen of TOOLS_SCREENS) {
+      files.push(await shoot(browser, base, { ...wide, ...screen }));
+      files.push(await shoot(browser, base, { ...wide, ...screen, width: 390, height: 844 }));
     }
     for (const screen of NIGHT_SCREENS) {
       files.push(await shoot(browser, base, { ...wide, ...screen }));

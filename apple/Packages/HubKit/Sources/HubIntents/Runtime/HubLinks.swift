@@ -58,6 +58,7 @@ public enum HubLinks {
         case .prompt: item.sessionID.map(session) ?? today
         case .terminal: session(item.sessionID ?? item.itemID)
         case .deployment: link("deployment/\(segment(item.itemID))")
+        case .tool: link("tools")
         case .task, .channel, .unknown: today
         }
     }

@@ -11,7 +11,8 @@ Three rules hold it:
   take an ``app`` token only. No agent tool, chat, mail or page reaches them: nothing but
   this module writes ``remote_commands``, and tests/test_hub_sessions_remote.py checks
   that no other module imports it. The one other way in is ``AutomationSessions``: the run
-  of an automation the user turned on from a trusted device, handed over by main.py.
+  of an automation the user turned on from a trusted device, or a connected tool's message
+  once they allowed that exact text from one (mcp_server.py), handed over by main.py.
 - **Both switches on.** The hub's switch per computer (the app's) and the computer's own
   (``session_remote.py on``, a local file the hub never writes). A computer turned off
   in the app gets nothing; one turned off locally never asks.

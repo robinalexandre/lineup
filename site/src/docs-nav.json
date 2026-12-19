@@ -42,6 +42,7 @@
         ["watches", "Watches", "Veilles"],
         ["location", "Where you are", "Où vous êtes"],
         ["sessions", "Coding sessions", "Sessions de code"],
+        ["mcp", "Connected tools", "Outils connectés"],
         ["dev-activity", "Dev activity", "Activité de développement"],
         ["hub-api", "Hub API", "API du hub"]
       ]

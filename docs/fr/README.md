@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 3cd3ab5217e5371b2476df73e858effa8252298f46e0c27aa039e47ce43cd12e
+source-sha256: 0a6d81bcac75da6a285f69ae624ec2a17ec228c30367fe4cc36bd0faa54f4679
 ---
 
 # Lineup
@@ -149,7 +149,7 @@ Tout est éteint tant que vous ne l'avez pas configuré, et l'assistant ne conna
 qui est allumé.
 
 <!-- features:start -->
-308 fonctions en 18 catégories, chacune en une ligne ici :
+309 fonctions en 18 catégories, chacune en une ligne ici :
 
 - **Il apprend à vous connaître** (13) : Avec le temps, il apprend comment vous vivez et travaillez, en fait plus avant que vous demandiez et vous demande moins : une pensée chaque matin, des habitudes qu'il vérifie face à ce que vous avez vraiment fait, des idées, de petites tâches qu'il propose de faire seul quand vous dites toujours oui, un portrait de vous que vous lisez puis adoptez ou écartez. Tout reste sur votre ordinateur.<br><img src="../images/features/learns.webp" width="420" alt="Il apprend à vous connaître">
 - **Il se souvient, et vous voyez tout** (14) : Il retient ce que vous lui dites, garde la trace de vos conversations passées et cherche dans vos propres notes avant de dire qu'il ne sait pas. Tout ce qu'il sait tient dans des fichiers que vous pouvez lire et ranger, et dans l'app sous forme de carte.<br><img src="../images/features/memory.webp" width="420" alt="Il se souvient, et vous voyez tout">
@@ -166,11 +166,11 @@ qui est allumé.
 - **Web et navigateur** (23) : La recherche avec n'importe quel modèle, des pages lues de site en site, les pages hostiles repérées, des enquêtes, et un vrai Chrome pour les sites derrière votre connexion.<br><img src="../images/features/web.webp" width="420" alt="Web et navigateur">
 - **Travail et code** (67) : Pour qui code : vos sessions Claude Code suivies et pilotées depuis le téléphone, les pull requests avec leurs fichiers et leur conversation, des déploiements à approuver, des tâches de code qui finissent en pull request, une veille de sécurité, des passations qui se lancent seules, vos serveurs.<br><img src="../images/features/code.webp" width="420" alt="Travail et code">
 - **Argent** (7) : Vos placements, en lecture seule, Qonto et sa paperasse, vos locations, et toute banque ou outil de comptabilité doté d'un serveur MCP.
-- **Apps et services** (3) : Notes d'Apple et la connexion iCloud, tout service doté d'un serveur MCP.
+- **Apps et services** (4) : Notes d'Apple et la connexion iCloud, tout service doté d'un serveur MCP.
 - **Sécurité** (13) : Tenu par le code, quoi qu'on dise au modèle : ce qu'il lit ne peut pas le faire agir, chaque écriture est montrée d'abord, mot pour mot, et serrures, suppressions et monde extérieur attendent votre oui.<br><img src="../images/features/security.webp" width="420" alt="Sécurité">
 - **Auto-hébergement** (21) : Un assistant d'installation, n'importe quel modèle ou votre abonnement Claude, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
 
-**[Les 308 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
+**[Les 309 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
 <!-- features:end -->
 
 L'app native pour iPhone, iPad et Mac est
@@ -298,6 +298,7 @@ Chaque fonction ajoute ses propres règles par-dessus, décrites sur sa page :
 | [Abonnement Claude](subscription.md#ce-que-claude-code-a-le-droit-de-faire-ici) | Claude Code ne sert que de modèle : ses propres outils sont coupés, les outils et les règles de l'agent s'appliquent. |
 | [Abonnement ChatGPT](chatgpt-subscription.md#ce-que-codex-a-le-droit-de-faire-ici) | Codex ne sert que de modèle : chacun de ses propres outils est coupé, une demande de lancer une commande le coupe, les outils et les règles de l'agent s'appliquent ; la connexion reste sur le serveur. |
 | [Plusieurs modèles](../models.md#keys-and-addresses) | Seule une app appairée ajoute, retire ou choisit un modèle, qui reçoit alors vos conversations et votre mémoire comme le modèle de `.env`. Une clé ou le jeton d'un abonnement est envoyé une fois et gardé sur le serveur (mode 600), jamais renvoyé ni écrit au journal. L'adresse d'un serveur local n'est appelée qu'en http(s) sur une adresse publique ou du réseau de la maison, jamais celle du serveur lui-même, une adresse link-local ou les métadonnées du cloud, vérifiée à chaque connexion, ses pages d'erreur jamais répétées. Les outils et toutes les règles ci-dessus restent les mêmes quel que soit le modèle qui répond. |
+| [Outils connectés](../mcp.md) | Le jeton d'un outil n'ouvre que l'adresse MCP, avec les droits que vous avez cochés, jusqu'à son expiration ou sa déconnexion ; il est gardé haché. L'outil ne lit rien de Pro, de confidentiel ni de ce que vous laissez de côté. Ce qu'il envoie n'arrive jamais à l'assistant : un message à une session attend votre accord sur son texte exact, depuis un appareil de confiance, ne part qu'une fois, et aucun accord permanent ne le couvre. |
 
 Ce qui sort de votre serveur, et vers qui : [docs/deployment.md](../deployment.md#data-that-leaves-the-server).
 
@@ -494,6 +495,9 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   travail de fond qui suit son modèle ou se rabat sur celui du `.env`, n'ont tourné que face
   à des doublures des fournisseurs ; un abonnement Claude ou ChatGPT ajouté
   depuis l'app n'a jamais été connecté pour de vrai ([models.md](../models.md)).
+- **Outils connectés (MCP)** : essayés face à un serveur lancé en local avec des données
+  inventées, depuis le client MCP officiel et du simple HTTP ; jamais depuis un vrai Claude
+  Code, un autre client ou un serveur public ([mcp.md](../mcp.md)).
 - **Apple Santé** : le côté serveur (les routes d'envoi, la fusion avec Withings) a tourné
   face à une app simulée seulement ; les lectures HealthKit de l'app et la livraison en
   arrière-plan n'ont jamais tourné sur un appareil depuis ce dépôt

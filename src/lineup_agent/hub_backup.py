@@ -27,7 +27,14 @@ import time
 from pathlib import Path
 from typing import BinaryIO
 
-DATABASES = ("hub.sqlite", "sessions.sqlite", "chat.sqlite", "apple-health.sqlite", "usage.sqlite")
+DATABASES = (
+    "hub.sqlite",
+    "sessions.sqlite",
+    "chat.sqlite",
+    "apple-health.sqlite",
+    "usage.sqlite",
+    "mcp.sqlite",
+)
 FILES = (
     "settings.json",
     "features.json",

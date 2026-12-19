@@ -166,6 +166,8 @@ from lineup_agent.hub_lost_phone import LostPhoneWatch
 from lineup_agent.hub_mail import router as hub_mail_router
 from lineup_agent.hub_mail_automations import router as hub_mail_automations_router
 from lineup_agent.hub_mail_send import router as hub_mail_send_router
+from lineup_agent.hub_mcp import request_rows, serve_mcp
+from lineup_agent.hub_mcp import router as hub_mcp_router
 from lineup_agent.hub_meals import router as hub_meals_router
 from lineup_agent.hub_models import router as hub_models_router
 from lineup_agent.hub_needs_you import needs_you_items
@@ -3450,7 +3452,17 @@ def start_hub(
     # Today's "Needs you" adds the sessions' prompts and the deployments waiting to the
     # overview for an app that asks, and keeps what the user opened (hub_needs_you.py).
     # A chat that needs the user (WhatsApp's session stuck or unlinked) joins it too.
-    app.state.hub_overview_extras = [waiting_rows, live_rows, needs_you_items, channel_rows]
+    # So does what a connected tool asks to send (hub_mcp.py).
+    app.state.hub_overview_extras = [
+        waiting_rows,
+        live_rows,
+        needs_you_items,
+        channel_rows,
+        request_rows,
+    ]
+    # Other tools over MCP (mcp_server.py): only what a token of the user's allows, and
+    # nothing before they make one.
+    serve_mcp(app, settings.hub_path, registry, AutomationSessions(app))
     # What runs, for GET /hub/v1/about: it lists what of it the user did not turn off
     # (hub_features.py), so the app offers only the screens served here. The overview
     # (Today) is built from whatever else is served, so it is always there.
@@ -3476,6 +3488,8 @@ def start_hub(
         features |= {"watches_radius_m", "watches_visited"}
     if app.state.health is not None:
         features.add("apple_health")
+    if settings.connected_tools:
+        features.add("mcp_server")
     if app.state.usage is not None:
         features.add("usage_analytics")
     if app.state.folder_suggestions is not None:
@@ -3886,9 +3900,16 @@ def live_switches(
         app.state.settings = app.state.settings.model_copy(update={"models_in_app": on})
         return True
 
+    def mcp_server(on: bool) -> bool:
+        """Off, its routes answer 404 at once (hub_features.gate); the tokens are kept."""
+        if on:
+            app.state.hub_features.add("mcp_server")
+        return True
+
     http = getattr(app.state, "http", None)
     return {
         "guides": guides,
+        "mcp_server": mcp_server,
         "models": models,
         "meals": meals,
         "goals": goals,
@@ -4174,6 +4195,9 @@ async def stop_hub(app: FastAPI, tasks: list[asyncio.Task]) -> None:
         await cache.aclose()
     if (sessions := getattr(app.state, "hub_sessions", None)) is not None:
         sessions.close()
+    if (served := getattr(app.state, "mcp_server", None)) is not None:
+        served.store.close()
+        app.state.mcp_server = None
     if (store := getattr(app.state, "hub", None)) is not None:
         store.close()
 
@@ -5199,6 +5223,7 @@ app.include_router(hub_dev_router)
 app.include_router(hub_repos_router)
 app.include_router(hub_trackers_router)
 app.include_router(hub_github_projects_router)
+app.include_router(hub_mcp_router)
 app.include_router(hub_webhook_router)
 app.include_router(hub_overview_router)
 app.include_router(hub_needs_you_router)
