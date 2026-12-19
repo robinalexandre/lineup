@@ -4676,6 +4676,10 @@ class Live:
         settings_file = files.runs / f"{self.key}.settings.json"
         errors_file = files.runs / f"{self.key}.stderr"
         try:
+            # A fork is checked before any folder or worktree is made for it.
+            why = fork_refusal(self.runner, self.first.command)
+            if why:
+                raise RuntimeError(why)
             # A resumed session's plan so far, so a TaskUpdate of an earlier task is known.
             plan = su.transcript_plan(self.runner.paths.projects, self.session_id)
             with self.lock:
@@ -4750,7 +4754,13 @@ class Live:
                         self.first.outcome = ("failed", str(error))
                         written = True
                 if not written:
-                    self.first.outcome = ("failed", "Claude Code did not take the message.")
+                    time.sleep(0.3)
+                    self.first.outcome = (
+                        "failed",
+                        OLD_CLAUDE_WORDS
+                        if self._lacks_flags(_stderr_tail(errors_file))
+                        else "Claude Code did not take the message.",
+                    )
                 self._save_state()
                 reader = threading.Thread(
                     target=self._read, args=(self.process.stdout,), daemon=True
@@ -4772,6 +4782,11 @@ class Live:
             for path in (settings_file, errors_file, self.state_file, *self.fork_copies):
                 with contextlib.suppress(OSError):
                     path.unlink()
+
+    def _lacks_flags(self, tail: str) -> bool:
+        """Claude Code refused the rewind's or the fork's flag: it is too old for it."""
+        asked = self.resume_at is not None or bool(self.first.command.get("fork"))
+        return asked and bool(OLD_CLAUDE_ERROR.search(tail))
 
     def _fork_source(self, cwd: str) -> tuple[str, str] | None:
         """A fork's source session and the assistant message it continues from, read from
@@ -4838,6 +4853,8 @@ class Live:
         in case the stream lost its echo)."""
         code = self.process.returncode if self.process is not None else None
         tail = _stderr_tail(errors_file)
+        if self._lacks_flags(tail):
+            tail = OLD_CLAUDE_WORDS
         with self.lock:
             for delivery in self.deliveries:
                 if not delivery.active:
@@ -7882,6 +7899,8 @@ REWIND_WORDS = {
     "changed": "The files changed since the list was shown: look at it again.",
     "not_allowed": "The session's folder is not one this computer offers.",
     "not_git": "The session's folder is not a git repository.",
+    "fork_untrusted": "This session works on code that may come from a fork: it can be forked in "
+    "its own folder only, never in a new worktree.",
     "undo_failed": "The files as they are now could not be kept first, so nothing was changed.",
     "invalid": "The runner refused this request.",
     "failed": "The computer could not do it.",
@@ -8033,6 +8052,62 @@ def fork_source(paths: Any, fork: dict[str, str], cwd: str) -> str | tuple[str, 
     return source, point["resume_at"], copy
 
 
+OLD_CLAUDE_ERROR = re.compile(r"unknown option.*--(resume-session-at|fork-session)", re.I)
+OLD_CLAUDE_WORDS = (
+    "This computer's Claude Code is too old to continue from an earlier message or fork a "
+    "session (it lacks --resume-session-at or --fork-session): update it. The rewind stays "
+    "noted and applies once it is updated."
+)
+FORK_UNTRUSTED_WORDS = (
+    "This session works on code that may come from a fork (a pull request head): it can be "
+    "forked in its own folder only, where the same limits hold, never in a new worktree."
+)
+
+
+def source_untrusted(files: Files, folder: str) -> bool:
+    """Whether the folder holds code that may come from a fork, read from its real branch
+    (a ``pr/`` branch) and from the record of the worktrees this runner made."""
+    head = _git(folder, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    return untrusted_run(files, {"branch": head}, folder)
+
+
+def fork_refusal(runner: Runner, command: dict[str, Any]) -> str | None:
+    """Why a start that forks a session cannot run, in words; None for any other command. The
+    runner's own checks, whatever the hub asked before: this computer allows it, the source's
+    folder is one it offers, the message is in the source's transcript, and a source on code
+    that may come from a fork is continued in its own folder only, never in auto mode."""
+    fork = command.get("fork")
+    if fork is None:
+        return None
+    if not valid_fork(fork) or command.get("kind") != "start":
+        return REWIND_WORDS["invalid"]
+    if not rewind_on(runner.config):
+        return REWIND_WORDS["off"]
+    source = latest_cwd(runner.paths, fork["session_id"])
+    if not source or not os.path.isdir(source) or not allowed(runner.config, source):
+        return REWIND_WORDS["not_allowed"]
+    point = rewind_point(runner.paths, fork["session_id"], fork["message_uuid"])
+    if isinstance(point, str):
+        return REWIND_WORDS.get(point, REWIND_WORDS["failed"])
+    if not source_untrusted(runner.files, source):
+        return None
+    if command.get("permission_mode") == "auto":
+        return UNTRUSTED_AUTO
+    repo = command.get("repo") or runner.config.get("default")
+    root = runner.config["repos"].get(repo) if isinstance(repo, str) else None
+    branch = command.get("branch")
+    target = worktree_path(root, branch) if root and branch else root
+    if (
+        not target
+        or command.get("base") is not None
+        or command.get("pr") is not None
+        or not os.path.isdir(target)
+        or _real(target) != _real(source)
+    ):
+        return FORK_UNTRUSTED_WORDS
+    return None
+
+
 def find_checkpoint(folder: str, session_id: str, message_uuid: str) -> dict[str, Any] | None:
     """The snapshot taken before ``message_uuid`` ran, in this folder (the first one, when
     the message was tried again): its ref, number and time."""
@@ -8158,7 +8233,11 @@ def rewind_answer(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
     wants_files = op == "rewind" and request.get("restore_files") is True
     folder, why = rewind_folder(runner, session_id)
     if op == "fork":
-        return _refused(why) if why else {"result": "done", "data": {}}
+        if why or folder is None:
+            return _refused(why or "not_allowed")
+        if request.get("where") == "worktree" and source_untrusted(runner.files, folder):
+            return _refused("fork_untrusted")
+        return {"result": "done", "data": {}}
     if op == "preview":
         return {"result": "done", "data": _preview(runner, session_id, message_uuid, folder)}
     blocked = session_blocked(runner, session_id)
@@ -9342,7 +9421,7 @@ class Runner:
                 log(self.files, f"skipped a command of an unknown shape: {command.get('id')}")
                 continue
             agent = AGENTS[agent_of(command)]
-            refusal = agent.refusal(command)
+            refusal = agent.refusal(command) or fork_refusal(self, command)
             # Claude Code runs as it always did (a missing program fails the run); another
             # agent is never tried where it was not found.
             if refusal is None and agent.id != "claude" and not installed(self.program(agent.id)):

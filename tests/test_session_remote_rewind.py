@@ -494,3 +494,120 @@ def test_a_fork_from_a_message_that_cannot_be_forked_fails_in_words(paired, hub,
     assert not record.exists()
     last = hub.events[-1]
     assert last["event"] == "failed" and "Nothing came before" in last["detail"]
+
+
+# --- A fork is checked by the runner itself -----------------------------------------------------
+
+PRSRC = "5c1d0c2e-1111-4000-8000-0000000000c1"
+FORKED = "5c1d0c2e-1111-4000-8000-0000000000c2"
+
+
+def forking(session=SESSION, message=U2, **extra):
+    return command(repo="widgets", fork={"session_id": session, "message_uuid": message}, **extra)
+
+
+@pytest.fixture
+def pr_work(paired, work):
+    """A session working in the worktree of a ``pr/`` branch, and a fork of it in that folder."""
+    path = sr.worktree_for(str(work), "pr/12/fix")
+    write_transcript(paired, path, session=PRSRC, project="-pr")
+    write_transcript(paired, path, session=FORKED, project="-pr")
+    return path
+
+
+def test_a_start_that_forks_is_refused_by_the_runner_when_this_computer_denies_it(
+    paired, hub, work, fake_claude
+):
+    script, record = fake_claude
+    switched(paired, "deny")
+    hub.offer(forking(branch="feat/never"))
+    found = runner(paired, script)
+    found.step(0)
+    found.join(60)
+    assert not record.exists()
+    assert "Rewinding is off" in hub.events[-1]["detail"]
+    assert not Path(work, ".claude", "worktrees", "lineup-feat-never").exists()
+
+
+def test_a_fork_of_a_session_outside_the_folders_this_computer_offers_never_runs(
+    paired, hub, work, fake_claude, tmp_path
+):
+    script, record = fake_claude
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    write_transcript(paired, outside, session=PRSRC, project="-outside")
+    hub.offer(forking(session=PRSRC, branch="feat/never"))
+    found = runner(paired, script)
+    found.step(0)
+    found.join(60)
+    assert not record.exists() and "not one this computer offers" in hub.events[-1]["detail"]
+    assert not Path(work, ".claude", "worktrees", "lineup-feat-never").exists()
+
+
+def test_a_fork_of_code_that_may_come_from_a_fork_stays_in_its_own_folder(paired, work, pr_work):
+    found = switched(paired, "allow")
+    same = forking(session=PRSRC, branch="pr/12/fix")
+    assert sr.fork_refusal(found, same) is None
+    elsewhere = forking(session=PRSRC, branch="feat/new")
+    assert sr.fork_refusal(found, elsewhere) == sr.FORK_UNTRUSTED_WORDS
+    assert sr.fork_refusal(found, forking(session=PRSRC)) == sr.FORK_UNTRUSTED_WORDS
+    based = forking(session=PRSRC, branch="pr/12/fix", base={"kind": "default"})
+    assert sr.fork_refusal(found, based) == sr.FORK_UNTRUSTED_WORDS
+    auto = forking(session=PRSRC, branch="pr/12/fix", permission_mode="auto")
+    assert sr.fork_refusal(found, auto) == sr.UNTRUSTED_AUTO
+
+
+def test_a_fork_of_that_fork_is_just_as_restricted(paired, work, pr_work):
+    found = switched(paired, "allow")
+    assert sr.fork_refusal(found, forking(session=FORKED, branch="pr/12/fix")) is None
+    assert sr.fork_refusal(found, forking(session=FORKED, branch="feat/new")) == (
+        sr.FORK_UNTRUSTED_WORDS
+    )
+
+
+def test_a_worktree_recorded_as_a_fork_is_untrusted_whatever_its_branch(paired, work):
+    path = sr.worktree_for(str(work), "feat/looks-fine")
+    sr.remember_worktree(paired, "widgets", str(work), "feat/looks-fine", path, True, fork=True)
+    write_transcript(paired, path, session=PRSRC, project="-rec")
+    found = switched(paired, "allow")
+    assert sr.fork_refusal(found, forking(session=PRSRC, branch="feat/other")) == (
+        sr.FORK_UNTRUSTED_WORDS
+    )
+    assert sr.fork_refusal(found, forking(session=PRSRC, branch="feat/looks-fine")) is None
+
+
+def test_a_claude_code_without_the_flags_fails_in_words_and_keeps_the_rewind(paired, hub, work):
+    found = switched(paired, "allow")
+    ask(found, "rewind", message_uuid=U2)
+    old = paired.paths.home / "old-claude"
+    old.write_text("#!/bin/sh\necho \"error: unknown option '--resume-session-at'\" >&2\nexit 1\n")
+    old.chmod(0o755)
+    hub.offer(command("send", message_uuid=NEXT, attempt=1))
+    failing = runner(paired, old)
+    failing.step(0)
+    failing.join(60)
+    assert "too old to continue from an earlier message" in hub.events[-1]["detail"]
+    assert sr.rewind_mark(paired, SESSION) == A1
+
+
+def test_the_fork_check_also_runs_when_the_start_arrives_alone(
+    paired, hub, work, pr_work, fake_claude
+):
+    script, record = fake_claude
+    hub.offer(forking(session=PRSRC, branch="feat/new"))
+    found = runner(paired, script)
+    found.step(0)
+    found.join(60)
+    assert not record.exists() and "never in a new worktree" in hub.events[-1]["detail"]
+    assert not Path(work, ".claude", "worktrees", "lineup-feat-new").exists()
+
+
+def test_the_fork_request_is_refused_for_a_new_worktree_of_code_from_a_fork(paired, work, pr_work):
+    found = switched(paired, "allow")
+    request = {"id": "rw_" + "a" * 16, "op": "fork", "message_uuid": U2}
+    elsewhere = {**request, "session_id": PRSRC, "where": "worktree"}
+    assert sr.rewind_answer(found, elsewhere) == {"result": "refused", "code": "fork_untrusted"}
+    same = {**request, "session_id": PRSRC, "where": "same"}
+    assert sr.rewind_answer(found, same) == {"result": "done", "data": {}}
+    trusted = {**request, "session_id": SESSION, "where": "worktree"}
+    assert sr.rewind_answer(found, trusted)["result"] == "done"

@@ -31,7 +31,7 @@ CLAUDE = {
 CODEX = {"id": "codex", "installed": True, "supports": {"rewind": False}}
 
 
-def conversation(client, uploader, session_id=SESSION, agent=None):
+def conversation(client, uploader, session_id=SESSION, agent=None, branch=None):
     """Four messages of the main transcript, the two prompts carrying their ids."""
     rows = [
         (1, "user", "prompt", "Fix the importer", U1),
@@ -43,6 +43,8 @@ def conversation(client, uploader, session_id=SESSION, agent=None):
     session.update({"repo": "widgets", "entrypoint": "cli"})
     if agent:
         session["coding_agent"] = agent
+    if branch:
+        session["branch"] = branch
     body = {
         "machine": "mac",
         "session": session,
@@ -496,3 +498,40 @@ def test_a_fork_of_an_agent_that_cannot_is_refused_in_words(client, app_token, u
     )
     assert code_of(found, 409) == "agent_unsupported"
     assert "Claude Code" in found.json()["detail"]
+
+
+# --- Code that may come from a fork ----------------------------------------------------------
+
+PR_SESSION = "33333333-2222-3333-4444-555555555555"
+
+
+def test_a_session_on_a_pr_branch_is_forked_in_its_own_folder_only_and_never_in_auto_mode(
+    client, app_token, uploader, runner
+):
+    turned_on(client, app_token, runner)
+    conversation(client, uploader, PR_SESSION, branch="pr/12/fix")
+    path = f"{BASE}/sessions/{PR_SESSION}/fork"
+    body = {"message_uuid": U2, "where": "worktree", "branch": "feat/elsewhere"}
+    refused = client.post(path, json=body, headers=bearer(app_token))
+    assert code_of(refused, 409) == "fork_untrusted"
+    assert requests_of(beat(client, runner)) == []
+
+    response, taken = call(
+        client,
+        app_token,
+        runner,
+        f"/sessions/{PR_SESSION}/fork",
+        {"message_uuid": U2, "mode": "auto"},
+        {"result": "done", "data": {}},
+    )
+    assert response.status_code == 201, response.text
+    assert taken["where"] == "same"
+    (start,) = queued_starts(client, runner)
+    assert start["branch"] == "pr/12/fix" and start["permission_mode"] != "auto"
+    # The fork keeps the source's status, so a fork of that fork is held to it too.
+    new = response.json()["command"]["session_id"]
+    store = client.app.state.hub_sessions
+    assert (
+        '"fork": true'
+        in store.db.execute("SELECT source FROM sessions WHERE id = ?", (new,)).fetchone()["source"]
+    )
