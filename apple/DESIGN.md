@@ -975,6 +975,17 @@ review threads by their latest comment, newest first, with "Plus récents d’ab
 anciens d’abord" at the right of its header (kept while the screen is open; the PR's own
 order of comments inside a thread never changes).
 
+**Title, description and reviewers** (with the hub's `dev_pr_manage`, API §7.4; an open PR where the
+server may act). The same menu section gains "Modifier le titre et la description" (`pencil`) and
+"Demander ou retirer des relecteurs" (`person.2`), each a sheet that sends the head commit shown
+(`PullRequestEditSheet`, `PullRequestReviewersSheet`). The description is the PR's own text; when
+the hub gives it as null (too long, or it looks like it holds a key) the sheet says so and leaves
+it alone. Reviewers are GitHub logins (people only, up to 15 on each side, the author refused): the
+ones asked now with a button to stop asking, a field for the ones to ask. A push in between is said
+inline ("rien n’a été fait") and the sheet stops sending until it is opened again. The conversation
+gains a "Relecteurs demandés : …" line. On a failed GitHub run, "Relancer les jobs en échec"
+(`arrow.clockwise`, in the `ellipsis` menu, after a confirmation) re-runs only the failed jobs.
+
 **Plusieurs points à envoyer** (with the hub's `dev_batch_send`, API §8.5; an open PR with at
 least two things to send). A section above "Fichiers modifiés" lists the PR's failed checks,
 the comments people wrote and its conflict as rows with a tick (`circle` / `checkmark.circle.fill`,

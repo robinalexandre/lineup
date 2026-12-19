@@ -207,6 +207,13 @@ final class HubCapabilities {
         (about?.togglesAutoMerge ?? false) && actsOnPullRequests
     }
 
+    /// Edit a GitHub PR's title and description, ask or remove reviewers, re-run a run's failed
+    /// jobs alone (hub-api.md §7.4, `dev_pr_manage`).
+    var managesPullRequests: Bool {
+        (about?.managesPullRequests ?? false) && actsOnPullRequests
+    }
+
+    static var managingPullRequests: Bool { current?.managesPullRequests ?? false }
     static var batchingSessionMessages: Bool { current?.batchesSessionMessages ?? false }
     static var togglingAutoMerge: Bool { current?.togglesAutoMerge ?? false }
 

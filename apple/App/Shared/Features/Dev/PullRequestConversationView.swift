@@ -82,6 +82,10 @@ struct PullRequestConversationSection: View {
             note(DevCopy.string("dev.batch.auto_merge.is_on"), symbol: "arrow.triangle.merge")
             Divider()
         }
+        if HubCapabilities.managingPullRequests && !talk.reviewers.isEmpty {
+            note(DevCopy.string("dev.manage.reviewers_are \(talk.reviewers.joined(separator: ", "))"), symbol: "person.2")
+            Divider()
+        }
         if threads.isEmpty {
             Text(DevCopy.string("dev.conversation.none"))
                 .font(.subheadline)

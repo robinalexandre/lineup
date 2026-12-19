@@ -18,6 +18,8 @@ struct PullRequestDetailView: View {
     @Environment(AppModel.self) private var model: AppModel?
     @State private var shownChanges: [Change]?
     @State private var confirmation: HostConfirmation?
+    /// "Modifier le titre et la description" or "Demander ou retirer des relecteurs" (`dev_pr_manage`).
+    @State private var managing: PullRequestManageDraft?
     @State private var showsFullDescription = false
     @State private var width = MeasuredWidth(wideFrom: DevMetrics.twoColumnDetail)
     @State private var isWorking = false
@@ -83,6 +85,12 @@ struct PullRequestDetailView: View {
             Button(CommonCopy.cancel, role: .cancel) {}
         }
         .sensoryFeedback(.warning, trigger: confirmation) { _, new in new != nil }
+        .sheet(item: $managing) { draft in
+            switch draft.kind {
+            case .edit: PullRequestEditSheet(prID: pr.id, draft: draft)
+            case .reviewers: PullRequestReviewersSheet(prID: pr.id, draft: draft)
+            }
+        }
         // "Fusionner" on a notification lands here and asks once, as the bar's button does.
         .onChange(of: model?.notifications.pendingMerge, initial: true) { _, pending in
             guard let model, pending == pr.id else { return }
@@ -546,6 +554,14 @@ struct PullRequestDetailView: View {
                             systemImage: talk.autoMerge ? "xmark.circle" : "arrow.triangle.merge"
                         ) {
                             confirmation = .autoMerge(pr.ref, head: talk.head, enabled: !talk.autoMerge)
+                        }
+                    }
+                    if HubCapabilities.managingPullRequests {
+                        Button(DevCopy.string("dev.action.edit_pr"), systemImage: "pencil") {
+                            managing = PullRequestManageDraft(kind: .edit, ref: pr.ref, talk: talk)
+                        }
+                        Button(DevCopy.string("dev.action.reviewers"), systemImage: "person.2") {
+                            managing = PullRequestManageDraft(kind: .reviewers, ref: pr.ref, talk: talk)
                         }
                     }
                     if talk.draft {
