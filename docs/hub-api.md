@@ -3191,6 +3191,17 @@ one); a session sums the parts of its responses (`src/lineup_agent/claude_quota.
 - It is an estimate: use outside these sessions (claude.ai, a computer without the
   uploader) raises the gauge too and lands on the sessions running then.
 
+**The Codex plan.** The same report with `"source": "codex"` carries the windows a Codex
+rollout showed (`five_hour` and `seven_day`, told apart by the rollout's `window_minutes`; sessions.md
+[the Codex plan's windows](sessions.md#the-claude-plan-and-each-sessions-cost)). It only
+replaces the computer's Codex windows (a reading older than the stored one answers `stored:
+false`); Claude's gauges, the readings kept for the sessions' shares and the continuations never
+see it. An older hub answers `422 source` and the uploader asks again a day later.
+`GET /sessions/usage` then gains the optional `codex`, the same object as the response itself
+without `continuations` (`warn_at`, `machines` with `source: "codex"`, `overall`, `warning`; a
+window past its reset dropped, never 0). It is absent until a computer reported Codex limits,
+so an app that does not know it shows what it did.
+
 ### 8.7 The live state of terminal sessions
 
 Feature `sessions_live_state` in `GET /about` (with `sessions`; an older server lists neither

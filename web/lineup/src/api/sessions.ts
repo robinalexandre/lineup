@@ -247,6 +247,8 @@ export interface PlanUsage {
   machines: MachineUsage[];
   overall: { windows: UsageWindow[] } | null;
   warning: boolean;
+  /** The Codex plan's windows, the same shape; absent until a computer reported them. */
+  codex?: PlanUsage;
 }
 
 export function getPlanUsage(client: HubClient, signal?: AbortSignal): Promise<PlanUsage> {

@@ -444,3 +444,59 @@ def test_an_older_report_still_counts_for_the_shares(client, uploader, app_token
     assert summary(client, app_token)["usage"]["quota"]["five_hour"]["share"] == pytest.approx(4)
     gauges = get(client, app_token, "/sessions/usage")["machines"][0]["windows"]
     assert {w["kind"]: w["used_percentage"] for w in gauges} == {"five_hour": 14, "seven_day": 21}
+
+
+# --- The Codex plan's windows (source "codex") -------------------------------------------
+
+
+def test_codex_windows_are_kept_apart_from_claudes(client, uploader, app_token):
+    assert "codex" not in get(client, app_token, "/sessions/usage")
+    report(client, uploader, five_hour={"used_percentage": 10, "resets_at": soon(2)})
+    answer = report(
+        client,
+        uploader,
+        source="codex",
+        five_hour={"used_percentage": 85, "resets_at": soon(2)},
+        seven_day={"used_percentage": 20, "resets_at": soon(70)},
+    )
+    assert answer.status_code == 200, answer.text
+    assert answer.json() == {"machine": "mac", "stored": True}
+    found = get(client, app_token, "/sessions/usage")
+    # Claude's gauges do not move.
+    assert [w["kind"] for w in found["machines"][0]["windows"]] == ["five_hour"]
+    assert found["machines"][0]["windows"][0]["used_percentage"] == 10
+    assert found["warning"] is False
+    codex = found["codex"]
+    (mac,) = codex["machines"]
+    assert mac["source"] == "codex"
+    assert [w["kind"] for w in mac["windows"]] == ["five_hour", "seven_day"]
+    assert codex["overall"]["windows"][0]["machine"] == "mac"
+    assert codex["warning"] is True and codex["warn_at"] == 80
+
+
+def test_an_older_codex_reading_does_not_replace_a_newer_one(client, uploader, app_token):
+    report(
+        client, uploader, source="codex", five_hour={"used_percentage": 50, "resets_at": soon(2)}
+    )
+    old = report(
+        client,
+        uploader,
+        source="codex",
+        observed_at=soon(-1),
+        five_hour={"used_percentage": 5, "resets_at": soon(2)},
+    )
+    assert old.json()["stored"] is False
+    found = get(client, app_token, "/sessions/usage")["codex"]
+    assert found["machines"][0]["windows"][0]["used_percentage"] == 50
+
+
+def test_a_codex_window_past_its_reset_is_unavailable_never_zero(client, uploader, app_token):
+    report(
+        client,
+        uploader,
+        source="codex",
+        five_hour={"used_percentage": 90, "resets_at": soon(-0.1)},
+    )
+    found = get(client, app_token, "/sessions/usage")["codex"]
+    assert found["machines"][0]["windows"] == []
+    assert found["overall"] is None

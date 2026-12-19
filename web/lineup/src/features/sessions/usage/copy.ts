@@ -6,6 +6,7 @@ const NNB = ' ';
 
 const fr = {
   title: 'Forfait Claude',
+  codexTitle: 'Forfait Codex',
   window: { five_hour: '5 h', seven_day: 'Semaine' } as Record<string, string>,
   windowLong: { five_hour: 'Fenêtre de 5 heures', seven_day: 'Semaine' } as Record<string, string>,
   percent: (n: string) => `${n}${NNB}%`,
@@ -52,6 +53,7 @@ const fr = {
 
 const en: typeof fr = {
   title: 'Claude plan',
+  codexTitle: 'Codex plan',
   window: { five_hour: '5 h', seven_day: 'Week' },
   windowLong: { five_hour: '5-hour window', seven_day: 'Week' },
   percent: (n) => `${n}%`,
@@ -95,6 +97,7 @@ const en: typeof fr = {
 
 const es: typeof fr = {
   title: 'Plan de Claude',
+  codexTitle: 'Plan de Codex',
   window: { five_hour: '5 h', seven_day: 'Semana' },
   windowLong: { five_hour: 'Ventana de 5 horas', seven_day: 'Semana' },
   percent: (n) => `${n}${NNB}%`,
@@ -138,6 +141,7 @@ const es: typeof fr = {
 
 const zh: typeof fr = {
   title: 'Claude 套餐',
+  codexTitle: 'Codex 套餐',
   window: { five_hour: '5 小时', seven_day: '本周' },
   windowLong: { five_hour: '5 小时窗口', seven_day: '本周' },
   percent: (n) => `${n}%`,

@@ -3763,6 +3763,11 @@ class Paths:
         return self.home / "rate-limits.json"
 
     @property
+    def codex_limits(self) -> Path:
+        """The Codex plan's windows as its rollouts last showed them (read_codex_limits)."""
+        return self.home / "codex-rate-limits.json"
+
+    @property
     def live(self) -> Path:
         """The live state last sent per session, and the sends of the last minute."""
         return self.home / "live.json"
@@ -5283,6 +5288,8 @@ class Run:
     sent_messages: int = 0
     sent_streams: int = 0
     heartbeat: Callable[[], None] | None = None
+    # What the Codex rollouts sent this run showed of the plan's windows (codex_rate_limits).
+    codex_limits: dict[str, Any] | None = None
 
     def expired(self) -> bool:
         return self.deadline is not None and time.monotonic() >= self.deadline
@@ -5326,6 +5333,7 @@ def sync_stream(
         messages, line, byte, ctx, meta, counts = batch
         reset = bool(record.get("reset"))
         if not messages and not counts and not record.get("sent") and not reset:
+            run.codex_limits = merge_codex_limits(run.codex_limits, counts.limits)
             record.update(line=line, byte=byte, ctx=ctx, meta=meta)
             continue
         payload = {
@@ -5386,6 +5394,7 @@ def sync_stream(
         if not _integer(next_line) or next_line < line:
             raise Stop(f"not an ingest answer (next_line {next_line!r}, sent to {line})")
         stored = True
+        run.codex_limits = merge_codex_limits(run.codex_limits, counts.limits)
         count = answer.get("stored")
         run.sent_messages += count if _integer(count) else len(messages)
         for done in ("reset", "failures", "failed_at", "stalled"):
@@ -5427,6 +5436,8 @@ class Counts:
 
     usage: list[dict[str, Any]] = field(default_factory=list)
     edits: list[dict[str, Any]] = field(default_factory=list)
+    # The Codex plan's windows the batch's lines showed: not a count, never sent with it.
+    limits: dict[str, Any] | None = None
 
     def __len__(self) -> int:
         return len(self.usage) + len(self.edits)
@@ -5466,6 +5477,8 @@ def _read_batch(
             if edit:
                 counts.edits.append(edit)
                 size += 60
+            if source.kind == "codex":
+                counts.limits = merge_codex_limits(counts.limits, codex_rate_limits(entry))
     if line == record["line"]:
         return None
     return messages, line, byte, ctx, meta, counts
@@ -5763,7 +5776,9 @@ def upload(
             "left": len(chosen) - done,
         }
         if error is None and not run.expired():
+            keep_codex_limits(paths, run.codex_limits)
             send_limits(paths, client, found.machine, state)
+            send_limits(paths, client, found.machine, state, codex=True)
             if not run.expired():
                 send_status(paths, client, found.machine, state)
         state["last_run"] = summary
@@ -5794,11 +5809,14 @@ def _limit_window(value: Any, now: float) -> dict[str, float] | None:
     return {"used_percentage": round(min(max(float(used), 0.0), 1000.0), 2), "resets_at": resets_at}
 
 
-def read_limits(paths: Paths, now: float | None = None) -> dict[str, Any] | None:
-    """What Claude Code last showed of the plan's windows on this computer: when, from
-    which output, and the windows still running."""
+def read_limits(
+    paths: Paths, now: float | None = None, codex: bool = False
+) -> dict[str, Any] | None:
+    """What Claude Code last showed of the plan's windows on this computer (or, with
+    `codex`, what Codex's rollouts showed of its own): when, from which output, and the
+    windows still running."""
     now = time.time() if now is None else now
-    seen = read_json(paths.limits, None)
+    seen = read_json(paths.codex_limits if codex else paths.limits, None)
     if not isinstance(seen, dict) or not _finite(seen.get("observed_at")):
         return None
     if not now - 8 * 86400 < seen["observed_at"]:
@@ -5808,7 +5826,11 @@ def read_limits(paths: Paths, now: float | None = None) -> dict[str, Any] | None
         window = _limit_window(seen.get(name), now)
         if window:
             windows[name] = window
-    source = seen.get("source") if seen.get("source") in ("statusline", "stream") else "statusline"
+    if codex:
+        source = "codex"
+    else:
+        source = seen.get("source")
+        source = source if source in ("statusline", "stream") else "statusline"
     return {"observed_at": min(float(seen["observed_at"]), now), "source": source, **windows}
 
 
@@ -5842,16 +5864,106 @@ def note_rate_limit(paths: Paths, event: Any, now: float | None = None) -> bool:
     return True
 
 
-def send_limits(
-    paths: Paths, client: Client, machine: str, state: dict[str, Any], now: float | None = None
-) -> bool:
-    """`PUT /sessions/usage` with the windows Claude Code last showed: when they changed,
-    at most once a minute, and every ten minutes while they stay the same. Never raises."""
+def _codex_window(value: Any, kind: str, observed: float) -> tuple[str, dict[str, float]] | None:
+    """One of a Codex `rate_limits` entry's windows as (name, window): `used_percent`, and
+    the reset as `resets_at` (epoch seconds) or `resets_in_seconds` from the reading. The
+    window is the 5-hour one or the weekly one by its `window_minutes`, else by its place
+    (primary, secondary)."""
+    if not isinstance(value, dict):
+        return None
+    used = value.get("used_percent")
+    resets_at = value.get("resets_at")
+    if not _finite(resets_at):
+        left = value.get("resets_in_seconds")
+        resets_at = observed + left if _finite(left) and left > 0 else None
+    if not _finite(used) or resets_at is None:
+        return None
+    minutes = value.get("window_minutes")
+    if _finite(minutes) and minutes > 0:
+        name = "five_hour" if minutes <= 360 else "seven_day" if minutes >= 6 * 1440 else None
+    else:
+        name = "five_hour" if kind == "primary" else "seven_day"
+    if name is None:
+        return None
+    return name, {"used_percentage": float(used), "resets_at": float(resets_at)}
+
+
+def codex_rate_limits(entry: Any) -> dict[str, Any] | None:
+    """The plan's windows a Codex rollout's ``token_count`` event carries (``rate_limits``),
+    as {"observed_at", "five_hour"?, "seven_day"?}; None for any other line."""
+    if not isinstance(entry, dict) or entry.get("type") != "event_msg":
+        return None
+    payload = entry.get("payload")
+    if not isinstance(payload, dict) or payload.get("type") != "token_count":
+        return None
+    limits = payload.get("rate_limits")
+    if not isinstance(limits, dict):
+        return None
+    at = entry.get("timestamp")
+    observed = time.time()
+    if isinstance(at, str) and _INSTANT.fullmatch(at):
+        with contextlib.suppress(ValueError):
+            observed = datetime.fromisoformat(at.replace("Z", "+00:00")).timestamp()
+    found: dict[str, Any] = {"observed_at": observed}
+    for kind in ("primary", "secondary"):
+        window = _codex_window(limits.get(kind), kind, observed)
+        if window:
+            found[window[0]] = window[1]
+    return found if len(found) > 1 else None
+
+
+def merge_codex_limits(
+    kept: dict[str, Any] | None, found: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """The newer reading of each window wins, whichever order the lines come in."""
+    if not found:
+        return kept
+    if not kept:
+        return dict(found)
+    merged = dict(kept)
+    for name in LIMIT_WINDOWS:
+        if name in found and (name not in kept or found["observed_at"] >= kept["observed_at"]):
+            merged[name] = found[name]
+    merged["observed_at"] = max(kept["observed_at"], found["observed_at"])
+    return merged
+
+
+def keep_codex_limits(paths: Paths, found: dict[str, Any] | None, now: float | None = None) -> bool:
+    """What Codex's rollouts showed this run, joined with what was kept: a window shows
+    the newer of the two readings. Never raises."""
+    if not found:
+        return False
     now = time.time() if now is None else now
-    seen = read_limits(paths, now)
+    kept = read_limits(paths, now, codex=True)
+    if kept:
+        kept = {k: v for k, v in kept.items() if k != "source"}
+    merged = merge_codex_limits(kept, found)
+    if not merged:
+        return False
+    try:
+        write_json(paths.codex_limits, {**merged, "observed_at": min(merged["observed_at"], now)})
+    except OSError:
+        return False
+    return True
+
+
+def send_limits(
+    paths: Paths,
+    client: Client,
+    machine: str,
+    state: dict[str, Any],
+    now: float | None = None,
+    codex: bool = False,
+) -> bool:
+    """`PUT /sessions/usage` with the windows Claude Code last showed (or, with `codex`,
+    the Codex plan's, source `codex`): when they changed, at most once a minute, and every
+    ten minutes while they stay the same. Never raises."""
+    now = time.time() if now is None else now
+    seen = read_limits(paths, now, codex=codex)
     if seen is None:
         return False
-    last = state.get("limits") if isinstance(state.get("limits"), dict) else {}
+    key = "codex_limits" if codex else "limits"
+    last = state.get(key) if isinstance(state.get(key), dict) else {}
     sent_at = last.get("at") if _finite(last.get("at")) else 0.0
     paused = last.get("unsupported_until")
     if _finite(paused) and now < paused:
@@ -5875,15 +5987,16 @@ def send_limits(
     try:
         client.call("PUT", "/sessions/usage", body)
     except HubError as error:
-        if error.status == 404:
-            state["limits"] = {**last, "unsupported_until": now + LIMITS_UNSUPPORTED_PAUSE}
+        # An older hub: no route, or (Codex) a source it does not know.
+        if error.status == 404 or (codex and error.status == 422):
+            state[key] = {**last, "unsupported_until": now + LIMITS_UNSUPPORTED_PAUSE}
         else:
             log(paths, f"usage: {error}")
         return False
     except Unreachable as error:
         log(paths, f"usage: {error}")
         return False
-    state["limits"] = {"at": now, "observed_at": seen["observed_at"], "digest": digest}
+    state[key] = {"at": now, "observed_at": seen["observed_at"], "digest": digest}
     return True
 
 
@@ -6797,6 +6910,7 @@ def status(paths: Paths, check: bool = False) -> dict[str, Any]:
         "last_ok": state.get("last_ok"),
         "last_error": state.get("last_error"),
         "limits": read_limits(paths, now),
+        "codex_limits": read_limits(paths, now, codex=True),
         "log": str(paths.log),
     }
     if check:
@@ -6882,6 +6996,15 @@ def render_status(report: dict[str, Any], now: float | None = None) -> str:
         rows.append(("Plan usage", f"{', '.join(shown) or 'no window running'} · seen {seen}"))
     else:
         rows.append(("Plan usage", "not seen · wrap the status line (statusline.py install)"))
+    codex_limits = report.get("codex_limits")
+    if isinstance(codex_limits, dict):
+        shown = [
+            f"{name.replace('_', ' ')} {codex_limits[name]['used_percentage']:g}%"
+            for name in LIMIT_WINDOWS
+            if name in codex_limits
+        ]
+        seen = _ago(iso(codex_limits["observed_at"]), now)
+        rows.append(("Codex usage", f"{', '.join(shown) or 'no window running'} · seen {seen}"))
     check = report.get("check")
     if check:
         verdict = f"reachable · '{check.get('device')}'" if check["ok"] else check["message"]

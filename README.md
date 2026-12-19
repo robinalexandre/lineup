@@ -515,7 +515,9 @@ was **not run against the real service** yet, collected from the feature pages:
 - **The Claude plan's gauges and each session's cost**: the counts were checked against
   the shape of real Claude Code transcripts and the plan's windows against Claude Code's
   documentation, in the tests only; the status line wrapper never ran as a real status
-  line yet ([sessions.md](docs/sessions.md#the-claude-plan-and-each-sessions-cost)).
+  line yet; the Codex plan's windows were read from fixtures shaped like Codex rollouts,
+  never from a real Codex run
+  ([sessions.md](docs/sessions.md#the-claude-plan-and-each-sessions-cost)).
 - **Computers at a glance**: the probes' parsers ran on the output of macOS, Linux and
   Windows as fixtures, and the whole probe on a Mac only; the Windows calls (ctypes) never
   ran on Windows. The hub, the warnings' push and the apps' screens ran against the test

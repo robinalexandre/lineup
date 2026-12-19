@@ -1231,6 +1231,16 @@ _SCHEMA = (
     """
     ALTER TABLE remote_commands ADD COLUMN take_over TEXT;
     """,
+    # The Codex plan's windows per computer, as its rollouts show them (hub_session_usage.py,
+    # API §8.6): only the latest, no readings kept (the sessions' quota shares are Claude's).
+    """
+    CREATE TABLE machine_codex_limits (
+        machine TEXT PRIMARY KEY,
+        windows TEXT NOT NULL DEFAULT '{}',
+        observed_at TEXT NOT NULL,
+        received_at TEXT NOT NULL
+    );
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word
