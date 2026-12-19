@@ -357,6 +357,7 @@ iPhone、iPad 和 Mac 版已上架 App Store，网页版也可以用：「今天
 - **相关项**: CI 运行显示它的拉取请求（或分支），拉取请求显示它关闭或提及的议题、它的运行和等待审核的部署，议题显示关闭或提及它的拉取请求；点一下在 App 里打开，再点一下在托管平台上打开。目前只用录制的 GitHub、GitLab 和 Azure DevOps 应答测试过。 _可选: 开发动态._ [了解更多](dev-activity.md#related-items)
 - **关注的仓库**: 你在 GitHub、GitLab 或 Azure DevOps 上挑选仓库，并为每个仓库选择关注它的拉取请求、运行、议题、安全监测或编程任务；在 App 里暂停、添加或移除，用代码或在 App 里输入的令牌登录，除非你允许操作，否则只读。 _可选: 开发动态._ [了解更多](dev-activity.md#followed-repositories)
 - **GitHub 几秒就到，GitLab 和 Azure DevOps 也支持**: GitHub 的 Webhook 让 App 在几秒内跟上；GitLab 和 Azure DevOps 由服务器用令牌读取，Azure DevOps 也可以根据你的电脑写下的内容显示。 _可选: 开发动态._ [了解更多](dev-activity.md#webhooks)
+- **问题跟踪器**: 用令牌添加 Linear 或 Jira Cloud，关注团队或项目，查看其未完成问题的状态、负责人和优先级；允许操作后可更改状态。Web 应用与服务器已支持，iOS 应用暂未显示。 _可选: 开发动态._ [详情](dev-activity.md#issue-trackers-linear-and-jira)
 - **自动运行的交接**: 在 App 里写的一条笔记，会在没人守着的情况下在你的某台电脑上运行，由 hub 的密钥签名，并回报结果。 _可选: 交接签名，以及你电脑上的交接运行程序._ [了解更多](hub.md#handoffs-that-run-by-themselves) <!-- hub: handoff_signing -->
 - **回答、调整范围或复制一次运行**: 一次带着问题回来的运行可以得到回答，换个范围、仓库或分支重新运行，或复制到另一个仓库，在 App 或聊天里都能操作。 _可选: 交接签名._ [了解更多](hub.md#handoffs-that-run-by-themselves) <!-- tools: handoff_runs -->
 - **为它唤醒你的电脑**: 当一条交接要在家里某台电脑上运行、需要用到它的浏览器，或你要求时，就唤醒这台电脑：Wake-on-LAN、Home Assistant 或 Mac 的睡眠代理。 _可选: 要唤醒的电脑._ [了解更多](wake.md) <!-- tools: wake; hub: wake -->

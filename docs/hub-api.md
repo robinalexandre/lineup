@@ -4824,6 +4824,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /dev/deployments`, `POST /dev/deployments/{id}/review` (feature `dev_deployments`) | `app` | §7.5 |
 | `GET`/`POST /dev/prs/{id}/notes`, `PUT`/`DELETE /dev/prs/{id}/notes/{note_id}`, `POST /dev/prs/{id}/notes/sent` (feature `dev_pr_notes`) | `app` | §7.6 |
 | `GET`/`POST /dev/accounts`, `PUT`/`DELETE /dev/accounts/{id}`, `POST /dev/accounts/{id}/device`, `POST /dev/accounts/{id}/device/poll`, `GET /dev/accounts/{id}/repos`, `GET`/`PUT /dev/repos`, `PUT`/`DELETE /dev/repos/{id}` | `app` | §29 |
+| `GET`/`POST /dev/trackers`, `PUT`/`DELETE /dev/trackers/{id}`, `GET /dev/trackers/{id}/scopes`, `PUT /dev/trackers/{id}/follow`, `GET /dev/trackers/issues`, `GET /dev/trackers/{id}/issues/{ref}/states`, `PUT /dev/trackers/{id}/issues/{ref}/status` | `app` | §37 |
 | `POST /github/webhook` | none (GitHub's signature) | §10.2 |
 | `POST /sessions/ingest`, `PUT /sessions/open` | `uploader` | §8.2 |
 | `GET /sessions`, `GET /sessions/facets`, `GET /sessions/search`, `GET /sessions/{id}`, `GET /sessions/{id}/messages` | `app` | §8.3 |
@@ -6907,3 +6908,44 @@ Test = {"ok": true} | {"ok": false, "error": "refused" | "timeout" | "sign_in" |
 
 An app may skip unknown fields and values: a provider or an engine it does not know is shown
 by its `name` and left out of its form.
+
+## 37. Issue trackers: Linear and Jira
+
+Linear and Jira Cloud beside the code hosts of §29 (`hub_trackers.py`, over `trackers.py`;
+[dev-activity.md](dev-activity.md#issue-trackers-linear-and-jira)): an account added with a
+token, the teams (Linear) or projects (Jira) followed on it, their open issues with status,
+assignee and priority, and a status changed. Served while `GET /about` lists `dev` (the dev
+activity on); off, every route answers `404` and nothing is asked of a tracker. A token reaches
+the server once, in a request body, is kept in `HUB_DIR/tracker-tokens.json` (mode 600) and
+never comes back: an account says only `has_token`. What a tracker holds (titles, names) is
+third-party text, cut and kept to plain text. Acting on an account needs its `write` on, which
+the user turns on from the app.
+
+```
+Provider = {"kind": "linear"|"jira", "label", "default_host", "scope_word": "team"|"project",
+            "needs_site": bool, "needs_email": bool, "token_url"}
+Account  = {"id", "provider", "host", "email": string|null, "label", "login": string|null,
+            "has_token", "paused", "write", "scopes": [Scope], "error": "token_refused"|null,
+            "added"}
+Scope    = {"id", "key", "name"}              // a Linear team (id is its uuid), a Jira project (id is its key)
+State    = {"id", "name", "category": "todo"|"doing"|"done"|"other"}
+Issue    = {"id": "<account>/<ref>", "account", "ref", "key": "ENG-12", "title", "url",
+            "status", "category", "assignee": string|null,
+            "priority": "urgent"|"high"|"medium"|"low"|"none", "priority_label": string|null,
+            "updated": ISO|null, "scope", "write": bool}
+```
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /dev/trackers` | | `{"providers": [Provider], "accounts": [Account]}` |
+| `POST /dev/trackers` | `{"provider", "token", "site"? (Jira: `acme` or `acme.atlassian.net`, Jira Cloud only), "email"? (Jira), "write"?: bool}`; `Idempotency-Key` | `201 {"account"}`. The token is checked with the tracker first: `422 invalid` (field `token`, `site` or `email`), `409 exists`, `409 too_many`, `502 upstream` |
+| `PUT /dev/trackers/{id}` | `{"paused"?, "write"?, "token"?}` | `{"account"}`. A new `token` is checked first and clears `error` |
+| `DELETE /dev/trackers/{id}` | | `204`; its token goes with it |
+| `GET /dev/trackers/{id}/scopes` | | `{"scopes": [Scope + {"followed": bool}], "account"}`. `409 signed_out`, `409 token_refused` (the account's `error` is set), `502 upstream` |
+| `PUT /dev/trackers/{id}/follow` | `{"scopes": [id]}` | `{"account"}`: replaces what is followed (50 at most); an id the account does not reach is `422` (field `scopes`) |
+| `GET /dev/trackers/issues` | | `{"issues": [Issue], "errors": [{"account", "code"}], "accounts": [Account]}`: the open issues of the followed scopes of every account not paused, last changed first. One account failing is named in `errors` and the others still answer |
+| `GET /dev/trackers/{id}/issues/{ref}/states` | | `{"states": [State]}`: what the issue may move to (Linear: its team's states; Jira: its transitions) |
+| `PUT /dev/trackers/{id}/issues/{ref}/status` | `{"state": State.id}` | `{"issue": Issue}` as it is after. `409 write_off` while the account's `write` is off, `422` (field `state`) for a status the issue cannot move to |
+
+Not served yet: a push when an issue changes, "Start a session" from an issue, and GitHub
+Projects boards.

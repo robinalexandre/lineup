@@ -14,6 +14,7 @@ import { accountsCopy } from '../accounts/copy';
 import { modelsCopy } from '../models/copy';
 import { PasskeysSection } from '../passkeys/PasskeysSection';
 import { FollowedReposSettingsLink } from '../repos/entry';
+import { TrackersSettingsLink } from '../trackers/entry';
 import { remoteCopy } from '../sessions/remote/copy';
 import { devicesCopy } from './devices/copy';
 import { remoteOffered } from '../sessions/remote/queries';
@@ -108,6 +109,7 @@ export function SettingsScreen() {
             <Icon name="chevronRight" size={14} />
           </Link>
           <FollowedReposSettingsLink />
+          <TrackersSettingsLink />
           {offers('usage_analytics') ? (
             <Link to={paths.usage()} className="settings__link">
               <span className="t-headline">{usageCopy.title}</span>
