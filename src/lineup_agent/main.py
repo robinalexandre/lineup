@@ -114,6 +114,8 @@ from lineup_agent.hub import ROUTE as HUB_ROUTE
 from lineup_agent.hub import install as install_hub
 from lineup_agent.hub import open_hub
 from lineup_agent.hub_accounts import router as hub_accounts_router
+from lineup_agent.hub_agent_accounts import AccountRequests
+from lineup_agent.hub_agent_accounts import router as hub_agent_accounts_router
 from lineup_agent.hub_agent_clis import CliRequests
 from lineup_agent.hub_agent_clis import router as hub_agent_clis_router
 from lineup_agent.hub_agent_mcp import McpRequests
@@ -210,6 +212,7 @@ from lineup_agent.hub_session_handover import serve as serve_handover
 from lineup_agent.hub_session_live import live_rows
 from lineup_agent.hub_session_live import router as hub_session_live_router
 from lineup_agent.hub_session_rewind import router as hub_session_rewind_router
+from lineup_agent.hub_session_stats import router as hub_session_stats_router
 from lineup_agent.hub_session_usage import router as hub_session_usage_router
 from lineup_agent.hub_session_workers import router as hub_session_workers_router
 from lineup_agent.hub_session_workers import serve as serve_workers
@@ -3382,6 +3385,8 @@ def start_hub(
         app.state.hub_cli_requests = CliRequests()
         # The apps' requests about each computer's MCP servers and skills (hub_agent_mcp.py).
         app.state.hub_mcp_requests = McpRequests()
+        # The apps' requests about each computer's accounts per agent (hub_agent_accounts.py).
+        app.state.hub_account_requests = AccountRequests()
         # Each session's dev servers, as the computers report them (hub_dev_servers.py).
         app.state.hub_dev_servers = DevServers()
         # Each computer's git switch and each session's folder as read (hub_session_git.py).
@@ -3545,6 +3550,8 @@ def start_hub(
             "sessions_status",
             "sessions_terminal",
             "sessions_rewind",
+            "computers_accounts",
+            "sessions_stats",
         }
         if app.state.hub_push.enabled:
             # Each device's rules for the pushes of sessions (hub_session_live.py).
@@ -5198,6 +5205,8 @@ app.include_router(hub_session_changes_router)
 app.include_router(hub_worktree_manage_router)
 app.include_router(hub_agent_clis_router)
 app.include_router(hub_agent_mcp_router)
+app.include_router(hub_agent_accounts_router)
+app.include_router(hub_session_stats_router)
 app.include_router(hub_dev_servers_router)
 app.include_router(hub_session_git_router)
 app.include_router(hub_session_files_router)

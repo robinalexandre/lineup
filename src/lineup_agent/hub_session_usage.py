@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from datetime import datetime, timedelta
 from typing import Annotated, Any
 
@@ -31,6 +32,7 @@ RESET_RANGE = timedelta(days=8)
 LIMITS_BODY = 16 * 1024
 # How long each reading is kept: a session older than this shows no quota share any more.
 POINTS_KEPT = timedelta(days=90)
+ACCOUNT_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 
 router = APIRouter(prefix=ROUTE, include_in_schema=False)
 
@@ -84,25 +86,41 @@ def parse_report(body: dict[str, Any], device: Device, now: datetime) -> dict[st
         window = _window(body.get(name), name, now)
         if window is not None:
             windows[name] = window
-    return {"machine": machine, "observed_at": observed_at, "source": source, "windows": windows}
+    # The account the windows were read for (runner 1.23; absent: the computer's own).
+    account = body.get("account")
+    if account is not None and not (isinstance(account, str) and ACCOUNT_ID.fullmatch(account)):
+        raise invalid("account", "account is an account's id.")
+    return {
+        "machine": machine,
+        "observed_at": observed_at,
+        "source": source,
+        "windows": windows,
+        "account": account,
+    }
 
 
 def _store_codex_report(store: SessionStore, report: dict[str, Any]) -> bool:
-    """The computer's latest Codex windows; a reading older than the stored one is dropped."""
+    """The computer's latest Codex windows; a reading older than the stored one is dropped,
+    unless it is for another account (the user switched: the new account's reading stands)."""
     now = store.now()
     machine, observed_at = report["machine"], report["observed_at"]
     with store.lock, store.db:
         row = store.db.execute(
-            "SELECT observed_at FROM machine_codex_limits WHERE machine = ?", (machine,)
+            "SELECT observed_at, account FROM machine_codex_limits WHERE machine = ?", (machine,)
         ).fetchone()
-        if row is not None and row["observed_at"] > observed_at:
+        if (
+            row is not None
+            and row["observed_at"] > observed_at
+            and row["account"] == report["account"]
+        ):
             return False
         store.db.execute(
-            "INSERT INTO machine_codex_limits (machine, windows, observed_at, received_at) "
-            "VALUES (?, ?, ?, ?) ON CONFLICT (machine) DO UPDATE SET "
+            "INSERT INTO machine_codex_limits "
+            "(machine, windows, observed_at, received_at, account) "
+            "VALUES (?, ?, ?, ?, ?) ON CONFLICT (machine) DO UPDATE SET "
             "windows = excluded.windows, observed_at = excluded.observed_at, "
-            "received_at = excluded.received_at",
-            (machine, json.dumps(report["windows"]), observed_at, iso(now)),
+            "received_at = excluded.received_at, account = excluded.account",
+            (machine, json.dumps(report["windows"]), observed_at, iso(now), report["account"]),
         )
     return True
 
@@ -128,9 +146,13 @@ def store_report(store: SessionStore, report: dict[str, Any]) -> bool:
             "DELETE FROM limit_points WHERE observed_at < ?", (iso(now - POINTS_KEPT),)
         )
         row = store.db.execute(
-            "SELECT observed_at FROM machine_limits WHERE machine = ?", (machine,)
+            "SELECT observed_at, account FROM machine_limits WHERE machine = ?", (machine,)
         ).fetchone()
-        if row is not None and row["observed_at"] > observed_at:
+        if (
+            row is not None
+            and row["observed_at"] > observed_at
+            and row["account"] == report["account"]
+        ):
             store.db.execute(
                 "UPDATE machine_limits SET since = MIN(COALESCE(since, ?), ?) WHERE machine = ?",
                 (observed_at, observed_at, machine),
@@ -138,11 +160,12 @@ def store_report(store: SessionStore, report: dict[str, Any]) -> bool:
             return False
         store.db.execute(
             "INSERT INTO machine_limits "
-            "(machine, windows, source, observed_at, received_at, since) "
-            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (machine) DO UPDATE SET "
+            "(machine, windows, source, observed_at, received_at, since, account) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (machine) DO UPDATE SET "
             "windows = excluded.windows, source = excluded.source, "
             "observed_at = excluded.observed_at, received_at = excluded.received_at, "
-            "since = MIN(COALESCE(since, excluded.since), excluded.since)",
+            "since = MIN(COALESCE(since, excluded.since), excluded.since), "
+            "account = excluded.account",
             (
                 machine,
                 json.dumps(report["windows"]),
@@ -150,6 +173,7 @@ def store_report(store: SessionStore, report: dict[str, Any]) -> bool:
                 observed_at,
                 iso(now),
                 observed_at,
+                report["account"],
             ),
         )
     return True
@@ -193,6 +217,8 @@ def _gauges(rows: list[Any], now: datetime) -> dict[str, Any]:
                 "source": row["source"],
                 "windows": windows,
                 "warning": bool(windows) and windows[0]["used_percentage"] >= WARN_AT,
+                # The account these windows were read for, when it is not the computer's own.
+                **({"account": row["account"]} if row["account"] else {}),
             }
         )
     machines.sort(key=lambda m: -(m["windows"][0]["used_percentage"] if m["windows"] else -1))
@@ -213,10 +239,11 @@ def limits(store: SessionStore) -> dict[str, Any]:
     now = store.now()
     with store.lock:
         rows = store.db.execute(
-            "SELECT machine, windows, source, observed_at FROM machine_limits ORDER BY machine"
+            "SELECT machine, windows, source, observed_at, account FROM machine_limits "
+            "ORDER BY machine"
         ).fetchall()
         codex_rows = store.db.execute(
-            "SELECT machine, windows, ? AS source, observed_at FROM machine_codex_limits "
+            "SELECT machine, windows, ? AS source, observed_at, account FROM machine_codex_limits "
             "ORDER BY machine",
             (CODEX,),
         ).fetchall()

@@ -664,7 +664,10 @@ FEATURES: tuple[Feature, ...] = (
         # continued from the app (§8.17, "A session open in a terminal"); an interactive
         # terminal in a session's folder, each computer turning it on itself (§8.22);
         # a session rewound to one of its messages, its files put back too, and forked from
-        # there (hub_session_rewind.py, §8.25).
+        # there (hub_session_rewind.py, §8.25);
+        # several accounts per agent on a computer, switched from a trusted device
+        # (hub_agent_accounts.py, §8.27), and the agent time, sessions started and pull
+        # requests per week, computer and repository (hub_session_stats.py, §8.27).
         also=(
             "sessions_remote",
             "sessions_shell",
@@ -699,6 +702,8 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_status",
             "sessions_terminal",
             "sessions_rewind",
+            "computers_accounts",
+            "sessions_stats",
         ),
     ),
     Feature(

@@ -1,0 +1,71 @@
+/* The agents' stats card under the plan strip (docs/hub-api.md §8.27). */
+
+.stats-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+  padding: var(--space-xs) 0;
+  font-size: var(--text-caption);
+  color: var(--label-secondary);
+}
+.stats-card__toggle {
+  align-self: flex-start;
+  padding: var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--label);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.stats-card__toggle:hover {
+  background: var(--fill-quaternary);
+}
+.stats-card__totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s) var(--space-l);
+  margin: 0;
+}
+.stats-card__total {
+  display: flex;
+  flex-direction: column;
+}
+.stats-card__total dd {
+  margin: 0;
+  font-size: var(--text-title3);
+  font-weight: 600;
+  color: var(--label);
+}
+.stats-card__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.stats-card__row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) 1fr auto;
+  align-items: center;
+  gap: var(--space-s);
+}
+.stats-card__bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--fill-quaternary);
+  overflow: hidden;
+}
+.stats-card__fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.stats-card__figures {
+  white-space: nowrap;
+}
+.stats-card__note {
+  margin: 0;
+}

@@ -27,6 +27,7 @@ import binascii
 import calendar
 import codecs
 import contextlib
+import functools
 import hashlib
 import hmac
 import importlib.util
@@ -297,7 +298,7 @@ def offered(
 
 def session_cwd(paths: Any, session_id: str) -> str | None:
     """The folder a session started in, from its transcript on this computer."""
-    for transcript in paths.projects.glob(f"*/{session_id}.jsonl"):
+    for transcript in paths.project_glob(f"*/{session_id}.jsonl"):
         try:
             with transcript.open("rb") as fh:
                 for count, raw in enumerate(fh):
@@ -530,7 +531,7 @@ def worktree_from(
 
 def open_in_a_terminal(paths: Any, session_id: str, own: set[int]) -> bool:
     """The session runs in a process this runner did not start (a terminal, an IDE)."""
-    for record in paths.registry.glob("*.json"):
+    for record in paths.registry_glob():
         data = su.read_json(record, {})
         if not isinstance(data, dict) or data.get("sessionId") != session_id:
             continue
@@ -616,7 +617,7 @@ def terminals_of(paths: Any, session_id: str, own: set[int]) -> list[dict[str, A
     when one of them may not be closed: an editor's or another program's, or one that is not
     surely that process."""
     found = []
-    for path in paths.registry.glob("*.json"):
+    for path in paths.registry_glob():
         data = su.read_json(path, {})
         if not isinstance(data, dict) or data.get("sessionId") != session_id:
             continue
@@ -830,9 +831,9 @@ def _sessions_in(paths: Any, entry: dict[str, Any], target: str) -> list[str]:
     Claude Code keeps for that folder (its path with every other character a dash)."""
     found = [s for s in entry.get("sessions", []) if isinstance(s, str) and SESSION_ID.fullmatch(s)]
     for path in {entry["path"], target}:
-        folder = paths.projects / re.sub(r"[^A-Za-z0-9]", "-", path)
-        with contextlib.suppress(OSError):
-            found += [t.stem for t in folder.glob("*.jsonl") if SESSION_ID.fullmatch(t.stem)]
+        for folder in paths.project_folders(re.sub(r"[^A-Za-z0-9]", "-", path)):
+            with contextlib.suppress(OSError):
+                found += [t.stem for t in folder.glob("*.jsonl") if SESSION_ID.fullmatch(t.stem)]
     return sorted(set(found))[:MAX_WORKTREE_SESSIONS]
 
 
@@ -843,7 +844,7 @@ def _in_use(runner: Runner, sessions: list[str], target: str) -> bool:
             live.session_id in sessions or (live.cwd is not None and inside(live.cwd, target))
         ):
             return True
-    for record in runner.paths.registry.glob("*.json"):
+    for record in runner.paths.registry_glob():
         data = su.read_json(record, {})
         if not isinstance(data, dict) or not su.alive(data.get("pid")):
             continue
@@ -1084,7 +1085,7 @@ _DIFF_FLAGS = (
 def latest_cwd(paths: Any, session_id: str) -> str | None:
     """The folder a session works in now: the last ``cwd`` its transcript holds (a session
     that entered a worktree works there), else the one it started in."""
-    for transcript in paths.projects.glob(f"*/{session_id}.jsonl"):
+    for transcript in paths.project_glob(f"*/{session_id}.jsonl"):
         try:
             with transcript.open("rb") as fh:
                 fh.seek(max(0, transcript.stat().st_size - CWD_TAIL))
@@ -1541,11 +1542,11 @@ def last_activity(paths: Any, entry: dict[str, Any], target: str) -> str:
     """The latest write to one of the worktree's session transcripts, else when it was made."""
     latest = 0.0
     for path in {entry["path"], target}:
-        folder = paths.projects / re.sub(r"[^A-Za-z0-9]", "-", path)
-        with contextlib.suppress(OSError):
-            for transcript in folder.glob("*.jsonl"):
-                with contextlib.suppress(OSError):
-                    latest = max(latest, transcript.stat().st_mtime)
+        for folder in paths.project_folders(re.sub(r"[^A-Za-z0-9]", "-", path)):
+            with contextlib.suppress(OSError):
+                for transcript in folder.glob("*.jsonl"):
+                    with contextlib.suppress(OSError):
+                        latest = max(latest, transcript.stat().st_mtime)
     if latest:
         return su.iso(latest)
     made = entry.get("made_at")
@@ -3135,20 +3136,22 @@ def repo_of(files: Files, config: dict[str, Any], cwd: str) -> str | None:
     return None
 
 
-def session_env(runner: Runner, cwd: str, command: dict[str, Any]) -> dict[str, str]:
+def session_env(
+    runner: Runner, cwd: str, command: dict[str, Any], account: dict[str, str] | None = None
+) -> dict[str, str]:
     """The environment of an agent's process: the runner's, with the folder's variables from
     the keychain, ``op`` or a file outside the repository. None for a pull request head that
-    may come from a fork. Values stay in this process and the one it starts."""
+    may come from a fork. Values stay in this process and the one it starts. ``account`` is the
+    config home of the account the run uses (runner 1.23): last, so no folder variable moves it."""
     env = run_env(os.environ)
-    if untrusted_run(runner.files, command, cwd):
-        return env
-    repo = repo_of(runner.files, runner.config, cwd)
-    if repo is None:
-        return env
-    values, missing = resolve_env(runner.config, repo)
-    env.update(values)
-    if missing:
-        log(runner.files, f"worktree {repo}: variables not read: {', '.join(missing)}")
+    if not untrusted_run(runner.files, command, cwd):
+        repo = repo_of(runner.files, runner.config, cwd)
+        if repo is not None:
+            values, missing = resolve_env(runner.config, repo)
+            env.update(values)
+            if missing:
+                log(runner.files, f"worktree {repo}: variables not read: {', '.join(missing)}")
+    env.update(account or {})
     return env
 
 
@@ -3700,7 +3703,7 @@ def taken_in_transcript(paths: Any, session_id: str, message_uuid: str) -> bool:
     if not SESSION_ID.fullmatch(session_id) or not MESSAGE_UUID.fullmatch(message_uuid):
         return False
     needle = message_uuid.encode("ascii")
-    for transcript in paths.projects.glob(f"*/{session_id}.jsonl"):
+    for transcript in paths.project_glob(f"*/{session_id}.jsonl"):
         try:
             with transcript.open("rb") as fh:
                 for raw in fh:
@@ -3746,7 +3749,7 @@ def write_titles(paths: Any, renames: Any, busy: set[str]) -> dict[str, str]:
             {"type": "custom-title", "customTitle": title, "sessionId": session_id},
             ensure_ascii=False,
         )
-        for transcript in paths.projects.glob(f"*/{session_id}.jsonl"):
+        for transcript in paths.project_glob(f"*/{session_id}.jsonl"):
             try:
                 with transcript.open("ab") as fh:
                     fh.write(f"{line}\n".encode())
@@ -3758,7 +3761,7 @@ def write_titles(paths: Any, renames: Any, busy: set[str]) -> dict[str, str]:
 
 
 def has_transcript(paths: Any, session_id: str) -> bool:
-    return any(paths.projects.glob(f"*/{session_id}.jsonl"))
+    return bool(paths.project_glob(f"*/{session_id}.jsonl"))
 
 
 class Delivery:
@@ -4318,6 +4321,9 @@ class Live:
         self.rights: dict[str, Any] | None = None
         # The folder it runs in, once known: a worktree it works in is never removed.
         self.cwd: str | None = None
+        # The account (config home) this process runs with (runner 1.23): fixed at its start,
+        # never changed by a switch.
+        self.account: Any = None
         self.activity = Activity()
         # Remote Control: the name asked for, the remote session reattached, what it opened.
         self.remote_name: str | None = None
@@ -4536,8 +4542,17 @@ class Live:
                             delivery.outcome = ("done", None)
                         changed = True
         if kind == "rate_limit_event":
-            # The plan's window it names, for the uploader to send (API §8.6).
-            su.note_rate_limit(self.runner.paths, event)
+            # The plan's window it names, for the uploader to send (API §8.6), kept for the
+            # account this run uses.
+            account = self.account.id if self.account is not None else None
+            su.note_rate_limit(self.runner.paths, event, account=account)
+            info = event.get("rate_limit_info")
+            if isinstance(info, dict) and info.get("status") == "rejected":
+                # The agent's own word that its limit is reached (API §8.27).
+                resets = info.get("resetsAt", info.get("resets_at"))
+                if su._finite(resets) and resets > 1e11:
+                    resets = resets / 1000
+                limit_reported(self.runner, "claude", account, resets)
         if changed:
             self._save_state()
             if self.resume_at is not None and any(d.taken for d in self.deliveries):
@@ -4680,8 +4695,23 @@ class Live:
             why = fork_refusal(self.runner, self.first.command)
             if why:
                 raise RuntimeError(why)
+            # The account whose home holds the session (or the active one, for a new session).
+            forked = self.first.command.get("fork")
+            self.account, refusal = run_account(
+                self.runner,
+                "claude",
+                self.session_id,
+                source=forked["session_id"] if valid_fork(forked) else None,
+            )
+            if refusal:
+                raise RuntimeError(refusal)
+            if self.account is not None:
+                remember_session_account(files, self.session_id, "claude", self.account.id)
             # A resumed session's plan so far, so a TaskUpdate of an earlier task is known.
-            plan = su.transcript_plan(self.runner.paths.projects, self.session_id)
+            plan = su.transcript_plan(
+                (self.account or self.runner.paths.account("claude", None)).home / "projects",
+                self.session_id,
+            )
             with self.lock:
                 self.activity.plan = plan
             added: list[tuple[str, str, str]] = []
@@ -4725,7 +4755,7 @@ class Live:
             # The rights the session gets from its folder, for the app's page about them.
             self.rights = rights_of(cwd, self.runner.config, self.mode, settings, shared)
             self.rights["setup"] = env_report(files, self.runner.config, cwd, self.first.command)
-            self.rights["mcp"] = mcp_rights(files, self.runner.config, "claude", cwd)
+            self.rights["mcp"] = mcp_rights(files, self.runner.config, "claude", cwd, self.account)
             if tell(self.runner, self.first, "started", rights=self.rights):
                 self.stop(self.first.id)
             fd = os.open(str(errors_file), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -4733,7 +4763,9 @@ class Live:
                 self.process = subprocess.Popen(  # noqa: S603 (claude_args: checked values)
                     args,
                     cwd=cwd,
-                    env=session_env(self.runner, cwd, self.first.command),
+                    env=session_env(
+                        self.runner, cwd, self.first.command, account_vars(self.account)
+                    ),
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     stderr=errors,
@@ -5062,6 +5094,20 @@ class CodexRun(Live):
                 message = error.get("message") if isinstance(error, dict) else None
                 detail = su.clean_line(message, 300) if isinstance(message, str) else "failed"
                 delivery.outcome = ("failed", f"Codex ended: {detail}")
+                if isinstance(message, str) and _CODEX_LIMIT_TEXT.search(message):
+                    self._limit_reported()
+
+    def _limit_reported(self) -> None:
+        """Codex said its usage limit is reached: the reset is the one its rollouts last showed
+        for a full window, when they showed one."""
+        account = self.account.id if self.account is not None else None
+        seen = su.read_limits(self.runner.paths, codex=True, account=account) or {}
+        resets = [
+            seen[name]["resets_at"]
+            for name in su.LIMIT_WINDOWS
+            if name in seen and seen[name]["used_percentage"] >= 100
+        ]
+        limit_reported(self.runner, "codex", account, max(resets) if resets else None)
 
     def _main(self) -> None:
         files, adapter = self.files, AGENTS["codex"]
@@ -5093,8 +5139,13 @@ class CodexRun(Live):
             thread = adapter.thread(paths, self.session_id) if resume else None
             if thread is not None:
                 self._own(thread)
+            self.account, refusal = run_account(self.runner, "codex", self.session_id, thread)
+            if refusal:
+                raise RuntimeError(refusal)
+            if self.account is not None:
+                remember_session_account(files, self.session_id, "codex", self.account.id)
             args = codex_args(self.runner.codex, self.first.command, thread, self.runner.config)
-            self.rights = codex_rights(self.mode, files)
+            self.rights = codex_rights(self.mode, files, other_home(self.account))
             self.rights["setup"] = env_report(files, self.runner.config, cwd, self.first.command)
             if tell(self.runner, self.first, "started", rights=self.rights):
                 self.stop(self.first.id)
@@ -5104,7 +5155,9 @@ class CodexRun(Live):
                 self.process = subprocess.Popen(  # noqa: S603 (codex_args: checked values)
                     args,
                     cwd=cwd,
-                    env=session_env(self.runner, cwd, self.first.command),
+                    env=session_env(
+                        self.runner, cwd, self.first.command, account_vars(self.account)
+                    ),
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     stderr=errors,
@@ -5156,11 +5209,11 @@ class CodexRun(Live):
         self._report()
 
 
-def codex_rights(mode: str, files: Files) -> dict[str, Any]:
+def codex_rights(mode: str, files: Files, home: Path | None = None) -> dict[str, Any]:
     """What a Codex run may do, for the session's rights page: its sandbox and approval
     policy (from the mode, set by the runner), and the PermissionRequest hook it relies on
-    to ask the app, when Codex's hooks.json names it."""
-    hooked = codex_hook_installed(files)
+    to ask the app, when the hooks.json of the run's Codex home names it."""
+    hooked = codex_hook_installed(files, home)
     sandbox, approval = CODEX_SANDBOX.get(mode, "read-only"), CODEX_APPROVAL.get(mode, "never")
     asks = "asks you in Lineup" if hooked else "is rejected (no Lineup hook in Codex)"
     if CODEX_REVIEWER.get(mode) == "auto_review":
@@ -5190,7 +5243,11 @@ def codex_rights(mode: str, files: Files) -> dict[str, Any]:
         "permissions": permissions,
         "hooks": hooks,
         "files": [
-            {"source": "local", "path": "~/.codex/hooks.json", "found": hooked},
+            {
+                "source": "local",
+                "path": "~/.codex/hooks.json" if home is None else "$CODEX_HOME/hooks.json",
+                "found": hooked,
+            },
             {"source": "runner", "path": "this run's codex exec flags", "found": True},
         ],
         "truncated": False,
@@ -5466,7 +5523,8 @@ class Codex:
     }
 
     def supports_here(self, files: Files) -> dict[str, bool]:
-        return {**self.supports, "prompts": codex_hook_installed(files)}
+        home = other_home(files.paths.account("codex", None))
+        return {**self.supports, "prompts": codex_hook_installed(files, home)}
 
     def thread(self, paths: Any, session_id: str) -> str:
         """The Codex thread of a session: the one the runner started for it, else its own id
@@ -6341,8 +6399,9 @@ def codex_hook_command(files: Files) -> str:
     return " ".join([*parts, "--home", _quote(str(files.home))])
 
 
-def _codex_hooks_file(files: Files) -> Path | None:
-    codex = getattr(files.paths, "codex", None)
+def _codex_hooks_file(files: Files, home: Path | None = None) -> Path | None:
+    """The hooks.json of a Codex home: the computer's own unless one is named."""
+    codex = home if home is not None else getattr(files.paths, "codex", None)
     return codex / "hooks.json" if codex is not None else None
 
 
@@ -6355,20 +6414,20 @@ def _own_codex_group(group: Any) -> bool:
     return False
 
 
-def codex_hook_installed(files: Files) -> bool:
+def codex_hook_installed(files: Files, home: Path | None = None) -> bool:
     """Whether Codex's hooks.json names this runner's PermissionRequest hook. Whether Codex
     trusts it only Codex knows: untrusted, it never runs and Codex rejects the request."""
-    path = _codex_hooks_file(files)
+    path = _codex_hooks_file(files, home)
     data = su.read_json(path, {}) if path is not None else {}
     hooks = data.get("hooks") if isinstance(data, dict) else None
     groups = hooks.get("PermissionRequest") if isinstance(hooks, dict) else None
     return any(_own_codex_group(g) for g in groups) if isinstance(groups, list) else False
 
 
-def install_codex_hook(files: Files, remove: bool = False) -> str:
+def install_codex_hook(files: Files, remove: bool = False, home: Path | None = None) -> str:
     """Adds this runner's PermissionRequest hook to Codex's hooks.json, or takes it out,
     keeping every other hook there."""
-    path = _codex_hooks_file(files)
+    path = _codex_hooks_file(files, home)
     if path is None:
         return "Codex's folder is unknown here (set CODEX_HOME)."
     data = su.read_json(path, {}) if path.exists() else {}
@@ -6531,9 +6590,12 @@ def clis_auto_on(config: dict[str, Any]) -> bool:
     return clis_update_on(config) and clis.get("auto") is True
 
 
-def cli_exec(argv: list[str], seconds: float) -> tuple[int, str]:
+def cli_exec(
+    argv: list[str], seconds: float, extra_env: dict[str, str] | None = None
+) -> tuple[int, str]:
     """The one place a program of this section runs (a fixed argv, no shell), so a test can
-    answer in its stead. 124 is a command that outlived its limit, 127 one that did not start."""
+    answer in its stead. 124 is a command that outlived its limit, 127 one that did not start.
+    ``extra_env`` is an account's config home (runner 1.23)."""
     try:
         done = subprocess.run(  # noqa: S603 (a fixed command of CLI_COMMANDS or git, npm)
             argv,
@@ -6542,7 +6604,7 @@ def cli_exec(argv: list[str], seconds: float) -> tuple[int, str]:
             text=True,
             timeout=seconds,
             check=False,
-            env=run_env(os.environ),
+            env={**run_env(os.environ), **(extra_env or {})},
             **spawn_options(),
         )
     except subprocess.TimeoutExpired:
@@ -6564,9 +6626,14 @@ def newer(latest: str, version: str) -> bool:
     return key(latest) > key(version)
 
 
-def signed_in(agent: str, program: str) -> bool | None:
-    """Whether the agent's program says it is signed in: yes or no, None when it cannot tell."""
-    code, text = cli_exec([program, *CLI_COMMANDS[agent]["auth"]], CLI_PROBE_SECONDS)
+def signed_in(agent: str, program: str, extra_env: dict[str, str] | None = None) -> bool | None:
+    """Whether the agent's program says it is signed in: yes or no, None when it cannot tell.
+    ``extra_env`` names an account's config home (runner 1.23)."""
+    argv = [program, *CLI_COMMANDS[agent]["auth"]]
+    if extra_env:
+        code, text = cli_exec(argv, CLI_PROBE_SECONDS, extra_env)
+    else:
+        code, text = cli_exec(argv, CLI_PROBE_SECONDS)
     if code in (124, 127):
         return None
     if agent == "claude":
@@ -6614,7 +6681,9 @@ def scan_clis(runner: Runner) -> list[dict[str, Any]]:
         if item["installed"]:
             code, text = cli_exec([program, *CLI_COMMANDS[agent.id]["version"]], CLI_PROBE_SECONDS)
             item["version"] = version_in(text) if code == 0 else None
-            item["signed_in"] = signed_in(agent.id, program)
+            item["signed_in"] = signed_in(
+                agent.id, program, account_vars(runner.paths.account(agent.id, None)) or None
+            )
             item["latest"] = latest_release(runner, agent.id)
             if item["version"] and item["latest"]:
                 item["outdated"] = newer(item["latest"], item["version"])
@@ -6864,12 +6933,12 @@ def _mcp_skills(folder: Path) -> list[str]:
     return names[:100]
 
 
-def _claude_plugins(home: Path) -> list[tuple[str, Path]]:
-    """The enabled plugins Claude Code has installed: their name and folder (inside the plugins'
-    own folder only)."""
-    root = home / ".claude" / "plugins"
+def _claude_plugins(config_dir: Path) -> list[tuple[str, Path]]:
+    """The enabled plugins Claude Code has installed in its config folder: their name and
+    folder (inside the plugins' own folder only)."""
+    root = config_dir / "plugins"
     data = _mcp_read(root / "installed_plugins.json")
-    settings = _mcp_read(home / ".claude" / "settings.json")
+    settings = _mcp_read(config_dir / "settings.json")
     enabled = settings.get("enabledPlugins") if isinstance(settings, dict) else None
     found = []
     plugins = data.get("plugins") if isinstance(data, dict) else None
@@ -6886,12 +6955,25 @@ def _claude_plugins(home: Path) -> list[tuple[str, Path]]:
     return found[:50]
 
 
-def scan_mcp(files: Files, config: dict[str, Any]) -> dict[str, Any]:
+def scan_mcp(
+    files: Files, config: dict[str, Any], accounts: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Every MCP server and skill the agents would load here, with where each comes from.
     ``scope`` is ``user``, ``project`` (an allowed folder, named by its id here) or ``plugin``;
     ``origin`` a file or folder name relative to that place; ``off`` whether this computer's
-    runs leave the server out."""
+    runs leave the server out. The user's own come from the config home of the account a run
+    uses (``accounts``: agent to account; the active ones when None)."""
     home = files.paths.claude.parent
+    chosen = {
+        agent: (accounts or {}).get(agent) or files.paths.account(agent, None)
+        for agent in MCP_AGENTS
+    }
+    other_claude = (
+        chosen["claude"] if chosen["claude"] and chosen["claude"].id != "default" else None
+    )
+    other_codex = chosen["codex"] if chosen["codex"] and chosen["codex"].id != "default" else None
+    claude_dir = other_claude.home if other_claude else home / ".claude"
+    codex_dir = other_codex.home if other_codex else home / ".codex"
     repos = sorted((r, f) for r, f in config["repos"].items() if isinstance(f, str))
     servers: list[dict[str, Any]] = []
     skills: list[dict[str, Any]] = []
@@ -6919,11 +7001,11 @@ def scan_mcp(files: Files, config: dict[str, Any]) -> dict[str, Any]:
             for n in names
         )
 
-    claude_json = _mcp_read(home / ".claude.json")
+    claude_json = _mcp_read((other_claude.home if other_claude else home) / ".claude.json")
     for name, spec in _mcp_servers(claude_json).items():
         server("claude", name, spec, "user", None, "~/.claude.json")
-    skill("claude", _mcp_skills(home / ".claude" / "skills"), "user", None, "~/.claude/skills")
-    for plugin, root in _claude_plugins(home):
+    skill("claude", _mcp_skills(claude_dir / "skills"), "user", None, "~/.claude/skills")
+    for plugin, root in _claude_plugins(claude_dir):
         plugged = _mcp_read(root / ".mcp.json")
         for name, spec in (
             _mcp_servers(plugged) or (plugged if isinstance(plugged, dict) else {})
@@ -6933,10 +7015,10 @@ def scan_mcp(files: Files, config: dict[str, Any]) -> dict[str, Any]:
                     "claude", f"plugin:{plugin}:{name}", spec, "plugin", None, f"plugin {plugin}"
                 )
         skill("claude", _mcp_skills(root / "skills"), "plugin", None, f"plugin {plugin}")
-    codex = _mcp_toml(home / ".codex" / "config.toml")
+    codex = _mcp_toml(codex_dir / "config.toml")
     for name, spec in _mcp_servers(codex, "mcp_servers").items():
         server("codex", name, spec, "user", None, "~/.codex/config.toml")
-    skill("codex", _mcp_skills(home / ".codex" / "skills"), "user", None, "~/.codex/skills")
+    skill("codex", _mcp_skills(codex_dir / "skills"), "user", None, "~/.codex/skills")
     skill("codex", _mcp_skills(home / ".agents" / "skills"), "user", None, "~/.agents/skills")
     projects = _mcp_servers(claude_json, "projects")
     for repo, folder in repos:
@@ -7002,11 +7084,14 @@ def mcp_args(agent: str, config: dict[str, Any]) -> list[str]:
     return args
 
 
-def mcp_rights(files: Files, config: dict[str, Any], agent: str, cwd: str) -> dict[str, Any]:
+def mcp_rights(
+    files: Files, config: dict[str, Any], agent: str, cwd: str, account: Any = None
+) -> dict[str, Any]:
     """What a run of ``agent`` in ``cwd`` loads, for its rights page: the user's, its folder's
-    and the plugins' servers and skills, and which servers this computer leaves out."""
+    and the plugins' servers and skills, and which servers this computer leaves out. The user's
+    come from the config home of the account the run uses."""
     repo = repo_of(files, config, cwd)
-    found = scan_mcp(files, config)
+    found = scan_mcp(files, config, {agent: account} if account is not None else None)
 
     def mine(item: dict[str, Any]) -> bool:
         return item["agent"] == agent and item["folder"] in (None, repo)
@@ -7084,6 +7169,447 @@ def mcp_command(files: Files, config: dict[str, Any], state: str | None) -> int:
     told = tell_hub(files)
     shown = "allowed" if state == "allow" else "denied"
     print(f"Turning MCP servers off from Lineup: {shown} on this computer ({told}).")
+    return 0
+
+
+# --- Several accounts per agent (runner 1.23) --------------------------------------------------
+#
+# An agent's account is its own config home (CLAUDE_CONFIG_DIR for Claude Code, CODEX_HOME for
+# Codex). The user declares them on this computer (``accounts add``) and signs in with the agent's
+# own command; the runner never copies, moves or edits credentials, and removing an account only
+# forgets it. The hub and the apps see an id, a label the user chose and whether it is signed in:
+# never a path, an email, a token or a file's content. From a trusted device the app can switch
+# the account the NEXT runs use (the hub can only name an id this runner declared, and the runner
+# checks it again); a running session is never touched. A session continued after a switch
+# continues with the account whose home holds its transcript, or is refused in words. With
+# ``accounts auto on`` (off by default) the runner moves to the next account when the agent
+# itself reports its limit, once per account until that limit resets.
+
+ACCOUNT_REQUEST_ID = re.compile(r"ac_[0-9a-f]{16}")
+ACCOUNT_KINDS = ("scan", "switch")
+ACCOUNT_HOME_VARS = {"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}
+# How long a limit holds when the agent did not say when it resets.
+LIMIT_HOLD = 5 * 3600.0
+MAX_SESSION_ACCOUNTS = 5000
+_CODEX_LIMIT_TEXT = re.compile(r"usage limit", re.IGNORECASE)
+
+
+def accounts_state(files: Files) -> dict[str, Any]:
+    return su.read_accounts(files.paths)
+
+
+def write_accounts(files: Files, state: dict[str, Any]) -> None:
+    su.write_json(
+        files.paths.accounts_file,
+        {
+            "auto": state["auto"],
+            "active": state["active"],
+            "accounts": state["accounts"],
+            "limited": state["limited"],
+            "events": state["events"][-su.MAX_ACCOUNT_EVENTS :],
+        },
+    )
+
+
+def account_vars(account: Any) -> dict[str, str]:
+    """What a run on ``account`` adds to its environment: its config home, for any account but
+    the computer's own (whose home is whatever the environment already says)."""
+    if account is None or account.id == su.DEFAULT_ACCOUNT:
+        return {}
+    return {ACCOUNT_HOME_VARS[account.agent]: str(account.home)}
+
+
+def other_home(account: Any) -> Path | None:
+    """The config home of an account other than the computer's own, else None."""
+    return account.home if account is not None and account.id != su.DEFAULT_ACCOUNT else None
+
+
+def _slug(label: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")[:24].strip("-")
+    return slug if slug and slug != su.DEFAULT_ACCOUNT else "account"
+
+
+def under_lock(name: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """The function runs holding the runner's ``name`` lock (a file, so it holds across threads
+    and processes): its read, change and write of a small file cannot be undone by another's.
+    The first argument is the runner's ``Files`` or the ``Runner``."""
+
+    def decorate(function: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(function)
+        def run(first: Any, *args: Any, **kwargs: Any) -> Any:
+            files = first.files if isinstance(first, Runner) else first
+            with su.file_lock(files.home / name):
+                return function(first, *args, **kwargs)
+
+        return run
+
+    return decorate
+
+
+@under_lock("accounts.lock")
+def account_add(files: Files, agent: str, label: str, home: str, ident: str | None = None) -> str:
+    """Declares an account: its own config home, which only this computer's user can name. Says
+    in words what is wrong with one that is refused (ValueError); the home is made if its parent
+    exists, and nothing in it is ever read or written by this command."""
+    if agent not in su.ACCOUNT_AGENTS:
+        raise ValueError(f"the agent is one of {', '.join(su.ACCOUNT_AGENTS)}")
+    label = su.clean_line(label, su.MAX_ACCOUNT_LABEL).strip()
+    if not label or any(ord(ch) < 32 for ch in label):
+        raise ValueError(f"the label is 1 to {su.MAX_ACCOUNT_LABEL} characters")
+    if not home or not os.path.isabs(os.path.expanduser(home)):
+        raise ValueError("the home is the absolute path of a folder for this account")
+    folder = os.path.realpath(os.path.expanduser(home))
+    state = accounts_state(files)
+    declared = state["accounts"][agent]
+    if len(declared) >= su.MAX_ACCOUNTS:
+        raise ValueError(f"at most {su.MAX_ACCOUNTS} accounts per agent")
+    if any(a["label"].casefold() == label.casefold() for a in declared):
+        raise ValueError(f"an account of {agent} is already called {label}")
+    taken = [str(a.home) for a in files.paths.accounts(agent)] + [str(files.home)]
+    for other in taken:
+        if inside(folder, other) or inside(other, folder):
+            raise ValueError(
+                "that folder is, holds or lies inside another account's or the runner's"
+            )
+    if os.path.realpath(str(Path.home())) == folder or folder == os.path.dirname(folder):
+        raise ValueError("an account needs a folder of its own")
+    ident = ident or _slug(label)
+    if not su.ACCOUNT_ID.fullmatch(ident) or ident == su.DEFAULT_ACCOUNT:
+        raise ValueError("the id is lowercase letters, digits and dashes (not 'default')")
+    ids = {a["id"] for a in declared}
+    base, count = ident, 1
+    while ident in ids:
+        count += 1
+        ident = f"{base[:28]}-{count}"
+    if os.path.exists(folder) and not os.path.isdir(folder):
+        raise ValueError("that path is a file")
+    if not os.path.isdir(os.path.dirname(folder)):
+        raise ValueError("the folder holding the account's home does not exist")
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    declared.append({"id": ident, "label": label, "home": folder})
+    write_accounts(files, state)
+    var = ACCOUNT_HOME_VARS[agent]
+    login = "claude auth login" if agent == "claude" else "codex login"
+    return (
+        f"Account {ident} ({label}) added for {agent}. Sign in with the agent's own command, "
+        f"here on this computer: {var}={_quote(folder)} {login}"
+    )
+
+
+@under_lock("accounts.lock")
+def account_remove(files: Files, agent: str, ident: str) -> str:
+    """Forgets an account: its folder and what it holds stay exactly as they are."""
+    state = accounts_state(files)
+    declared = state["accounts"].get(agent, [])
+    if not any(a["id"] == ident for a in declared):
+        raise ValueError(f"no account {ident} for {agent}")
+    state["accounts"][agent] = [a for a in declared if a["id"] != ident]
+    if state["active"].get(agent) == ident:
+        state["active"].pop(agent)
+    state["limited"].pop(f"{agent}:{ident}", None)
+    write_accounts(files, state)
+    kept = files.home / "accounts" / ident
+    with contextlib.suppress(OSError):
+        shutil.rmtree(kept)
+    return f"Account {ident} forgotten; its folder was not touched."
+
+
+@under_lock("accounts.lock")
+def account_use(files: Files, agent: str, ident: str) -> dict[str, Any]:
+    """The account the next runs of ``agent`` use. Nothing running is touched."""
+    if ident != su.DEFAULT_ACCOUNT and not any(a.id == ident for a in files.paths.accounts(agent)):
+        raise ValueError(f"no account {ident} for {agent}")
+    state = accounts_state(files)
+    if ident == su.DEFAULT_ACCOUNT:
+        state["active"].pop(agent, None)
+    else:
+        state["active"][agent] = ident
+    write_accounts(files, state)
+    return state
+
+
+def account_signed_in(runner: Runner, agent: str, account: Any) -> bool | None:
+    program = runner.program(agent)
+    if not installed(program):
+        return None
+    return signed_in(agent, program, account_vars(account) or None)
+
+
+def accounts_view(runner: Runner, probe: bool) -> dict[str, Any]:
+    """What the hub is told: ids, labels, which account is active, whether each is signed in,
+    until when a reported limit holds one, and the latest events. ``probe`` asks each agent's
+    own status command again; without it the last answers are used."""
+    paths = runner.paths
+    state = accounts_state(runner.files)
+    agents = []
+    for agent in su.ACCOUNT_AGENTS:
+        listed = paths.accounts(agent)
+        if not listed:
+            continue
+        active = paths.active_account(agent)
+        items = []
+        for account in listed:
+            key = (agent, account.id)
+            if probe:
+                runner.account_signed[key] = account_signed_in(runner, agent, account)
+            held = state["limited"].get(f"{agent}:{account.id}")
+            items.append(
+                {
+                    "id": account.id,
+                    "label": su.clean_line(account.label, su.MAX_ACCOUNT_LABEL)
+                    if account.label
+                    else None,
+                    "active": account.id == active,
+                    "signed_in": runner.account_signed.get(key),
+                    "limited_until": su.iso(held) if held and held > time.time() else None,
+                }
+            )
+        agents.append({"agent": agent, "accounts": items})
+    events = []
+    for event in state["events"][-su.MAX_ACCOUNT_EVENTS :]:
+        at = event.get("at")
+        if not su._finite(at):
+            continue
+        events.append(
+            {
+                "at": su.iso(at),
+                "kind": event.get("kind")
+                if event.get("kind") in ("auto_switch", "no_account")
+                else "other",
+                "agent": event.get("agent") if event.get("agent") in su.ACCOUNT_AGENTS else None,
+                "from": _event_id(event.get("from")),
+                "to": _event_id(event.get("to")),
+                "resets_at": su.iso(event["resets_at"])
+                if su._finite(event.get("resets_at"))
+                else None,
+            }
+        )
+    return {"auto": state["auto"], "agents": agents, "events": events}
+
+
+def _event_id(value: Any) -> str | None:
+    return value if isinstance(value, str) and su.ACCOUNT_ID.fullmatch(value) else None
+
+
+def switch_account(runner: Runner, target: Any) -> dict[str, Any]:
+    """``agent:id``: the account the next runs use. The id must be one this runner declared."""
+    agent, _, ident = str(target).partition(":")
+    if agent not in su.ACCOUNT_AGENTS or not (
+        ident == su.DEFAULT_ACCOUNT or su.ACCOUNT_ID.fullmatch(ident)
+    ):
+        return {"result": "failed", "code": "invalid", "detail": "A request of an unknown shape."}
+    if not any(a.id == ident for a in runner.paths.accounts(agent)):
+        return {"result": "refused", "code": "not_found"}
+    account_use(runner.files, agent, ident)
+    return {"result": "done", "accounts": accounts_view(runner, probe=False)}
+
+
+def answer_account(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
+    """One app request, done and answered; a failure is said in words, never raised."""
+    try:
+        if request.get("kind") == "scan":
+            return {"result": "done", "accounts": accounts_view(runner, probe=True)}
+        if request.get("kind") == "switch":
+            return switch_account(runner, request.get("target"))
+    except (OSError, ValueError) as error:
+        return {"result": "failed", "code": "error", "detail": str(error)[:200]}
+    return {"result": "failed", "code": "invalid", "detail": "A request of an unknown shape."}
+
+
+def send_account(runner: Runner, request: dict[str, Any]) -> None:
+    found = answer_account(runner, request)
+    try:
+        runner.hub.call(
+            "POST", f"/sessions/remote/runner/account-requests/{request['id']}", found, seconds=60
+        )
+    except (su.HubError, su.Unreachable) as error:
+        log(runner.files, f"{request['id']}: not told to the hub: {error}")
+
+
+def report_accounts(runner: Runner) -> None:
+    """The accounts as they stand, told to the hub without being asked (an automatic switch)."""
+    try:
+        runner.hub.call(
+            "POST",
+            "/sessions/remote/runner/accounts",
+            {"accounts": accounts_view(runner, probe=False)},
+            seconds=30,
+        )
+    except (su.HubError, su.Unreachable) as error:
+        log(runner.files, f"accounts: not told to the hub: {error}")
+
+
+def session_accounts(files: Files) -> dict[str, dict[str, str]]:
+    """The account each session of this runner last ran with, when it was not the computer's
+    own: how a session whose account was forgotten is told from one never seen."""
+    data = su.read_json(files.home / "session-accounts.json", {})
+    found: dict[str, dict[str, str]] = {}
+    for key, item in data.items() if isinstance(data, dict) else []:
+        if (
+            isinstance(key, str)
+            and SESSION_ID.fullmatch(key)
+            and isinstance(item, dict)
+            and item.get("agent") in su.ACCOUNT_AGENTS
+            and isinstance(item.get("account"), str)
+            and su.ACCOUNT_ID.fullmatch(item["account"])
+        ):
+            found[key] = {"agent": item["agent"], "account": item["account"]}
+    return found
+
+
+def remember_session_account(files: Files, session_id: str, agent: str, account_id: str) -> None:
+    """Kept so a session whose account is forgotten later can be told from a new one; a file
+    that cannot be written now only costs that."""
+    with contextlib.suppress(OSError):
+        _remember_session_account(files, session_id, agent, account_id)
+
+
+@under_lock("session-accounts.lock")
+def _remember_session_account(files: Files, session_id: str, agent: str, account_id: str) -> None:
+    if account_id == su.DEFAULT_ACCOUNT:
+        return
+    known = session_accounts(files)
+    if known.get(session_id) == {"agent": agent, "account": account_id}:
+        return
+    known[session_id] = {"agent": agent, "account": account_id}
+    su.write_json(
+        files.home / "session-accounts.json", dict(list(known.items())[-MAX_SESSION_ACCOUNTS:])
+    )
+
+
+def run_account(
+    runner: Runner,
+    agent: str,
+    session_id: str,
+    thread: str | None = None,
+    source: str | None = None,
+) -> Any:
+    """The account a run of ``session_id`` uses, or a sentence saying why it cannot run.
+
+    A session already on this computer continues with the account whose home holds it (its
+    transcript lives there); a session whose account was forgotten is refused, never started
+    again from nothing; a new one takes the active account. Returns ``(account, refusal)``."""
+    paths = runner.paths
+    if agent == "claude":
+        holder = paths.account_of_transcript(session_id)
+    else:
+        found = su.codex_rollouts_by_account(paths).get(thread or session_id)
+        holder = found[2] if found else None
+    if holder is None and source is not None and agent == "claude":
+        # A fork resumes its source's transcript: it runs on the account that holds it.
+        holder = paths.account_of_transcript(source)
+    if holder is not None:
+        return paths.account(agent, holder), None
+    remembered = session_accounts(runner.files).get(session_id)
+    if remembered is not None and remembered["agent"] == agent:
+        account = paths.account(agent, remembered["account"])
+        if account is None:
+            return None, (
+                f"This session ran with the account {remembered['account']} of "
+                f"{AGENTS[agent].name}, which was forgotten on this computer: add it again "
+                "(session_remote.py accounts add) to continue the session."
+            )
+        return account, None
+    return paths.account(agent, None), None
+
+
+@under_lock("accounts.lock")
+def note_agent_limit(runner: Runner, agent: str, account_id: str | None, resets_at: Any) -> bool:
+    """The agent itself reported its limit on ``account_id``. With the computer's own switch
+    on, and when that account is the one the next runs would use, the next account that is not
+    itself held by a limit becomes the active one: for the NEXT runs only. At most once per
+    account until its limit resets: the limit is kept with its reset, and the account is not
+    switched away from again, nor back to, while it holds. Returns whether it switched."""
+    paths = runner.paths
+    account_id = account_id or paths.active_account(agent)
+    state = accounts_state(runner.files)
+    if not state["auto"]:
+        return False
+    now = time.time()
+    key = f"{agent}:{account_id}"
+    if state["limited"].get(key, 0.0) > now:
+        return False
+    until = float(resets_at) if su._finite(resets_at) and resets_at > now else now + LIMIT_HOLD
+    state["limited"][key] = until
+    if paths.active_account(agent) != account_id:
+        # A session kept on the account that holds it: the next runs use another account anyway.
+        write_accounts(runner.files, state)
+        return False
+    event: dict[str, Any] = {
+        "at": now,
+        "agent": agent,
+        "from": account_id,
+        "to": None,
+        "kind": "no_account",
+        "resets_at": until,
+    }
+    ids = [a.id for a in paths.accounts(agent)]
+    start = ids.index(account_id) if account_id in ids else 0
+    for step in range(1, len(ids)):
+        candidate = ids[(start + step) % len(ids)]
+        if state["limited"].get(f"{agent}:{candidate}", 0.0) <= now:
+            if candidate == su.DEFAULT_ACCOUNT:
+                state["active"].pop(agent, None)
+            else:
+                state["active"][agent] = candidate
+            event.update(kind="auto_switch", to=candidate)
+            break
+    state["events"].append(event)
+    write_accounts(runner.files, state)
+    log(runner.files, f"{agent}: limit reported on {account_id}: {event['kind']}")
+    threading.Thread(target=report_accounts, args=(runner,), daemon=True).start()
+    return event["kind"] == "auto_switch"
+
+
+def limit_reported(runner: Runner, agent: str, account_id: str | None, resets_at: Any) -> None:
+    """``note_agent_limit`` for a run's own thread: a lock that is not let go is logged, never
+    raised into the run."""
+    try:
+        note_agent_limit(runner, agent, account_id, resets_at)
+    except OSError as error:
+        log(runner.files, f"{agent}: limit reported but not noted: {error}")
+
+
+@under_lock("accounts.lock")
+def set_accounts_auto(files: Files, on: bool) -> None:
+    state = accounts_state(files)
+    state["auto"] = on
+    write_accounts(files, state)
+
+
+def accounts_command(files: Files, args: Any) -> int:
+    """``accounts [list]|add|remove|use|auto``: this computer's accounts, changed here only."""
+    action = args.action or "list"
+    try:
+        if action == "add":
+            print(account_add(files, args.agent or "", args.label or "", args.home or "", args.id))
+            return 0
+        if action == "remove":
+            print(account_remove(files, args.agent or "", args.account or ""))
+            return 0
+        if action == "use":
+            account_use(files, args.agent or "", args.account or "")
+            print(f"The next {args.agent} runs use the account {args.account}.")
+            return 0
+        if action == "auto":
+            state = accounts_state(files)
+            if args.agent not in ("on", "off"):
+                print(f"Automatic switch: {'on' if state['auto'] else 'off'}.")
+                return 0
+            set_accounts_auto(files, args.agent == "on")
+            print(f"Automatic switch to the next account at a reported limit: {args.agent}.")
+            return 0
+    except (ValueError, OSError) as error:
+        print(f"Refused: {error}.", file=sys.stderr)
+        return 2
+    state = accounts_state(files)
+    for agent in su.ACCOUNT_AGENTS:
+        active = files.paths.active_account(agent)
+        for account in files.paths.accounts(agent):
+            label = account.label or "this computer's own"
+            mark = " (active)" if account.id == active else ""
+            print(f"{agent}: {account.id}  {label}{mark}")
+    print(f"Automatic switch: {'on' if state['auto'] else 'off'}.")
     return 0
 
 
@@ -7953,7 +8479,7 @@ def rewind_point(paths: Any, session_id: str, message_uuid: str) -> str | dict[s
     ``too_large``)."""
     if not (SESSION_ID.fullmatch(session_id) and MESSAGE_UUID.fullmatch(message_uuid)):
         return "invalid"
-    transcript = next(iter(paths.projects.glob(f"*/{session_id}.jsonl")), None)
+    transcript = next(iter(paths.project_glob(f"*/{session_id}.jsonl")), None)
     if transcript is None:
         return "not_found"
     entries: dict[str, tuple[str, str | None]] = {}
@@ -8037,8 +8563,12 @@ def fork_source(paths: Any, fork: dict[str, str], cwd: str) -> str | tuple[str, 
     point = rewind_point(paths, source, fork["message_uuid"])
     if isinstance(point, str):
         return point
-    folder = paths.projects / re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(cwd))
-    transcript = next(iter(paths.projects.glob(f"*/{source}.jsonl")))
+    # The copy goes into the projects folder of the account that holds the source: the fork
+    # runs on that account (it resumes that transcript), never on the one that is active now.
+    holder = paths.account("claude", paths.account_of_transcript(source))
+    root = holder.home / "projects" if holder is not None else paths.projects
+    folder = root / re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(cwd))
+    transcript = next(iter(root.glob(f"*/{source}.jsonl")))
     copy = folder / f"{source}.jsonl"
     if transcript.parent == folder:
         return source, point["resume_at"], None
@@ -8827,7 +9357,7 @@ class ShellRun:
 
     def _record(self, cwd: str, stdout: str, stderr: str, code: int | None) -> bool:
         """The command and its output appended to the session's transcript, as `!` does."""
-        for transcript in self.runner.paths.projects.glob(f"*/{self.session_id}.jsonl"):
+        for transcript in self.runner.paths.project_glob(f"*/{self.session_id}.jsonl"):
             lines = shell_lines(
                 transcript,
                 self.session_id,
@@ -9284,6 +9814,12 @@ class Runner:
         self.mcp_lock = threading.Lock()
         self.mcp_one = threading.Lock()
         self.mcp_busy: set[str] = set()
+        # The accounts per agent (runner 1.23): the requests being done, one at a time, and
+        # whether each account was last found signed in.
+        self.account_lock = threading.Lock()
+        self.account_one = threading.Lock()
+        self.account_busy: set[str] = set()
+        self.account_signed: dict[tuple[str, str], bool | None] = {}
         # The dev servers (runner 1.18): the folder of each session this runner ran (the latest
         # ones), the path of a local address an agent printed, and when the ports were last read.
         self.dev_folders: dict[str, str] = {}
@@ -9440,6 +9976,7 @@ class Runner:
         self.worktrees_requested(answer.get("worktree_requests"))
         self.clis_requested(answer.get("cli_requests"))
         self.mcp_requested(answer.get("mcp_requests"))
+        self.accounts_requested(answer.get("account_requests"))
         self.dev_servers_step(answer.get("dev_server_requests"))
         self.git_requested(answer.get("git_requests"))
         self.files_requested(answer.get("file_requests"))
@@ -9746,6 +10283,29 @@ class Runner:
         finally:
             with self.mcp_lock:
                 self.mcp_busy.discard(request["id"])
+
+    def accounts_requested(self, requests: Any) -> None:
+        """The app's requests about the accounts (feature computers_accounts): each done in a
+        thread of its own, one at a time, never holding the poll."""
+        for request in requests if isinstance(requests, list) else []:
+            if (
+                isinstance(request, dict)
+                and ACCOUNT_REQUEST_ID.fullmatch(str(request.get("id")))
+                and request.get("kind") in ACCOUNT_KINDS
+            ):
+                with self.account_lock:
+                    if request["id"] in self.account_busy:
+                        continue
+                    self.account_busy.add(request["id"])
+                threading.Thread(target=self._account, args=(request,), daemon=True).start()
+
+    def _account(self, request: dict[str, Any]) -> None:
+        try:
+            with self.account_one:
+                send_account(self, request)
+        finally:
+            with self.account_lock:
+                self.account_busy.discard(request["id"])
 
     def auto_update(self) -> None:
         if not clis_auto_on(self.config) or time.time() - self.cli_auto_at < AUTO_UPDATE_EVERY:
@@ -11090,6 +11650,25 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     ch.add_argument("action", nargs="?", choices=("install", "uninstall"))
+    ac = commands.add_parser(
+        "accounts",
+        help="several accounts per agent, each its own config home (add, list, remove, use, auto)",
+        description=(
+            "Accounts for Claude Code and Codex on this computer, each its own config home "
+            "(CLAUDE_CONFIG_DIR, CODEX_HOME). 'add <agent> --label L --home FOLDER' declares one "
+            "(then sign in with the agent's own command, as printed); 'remove <agent> <id>' only "
+            "forgets it; 'use <agent> <id>' picks the account the NEXT runs use (a running "
+            "session is never touched); 'auto on|off' moves to the next account when the agent "
+            "reports its limit (off by default). Lineup's apps see an id, the label and whether "
+            "the account is signed in: never a path, an email or a token."
+        ),
+    )
+    ac.add_argument("action", nargs="?", choices=("list", "add", "remove", "use", "auto"))
+    ac.add_argument("agent", nargs="?", help="claude or codex (on or off for auto)")
+    ac.add_argument("account", nargs="?", help="the account's id (remove, use)")
+    ac.add_argument("--label", help="the name you give it (add)")
+    ac.add_argument("--home", help="the folder that is its config home (add)")
+    ac.add_argument("--id", help="its id, lowercase letters, digits and dashes (add)")
     mo = commands.add_parser(
         "models",
         help="the models the app may pick for an agent here (claude, codex)",
@@ -11140,11 +11719,14 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
             print(json.dumps(found))
         return 0
     if args.command == "codex-hook":
-        if args.action is None:
-            there = "installed" if codex_hook_installed(files) else "not installed"
-            print(f"Codex's Lineup hook: {there} ({_codex_hooks_file(files)}).")
-            return 0
-        print(install_codex_hook(files, remove=args.action == "uninstall"))
+        # Every Codex home of this computer (its own and each declared account's).
+        homes = [other_home(a) for a in files.paths.accounts("codex")] or [None]
+        for home in homes:
+            if args.action is None:
+                there = "installed" if codex_hook_installed(files, home) else "not installed"
+                print(f"Codex's Lineup hook: {there} ({_codex_hooks_file(files, home)}).")
+            else:
+                print(install_codex_hook(files, remove=args.action == "uninstall", home=home))
         return 0
     if args.command == "service":
         return service_command_main(files, args.action)
@@ -11211,6 +11793,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return git_command(files, config, args.state)
     if args.command == "mcp":
         return mcp_command(files, config, args.state)
+    if args.command == "accounts":
+        return accounts_command(files, args)
     if args.command == "ports":
         return ports_command(files, config, args.state, args.host, args.no_host)
     if args.command == "files":

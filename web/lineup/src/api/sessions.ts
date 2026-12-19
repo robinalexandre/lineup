@@ -241,6 +241,8 @@ export interface MachineUsage {
   /** Running windows, tightest first; empty when every one has reset since. */
   windows: UsageWindow[];
   warning: boolean;
+  /** The account these windows were read for, when it is not the computer's own (runner 1.23). */
+  account?: string;
 }
 
 /** `GET /sessions/usage`. */

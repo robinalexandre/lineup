@@ -2,19 +2,19 @@
 
 import { localized } from '../../../shared/i18n';
 
-const NNB = ' ';
+const NNB = '\u202f';
 const ALLOW = 'session_remote.py mcp allow';
 
 const fr = {
   title: 'Serveurs MCP et skills',
-  footer: 'Le runner lit seulement les fichiers de Claude Code et de Codex : rien n’est démarré, et aucune commande, adresse ou variable ne quitte l’ordinateur. Éteindre un serveur ne vaut que pour les sessions lancées depuis l’app, sans toucher à la configuration de l’agent.',
+  footer: 'Le runner lit seulement les fichiers de Claude Code et de Codex : rien n’est démarré, et aucune commande, adresse ou variable ne quitte l’ordinateur. Éteindre un serveur ne vaut que pour les sessions lancées depuis l’app, sans toucher à la configuration de l’agent.',
   loading: 'Lecture des serveurs…',
   refresh: 'Actualiser',
   refreshing: 'Lecture en cours…',
   neverRead: 'Pas encore lu. Actualise pour voir les serveurs et les skills de cet ordinateur.',
   reported: (age: string) => `Lu ${age}`,
-  needsUpdate: 'Le runner de cet ordinateur est trop ancien pour lire ses serveurs : mets-le à jour.',
-  offline: 'L’ordinateur est hors ligne : rien ne peut être lu ni changé.',
+  needsUpdate: 'Le runner de cet ordinateur est trop ancien pour lire ses serveurs : mets-le à jour.',
+  offline: 'L’ordinateur est hors ligne : rien ne peut être lu ni changé.',
   switchOff: `Éteindre un serveur depuis l’app est refusé sur cet ordinateur${NNB}: lance ${ALLOW} là-bas.`,
   names: { claude: 'Claude Code', codex: 'Codex' } as Record<string, string>,
   agentTitle: (agent: string) => `${agent}${NNB}: serveurs MCP et skills`,
@@ -36,10 +36,10 @@ const fr = {
   turnOff: 'Éteindre',
   turnOn: 'Rallumer',
   working: 'En cours…',
-  truncated: 'Il y en a davantage : la liste est coupée.',
+  truncated: 'Il y en a davantage : la liste est coupée.',
   failures: {
     set_off: `Éteindre un serveur depuis l’app est refusé sur cet ordinateur${NNB}: lance ${ALLOW} là-bas.`,
-    not_found: 'Ce serveur n’est plus listé : actualise.',
+    not_found: 'Ce serveur n’est plus listé : actualise.',
     unsupported_name: 'Codex ne peut pas éteindre un serveur dont le nom a un caractère autre qu’une lettre, un chiffre, _ ou -.',
     error: 'L’ordinateur n’a pas pu écrire ce choix.',
     expired: 'L’ordinateur n’a pas répondu à temps.',
@@ -47,7 +47,7 @@ const fr = {
   failedFallback: 'La demande a échoué.',
   rights: {
     title: 'Serveurs MCP et skills chargés',
-    intro: 'Ce que cette session a chargé dans son dossier : ses serveurs MCP et ses skills, et ceux éteints depuis l’app.',
+    intro: 'Ce que cette session a chargé dans son dossier : ses serveurs MCP et ses skills, et ceux éteints depuis l’app.',
     noneServers: 'Aucun serveur MCP.',
     noneSkills: 'Aucun skill.',
     off: 'éteint',

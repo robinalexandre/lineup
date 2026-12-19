@@ -60,7 +60,7 @@ const en: typeof fr = {
   kindIssue: 'Issue',
   kindPr: 'Pull request',
   clear: 'Remove',
-  prHead: (head: string) => `The session checks out the pull request's branch ${head} in its own worktree.`,
+  prHead: (head: string) => `The session checks out the pull request’s branch ${head} in its own worktree.`,
   prFork: 'This branch may come from a fork: no setup script, every action asks first, never in auto mode.',
   base: 'Start from',
   baseCurrent: 'The current checkout',

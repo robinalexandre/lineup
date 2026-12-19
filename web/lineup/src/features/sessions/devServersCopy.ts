@@ -10,7 +10,7 @@ const fr = {
   open: 'Ouvrir',
   stop: 'Arrêter',
   stopping: 'Arrêt en cours…',
-  confirmTitle: (port: number) => `Arrêter le serveur du port ${port} ?`,
+  confirmTitle: (port: number) => `Arrêter le serveur du port ${port} ?`,
   confirmMessage: 'Le processus qui écoute sur ce port est arrêté sur l’ordinateur de la session.',
   local: 'Seulement sur cet ordinateur',
   noAddress: 'Aucune adresse définie sur cet ordinateur',

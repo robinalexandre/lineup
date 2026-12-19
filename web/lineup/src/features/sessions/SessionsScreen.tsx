@@ -34,6 +34,7 @@ import { ChangesView } from './changes/ChangesView';
 import { FilesView } from './files/FilesView';
 import { ComputersStrip } from './computers/ComputersStrip';
 import { PlanUsageStrip } from './usage/PlanUsageStrip';
+import { StatsCard } from './usage/StatsCard';
 import { RacesStrip } from './race/RacesStrip';
 import './sessions.css';
 
@@ -133,6 +134,7 @@ export function SessionsScreen({ rights = false, changes = false, files = false 
       <AutomationsLink />
       <RacesStrip />
       <PlanUsageStrip />
+      <StatsCard />
       <ComputersStrip />
       <div className="sessions-field">
         <Icon name="search" size={14} />

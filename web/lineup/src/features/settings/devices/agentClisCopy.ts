@@ -2,7 +2,7 @@
 
 import { localized } from '../../../shared/i18n';
 
-const NNB = ' ';
+const NNB = '\u202f';
 const ALLOW = 'session_remote.py clis allow';
 
 const fr = {
@@ -13,21 +13,21 @@ const fr = {
   refreshing: 'Lecture en cours…',
   neverRead: 'Pas encore lu. Actualise pour voir les agents de cet ordinateur.',
   reported: (age: string) => `Lu ${age}`,
-  needsUpdate: 'Le runner de cet ordinateur est trop ancien pour lire ses agents : mets-le à jour.',
-  offline: 'L’ordinateur est hors ligne : rien ne peut être lu ni lancé.',
+  needsUpdate: 'Le runner de cet ordinateur est trop ancien pour lire ses agents : mets-le à jour.',
+  offline: 'L’ordinateur est hors ligne : rien ne peut être lu ni lancé.',
   updatesOff: `La mise à jour depuis l’app est éteinte sur cet ordinateur${NNB}: lance ${ALLOW} là-bas.`,
-  auto: 'Mise à jour automatique chaque jour : activée.',
+  auto: 'Mise à jour automatique chaque jour : activée.',
   names: { claude: 'Claude Code', codex: 'Codex' } as Record<string, string>,
   notInstalled: 'Pas installé',
   version: (v: string) => `Version ${v}`,
   versionUnknown: 'Version inconnue',
-  latest: (v: string) => `dernière : ${v}`,
+  latest: (v: string) => `dernière : ${v}`,
   upToDate: 'À jour',
   behind: 'Une mise à jour existe',
   signedIn: 'Connecté',
   signedOut: 'Pas connecté',
   signInUnknown: 'Connexion inconnue',
-  noUpdateCommand: 'Cet agent n’a pas de commande de mise à jour : mets-le à jour avec ton gestionnaire de paquets.',
+  noUpdateCommand: 'Cet agent n’a pas de commande de mise à jour : mets-le à jour avec ton gestionnaire de paquets.',
   can: (list: string) => `Peut ici${NNB}: ${list}`,
   abilities: {
     live: 'réponses en direct',
@@ -53,17 +53,17 @@ const fr = {
   allGood: 'Tout est en ordre.',
   labels: {
     git: () => 'Git est installé',
-    disk: (mb: number | null) => (mb === null ? 'Espace disque libre' : `Espace disque libre : ${mb >= 1024 ? `${(mb / 1024).toFixed(1)} Go` : `${mb} Mo`}`),
+    disk: (mb: number | null) => (mb === null ? 'Espace disque libre' : `Espace disque libre : ${mb >= 1024 ? `${(mb / 1024).toFixed(1)} Go` : `${mb} Mo`}`),
     agent_signed_in: (agent: string) => `${agent} est connecté`,
     tool: (repo: string, tool: string) => `${tool} pour ${repo}`,
     setup_script: (repo: string) => `Script de préparation pour ${repo}`,
   },
   fixes: {
     git: 'Installe git sur cet ordinateur, puis relance les vérifications.',
-    disk: 'Libère de la place : supprime d’anciens worktrees dans Réglages › Sessions.',
-    agent_signed_in: (agent: string) => `Connecte-toi sur cet ordinateur : ${agent === 'claude' ? 'claude auth login' : 'codex login'}.`,
+    disk: 'Libère de la place : supprime d’anciens worktrees dans Réglages › Sessions.',
+    agent_signed_in: (agent: string) => `Connecte-toi sur cet ordinateur : ${agent === 'claude' ? 'claude auth login' : 'codex login'}.`,
     tool: (tool: string) => `Installe ${tool} sur cet ordinateur.`,
-    setup_script: 'Facultatif : définis un script de préparation avec session_remote.py setup.',
+    setup_script: 'Facultatif : définis un script de préparation avec session_remote.py setup.',
   },
   showLog: 'Voir le journal de connexion',
   hideLog: 'Masquer le journal',
@@ -74,7 +74,7 @@ const fr = {
     update_off: `La mise à jour depuis l’app est éteinte sur cet ordinateur${NNB}: lance ${ALLOW} là-bas.`,
     unsupported: 'Cet agent n’a pas de commande de mise à jour.',
     not_installed: 'Cet agent n’est pas installé sur l’ordinateur.',
-    busy: 'Une session tourne : réessaie quand elle est finie.',
+    busy: 'Une session tourne : réessaie quand elle est finie.',
     timeout: 'La mise à jour a pris trop de temps.',
     failed: 'La mise à jour a échoué.',
     error: 'L’ordinateur n’a pas pu lancer la commande.',

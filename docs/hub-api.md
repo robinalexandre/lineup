@@ -231,7 +231,9 @@ Device = {
   changes in its folder, and the user's notes on them, §8.12) and `sessions_worktrees` (a
   computer's worktrees listed and removed on demand, §8.13) and `computers_clis` (a computer's
   agent programs, their sign-in and update, its checks and log, §8.18) and `computers_mcp` (its MCP
-  servers and skills, and an off switch for the runs the app starts, §8.23) and `sessions_dev_servers` (a session's dev servers, opened at the
+  servers and skills, and an off switch for the runs the app starts, §8.23) and `computers_accounts` (several
+  accounts per agent on a computer, the active one switched from a trusted device, §8.27) and `sessions_stats` (the agent
+  time, sessions started and pull requests per week, computer and repository, §8.27) and `sessions_dev_servers` (a session's dev servers, opened at the
   computer's own address, §8.15) and `sessions_git` (commit, push and open a pull request from a session's folder, §8.19) and `sessions_files` (a session's files listed, opened and
   added to, §8.21) and `sessions_terminal` (an interactive terminal in a session's
   folder, each computer turning it on itself, §8.22) and `sessions_rewind` (a session rewound to
@@ -3307,6 +3309,9 @@ without `continuations` (`warn_at`, `machines` with `source: "codex"`, `overall`
 window past its reset dropped, never 0). It is absent until a computer reported Codex limits,
 so an app that does not know it shows what it did.
 
+A computer with several accounts per agent (§8.27) reports the active account's windows and adds
+the optional `account` (its id) to the report and to that computer's entry in the answer.
+
 ### 8.7 The live state of terminal sessions
 
 Feature `sessions_live_state` in `GET /about` (with `sessions`; an older server lists neither
@@ -4414,6 +4419,99 @@ Runner side. The poll answer gains `rewind_requests: [{"id": "rw_…", "session_
 computer's switches, `rewind` and `rewind_files` (`"on"` | `"off"`), and nothing is kept on the
 hub for a request.
 
+### 8.27 Several accounts per agent, and what the agents did
+
+Two features of `GET /about` (listed with `sessions`; an older server lists neither and answers
+`404`), runner 1.23 and later for the first. The Codex plan's limits per computer are §8.6
+(`codex` in `GET /sessions/usage`).
+
+**Accounts** (`computers_accounts`). An agent's account is its own config home
+(`CLAUDE_CONFIG_DIR` for Claude Code, `CODEX_HOME` for Codex). The user declares accounts **on the
+computer itself** (`session_remote.py accounts add <agent> --label L --home FOLDER`, `list`,
+`remove`, `use`, `auto on|off`) and signs in with the agent's own command, printed by `add`; the
+runner never copies, moves or edits credentials, and `remove` only forgets the account. The
+computer's own home is the account `default` (no label). The hub and the apps see only an `id`
+(`[a-z0-9-]`, at most 32), the label the user chose, whether it is signed in and which one is
+active: never a path, an email, a token or a file's content. The hub only names an id the runner
+last listed (`404` otherwise) and the runner checks it again. With one account nothing changes.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /sessions/computers/{machine}/agent-accounts` | | `{"machine", "runner": "ready" \| "needs_update" \| "offline" \| "none", "runner_version", "reported_at", "auto": bool \| null, "agents": [{"agent": "claude" \| "codex", "accounts": [Account]}], "events": [Event], "requests": [Request]}` |
+| `POST /sessions/computers/{machine}/agent-accounts/refresh` | | `202 {"request"}`: the runner lists its accounts again and asks each agent's own status command whether each is signed in. `409 runner_too_old`, `runner_offline` |
+| `POST /sessions/computers/{machine}/agent-accounts/switch` | `{"agent", "account"}` | `202 {"request"}`. A trusted device only (`403` otherwise); `422` for a malformed body; `404` for an id the last report did not list |
+| `POST /sessions/remote/runner/account-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "accounts"?}` | `{"kept": true}` |
+| `POST /sessions/remote/runner/accounts` (`runner`) | `{"accounts": View}` | `{"kept": true}`: told without being asked, after an automatic switch |
+
+`Account`: `{"id", "label": string \| null, "active", "signed_in": bool \| null, "limited_until":
+instant \| null}` (until when a limit the agent reported holds it). `Event`: `{"at", "kind":
+"auto_switch" \| "no_account", "agent", "from", "to": id \| null, "resets_at"}`. `Request`: as §8.23
+(`kind` `scan` or `switch`, `target` `agent:id`). The poll answer lists `account_requests`. The latest
+report is kept in the sessions database (`machine_accounts`); requests live in memory.
+
+- **Switch**: the account the NEXT runs of that agent use. A running session is never touched. A
+  session continued after a switch continues with the account whose config home holds its
+  transcript (Codex: its rollout); one whose account was forgotten on the computer is refused in
+  words (`failed`, the detail names the account's id and `accounts add`), never started again
+  from nothing. A new session takes the active account. The accounts file and the session-account
+  map are changed under a lock file (held across threads and processes), so an automatic switch,
+  a switch from the app and the `accounts` command never undo each other. The `default` account's runs add nothing to
+  the environment.
+- **Automatic switch** (`accounts auto on` on the computer, off by default, never set from the
+  apps): only when the agent really reports its limit (Claude Code's `rate_limit_event` with status
+  `rejected`; a Codex `turn.failed` that says its usage limit). If that account is the one the next
+  runs use, the next account not itself held by a limit takes over; the limit is kept with its
+  reset (when the agent said none, five hours) and the account is not left again, nor returned to,
+  until it resets. An `Event` is kept (the last 20) and told to the hub.
+- **Limits per account**: each account keeps its own plan windows on the computer. The uploader
+  reports the active account's (`PUT /sessions/usage` gains the optional `account`, the id; absent for
+  the computer's own account). A reading for another account than the stored one replaces it even
+  when older, so a switch shows at once; `GET /sessions/usage` machines (and `codex` machines) carry
+  the optional `account` when it is not the computer's own.
+
+**Everywhere a config home is read** (runner and uploader, `Paths.accounts`): the uploader's
+transcripts and Codex rollouts (every home, the computer's own first; a record is never pruned
+while one home is out of reach), the sessions open now (each home's `sessions/` registry), a
+transcript's folder and last folder, a rename written to a transcript, the shell command's record,
+the worktree's sessions and last activity, the check that a message was taken, the rewind point
+(a rewound session stays on the account that holds it) and the fork (it runs on its source's
+account, whichever is active, and its copy of the transcript goes into that account's projects
+folder), the MCP servers and
+skills the user's own home holds (the run's account for its rights page, the active one for the
+computer's list), the agents' sign-in check, and Codex's `hooks.json` (`codex-hook install` goes
+to every Codex home). Not covered: the uploader's Claude Code hooks and status line are installed in
+the computer's own home only (an account's sessions are uploaded by the main uploader's next run
+and by the runner itself), and the coder container uses one home.
+
+**Stats** (`sessions_stats`). `GET /sessions/stats?weeks=8&space=all` (`weeks` 1 to 26, `space`
+`all`, `pro` or `perso`, as the lists):
+
+```json
+{"since": "2026-11-23T00:00:00Z",
+ "weeks": [{"start": "2026-11-23", "agent_seconds": 7500, "sessions": 3, "prs": 1}],
+ "totals": {"agent_seconds": 8700, "sessions": 4, "prs": 1},
+ "machines": [{"machine": "mac", "agent_seconds": 8700, "sessions": 4, "prs": 1}],
+ "repos": [{"repo": "widgets" | null, "space": "perso" | "pro", "agent_seconds": 6000, "sessions": 3, "prs": 1}],
+ "repos_left": 2, "idle_gap_seconds": 600, "space": "all"}
+```
+
+Counted by the hub from what it already holds, nothing new uploaded, in queries bounded to the
+weeks asked for (weeks start on Monday, UTC):
+
+- `agent_seconds`: in each session's main stream, the time from one message to the next when the
+  next is the agent's (an assistant message or a tool result) and the gap is at most
+  `idle_gap_seconds` (10 minutes). Waiting for the user or the machine, the user's own messages
+  and sub-agent streams are not counted: idle time is never agent time.
+- `sessions`: sessions started from the app (a `start` command that began running), once each,
+  in the week it began.
+- `prs`: pull requests the transcripts linked to a session (Claude Code's own PR link), once each
+  for the first session that linked it, in the week that session started. Links made by hand (§8.8)
+  are not counted.
+- A repository is in the space the user's rule set gives it (`Pro` when there is no rule or it
+  fails). With `space=perso` a confidential repository is left out of every figure, its name
+  included; `space=pro` leaves out the others; `all` shows both, each repository with its `space`.
+  At most 20 repositories are listed, then `repos_left`.
+
 ## 9. Guides, workouts, meals
 
 The guides' store (`GuideStore`, [guides.md](guides.md)), under device auth, with
@@ -5002,6 +5100,9 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/remote/runner/cli-requests/{id}` | `runner` | §8.18 |
 | `GET /sessions/computers/{machine}/agent-mcp`, `POST …/agent-mcp/refresh`, `POST …/agent-mcp/servers` (feature `computers_mcp`; turning a server off needs a trusted device) | `app` | §8.23 |
 | `POST /sessions/remote/runner/mcp-requests/{id}` | `runner` | §8.23 |
+| `GET /sessions/computers/{machine}/agent-accounts`, `POST …/agent-accounts/refresh`, `POST …/agent-accounts/switch` (feature `computers_accounts`; a switch needs a trusted device) | `app` | §8.27 |
+| `POST /sessions/remote/runner/account-requests/{id}`, `POST /sessions/remote/runner/accounts` | `runner` | §8.27 |
+| `GET /sessions/stats` (feature `sessions_stats`) | `app` | §8.27 |
 | `GET /sessions/{id}/dev-servers`, `POST /sessions/{id}/dev-servers/{port}/stop` (feature `sessions_dev_servers`; a stop needs a trusted device) | `app` | §8.15 |
 | `POST /sessions/remote/runner/dev-servers`, `POST /sessions/remote/runner/dev-server-requests/{id}` | `runner` | §8.15 |
 | `GET /sessions/{id}/git`, `POST …/git/refresh`, `/git/commit`, `/git/push`, `GET …/git/pull-request/draft`, `POST …/git/pull-request` (feature `sessions_git`; every write needs a trusted device) | `app` | §8.19 |

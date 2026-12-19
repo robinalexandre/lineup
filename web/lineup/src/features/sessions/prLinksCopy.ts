@@ -27,7 +27,7 @@ const fr = {
   number: 'Numéro',
   repoInvalid: 'Le dépôt s’écrit propriétaire/nom.',
   numberInvalid: 'Un numéro de PR est un entier positif.',
-  notFollowed: 'Cette PR n’est pas suivie : elle sera liée sans son état.',
+  notFollowed: 'Cette PR n’est pas suivie : elle sera liée sans son état.',
   /** The name of the write in the toast that says it was not saved. */
   writeLink: (label: string) => `Lien avec la PR ${label}`,
   writeUnlink: (label: string) => `Lien retiré de la PR ${label}`,

@@ -1262,6 +1262,18 @@ _SCHEMA = (
     CREATE INDEX session_rewinds_session ON session_rewinds (session_id);
     ALTER TABLE remote_commands ADD COLUMN fork TEXT;
     """,
+    # Several accounts per agent on a computer (hub_agent_accounts.py, API §8.27): what each
+    # runner last said of them (ids, labels, flags: no path, email or token), and the account
+    # each computer's plan windows were read for (NULL: the computer's own).
+    """
+    CREATE TABLE machine_accounts (
+        machine TEXT PRIMARY KEY,
+        view TEXT NOT NULL,
+        reported_at TEXT NOT NULL
+    );
+    ALTER TABLE machine_limits ADD COLUMN account TEXT;
+    ALTER TABLE machine_codex_limits ADD COLUMN account TEXT;
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word
