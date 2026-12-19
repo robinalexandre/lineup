@@ -141,6 +141,10 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     public var statusLine: String?
     public var phase: String?
     public var statusAt: Date?
+    /// The session that started this one, and how many workers it started itself (§8.24, feature
+    /// `sessions_workers`); `nil` for neither and from an older hub.
+    public var workerOf: SessionWorkerLink?
+    public var workers: SessionWorkerCount?
 
     public var isPinned: Bool { pinned == true }
     public var isArchived: Bool { archived == true }
@@ -154,8 +158,11 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         live: SessionLive? = nil, lastReply: String? = nil, cwd: String? = nil, agent: String? = nil,
         nativeID: String? = nil, agentsWorking: Int? = nil, remoteControlURL: String? = nil,
         pinned: Bool? = nil, archived: Bool? = nil, doneMeans: String? = nil, hasNote: Bool? = nil,
-        source: SessionSource? = nil, statusLine: String? = nil, phase: String? = nil, statusAt: Date? = nil
+        source: SessionSource? = nil, statusLine: String? = nil, phase: String? = nil, statusAt: Date? = nil,
+        workerOf: SessionWorkerLink? = nil, workers: SessionWorkerCount? = nil
     ) {
+        self.workerOf = workerOf
+        self.workers = workers
         self.statusLine = statusLine
         self.phase = phase
         self.statusAt = statusAt
@@ -198,7 +205,8 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     enum CodingKeys: String, CodingKey {
         case id, space, kind, machine, repo, worktree, branch, title, entrypoint, version
         case messages, prompts, prs, pr, open, state, agents, usage, live, cwd, agent, pinned, archived
-        case source, phase
+        case source, phase, workers
+        case workerOf = "worker_of"
         case statusLine = "status_line"
         case statusAt = "status_at"
         case doneMeans = "done_means"

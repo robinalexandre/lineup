@@ -87,6 +87,7 @@ struct SessionsSettings: View {
             }
 
             SessionsRemoteSettingsSection()
+            SessionWorkersSettingsSection()
         }
         .task { await settings.refreshOverview() }
     }

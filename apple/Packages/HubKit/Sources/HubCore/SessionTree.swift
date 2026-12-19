@@ -7,12 +7,15 @@ public struct SessionFolds: Hashable, Sendable, RawRepresentable {
         case computer(String)
         case repo(String)
         case branch(String)
+        /// The workers under a coordinator session, by its id.
+        case workers(String)
 
         var key: String {
             switch self {
             case .computer(let id): "computer\u{1F}\(id)"
             case .repo(let id): "repo\u{1F}\(id)"
             case .branch(let id): "branch\u{1F}\(id)"
+            case .workers(let id): "workers\u{1F}\(id)"
             }
         }
     }
@@ -34,7 +37,8 @@ public struct SessionFolds: Hashable, Sendable, RawRepresentable {
 
 /// The sessions of a list as a tree: computer, then repository, then worktree or branch
 /// (DESIGN §6.7). Every level is ordered by what needs a hand first, then by the latest
-/// activity; the sessions of a branch keep the list's order (newest first).
+/// activity; the sessions of a branch keep the list's order (newest first). A worker is under its
+/// coordinator, whatever its own branch, and its state counts where its coordinator is.
 public struct SessionTree: Hashable, Sendable {
     public struct Computer: Hashable, Sendable, Identifiable {
         public var machine: String
@@ -52,7 +56,7 @@ public struct SessionTree: Hashable, Sendable {
         public var branches: [Branch]
 
         public var id: String { "\(machine)\u{1F}\(repo ?? "")" }
-        public var sessions: [SessionSummary] { branches.flatMap(\.sessions) }
+        public var sessions: [SessionSummary] { branches.flatMap(\.all) }
         public var status: WorkStatus { branches.map(\.status).min() ?? .idle }
     }
 
@@ -63,8 +67,13 @@ public struct SessionTree: Hashable, Sendable {
         public var worktree: String?
         public var branch: String?
         public var sessions: [SessionSummary]
-        /// The most urgent state of its sessions: the mark of the checkout.
+        /// The workers shown under a session, by its id.
+        public var workers: [String: [SessionNesting.Row]] = [:]
+        /// The most urgent state of its sessions and their workers: the mark of the checkout.
         public var status: WorkStatus
+
+        /// Its sessions, each followed by its workers.
+        public var all: [SessionSummary] { sessions.flatMap { [$0] + (workers[$0.id] ?? []).map(\.session) } }
 
         public var id: String { "\(machine)\u{1F}\(repo ?? "")\u{1F}\(worktree ?? "")\u{1F}\(branch ?? "")" }
     }
@@ -91,18 +100,21 @@ public struct SessionTree: Hashable, Sendable {
             }
         }
 
-        let byMachine = Dictionary(grouping: sessions, by: \.machine)
+        let nesting = SessionNesting(sessions)
+        let byMachine = Dictionary(grouping: nesting.roots, by: \.machine)
         let computers = byMachine.map { machine, sessions in
             let byRepo = Dictionary(grouping: sessions) { Self.trimmed($0.repo) ?? "" }
             let repos = byRepo.map { repo, sessions in
                 let byBranch = Dictionary(grouping: sessions) { "\(Self.trimmed($0.worktree) ?? "")\u{1F}\(Self.trimmed($0.branch) ?? "")" }
                 let branches = byBranch.values.map { sessions in
-                    Branch(
+                    var branch = Branch(
                         machine: machine, repo: repo.isEmpty ? nil : repo, worktree: Self.trimmed(sessions[0].worktree),
-                        branch: Self.trimmed(sessions[0].branch), sessions: sessions,
-                        status: sessions.compactMap { statuses[$0.id] }.min { Self.rank($0) < Self.rank($1) } ?? .idle)
+                        branch: Self.trimmed(sessions[0].branch), sessions: sessions, status: .idle)
+                    for session in sessions { branch.workers[session.id] = nesting.under[session.id] }
+                    branch.status = branch.all.compactMap { statuses[$0.id] }.min { Self.rank($0) < Self.rank($1) } ?? .idle
+                    return branch
                 }
-                return Repo(machine: machine, repo: repo.isEmpty ? nil : repo, branches: ordered(branches, \.sessions, \.id))
+                return Repo(machine: machine, repo: repo.isEmpty ? nil : repo, branches: ordered(branches, \.all, \.id))
             }
             return Computer(machine: machine, repos: ordered(repos, \.sessions) { $0.repo ?? "\u{10FFFF}" })
         }
@@ -111,12 +123,17 @@ public struct SessionTree: Hashable, Sendable {
 
     public var isEmpty: Bool { computers.isEmpty }
 
-    /// The sessions on screen, in order: those under a folded computer, repository or branch are not.
+    /// The sessions on screen, in order: those under a folded computer, repository, branch or
+    /// coordinator are not.
     public func visibleSessions(_ folds: SessionFolds) -> [SessionSummary] {
         computers.filter { !folds.contains(.computer($0.id)) }
             .flatMap(\.repos).filter { !folds.contains(.repo($0.id)) }
             .flatMap(\.branches).filter { !folds.contains(.branch($0.id)) }
-            .flatMap(\.sessions)
+            .flatMap { branch in
+                branch.sessions.flatMap { session in
+                    [session] + (folds.contains(.workers(session.id)) ? [] : (branch.workers[session.id] ?? []).map(\.session))
+                }
+            }
     }
 
     /// Needs a hand or broke, then runs, then the rest: the order of the groups.

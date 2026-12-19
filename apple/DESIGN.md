@@ -1366,6 +1366,17 @@ on that column with Back to its session.
   le sous-agent <description>", its state as the value. At most about 260 pt, scrolling past
   that. Nothing for a session without sub-agents (no empty state: nothing the user does fills
   it). The states come from `GET /sessions/{id}` (`agents[].state`, hub-api.md §8.3).
+- **Workers** (#578, only while the hub lists `sessions_workers`, hub-api.md §8.24; the session's
+  own transcript): the same strip again, "Workers", "3 workers · 1 au travail". Tapped, each worker
+  with its `StatusGlyph` (working while it runs or waits for its coordinator, failed when blocked or
+  ended without a report, idle once stopped), its title, its state in words with its agent and
+  branch, "Arrêter" while it works, and its report folded under it, as plain text. "Tout arrêter"
+  with more than one at work. A worker's own transcript starts with "Lancée par <session>". In the
+  list, workers sit under their coordinator whatever their branch, after a line that folds them
+  ("2 workers · 1 au travail"); their state counts in the groups above it. One whose coordinator is
+  not in the list keeps its place and says "Worker de <session>". Réglages › Sessions › Workers has
+  one switch per computer, with why it cannot work there, and the three limits. Nothing for a
+  session without workers: its agent starts them, not the user.
 - **Fixing the PR links by hand** (#441, only while the hub lists `sessions_pr_links_manual`;
   the session's own transcript, not a sub-agent's): the actions menu adds "Lier une PR…" and,
   for each linked PR, "Délier <repo #n>" (also in the PR capsule's context menu and as its

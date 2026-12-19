@@ -139,6 +139,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.sessionsRewind.rawValue) == true
     }
 
+    /// The hub runs a session's workers (hub-api.md §8.24): it lists `sessions_workers`. An older
+    /// hub shows neither the dock nor the settings.
+    public var runsSessionWorkers: Bool {
+        features?.contains(HubFeature.sessionsWorkers.rawValue) == true
+    }
+
     /// The hub lists a session's commands and skills for the `/` menu (hub-api.md §8.26): it lists
     /// `sessions_slash`. An older hub shows no such menu.
     public var readsSlashCommands: Bool {
@@ -383,6 +389,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// (§8.25). Only with `sessions`; an older hub has no route for it. Checked with
     /// `HubAbout.rewindsSessions`.
     case sessionsRewind = "sessions_rewind"
+    /// The worker sessions a session started, with their reports, and the computers where one may
+    /// (§8.24). Only with `sessions`. Checked with `HubAbout.runsSessionWorkers`.
+    case sessionsWorkers = "sessions_workers"
     /// A session's commands and skills for the `/` menu (§8.26). Only with `sessions`. Checked with
     /// `HubAbout.readsSlashCommands`.
     case sessionsSlash = "sessions_slash"

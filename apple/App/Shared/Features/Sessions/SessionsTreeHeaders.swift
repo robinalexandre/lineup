@@ -89,7 +89,7 @@ struct SessionBranchHeader: View {
                 Chip(SessionsCopy.string("sessions.tree.worktree \(worktree)"), symbol: SessionsCopy.worktreeSymbol, size: .small, monospaced: true)
                     .fixedSize()
             }
-            if isFolded { SessionFoldedCount(count: branch.sessions.count) }
+            if isFolded { SessionFoldedCount(count: branch.all.count) }
         }
         .sessionsTreeHeaderRow()
         .accessibilityLabel(Text(spoken(name)))
@@ -99,8 +99,39 @@ struct SessionBranchHeader: View {
     private func spoken(_ name: String) -> String {
         var parts = [SessionsCopy.string("sessions.tree.branch.spoken \(name) \(branch.status.label)")]
         if let worktree = branch.worktree { parts.append(SessionsCopy.string("sessions.tree.worktree \(worktree)")) }
-        if isFolded { parts.append(SessionsCopy.string("sessions.tree.sessions \(branch.sessions.count)")) }
+        if isFolded { parts.append(SessionsCopy.string("sessions.tree.sessions \(branch.all.count)")) }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// Under a coordinator session: how many workers it started, folding them in place (hub-api.md
+/// §8.24). Folded, it keeps their most urgent state.
+struct SessionWorkersHeader: View {
+    let session: SessionSummary
+    let shown: Int
+    let status: WorkStatus
+    let isFolded: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        let line = SessionWorkersCopy.line(running: session.workers?.running ?? 0, total: shown)
+        SessionFoldButton(isFolded: isFolded, toggle: toggle) {
+            Image(systemName: "arrow.turn.down.right")
+                .font(.hub.meta)
+                .foregroundStyle(.tertiary)
+            Text(line)
+                .font(.hub.rowContext)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            if isFolded { SessionFoldedStatus(status: status) }
+        }
+        .listRowInsets(SessionsMetrics.treeRowInsets)
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .selectionDisabled()
+        .accessibilityLabel(Text(isFolded ? "\(line), \(status.label)" : line))
+        .accessibilityIdentifier("SessionsFold.workers.\(session.id)")
     }
 }
 
