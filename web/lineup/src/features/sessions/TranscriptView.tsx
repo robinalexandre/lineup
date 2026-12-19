@@ -40,6 +40,9 @@ import { remoteCopy } from './remote/copy';
 import { agentName } from './remote/model';
 import { useRemoteStatus } from './remote/queries';
 import { RemoteDock } from './remote/RemoteDock';
+import { useRewindAccess } from './rewind/access';
+import { ForkDialog } from './rewind/ForkDialog';
+import { RewindDialog } from './rewind/RewindDialog';
 import { Glyph } from './Glyph';
 import { listPath, transcriptPath } from './links';
 import { listHidden } from './listVisibility';
@@ -222,6 +225,8 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
   const [retentionNote, setRetentionNote] = useState<number | null>(null);
   const [showsInfo, setShowsInfo] = useState(false);
   const [delegating, setDelegating] = useState(false);
+  // The message a rewind or a fork was asked from (§8.25).
+  const [rewinding, setRewinding] = useState<{ kind: 'rewind' | 'fork'; uuid: string; text: string } | null>(null);
   const [linkingPr, setLinkingPr] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [nearEnd, setNearEnd] = useState(true);
@@ -439,7 +444,16 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
     [keys, positions, messages],
   );
 
-  const context: BlockContext = { inAgent: isAgent, needle: findOpen && needle ? needle : undefined, onCopy: onCopyCode };
+  const rewindAccess = useRewindAccess(session, isAgent);
+  const asked = (kind: 'rewind' | 'fork') => (message: Message) => {
+    if (message.uuid) setRewinding({ kind, uuid: message.uuid, text: message.text ?? '' });
+  };
+  const context: BlockContext = {
+    inAgent: isAgent,
+    needle: findOpen && needle ? needle : undefined,
+    onCopy: onCopyCode,
+    ...(rewindAccess ? { rewind: { ...rewindAccess, onRewind: asked('rewind'), onFork: asked('fork') } } : {}),
+  };
 
   // A sub-agent's edits land in the session's folder too; its changes are the session's.
   const showsChanges = !isAgent && offersSessionChanges();
@@ -872,6 +886,12 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
         ) : null}
       </div>
 
+      {rewinding?.kind === 'rewind' ? (
+        <RewindDialog sessionId={sessionId} messageUuid={rewinding.uuid} messageText={rewinding.text} onClose={() => setRewinding(null)} />
+      ) : null}
+      {rewinding?.kind === 'fork' ? (
+        <ForkDialog sessionId={sessionId} messageUuid={rewinding.uuid} messageText={rewinding.text} onClose={() => setRewinding(null)} />
+      ) : null}
       {delegating ? <DelegateDialog sessionId={sessionId} session={session} onClose={() => setDelegating(false)} /> : null}
       {linkingPr && session ? <PrLinksDialog session={session} onClose={() => setLinkingPr(false)} /> : null}
     </div>

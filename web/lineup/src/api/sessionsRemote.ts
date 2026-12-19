@@ -35,6 +35,8 @@ export interface AgentSupports {
   stop_task?: boolean;
   /** A session open in a terminal can be closed there and continued from here (runner 1.20); absent before. */
   take_over?: boolean;
+  /** The conversation can continue from before one of its messages, and fork (runner 1.23); absent before. */
+  rewind?: boolean;
 }
 
 export interface MachineAgent {
@@ -456,6 +458,7 @@ function readAgents(raw: unknown): MachineAgent[] {
           ...(s.repo_setup === undefined ? {} : { repo_setup: bool(s.repo_setup) }),
           ...(s.stop_task === undefined ? {} : { stop_task: bool(s.stop_task) }),
           ...(s.take_over === undefined ? {} : { take_over: bool(s.take_over) }),
+          ...(s.rewind === undefined ? {} : { rewind: bool(s.rewind) }),
         },
         // Absent from a hub or a runner older than races: the agent's default only.
         models: Array.isArray(a.models) ? a.models.filter((model): model is string => typeof model === 'string') : undefined,

@@ -278,6 +278,19 @@ export const terminalStatus = {
   machines: [{ ...remoteStatus.machines[0], runner_version: '1.22', terminal: 'on' }, remoteStatus.machines[1]],
 };
 
+/** A runner of 1.23 whose Claude Code can continue from an earlier message and fork (§8.25). */
+export const rewindStatus = {
+  ...remoteStatus,
+  machines: [
+    {
+      ...remoteStatus.machines[0],
+      runner_version: '1.23',
+      agents: [{ id: 'claude', supports: { prompts: true, questions: true, session_rules: true, images: true, send_now: true, shell: true, rewind: true } }],
+    },
+    remoteStatus.machines[1],
+  ],
+};
+
 /** The rights of a hub with `sessions_terminal`: what a terminal from the app may do there. */
 export const terminalRights = {
   ...rights,

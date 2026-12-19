@@ -622,6 +622,23 @@ def test_a_session_that_started_in_a_fork_worktree_and_moved_out_is_untrusted(pa
     assert sr.source_untrusted(paired, paired.paths, FORKED) is True
 
 
+def test_a_folder_that_no_longer_exists_is_untrusted_at_the_start_too(
+    paired, hub, work, fake_claude, tmp_path
+):
+    script, record = fake_claude
+    gone = tmp_path / "gone-worktree"
+    gone.mkdir()
+    write_transcript(paired, gone, session=PRSRC, project="-gone")
+    gone.rmdir()
+    assert sr.source_untrusted(paired, paired.paths, PRSRC) is True
+    hub.offer(forking(session=PRSRC, branch="feat/never"))
+    found = runner(paired, script)
+    found.step(0)
+    found.join(60)
+    assert not record.exists()
+    assert not Path(work, ".claude", "worktrees", "lineup-feat-never").exists()
+
+
 def test_a_detached_head_in_a_worktree_the_runner_made_is_untrusted(paired, work):
     path = sr.worktree_for(str(work), "feat/mine")
     sr.remember_worktree(paired, "widgets", str(work), "feat/mine", path, True)

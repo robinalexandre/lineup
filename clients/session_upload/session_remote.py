@@ -8090,6 +8090,9 @@ def _folder_untrusted(files: Files, session_id: str, folder: str) -> bool:
     When git fails the folder is trusted only if neither it nor a parent holds a ``.git`` entry
     and it is in no worktree this runner made; git's own words are never read."""
     made = list(made_worktrees(files).values())
+    if not os.path.isdir(folder):
+        # Gone (a removed worktree whose record went with it): nothing says what it held.
+        return True
     if any(entry.get("fork") and session_id in entry.get("sessions", []) for entry in made):
         return True
     if any(entry.get("fork") and inside(folder, entry["path"]) for entry in made):

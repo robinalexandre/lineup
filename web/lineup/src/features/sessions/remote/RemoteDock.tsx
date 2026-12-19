@@ -36,6 +36,7 @@ import { useOptimistic } from '../../../shared/optimistic';
 import { useToast } from '../../../shared/toast';
 import { commandWorkStatus } from '../../../shared/workStatus';
 import { onMention, takeMentions, withMentions } from '../files/mention';
+import { onDraft, takeDraft, withDraft } from '../rewind/draft';
 import { Glyph } from '../Glyph';
 import { placeOf } from '../model';
 import { remoteCopy } from './copy';
@@ -389,6 +390,15 @@ function Composer({
     };
     take();
     return onMention(take);
+  }, [sessionId]);
+  // A rewound message comes back into the box, before what was already typed (§8.25).
+  useEffect(() => {
+    const take = () => {
+      const draft = takeDraft(sessionId);
+      if (draft !== null) setText((current) => withDraft(current, draft));
+    };
+    take();
+    return onDraft(take);
   }, [sessionId]);
   const [mode, setMode] = useState(startingMode(modes, defaultMode));
   // Null: not touched, the session keeps what its last message used. A pick applies from the next message.
