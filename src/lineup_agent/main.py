@@ -116,6 +116,8 @@ from lineup_agent.hub import open_hub
 from lineup_agent.hub_accounts import router as hub_accounts_router
 from lineup_agent.hub_agent_clis import CliRequests
 from lineup_agent.hub_agent_clis import router as hub_agent_clis_router
+from lineup_agent.hub_agent_mcp import McpRequests
+from lineup_agent.hub_agent_mcp import router as hub_agent_mcp_router
 from lineup_agent.hub_apns import build_apns
 from lineup_agent.hub_assistant import open_assistant
 from lineup_agent.hub_assistant import router as hub_assistant_router
@@ -3364,6 +3366,8 @@ def start_hub(
         app.state.hub_worktree_requests = WorktreeRequests()
         # The apps' requests about each computer's agents (hub_agent_clis.py).
         app.state.hub_cli_requests = CliRequests()
+        # The apps' requests about each computer's MCP servers and skills (hub_agent_mcp.py).
+        app.state.hub_mcp_requests = McpRequests()
         # Each session's dev servers, as the computers report them (hub_dev_servers.py).
         app.state.hub_dev_servers = DevServers()
         # Each computer's git switch and each session's folder as read (hub_session_git.py).
@@ -3507,6 +3511,7 @@ def start_hub(
             "sessions_manage",
             "sessions_worktrees",
             "computers_clis",
+            "computers_mcp",
             "sessions_dev_servers",
             "sessions_git",
             "sessions_files",
@@ -5123,6 +5128,7 @@ app.include_router(hub_passkeys_router)
 app.include_router(hub_session_changes_router)
 app.include_router(hub_worktree_manage_router)
 app.include_router(hub_agent_clis_router)
+app.include_router(hub_agent_mcp_router)
 app.include_router(hub_dev_servers_router)
 app.include_router(hub_session_git_router)
 app.include_router(hub_session_files_router)

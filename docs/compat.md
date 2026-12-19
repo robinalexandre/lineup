@@ -296,6 +296,18 @@ request. Nothing the hub answers can name a path, a branch or a command: a reque
 id the runner gave, and the runner re-checks its own record, its folder and its `manage`
 switch (on by default, separate from `cleanup`, which keeps deciding the automatic removal).
 
+A computer's MCP servers and skills (`computers_mcp`, [hub-api.md §8.23](hub-api.md#823-a-computers-mcp-servers-and-skills))
+adds routes, a runner route, one new optional field on the runner's poll (`mcp_set`: its own
+switch), one on the poll answer (`mcp_requests`) and an optional `mcp` object in a run's `rights`.
+An app shows the list and the off switch only on a hub that lists the feature, and a session's
+rights page shows the section only when `rights.mcp` is there; an older hub answers `404` on the
+routes and an older app ignores the field. A runner older than 1.22 ignores `mcp_requests`: the
+hub reports it as `runner: "needs_update"` and refuses a request with `409 runner_too_old`. A
+runner 1.22 on an older hub never receives a request. The hub's expected runner version rises to
+1.22. Nothing the hub answers can name a command, an address or a path: a request holds an agent
+and a name from the last scan, the runner reads only the agents' own files, starts nothing, and
+keeps the off list in its own `remote.json`, never in the agents' configuration.
+
 A computer's agent programs (`computers_clis`, [hub-api.md §8.18](hub-api.md#818-a-computers-agent-programs))
 adds routes, a runner route, two new optional fields on the runner's poll (`cli_update`,
 `cli_auto`: its own switches) and a new optional field on the poll answer (`cli_requests`). An

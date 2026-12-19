@@ -46,6 +46,7 @@ from starlette.concurrency import run_in_threadpool
 
 from lineup_agent import (
     hub_agent_clis,
+    hub_agent_mcp,
     hub_dev_servers,
     hub_needs_you,
     hub_session_files,
@@ -3633,6 +3634,10 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
         clis = hub_agent_clis.requests_of(request)
         clis.noted(machine, body.get("cli_update"), body.get("cli_auto"))
         found["cli_requests"] = clis.for_runner(machine)
+        # The apps' requests about the computer's MCP servers and skills (§8.23).
+        mcp = hub_agent_mcp.requests_of(request)
+        mcp.noted(machine, body.get("mcp_set"))
+        found["mcp_requests"] = mcp.for_runner(machine)
         # The apps' stops of a session's dev servers (hub_dev_servers.py, §8.15).
         dev = hub_dev_servers.state_of(request)
         dev.noted(machine, body.get("dev_servers"), body.get("dev_host"))
@@ -3658,6 +3663,7 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
             or found.get("changes")
             or found["worktree_requests"]
             or found["cli_requests"]
+            or found["mcp_requests"]
             or found["dev_server_requests"]
             or found["git_requests"]
             or found["file_requests"]
@@ -3945,6 +3951,9 @@ def _rights(value: Any) -> dict[str, Any]:
     setup = _setup_rights(value.get("setup"))
     if setup is not None:
         found["setup"] = setup
+    mcp = hub_agent_mcp.rights_of(value.get("mcp"))
+    if mcp is not None:
+        found["mcp"] = mcp
     return found
 
 

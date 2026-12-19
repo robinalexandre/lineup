@@ -654,6 +654,8 @@ FEATURES: tuple[Feature, ...] = (
         # (hub_worktree_manage.py, §8.13);
         # each computer's agent programs with their version, sign-in and update, its checks
         # and its connection log (hub_agent_clis.py, §8.18);
+        # each computer's MCP servers and skills, and an off switch for the runs the app
+        # starts (hub_agent_mcp.py, §8.23);
         # each session's dev servers, opened at the computer's own address (§8.15);
         # a session's waiting messages edited, reordered and merged, a failed message that
         # pauses its queue, a reply cut off, and one sub-agent or task stopped
@@ -684,6 +686,7 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_alerts",
             "sessions_worktrees",
             "computers_clis",
+            "computers_mcp",
             "sessions_dev_servers",
             "sessions_git",
             "sessions_files",

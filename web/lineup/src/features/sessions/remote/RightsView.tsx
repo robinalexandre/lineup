@@ -10,6 +10,8 @@ import { paths } from '../../../app/links';
 import type { Rights, RightsHook, RightsRule, RightsSetup, RuleKind, ShellRights, TerminalRights } from '../../../api/sessionsRemote';
 import { EmptyState, SkeletonRow } from '../../../design/components';
 import { Icon } from '../../../design/Icon';
+import type { RightsMcp } from '../../../api/agentMcp';
+import { agentMcpCopy } from '../../settings/devices/agentMcpCopy';
 import { commonCopy } from '../../../shared/copy';
 import { agoAge, number, parseInstant } from '../../../shared/format';
 import { useNow } from '../../../shared/hooks';
@@ -168,6 +170,7 @@ function RightsBody({ rights }: { rights: Rights }) {
       ) : null}
 
       {rights.setup ? <SetupSection setup={rights.setup} /> : null}
+      {rights.mcp ? <McpSection mcp={rights.mcp} /> : null}
     </>
   );
 }
@@ -200,6 +203,51 @@ function SetupSection({ setup }: { setup: RightsSetup }) {
         </ul>
       )}
       <p className="t-footnote t-secondary">{copy.envHelp}</p>
+    </section>
+  );
+}
+
+/** The MCP servers and skills the run loaded in its folder, and the servers turned off from the app (runner 1.22). */
+function McpSection({ mcp }: { mcp: RightsMcp }) {
+  const copy = agentMcpCopy.rights;
+  return (
+    <section className="rights__section" aria-labelledby="rights-mcp">
+      <h2 className="t-section-header" id="rights-mcp">
+        {copy.title}
+      </h2>
+      <p className="t-secondary">{copy.intro}</p>
+      <h3 className="t-headline">{agentMcpCopy.servers}</h3>
+      {mcp.servers.length === 0 ? (
+        <p className="t-secondary">{copy.noneServers}</p>
+      ) : (
+        <ul className="rights__list">
+          {mcp.servers.map((server) => (
+            <li key={`${server.scope}/${server.origin}/${server.name}`} className={server.off ? 't-secondary' : undefined}>
+              <code className="t-mono" data-hub-content>
+                {server.name}
+              </code>{' '}
+              {server.off ? <span className="rights__warn">{copy.off}</span> : null}
+              {server.origin ? <span className="t-footnote t-secondary"> {agentMcpCopy.origin(server.origin)}</span> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3 className="t-headline">{agentMcpCopy.skills}</h3>
+      {mcp.skills.length === 0 ? (
+        <p className="t-secondary">{copy.noneSkills}</p>
+      ) : (
+        <ul className="rights__list">
+          {mcp.skills.map((skill) => (
+            <li key={`${skill.scope}/${skill.origin}/${skill.name}`}>
+              <code className="t-mono" data-hub-content>
+                {skill.name}
+              </code>
+              {skill.origin ? <span className="t-footnote t-secondary"> {agentMcpCopy.origin(skill.origin)}</span> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {mcp.truncated ? <p className="t-footnote t-secondary">{agentMcpCopy.truncated}</p> : null}
     </section>
   );
 }

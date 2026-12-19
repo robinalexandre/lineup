@@ -6,6 +6,7 @@
  */
 
 import type { OutboxRequest } from '../shared/outbox';
+import { readRightsMcp, type RightsMcp } from './agentMcp';
 import type { HubClient } from './client';
 import type { ChangedFile, DiffHunk } from './dev';
 import type { SessionSummary } from './overview';
@@ -350,6 +351,8 @@ export interface Rights {
   truncated: boolean;
   /** Runner 1.16: the repository's setup file and the variables' names; null from an older runner. */
   setup: RightsSetup | null;
+  /** Runner 1.22: the MCP servers and skills the run loaded (names, never a command); null from an older runner. */
+  mcp: RightsMcp | null;
 }
 
 export type SetupFileStatus = 'none' | 'approved' | 'not_approved' | 'changed' | 'invalid';
@@ -831,6 +834,7 @@ function readRights(raw: unknown): Rights | null {
       .filter((file): file is RightsFile => file !== null),
     truncated: bool(r.truncated),
     setup: readSetup(r.setup),
+    mcp: readRightsMcp(r.mcp),
   };
 }
 

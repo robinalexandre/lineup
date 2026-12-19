@@ -228,7 +228,8 @@ Device = {
   several agents or models, compared, one kept, §8.10) and `sessions_changes` (each session's
   changes in its folder, and the user's notes on them, §8.12) and `sessions_worktrees` (a
   computer's worktrees listed and removed on demand, §8.13) and `computers_clis` (a computer's
-  agent programs, their sign-in and update, its checks and log, §8.18) and `sessions_dev_servers` (a session's dev servers, opened at the
+  agent programs, their sign-in and update, its checks and log, §8.18) and `computers_mcp` (its MCP
+  servers and skills, and an off switch for the runs the app starts, §8.23) and `sessions_dev_servers` (a session's dev servers, opened at the
   computer's own address, §8.15) and `sessions_git` (commit, push and open a pull request from a session's folder, §8.19) and `sessions_files` (a session's files listed, opened and
   added to, §8.21) and `sessions_terminal` (an interactive terminal in a session's
   folder, each computer turning it on itself, §8.22) and `sessions_from_issue` (a session
@@ -2827,6 +2828,11 @@ for a session no run from the app has reported yet.
               {"source": "local", "path": ".claude/settings.local.json", "found": false},
               {"source": "runner", "path": "this run's settings", "found": true}],
     "truncated": false,                   // more than 200 rules or 50 hooks: the rest left out
+    "mcp"?: {                             // runner 1.22 and later (§8.23); absent before
+      "servers": [{"name": "notes", "scope": "user", "origin": "~/.claude.json", "off": false}],
+      "skills": [{"name": "review", "scope": "project", "origin": ".claude/skills"}],
+      "truncated": false
+    },
     "setup"?: {                           // runner 1.16 and later; absent before
       "file": {"status": "none" | "approved" | "not_approved" | "changed" | "invalid",
                "sha256": "16 hex digits" | null, "preset": "web" | null},
@@ -4154,6 +4160,52 @@ of `GET /sessions/{id}/rights` a `terminal` block `{"computer", "idle_seconds": 
 "input"}, "output_chars", "kept_after_close": false}`. Terminals live in the hub's memory: a
 restart closes them all.
 
+### 8.23 A computer's MCP servers and skills
+
+Feature `computers_mcp` in `GET /about` (listed with `sessions`; an older server lists none and
+answers `404` on these routes), runner 1.22 and later. The runner reads the files Claude Code
+and Codex read (the user's `~/.claude.json`, `~/.claude/skills`, the enabled plugins' folders,
+`~/.codex/config.toml`, `~/.codex/skills`, `~/.agents/skills`, and in each allowed folder
+`.mcp.json`, the folder's own entry in `~/.claude.json`, `.claude/skills`, `.codex/config.toml`
+and `.agents/skills`) and tells the hub what is there. It starts no server and runs no command:
+`health` is static (`ok`: the program is found or the address looks like one, `missing_program`,
+`unknown`). The hub keeps a name, a scope, the allowed folder's id, a short origin (`~/.claude.json`,
+`.mcp.json`, `plugin <name>`...) and a transport: never a command, an argument, an address, a
+variable or an absolute path. A scan is answered in seconds: the app starts one (`202 {"request":
+Request}`) and reads `GET …/agent-mcp` until its `state` is `done`, `failed`, `refused` or
+`expired`.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /sessions/computers/{machine}/agent-mcp` | | `{"machine", "runner": "ready" \| "needs_update" \| "offline" \| "none", "runner_version", "allow": "on" \| "off" \| null, "reported_at", "servers": [Server], "skills": [Skill], "truncated", "requests": [Request]}` |
+| `POST /sessions/computers/{machine}/agent-mcp/refresh` | | `202 {"request"}`: reads the agents' files again. `409 runner_too_old`, `runner_offline` |
+| `POST /sessions/computers/{machine}/agent-mcp/servers` | `{"agent": "claude" \| "codex", "name", "off": bool}` | `202 {"request"}`. A trusted device only (`403` otherwise); `422` for a malformed body; `404` for a server the last scan did not list (turning one back on is always taken); `409 mcp_set_off` while the computer's switch is off |
+| `POST /sessions/remote/runner/mcp-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "servers"?, "skills"?, "truncated"?}` | `{"kept": true}` |
+
+`Server`: `{"agent", "name", "scope": "user" \| "project" \| "plugin", "folder" (the allowed
+folder's id, for a project one), "origin", "transport": "stdio" \| "http" \| "sse" \| null,
+"health": "ok" \| "missing_program" \| "unknown", "off"}`. A plugin's server is named
+`plugin:<plugin>:<server>`. `Skill`: the same without `transport`, `health` and `off`.
+`Request`: `{"id", "kind": "scan" \| "set", "target" (`agent:name:off` or `agent:name:on` for a
+`set`), "state", "code": "set_off" \| "not_found" \| "unsupported_name" \| "error" \| "invalid" \| null,
+"detail", "created_at"}`. The runner's poll carries an optional `mcp_set` (`"on"` or `"off"`:
+its own switch) and the poll answer an optional `mcp_requests`.
+
+- **Off** is a run setting of that computer, not the agent's configuration: the runner writes the
+  name in its own `remote.json` (`mcp.off`), the hub never writes it and the agents' files are
+  never touched. Every run the runner starts afterwards leaves the server out (Claude Code
+  `--disallowedTools mcp__<server>`, which hides its tools; Codex `-c
+  mcp_servers.<name>.enabled=false`, which does not load it, for a name of letters, digits, `_`
+  and `-`: `unsupported_name` otherwise). Runs already going keep what they had. The change is
+  taken only from a trusted device and while the computer's own switch
+  (`session_remote.py mcp deny`, on by default) is not denied; the runner checks the name
+  against its own scan again.
+- **On the rights page**: the `started` event's `rights` may carry `mcp`: `{"servers": [{"name",
+  "scope", "origin", "off"}], "skills": [{"name", "scope", "origin"}], "truncated"}`, what that run
+  loads in its folder (absent from an older runner). `GET /sessions/{id}/rights` returns it as
+  checked here again.
+- Requests and the latest scan are kept in the hub's memory: after a restart the app asks again.
+
 ## 9. Guides, workouts, meals
 
 The guides' store (`GuideStore`, [guides.md](guides.md)), under device auth, with
@@ -4734,6 +4786,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/remote/runner/worktree-requests/{id}` | `runner` | §8.13 |
 | `GET /sessions/computers/{machine}/agent-clis`, `POST …/agent-clis/{refresh,doctor,log}`, `POST …/agent-clis/{agent}/update` (feature `computers_clis`; an update needs a trusted device) | `app` | §8.18 |
 | `POST /sessions/remote/runner/cli-requests/{id}` | `runner` | §8.18 |
+| `GET /sessions/computers/{machine}/agent-mcp`, `POST …/agent-mcp/refresh`, `POST …/agent-mcp/servers` (feature `computers_mcp`; turning a server off needs a trusted device) | `app` | §8.23 |
+| `POST /sessions/remote/runner/mcp-requests/{id}` | `runner` | §8.23 |
 | `GET /sessions/{id}/dev-servers`, `POST /sessions/{id}/dev-servers/{port}/stop` (feature `sessions_dev_servers`; a stop needs a trusted device) | `app` | §8.15 |
 | `POST /sessions/remote/runner/dev-servers`, `POST /sessions/remote/runner/dev-server-requests/{id}` | `runner` | §8.15 |
 | `GET /sessions/{id}/git`, `POST …/git/refresh`, `/git/commit`, `/git/push`, `GET …/git/pull-request/draft`, `POST …/git/pull-request` (feature `sessions_git`; every write needs a trusted device) | `app` | §8.19 |
