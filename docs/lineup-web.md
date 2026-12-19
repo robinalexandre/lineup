@@ -18,7 +18,8 @@ its `dist/` into the agent's image, where `lineup_web.py` serves it at `/lineup/
 - a path that is not a file of the build is a route of the app (`/lineup/pr/<id>`) and gets
   `index.html`; a missing asset stays a 404;
 - every answer carries a strict Content-Security-Policy (`script-src 'self'`, no inline
-  script, no third party), `X-Frame-Options: DENY` and `noindex`.
+  script, no third party; `frame-src blob:` only so a session's PDF can be previewed from the
+  bytes the app itself made into a blob), `X-Frame-Options: DENY` and `noindex`.
 
 The app talks only to `/hub/v1` on the same origin, so it needs no CORS. The device token
 is kept in the browser's `localStorage` for that origin; "Déconnecter" revokes the device

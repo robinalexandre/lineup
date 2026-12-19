@@ -46,7 +46,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.21"
+VERSION = "1.22"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -6465,6 +6465,317 @@ def git_command(files: Files, config: dict[str, Any], state: str | None) -> int:
     save_config(files, config)
     told = tell_hub(files)
     print(f"Git writes from Lineup: {state} on this computer ({told}).")
+
+
+# --- A session's files (runner 1.22) --------------------------------------------------------
+#
+# With this computer's own switch (``files allow``, off by default) the app lists the files of a
+# session's folder (the ones git tracks and the ones it does not ignore), opens one read-only and,
+# with a second switch (``files allow --upload allow``), adds one on a trusted device's tap. Only
+# in a folder this computer offers to the app, only through fixed git commands with no shell, never
+# a link, never an ignored file, never a ``.env``-like or key file (not listed, not read, not
+# written), text redacted here (the hub redacts it again) and every size capped.
+
+FILE_ID = re.compile(r"fl_[0-9a-f]{16}")
+FILE_OPS = ("tree", "read", "upload")
+FILE_LIST_MAX = 5000
+FILE_SCAN_MAX = 200_000
+FILE_PATH_CHARS = 300
+FILE_NAME_CHARS = 200
+FILE_TEXT_BYTES = 200_000
+FILE_IMAGE_BYTES = 1_500_000
+FILE_PDF_BYTES = 3_000_000
+FILE_UPLOAD_BYTES = 4_000_000
+_SECRET_NAME = re.compile(
+    r"^(\.env(\..*)?|\.envrc|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.htpasswd|credentials(\.json)?"
+    r"|id_(rsa|dsa|ed25519|ecdsa)(\.pub)?|.*\.(pem|key|p12|pfx|jks|keystore|ppk|kdbx))$",
+    re.IGNORECASE,
+)
+_SECRET_DIRS = (".git", ".ssh", ".aws", ".gnupg")
+
+
+def files_on(config: dict[str, Any]) -> bool:
+    """This computer's own switch for showing a session's files in the app: off unless set."""
+    found = config.get("files")
+    return isinstance(found, dict) and found.get("enabled") is True
+
+
+def files_upload_on(config: dict[str, Any]) -> bool:
+    """Its second switch, for adding a file from the app: only with the first on."""
+    found = config.get("files")
+    return files_on(config) and found.get("upload") is True
+
+
+def secret_path(rel: str) -> bool:
+    """Whether a relative path is a ``.env``-like, key or git file, in any of its parts."""
+    parts = rel.replace("\\", "/").split("/")
+    if any(part.lower() in _SECRET_DIRS for part in parts[:-1]):
+        return True
+    return any(_SECRET_NAME.fullmatch(part) for part in parts) or parts[-1].lower() in _SECRET_DIRS
+
+
+def clean_rel(value: Any, limit: int = FILE_PATH_CHARS) -> str | None:
+    """A path inside the folder as the hub says it: relative, with ``/``, no ``..``, no control
+    character; ``""`` is the folder itself. None for anything else."""
+    if not isinstance(value, str) or len(value) > limit or value != value.strip():
+        return None
+    if "\\" in value or any(ord(c) < 32 or ord(c) == 127 for c in value):
+        return None
+    if value.startswith("/") or (len(value) > 1 and value[1] == ":"):
+        return None
+    parts = value.split("/") if value else []
+    if any(part in ("", ".", "..") for part in parts):
+        return None
+    return value
+
+
+def files_root(config: dict[str, Any], cwd: str | None) -> tuple[str | None, str | None]:
+    """The git top of a session's folder and None, or None and why not: ``not_found``,
+    ``not_allowed`` (not a folder offered to the app) or ``not_git``."""
+    if not cwd:
+        return None, "not_found"
+    if not os.path.isdir(cwd) or not allowed(config, cwd):
+        return None, "not_allowed"
+    top = _git(cwd, "rev-parse", "--show-toplevel")
+    root = top.stdout.strip()
+    if top.returncode or not root or not allowed(config, root):
+        return None, "not_git"
+    return root, None
+
+
+def _listed(root: str, rel: str) -> bool:
+    """Whether git lists this exact path: tracked, or not tracked and not ignored."""
+    found = _git(
+        root,
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--",
+        f":(literal){rel}",
+    )
+    return found.returncode == 0 and rel in found.stdout.split("\0")
+
+
+def _regular(root: str, rel: str) -> str | None:
+    """The file's path when it is a regular file inside the folder, never reached through a link."""
+    full = os.path.join(root, *rel.split("/"))
+    try:
+        if os.path.islink(full) or not os.path.isfile(full) or not inside(full, root):
+            return None
+    except OSError:
+        return None
+    return full
+
+
+def file_tree(root: str, query: str | None) -> dict[str, Any]:
+    """The files git shows in the folder, named and sized: tracked and not ignored, never a
+    secret file, at most FILE_LIST_MAX (``truncated`` past that), filtered by name when asked."""
+    done = _git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    found: list[dict[str, Any]] = []
+    truncated = False
+    needle = (query or "").lower()
+    for scanned, rel in enumerate(sorted(set(p for p in done.stdout.split("\0") if p))):
+        if scanned >= FILE_SCAN_MAX:
+            truncated = True
+            break
+        if (
+            secret_path(rel)
+            or clean_rel(rel) is None
+            or su.clean_line(rel, FILE_PATH_CHARS) != rel
+            or (needle and needle not in rel.lower())
+        ):
+            continue
+        full = _regular(root, rel)
+        if full is None:
+            continue
+        if len(found) >= FILE_LIST_MAX:
+            truncated = True
+            break
+        found.append({"path": rel, "size": os.path.getsize(full)})
+    branch = _git(root, "branch", "--show-current").stdout.strip()
+    return {
+        "files": found,
+        "truncated": truncated,
+        "branch": su.clean_line(branch, 200) or None,
+        "name": su.clean_line(os.path.basename(root), 100) or None,
+    }
+
+
+def file_read(root: str, rel: Any) -> dict[str, Any] | str:
+    """A file opened read-only, or an error's code: ``invalid``, ``secret``, ``not_found``.
+    Text is redacted and cut; an image or a PDF goes whole when it fits; anything else is only
+    named. Never an ignored file, a link, or a file outside the folder."""
+    path = clean_rel(rel)
+    if not path:
+        return "invalid"
+    if secret_path(path):
+        return "secret"
+    full = _regular(root, path)
+    if full is None or not _listed(root, path):
+        return "not_found"
+    try:
+        size = os.path.getsize(full)
+        with open(full, "rb") as fh:
+            head = fh.read(min(size, FILE_PDF_BYTES) + 1)
+    except OSError:
+        return "not_found"
+    shown = {"path": path, "size": size, "truncated": False, "redacted": False}
+    kind = image_type(head)
+    if kind:
+        if size > FILE_IMAGE_BYTES:
+            return {**shown, "kind": "too_large"}
+        return {**shown, "kind": "image", "type": kind, "data": base64.b64encode(head).decode()}
+    if head.startswith(b"%PDF-"):
+        if size > FILE_PDF_BYTES:
+            return {**shown, "kind": "too_large"}
+        return {
+            **shown,
+            "kind": "pdf",
+            "type": "application/pdf",
+            "data": base64.b64encode(head).decode(),
+        }
+    if b"\0" in head[:8000]:
+        return {**shown, "kind": "binary"}
+    try:
+        with open(full, "rb") as fh:
+            raw = fh.read(FILE_TEXT_BYTES + 1)
+    except OSError:
+        return "not_found"
+    cut = len(raw) > FILE_TEXT_BYTES
+    text = raw[:FILE_TEXT_BYTES].decode("utf-8", "replace")
+    masked = su.redact(text)
+    return {
+        **shown,
+        "kind": "text",
+        "text": masked,
+        "truncated": cut or size > FILE_TEXT_BYTES,
+        "redacted": masked != text,
+    }
+
+
+def file_upload(
+    config: dict[str, Any], root: str, folder: Any, name: Any, data: Any
+) -> dict[str, Any]:
+    """Adds one file to a folder of the worktree, never over an existing one. Only with the
+    upload switch on, in a folder inside the git top, under a plain name that is not a secret
+    file, within the size cap."""
+    if not files_upload_on(config):
+        return {"result": "refused", "code": "upload_off"}
+    where = clean_rel(folder)
+    if where is None or not isinstance(name, str):
+        return {"result": "refused", "code": "invalid"}
+    if (
+        not name
+        or len(name) > FILE_NAME_CHARS
+        or name in (".", "..")
+        or "/" in name
+        or "\\" in name
+        or su.clean_line(name, FILE_NAME_CHARS) != name
+        or any(ord(c) < 32 or ord(c) == 127 for c in name)
+    ):
+        return {"result": "refused", "code": "invalid"}
+    rel = f"{where}/{name}" if where else name
+    if secret_path(rel):
+        return {"result": "refused", "code": "secret"}
+    try:
+        content = base64.b64decode(data, validate=True) if isinstance(data, str) else b""
+    except (binascii.Error, ValueError):
+        return {"result": "refused", "code": "invalid"}
+    if not content:
+        return {"result": "refused", "code": "invalid"}
+    if len(content) > FILE_UPLOAD_BYTES:
+        return {"result": "refused", "code": "too_large"}
+    folder_path = os.path.join(root, *where.split("/")) if where else root
+    if (
+        os.path.islink(folder_path)
+        or not os.path.isdir(folder_path)
+        or not inside(folder_path, root)
+    ):
+        return {"result": "refused", "code": "not_found"}
+    target = os.path.join(folder_path, name)
+    if os.path.lexists(target):
+        return {"result": "refused", "code": "exists"}
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(target, flags, 0o644)
+    except FileExistsError:
+        return {"result": "refused", "code": "exists"}
+    except OSError:
+        return {"result": "failed", "code": "failed"}
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(content)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.unlink(target)
+        return {"result": "failed", "code": "failed"}
+    return {"result": "done", "data": {"path": rel, "size": len(content)}}
+
+
+def file_answer(runner: Runner, request: dict[str, Any], cwd: str | None) -> dict[str, Any]:
+    """What the runner tells the hub of one request: ``done`` with its data, or why not."""
+    if not files_on(runner.config):
+        return {"result": "refused", "code": "off"}
+    root, why = files_root(runner.config, cwd)
+    if root is None:
+        return {"result": "refused", "code": why or "not_found"}
+    op = request.get("op")
+    if op == "tree":
+        query = request.get("q")
+        return {
+            "result": "done",
+            "data": file_tree(root, query if isinstance(query, str) else None),
+        }
+    if op == "read":
+        found = file_read(root, request.get("path"))
+        if isinstance(found, str):
+            return {"result": "refused", "code": found}
+        return {"result": "done", "data": found}
+    if op == "upload":
+        return file_upload(
+            runner.config, root, request.get("dir"), request.get("name"), request.get("data")
+        )
+    return {"result": "refused", "code": "invalid"}
+
+
+def send_file_answer(runner: Runner, request: dict[str, Any], cwd: str | None) -> None:
+    """Reads, lists or writes for one request and tells the hub; a failure is logged only."""
+    try:
+        found = file_answer(runner, request, cwd)
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        log(runner.files, f"{request.get('id')}: files: {error}")
+        found = {"result": "failed", "code": "failed"}
+    try:
+        runner.hub.call(
+            "POST", f"/sessions/remote/runner/file-requests/{request['id']}", found, seconds=60
+        )
+    except (su.HubError, su.Unreachable, OSError) as error:
+        log(runner.files, f"{request['id']}: not told to the hub: {error}")
+
+
+def files_command(
+    files: Files, config: dict[str, Any], state: str | None, upload: str | None
+) -> int:
+    """``files allow|deny [--upload allow|deny]``: this computer's own switches for showing a
+    session's files in the app and for adding one from it."""
+    found = config.get("files") if isinstance(config.get("files"), dict) else {}
+    if state is None and upload is None:
+        shown = "allowed" if files_on(config) else "denied"
+        added = "allowed" if files_upload_on(config) else "denied"
+        print(f"Session files in Lineup: {shown} on this computer (adding a file: {added}).")
+        return 0
+    if state is not None:
+        found["enabled"] = state == "allow"
+    if upload is not None:
+        found["upload"] = upload == "allow"
+    config["files"] = found
+    save_config(files, config)
+    told = tell_hub(files)
+    shown = "allowed" if files_on(config) else "denied"
+    added = "allowed" if files_upload_on(config) else "denied"
+    print(f"Session files in Lineup: {shown} on this computer (adding a file: {added}; {told}).")
     return 0
 
 
@@ -7017,6 +7328,10 @@ class Runner:
             # Whether the app may commit and push a session's folder here (its own switch,
             # `git`, runner 1.21).
             "git_writes": "on" if git_on(self.config) else "off",
+            # Whether the app may list, open and add a session's files (its own switches,
+            # `files`), runner 1.22.
+            "files": "on" if files_on(self.config) else "off",
+            "files_upload": "on" if files_upload_on(self.config) else "off",
             # The coding agents found here and what each can do from the app: the hub starts
             # a session only with an agent its runner reports installed.
             "agents": self.agents(),
@@ -7098,6 +7413,7 @@ class Runner:
         self.clis_requested(answer.get("cli_requests"))
         self.dev_servers_step(answer.get("dev_server_requests"))
         self.git_requested(answer.get("git_requests"))
+        self.files_requested(answer.get("file_requests"))
         self.task_stops_requested(answer.get("task_stops"))
         self.auto_update()
         for command in answer.get("commands") or []:
@@ -7307,6 +7623,24 @@ class Runner:
         finally:
             with self.cli_lock:
                 self.cli_busy.discard(request["id"])
+
+    def files_requested(self, requests: Any) -> None:
+        """The app's requests for a session's files (runner 1.22): each answered in a thread of
+        its own, never holding the poll; the switch is checked again there."""
+        for request in requests if isinstance(requests, list) else []:
+            if not isinstance(request, dict) or request.get("op") not in FILE_OPS:
+                continue
+            session_id = request.get("session_id")
+            if not FILE_ID.fullmatch(str(request.get("id"))):
+                continue
+            if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
+                continue
+            live = self.lives.get(session_id)
+            cwd = live.cwd if isinstance(live, Live) and live.cwd else None
+            cwd = cwd or latest_cwd(self.paths, session_id)
+            threading.Thread(
+                target=send_file_answer, args=(self, request, cwd), daemon=True
+            ).start()
 
     def dev_servers_step(self, requests: Any) -> None:
         """With the switch on: the sessions' folders noted, the app's stops done and, every
@@ -8477,6 +8811,20 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     gw.add_argument("state", nargs="?", choices=("on", "off"))
+    fl = commands.add_parser(
+        "files",
+        help="show a session's files in the app, and let it add one (allow, deny)",
+        description=(
+            "Session files in Lineup: with allow, a session's folder is listed in the app "
+            "(what git tracks or does not ignore) and a file opens there read-only, redacted "
+            "and size-capped; .env-like and key files are never listed, read or written. "
+            "--upload allow also lets a trusted app add a file to a folder of the worktree, "
+            "never over an existing one. Off by default; kept in remote.json, which the hub "
+            "never writes."
+        ),
+    )
+    fl.add_argument("state", nargs="?", choices=("allow", "deny"))
+    fl.add_argument("--upload", choices=("allow", "deny"), help="adding a file from the app")
     cl = commands.add_parser(
         "cleanup",
         help="remove the worktrees whose pull requests ended, or only preview it (on, off)",
@@ -8748,6 +9096,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return git_command(files, config, args.state)
     if args.command == "ports":
         return ports_command(files, config, args.state, args.host, args.no_host)
+    if args.command == "files":
+        return files_command(files, config, args.state, args.upload)
     if args.command == "awake":
         return awake_command_switch(files, config, args.state)
     if args.command == "cleanup":
@@ -9240,6 +9590,7 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         f"  Agent updates     {'allowed' if clis_update_on(config) else 'denied · run clis allow'}",
         f"  Dev servers       {'shown' if ports_on(config) else 'hidden · run ports allow'}",
         f"  Git writes        {'on' if git_on(config) else 'off · run git on to allow'}",
+        f"  Session files     {'shown' if files_on(config) else 'hidden · run files allow'}",
         f"  Kept awake        {'on' if awake_on(config) else 'off · run awake on'}",
         f"  Worktree clean-up {'on' if cleanup_on(config) else 'off · preview only'}",
         f"  Manual removal    {'on' if manage_on(config) else 'off · run manage on'}",

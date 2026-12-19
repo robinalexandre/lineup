@@ -403,6 +403,8 @@ was **not run against the real service** yet, collected from the feature pages:
 
 - **Files kept before each message**: tested against real git repositories on Linux only;
   never on a real session, and nothing in the apps uses them yet.
+- **A session's files**: tested against a fake hub and a temporary git folder; never run
+  with a real session and a phone's photo.
 - **A session's dev servers**: tested against a fake hub and a fake `lsof`; never run with a
   real dev server on a phone or in a browser.
 - **Continuing a session after its usage limit resets**: tested against a fake hub and

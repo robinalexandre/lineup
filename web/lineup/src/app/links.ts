@@ -83,6 +83,8 @@ export const PAGES = {
   sessionRights: 'session/:id/rights',
   /** What a session changed in its folder, and the notes on it (docs/hub-api.md §8.12). */
   sessionChanges: 'session/:id/changes',
+  /** A session's files, listed and opened read-only (docs/hub-api.md §8.21). */
+  sessionFiles: 'session/:id/files',
   /** One prompt raced by several agents, its runs side by side (docs/hub-api.md §8.10). */
   sessionRace: 'session/race/:id',
   /** Prompts sent on a schedule or an event to a session or a job (§34), or one of them. */
@@ -175,6 +177,8 @@ export const paths = {
   sessionRights: (id: string) => `/session/${enc(id)}/rights`,
   /** `file`: the path to open and scroll to (a turn's card names it as the tool did). */
   sessionChanges: (id: string, file?: string | null) => withQuery(`/session/${enc(id)}/changes`, { file }),
+  /** `file`: the path to open. */
+  sessionFiles: (id: string, file?: string | null) => withQuery(`/session/${enc(id)}/files`, { file }),
   sessionRace: (id: string) => `/session/race/${enc(id)}`,
   automations: () => '/automations',
   automation: (id: string) => `/automations/${enc(id)}`,

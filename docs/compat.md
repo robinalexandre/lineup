@@ -362,6 +362,16 @@ version rises to 1.20.
 
 A session's own status (`sessions_status`, hub-api.md §8.20) adds a route and three summary
 fields (`status_line`, `phase`, `status_at`); an older hub sends none and the apps show nothing.
+A session's files (`sessions_files`, [hub-api.md §8.21](hub-api.md#821-a-sessions-files)) adds
+three app routes, one runner route, two optional fields on the runner's poll (`files` and
+`files_upload`, its own switches) and one on the poll answer (`file_requests`). An app shows a
+session's files only on a hub that lists the feature; an older hub answers `404`. A runner older
+than 1.22 ignores `file_requests` and never answers: the hub refuses with `409 runner_too_old`.
+The hub's expected runner version rises to 1.22. Nothing is stored on the hub and no path or
+command is ever sent to be run: a request names a session and a relative path, the runner checks
+it against its own folders, never reads a `.env`-like or key file, a link or an ignored file, and
+adds a file only with its second switch (`files --upload allow`, off by default), never over an
+existing one.
 
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is

@@ -27,6 +27,14 @@ export const sessionsRoutes: RouteObject[] = [
     ),
   },
   {
+    path: PAGES.sessionFiles,
+    element: (
+      <Offered feature="sessions_files">
+        <SessionsScreen files />
+      </Offered>
+    ),
+  },
+  {
     path: PAGES.sessionRace,
     element: (
       <Offered feature="sessions_race">

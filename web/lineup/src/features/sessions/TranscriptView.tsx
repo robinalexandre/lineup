@@ -91,6 +91,8 @@ import { useTightestWindow } from './usage/queries';
 import { VirtualList, type RowKey, type VirtualListHandle } from './VirtualList';
 import { changesCopy } from './changes/copy';
 import { offersSessionChanges } from '../../api/sessionChanges';
+import { offersSessionFiles } from '../../api/sessionFiles';
+import { filesCopy } from './files/copy';
 import { turnFiles } from './changes/turnFiles';
 import { TurnFilesCard } from './changes/TurnFilesCard';
 
@@ -441,6 +443,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
 
   // A sub-agent's edits land in the session's folder too; its changes are the session's.
   const showsChanges = !isAgent && offersSessionChanges();
+  const showsFiles = !isAgent && offersSessionFiles();
   const changedByTurn = useMemo(() => (showsChanges ? turnFiles(messages) : null), [showsChanges, messages]);
 
   const toggle = (set: ReadonlySet<number>, index: number) => {
@@ -685,6 +688,17 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
             />
           ) : null}
           <ToolButton icon="search" label={sessionsCopy.find.open} pressed={findOpen} onClick={() => (findOpen ? closeFind() : openFind())} shortcut="Ctrl F" />
+          {showsFiles ? (
+            <Link
+              to={paths.sessionFiles(sessionId)}
+              className="button transcript__changes"
+              aria-label={filesCopy.openLabel}
+              title={filesCopy.openLabel}
+            >
+              <Glyph name="folder" size={14} />
+              <span className="transcript__label">{filesCopy.open}</span>
+            </Link>
+          ) : null}
           {showsChanges ? (
             <Link
               to={paths.sessionChanges(sessionId)}

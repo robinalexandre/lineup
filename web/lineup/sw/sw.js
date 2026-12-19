@@ -74,6 +74,8 @@ self.addEventListener('fetch', (event) => {
     // Read with a passkey check: what it unlocked (a reply saying where the user was) is
     // never kept for later.
     if (request.headers.has('X-Hub-Step-Up')) return;
+    // A session's files (§8.21): the tree and what a file holds are read live, never kept.
+    if (/\/sessions\/[^/]+\/files(\/|$)/.test(url.pathname)) return;
     event.respondWith(apiNetworkFirst(request));
     return;
   }

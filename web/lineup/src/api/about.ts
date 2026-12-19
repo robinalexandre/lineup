@@ -58,6 +58,8 @@ export const FEATURES = [
   // A session's changes in its folder, and the user's notes on their lines (§8.12): absent
   // before, and the session screen offers no "Changes".
   'sessions_changes',
+  // A session's files listed and opened read-only, and a file added from a trusted device (§8.21).
+  'sessions_files',
   // A computer's worktrees listed with their size and git state, removed on demand, and the
   // branches its runner kept (§8.13): absent before, and Settings › Sessions lists none.
   'sessions_worktrees',
