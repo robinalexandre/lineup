@@ -119,6 +119,11 @@ asked and removed, a PR's title and description edited, and only a run's failed 
 (`dev_pr_manage`, listed with `dev`, same section) add two routes, the optional `failed_only`
 of the run re-run and the optional `title`, `description` and `reviewers` of the conversation:
 an older app skips the fields, an older server lists no name and the app offers none of it.
+Files viewed (`dev_pr_viewed`), the merge queue (`dev_merge_queue`), stacked PRs
+(`dev_pr_stacks`) and review threads resolved after a push (`dev_thread_resolve`), all listed
+with `dev`, add only new routes, none changes an existing answer: an older app never asks, an
+older server lists no name and the app shows no viewed box, no queue entry, no stack and no
+thread choice.
 
 A watch's radius in metres (`watches_radius_m`, listed with `watches`,
 [hub-api.md §26](hub-api.md#26-watches)) is one new field, `radius_m`, beside `radius_km`.

@@ -117,6 +117,26 @@ export function offersPrManage(): boolean {
   return offersPrActions() && aboutStore.get().features?.includes('dev_pr_manage') === true;
 }
 
+/** Files marked viewed, synced with GitHub (`dev_pr_viewed`). */
+export function offersPrViewed(): boolean {
+  return offersPrActions() && aboutStore.get().features?.includes('dev_pr_viewed') === true;
+}
+
+/** Adding a PR to the repository's merge queue (`dev_merge_queue`). */
+export function offersMergeQueue(): boolean {
+  return offersPrActions() && aboutStore.get().features?.includes('dev_merge_queue') === true;
+}
+
+/** The stack a PR is in, and opening a PR on top of it (`dev_pr_stacks`). */
+export function offersPrStacks(): boolean {
+  return offersPrActions() && aboutStore.get().features?.includes('dev_pr_stacks') === true;
+}
+
+/** Review threads resolved on GitHub once the session's next push lands (`dev_thread_resolve`). */
+export function offersThreadResolve(): boolean {
+  return offersPrActions() && aboutStore.get().features?.includes('dev_thread_resolve') === true;
+}
+
 export function offersHunkQuestions(): boolean {
   return offersSessionFeedback() && offersPrFiles();
 }

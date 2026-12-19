@@ -146,9 +146,24 @@ it: when it is too long or looks like it holds a key, it is left alone and edite
 On a failed GitHub Actions run, "Re-run failed jobs" runs again only what failed, where the
 run's "Re-run" runs it all
 ([hub-api.md §7.3 and §7.4](hub-api.md#74-a-pull-requests-conversation-and-its-actions-github-only)).
-Verified against recorded GitHub answers only; never run against GitHub from here. Not built
-yet: marking files viewed (synced with GitHub), the merge queue, resolving review threads
-once the session's next push lands, and stacked pull requests.
+Verified against recorded GitHub answers only; never run against GitHub from here.
+
+**Files viewed, merge queue, stacked PRs, threads resolved after a push.** In a GitHub PR's
+files, each file has a "Viewed" box that is GitHub's own state (your token's user), so it
+follows you to GitHub's page and back. Where the repository has a merge queue for the PR's
+base branch, the menu adds the PR to it (or takes it out) after a confirmation, as GitHub's
+own button does; elsewhere nothing is offered. A PR shows the stack it is in (the PR its base
+branch belongs to, and the PRs based on its own branch; a merged or closed base, a fork of
+two PRs on one branch and a loop of branches are said, and a long stack is cut), and "Open a
+PR on top" opens a PR whose base is this PR's branch. On a review thread you can opt in to
+"Resolve after the next push": once the PR's head is another commit than the one you saw, the
+hub resolves that thread on GitHub, once, and never one you did not opt in for; a thread
+someone answers meanwhile stays open. The choice is kept in the hub's folder, so it survives a
+restart, and waits while host actions are off. The hub cannot tell that the new commit comes
+from the session: any new head commit counts. All four carry the head commit shown, as above
+([hub-api.md §7.4](hub-api.md#74-a-pull-requests-conversation-and-its-actions-github-only)).
+Verified against a fake GitHub only; the GraphQL calls (viewed, merge queue, review threads)
+were never run against GitHub from here.
 
 **Deployments waiting for you.** A GitHub Actions run deploying to a protected environment
 waits for one of the reviewers the environment names. Lineup lists those runs in the

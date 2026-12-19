@@ -180,6 +180,10 @@ from lineup_agent.hub_pr_files import router as hub_pr_files_router
 from lineup_agent.hub_pr_notes import NOTES_FILE as PR_NOTES_FILE
 from lineup_agent.hub_pr_notes import PrNotes
 from lineup_agent.hub_pr_notes import router as hub_pr_notes_router
+from lineup_agent.hub_pr_stacks import router as hub_pr_stacks_router
+from lineup_agent.hub_pr_threads import open_thread_resolves
+from lineup_agent.hub_pr_threads import router as hub_pr_threads_router
+from lineup_agent.hub_pr_threads import run_forever as run_thread_resolves
 from lineup_agent.hub_projects import router as hub_projects_router
 from lineup_agent.hub_projects import step_reminders
 from lineup_agent.hub_push import PushCenter
@@ -4027,6 +4031,11 @@ def start_dev(
     if deployments is not None and settings.hub_github_poll_seconds > 0:
         poll = deployments.run_forever(app, settings.hub_github_poll_seconds, settings.language)
         tasks.append(asyncio.create_task(poll))
+    # Review threads to resolve once the session's next push lands (hub_pr_threads.py).
+    resolves = open_thread_resolves(app, settings.hub_path)
+    if github is not None:
+        every = max(60.0, float(settings.hub_github_poll_seconds or 300))
+        tasks.append(asyncio.create_task(run_thread_resolves(github, resolves, every)))
     return tasks + follow_repos(app, settings, http, registry, github, sync, token)
 
 
@@ -5158,6 +5167,8 @@ app.include_router(hub_github_router)
 app.include_router(hub_pr_files_router)
 app.include_router(hub_pr_notes_router)
 app.include_router(hub_pr_actions_router)
+app.include_router(hub_pr_stacks_router)
+app.include_router(hub_pr_threads_router)
 app.include_router(hub_deployments_router)
 app.include_router(hub_dev_router)
 app.include_router(hub_repos_router)
