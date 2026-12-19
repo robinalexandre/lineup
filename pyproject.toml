@@ -191,6 +191,7 @@ extend-immutable-calls = ["fastapi.Depends"]
 "tests/*" = ["S105", "S106"]
 # Take their fixtures (the fake hub, the paired devices) from the runner's and the queue's tests.
 "tests/test_session_agents.py" = ["S105", "S106", "F811"]
+"tests/test_session_acp.py" = ["S105", "S106", "F811"]
 "tests/test_hub_sessions_agents.py" = ["S105", "S106", "S604", "F811"]
 "tests/test_hub_sessions_model_effort.py" = ["S105", "S106", "F811"]
 "tests/test_session_remote_effort.py" = ["S105", "S106", "F811"]

@@ -328,11 +328,19 @@ export function machineName(machine: RemoteMachine): string {
   return machine.coder ? `${machine.machine} (${remoteCopy.settings.coder})` : machine.machine;
 }
 
+/** The agents the runner drives through the Agent Client Protocol (runner 1.22), as people name them. */
+const ACP_AGENT_NAMES = new Map<string, string>([
+  ['gemini', 'Gemini CLI'],
+  ['opencode', 'OpenCode'],
+  ['copilot', 'GitHub Copilot CLI'],
+  ['cursor', 'Cursor CLI'],
+]);
+
 /** A coding agent's product name; one this app does not know shows as the hub names it. */
 export function agentName(agent: string | null | undefined): string {
   if (!agent || agent === 'claude') return 'Claude Code';
   if (agent === 'codex') return 'Codex';
-  return agent;
+  return ACP_AGENT_NAMES.get(agent) ?? agent;
 }
 
 /** The session's agent: Claude Code on a hub without `sessions_agents` or when it says none. */
@@ -409,6 +417,7 @@ export function startAgents(machine: RemoteMachine | undefined, offered: boolean
 export function agentNotes(agent: CodingAgent, supports: AgentSupports): string[] {
   if (agent === 'claude') return [];
   const copy = remoteCopy.agent;
+  if (ACP_AGENT_NAMES.has(agent)) return [copy.acpLimits];
   return agent === 'codex' ? [copy.codexLimits, ...(supports.prompts ? [] : [copy.codexNoPrompts])] : [];
 }
 

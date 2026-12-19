@@ -258,7 +258,14 @@ LATER_SUPPORTS = (
     "stop_task",
     "take_over",
 )
-AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex"}
+AGENT_NAMES = {
+    "claude": "Claude Code",
+    "codex": "Codex",
+    "gemini": "Gemini CLI",
+    "opencode": "OpenCode",
+    "copilot": "GitHub Copilot CLI",
+    "cursor": "Cursor CLI",
+}
 MAX_AGENTS = 10
 # A runner that names no agent (older than 1.5) runs Claude Code, which can do everything
 # that runner knew of.

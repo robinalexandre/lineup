@@ -46,7 +46,7 @@ def agents(codex: bool = True) -> list[dict]:
     return [
         {"id": "claude", "installed": True, "supports": EVERYTHING},
         {"id": "codex", "installed": codex, "supports": CODEX},
-        {"id": "gemini", "installed": True, "supports": {}},
+        {"id": "aider", "installed": True, "supports": {}},
     ]
 
 
@@ -108,7 +108,7 @@ def test_a_session_says_its_agent_and_claude_code_is_the_default(client, app_tok
 def test_an_unknown_agent_is_refused_at_ingest(client, uploader):
     body = {
         "machine": "mac",
-        "session": {"id": THREAD, "stream": "main", "coding_agent": "gemini"},
+        "session": {"id": THREAD, "stream": "main", "coding_agent": "aider"},
         "from_line": 0,
         "to_line": 0,
         "messages": [],
@@ -154,7 +154,7 @@ def test_a_codex_session_starts_only_where_codex_is_installed(client, app_token,
     assert code_of(start(client, app_token, agent="codex"), 409) == "agent_unavailable"
     poll(client, runner, agents=agents(codex=False))
     assert code_of(start(client, app_token, agent="codex"), 409) == "agent_unavailable"
-    assert code_of(start(client, app_token, agent="gemini"), 422) == "invalid"
+    assert code_of(start(client, app_token, agent="aider"), 422) == "invalid"
     poll(client, runner, agents=agents())
     answer = start(client, app_token, agent="codex")
     assert answer.status_code == 201, answer.text

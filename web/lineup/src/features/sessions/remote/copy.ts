@@ -259,6 +259,7 @@ const fr = {
     badge: (name: string) => `Agent${NNB}: ${name}`,
     codexLimits: `Codex tourne dans son propre bac à sable (lecture seule, ou écriture dans le dossier avec «${NNB}Accepter les modifications${NNB}»)${NNB}: texte seul, sans commande shell ni «${NNB}Envoyer maintenant${NNB}».`,
     codexNoPrompts: `Codex ne peut pas te demander ton accord depuis cet ordinateur${NNB}: ce qui en a besoin est refusé. Sur l’ordinateur${NNB}: ${CODEX_HOOK_CMD}, puis approuve le hook dans codex (/hooks).`,
+    acpLimits: `Cet agent est piloté par le protocole ACP${NNB}: texte seul, modes par défaut et «${NNB}Accepter les modifications${NNB}» (pas d’automatique ni de plan), sans commande shell, sans «${NNB}Envoyer maintenant${NNB}» ni modèle choisi ici${NNB}; chacune de ses demandes attend ton accord.`,
   },
 
   rights: {
@@ -631,6 +632,8 @@ const en: typeof fr = {
     codexLimits:
       'Codex runs in its own sandbox (read-only, or writing in the folder with “Accept edits”): text only, no shell commands, no “Send now”.',
     codexNoPrompts: `Codex cannot ask for your approval from this computer: whatever needs it is refused. On the computer: ${CODEX_HOOK_CMD}, then trust the hook in codex (/hooks).`,
+    acpLimits:
+      'This agent is driven through ACP: text only, default and “Accept edits” modes (no auto or plan), no shell commands, no “Send now” and no model picked here; each of its requests waits for your approval.',
   },
 
   rights: {
@@ -1002,6 +1005,8 @@ const es: typeof fr = {
     codexLimits:
       'Codex se ejecuta en su propio sandbox (solo lectura, o escritura en la carpeta con «Aceptar los cambios»): solo texto, sin comandos de shell, sin «Enviar ahora».',
     codexNoPrompts: `Codex no puede pedirte permiso desde este ordenador: lo que lo necesite se rechaza. En el ordenador: ${CODEX_HOOK_CMD}, y luego confía en el hook en codex (/hooks).`,
+    acpLimits:
+      'Este agente se maneja con ACP: solo texto, modos predeterminado y «Aceptar los cambios» (sin automático ni plan), sin comandos shell, sin «Enviar ahora» y sin elegir modelo aquí; cada petición suya espera tu aprobación.',
   },
 
   rights: {
@@ -1371,6 +1376,7 @@ const zh: typeof fr = {
     badge: (name: string) => `智能体：${name}`,
     codexLimits: 'Codex 在它自己的沙箱中运行（只读，或在“接受修改”模式下可写入该文件夹）：仅限文本，不支持 shell 命令和“立即发送”。',
     codexNoPrompts: `Codex 无法从这台电脑请求你的批准：需要批准的操作都会被拒绝。请在电脑上运行 ${CODEX_HOOK_CMD}，然后在 codex 中信任该 hook（/hooks）。`,
+    acpLimits: '此智能体通过 ACP 驱动：仅限文本，只支持默认和“接受修改”模式（没有自动或计划模式），不支持 shell 命令、“立即发送”，也不能在这里选模型；它的每个请求都要等你批准。',
   },
 
   rights: {

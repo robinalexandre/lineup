@@ -461,6 +461,11 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
 - **Mise en veille depuis l'app** : les `pmset sleepnow`, `systemctl suspend` et
   `SetSuspendState` de l'exécuteur n'ont été testés qu'avec la commande simulée
   ([sessions.md](../sessions.md#sleep-from-the-app)).
+- **Gemini CLI, OpenCode, GitHub Copilot CLI et la CLI de Cursor par ACP** : l'adaptateur
+  Agent Client Protocol de l'exécuteur n'a tourné que contre une doublure sur stdio, écrit
+  d'après la spécification du protocole et la table de lancement d'un autre client ; aucun
+  des quatre n'a tourné pour de vrai
+  ([sessions.md](../sessions.md#agents-through-the-agent-client-protocol)).
 - **Arrêter un seul sous-agent ou une seule tâche d'une session** : la requête de contrôle
   `stop_task` de Claude Code et les signes de réponse « coupée » de son flux n'ont été testés
   que contre des doublures, jamais sur une vraie exécution

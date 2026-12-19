@@ -1252,7 +1252,7 @@ _SCHEMA = (
 
 # The coding agents a session may come from; the first is the one a session without a word
 # of it is (every session before this field).
-CODING_AGENTS = ("claude", "codex")
+CODING_AGENTS = ("claude", "codex", "gemini", "opencode", "copilot", "cursor")
 
 # How long a live state says something (API §8.7): working needs a fresh hook within
 # minutes, a wait or an ended turn holds for half a day at most.

@@ -141,11 +141,17 @@ public struct MachineAgent: Codable, Hashable, Sendable, Identifiable {
         efforts = c.lossy(String.self, .efforts).filter { !$0.isEmpty }
     }
 
-    /// The product name people know: Claude Code, Codex, else the hub's id.
+    /// The product name people know: Claude Code, Codex, Gemini CLI, OpenCode, GitHub Copilot CLI,
+    /// Cursor CLI, else the hub's id.
     public static func name(of agent: String?) -> String {
         switch agent {
         case nil, claude: "Claude Code"
         case codex: "Codex"
+        // Driven through the Agent Client Protocol (runner 1.22).
+        case "gemini": "Gemini CLI"
+        case "opencode": "OpenCode"
+        case "copilot": "GitHub Copilot CLI"
+        case "cursor": "Cursor CLI"
         case let other?: other
         }
     }
