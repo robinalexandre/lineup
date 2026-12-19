@@ -1100,6 +1100,25 @@ its folder, shown as a pull request's files are, before any pull request exists 
 Not seen working yet: on a real computer and a real hub. The runner's reading was run in the
 tests against real git repositories on macOS, the hub against simulated runners, and the apps
 against their mocks.
+### Files kept before each message
+
+Before a message from the app runs, the runner (a folder that is a git work tree) writes the
+folder's files as a commit under a hidden ref, `refs/lineup/checkpoints/<session>/<n>` (issue
+#572, first part of "Rewind to here"). Tracked and untracked files are kept, ignored ones
+(a `.env`) never. The commit is built on a temporary index file, so the folder's own index,
+HEAD, branch and files stay exactly as they were; its subject names the message and the folder.
+
+- **How long.** A worktree's checkpoints go when the runner removes the worktree; every
+  checkpoint goes after 14 days, checked each time a new one is made.
+- **Off.** `"checkpoints": {"enabled": false}` in `~/.claude/session-upload/remote.json`.
+- **Put back.** The runner can list what returning to a checkpoint changes (files written
+  again, files removed since) and apply it without touching the index, HEAD or the branch.
+  Nothing in the hub or the apps asks for it yet.
+- **Limits.** A message written into a turn already running is kept as the folder is at that
+  moment. The same holds for every agent the runner drives.
+
+Not seen working yet: on a real computer. Run in the tests against real git repositories.
+
 ### Starting from an issue or a pull request
 
 Feature `sessions_from_issue` ([hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app),
