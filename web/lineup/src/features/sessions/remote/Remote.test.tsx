@@ -493,6 +493,30 @@ describe('the rights granted', () => {
     expect(await screen.findByText('No run from Lineup has reported its rights for this session yet.')).toBeInTheDocument();
   });
 
+  it('lists the MCP servers and skills the run loaded, and the ones turned off from the app', async () => {
+    const mcp = {
+      servers: [
+        { name: 'notes', scope: 'user', origin: '~/.claude.json', off: false },
+        { name: 'tracker', scope: 'project', origin: '.mcp.json', off: true },
+      ],
+      skills: [{ name: 'review', scope: 'project', origin: '.claude/skills' }],
+      truncated: false,
+    };
+    open(`/session/${SESSION_ID}/rights`, {
+      [`GET /hub/v1/sessions/${SESSION_ID}/rights`]: { body: { ...rights, rights: { ...rights.rights, mcp } } },
+    });
+    const section = (await screen.findByRole('heading', { name: 'MCP servers and skills loaded' })).closest('section')!;
+    expect(section).toHaveTextContent('notes from ~/.claude.json');
+    expect(section).toHaveTextContent('tracker off from .mcp.json');
+    expect(section).toHaveTextContent('review from .claude/skills');
+  });
+
+  it('shows no MCP section for a runner that does not report it', async () => {
+    open(`/session/${SESSION_ID}/rights`);
+    await screen.findByRole('region', { name: 'Permission rules' });
+    expect(screen.queryByRole('heading', { name: 'MCP servers and skills loaded' })).toBeNull();
+  });
+
   it('reads « Droits accordés » in French', async () => {
     aboutStore.set({ ...aboutStore.get(), languages: ['fr'] });
     const { languageChoice } = await import('../../../shared/i18n');

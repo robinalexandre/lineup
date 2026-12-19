@@ -3421,6 +3421,7 @@ def claude_args(
     resume: bool | None = None,
     shared: bool = False,
     untrusted: bool = False,
+    config: dict[str, Any] | None = None,
 ) -> list[str]:
     """The command line: fixed flags and checked values only. The user's messages go on
     stdin as stream-json lines, never here, so nothing they type is read as an option or
@@ -3451,6 +3452,8 @@ def claude_args(
         args += ['{"mcpServers":{}}']
     args += model_args("claude", command)
     args += effort_args("claude", command)
+    # The MCP servers turned off from the app for this computer's runs (runner 1.22).
+    args += mcp_args("claude", config or {})
     args += ["--resume", session_id] if resume else ["--session-id", session_id]
     if shared:
         args += ["--append-system-prompt", SHARED_NOTE]
@@ -4682,10 +4685,12 @@ class Live:
                 resume,
                 shared,
                 untrusted_run(files, self.first.command, cwd),
+                self.runner.config,
             )
             # The rights the session gets from its folder, for the app's page about them.
             self.rights = rights_of(cwd, self.runner.config, self.mode, settings, shared)
             self.rights["setup"] = env_report(files, self.runner.config, cwd, self.first.command)
+            self.rights["mcp"] = mcp_rights(files, self.runner.config, "claude", cwd)
             if tell(self.runner, self.first, "started", rights=self.rights):
                 self.stop(self.first.id)
             fd = os.open(str(errors_file), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -5024,7 +5029,7 @@ class CodexRun(Live):
             thread = adapter.thread(paths, self.session_id) if resume else None
             if thread is not None:
                 self._own(thread)
-            args = codex_args(self.runner.codex, self.first.command, thread)
+            args = codex_args(self.runner.codex, self.first.command, thread, self.runner.config)
             self.rights = codex_rights(self.mode, files)
             self.rights["setup"] = env_report(files, self.runner.config, cwd, self.first.command)
             if tell(self.runner, self.first, "started", rights=self.rights):
@@ -5512,7 +5517,9 @@ CODEX_REVIEWER = {"auto": "auto_review"}
 CODEX_WAIT_STATE = 5.0
 
 
-def codex_args(codex: str, command: dict[str, Any], thread: str | None) -> list[str]:
+def codex_args(
+    codex: str, command: dict[str, Any], thread: str | None, config: dict[str, Any] | None = None
+) -> list[str]:
     """``codex exec`` with fixed flags and checked values only; the message goes on stdin
     (``-``). The sandbox, the approval policy and the reviewer come from the mode, each set
     here so no config.toml widens them: the approvals go to a person (the hook, else a
@@ -5539,6 +5546,7 @@ def codex_args(codex: str, command: dict[str, Any], thread: str | None) -> list[
         # On by default since Codex 0.170; set so a config.toml can't leave auto mode
         # without its reviewer (exec would then reject every request).
         args += ["-c", "features.guardian_approval=true"]
+    args += mcp_args("codex", config or {})
     return [*args, "resume", thread, "-"] if thread else [*args, "-"]
 
 
@@ -5976,6 +5984,325 @@ def clis_command(files: Files, config: dict[str, Any], state: str | None, auto: 
     told = tell_hub(files)
     shown = "allowed" if state == "allow" else "denied"
     print(f"Agent updates from Lineup: {shown} on this computer ({told}).")
+    return 0
+
+
+# --- MCP servers and skills of each computer (runner 1.22) -------------------------------------
+#
+# The app asks which MCP servers and skills Claude Code and Codex would load here: the user's, each
+# allowed folder's and the plugins'. The runner only READS the agents' own files (no server is
+# started, nothing is run) and tells the hub names, the kind of place they come from and a file
+# name relative to it, a transport and a static health: never a command, an argument, a URL, an
+# environment variable or an absolute path. From a trusted device the app can also turn a server
+# off for the runs it starts: the name goes in this runner's own ``remote.json`` (``mcp.off``),
+# never in the agent's configuration, and each later run leaves the server out (Claude Code:
+# ``--disallowedTools mcp__<server>``; Codex: ``-c mcp_servers.<name>.enabled=false``). This
+# computer's own switch (``mcp deny``, on by default) refuses the change.
+
+MCP_ID = re.compile(r"mc_[0-9a-f]{16}")
+MCP_KINDS = ("scan", "set")
+MCP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@ -]{0,79}")
+MCP_BARE_KEY = re.compile(r"[A-Za-z0-9_-]{1,64}")
+MAX_MCP_SERVERS = 200
+MAX_MCP_SKILLS = 300
+MAX_MCP_FILE = 2_000_000
+MCP_AGENTS = ("claude", "codex")
+
+
+def mcp_set_on(config: dict[str, Any]) -> bool:
+    """This computer's own switch for the app's off switch of a server: on unless denied here."""
+    mcp = config.get("mcp")
+    return not (isinstance(mcp, dict) and mcp.get("allow") is False)
+
+
+def mcp_off_names(config: dict[str, Any], agent: str) -> list[str]:
+    """The servers turned off for the runs of ``agent`` (checked names only)."""
+    mcp = config.get("mcp")
+    off = mcp.get("off") if isinstance(mcp, dict) else None
+    found = off.get(agent) if isinstance(off, dict) else None
+    names = found if isinstance(found, list) else []
+    return sorted({n for n in names if isinstance(n, str) and MCP_NAME.fullmatch(n)})[:100]
+
+
+def _mcp_read(path: Path) -> Any:
+    """A JSON file the agent reads, or None (missing, too big, not JSON)."""
+    try:
+        if path.stat().st_size > MAX_MCP_FILE:
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _mcp_toml(path: Path) -> dict[str, Any]:
+    """A TOML file (Codex), when this Python can read TOML (3.11 and later); else empty."""
+    try:
+        import tomllib  # noqa: PLC0415 (3.11+; the runner itself runs from 3.9)
+    except ImportError:
+        return {}
+    try:
+        if path.stat().st_size > MAX_MCP_FILE:
+            return {}
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _mcp_health(spec: Any) -> tuple[str | None, str]:
+    """A server's transport and a static health from its entry: ``ok`` when its program is
+    found (stdio) or its address looks like one (http), ``missing_program`` when it is not found,
+    ``unknown`` otherwise. Nothing is started and nothing of the entry is kept."""
+    if not isinstance(spec, dict):
+        return None, "unknown"
+    command, url = spec.get("command"), spec.get("url")
+    if isinstance(command, str) and command:
+        found = shutil.which(command) or (os.path.isfile(command) and os.access(command, os.X_OK))
+        return "stdio", "ok" if found else "missing_program"
+    if isinstance(url, str) and url:
+        kind = spec.get("type")
+        transport = "sse" if kind == "sse" else "http"
+        return transport, "ok" if url.startswith(("http://", "https://")) else "unknown"
+    return None, "unknown"
+
+
+def _mcp_servers(data: Any, key: str = "mcpServers") -> dict[str, Any]:
+    found = data.get(key) if isinstance(data, dict) else None
+    return found if isinstance(found, dict) else {}
+
+
+def _mcp_skills(folder: Path) -> list[str]:
+    """The names of the skills in ``folder`` (a directory with a ``SKILL.md``), sorted."""
+    names = []
+    try:
+        for entry in sorted(folder.iterdir()):
+            if MCP_NAME.fullmatch(entry.name) and (entry / "SKILL.md").is_file():
+                names.append(entry.name)
+    except OSError:
+        return []
+    return names[:100]
+
+
+def _claude_plugins(home: Path) -> list[tuple[str, Path]]:
+    """The enabled plugins Claude Code has installed: their name and folder (inside the plugins'
+    own folder only)."""
+    root = home / ".claude" / "plugins"
+    data = _mcp_read(root / "installed_plugins.json")
+    settings = _mcp_read(home / ".claude" / "settings.json")
+    enabled = settings.get("enabledPlugins") if isinstance(settings, dict) else None
+    found = []
+    plugins = data.get("plugins") if isinstance(data, dict) else None
+    for ident, entries in plugins.items() if isinstance(plugins, dict) else []:
+        if not isinstance(ident, str) or (
+            isinstance(enabled, dict) and enabled.get(ident) is False
+        ):
+            continue
+        for entry in entries if isinstance(entries, list) else [entries]:
+            path = entry.get("installPath") if isinstance(entry, dict) else None
+            if isinstance(path, str) and inside(_real(path), _real(str(root))):
+                found.append((ident.split("@")[0], Path(path)))
+                break
+    return found[:50]
+
+
+def scan_mcp(files: Files, config: dict[str, Any]) -> dict[str, Any]:
+    """Every MCP server and skill the agents would load here, with where each comes from.
+    ``scope`` is ``user``, ``project`` (an allowed folder, named by its id here) or ``plugin``;
+    ``origin`` a file or folder name relative to that place; ``off`` whether this computer's
+    runs leave the server out."""
+    home = files.paths.claude.parent
+    repos = sorted((r, f) for r, f in config["repos"].items() if isinstance(f, str))
+    servers: list[dict[str, Any]] = []
+    skills: list[dict[str, Any]] = []
+
+    def server(agent: str, name: Any, spec: Any, scope: str, folder: str | None, origin: str):
+        if not isinstance(name, str) or not MCP_NAME.fullmatch(name):
+            return
+        transport, health = _mcp_health(spec)
+        servers.append(
+            {
+                "agent": agent,
+                "name": name,
+                "scope": scope,
+                "folder": folder,
+                "origin": origin,
+                "transport": transport,
+                "health": health,
+                "off": name in mcp_off_names(config, agent),
+            }
+        )
+
+    def skill(agent: str, names: list[str], scope: str, folder: str | None, origin: str):
+        skills.extend(
+            {"agent": agent, "name": n, "scope": scope, "folder": folder, "origin": origin}
+            for n in names
+        )
+
+    claude_json = _mcp_read(home / ".claude.json")
+    for name, spec in _mcp_servers(claude_json).items():
+        server("claude", name, spec, "user", None, "~/.claude.json")
+    skill("claude", _mcp_skills(home / ".claude" / "skills"), "user", None, "~/.claude/skills")
+    for plugin, root in _claude_plugins(home):
+        plugged = _mcp_read(root / ".mcp.json")
+        for name, spec in (
+            _mcp_servers(plugged) or (plugged if isinstance(plugged, dict) else {})
+        ).items():
+            if isinstance(spec, dict):
+                server(
+                    "claude", f"plugin:{plugin}:{name}", spec, "plugin", None, f"plugin {plugin}"
+                )
+        skill("claude", _mcp_skills(root / "skills"), "plugin", None, f"plugin {plugin}")
+    codex = _mcp_toml(home / ".codex" / "config.toml")
+    for name, spec in _mcp_servers(codex, "mcp_servers").items():
+        server("codex", name, spec, "user", None, "~/.codex/config.toml")
+    skill("codex", _mcp_skills(home / ".codex" / "skills"), "user", None, "~/.codex/skills")
+    skill("codex", _mcp_skills(home / ".agents" / "skills"), "user", None, "~/.agents/skills")
+    projects = _mcp_servers(claude_json, "projects")
+    for repo, folder in repos:
+        local = projects.get(folder)
+        for name, spec in _mcp_servers(local).items():
+            server("claude", name, spec, "project", repo, "~/.claude.json")
+        shared = _mcp_read(Path(folder) / ".mcp.json")
+        for name, spec in _mcp_servers(shared).items():
+            server("claude", name, spec, "project", repo, ".mcp.json")
+        skill(
+            "claude",
+            _mcp_skills(Path(folder) / ".claude" / "skills"),
+            "project",
+            repo,
+            ".claude/skills",
+        )
+        mine = _mcp_toml(Path(folder) / ".codex" / "config.toml")
+        for name, spec in _mcp_servers(mine, "mcp_servers").items():
+            server("codex", name, spec, "project", repo, ".codex/config.toml")
+        skill(
+            "codex",
+            _mcp_skills(Path(folder) / ".agents" / "skills"),
+            "project",
+            repo,
+            ".agents/skills",
+        )
+    return {
+        "servers": [
+            {k: su.clean_line(v, 120) if isinstance(v, str) else v for k, v in s.items()}
+            for s in servers[:MAX_MCP_SERVERS]
+        ],
+        "skills": [
+            {k: su.clean_line(v, 120) if isinstance(v, str) else v for k, v in s.items()}
+            for s in skills[:MAX_MCP_SKILLS]
+        ],
+        "truncated": len(servers) > MAX_MCP_SERVERS or len(skills) > MAX_MCP_SKILLS,
+    }
+
+
+def mcp_rule(name: str) -> str:
+    """Claude Code's permission rule for every tool of a server: ``mcp__<server>``, the server's
+    name with each character other than a letter, digit, ``_`` or ``-`` written ``_``; a plugin's
+    server is ``plugin_<plugin>_<server>``."""
+
+    def norm(text: str) -> str:
+        return re.sub(r"[^A-Za-z0-9_-]", "_", text)
+
+    parts = name.split(":")
+    if len(parts) == 3 and parts[0] == "plugin":
+        return f"mcp__plugin_{norm(parts[1])}_{norm(parts[2])}"
+    return f"mcp__{norm(name)}"
+
+
+def mcp_args(agent: str, config: dict[str, Any]) -> list[str]:
+    """The flags that leave the servers turned off from the app out of a run of ``agent``."""
+    names = mcp_off_names(config, agent)
+    if agent == "claude":
+        return ["--disallowedTools", ",".join(mcp_rule(n) for n in names)] if names else []
+    args: list[str] = []
+    for name in names:
+        if MCP_BARE_KEY.fullmatch(name):
+            args += ["-c", f"mcp_servers.{name}.enabled=false"]
+    return args
+
+
+def mcp_rights(files: Files, config: dict[str, Any], agent: str, cwd: str) -> dict[str, Any]:
+    """What a run of ``agent`` in ``cwd`` loads, for its rights page: the user's, its folder's
+    and the plugins' servers and skills, and which servers this computer leaves out."""
+    repo = repo_of(files, config, cwd)
+    found = scan_mcp(files, config)
+
+    def mine(item: dict[str, Any]) -> bool:
+        return item["agent"] == agent and item["folder"] in (None, repo)
+
+    keep = ("name", "scope", "origin")
+    return {
+        "servers": [
+            {**{k: s[k] for k in keep}, "off": s["off"]} for s in found["servers"] if mine(s)
+        ],
+        "skills": [{k: s[k] for k in keep} for s in found["skills"] if mine(s)],
+        "truncated": found["truncated"],
+    }
+
+
+def set_mcp(runner: Runner, target: Any) -> dict[str, Any]:
+    """Turns a server off or on for the runs of this computer (``agent:name:off|on``). The name
+    must be one the scan finds; only this runner's own file changes."""
+    if not mcp_set_on(runner.config):
+        return {"result": "refused", "code": "set_off"}
+    agent, _, rest = str(target).partition(":")
+    name, _, state = rest.rpartition(":")
+    if agent not in MCP_AGENTS or state not in ("on", "off") or not MCP_NAME.fullmatch(name):
+        return {"result": "failed", "code": "invalid", "detail": "A request of an unknown shape."}
+    known = scan_mcp(runner.files, runner.config)["servers"]
+    names = {s["name"] for s in known if s["agent"] == agent}
+    off = set(mcp_off_names(runner.config, agent))
+    if state == "off":
+        if name not in names:
+            return {"result": "refused", "code": "not_found"}
+        if agent == "codex" and not MCP_BARE_KEY.fullmatch(name):
+            return {"result": "refused", "code": "unsupported_name"}
+        off.add(name)
+    else:
+        off.discard(name)
+    mcp = runner.config.get("mcp") if isinstance(runner.config.get("mcp"), dict) else {}
+    held = mcp.get("off") if isinstance(mcp.get("off"), dict) else {}
+    runner.config["mcp"] = {**mcp, "off": {**held, agent: sorted(off)}}
+    save_config(runner.files, runner.config)
+    return {"result": "done", **scan_mcp(runner.files, runner.config)}
+
+
+def answer_mcp(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
+    """One app request, done and answered; a failure is said in words, never raised."""
+    try:
+        if request.get("kind") == "scan":
+            return {"result": "done", **scan_mcp(runner.files, runner.config)}
+        if request.get("kind") == "set":
+            return set_mcp(runner, request.get("target"))
+    except (OSError, ValueError) as error:
+        return {"result": "failed", "code": "error", "detail": str(error)[:200]}
+    return {"result": "failed", "code": "invalid", "detail": "A request of an unknown shape."}
+
+
+def send_mcp(runner: Runner, request: dict[str, Any]) -> None:
+    found = answer_mcp(runner, request)
+    try:
+        runner.hub.call(
+            "POST", f"/sessions/remote/runner/mcp-requests/{request['id']}", found, seconds=60
+        )
+    except (su.HubError, su.Unreachable) as error:
+        log(runner.files, f"{request['id']}: not told to the hub: {error}")
+
+
+def mcp_command(files: Files, config: dict[str, Any], state: str | None) -> int:
+    """``mcp allow|deny``: this computer's own switch for the app's off switch of an MCP server,
+    changed here only and said to the hub."""
+    if state is None:
+        print(
+            f"Turning MCP servers off from Lineup: {'allowed' if mcp_set_on(config) else 'denied'}."
+        )
+        return 0
+    held = config.get("mcp") if isinstance(config.get("mcp"), dict) else {}
+    config["mcp"] = {**held, "allow": state == "allow"}
+    save_config(files, config)
+    told = tell_hub(files)
+    shown = "allowed" if state == "allow" else "denied"
+    print(f"Turning MCP servers off from Lineup: {shown} on this computer ({told}).")
     return 0
 
 
@@ -7647,6 +7974,10 @@ class Runner:
         self.cli_busy: set[str] = set()
         self.cli_latest: dict[str, tuple[float, str | None]] = {}
         self.cli_auto_at = time.time()
+        # The MCP servers and skills (runner 1.22): the requests being done, one at a time.
+        self.mcp_lock = threading.Lock()
+        self.mcp_one = threading.Lock()
+        self.mcp_busy: set[str] = set()
         # The dev servers (runner 1.18): the folder of each session this runner ran (the latest
         # ones), the path of a local address an agent printed, and when the ports were last read.
         self.dev_folders: dict[str, str] = {}
@@ -7700,6 +8031,9 @@ class Runner:
             # whether this computer does it by itself (runner 1.15).
             "cli_update": "on" if clis_update_on(self.config) else "off",
             "cli_auto": "on" if clis_auto_on(self.config) else "off",
+            # Whether the app may turn an MCP server off for this computer's runs (its own
+            # switch, `mcp`, on by default; runner 1.22).
+            "mcp_set": "on" if mcp_set_on(self.config) else "off",
             # Whether it tells the app the ports a session's programs listen on (its own switch,
             # `ports`), and the address the app opens them at (runner 1.18).
             "dev_servers": "on" if ports_on(self.config) else "off",
@@ -7792,6 +8126,7 @@ class Runner:
         self.changes_requested(answer.get("changes"))
         self.worktrees_requested(answer.get("worktree_requests"))
         self.clis_requested(answer.get("cli_requests"))
+        self.mcp_requested(answer.get("mcp_requests"))
         self.dev_servers_step(answer.get("dev_server_requests"))
         self.git_requested(answer.get("git_requests"))
         self.files_requested(answer.get("file_requests"))
@@ -8059,6 +8394,29 @@ class Runner:
 
     def _dev_stop(self, request: dict[str, Any]) -> None:
         send_dev_stop(self, request)
+
+    def mcp_requested(self, requests: Any) -> None:
+        """The app's requests about the MCP servers and skills (feature computers_mcp): each
+        done in a thread of its own, one at a time, never holding the poll."""
+        for request in requests if isinstance(requests, list) else []:
+            if (
+                isinstance(request, dict)
+                and MCP_ID.fullmatch(str(request.get("id")))
+                and request.get("kind") in MCP_KINDS
+            ):
+                with self.mcp_lock:
+                    if request["id"] in self.mcp_busy:
+                        continue
+                    self.mcp_busy.add(request["id"])
+                threading.Thread(target=self._mcp, args=(request,), daemon=True).start()
+
+    def _mcp(self, request: dict[str, Any]) -> None:
+        try:
+            with self.mcp_one:
+                send_mcp(self, request)
+        finally:
+            with self.mcp_lock:
+                self.mcp_busy.discard(request["id"])
 
     def auto_update(self) -> None:
         if not clis_auto_on(self.config) or time.time() - self.cli_auto_at < AUTO_UPDATE_EVERY:
@@ -9179,6 +9537,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     cs.add_argument("state", nargs="?", choices=("allow", "deny"))
     cs.add_argument("--auto", action="store_true", help="with allow: update by itself, daily")
+    mc = commands.add_parser(
+        "mcp",
+        help="let the app turn an MCP server off for this computer's runs (allow, deny)",
+        description=(
+            "MCP servers from Lineup: a trusted app's switch (Settings > Devices > this "
+            "computer) leaves a server out of the runs the app starts. On by default; the "
+            "choice is kept in remote.json (mcp.off), never in the agent's own configuration. "
+            "deny refuses the change here."
+        ),
+    )
+    mc.add_argument("state", nargs="?", choices=("allow", "deny"))
     pt = commands.add_parser(
         "ports",
         help="show the ports a session's programs listen on in the app (allow, deny)",
@@ -9491,6 +9860,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return clis_command(files, config, args.state, args.auto)
     if args.command == "git":
         return git_command(files, config, args.state)
+    if args.command == "mcp":
+        return mcp_command(files, config, args.state)
     if args.command == "ports":
         return ports_command(files, config, args.state, args.host, args.no_host)
     if args.command == "files":
@@ -9986,6 +10357,7 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         f"  Terminals         {'on' if terminal_on(config) else 'off · run terminal on to allow'}",
         f"  Sleep from app    {'allowed' if sleep_on(config) else 'denied · run sleep allow'}",
         f"  Agent updates     {'allowed' if clis_update_on(config) else 'denied · run clis allow'}",
+        f"  MCP off from app  {'allowed' if mcp_set_on(config) else 'denied · run mcp allow'}",
         f"  Dev servers       {'shown' if ports_on(config) else 'hidden · run ports allow'}",
         f"  Git writes        {'on' if git_on(config) else 'off · run git on to allow'}",
         f"  Session files     {'shown' if files_on(config) else 'hidden · run files allow'}",

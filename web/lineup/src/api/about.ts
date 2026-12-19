@@ -103,6 +103,9 @@ export const FEATURES = [
   // A computer's agent programs with their version, sign-in and update, its checks and its
   // connection log (§8.18): absent before, and the computer's page shows none of it.
   'computers_clis',
+  // A computer's MCP servers and skills, and an off switch for the runs the app starts (§8.23): absent
+  // before, and the computer's page and a session's rights page show none of it.
+  'computers_mcp',
   // A session's dev servers, opened at the computer's own address and stopped from a trusted device (§8.15).
   'sessions_dev_servers',
   // Commit, push and open a pull request from a session's folder (§8.19): the web app shows none.

@@ -409,6 +409,9 @@ was **not run against the real service** yet, collected from the feature pages:
   real dev server on a phone or in a browser.
 - **Continuing a session after its usage limit resets**: tested against a fake hub and
   invented plan readings; no real limit was hit.
+- **A computer's MCP servers and skills**: the places Claude Code and Codex read were written
+  from their documentation and tested against invented files; never run against real installs,
+  and Codex's own files are read only on a runner with Python 3.11 or later.
 - **Telegram**: written from the Bot API's documentation, tested against a fake only.
 - **Another exit when a site is blocked**: tested against fake exits and a fake blocking site
   only ([browser.md](docs/browser.md#when-a-site-is-blocked)).

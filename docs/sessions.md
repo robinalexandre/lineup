@@ -1221,6 +1221,21 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   The disk space freed is shown, and a branch the runner made whose commits no remote has stays
   and is listed with "Delete branch". Its own switch on the computer, `session_remote.py manage
   on|off` (on by default), allows manual removal; `cleanup` keeps deciding the automatic one.
+- **MCP servers and skills on a computer's page** (feature `computers_mcp`, runner 1.22,
+  [hub-api.md §8.23](hub-api.md#823-a-computers-mcp-servers-and-skills)): Settings > Devices >
+  the computer lists, per allowed folder, the MCP servers and skills Claude Code and Codex would
+  load (the user's, the folder's and the plugins'), each with its name, the file it comes from
+  and a static health (program found or not). The runner only reads the agents' own files:
+  nothing is started, and a command, an address, a variable or a path never leaves the
+  computer. From a trusted app a server can be turned off for the runs started from the app:
+  the choice is kept in the runner's `remote.json` (`mcp.off`), never in the agent's own
+  configuration, and each later run leaves the server out (`--disallowedTools mcp__<server>`
+  for Claude Code, `-c mcp_servers.<name>.enabled=false` for Codex; the server may still be
+  started by the agent, its tools are not offered). `session_remote.py mcp deny` refuses the
+  change on a computer. A session's rights page ("Droits accordés") lists the servers and skills
+  its latest run loaded and which were left out. What this does not do: no real connection
+  check (the health is static), no way to turn a skill off, and no Codex files on a runner with
+  Python older than 3.11.
 - **Agents on a computer's page** (feature `computers_clis`, runner 1.15,
   [hub-api.md §8.18](hub-api.md#818-a-computers-agent-programs)): Settings > Devices > the
   computer lists Claude Code and Codex as its runner found them: version, latest published

@@ -444,6 +444,10 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   jamais essayés avec un vrai serveur de dev sur un téléphone ni dans un navigateur.
 - **Reprendre une session après la réinitialisation de sa limite d'usage** : testé face à un
   faux hub et à des relevés de forfait inventés ; aucune vraie limite n'a été atteinte.
+- **Les serveurs MCP et les skills d'un ordinateur** : les endroits que lisent Claude Code et
+  Codex sont écrits d'après leur documentation et testés sur des fichiers inventés ; jamais
+  essayés sur de vraies installations, et les fichiers de Codex ne sont lus que par un runner
+  en Python 3.11 ou plus récent.
 - **Telegram** : écrit d'après la documentation de la Bot API, testé seulement face à une
   imitation.
 - **Une autre sortie quand un site bloque** : testé seulement face à des sorties imitées et à
