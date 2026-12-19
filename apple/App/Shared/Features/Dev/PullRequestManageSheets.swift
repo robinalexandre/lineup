@@ -351,7 +351,7 @@ struct PullRequestReviewersSheet: View {
 
 /// The words of a refused or failed write in a management sheet: GitHub's reason when it said
 /// no, the offline line, the generic one.
-private enum ManageErrors {
+enum ManageErrors {
     static func message(_ error: APIError) -> String {
         switch error {
         case .offline, .timedOut, .transport: CommonCopy.unavailableOffline

@@ -244,6 +244,30 @@ final class HubCapabilities {
         (about?.managesPullRequests ?? false) && actsOnPullRequests
     }
 
+    /// Files marked viewed, synced with GitHub (hub-api.md §7.4, `dev_pr_viewed`).
+    var marksFilesViewed: Bool {
+        (about?.marksFilesViewed ?? false) && actsOnPullRequests
+    }
+
+    /// Adding a PR to the repository's merge queue (hub-api.md §7.4, `dev_merge_queue`).
+    var queuesPullRequests: Bool {
+        (about?.queuesPullRequests ?? false) && actsOnPullRequests
+    }
+
+    /// The stack a PR is in, and a PR opened on top of it (hub-api.md §7.4, `dev_pr_stacks`).
+    var stacksPullRequests: Bool {
+        (about?.stacksPullRequests ?? false) && actsOnPullRequests
+    }
+
+    /// Review threads resolved once a new commit follows (hub-api.md §7.4, `dev_thread_resolve`).
+    var resolvesThreadsAfterPush: Bool {
+        (about?.resolvesThreadsAfterPush ?? false) && actsOnPullRequests
+    }
+
+    static var markingFilesViewed: Bool { current?.marksFilesViewed ?? false }
+    static var queueingPullRequests: Bool { current?.queuesPullRequests ?? false }
+    static var stackingPullRequests: Bool { current?.stacksPullRequests ?? false }
+    static var resolvingThreadsAfterPush: Bool { current?.resolvesThreadsAfterPush ?? false }
     static var managingPullRequests: Bool { current?.managesPullRequests ?? false }
     static var batchingSessionMessages: Bool { current?.batchesSessionMessages ?? false }
     static var togglingAutoMerge: Bool { current?.togglesAutoMerge ?? false }

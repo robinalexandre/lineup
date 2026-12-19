@@ -13,6 +13,11 @@ enum DevCopy {
         String(localized: String.LocalizationValue(key), table: "Dev", bundle: Bundle.main.inAppLanguage, locale: .hub)
     }
 
+    /// "Dans la file de fusion, position 2".
+    static func queueSentence(_ queue: PullRequestMergeQueue) -> String {
+        queue.position.map { string("dev.queue.is_at \($0)") } ?? string("dev.queue.is")
+    }
+
     // MARK: Waiting phrases (DESIGN §6.2)
 
     /// "CI à réparer", "Attend la fusion de #398"; the server's English words for a code this

@@ -45,6 +45,16 @@ final class DevStore {
     private(set) var pullRequestFiles: [String: Loadable<PullRequestFiles>] = [:]
     /// `GET /dev/prs/{id}/conversation`, by PR.
     private(set) var conversations: [String: Loadable<PullRequestConversation>] = [:]
+    /// `GET /dev/prs/{id}/viewed`, by PR, with a tap on a file's box already in.
+    private(set) var viewedFiles: [String: Loadable<PullRequestViewedFiles>] = [:]
+    /// The viewed boxes with a write on the way (`pr` and path).
+    private(set) var savingViewed: Set<String> = []
+    /// `GET /dev/prs/{id}/merge-queue`, by PR.
+    private(set) var mergeQueues: [String: Loadable<PullRequestMergeQueue>] = [:]
+    /// `GET /dev/prs/{id}/stack`, by PR.
+    private(set) var stacks: [String: Loadable<PullRequestStack>] = [:]
+    /// `GET /dev/prs/{id}/threads`, by PR.
+    private(set) var threadStates: [String: Loadable<PullRequestThreadStates>] = [:]
     /// `GET /dev/prs/{id}/notes`, by PR, with the optimistic changes already in.
     private(set) var pullRequestNotes: [String: Loadable<PullRequestNotes>] = [:]
     /// Notes being added, by PR: pinned with a progress mark, or failed with Réessayer.
@@ -459,6 +469,126 @@ final class DevStore {
         guard Self.isHeadMoved(error) else { return }
         await loadConversation(pr: id)
         if pullRequestFiles[id] != nil { await loadFiles(pr: id) }
+        if viewedFiles[id] != nil { await loadViewed(pr: id) }
+        if threadStates[id] != nil { await loadThreadStates(pr: id) }
+        if stacks[id] != nil { await loadStack(pr: id) }
+    }
+
+    // MARK: Viewed files, merge queue, stack, threads resolved after a push (§7.4)
+
+    /// The files the hub's GitHub user marked viewed (feature `dev_pr_viewed`).
+    func loadViewed(pr id: String) async {
+        await repository.load(Routes.Dev.viewed(pr: id), current: viewedFiles[id] ?? .empty) {
+            self.viewedFiles[id] = $0
+        }
+    }
+
+    func viewed(pr id: String) -> Loadable<PullRequestViewedFiles> {
+        viewedFiles[id] ?? .empty
+    }
+
+    /// A file marked viewed (or not) on GitHub, at the head shown. Shown at once; put back, with
+    /// the reason, when GitHub or the hub says no. A file with a write on the way ignores a second tap.
+    func setViewed(pr id: String, head: String, path: String, viewed: Bool) async throws(APIError) {
+        let key = "\(id)\n\(path)"
+        guard !savingViewed.contains(key) else { return }
+        let before = viewedFiles[id]
+        savingViewed.insert(key)
+        defer { savingViewed.remove(key) }
+        if let current = before?.value {
+            var shown = current
+            if viewed { shown.viewed.insert(path) } else { shown.viewed.remove(path) }
+            viewedFiles[id] = .fresh(shown, at: HubClock.now)
+        }
+        do throws(APIError) {
+            let answer = try await repository.client.send(
+                Routes.Dev.setViewed(pr: id, PullRequestViewedRequest(head: head, paths: [path], viewed: viewed)))
+            let truncated = before?.value?.truncated ?? false
+            viewedFiles[id] = .fresh(PullRequestViewedFiles(head: answer.head, viewed: answer.viewed, truncated: truncated), at: HubClock.now)
+        } catch {
+            viewedFiles[id] = before
+            await reloadAfterRefusal(pr: id, error)
+            throw error
+        }
+    }
+
+    func isSavingViewed(pr id: String, path: String) -> Bool { savingViewed.contains("\(id)\n\(path)") }
+
+    /// Whether the base branch has a merge queue, and the PR's place in it (feature `dev_merge_queue`).
+    func loadMergeQueue(pr id: String) async {
+        await repository.load(Routes.Dev.mergeQueue(pr: id), current: mergeQueues[id] ?? .empty) {
+            self.mergeQueues[id] = $0
+        }
+    }
+
+    func mergeQueue(pr id: String) -> Loadable<PullRequestMergeQueue> {
+        mergeQueues[id] ?? .empty
+    }
+
+    /// The PR added to the merge queue (`enqueued` true) or taken out, at the head shown.
+    func setMergeQueue(pr id: String, head: String, enqueued: Bool) async throws(APIError) {
+        let answer: PullRequestMergeQueueResponse
+        do throws(APIError) {
+            answer = try await repository.client.send(
+                Routes.Dev.setMergeQueue(pr: id, PullRequestMergeQueueRequest(head: head, enqueued: enqueued)))
+        } catch {
+            await reloadAfterRefusal(pr: id, error)
+            if Self.isHeadMoved(error) { await loadMergeQueue(pr: id) }
+            throw error
+        }
+        edit { $0.replace(answer.pr) }
+        if let queue = answer.mergeQueue { mergeQueues[id] = .fresh(queue, at: HubClock.now) }
+        await reloadAfterAction(pr: id)
+    }
+
+    /// The stack the PR is in (feature `dev_pr_stacks`).
+    func loadStack(pr id: String) async {
+        await repository.load(Routes.Dev.stack(pr: id), current: stacks[id] ?? .empty) {
+            self.stacks[id] = $0
+        }
+    }
+
+    func stack(pr id: String) -> Loadable<PullRequestStack> {
+        stacks[id] ?? .empty
+    }
+
+    /// A PR opened from `request.branch` onto this PR's branch, at the head shown. `key` is the
+    /// sheet's own, so a second tap opens one.
+    @discardableResult
+    func openOnTop(pr id: String, _ request: StackOnTopRequest, key: String) async throws(APIError) -> StackedPullRequest {
+        let answer: StackOnTopResponse
+        do throws(APIError) {
+            answer = try await repository.client.send(Routes.Dev.openOnTop(pr: id, request, idempotencyKey: key))
+        } catch {
+            await reloadAfterRefusal(pr: id, error)
+            throw error
+        }
+        await loadStack(pr: id)
+        return answer.pull
+    }
+
+    /// The review threads, and the ones set to resolve after a push (feature `dev_thread_resolve`).
+    func loadThreadStates(pr id: String) async {
+        await repository.load(Routes.Dev.threads(pr: id), current: threadStates[id] ?? .empty) {
+            self.threadStates[id] = $0
+        }
+    }
+
+    func threadStates(pr id: String) -> Loadable<PullRequestThreadStates> {
+        threadStates[id] ?? .empty
+    }
+
+    /// A thread opted in to be resolved once a new commit follows (`enabled` true), or out, at the
+    /// head shown.
+    func setResolveAfterPush(pr id: String, head: String, thread: String, enabled: Bool) async throws(APIError) {
+        do throws(APIError) {
+            _ = try await repository.client.send(
+                Routes.Dev.resolveAfterPush(pr: id, ResolveAfterPushRequest(head: head, comments: [thread], enabled: enabled)))
+        } catch {
+            await reloadAfterRefusal(pr: id, error)
+            throw error
+        }
+        await loadThreadStates(pr: id)
     }
 
     /// `409 head_moved`: the PR got a push after the head the app sent.

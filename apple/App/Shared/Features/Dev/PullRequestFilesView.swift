@@ -109,6 +109,9 @@ struct PullRequestFilesView: View {
         .task(id: LoadKey(pr: pr.id, updated: pr.updated)) {
             if keepsNotes { await store.loadNotes(pr: pr.id) }
         }
+        .task(id: LoadKey(pr: pr.id, updated: pr.updated)) {
+            if HubCapabilities.markingFilesViewed, pr.host == .github { await store.loadViewed(pr: pr.id) }
+        }
         .onChange(of: loaded.value?.head) { _, _ in selection = nil }
         .sheet(item: $writing) { composer in
             DiffNoteComposerSheet(composer: composer) { text in save(composer, text: text, pr: pr) }
@@ -149,6 +152,7 @@ struct PullRequestFilesView: View {
     private func reload(_ pr: PullRequest) async {
         await store.loadFiles(pr: pr.id)
         if keepsNotes { await store.loadNotes(pr: pr.id) }
+        if HubCapabilities.markingFilesViewed, pr.host == .github { await store.loadViewed(pr: pr.id) }
     }
 
     // MARK: Notes
@@ -291,6 +295,24 @@ struct PullRequestFilesView: View {
         return head
     }
 
+    /// The "Vu" box of a file, once GitHub's viewed state is read; it writes only where the server
+    /// may act on this open PR, at the files' head.
+    private func viewedToggle(_ file: PullRequestFile, files: PullRequestFiles, pr: PullRequest) -> ViewedToggle? {
+        guard HubCapabilities.markingFilesViewed, pr.host == .github, let state = store.viewed(pr: pr.id).value else { return nil }
+        let head = commentsLines(files, pr: pr)
+        let isViewed = state.contains(file.path)
+        return ViewedToggle(
+            isViewed: isViewed, isEnabled: head != nil && !store.isSavingViewed(pr: pr.id, path: file.path)
+        ) {
+            guard let head else { return }
+            Task {
+                await actions.onConversation(nil, symbol: "checkmark.square") {
+                    () async throws(APIError) in try await store.setViewed(pr: pr.id, head: head, path: file.path, viewed: !isViewed)
+                }
+            }
+        }
+    }
+
     /// A short PR opens with its files unfolded.
     private static let unfoldedUpTo = 3
 
@@ -319,7 +341,7 @@ struct PullRequestFilesView: View {
                     FileCard(
                         file: file, isUnfolded: unfolded?.contains(file.path) == true,
                         asks: asks != nil, comments: comments != nil, notes: notes,
-                        savingNotes: store.savingNotes
+                        savingNotes: store.savingNotes, viewed: viewedToggle(file, files: files, pr: pr)
                     ) {
                         withAnimation(HubMotion.spring) { toggle(file.path) }
                     } explain: { hunk in
@@ -483,6 +505,14 @@ private struct AskedHunk: Identifiable {
 
 // MARK: - A file
 
+/// A file's "Vu" box (`dev_pr_viewed`): GitHub's state for the hub's user, and what a tap does.
+struct ViewedToggle {
+    let isViewed: Bool
+    /// Off while the server may not act, offline, or a write for this file is on the way.
+    let isEnabled: Bool
+    let action: () -> Void
+}
+
 /// One changed file: its status, path and counts, unfolding to its hunks, or to its two sides
 /// for an image a session changed (§8.12). A session's Modifications screen draws its files
 /// with it too.
@@ -496,6 +526,8 @@ struct FileCard: View {
     /// Review notes: lines to pick, notes pinned under them.
     let notes: DiffNotes?
     let savingNotes: Set<String>
+    /// "Vu", synced with GitHub (`dev_pr_viewed`); nil where the hub offers none.
+    var viewed: ViewedToggle?
     let toggle: () -> Void
     let explain: (DiffHunk) -> Void
     let ask: (DiffHunk) -> Void
@@ -503,7 +535,14 @@ struct FileCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
+            if let viewed {
+                HStack(spacing: 0) {
+                    header
+                    viewedButton(viewed)
+                }
+            } else {
+                header
+            }
             if isUnfolded {
                 Divider()
                 if let image = file.image {
@@ -579,6 +618,23 @@ struct FileCard: View {
         .accessibilityLabel(accessibilityText)
         .accessibilityValue(isUnfolded ? DevCopy.string("dev.files.unfolded") : DevCopy.string("dev.files.folded"))
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// The file's "Vu" box: GitHub's own state, ticked on every device.
+    private func viewedButton(_ viewed: ViewedToggle) -> some View {
+        Button(action: viewed.action) {
+            Image(systemName: viewed.isViewed ? "checkmark.square.fill" : "square")
+                .font(.title3)
+                .foregroundStyle(viewed.isViewed ? Color.hub.tint : .secondary)
+                .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(!viewed.isEnabled)
+        .padding(.trailing, Spacing.s)
+        .accessibilityLabel(DevCopy.string("dev.viewed.label \(file.path)"))
+        .accessibilityValue(viewed.isViewed ? DevCopy.string("dev.viewed.on") : DevCopy.string("dev.viewed.off"))
+        .accessibilityAddTraits(.isToggle)
     }
 
     private var accessibilityText: String {

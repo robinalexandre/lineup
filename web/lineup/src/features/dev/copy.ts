@@ -2617,6 +2617,7 @@ const zh: typeof fr = {
 export const devCopy = localized({ fr, en, es, zh });
 // Exported here too so the copy checks (shared/copy.test.ts) read it.
 export { relatedCopy } from './relatedCopy';
+export { prExtrasCopy } from './prExtrasCopy';
 
 function englishDuration(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));

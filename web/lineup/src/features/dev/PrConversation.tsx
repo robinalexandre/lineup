@@ -5,19 +5,28 @@
  * commit shown here: a push in between and the server refuses it.
  */
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { conversationQuery, REACTIONS, type Conversation, type PrComment, type PullRequest, type Reaction } from '../../api/dev';
+import {
+  conversationQuery,
+  prThreadsQuery,
+  REACTIONS,
+  resolveAfterPush,
+  type Conversation,
+  type PrComment,
+  type PullRequest,
+  type Reaction,
+} from '../../api/dev';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
-import { offersAutoMerge, offersPrActions, offersPrManage } from '../../api/sessionFeedback';
+import { offersAutoMerge, offersPrActions, offersPrManage, offersThreadResolve } from '../../api/sessionFeedback';
 import { EmptyState, SkeletonRow } from '../../design/components';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { agoAge, parseInstant } from '../../shared/format';
 import { useNow } from '../../shared/hooks';
 import { DetailSection, type MenuEntry } from './components';
 import { useDevCommands } from './commands';
-import { devCopy } from './copy';
+import { devCopy, prExtrasCopy } from './copy';
 import { isFinal, prRef } from './model';
 
 export const REACTION_EMOJI: Record<Reaction, string> = {
@@ -103,6 +112,18 @@ export function ConversationSection({ pr, offline }: { pr: PullRequest; offline:
   const c = commands.pr(pr);
   const talk = query.data;
   const acts = talk?.can_act === true && !offline;
+  const queryClient = useQueryClient();
+  const afterPush = acts && talk?.state === 'open' && offersThreadResolve() && pr.host === 'github';
+  const threadsQuery = useQuery({ ...prThreadsQuery(hub, pr.id), enabled: afterPush });
+  const followed = new Map((threadsQuery.data?.threads ?? []).map((t) => [t.comment, t]));
+  const follow = async (head: string, comment: string, enabled: boolean) => {
+    try {
+      await resolveAfterPush(hub, pr.id, head, [comment], enabled);
+      void queryClient.invalidateQueries({ queryKey: prThreadsQuery(hub, pr.id).queryKey });
+    } catch (error) {
+      commands.actions.failed(error);
+    }
+  };
 
   if (!offersPrActions() || pr.host !== 'github') return null;
   const threads = talk ? orderThreads(threadsOf(talk.comments), talk.comments, newestFirst) : [];
@@ -164,10 +185,22 @@ export function ConversationSection({ pr, offline }: { pr: PullRequest; offline:
                     {devCopy.conversation.reply}
                   </button>
                 ) : null}
+                {afterPush && thread[0]!.kind === 'review' && followed.get(thread[0]!.id)?.resolved === false ? (
+                  <label className="t-caption dev-thread__after-push">
+                    <input
+                      type="checkbox"
+                      checked={followed.get(thread[0]!.id)!.after_push}
+                      aria-label={prExtrasCopy.threads.label(thread[0]!.file ?? thread[0]!.id)}
+                      onChange={(e) => void follow(talk.head, thread[0]!.id, e.target.checked)}
+                    />{' '}
+                    {prExtrasCopy.threads.afterPush}
+                  </label>
+                ) : null}
               </li>
             ))}
           </ul>
           {talk.truncated ? <p className="field__help">{devCopy.conversation.truncated}</p> : null}
+          {afterPush && followed.size > 0 ? <p className="field__help">{prExtrasCopy.threads.footnote}</p> : null}
           {acts ? (
             <div className="dev-thread__actions">
               <button type="button" className="button" onClick={() => c.comment({ head: talk.head }, prRef(pr))}>

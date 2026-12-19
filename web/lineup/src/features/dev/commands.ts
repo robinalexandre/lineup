@@ -14,6 +14,7 @@ import {
   rerunCheck,
   setAutoMerge,
   setDraft,
+  setMergeQueue,
   setPrState,
   type CommentBody,
   type Reaction,
@@ -27,7 +28,7 @@ import { draftHandoff } from '../../api/delegate';
 import type { BatchItem, HunkRef } from '../../api/sessionFeedback';
 import { hub } from '../../api/hub';
 import { paths } from '../../app/links';
-import { devCopy } from './copy';
+import { devCopy, prExtrasCopy } from './copy';
 import { useDevUi } from './DevUi';
 import { issueRef, prRef, rerunnableChecks, runTitle } from './model';
 import { useDevActions } from './useDev';
@@ -87,6 +88,20 @@ export function useDevCommands() {
               actions.host(
                 enabled ? devCopy.batch.autoMergeEnabled(ref) : devCopy.batch.autoMergeDisabled(ref),
                 () => setAutoMerge(hub, item.id, head, enabled),
+                (data, answer) => putPr(data, answer.pr),
+              ),
+          }),
+        setMergeQueue: (head: string, base: string, enqueued: boolean) =>
+          ui.open({
+            kind: 'confirm',
+            title: enqueued
+              ? prExtrasCopy.queue.confirmAdd(ref, base, head.slice(0, 7))
+              : prExtrasCopy.queue.confirmRemove(ref),
+            button: enqueued ? prExtrasCopy.queue.add : prExtrasCopy.queue.remove,
+            onConfirm: () =>
+              actions.host(
+                enqueued ? prExtrasCopy.queue.added(ref) : prExtrasCopy.queue.removed(ref),
+                () => setMergeQueue(hub, item.id, head, enqueued),
                 (data, answer) => putPr(data, answer.pr),
               ),
           }),

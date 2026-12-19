@@ -16,7 +16,15 @@ import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { newIdempotencyKey } from '../../api/client';
-import { prFilesQuery, type ChangedFile, type DiffHunk, type PullRequest } from '../../api/dev';
+import {
+  prFilesQuery,
+  prViewedQuery,
+  setFilesViewed,
+  type ChangedFile,
+  type DiffHunk,
+  type PullRequest,
+  type ViewedFiles,
+} from '../../api/dev';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import {
@@ -32,7 +40,7 @@ import {
   type NoteSide,
   type PrNote,
 } from '../../api/prNotes';
-import { offersHunkQuestions, offersSessionFeedback, serverCode, type HunkRef } from '../../api/sessionFeedback';
+import { offersHunkQuestions, offersPrViewed, offersSessionFeedback, serverCode, type HunkRef } from '../../api/sessionFeedback';
 import { paths } from '../../app/links';
 import { EmptyState, SkeletonRow } from '../../design/components';
 import { Icon } from '../../design/Icon';
@@ -41,7 +49,7 @@ import { agoAge, parseInstant } from '../../shared/format';
 import { mutateOptimistic, rollbackReason, useOptimistic, type OptimisticResult } from '../../shared/optimistic';
 import { ActionBar, Caption, DetailHeader, DetailSection, HostChip, Modal } from './components';
 import { useDevCommands } from './commands';
-import { devCopy } from './copy';
+import { devCopy, prExtrasCopy } from './copy';
 import { isFinal, prRef } from './model';
 import { useConversation } from './PrConversation';
 import { Discardable } from './sheets';
@@ -306,9 +314,31 @@ export function PullRequestFiles({ pr }: { pr: PullRequest }) {
   const resolvedCount = saved.filter((n) => n.resolved).length;
   const sends = notesOn && !final && offersSessionFeedback();
 
+  const viewedOn = offersPrViewed() && pr.host === 'github';
+  const viewedKey = prViewedQuery(hub, pr.id).queryKey;
+  const viewedQuery = useQuery({ ...prViewedQuery(hub, pr.id), enabled: viewedOn });
+  const viewedPaths = useMemo(() => new Set(viewedQuery.data?.viewed ?? []), [viewedQuery.data]);
+  const toggleViewed = async (path: string, value: boolean, head: string) => {
+    const before = queryClient.getQueryData<ViewedFiles>(viewedKey);
+    const current = before?.viewed ?? [];
+    queryClient.setQueryData<ViewedFiles>(viewedKey, {
+      head,
+      truncated: before?.truncated ?? false,
+      viewed: value ? [...current, path] : current.filter((other) => other !== path),
+    });
+    try {
+      const answer = await setFilesViewed(hub, pr.id, head, [path], value);
+      queryClient.setQueryData<ViewedFiles>(viewedKey, { head, truncated: before?.truncated ?? false, viewed: answer.viewed });
+    } catch (error) {
+      void queryClient.invalidateQueries({ queryKey: viewedKey });
+      commands.actions.failed(error);
+    }
+  };
+
   const reload = () => {
     void query.refetch();
     void notesQuery.refetch();
+    if (viewedOn) void viewedQuery.refetch();
   };
 
   const select = (file: ChangedFile, hunk: DiffHunk, line: NumberedLine, extend: boolean) =>
@@ -391,6 +421,15 @@ export function PullRequestFiles({ pr }: { pr: PullRequest }) {
               selection={selection?.path === file.path ? selection : null}
               pinned={placement.byRow}
               noteActions={noteActions}
+              viewed={
+                viewedOn && viewedQuery.data
+                  ? {
+                      checked: viewedPaths.has(file.path),
+                      disabled: !comments,
+                      onChange: (value) => void toggleViewed(file.path, value, data.head),
+                    }
+                  : undefined
+              }
               onSelect={(hunk, line, extend) => select(file, hunk, line, extend)}
               onClearSelection={() => setSelection(null)}
               onAddNote={(s) => {
@@ -415,6 +454,7 @@ export function PullRequestFiles({ pr }: { pr: PullRequest }) {
           ))}
           {data.truncated ? <Caption icon="dot">{devCopy.files.moreFiles(data.changed_files)}</Caption> : null}
           {asks ? <Caption icon="code">{devCopy.files.asksFootnote}</Caption> : null}
+          {viewedOn && viewedQuery.data ? <Caption icon="dot">{prExtrasCopy.viewed.footnote}</Caption> : null}
           {writes ? (
             <Caption icon="comment">{devCopy.notes.footnote}</Caption>
           ) : comments ? (
@@ -497,6 +537,7 @@ export function FileDiff<S extends ShownNote<PrNote, unknown>>({
   onComment,
   bare = false,
   cutText = devCopy.files.fileCut,
+  viewed,
 }: {
   file: ChangedFile;
   asks: boolean;
@@ -515,6 +556,8 @@ export function FileDiff<S extends ShownNote<PrNote, unknown>>({
   bare?: boolean;
   /** Said under a file cut short. */
   cutText?: string;
+  /** The file's "viewed" box, synced with GitHub (`dev_pr_viewed`). */
+  viewed?: { checked: boolean; disabled: boolean; onChange: (viewed: boolean) => void } | undefined;
 }) {
   const gutter = notes || onComment !== undefined;
   const body = (
@@ -644,7 +687,27 @@ export function FileDiff<S extends ShownNote<PrNote, unknown>>({
   );
   if (bare) return body;
   return (
-    <DetailSection title={file.path} bare accessory={<FileCounts file={file} />}>
+    <DetailSection
+      title={file.path}
+      bare
+      accessory={
+        <>
+          {viewed ? (
+            <label className="t-caption dev-files__viewed">
+              <input
+                type="checkbox"
+                checked={viewed.checked}
+                disabled={viewed.disabled}
+                aria-label={prExtrasCopy.viewed.labelFor(file.path)}
+                onChange={(e) => viewed.onChange(e.target.checked)}
+              />{' '}
+              {prExtrasCopy.viewed.label}
+            </label>
+          ) : null}
+          <FileCounts file={file} />
+        </>
+      }
+    >
       {body}
     </DetailSection>
   );

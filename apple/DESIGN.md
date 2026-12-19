@@ -986,6 +986,24 @@ inline ("rien n’a été fait") and the sheet stops sending until it is opened 
 gains a "Relecteurs demandés : …" line. On a failed GitHub run, "Relancer les jobs en échec"
 (`arrow.clockwise`, in the `ellipsis` menu, after a confirmation) re-runs only the failed jobs.
 
+**Fichiers vus, file de fusion, pile de PR, fils résolus après un push** (with the hub's
+`dev_pr_viewed`, `dev_merge_queue`, `dev_pr_stacks` and `dev_thread_resolve`, API §7.4; each on its own
+name, none shown on an older hub). Each file card of a GitHub PR's files gets a "Vu" box at its
+trailing edge (`square` / `checkmark.square.fill`, GitHub's own state for the hub's user, so it follows
+the user to GitHub's page): a tap shows at once and is put back, with the reason, when GitHub or the hub
+says no; it writes only where the server may act on this open PR, at the files' head, and says a
+`head_moved` plainly like every conversation action. In the `…` menu of an open PR, "Ajouter à la file de
+fusion" (`arrow.triangle.merge`) appears only when the PR's base branch has a merge queue (and the PR is
+not a draft), after a confirmation naming the PR, the base and the commit; once queued the state card says
+"Dans la file de fusion, position 2" and the entry becomes "Retirer de la file de fusion". "Pile de PR"
+lists the PRs this one is stacked on and the ones stacked on it, indented by depth, the PR itself marked;
+a row opens the PR when the hub follows it, else GitHub. A merged base, a fork of PRs on one branch, a loop
+of branches or a cut stack is said under the list. Its header's "Ouvrir une PR au-dessus" opens a sheet
+(`PullRequestStackSheet`): a branch of the repository, a title, a description, a draft switch, sent at the
+head shown with its own key; GitHub's refusal shows as it says it. On an unresolved review thread, "Résoudre
+après le prochain push" is a box the user ticks per thread: only those are resolved on GitHub, once, after
+a new head commit, and a thread someone answers meanwhile stays open; the footnote says so.
+
 **Plusieurs points à envoyer** (with the hub's `dev_batch_send`, API §8.5; an open PR with at
 least two things to send). A section above "Fichiers modifiés" lists the PR's failed checks,
 the comments people wrote and its conflict as rows with a tick (`circle` / `checkmark.circle.fill`,

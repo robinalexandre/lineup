@@ -1918,6 +1918,10 @@ needs no `HUB_GITHUB_ACTIONS`:
 | `POST /dev/prs/{id}/auto-merge` (feature `dev_auto_merge`) | `{"head", "enabled": bool}` | `{"pr": PR, "auto_merge": bool}` |
 | `POST /dev/prs/{id}/reviewers` (feature `dev_pr_manage`) | `{"head", "add"?: [login], "remove"?: [login]}` (each up to 15 GitHub logins) | `{"pr": PR, "reviewers": [login]}` |
 | `POST /dev/prs/{id}/edit` (feature `dev_pr_manage`) | `{"head", "title"?: string (1-256, one line), "description"?: string (≤ 60000)}` | `{"pr": PR, "title": string, "description": string \| null}` |
+| `GET` / `POST /dev/prs/{id}/viewed` (feature `dev_pr_viewed`) | `{"head", "paths": [path], "viewed": bool}` | `{"head", "viewed": [path], "changed": n}` |
+| `GET` / `POST /dev/prs/{id}/merge-queue` (feature `dev_merge_queue`) | `{"head", "enqueued": bool}` | `{"pr": PR, "merge_queue": {…}}` |
+| `GET` / `POST /dev/prs/{id}/stack` (feature `dev_pr_stacks`) | `{"head", "branch", "title", "description"?, "draft"?}` | `201 {"pull": {…}}` |
+| `GET /dev/prs/{id}/threads`, `POST /dev/prs/{id}/threads/resolve-after-push` (feature `dev_thread_resolve`) | `{"head", "comments": ["review/<n>"], "enabled"?: bool}` | `{"pending": […]}` |
 
 - **Reviewers and edit** (feature `dev_pr_manage`, listed with `dev`; an older server lists no
   such name and answers `404`: the app hides them). The conversation gains `title`,
@@ -1933,6 +1937,54 @@ needs no `HUB_GITHUB_ACTIONS`:
   `description: null` and a change to it answers `409 host_refused` (edit it on GitHub); a
   title or description that looks like a key or a token answers `422` and nothing is sent. The
   `head` check below applies to both.
+
+- **Files viewed** (feature `dev_pr_viewed`, listed with `dev`; an older server answers `404`).
+  `GET /dev/prs/{id}/viewed` → `{"head", "viewed": [path], "truncated": bool}`: the files the
+  token's user marked viewed on GitHub (`viewerViewedState` is `VIEWED`; `DISMISSED`, a viewed
+  file changed since, counts as not viewed), read through GraphQL (up to 300 files; needs no
+  actions switch). `POST /dev/prs/{id}/viewed` `{"head", "paths": [path] (1-100), "viewed": bool}`
+  → `{"head", "viewed": [path], "changed": n}` marks or unmarks them (`markFileAsViewed`,
+  `unmarkFileAsViewed`), only the ones whose state differs; a path the PR does not hold answers
+  `404`. The `head` check below applies.
+- **Merge queue** (feature `dev_merge_queue`). `GET /dev/prs/{id}/merge-queue` → `{"head",
+  "base", "available": bool, "in_queue": bool, "position": n | null, "state": "QUEUED" |
+  "AWAITING_CHECKS" | "MERGEABLE" | "UNMERGEABLE" | "LOCKED" | null}`: `available` is whether
+  the repository has a merge queue for the PR's base branch. `POST /dev/prs/{id}/merge-queue`
+  `{"head", "enqueued": bool}` → `{"pr": PR, "merge_queue": {…as above}}` adds the PR
+  (`enqueuePullRequest`) or takes it out (`dequeuePullRequest`); only an open PR that is not a
+  draft joins, on a base branch that has a queue (`409 host_refused` otherwise, GitHub's own
+  refusal in its words); already as asked, nothing is asked of GitHub. The commit shown goes
+  to GitHub as `expectedHeadOid`; when GitHub refuses, the PR is read again and a head other
+  than `head` answers `409 head_moved`, whatever GitHub's wording.
+- **Stacked PRs** (feature `dev_pr_stacks`). `GET /dev/prs/{id}/stack` → `{"stack": [{"number",
+  "title", "state": "open" | "merged" | "closed", "draft", "url", "head", "base", "id": hub id
+  | null, "current": bool, "parent": number | null, "depth": n}], "forks": bool, "cycle": bool,
+  "truncated": bool, "base_gone": bool}`, root first, each PR before the ones based on it. The
+  PR above is the one whose head branch (in this repository) is this PR's base: an open one,
+  else a merged or closed one only when that branch has exactly one finished PR (several mean
+  a long-lived branch); the walk never goes above the repository's default branch, and ends at a merged or closed PR
+  (`base_gone`) and at a PR met twice (`cycle`). The PRs below are the open ones whose base is a
+  PR's head branch; several on one branch are a `fork`. The walk is capped (10 above, 5 deep, 30
+  PRs, 12 GitHub listings) and says so (`truncated`). `POST /dev/prs/{id}/stack` `{"head",
+  "branch", "title", "description"?, "draft"?}` → `201 {"pull": {…a stack entry}}` opens a PR
+  from `branch` onto this PR's head branch, as the user. Only an open PR whose branch is in this
+  repository (`409 host_refused` otherwise); `branch` is a branch name of the repository (`422`),
+  never one already in the stack nor the stack's root base (`409`, a loop); GitHub's own refusal
+  (no commits between, a PR already exists) is said in its words.
+- **Review threads resolved after a push** (feature `dev_thread_resolve`).
+  `GET /dev/prs/{id}/threads` → `{"head", "threads": [{"comment": "review/<n>", "resolved":
+  bool, "after_push": bool}]}`, one per review thread, named by its first comment.
+  `POST /dev/prs/{id}/threads/resolve-after-push` `{"head", "comments": ["review/<n>"] (1-30),
+  "enabled"?: bool (default true)}` → `{"pending": [{"comment", "head", "added"}]}` opts the
+  threads in (only an open PR; each must be the first comment of an unresolved thread, else
+  `404`; one already resolved is skipped) or out (`enabled: false`). The hub keeps each choice
+  with `head` in `HUB_DIR/pr-thread-resolves.json` (kept 30 days), and at each GitHub poll
+  interval (5 minutes without the poll, 1 minute at least) reads the PR: once its head is
+  another commit, the thread is resolved (`resolveReviewThread`) and the choice forgotten, so
+  a thread reopened later is never resolved again. A thread someone other than the token's
+  user answered since, one already resolved and one GitHub refuses three times are dropped,
+  left as they are. Nothing is resolved while host actions are off; the choices wait. Any new
+  head commit counts: the hub cannot tell the session's push from another.
 
 - **Auto-merge** goes through GitHub's GraphQL API (`enablePullRequestAutoMerge`,
   `disablePullRequestAutoMerge`): `true` merges the PR by itself once the checks and reviews
@@ -4820,7 +4872,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /dev/prs/{id}/files` (feature `dev_pr_files`) | `app` | §7.1 |
 | `POST /dev/prs/{id}/read`, `PUT`/`DELETE /dev/prs/{id}/ack`, `POST /dev/prs/ack-all`, `PUT`/`DELETE /dev/prs/{id}/park`, `DELETE /dev/prs/{id}`, `POST /dev/reviews/{id}/track`, `PUT`/`DELETE /dev/builds/{id}/ack`, `POST /dev/issues/{id}/read`, `DELETE /dev/issues/{id}`, `DELETE /dev/issues`, `POST /dev/news/read` | `app` | §7.2 |
 | `POST /dev/prs/{id}/approve`, `/merge`, `/checks/rerun`, `POST /dev/builds/{id}/rerun` | `app` | §7.3 |
-| `GET /dev/prs/{id}/conversation`, `POST /dev/prs/{id}/comments`, `/reactions`, `/ready`, `/state` (feature `dev_pr_actions`), `/auto-merge` (feature `dev_auto_merge`), `/reviewers`, `/edit` (feature `dev_pr_manage`) | `app` | §7.4 |
+| `GET /dev/prs/{id}/conversation`, `POST /dev/prs/{id}/comments`, `/reactions`, `/ready`, `/state` (feature `dev_pr_actions`), `/auto-merge` (feature `dev_auto_merge`), `/reviewers`, `/edit` (feature `dev_pr_manage`), `/viewed` (`dev_pr_viewed`), `/merge-queue` (`dev_merge_queue`), `/stack` (`dev_pr_stacks`), `/threads`, `/threads/resolve-after-push` (`dev_thread_resolve`) | `app` | §7.4 |
 | `GET /dev/deployments`, `POST /dev/deployments/{id}/review` (feature `dev_deployments`) | `app` | §7.5 |
 | `GET`/`POST /dev/prs/{id}/notes`, `PUT`/`DELETE /dev/prs/{id}/notes/{note_id}`, `POST /dev/prs/{id}/notes/sent` (feature `dev_pr_notes`) | `app` | §7.6 |
 | `GET`/`POST /dev/accounts`, `PUT`/`DELETE /dev/accounts/{id}`, `POST /dev/accounts/{id}/device`, `POST /dev/accounts/{id}/device/poll`, `GET /dev/accounts/{id}/repos`, `GET`/`PUT /dev/repos`, `PUT`/`DELETE /dev/repos/{id}` | `app` | §29 |

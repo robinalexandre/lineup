@@ -37,6 +37,7 @@ Last compared: 2026-12-07, file by file, after renaming the earlier build's pers
 | Onboarding: welcome, pairing (code, QR, link), confirmation, permissions, first space | same; here also **the hub's address** step and the `lineup://` scheme, so any hub pairs |
 | Demo mode ("Essayer la démo", banner, "Quitter la démo") | same |
 | Aujourd'hui: sentence, sections, "Réorganiser les sections", Perso hero, Now bar | same; a feature off on the hub leaves it (hub-driven) |
+| Pro: a GitHub PR's files marked "Vu" (GitHub's own state), "Ajouter à la file de fusion" where the repository has a merge queue, "Pile de PR" with "Ouvrir une PR au-dessus", and "Résoudre après le prochain push" on a review thread (hub-api.md §7.4) | hub-driven (`dev_pr_viewed`, `dev_merge_queue`, `dev_pr_stacks`, `dev_thread_resolve`, each on top of `dev_pr_actions`); nothing shows on an older hub. The web app has the same actions. **Not run against GitHub**, only against recorded answers and the hub's fake |
 | Pro: pull requests, reviews, pipelines, issues, "Confier à Claude" sheet, host actions | same; the Pro and Perso tabs (and Mac sidebar sections) leave when the hub serves nothing of that space, a link into it landing on Aujourd'hui (hub-driven) |
 | Rappels (Pro and Perso): list, detail, form, done / snooze / stop / restore / delete | same |
 | Handoffs: list, detail, edit, reply, new, launch, re-scope, send to the assistant | same; "send to the assistant" only while the hub serves `jobs` (hub-driven) |
