@@ -215,6 +215,7 @@ from lineup_agent.hub_signing import load_key, note_signer
 from lineup_agent.hub_space import open_space_settings
 from lineup_agent.hub_space import router as hub_space_router
 from lineup_agent.hub_store import HubStore
+from lineup_agent.hub_terminals import router as hub_terminals_router
 from lineup_agent.hub_usage import router as hub_usage_router
 from lineup_agent.hub_watches import router as hub_watches_router
 from lineup_agent.hub_webhook import HubWebhook
@@ -3511,6 +3512,7 @@ def start_hub(
             "sessions_files",
             "sessions_queue",
             "sessions_status",
+            "sessions_terminal",
         }
         if app.state.hub_push.enabled:
             # Each device's rules for the pushes of sessions (hub_session_live.py).
@@ -5124,6 +5126,7 @@ app.include_router(hub_agent_clis_router)
 app.include_router(hub_dev_servers_router)
 app.include_router(hub_session_git_router)
 app.include_router(hub_session_files_router)
+app.include_router(hub_terminals_router)
 app.include_router(hub_sessions_remote_router)
 app.include_router(hub_queue_routes_router)
 app.include_router(hub_automations_router)

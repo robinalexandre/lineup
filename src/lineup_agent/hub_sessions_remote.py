@@ -52,6 +52,7 @@ from lineup_agent import (
     hub_session_git,
     hub_session_handover,
     hub_session_prs,
+    hub_terminals,
     hub_worktree_manage,
 )
 from lineup_agent import hub_queue_control as queue_control
@@ -3068,6 +3069,9 @@ def _wait(request: Request) -> int:
 async def remote_overview(request: Request, _: AppDevice) -> Response:
     queue = remote_queue(request)
     machines = await _call(queue.machines, _runners(request), _known_machines(request))
+    for entry in machines:
+        # Each computer's own switch for terminals, as its runner last said it (§8.22).
+        entry["terminal"] = hub_terminals.switch_view(request, entry["machine"])
     return respond(
         request,
         {
@@ -3643,6 +3647,10 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
         found["file_requests"] = files.for_runner(machine)
         # The apps' requests to stop one sub-agent or task of a session (§8.17).
         found["task_stops"] = queue_control.stops_of(request).for_runner(machine)
+        # The apps' terminals waiting to open in a session's folder (hub_terminals.py, §8.22).
+        terminals = hub_terminals.state_of(request)
+        terminals.noted(machine, body.get("terminal"))
+        found["terminal_requests"] = terminals.for_runner(machine)
         asked = (
             found["commands"]
             or found["stop"]
@@ -3654,6 +3662,7 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
             or found["git_requests"]
             or found["file_requests"]
             or found["task_stops"]
+            or found["terminal_requests"]
         )
         if asked or loop.time() >= deadline:
             return respond(request, found)
@@ -3841,7 +3850,22 @@ async def session_rights(session_id: str, request: Request, _: AppDevice) -> Res
         found = await _call(remote_queue(request).rights, session_id)
     if found is None:
         raise not_found("No such session.")
+    # What an interactive terminal from the app may do there (§8.22).
+    found["terminal"] = {
+        "computer": hub_terminals.switch_view(request, _machine_of(request, session_id)),
+        "idle_seconds": {"app": hub_terminals.APP_IDLE, "input": hub_terminals.INPUT_IDLE},
+        "output_chars": hub_terminals.KEEP,
+        "kept_after_close": False,
+    }
     return respond(request, found)
+
+
+def _machine_of(request: Request, session_id: str) -> str | None:
+    store = session_store(request)
+    with store.lock:
+        found = store.db.execute("SELECT machine FROM sessions WHERE id = ?", (session_id,))
+        row = found.fetchone()
+    return row["machine"] if row else None
 
 
 def _rights(value: Any) -> dict[str, Any]:

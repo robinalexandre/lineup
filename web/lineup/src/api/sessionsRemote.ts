@@ -77,6 +77,8 @@ export interface RemoteMachine {
   ready: boolean;
   /** Shell commands from the app, the computer's own switch; null from a runner older than 1.3. */
   shell: ComputerSwitch;
+  /** Terminals from the app, the computer's own switch (runner 1.22); null before it says. */
+  terminal: ComputerSwitch;
   /** The hub expects a newer runner than this computer's; false on an older hub. */
   runner_needs_update: boolean;
   /** The worktree clean-up preview; null from a hub or a runner without it. */
@@ -367,6 +369,16 @@ export interface SessionRights {
   rights: Rights | null;
   /** How shell commands from the app run on the session's computer; null on a hub without them. */
   shell: ShellRights | null;
+  /** What a terminal from the app may do there; null on a hub without terminals. */
+  terminal: TerminalRights | null;
+}
+
+export interface TerminalRights {
+  computer: ComputerSwitch;
+  idle_seconds: { app: number; input: number };
+  output_chars: number;
+  /** Always false: nothing a terminal showed or took is kept once it closes. */
+  kept_after_close: boolean;
 }
 
 export interface ShellRights {
@@ -485,6 +497,7 @@ export function readMachine(raw: unknown): RemoteMachine | null {
     runner_version: str(m.runner_version),
     ready: bool(m.ready),
     shell: switchOf(m.shell),
+    terminal: switchOf(m.terminal),
     runner_needs_update: bool(m.runner_needs_update),
     cleanup: readCleanup(m.cleanup),
     agents: readAgents(m.agents),
@@ -844,6 +857,19 @@ export function readSessionRights(raw: unknown, sessionId: string): SessionRight
     reported_at: str(s.reported_at),
     rights: readRights(s.rights),
     shell: readShellRights(s.shell),
+    terminal: readTerminalRights(s.terminal),
+  };
+}
+
+function readTerminalRights(raw: unknown): TerminalRights | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const t = obj(raw);
+  const idle = obj(t.idle_seconds);
+  return {
+    computer: switchOf(t.computer),
+    idle_seconds: { app: positive(idle.app) ?? 300, input: positive(idle.input) ?? 1800 },
+    output_chars: positive(t.output_chars) ?? 200_000,
+    kept_after_close: t.kept_after_close === true,
   };
 }
 
@@ -1143,4 +1169,103 @@ export async function getActivity(
 
 export async function getRights(client: HubClient, sessionId: string, signal?: AbortSignal): Promise<SessionRights> {
   return readSessionRights(await client.request<unknown>(`/sessions/${enc(sessionId)}/rights`, { signal }), sessionId);
+}
+
+// --- Terminals (docs/hub-api.md §8.22) ---------------------------------------------------
+
+export type TerminalState = 'opening' | 'open' | 'closed';
+
+export interface Terminal {
+  id: string;
+  machine: string;
+  session_id: string;
+  state: TerminalState;
+  cols: number;
+  rows: number;
+  exit_code: number | null;
+  detail: string | null;
+}
+
+/** What a terminal said from an offset on. `reset`: the offset was no longer kept, start again here. */
+export interface TerminalRead {
+  terminal: Terminal;
+  data: string;
+  offset: number;
+  reset: boolean;
+}
+
+export function readTerminal(raw: unknown): Terminal | null {
+  const t = obj(raw);
+  const id = str(t.id);
+  if (!id) return null;
+  return {
+    id,
+    machine: str(t.machine) ?? '',
+    session_id: str(t.session_id) ?? '',
+    state: oneOf(t.state, ['opening', 'open', 'closed'] as const, 'closed'),
+    cols: num(t.cols, 80),
+    rows: num(t.rows, 24),
+    exit_code: typeof t.exit_code === 'number' ? t.exit_code : null,
+    detail: str(t.detail),
+  };
+}
+
+const terminalOf = (raw: unknown): Terminal => {
+  const terminal = readTerminal(obj(raw).terminal);
+  if (!terminal) throw new Error('The hub answered without a terminal.');
+  return terminal;
+};
+
+/** Opens a terminal in the session's folder; only after the user chose to (`confirmed: true`). */
+export async function openTerminal(
+  client: HubClient,
+  body: { session_id: string; cols: number; rows: number; confirmed: true },
+  idempotencyKey: string,
+): Promise<Terminal> {
+  return terminalOf(await client.request<unknown>('/sessions/remote/terminals', { method: 'POST', body, idempotencyKey }));
+}
+
+export async function readTerminalOutput(
+  client: HubClient,
+  id: string,
+  after: number,
+  wait: number,
+  signal?: AbortSignal,
+): Promise<TerminalRead> {
+  const raw = obj(
+    await client.request<unknown>(`/sessions/remote/terminals/${enc(id)}`, {
+      query: { after: String(after), wait: String(wait) },
+      signal,
+      etag: false,
+    }),
+  );
+  const terminal = terminalOf(raw);
+  return { terminal, data: str(raw.data) ?? '', offset: num(raw.offset, after), reset: bool(raw.reset) };
+}
+
+/** Keys the user typed, relayed to the shell and kept nowhere (no idempotency key: a key is a record). */
+export async function typeInTerminal(client: HubClient, id: string, data: string): Promise<void> {
+  await client.request<unknown>(`/sessions/remote/terminals/${enc(id)}/input`, {
+    method: 'POST',
+    body: { data },
+    idempotencyKey: false,
+  });
+}
+
+export async function resizeTerminal(client: HubClient, id: string, cols: number, rows: number): Promise<void> {
+  await client.request<unknown>(`/sessions/remote/terminals/${enc(id)}/resize`, {
+    method: 'POST',
+    body: { cols, rows },
+    idempotencyKey: false,
+  });
+}
+
+export async function closeTerminal(client: HubClient, id: string): Promise<Terminal> {
+  return terminalOf(
+    await client.request<unknown>(`/sessions/remote/terminals/${enc(id)}/close`, {
+      method: 'POST',
+      body: {},
+      idempotencyKey: false,
+    }),
+  );
 }

@@ -70,6 +70,7 @@ import {
   serverCode,
   SHELL_TIMEOUTS,
   shellBlocker,
+  terminalBlocker,
   shownCommands,
   sniffImage,
   toggled,
@@ -91,6 +92,7 @@ import {
   queueOffered,
   quickCommandsOffered,
   shellOffered,
+  terminalOffered,
   STATUS_KEY,
   takeOverOffered,
   trusted,
@@ -102,6 +104,8 @@ import {
 import { ContinueButton, QueueActions, waitingOf } from './QueueActions';
 import { QuickCommandBar } from './QuickCommands';
 import { ShellConfirmDialog } from './ShellConfirmDialog';
+import { TerminalDialog } from './TerminalDialog';
+import { terminalCopy } from './terminalCopy';
 import { takeOverAgreed, TakeOverDialog } from './TakeOver';
 import './remote.css';
 
@@ -405,6 +409,8 @@ function Composer({
   const [closing, setClosing] = useState<'turn_end' | 'now' | null>(null);
   const [quick, setQuick] = useState<string | null>(null);
   const [shellHint, setShellHint] = useState(false);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  const [terminalHint, setTerminalHint] = useState(false);
   const blocker = sendBlocker(machine);
   // The field grows with what is typed, up to the height its style allows.
   useEffect(() => {
@@ -418,6 +424,10 @@ function Composer({
   const shellOff = shellShown ? shellBlocker(machine) : null;
   const inShell = shell && shellShown && !shellOff;
   const hint = shellOff && (shellHint || text.startsWith('!')) ? shellOff : null;
+
+  // A terminal exists only on a hub with `sessions_terminal`, for a computer that takes work now.
+  const terminalShown = terminalOffered() && !blocker;
+  const terminalOff = terminalShown ? terminalBlocker(machine) : null;
 
   const enterShell = (on: boolean) => {
     setShell(on);
@@ -730,6 +740,17 @@ function Composer({
             !
           </button>
         ) : null}
+        {terminalShown ? (
+          <button
+            type="button"
+            className="button button--plain remote-composer__terminal"
+            aria-disabled={terminalOff ? true : undefined}
+            title={terminalOff ?? terminalCopy.openHelp}
+            onClick={() => (terminalOff ? setTerminalHint(true) : setTerminalOpen(true))}
+          >
+            {terminalCopy.open}
+          </button>
+        ) : null}
         {takesImages && !inShell ? (
           <>
             <input
@@ -909,10 +930,19 @@ function Composer({
           {hint}
         </p>
       ) : null}
+      {terminalHint && terminalOff ? (
+        <p className="remote-composer__note t-footnote t-secondary" role="status">
+          <Icon name="terminal" size={12} />
+          {terminalOff}
+        </p>
+      ) : null}
       {problem ? (
         <p className="field__error" role="alert">
           {problem}
         </p>
+      ) : null}
+      {terminalOpen ? (
+        <TerminalDialog sessionId={sessionId} machine={machineName(machine)} onClose={() => setTerminalOpen(false)} />
       ) : null}
       {confirming && session ? (
         <ShellConfirmDialog

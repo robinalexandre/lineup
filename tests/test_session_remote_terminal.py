@@ -1,0 +1,305 @@
+"""An interactive terminal from the app on the computer (session_remote.py's TerminalRun,
+docs/hub-api.md §8.22): off until turned on here, a real pseudo-terminal in the session's own
+folder, what it prints redacted before it leaves, what is typed kept nowhere, and ended by the
+app's close, the shell's exit, its idle limit or the hub's silence."""
+
+from __future__ import annotations
+
+import os
+import sys
+import threading
+import time
+
+import pytest
+import test_session_remote as base
+from test_session_remote import SECRET, SESSION, runner, sr, su
+from test_session_shell import transcript_of
+
+files, hub, repo, paired = base.files, base.hub, base.repo, base.paired
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="a pseudo-terminal")
+ID = "tm_0123456789abcdef"
+
+
+class Hub:
+    """The terminal routes of the hub, in memory: what the runner says, the keys it is given."""
+
+    def __init__(self) -> None:
+        self.output: list[dict] = []
+        self.keys: list[str] = []
+        self.close = False
+        self.down = False
+        self.lock = threading.Lock()
+
+    def call(self, method, path, body=None, seconds=40.0):
+        if self.down:
+            raise su.Unreachable("down")
+        with self.lock:
+            if path.endswith("/output"):
+                self.output.append(body)
+                return {"close": self.close}
+            assert path.endswith("/input")
+            keys, self.keys = "".join(self.keys), []
+            close = self.close
+        if not keys and not close:
+            time.sleep(0.05)
+        return {"input": keys, "resize": None, "close": close}
+
+    def type(self, text):
+        with self.lock:
+            self.keys.append(text)
+
+    def said(self):
+        with self.lock:
+            return "".join(item.get("data", "") for item in self.output)
+
+    def ended(self):
+        with self.lock:
+            return next((item for item in self.output if item.get("ended")), None)
+
+    def wait_for(self, text, seconds=15.0):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if text in self.said():
+                return True
+            time.sleep(0.05)
+        return False
+
+    def wait_ended(self, seconds=15.0):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if self.ended() is not None:
+                return self.ended()
+            time.sleep(0.05)
+        return None
+
+
+def gone(pid: int) -> bool:
+    """Ended: no such process, or one nobody reaped yet (a zombie)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as fh:
+            return fh.read().rsplit(")", 1)[1].split()[0] == "Z"
+    except OSError:
+        return False
+
+
+def request(**extra):
+    return {"id": ID, "session_id": SESSION, "cols": 80, "rows": 24, **extra}
+
+
+def turned_on(files):
+    config = sr.load_config(files)
+    config["terminal"] = {"enabled": True}
+    sr.save_config(files, config)
+
+
+@pytest.fixture
+def shell(monkeypatch):
+    monkeypatch.setenv("SHELL", "/bin/sh")
+    monkeypatch.setenv("PS1", "")
+
+
+@pytest.fixture
+def started(paired, repo, shell):
+    transcript_of(paired, repo)
+    turned_on(paired)
+    found = runner(paired)
+    fake = Hub()
+    found.hub = fake
+    yield found, fake
+    for run in found.terminals.values():
+        run.stop()
+        run.thread.join(15)
+
+
+def open_one(found, **extra):
+    sr.terminals_step(found, [request(**extra)])
+    return found.terminals[ID]
+
+
+# --- The switch ----------------------------------------------------------------------------
+
+
+def test_it_is_off_until_turned_on_here(paired):
+    assert runner(paired).report(0)["terminal"] == "off"
+    assert sr.main(["terminal"], paired) == 0
+    assert sr.main(["terminal", "on"], paired) == 0
+    assert sr.terminal_on(sr.load_config(paired)) is (sys.platform != "win32")
+    assert runner(paired).report(0)["terminal"] == ("on" if sys.platform != "win32" else "off")
+    assert sr.main(["terminal", "off"], paired) == 0
+    assert runner(paired).report(0)["terminal"] == "off"
+    assert "Terminals" in sr.render_status(paired, sr.load_config(paired))
+
+
+def test_windows_never_says_on():
+    assert sr.terminal_on({"terminal": {"enabled": True}}, windows=True) is False
+    assert sr.terminal_on({"terminal": {"enabled": True}}, windows=False) is True
+    assert sr.terminal_on({"terminal": {"enabled": "yes"}}, windows=False) is False
+    assert sr.terminal_on({}, windows=False) is False
+
+
+def test_no_terminal_opens_while_the_switch_is_off(paired, repo, shell):
+    transcript_of(paired, repo)
+    found = runner(paired)
+    fake = found.hub = Hub()
+    sr.terminals_step(found, [request()])
+    assert fake.wait_ended()["ended"] is True
+    assert "off on this computer" in fake.ended()["detail"]
+    assert (
+        found.terminals == {} or not found.terminals[ID].alive() if ID in found.terminals else True
+    )
+
+
+def test_a_request_of_a_wrong_shape_is_dropped(started):
+    found, fake = started
+    bad = [
+        None,
+        "x",
+        request(id="../x"),
+        request(session_id="../../etc"),
+        request(cols=0),
+        request(rows=9999),
+        request(cols="80"),
+        request(cols=True),
+    ]
+    sr.terminals_step(found, bad)
+    assert found.terminals == {} and fake.output == []
+
+
+def test_a_computer_runs_only_a_few(started):
+    found, fake = started
+    for number in range(sr.MAX_TERMINALS + 1):
+        sr.terminals_step(found, [request(id=f"tm_{number:016x}")])
+    assert len(found.terminals) == sr.MAX_TERMINALS
+
+
+# --- What it prints ------------------------------------------------------------------------
+
+
+def test_a_secret_split_over_two_reads_is_still_masked():
+    stream = sr.TerminalStream()
+    first = stream.feed(f"export KEY={SECRET[:14]}".encode(), 0.0)
+    second = stream.feed(f"{SECRET[14:]}\r\n".encode(), 0.1)
+    assert SECRET not in first + second and SECRET[:14] not in first + second
+    assert (first + second).startswith("export KEY=") or "export" in first + second
+
+
+def test_a_held_word_is_released_after_a_moment_and_redacted():
+    stream = sr.TerminalStream()
+    assert stream.feed(b"prompt$ abcdefghijklmnop", 10.0) == "prompt$ "
+    assert stream.flush(10.1) == ""
+    assert stream.flush(10.3) == "abcdefghijklmnop"
+    assert stream.flush(11.0) == ""
+
+
+def test_short_words_and_multibyte_characters_pass_at_once():
+    stream = sr.TerminalStream()
+    assert stream.feed(b"ls", 0.0) == "ls"
+    raw = "caf\u00e9".encode()
+    assert stream.feed(raw[:4], 0.0) == "caf"
+    assert stream.feed(raw[4:], 0.0) == "\u00e9"
+
+
+# --- A real pseudo-terminal -----------------------------------------------------------------
+
+
+@posix_only
+def test_a_shell_runs_in_the_sessions_folder_and_its_output_and_exit_reach_the_hub(started, repo):
+    found, fake = started
+    run = open_one(found)
+    fake.type("pwd; echo sum-$((1+2))\n")
+    assert fake.wait_for("sum-3"), fake.said()
+    assert str(repo.resolve()) in fake.said().replace("\r", "")
+    assert fake.output[0]["opened"] is True
+    fake.type("exit 3\n")
+    end = fake.wait_ended()
+    assert end is not None and end["exit"] == 3
+    run.thread.join(15)
+    assert not run.alive()
+
+
+@posix_only
+def test_it_is_a_real_terminal_with_the_size_the_app_asked_for(started):
+    found, fake = started
+    open_one(found, cols=100, rows=30)
+    fake.type("stty size; tty; echo $TERM $LINEUP_TERMINAL\n")
+    assert fake.wait_for("xterm-256color 1"), fake.said()
+    assert "30 100" in fake.said() and "/dev/" in fake.said()
+
+
+@posix_only
+def test_what_it_prints_is_redacted_before_it_leaves_and_what_is_typed_is_not_logged(started):
+    found, fake = started
+    open_one(found)
+    fake.type(f"echo key={SECRET}\n")
+    assert fake.wait_for("key="), fake.said()
+    time.sleep(0.6)
+    assert SECRET not in fake.said() and SECRET[:20] not in fake.said()
+    log = found.files.log
+    assert SECRET[:20] not in (log.read_text(encoding="utf-8") if log.exists() else "")
+
+
+@posix_only
+def test_the_apps_close_ends_the_shell_and_what_it_started(started, tmp_path):
+    found, fake = started
+    run = open_one(found)
+    marker = tmp_path / "pid"
+    fake.type(f"sh -c 'echo $$ > {marker}; echo up-$$; exec sleep 300'\n")
+    assert fake.wait_for("up-")
+    end = time.monotonic() + 10
+    while not marker.exists() and time.monotonic() < end:
+        time.sleep(0.05)
+    child = int(marker.read_text())
+    fake.close = True
+    assert fake.wait_ended() is not None
+    run.thread.join(15)
+    assert not run.alive()
+    time.sleep(0.3)
+    assert gone(child)
+
+
+@posix_only
+def test_nothing_typed_for_a_while_closes_it(started, monkeypatch):
+    found, fake = started
+    monkeypatch.setattr(sr, "TERMINAL_IDLE", 0.3)
+    run = open_one(found)
+    end = fake.wait_ended()
+    assert end is not None and "nothing was typed" in end["detail"]
+    run.thread.join(15)
+
+
+@posix_only
+def test_a_hub_that_stays_silent_closes_it(started, monkeypatch):
+    found, fake = started
+    monkeypatch.setattr(sr, "TERMINAL_LOST", 0.3)
+    run = open_one(found)
+    assert fake.wait_for("") and fake.wait_ended(0.01) is None
+    fake.down = True
+    run.thread.join(20)
+    assert not run.alive()
+
+
+@posix_only
+def test_a_session_whose_folder_is_not_here_is_refused_with_a_reason(paired, shell):
+    turned_on(paired)
+    found = runner(paired)
+    fake = found.hub = Hub()
+    sr.terminals_step(found, [request()])
+    end = fake.wait_ended()
+    assert end is not None and "folder" in end["detail"]
+
+
+@posix_only
+def test_turning_the_switch_off_ends_the_terminals_at_the_next_step(started):
+    found, fake = started
+    run = open_one(found)
+    config = sr.load_config(found.files)
+    config["terminal"] = {"enabled": False}
+    found.config = config
+    sr.terminals_step(found, [])
+    assert fake.wait_ended() is not None
+    run.thread.join(15)

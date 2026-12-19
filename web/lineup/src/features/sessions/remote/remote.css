@@ -790,3 +790,34 @@
 .remote-gauge--warn .remote-gauge__fill {
   background-color: var(--status-attention);
 }
+
+/* A terminal from the app (docs/hub-api.md §8.22). */
+.terminal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.terminal__screen {
+  min-height: 320px;
+  height: 50vh;
+  padding: 6px;
+  background: #101114;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.terminal__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.terminal__bar .button.is-on {
+  background: var(--fill-selected);
+  color: var(--tint);
+}
+.terminal__custom {
+  display: inline-flex;
+}
+.terminal__note {
+  color: var(--label-secondary);
+}

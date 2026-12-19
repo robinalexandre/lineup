@@ -111,6 +111,8 @@ export const FEATURES = [
   // after a cut-off reply and one sub-agent or task stopped (§8.17): absent before, and none of it shows.
   'sessions_queue',
   'sessions_take_over',
+  // An interactive terminal in a session's folder, each computer turning it on itself (§8.22).
+  'sessions_terminal',
   // The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
   'sessions_last_reply',
   // A push when a run or a terminal session ends, and each device's delivery rules (§11.3).

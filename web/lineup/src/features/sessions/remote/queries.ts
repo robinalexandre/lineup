@@ -47,6 +47,11 @@ export function shellOffered(): boolean {
   return remoteOffered() && offers('sessions_shell');
 }
 
+/** Whether this hub opens an interactive terminal in a session's folder (`sessions_terminal`, §8.22). */
+export function terminalOffered(): boolean {
+  return remoteOffered() && offers('sessions_terminal');
+}
+
 /** Whether this hub lets the queue be edited, a failed message be retried and a task be stopped (`sessions_queue`, §8.17). */
 export function queueOffered(): boolean {
   return remoteOffered() && offers('sessions_queue');
