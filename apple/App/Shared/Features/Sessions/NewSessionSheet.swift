@@ -41,6 +41,8 @@ struct NewSessionSheet: View {
     @State private var prefillApplied = false
     @State private var baseChoice = BaseChoice.checkout
     @State private var baseRef = ""
+    /// A sparse-checkout preset of the folder's approved setup file; empty is the whole repository.
+    @State private var sparse = ""
     /// "Create another" keeps the sheet open after a start.
     @State private var another = false
     @State private var editingTemplate = false
@@ -80,6 +82,20 @@ struct NewSessionSheet: View {
         case .branch: StartBase(kind: .branch, ref: trimmedBaseRef)
         case .commit: StartBase(kind: .commit, ref: trimmedBaseRef.lowercased())
         }
+    }
+    /// The sparse presets of the chosen folder's approved setup file (runner 1.16); none for an older
+    /// hub or runner, a folder without a file, a pull request, a race or a start with no new branch.
+    private var presets: [String] {
+        guard !racing, !isPullRequest, !effectiveBranch.isEmpty, chosen?.supports(agent).repoSetup == true else { return [] }
+        return chosen?.repos.first { $0.id == repo }?.sparse ?? []
+    }
+    private var shownSparse: String? { presets.contains(sparse) ? sparse : nil }
+    /// The base to send: the one picked, and the preset chosen; a preset alone leaves the branch
+    /// starting where it always did.
+    private var startBase: StartBase? {
+        let picked = offersSource && !isPullRequest ? base : nil
+        guard let shownSparse else { return picked }
+        return StartBase(kind: picked?.kind, ref: picked?.ref, sparse: shownSparse)
     }
     /// A base needs the branch to make from it, a valid ref, and a runner that can start from one.
     private var baseProblem: String? {
@@ -262,6 +278,7 @@ struct NewSessionSheet: View {
                         .foregroundStyle(Color.hub.statusAttentionText)
                 }
                 if offersSource, !isPullRequest { baseRows }
+                if !presets.isEmpty { sparseRows }
                 Picker(SessionsRemoteCopy.string("sessions.remote.composer.mode"), selection: $mode) {
                     ForEach(remote.overview?.permissionModes ?? RemoteOverview.knownModes, id: \.self) { mode in
                         Text(SessionsRemoteCopy.mode(mode)).tag(mode)
@@ -421,6 +438,19 @@ struct NewSessionSheet: View {
         }
     }
 
+    /// The folder's sparse-checkout presets, offered only when it has some.
+    @ViewBuilder
+    private var sparseRows: some View {
+        Picker(SessionsRemoteCopy.string("sessions.start.sparse"), selection: $sparse) {
+            Text(SessionsRemoteCopy.string("sessions.start.sparse.all")).tag("")
+            ForEach(presets, id: \.self) { Text(verbatim: $0).tag($0) }
+        }
+        .accessibilityIdentifier("NewSessionSparse")
+        Text(SessionsRemoteCopy.string("sessions.start.sparse.help"))
+            .font(.hub.footnote)
+            .foregroundStyle(.secondary)
+    }
+
     /// The race: a switch, then 2 to 4 runs of an agent and a model the computer offers, what it
     /// costs in quota, and the plan's gauge as it stands.
     @ViewBuilder
@@ -524,7 +554,7 @@ struct NewSessionSheet: View {
             machine: machine, repo: repo.isEmpty ? nil : repo,
             branch: fromSource?.kind == .pr || trimmedBranch.isEmpty ? nil : trimmedBranch,
             text: String(trimmedText.prefix(20_000)), permissionMode: mode == "default" ? nil : mode, agent: agent,
-            source: fromSource, base: offersSource && !isPullRequest ? base : nil, model: model, effort: effort)
+            source: fromSource, base: startBase, model: model, effort: effort)
         Task {
             defer { isStarting = false }
             do throws(APIError) {

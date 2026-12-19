@@ -43,23 +43,37 @@ public struct StartSource: Codable, Hashable, Sendable {
 public struct StartBase: Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Hashable, Sendable, CaseIterable { case `default`, branch, commit }
 
-    public var kind: Kind
+    /// `nil` with a `sparse` preset alone: the new branch starts where it always did.
+    public var kind: Kind?
     public var ref: String?
+    /// A sparse-checkout preset of the repository's approved setup file (runner 1.16).
+    public var sparse: String?
 
-    public init(kind: Kind, ref: String? = nil) {
+    public init(kind: Kind? = nil, ref: String? = nil, sparse: String? = nil) {
         self.kind = kind
-        self.ref = kind == .default ? nil : ref
+        self.ref = kind == .default || kind == nil ? nil : ref
+        self.sparse = sparse
+    }
+
+    /// A preset's name as the hub takes it: lowercase letters, digits, `-` and `_`, at most 40.
+    public static func isPresetName(_ name: String) -> Bool {
+        guard (1...40).contains(name.count), let first = name.unicodeScalars.first, first != "-", first != "_" else { return false }
+        return name.unicodeScalars.allSatisfy { scalar in
+            scalar.isASCII && (CharacterSet.lowercaseLetters.contains(scalar) || CharacterSet.decimalDigits.contains(scalar) || scalar == "-" || scalar == "_")
+        }
     }
 
     private static let hex = CharacterSet(charactersIn: "0123456789abcdef")
 
     /// The hub's rule: a plain branch name, or 7 to 64 lowercase hex digits for a commit.
     public var isValid: Bool {
+        if let sparse, !Self.isPresetName(sparse) { return false }
         switch kind {
-        case .default: ref == nil
-        case .branch: ref.map(RemoteStart.isPlainBranch) ?? false
-        case .commit:
-            ref.map { (7...64).contains($0.count) && $0.unicodeScalars.allSatisfy(Self.hex.contains) } ?? false
+        case nil: return sparse != nil
+        case .default?: return ref == nil
+        case .branch?: return ref.map(RemoteStart.isPlainBranch) ?? false
+        case .commit?:
+            return ref.map { (7...64).contains($0.count) && $0.unicodeScalars.allSatisfy(Self.hex.contains) } ?? false
         }
     }
 }

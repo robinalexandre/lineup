@@ -99,7 +99,7 @@ export const FEATURES = [
   // A computer's agent programs with their version, sign-in and update, its checks and its
   // connection log (§8.18): absent before, and the computer's page shows none of it.
   'computers_clis',
-  // A session's dev servers, opened at the computer's own address (§8.15): the web app shows none.
+  // A session's dev servers, opened at the computer's own address and stopped from a trusted device (§8.15).
   'sessions_dev_servers',
   // A session's waiting messages edited, moved and merged, a failed one that pauses the queue, Continue
   // after a cut-off reply and one sub-agent or task stopped (§8.17): absent before, and none of it shows.

@@ -66,7 +66,9 @@ import { PlanStrip } from './PlanStrip';
 import { AgentsStrip } from './AgentsStrip';
 import { useTaskStopper } from './remote/QueueActions';
 import { CiWatchStrip } from './CiWatchStrip';
+import { DevServersStrip } from './DevServersStrip';
 import { HandoverStrip } from './HandoverStrip';
+import { offersDevServers } from '../../api/devServers';
 import { offersHandover } from '../../api/handover';
 import { offersCiWatch } from '../../api/ciWatch';
 import { copyText, useSessionDetail } from './queries';
@@ -811,6 +813,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
           {plan ? <PlanStrip plan={plan} /> : null}
           {!isAgent && detail && Array.isArray(detail.agents) ? <AgentsStrip agents={detail.agents} onOpen={openAgent} onStop={stopAgent} /> : null}
           {!isAgent && offersCiWatch() && prs.length > 0 ? <CiWatchStrip sessionId={sessionId} /> : null}
+          {!isAgent && offersDevServers() ? <DevServersStrip sessionId={sessionId} /> : null}
           {!isAgent && offersHandover() ? <HandoverStrip sessionId={sessionId} canHandOff={Boolean(remote)} /> : null}
           <div className="transcript__stage">
             {content}

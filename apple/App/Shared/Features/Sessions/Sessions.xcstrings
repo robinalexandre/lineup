@@ -7025,6 +7025,35 @@
         }
       }
     },
+    "sessions.start.sparse.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A preset from the repository’s setup file, approved on the computer."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un ajuste preestablecido del archivo de preparación del repositorio, aprobado en el ordenador."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un préréglage du fichier de préparation du dépôt, approuvé sur l’ordinateur."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仓库准备文件中的预设，已在电脑上批准。"
+          }
+        }
+      }
+    },
     "sessions.remote.rights.truncated" : {
       "extractionState" : "manual",
       "localizations" : {
