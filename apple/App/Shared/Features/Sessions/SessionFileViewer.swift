@@ -111,7 +111,7 @@ struct SessionFileViewer: View {
             }
         case .image:
             ScrollView([.horizontal, .vertical]) {
-                if let bytes = file.bytes, let (image, size) = SessionChangesScreen.image(bytes) {
+                if let bytes = file.bytes, let (image, size) = DiffImageSides.image(bytes) {
                     image
                         .resizable()
                         .scaledToFit()

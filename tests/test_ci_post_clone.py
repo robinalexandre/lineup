@@ -4,6 +4,8 @@ export, and otherwise writes the signing settings and generates the project."""
 
 from __future__ import annotations
 
+import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -26,10 +28,12 @@ def run(tmp_path: Path, **env: str) -> subprocess.CompletedProcess[str]:
     """The script in a fake clone, with an xcodegen that only records it ran."""
     apple = tmp_path / "clone" / "apple"
     (apple / "Config").mkdir(parents=True)
-    (apple / "Packages" / "HubKit").mkdir(parents=True)
-    (apple / "Packages" / "HubKit" / "Package.resolved").write_text('{"pins": []}\n')
+    (apple / "Package.resolved").write_text('{"pins": []}\n')
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
+    defaults = bin_dir / "defaults"
+    defaults.write_text(f'#!/bin/sh\necho "$@" > "{tmp_path}/defaults-ran"\n')
+    defaults.chmod(0o755)
     xcodegen = bin_dir / "xcodegen"
     xcodegen.write_text("#!/bin/sh\nmkdir -p Lineup.xcodeproj && touch ../xcodegen-ran\n")
     xcodegen.chmod(0o755)
@@ -74,11 +78,27 @@ def test_xcode_cloud_with_the_publishers_identity_writes_it_and_generates_the_pr
     assert (tmp_path / "clone" / "xcodegen-ran").exists()
     pins = apple / "Lineup.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
     assert pins.read_text() == '{"pins": []}\n'
+    assert "IDESkipPackagePluginFingerprintValidatation" in (tmp_path / "defaults-ran").read_text()
+
+
+def test_the_committed_pins_cover_every_package_of_the_app():
+    def pins(path: Path) -> dict[str, dict]:
+        return {pin["identity"]: pin["state"] for pin in json.loads(path.read_text())["pins"]}
+
+    app = pins(ROOT / "apple" / "Package.resolved")
+    for identity, state in pins(ROOT / "apple/Packages/HubKit/Package.resolved").items():
+        assert app[identity] == state
+    project = (ROOT / "apple" / "project.yml").read_text()
+    remote = re.findall(r'url: "([^"]+)", exactVersion: ([\d.]+)', project)
+    assert remote and len(remote) == project.count("url: ")
+    for url, version in remote:
+        assert app[url.rsplit("/", 1)[-1].removesuffix(".git").lower()]["version"] == version
 
 
 def test_outside_xcode_cloud_the_generic_build_still_goes_through(tmp_path):
     done = run(tmp_path)
 
     assert done.returncode == 0, done.stderr
+    assert not (tmp_path / "defaults-ran").exists()
     signing = (tmp_path / "clone" / "apple" / "Config" / "Signing.xcconfig").read_text()
     assert "LINEUP_BUNDLE_ID" not in signing

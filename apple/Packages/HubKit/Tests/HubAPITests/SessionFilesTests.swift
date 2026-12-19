@@ -45,7 +45,7 @@ struct SessionFilesTests {
     func decodingContent() throws {
         let text = try HubJSON.decode(
             SessionFileContent.self,
-            from: Data(#"{"path": "docs/guide.md", "size": 9, "kind": "text", "type": null, "text": "# Hi", "truncated": true, "redacted": true}"#.utf8))
+            from: Data(##"{"path": "docs/guide.md", "size": 9, "kind": "text", "type": null, "text": "# Hi", "truncated": true, "redacted": true}"##.utf8))
         #expect(text.kind == .text && text.isMarkdown && text.text == "# Hi" && text.truncated && text.redacted)
         let image = try HubJSON.decode(
             SessionFileContent.self, from: Data(#"{"path": "logo.png", "size": 2, "kind": "image", "type": "image/png", "data": "aGk="}"#.utf8))
