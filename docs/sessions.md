@@ -1250,6 +1250,33 @@ Not verified: a real limit was never hit. The hub reads the limit from the plan 
 uploader reports, and a reading that arrives more than ten minutes after the turn ended is not
 matched to it.
 
+### A coordinator session and its workers
+
+One agent can split a big task. From its session (the coordinator) it starts **workers**:
+sessions of their own on the same computer, each in a new branch and worktree
+(`worker/<id>`, or the coordinator's own folder with `worktree: current`), with the same
+setup and guards as any session. A worker always starts in the mode that asks, so its
+prompts come to the app like any other session's. The coordinator can list its workers, send
+one a message and stop one; the workers appear under their coordinator, with their state and
+last report, in the worker dock (`GET /sessions/{id}/workers`).
+
+A worker ends its work with a **report** (`done` or `blocked`) or asks a **question**. Either
+reaches the coordinator as a message that says which worker it is from and quotes what the
+worker wrote between `<worker-data>` markers, as data: the coordinator is told it is not an
+instruction from you and decides from its own task. A worker whose turn ends without a report
+sends one escalation, so the coordinator never waits on a session that stopped.
+
+It is **off** until you turn it on for a computer, from a trusted Apple app
+(`PUT /sessions/workers/settings`). Limits, adjustable there: 4 workers running at once per
+coordinator, 2 levels (a worker may start workers, those may not), 12 workers in all per
+coordinator. Every worker is a run on the computer, so it also counts against that computer's
+`max_runs` (a worker that does not fit waits as any message does).
+
+Done on the hub (hub-api.md §8.24), tried against a fake hub only. Not done yet: the local
+`lineup` command a session runs (`worker start|send|stop|list`, `check`, `report`, `ask`) and
+the bundled skill that teaches Claude Code and Codex to use it, the worker dock in the
+apps, and the `auto` mode and sub-agent tree this was meant to build on (#560, #561).
+
 ### What the app shows
 
 The iPhone, iPad and Mac app and the web app show the same things, and only while the hub

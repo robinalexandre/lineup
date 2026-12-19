@@ -4048,6 +4048,10 @@ async def _run_ended(app: Any, queue: RemoteQueue, command_id: str, state: str) 
     if handover is not None:
         # A turn that ran into a plan limit may continue after its reset (hub_session_handover.py).
         await handover.note_end(command_id)
+    workers = getattr(app.state, "hub_workers", None)
+    if workers is not None:
+        # A worker whose turn ended without a report tells its coordinator (hub_session_workers.py).
+        await workers.note_end(command_id)
     center = getattr(app.state, "hub_push", None)
     if center is None or not getattr(center, "enabled", False):
         return
@@ -4258,6 +4262,9 @@ class AutomationSessions:
         mode: str,
         by: str,
         precheck: str | None = None,
+        agent: str = CODING_AGENTS[0],
+        model: str | None = None,
+        effort: str | None = None,
     ) -> dict[str, Any]:
         if mode not in PERMISSION_MODES:
             raise TargetRefused("invalid", f"{mode} is no mode a session starts in.")
@@ -4268,7 +4275,21 @@ class AutomationSessions:
         try:
             if precheck:
                 return await run_in_threadpool(queue.start_with_precheck, *arguments, precheck)
+            if (agent, model, effort) != (CODING_AGENTS[0], None, None):
+                # The agent, model and effort a coordinator picked for a worker.
+                return await run_in_threadpool(
+                    queue.start, *arguments, None, agent, model, None, None, None, effort
+                )
             return await run_in_threadpool(queue.start, *arguments)
+        except Refused as refused:
+            raise TargetRefused(refused.code, refused.detail) from None
+
+    async def cancel(self, command_id: str) -> None:
+        """A message or a start still waiting is canceled, one running is asked to stop."""
+        if not _COMMAND_ID.fullmatch(command_id):
+            return
+        try:
+            await run_in_threadpool(self._queue().cancel, command_id)
         except Refused as refused:
             raise TargetRefused(refused.code, refused.detail) from None
 

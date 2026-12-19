@@ -4206,6 +4206,68 @@ its own switch) and the poll answer an optional `mcp_requests`.
   checked here again.
 - Requests and the latest scan are kept in the hub's memory: after a restart the app asks again.
 
+### 8.24 A coordinator session and its workers
+
+Feature `sessions_workers` in `GET /about` (listed with `sessions`; an older server lists none
+and answers `404`: hide the dock and the settings). It adds routes only; the runner needs no
+change to be used from the app, and a local `lineup` command on the computer (below, not yet
+shipped) calls the runner routes with the computer's runner token.
+
+A coordinator is any session; a worker is a session it started with `worker start`. A worker
+is a session of its own (it appears in the list, with its own transcript, worktree and
+branch), started as the hub starts any session, always in the permission mode `default`: its
+prompts go to the app. Every worker is a run on the computer, so it counts against the
+runner's `max_runs` besides the limits below.
+
+Off unless turned on for a computer. `GET /sessions/workers/settings` (any paired app):
+`{"computers": ["mac"], "max_parallel": 4, "max_depth": 2, "max_total": 12}`.
+`PUT` the same route, any of `{"machine", "enabled"}` and `max_parallel` (1 to 16, workers
+running at once per coordinator), `max_depth` (1 to 4; 2 means a worker may start workers,
+those may not), `max_total` (1 to 100, every worker a coordinator ever started). Turning a
+computer on and raising a limit is a trusted native app's (`403 native_app_only` from a
+browser); turning off and lowering is any app's.
+
+`GET /sessions/{id}/workers` (any paired app) is the worker dock, for a coordinator and a
+worker alike:
+
+```json
+{"coordinator": {"id": "…", "title": "…"} | null,
+ "workers": [{"id": "…", "title": "…", "agent": "claude",
+              "state": "running" | "asking" | "done" | "blocked" | "silent",
+              "outcome": null | "done" | "blocked" | "ask", "report": null | "…",
+              "depth": 1, "created_at": "…", "reported_at": null | "…"}],
+ "running": 1, "total": 3, "limits": {"max_parallel": 4, "max_depth": 2, "max_total": 12}}
+```
+
+The runner's routes (`runner` token; the `session_id` of the caller must be a session of the
+runner's own computer; `machine` is the computer's name as in §8.4):
+
+- `POST /sessions/remote/runner/workers/start` `{"machine", "session_id": coordinator, "spec",
+  "agent"?, "model"?, "effort"?, "worktree"?: "new" | "current"}` answers `201`
+  `{"command", "worker": "<session id>", "branch"}`. `new` (default) is a branch
+  `worker/<8 hex>` and a worktree of its own; `current`, the coordinator's own branch. Refused
+  with `403 workers_off`, `429 worker_depth`, `429 worker_parallel`, `429 worker_total`,
+  `409 no_folder` and every refusal of a start.
+- `POST …/workers/list` `{"machine", "session_id"}`: the dock above (`worker list`, `check`).
+- `POST …/workers/{worker}/send` `{"session_id": coordinator, "text"}` (`worker send`) and
+  `POST …/workers/{worker}/stop` `{"session_id": coordinator}` (`worker stop`: what the worker
+  has queued or is running is canceled or stopped; answers `{"stopped": n}`). A coordinator
+  reaches only its own workers (`404` otherwise).
+- `POST …/workers/report` `{"machine", "session_id": worker, "outcome": "done" | "blocked" |
+  "ask", "body"}` (`report`, `ask`; `body` at most 4000 characters): `409 not_a_worker` for a
+  session that is not one.
+
+A report or a question reaches the coordinator as a message to its session, in the mode of its
+latest message: fixed lines say which worker it is from and that what follows is data, then
+the worker's text between `<worker-data>` markers (cut at 3000 characters, the markers inside
+it neutralised). A worker whose turn ends (`done` or `failed`) with no report since its last
+message sends one escalation of the same shape; a `send` to a worker lets it report again.
+The hub keeps all of it in its own file (`session_workers.sqlite`).
+
+Not shipped yet: the local `lineup` command and the bundled skill that call these routes from
+inside Claude Code and Codex, the worker dock in the apps, and the `auto` mode and sub-agent
+tree this builds on (#560, #561).
+
 ## 9. Guides, workouts, meals
 
 The guides' store (`GuideStore`, [guides.md](guides.md)), under device auth, with
@@ -4798,6 +4860,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST`, `GET /sessions/remote/terminals`, `GET /sessions/remote/terminals/{id}`, `POST …/{id}/input`, `…/resize`, `…/close` (feature `sessions_terminal`; every one needs a trusted device, the one that opened it) | `app` | §8.22 |
 | `POST /sessions/remote/runner/terminals/{id}/output`, `POST /sessions/remote/runner/terminals/{id}/input` | `runner` | §8.22 |
 | `GET /sessions/{id}/handover`, `POST`, `DELETE /sessions/{id}/continuation`, `GET`, `PUT /sessions/handover/settings`, `POST /sessions/{id}/handoff` (feature `sessions_handoff`; a hand-off and a choice or the setting turned on need a trusted device) | `app` | §8.16 |
+| `GET /sessions/{id}/workers`, `GET`, `PUT /sessions/workers/settings` (feature `sessions_workers`; turning a computer on and raising a limit need a trusted native app) | `app` | §8.24 |
+| `POST /sessions/remote/runner/workers/{start,list,report}`, `POST …/workers/{id}/{send,stop}` | `runner` | §8.24 |
 | `POST /sessions/remote/runner/changes` (`{"session_id", "request"?: "ch_…", "changes": RunnerChanges}` or `{"session_id", "request"?, "error": "not_found" \| "not_allowed" \| "not_git"}`; `RunnerChanges` is `Changes` with each list `{"files": [RunnerDiff file + "image"?], "truncated"}`) | `runner` | §8.12 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |
 | `GET /guides`, `GET`/`PUT`/`DELETE /guides/{id}`, `POST /guides/{id}/restore`, `POST /guides/{id}/logs` | `app` | §9.1 |
