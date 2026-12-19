@@ -85,6 +85,8 @@ final class AppModel {
     /// Linear and Jira accounts, what they follow and the open issues (§37).
     let trackers: TrackersStore
     let githubProjects: GithubProjectsStore
+    /// The programs that read the hub over MCP, and what they ask to send (§39).
+    let connectedTools: ConnectedToolsStore
     /// A PR linked to a session, or unlinked, by hand (§8.8).
     let prLinks: PrLinksStore
     /// Rename, pin, archive, note and delete a session (§8.3).
@@ -175,6 +177,7 @@ final class AppModel {
         agentMcp = AgentMcpStore(repository: repository)
         trackers = TrackersStore(repository: repository)
         githubProjects = GithubProjectsStore(repository: repository)
+        connectedTools = ConnectedToolsStore(repository: repository)
         guides = GuidesStore(repository: repository)
         logs = LogsStore(repository: repository)
         meals = MealsStore(repository: repository)
@@ -703,6 +706,7 @@ extension View {
             .environment(model.agentMcp)
             .environment(model.trackers)
             .environment(model.githubProjects)
+            .environment(model.connectedTools)
             .environment(model.prLinks)
             .environment(model.sessionManage)
             .environment(model.guides)

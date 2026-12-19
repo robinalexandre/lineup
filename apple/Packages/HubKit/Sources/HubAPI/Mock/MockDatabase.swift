@@ -112,6 +112,8 @@ struct MockDatabase: Sendable {
     var signIns: [String: MockSignIn] = [:]
     /// The one GitHub project the mock serves (§38): its cards move when the app moves them.
     var githubProject: GithubProjectView = MockDatabase.seedGithubProject()
+    /// The tools connected over MCP and what they ask to send (§39).
+    var connectedTools = MockConnectedTools()
     /// What the assistant learned about the user (§21) and its nights (§22).
     var portrait = PortraitPage()
     var dreams: DreamsPage
@@ -308,6 +310,7 @@ struct MockDatabase: Sendable {
             // One prompt waits in the open session, so "Needs you" has a row of a session (§5.1).
             sessionsRemote.prompts.append(demoPrompt(in: open))
         }
+        connectedTools = .demo(now: clock.now, session: sessions.first(where: \.open))
         // A shell command sent from the app earlier, its output in that session's transcript.
         if let tests = sessions.first(where: { $0.id == "e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a8b" }) {
             sessionsRemote.seedShell(in: tests, at: clock.now)

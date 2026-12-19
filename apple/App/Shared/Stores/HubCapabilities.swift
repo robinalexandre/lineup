@@ -478,6 +478,7 @@ extension SettingsRoute {
         case .mailsHome: [.mailAutomations]
         case .mailSend: [.mailSend]
         case .repos: [.dev]
+        case .tools: [.mcpServer]
         case .section(let section): section.feature.map { [$0] } ?? []
         default: []
         }

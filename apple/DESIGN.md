@@ -346,6 +346,7 @@ under the assistant's tab (§3.1), `hub://places` (Lieux: the last row of Perso 
 its sidebar item on Mac, `/places` on the web),
 `hub://repos` (the followed repositories; `hub://repos/<account>?q=` opens an account's
 repositories to pick from, `hub://repos/add?provider=` a new account),
+`hub://tools` (Connected tools, where the push of a tool's request leads),
 `hub://pair?host=<host>&code=<code>`.
 
 Each one but `pair` is also a universal link, the one the assistant sends:

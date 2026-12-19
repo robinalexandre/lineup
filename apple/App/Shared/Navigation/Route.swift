@@ -408,6 +408,9 @@ enum SettingsRoute: Hashable, Sendable {
     case mailSend
     /// Réglages › Fonctionnalités › Dépôts suivis: the same screen as `hub://repos`.
     case repos
+    /// `hub://tools`, Réglages › Fonctionnalités › Outils connectés: the programs that read the hub
+    /// over MCP and what they ask to send (hub-api.md §39).
+    case tools
 
     var presentation: Route.Presentation {
         if case .root = self { return .sheet }

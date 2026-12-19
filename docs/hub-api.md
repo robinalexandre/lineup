@@ -1110,7 +1110,7 @@ not list it, and the app then shows Today as before). Today's `attention` is the
   skip it.
 
   ```json
-  {"kind": "tool", "id": "mr_…", "reason": "tool_request", "severity": 3,
+  {"kind": "tool", "id": "mr_…", "reason": "tool_request", "severity": 1,
    "tone": "attention", "title": "My editor", "ref": null, "needs_answer": true,
    "at": instant, "expires_at": instant, …}
   ```
@@ -4723,7 +4723,7 @@ sent.
 | A turn of a session started or continued from the app ends (§8.4): the runner reports `done`, `failed` or `canceled` (a stop). Once per command (`occurrence` `run:<command id>`), its `id` the session's, `url` `hub://sessions/<session id>`, its space as above; the body is the session's title, a failure's reason after it. Nothing when another message of the session waits or runs (a newer one took over), for a `!` command, or while an app shows the session (read or polled it in the last 30 s) | `session.done`, `session.failed`, `session.stopped` | active, active, passive |
 | A terminal session's turn ends (§8.7): its hooks report `done` or `failed`. Once per turn, sent `HUB_SESSIONS_LIVE_PUSH_SECONDS` after it if the session did not work again meanwhile (a user at the keyboard types the next prompt); the same id, `url`, space and rules as above | `session.done`, `session.failed` | active |
 | WhatsApp needs the user (§5.1, kind `channel`): its session stays down after the server's restarts, asks for its QR code or failed; once per incident, a server restart included, its id `whatsapp`, its space the chat's, `url` `hub://today`. Its notification clears when WhatsApp works again | `channel.down` | active |
-| A connected tool asks to send a message (§39); once per request, its id the request's, its space the chat's, `url` `hub://today`. It names the tool and never the text: there is nothing to approve from the notification. It clears once answered | `tool.request` | time-sensitive |
+| A connected tool asks to send a message (§39); once per request, its id the request's, its space the chat's, `url` `hub://tools` (Connected tools). It names the tool and never the text: there is nothing to approve from the notification. It clears once answered | `tool.request` | time-sensitive |
 
 - The first read of the copy is a baseline, not news.
 - **Delivery rules of the session pushes, per device** (`GET`, `PUT /sessions/alerts`, feature

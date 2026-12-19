@@ -240,6 +240,8 @@ public enum PushCategory: String, Codable, CaseIterable, Sendable {
     /// A coding session's permission prompt, question or plan waits while no app looks at it
     /// (§8.4). An older hub ignores the name.
     case sessionPrompt = "session_prompt"
+    /// A connected tool asks to send a message (§39). An older hub ignores the name.
+    case toolRequest = "tool_request"
 
     /// On by default, except the meal estimates (§11.1's example).
     public var isOnByDefault: Bool { self != .mealEstimated }
@@ -326,6 +328,8 @@ public enum PushKind: String, LenientEnum, CaseIterable {
     case sessionDone = "session.done"
     case sessionFailed = "session.failed"
     case sessionStopped = "session.stopped"
+    /// A connected tool asks to send a message (§39); its url is `hub://tools`.
+    case toolRequest = "tool.request"
     case unknown
 
     public static let unknownValue = PushKind.unknown
@@ -347,6 +351,7 @@ public enum PushKind: String, LenientEnum, CaseIterable {
         case .issueUpdated: .issue
         case .handoffNew, .handoffNeedsYou, .handoffDone: .handoff
         case .reminderDue: .reminder
+        case .toolRequest: .tool
         case .mealEstimated, .chatReply, .chatProposal, .sessionPrompt, .sessionDone, .sessionFailed, .sessionStopped,
             .unknown: .unknown
         }

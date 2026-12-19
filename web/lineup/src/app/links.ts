@@ -68,6 +68,8 @@ export const DEEP_LINKS = {
   project: 'project/:id',
   /** The issue trackers' screen (§37), where a followed issue's push leads. */
   trackers: 'trackers',
+  /** Connected tools (§39), where the push of a tool that asks to send something leads. */
+  tools: 'tools',
 } as const;
 
 export type DeepLinkKind = keyof typeof DEEP_LINKS;

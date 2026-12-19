@@ -9944,6 +9944,64 @@
         }
       }
     },
+    "settings.notifications.tool_request" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A connected tool asks for your go"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una herramienta conectada pide tu permiso"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un outil connecté demande ton accord"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已连接的工具等你同意"
+          }
+        }
+      }
+    },
+    "settings.notifications.tool_request.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A message it wants to send to a session: you read it in the app, then allow or refuse it"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un mensaje que quiere enviar a una sesión: lo lees en la app y lo permites o lo rechazas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un message qu’il veut envoyer à une session, à lire dans l’app avant de l’accepter ou de le refuser"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它想发送给会话的消息：你在 App 中阅读后允许或拒绝"
+          }
+        }
+      }
+    },
     "settings.notifications.unmute" : {
       "extractionState" : "manual",
       "localizations" : {

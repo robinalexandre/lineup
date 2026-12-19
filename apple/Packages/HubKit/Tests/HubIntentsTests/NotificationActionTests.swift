@@ -222,6 +222,20 @@ struct NotificationActionPlanTests {
         }
     }
 
+    /// What a connected tool asks to send is read whole before any answer: the notification opens
+    /// Connected tools and offers nothing else (hub-api.md §39).
+    @Test func aToolsRequestIsNeverAnsweredFromTheNotification() {
+        #expect(PushKind(rawValue: "tool.request") == .toolRequest)
+        #expect(PushKind.toolRequest.category == .toolRequest && PushCategory.toolRequest.isOnByDefault)
+        #expect(NotificationCategory(kind: .toolRequest) == .toolRequest)
+        #expect(NotificationCategory.toolRequest.actions == [.open])
+        #expect(NotificationCategory.toolRequest.feature == .mcpServer)
+        #expect(payload(.toolRequest, "mr_0123456789abcdef").openURL?.absoluteString == "hub://tools")
+        let row = AttentionItem(
+            kind: .tool, itemID: "mr_0123456789abcdef", space: .perso, title: "My editor", reason: .toolRequest, tone: .attention)
+        #expect(HubLinks.item(row).absoluteString == "hub://tools")
+    }
+
     @Test func everyBackgroundButtonHasItsIntent() {
         for category in NotificationCategory.allCases {
             guard let kind = PushKind(rawValue: category.rawValue.replacingOccurrences(of: ".repeating", with: "")) else { continue }

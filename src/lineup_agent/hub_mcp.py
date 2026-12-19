@@ -51,6 +51,8 @@ router = APIRouter(prefix=ROUTE, include_in_schema=False)
 PATH = "/mcp"
 # The row of "Needs you" and the push of a request waiting (hub_needs_you.FAMILIES).
 ROW = "tool"
+# Where a request's push leads: Connected tools, in every app.
+LINK = "hub://tools"
 
 _UNTRUSTED = {
     "untrusted_pairing": {
@@ -382,7 +384,7 @@ def _push(app: FastAPI, found: dict[str, Any]) -> None:
             title=s.hub_push_tool_request_title.format(name=found["name"]),
             body=s.hub_push_tool_request_body,
             thread="tools",
-            url="hub://today",
+            url=LINK,
             occurrence=found["id"],
         )
     )
