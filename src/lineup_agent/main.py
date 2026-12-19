@@ -203,6 +203,8 @@ from lineup_agent.hub_session_handover import serve as serve_handover
 from lineup_agent.hub_session_live import live_rows
 from lineup_agent.hub_session_live import router as hub_session_live_router
 from lineup_agent.hub_session_usage import router as hub_session_usage_router
+from lineup_agent.hub_session_workers import router as hub_session_workers_router
+from lineup_agent.hub_session_workers import serve as serve_workers
 from lineup_agent.hub_sessions import open_sessions
 from lineup_agent.hub_sessions import router as hub_sessions_router
 from lineup_agent.hub_sessions_remote import (
@@ -3540,6 +3542,10 @@ def start_hub(
         handover = serve_handover(app, settings.hub_path, AutomationSessions(app), check_trusted)
         tasks.append(asyncio.create_task(handover.run()))
         features.add("sessions_handoff")
+        # A coordinator session starts worker sessions and gets their reports, per computer
+        # and capped (hub_session_workers.py).
+        serve_workers(app, settings.hub_path, AutomationSessions(app), check_trusted)
+        features.add("sessions_workers")
     if {"sessions", "dev"} <= features:
         # A PR's or a run's failure offered to its session (hub_session_drafts.py).
         features |= {"dev_to_session", "dev_batch_send"}
@@ -5139,6 +5145,7 @@ app.include_router(hub_automations_router)
 app.include_router(hub_session_drafts_router)
 app.include_router(hub_session_ci_watch_router)
 app.include_router(hub_session_handover_router)
+app.include_router(hub_session_workers_router)
 app.include_router(hub_session_usage_router)
 app.include_router(hub_computers_router)
 app.include_router(hub_computer_setup_router)

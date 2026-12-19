@@ -104,6 +104,10 @@ to another agent or model, and continuing one after its usage limit resets
 new routes and an optional `continuations` list on `GET /sessions/usage`: an app offers
 them only where the name is listed, an older app never calls them and ignores the list, and
 the runner is unchanged.
+A coordinator session's workers (`sessions_workers`, listed with `sessions`,
+[hub-api.md §8.24](hub-api.md#824-a-coordinator-session-and-its-workers)) are new routes only,
+off until turned on for a computer: an app shows the dock and the settings only where the
+name is listed, and an older app never calls them.
 Several items of a PR sent in one message (`dev_batch_send`, listed with `sessions`,
 [hub-api.md §8.5](hub-api.md#85-a-pull-requests-or-a-runs-news-sent-to-its-session)) is the
 draft's new topic `batch` with its optional `items`: an older server lists no such name, so the
