@@ -48,7 +48,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.22"
+VERSION = "1.23"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -3423,12 +3423,17 @@ def claude_args(
     shared: bool = False,
     untrusted: bool = False,
     config: dict[str, Any] | None = None,
+    resume_at: str | None = None,
+    fork: tuple[str, str] | None = None,
 ) -> list[str]:
     """The command line: fixed flags and checked values only. The user's messages go on
     stdin as stream-json lines, never here, so nothing they type is read as an option or
     by a shell. ``resume`` continues the session (a send, or a start whose transcript is
     already here after a restart). ``shared`` adds the fixed note on the folders the
-    worktree shares with the main checkout to Claude Code's system prompt."""
+    worktree shares with the main checkout to Claude Code's system prompt. ``resume_at``
+    (a rewound session) continues from that assistant message of the transcript; ``fork``
+    (source session, assistant message) starts this session as a copy of the source up to
+    that message (runner 1.23)."""
     mode = command["permission_mode"]
     if mode not in MODES:
         raise RuntimeError(f"permission mode {mode!r} refused")
@@ -3455,7 +3460,18 @@ def claude_args(
     args += effort_args("claude", command)
     # The MCP servers turned off from the app for this computer's runs (runner 1.22).
     args += mcp_args("claude", config or {})
-    args += ["--resume", session_id] if resume else ["--session-id", session_id]
+    if fork is not None:
+        source, at = fork
+        if not (SESSION_ID.fullmatch(source) and MESSAGE_UUID.fullmatch(at)):
+            raise RuntimeError("not a session to fork")
+        args += ["--resume", source, "--fork-session", "--session-id", session_id]
+        args += ["--resume-session-at", at]
+    else:
+        args += ["--resume", session_id] if resume else ["--session-id", session_id]
+        if resume and resume_at is not None:
+            if not MESSAGE_UUID.fullmatch(resume_at):
+                raise RuntimeError("not a message to resume at")
+            args += ["--resume-session-at", resume_at]
     if shared:
         args += ["--append-system-prompt", SHARED_NOTE]
     return args
@@ -4282,6 +4298,8 @@ class Live:
     or at once after an interrupt with "send now"), and the process stays a few minutes
     after its last turn so a follow-up skips the startup."""
 
+    resume_at: str | None = None
+
     def __init__(self, runner: Runner, first: Delivery) -> None:
         self.runner, self.first = runner, first
         self.session_id: str = first.command["session_id"]
@@ -4310,6 +4328,10 @@ class Live:
         self.turn_open = False
         self.last_event = time.monotonic()
         self.mode_told = False
+        # A rewound session's process continues from this assistant message until Claude has
+        # taken a message; the copies of a forked transcript made for it (runner 1.23).
+        self.resume_at: str | None = None
+        self.fork_copies: list[Path] = []
         # The app's requests to stop one task, waiting for Claude Code's answer (runner 1.19).
         self.stop_seq = 0
         self.stop_waits: dict[str, tuple[threading.Event, list[tuple[bool, str | None]]]] = {}
@@ -4518,6 +4540,10 @@ class Live:
             su.note_rate_limit(self.runner.paths, event)
         if changed:
             self._save_state()
+            if self.resume_at is not None and any(d.taken for d in self.deliveries):
+                # Claude has the message: its transcript now continues from the rewound point.
+                self.resume_at = None
+                forget_rewind(self.files, self.session_id)
 
     def stop_task(self, task_id: str) -> dict[str, Any]:
         """Asks the process to stop one sub-agent or background task and waits for Claude
@@ -4679,6 +4705,8 @@ class Live:
             resume = self.first.command["kind"] == "send" or has_transcript(
                 self.runner.paths, self.session_id
             )
+            fork = self._fork_source(cwd)
+            self.resume_at = rewind_mark(files, self.session_id) if resume and not fork else None
             args = claude_args(
                 self.runner.claude,
                 self.first.command,
@@ -4687,6 +4715,8 @@ class Live:
                 shared,
                 untrusted_run(files, self.first.command, cwd),
                 self.runner.config,
+                self.resume_at,
+                fork,
             )
             # The rights the session gets from its folder, for the app's page about them.
             self.rights = rights_of(cwd, self.runner.config, self.mode, settings, shared)
@@ -4739,9 +4769,25 @@ class Live:
         finally:
             with self.lock:
                 self.closing = True
-            for path in (settings_file, errors_file, self.state_file):
+            for path in (settings_file, errors_file, self.state_file, *self.fork_copies):
                 with contextlib.suppress(OSError):
                     path.unlink()
+
+    def _fork_source(self, cwd: str) -> tuple[str, str] | None:
+        """A fork's source session and the assistant message it continues from, read from
+        the source transcript on this computer; a source transcript kept under another
+        folder is copied beside this one's (and removed with the run). A refusal is the
+        run's failure, in words."""
+        asked = self.first.command.get("fork")
+        if not isinstance(asked, dict):
+            return None
+        found = fork_source(self.runner.paths, asked, cwd)
+        if isinstance(found, str):
+            raise RuntimeError(REWIND_WORDS.get(found, REWIND_WORDS["failed"]))
+        source, at, copy = found
+        if copy is not None:
+            self.fork_copies.append(copy)
+        return source, at
 
     def _watch(self, process: subprocess.Popen) -> str | None:
         """Watches the process until it exits: stops asked from the app, the time limit,
@@ -5334,6 +5380,8 @@ SUPPORTS = (
     "stop_task",
     # Runner 1.20: a session open in a terminal closed there, then continued from the app.
     "take_over",
+    # Runner 1.23: the conversation rewound to a message and forked from it.
+    "rewind",
 )
 
 
@@ -7800,6 +7848,433 @@ def send_file_answer(runner: Runner, request: dict[str, Any], cwd: str | None) -
         log(runner.files, f"{request['id']}: not told to the hub: {error}")
 
 
+# --- Rewind to a message and fork a session (runner 1.23, issue #572) -------------------------
+#
+# Claude Code's own mechanism does the conversation: ``--resume-session-at <assistant message>``
+# continues a session from that message (the later entries stay in the transcript file, on a
+# branch the new messages do not follow), and ``--fork-session`` with ``--session-id`` makes a
+# new session out of it. The runner finds the assistant message a prompt follows in the
+# transcript (never trusting an id from the app), notes the rewind in a small file and passes the
+# flag to the session's next process. The files come back from the checkpoints taken before each
+# message (above): only after a listing the user saw, only if that listing still holds, never the
+# index, HEAD, the branch or an ignored file, and a fresh checkpoint of what is there is kept
+# first so the restore can be undone. Nothing is done while the session works.
+
+REWIND_ID = re.compile(r"rw_[0-9a-f]{16}")
+REWIND_OPS = ("preview", "rewind", "restore", "fork")
+REWIND_SHOWN = 300
+REWIND_PATH = 300
+REWIND_TRANSCRIPT_BYTES = 256 * 1024 * 1024
+REWIND_DIGEST = re.compile(r"[0-9a-f]{64}")
+REWIND_KEPT = 200
+REWIND_WORDS = {
+    "off": "Rewinding is off on this computer: run session_remote.py rewind allow.",
+    "files_off": "Putting files back is off on this computer: run session_remote.py rewind "
+    "--files allow.",
+    "not_found": "This message is not in the session's transcript on this computer.",
+    "not_prompt": "Only a message you sent can be rewound to.",
+    "first_message": "Nothing came before this message to continue from: start a new session "
+    "instead.",
+    "too_large": "This session's transcript is too large to rewind.",
+    "running": "The session is working: stop it first.",
+    "open_elsewhere": "The session is open in a terminal: close it there first.",
+    "no_checkpoint": "No copy of the files was kept before this message.",
+    "changed": "The files changed since the list was shown: look at it again.",
+    "not_allowed": "The session's folder is not one this computer offers.",
+    "not_git": "The session's folder is not a git repository.",
+    "undo_failed": "The files as they are now could not be kept first, so nothing was changed.",
+    "invalid": "The runner refused this request.",
+    "failed": "The computer could not do it.",
+}
+_rewind_lock = threading.Lock()
+_rewind_serial = threading.Lock()
+
+
+def rewind_on(config: dict[str, Any]) -> bool:
+    """This computer's own switch for rewinding and forking from the app: on unless denied."""
+    found = config.get("rewind")
+    return not (isinstance(found, dict) and found.get("enabled") is False)
+
+
+def rewind_files_on(config: dict[str, Any]) -> bool:
+    """Its second switch, for putting files back: off unless allowed here."""
+    found = config.get("rewind")
+    return rewind_on(config) and isinstance(found, dict) and found.get("files") is True
+
+
+def valid_fork(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and set(value) == {"session_id", "message_uuid"}
+        and isinstance(value["session_id"], str)
+        and bool(SESSION_ID.fullmatch(value["session_id"]))
+        and isinstance(value["message_uuid"], str)
+        and bool(MESSAGE_UUID.fullmatch(value["message_uuid"]))
+    )
+
+
+def _is_prompt(entry: dict[str, Any]) -> bool:
+    """A message a person typed: text, not a tool's result and not a note Claude wrote."""
+    if entry.get("isMeta") or entry.get("isCompactSummary"):
+        return False
+    body = entry.get("message")
+    content = body.get("content") if isinstance(body, dict) else None
+    if isinstance(content, str):
+        return bool(content.strip())
+    if isinstance(content, list):
+        kinds = {b.get("type") for b in content if isinstance(b, dict)}
+        return "tool_result" not in kinds and bool(kinds & {"text", "image"})
+    return False
+
+
+def rewind_point(paths: Any, session_id: str, message_uuid: str) -> str | dict[str, str]:
+    """Where Claude Code continues a session from to take the message ``message_uuid`` out:
+    the assistant message that message follows, in the transcript on this computer. A word
+    of REWIND_WORDS when it cannot be done (``not_found``, ``not_prompt``, ``first_message``,
+    ``too_large``)."""
+    if not (SESSION_ID.fullmatch(session_id) and MESSAGE_UUID.fullmatch(message_uuid)):
+        return "invalid"
+    transcript = next(iter(paths.projects.glob(f"*/{session_id}.jsonl")), None)
+    if transcript is None:
+        return "not_found"
+    entries: dict[str, tuple[str, str | None]] = {}
+    prompt = False
+    try:
+        if transcript.stat().st_size > REWIND_TRANSCRIPT_BYTES:
+            return "too_large"
+        with transcript.open("rb") as fh:
+            for raw in fh:
+                with contextlib.suppress(ValueError):
+                    entry = json.loads(raw)
+                    key, kind = entry.get("uuid"), entry.get("type")
+                    if isinstance(key, str) and isinstance(kind, str):
+                        parent = entry.get("parentUuid")
+                        entries[key] = (kind, parent if isinstance(parent, str) else None)
+                        if key == message_uuid and kind == "user":
+                            prompt = _is_prompt(entry)
+    except (OSError, AttributeError):
+        return "not_found"
+    if message_uuid not in entries or entries[message_uuid][0] != "user":
+        return "not_found"
+    if not prompt:
+        return "not_prompt"
+    cursor, steps = entries[message_uuid][1], 0
+    while cursor is not None and steps < len(entries):
+        found = entries.get(cursor)
+        if found is None:
+            break
+        if found[0] == "assistant":
+            return {"resume_at": cursor}
+        cursor, steps = found[1], steps + 1
+    return "first_message"
+
+
+def _rewinds_file(files: Files) -> Path:
+    return files.home / "remote-rewinds.json"
+
+
+def _rewind_marks(files: Files) -> dict[str, str]:
+    data = su.read_json(_rewinds_file(files), {})
+    found = data.get("rewinds") if isinstance(data, dict) else None
+    return {
+        k: v
+        for k, v in (found if isinstance(found, dict) else {}).items()
+        if isinstance(v, str) and SESSION_ID.fullmatch(k) and MESSAGE_UUID.fullmatch(v)
+    }
+
+
+def note_rewind(files: Files, session_id: str, resume_at: str) -> None:
+    """The session's next process continues from ``resume_at``, until Claude took a message."""
+    with _rewind_lock:
+        marks = _rewind_marks(files)
+        marks.pop(session_id, None)
+        marks[session_id] = resume_at
+        su.private_dir(files.home)
+        su.write_json(
+            _rewinds_file(files),
+            {"version": 1, "rewinds": dict(list(marks.items())[-REWIND_KEPT:])},
+        )
+
+
+def forget_rewind(files: Files, session_id: str) -> None:
+    with _rewind_lock:
+        marks = _rewind_marks(files)
+        if marks.pop(session_id, None) is not None:
+            with contextlib.suppress(OSError):
+                su.write_json(_rewinds_file(files), {"version": 1, "rewinds": marks})
+
+
+def rewind_mark(files: Files, session_id: str) -> str | None:
+    return _rewind_marks(files).get(session_id)
+
+
+def fork_source(paths: Any, fork: dict[str, str], cwd: str) -> str | tuple[str, str, Path | None]:
+    """What a fork's process resumes: the source session, the assistant message to continue
+    from and, when the source transcript is kept under another folder than ``cwd``'s (a new
+    worktree), the copy made beside ``cwd``'s transcripts for Claude Code to find it."""
+    if not valid_fork(fork):
+        return "invalid"
+    source = fork["session_id"]
+    point = rewind_point(paths, source, fork["message_uuid"])
+    if isinstance(point, str):
+        return point
+    folder = paths.projects / re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(cwd))
+    transcript = next(iter(paths.projects.glob(f"*/{source}.jsonl")))
+    copy = folder / f"{source}.jsonl"
+    if transcript.parent == folder:
+        return source, point["resume_at"], None
+    if copy.exists():
+        return source, point["resume_at"], None
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(transcript, copy)
+    except OSError:
+        return "failed"
+    return source, point["resume_at"], copy
+
+
+def find_checkpoint(folder: str, session_id: str, message_uuid: str) -> dict[str, Any] | None:
+    """The snapshot taken before ``message_uuid`` ran, in this folder (the first one, when
+    the message was tried again): its ref, number and time."""
+    top = os.path.realpath(folder)
+    mine = [
+        c
+        for c in _checkpoint_refs(folder, session_id)
+        if c["message"] == message_uuid and c["folder"] == top
+    ]
+    return min(mine, key=lambda c: c["n"]) if mine else None
+
+
+def changes_digest(folder: str, ref: str, changes: list[dict[str, str]]) -> str:
+    """One value for the checkpoint and the list a user saw: the confirmation carries it, and
+    a list that no longer matches (files edited since, another checkpoint) is refused."""
+    commit = _git(folder, "rev-parse", "--verify", "-q", ref + "^{commit}").stdout.strip()
+    body = "\0".join(f"{c['action']}:{c['path']}" for c in changes)
+    return hashlib.sha256(f"{commit}\n{body}".encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def shown_changes(changes: list[dict[str, str]]) -> list[dict[str, str]]:
+    """The first of them, as the app lists them: plain paths only."""
+    return [
+        c
+        for c in changes[:REWIND_SHOWN]
+        if len(c["path"]) <= REWIND_PATH
+        and not any(ord(ch) < 32 or ord(ch) == 127 for ch in c["path"])
+    ]
+
+
+def _refused(code: str) -> dict[str, Any]:
+    return {"result": "refused", "code": code}
+
+
+def rewind_folder(runner: Runner, session_id: str) -> tuple[str | None, str | None]:
+    """The folder the session works in and None, or None and why not."""
+    live = runner.lives.get(session_id)
+    cwd = live.cwd if isinstance(live, Live) and live.cwd else None
+    cwd = cwd or latest_cwd(runner.paths, session_id)
+    if not cwd or not os.path.isdir(cwd) or not allowed(runner.config, cwd):
+        return None, "not_allowed"
+    inside_tree = _git(cwd, "rev-parse", "--is-inside-work-tree")
+    if inside_tree.returncode or inside_tree.stdout.strip() != "true":
+        return None, "not_git"
+    return cwd, None
+
+
+def session_blocked(runner: Runner, session_id: str) -> str | None:
+    """Why the session cannot be changed now: it works (a message under way, a turn open) or
+    is open in a terminal."""
+    live = runner.lives.get(session_id)
+    if isinstance(live, Live) and live.thread.is_alive() and (not live.idle() or live.turn_open):
+        return "running"
+    if AGENTS["claude"].open_elsewhere(runner, session_id):
+        return "open_elsewhere"
+    return None
+
+
+def end_idle_process(runner: Runner, session_id: str) -> bool:
+    """Lets the session's idle process end, so the next message starts one that reads the
+    rewind; False if it did not end."""
+    live = runner.lives.get(session_id)
+    if not isinstance(live, Live) or not live.thread.is_alive():
+        return True
+    live.close()
+    live.thread.join(15)
+    return not live.thread.is_alive()
+
+
+def _restore_listing(folder: str, ref: str) -> dict[str, Any] | None:
+    changes = checkpoint_preview(folder, ref)
+    if changes is None:
+        return None
+    return {
+        "changes": shown_changes(changes),
+        "total": len(changes),
+        "digest": changes_digest(folder, ref, changes),
+    }
+
+
+def _restore(folder: str, session_id: str, ref: str, digest: Any) -> dict[str, Any]:
+    """The folder's files put back to ``ref``: the list the user saw checked again, the
+    files as they are now kept in a new checkpoint first (the undo), then written."""
+    listing = _restore_listing(folder, ref)
+    if listing is None:
+        return _refused("no_checkpoint")
+    if not (isinstance(digest, str) and REWIND_DIGEST.fullmatch(digest)) or (
+        digest != listing["digest"]
+    ):
+        return _refused("changed")
+    undo_ref = take_checkpoint(folder, session_id, str(uuid.uuid4()))
+    if undo_ref is None:
+        return _refused("undo_failed")
+    if checkpoint_restore(folder, ref) is None:
+        return {"result": "failed", "code": "failed"}
+    return {
+        "result": "done",
+        "data": {
+            "restored": listing["total"],
+            "undo": {
+                "n": int(undo_ref.rsplit("/", 1)[1]),
+                **(_restore_listing(folder, undo_ref) or {}),
+            },
+        },
+    }
+
+
+def rewind_answer(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
+    """What the runner tells the hub of one request: ``done`` with its data, or why not."""
+    if not rewind_on(runner.config):
+        return _refused("off")
+    op, session_id = request["op"], request["session_id"]
+    if not AGENTS["claude"].has_session(runner.paths, session_id):
+        return _refused("not_found")
+    if op == "restore":
+        return _undo(runner, session_id, request)
+    message_uuid = request.get("message_uuid")
+    if not (isinstance(message_uuid, str) and MESSAGE_UUID.fullmatch(message_uuid)):
+        return _refused("invalid")
+    point = rewind_point(runner.paths, session_id, message_uuid)
+    if isinstance(point, str):
+        return _refused(point)
+    wants_files = op == "rewind" and request.get("restore_files") is True
+    folder, why = rewind_folder(runner, session_id)
+    if op == "fork":
+        return _refused(why) if why else {"result": "done", "data": {}}
+    if op == "preview":
+        return {"result": "done", "data": _preview(runner, session_id, message_uuid, folder)}
+    blocked = session_blocked(runner, session_id)
+    if blocked:
+        return _refused(blocked)
+    checkpoint = None
+    if wants_files:
+        if not rewind_files_on(runner.config):
+            return _refused("files_off")
+        if folder is None:
+            return _refused(why or "not_allowed")
+        checkpoint = find_checkpoint(folder, session_id, message_uuid)
+        if checkpoint is None:
+            return _refused("no_checkpoint")
+    if not end_idle_process(runner, session_id):
+        return _refused("running")
+    note_rewind(runner.files, session_id, point["resume_at"])
+    data: dict[str, Any] = {"restored": 0, "undo": None}
+    if checkpoint is not None and folder is not None:
+        done = _restore(folder, session_id, checkpoint["ref"], request.get("digest"))
+        if done["result"] != "done":
+            forget_rewind(runner.files, session_id)
+            return done
+        data = done["data"]
+    runner.upload()
+    return {"result": "done", "data": data}
+
+
+def _preview(
+    runner: Runner, session_id: str, message_uuid: str, folder: str | None
+) -> dict[str, Any]:
+    """What the app shows before it rewinds: whether the session can be touched now, and what
+    putting its files back would change."""
+    data: dict[str, Any] = {
+        "busy": session_blocked(runner, session_id),
+        "files": "off",
+        "checkpoint": None,
+    }
+    if folder is None:
+        data["files"] = "none"
+        return data
+    checkpoint = find_checkpoint(folder, session_id, message_uuid)
+    if checkpoint is None:
+        data["files"] = "none"
+        return data
+    data["checkpoint"] = {"n": checkpoint["n"], "at": checkpoint["at"]}
+    if rewind_files_on(runner.config):
+        listing = _restore_listing(folder, checkpoint["ref"])
+        if listing is None:
+            data["files"] = "none"
+        else:
+            data.update(listing, files="ok")
+    return data
+
+
+def _undo(runner: Runner, session_id: str, request: dict[str, Any]) -> dict[str, Any]:
+    """Puts the files back to the checkpoint a restore kept (``checkpoint``: its number)."""
+    number = request.get("checkpoint")
+    if not (type(number) is int and number >= 1):
+        return _refused("invalid")
+    if not rewind_files_on(runner.config):
+        return _refused("files_off")
+    folder, why = rewind_folder(runner, session_id)
+    if folder is None:
+        return _refused(why or "not_allowed")
+    blocked = session_blocked(runner, session_id)
+    if blocked:
+        return _refused(blocked)
+    ref = f"{CHECKPOINT_REFS}/{session_id}/{number}"
+    top = os.path.realpath(folder)
+    if not any(
+        c["ref"] == ref and c["folder"] == top for c in _checkpoint_refs(folder, session_id)
+    ):
+        return _refused("no_checkpoint")
+    return _restore(folder, session_id, ref, request.get("digest"))
+
+
+def send_rewind_answer(runner: Runner, request: dict[str, Any]) -> None:
+    """Does one request and tells the hub; a failure is logged only (the hub says it timed out)."""
+    try:
+        with _rewind_serial:
+            found = rewind_answer(runner, request)
+    except (OSError, subprocess.SubprocessError, ValueError, RuntimeError) as error:
+        log(runner.files, f"{request.get('id')}: rewind: {type(error).__name__}: {error}")
+        found = {"result": "failed", "code": "failed"}
+    try:
+        runner.hub.call(
+            "POST", f"/sessions/remote/runner/rewind-requests/{request['id']}", found, seconds=60
+        )
+    except (su.HubError, su.Unreachable, OSError) as error:
+        log(runner.files, f"{request['id']}: not told to the hub: {error}")
+
+
+def rewind_command(files: Files, config: dict[str, Any], state: str | None, put: str | None) -> int:
+    """``rewind allow|deny [--files allow|deny]``: this computer's own switches for rewinding
+    a session to a message and forking it from the app, and for putting its files back."""
+    found = config.get("rewind") if isinstance(config.get("rewind"), dict) else {}
+    if state is not None or put is not None:
+        if state is not None:
+            found["enabled"] = state == "allow"
+        if put is not None:
+            found["files"] = put == "allow"
+        config["rewind"] = found
+        save_config(files, config)
+        told = tell_hub(files)
+    else:
+        told = None
+    shown = "allowed" if rewind_on(config) else "denied"
+    back = "allowed" if rewind_files_on(config) else "denied"
+    suffix = f"; {told}" if told else ""
+    print(
+        f"Rewind and fork from the app: {shown} on this computer (files put back: {back}{suffix})."
+    )
+    return 0
+
+
 def files_command(
     files: Files, config: dict[str, Any], state: str | None, upload: str | None
 ) -> int:
@@ -8768,6 +9243,11 @@ class Runner:
             # Whether the app may open a terminal in a session's folder (its own switch,
             # `terminal`, runner 1.22).
             "terminal": "on" if terminal_on(self.config) else "off",
+            # Whether the app may rewind a session to a message and fork it (its own switch,
+            # `rewind`, on by default), and put the files back too (its second switch, off by
+            # default), runner 1.23.
+            "rewind": "on" if rewind_on(self.config) else "off",
+            "rewind_files": "on" if rewind_files_on(self.config) else "off",
             # The coding agents found here and what each can do from the app: the hub starts
             # a session only with an agent its runner reports installed.
             "agents": self.agents(),
@@ -8853,6 +9333,7 @@ class Runner:
         self.dev_servers_step(answer.get("dev_server_requests"))
         self.git_requested(answer.get("git_requests"))
         self.files_requested(answer.get("file_requests"))
+        self.rewinds_requested(answer.get("rewind_requests"))
         terminals_step(self, answer.get("terminal_requests"))
         self.task_stops_requested(answer.get("task_stops"))
         self.auto_update()
@@ -9082,6 +9563,21 @@ class Runner:
                 target=send_file_answer, args=(self, request, cwd), daemon=True
             ).start()
 
+    def rewinds_requested(self, requests: Any) -> None:
+        """The app's requests to rewind a session to a message, put its files back or fork it
+        (runner 1.23): each answered in a thread of its own, one at a time, since a rewind
+        waits for the session's process to end."""
+        for request in requests if isinstance(requests, list) else []:
+            if (
+                isinstance(request, dict)
+                and REWIND_ID.fullmatch(str(request.get("id")))
+                and request.get("op") in REWIND_OPS
+                and SESSION_ID.fullmatch(str(request.get("session_id")))
+            ):
+                threading.Thread(
+                    target=send_rewind_answer, args=(self, request), daemon=True
+                ).start()
+
     def dev_servers_step(self, requests: Any) -> None:
         """With the switch on: the sessions' folders noted, the app's stops done and, every
         DEV_SCAN_EVERY seconds, the ports read and told to the hub, each in a thread of its own."""
@@ -9275,6 +9771,11 @@ def _sane(command: Any) -> bool:
         command.get("kind") == "start"
         and isinstance(precheck, str)
         and 0 < len(precheck) <= MAX_PRECHECK
+    ):
+        return False
+    fork = command.get("fork")
+    if fork is not None and not (
+        command.get("kind") == "start" and agent_of(command) == "claude" and valid_fork(fork)
     ):
         return False
     if command.get("kind") == "shell":
@@ -10312,6 +10813,21 @@ def _parser() -> argparse.ArgumentParser:
     )
     fl.add_argument("state", nargs="?", choices=("allow", "deny"))
     fl.add_argument("--upload", choices=("allow", "deny"), help="adding a file from the app")
+    rw = commands.add_parser(
+        "rewind",
+        help="let the app rewind a session to a message and fork it, and put files back",
+        description=(
+            "Rewind and fork in Lineup: with allow (the default), a trusted app continues a "
+            "session from before one of its messages, or starts a new session from that point; "
+            "nothing in your files changes. --files allow also lets it put the session's files "
+            "back to what they were before that message, after showing what changes: the "
+            "files as they are now are kept first, so it can be undone, and git's index, HEAD, "
+            "the branch and ignored files are never touched. Files are off by default; kept in "
+            "remote.json, which the hub never writes."
+        ),
+    )
+    rw.add_argument("state", nargs="?", choices=("allow", "deny"))
+    rw.add_argument("--files", choices=("allow", "deny"), help="putting files back")
     cl = commands.add_parser(
         "cleanup",
         help="remove the worktrees whose pull requests ended, or only preview it (on, off)",
@@ -10589,6 +11105,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return ports_command(files, config, args.state, args.host, args.no_host)
     if args.command == "files":
         return files_command(files, config, args.state, args.upload)
+    if args.command == "rewind":
+        return rewind_command(files, config, args.state, args.files)
     if args.command == "awake":
         return awake_command_switch(files, config, args.state)
     if args.command == "cleanup":

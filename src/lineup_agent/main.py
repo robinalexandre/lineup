@@ -209,6 +209,7 @@ from lineup_agent.hub_session_handover import router as hub_session_handover_rou
 from lineup_agent.hub_session_handover import serve as serve_handover
 from lineup_agent.hub_session_live import live_rows
 from lineup_agent.hub_session_live import router as hub_session_live_router
+from lineup_agent.hub_session_rewind import router as hub_session_rewind_router
 from lineup_agent.hub_session_usage import router as hub_session_usage_router
 from lineup_agent.hub_session_workers import router as hub_session_workers_router
 from lineup_agent.hub_session_workers import serve as serve_workers
@@ -3543,6 +3544,7 @@ def start_hub(
             "sessions_queue",
             "sessions_status",
             "sessions_terminal",
+            "sessions_rewind",
         }
         if app.state.hub_push.enabled:
             # Each device's rules for the pushes of sessions (hub_session_live.py).
@@ -5199,6 +5201,7 @@ app.include_router(hub_agent_mcp_router)
 app.include_router(hub_dev_servers_router)
 app.include_router(hub_session_git_router)
 app.include_router(hub_session_files_router)
+app.include_router(hub_session_rewind_router)
 app.include_router(hub_terminals_router)
 app.include_router(hub_sessions_remote_router)
 app.include_router(hub_queue_routes_router)

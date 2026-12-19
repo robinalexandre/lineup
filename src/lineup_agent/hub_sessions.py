@@ -1248,6 +1248,20 @@ _SCHEMA = (
     ALTER TABLE sessions ADD COLUMN phase TEXT;
     ALTER TABLE sessions ADD COLUMN status_at TEXT;
     """,
+    # A session rewound to one of its messages (hub_session_rewind.py, API §8.25): the lines of
+    # its transcript the rewound conversation no longer shows, and the point a fork starts
+    # from, carried by its start command.
+    """
+    CREATE TABLE session_rewinds (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT NOT NULL,
+        from_line INTEGER NOT NULL,
+        to_line INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE INDEX session_rewinds_session ON session_rewinds (session_id);
+    ALTER TABLE remote_commands ADD COLUMN fork TEXT;
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word
@@ -2709,9 +2723,11 @@ class SessionStore:
             low, high = _window(anchor, limit)
             rows = self._db.execute(
                 "SELECT idx, ts, role, kind, text, origin, images, tool_id, tool_name, "
-                "tool_label, ok, duration_ms FROM messages WHERE session_id = ? "
-                "AND stream = ? AND idx BETWEEN ? AND ? ORDER BY line",
-                (session_id, stream, low, high),
+                "tool_label, ok, duration_ms, uuid FROM messages WHERE session_id = ? "
+                "AND stream = ? AND idx BETWEEN ? AND ? AND NOT (? = 'main' AND EXISTS ("
+                "SELECT 1 FROM session_rewinds r WHERE r.session_id = messages.session_id "
+                "AND messages.line BETWEEN r.from_line AND r.to_line)) ORDER BY line",
+                (session_id, stream, low, high, stream),
             ).fetchall()
             tool_ids = [row["tool_id"] for row in rows if row["kind"] == "tool" and row["tool_id"]]
             launched = self._launched(session_id, tool_ids)
@@ -2874,6 +2890,9 @@ def _folded(rows: list[sqlite3.Row], launched: dict[str, dict[str, Any]]) -> lis
                 "tools": None,
                 "agent": None,
                 "duration_ms": row["duration_ms"],
+                # A message the user sent, by the id Claude Code gave it (API §8.25): what a
+                # rewind or a fork names.
+                "uuid": row["uuid"] if row["role"] == "user" and row["kind"] == "prompt" else None,
                 # A shell command's output (API §8.4): whether it exited 0.
                 "ok": bool(row["ok"])
                 if row["kind"] == "shell_output" and row["ok"] is not None
