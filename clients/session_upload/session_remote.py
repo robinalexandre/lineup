@@ -7199,11 +7199,20 @@ def _slash_commands(
     return found[:100]
 
 
-def slash_items(files: Files, config: dict[str, Any], agent: str, cwd: str) -> list[dict[str, Any]]:
+def slash_items(
+    files: Files, config: dict[str, Any], agent: str, cwd: str, account: Any = None
+) -> list[dict[str, Any]]:
     """The commands and skills a run of ``agent`` in ``cwd`` would take: the user's, the folder's
     (and its git top's) and the enabled plugins'. A name, a kind, the kind of place and one line of
-    description; never a file's content or a path. The folder must be one offered to the app."""
-    home = files.paths.claude.parent
+    description; never a file's content or a path. The folder must be one offered to the app. The
+    user's own, and the plugins', come from the config home of ``account`` (the one holding the
+    session; the active one when None), as ``scan_mcp`` reads them; ``~/.agents/skills`` stays
+    the user's own."""
+    user = files.paths.claude.parent
+    chosen = account or files.paths.account(agent, None)
+    other = chosen if chosen is not None and chosen.id != "default" else None
+    home = user
+    config_dir = other.home if other else user / (".claude" if agent == "claude" else ".codex")
     bases = [cwd]
     top = _git(cwd, "rev-parse", "--show-toplevel").stdout.strip()
     if top and top != cwd and allowed(config, top):
@@ -7227,16 +7236,16 @@ def slash_items(files: Files, config: dict[str, Any], agent: str, cwd: str) -> l
         for base in bases:
             add("command", "project", _slash_commands(Path(base) / ".claude" / "commands", fence))
             add("skill", "project", _slash_skills(Path(base) / ".claude" / "skills", fence))
-        add("command", "user", _slash_commands(home / ".claude" / "commands"))
-        add("skill", "user", _slash_skills(home / ".claude" / "skills"))
-        for plugin, root in _claude_plugins(home):
+        add("command", "user", _slash_commands(config_dir / "commands"))
+        add("skill", "user", _slash_skills(config_dir / "skills"))
+        for plugin, root in _claude_plugins(config_dir):
             if SLASH_NAME.fullmatch(plugin):
                 add("command", "plugin", _slash_commands(root / "commands", root), f"{plugin}:")
                 add("skill", "plugin", _slash_skills(root / "skills", root), f"{plugin}:")
     elif agent == "codex":
         for base in bases:
             add("skill", "project", _slash_skills(Path(base) / ".agents" / "skills", fence))
-        add("skill", "user", _slash_skills(home / ".codex" / "skills"))
+        add("skill", "user", _slash_skills(config_dir / "skills"))
         add("skill", "user", _slash_skills(home / ".agents" / "skills"))
     return list(found.values())
 
@@ -7253,7 +7262,15 @@ def slash_answer(runner: Runner, request: dict[str, Any], cwd: str | None) -> di
         return {"result": "refused", "code": "not_found"}
     if not os.path.isdir(cwd) or not allowed(runner.config, cwd):
         return {"result": "refused", "code": "not_allowed"}
-    return {"result": "done", "items": slash_items(runner.files, runner.config, agent, cwd)}
+    # The account whose home holds the session (the active one for a new session).
+    account, refusal = run_account(runner, agent, session_id)
+    if refusal is not None:
+        log(runner.files, f"{session_id}: commands: {refusal}")
+        return {"result": "refused", "code": "not_found"}
+    return {
+        "result": "done",
+        "items": slash_items(runner.files, runner.config, agent, cwd, account),
+    }
 
 
 def set_mcp(runner: Runner, target: Any) -> dict[str, Any]:

@@ -4562,6 +4562,11 @@ hub's `target` is only the session's id), refuses one that is not offered to the
   (named `plugin:name`, as Claude Code writes them);
 - Codex: `.agents/skills` of the folder and its git top, `~/.codex/skills` and `~/.agents/skills`.
 
+Accounts (§8.27): the user's own commands, skills and plugins are read from the config home of the
+account that holds the session (the one whose home has its transcript), or the active account for
+a new session, as the scan of §8.23 does; `~/.agents/skills` stays the user's own. No path reaches
+the hub.
+
 Links: a repository may commit a link, so for the folder's own `.claude` and `.agents` the runner
 resolves every folder and file and skips whatever is not inside the repository's top level (a link
 that stays inside is fine); a plugin's files must resolve inside that plugin's root. The user's

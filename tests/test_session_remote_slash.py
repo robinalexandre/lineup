@@ -152,6 +152,45 @@ def test_a_linked_personal_skill_is_followed_but_a_plugin_stays_in_its_root(pair
     assert ("skill", "tools:escape") not in found
 
 
+def test_a_session_held_by_a_second_account_reads_that_accounts_home(paired, repo, tmp_path):
+    home = paired.paths.claude.parent
+    write(home / ".claude" / "skills" / "mine" / "SKILL.md", "---\ndescription: default\n---\n")
+    (tmp_path / "accounts").mkdir()
+    work = tmp_path / "accounts" / "work"
+    assert (
+        sr.main(["accounts", "add", "claude", "--label", "Work", "--home", str(work)], paired) == 0
+    )
+    write(work / "skills" / "billing" / "SKILL.md", "---\ndescription: work account\n---\n")
+    write(work / "commands" / "invoice.md", "---\ndescription: work command\n---\n")
+    plugin = work / "plugins" / "cache" / "tools"
+    write(plugin / "skills" / "lint" / "SKILL.md", "---\ndescription: work plugin\n---\n")
+    write(
+        work / "plugins" / "installed_plugins.json",
+        json.dumps({"plugins": {"tools@market": [{"installPath": str(plugin)}]}}),
+    )
+    # The session lives in the work account's home; the computer's own account stays active.
+    write(work / "projects" / "-x" / f"{SESSION}.jsonl", "{}\n")
+    found = runner(paired)
+    ask = {"target": SESSION, "agent": "claude"}
+    held = listed(answer(found, ask, str(repo))["items"])
+    assert held[("skill", "billing")] == ("user", "work account")
+    assert held[("command", "invoice")] == ("user", "work command")
+    assert held[("skill", "tools:lint")] == ("plugin", "work plugin")
+    assert ("skill", "mine") not in held
+    other = "9c1e0d2f-2222-4000-8000-000000000003"
+    fresh = listed(answer(found, {"target": other, "agent": "claude"}, str(repo))["items"])
+    assert ("skill", "mine") in fresh and ("skill", "billing") not in fresh
+    # ~/.agents/skills stays the user's own, whatever the account.
+    write(home / ".agents" / "skills" / "shared" / "SKILL.md", "---\ndescription: mine\n---\n")
+    codex = listed(answer(found, {"target": other, "agent": "codex"}, str(repo))["items"])
+    assert codex[("skill", "shared")] == ("user", "mine")
+    assert str(work) not in str(held)
+    # A new session follows the account that is active when it asks.
+    assert sr.main(["accounts", "use", "claude", "work"], paired) == 0
+    switched = listed(answer(found, {"target": other, "agent": "claude"}, str(repo))["items"])
+    assert ("skill", "billing") in switched and ("skill", "mine") not in switched
+
+
 def answer(found, request, cwd):
     return sr.slash_answer(found, {"id": "mc_0000000000000001", "kind": "commands", **request}, cwd)
 
