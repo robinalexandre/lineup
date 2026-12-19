@@ -70,6 +70,14 @@ final class AgentMcpStore {
         await follow(machine: machine)
     }
 
+    /// Checks one server for real (it is started on its computer for a few seconds): a trusted
+    /// device, a computer that allows it (`409 health_off` otherwise).
+    func check(machine: String, server: McpServer) async throws(APIError) {
+        _ = try await repository.client.send(
+            Routes.AgentMcpRoutes.check(machine: machine, server: McpCheckServer(agent: server.agent, name: server.name, folder: server.folder)))
+        await follow(machine: machine)
+    }
+
     private func follow(machine: String) async {
         await load(machine: machine)
         var polls = 0

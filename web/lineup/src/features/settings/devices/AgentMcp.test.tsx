@@ -97,10 +97,38 @@ describe('the MCP servers and skills of a computer', () => {
     const { calls } = open(view(), { [`POST ${ROUTE}/servers`]: answer });
     const claude = (await screen.findByRole('heading', { name: 'Claude Code: MCP servers and skills' })).closest('section')!;
     const buttons = within(claude).getAllByRole('button');
-    expect(buttons.map((b) => b.textContent)).toEqual(['Turn off', 'Turn on']);
-    await userEvent.click(buttons[0]!);
+    expect(buttons.map((b) => b.textContent)).toEqual(['Check', 'Turn off', 'Check', 'Turn on']);
+    await userEvent.click(buttons[1]!);
     const sent = calls.find((call) => call.method === 'POST' && call.path === `${ROUTE}/servers`);
     expect(sent?.body).toEqual({ agent: 'claude', name: 'notes', off: true });
+  });
+
+  it('checks one server on a tap, naming only the server and its folder, and shows the word that came back', async () => {
+    const answer = { status: 202, body: { request: { id: 'mc_2', kind: 'health', target: 'claude:widgets:tracker', state: 'queued' } } };
+    const { calls } = open(view({ probe: 'on', servers: [notes, { ...tracker, checked: { state: 'sign_in', at: NOW.toISOString() } }] }), {
+      [`POST ${ROUTE}/health`]: answer,
+    });
+    const claude = (await screen.findByRole('heading', { name: 'Claude Code: MCP servers and skills' })).closest('section')!;
+    expect(claude).toHaveTextContent('Checked: sign-in needed');
+    await userEvent.click(within(claude).getAllByRole('button', { name: 'Check' })[1]!);
+    const sent = calls.find((call) => call.method === 'POST' && call.path === `${ROUTE}/health`);
+    expect(sent?.body).toEqual({ agent: 'claude', name: 'tracker', folder: 'widgets' });
+  });
+
+  it('says a computer that does not start servers is asked nothing', async () => {
+    open(view({ probe: 'off' }));
+    expect(await screen.findByText(/run session_remote\.py mcp --health allow there/)).toBeInTheDocument();
+    for (const button of screen.getAllByRole('button', { name: 'Check' })) expect(button).toBeDisabled();
+  });
+
+  it('says why a check was refused', async () => {
+    open(view({ probe: 'on', requests: [{ id: 'mc_3', kind: 'health', target: 'claude:widgets:tracker', state: 'refused', code: 'untrusted' }] }));
+    expect(await screen.findByText(/may come from a fork, or git cannot vouch for it: nothing is started there/)).toBeInTheDocument();
+  });
+
+  it('says why a server a repository defines cannot be checked', async () => {
+    open(view({ probe: 'on', requests: [{ id: 'mc_4', kind: 'health', target: 'claude:widgets:tracker', state: 'refused', code: 'not_approved' }] }));
+    expect(await screen.findByText(/your own agent has not approved it for this folder/)).toBeInTheDocument();
   });
 
   it('says the computer’s switch is denied and offers no change', async () => {

@@ -4,10 +4,11 @@ import { localized } from '../../../shared/i18n';
 
 const NNB = '\u202f';
 const ALLOW = 'session_remote.py mcp allow';
+const CHECK = 'session_remote.py mcp --health allow';
 
 const fr = {
   title: 'Serveurs MCP et skills',
-  footer: 'Le runner lit seulement les fichiers de Claude Code et de Codex : rien n’est démarré, et aucune commande, adresse ou variable ne quitte l’ordinateur. Éteindre un serveur ne vaut que pour les sessions lancées depuis l’app, sans toucher à la configuration de l’agent.',
+  footer: 'Le runner lit seulement les fichiers de Claude Code et de Codex : rien n’est démarré tant que tu ne vérifies pas un serveur, et aucune commande, adresse ou variable ne quitte l’ordinateur. Éteindre un serveur ne vaut que pour les sessions lancées depuis l’app, sans toucher à la configuration de l’agent.',
   loading: 'Lecture des serveurs…',
   refresh: 'Actualiser',
   refreshing: 'Lecture en cours…',
@@ -36,6 +37,15 @@ const fr = {
   turnOff: 'Éteindre',
   turnOn: 'Rallumer',
   working: 'En cours…',
+  check: 'Vérifier',
+  checking: 'Vérification…',
+  checked: {
+    ok: `Vérifié${NNB}: il répond`,
+    sign_in: `Vérifié${NNB}: connexion requise`,
+    failed: `Vérifié${NNB}: il ne répond pas`,
+    unknown: `Vérifié${NNB}: état inconnu`,
+  } as Record<string, string>,
+  checkOff: `Vérifier un serveur démarre son programme quelques secondes${NNB}: c’est éteint sur cet ordinateur, lance ${CHECK} là-bas.`,
   truncated: 'Il y en a davantage : la liste est coupée.',
   failures: {
     set_off: `Éteindre un serveur depuis l’app est refusé sur cet ordinateur${NNB}: lance ${ALLOW} là-bas.`,
@@ -43,6 +53,9 @@ const fr = {
     unsupported_name: 'Codex ne peut pas éteindre un serveur dont le nom a un caractère autre qu’une lettre, un chiffre, _ ou -.',
     error: 'L’ordinateur n’a pas pu écrire ce choix.',
     expired: 'L’ordinateur n’a pas répondu à temps.',
+    probe_off: `Vérifier un serveur est refusé sur cet ordinateur${NNB}: lance ${CHECK} là-bas.`,
+    untrusted: `Ce dossier contient le code d’une pull request qui peut venir d’un fork, ou git ne peut pas répondre de lui${NNB}: rien n’y est démarré.`,
+    not_approved: `Ce serveur vient d’un fichier du dépôt et ton propre agent ne l’a pas approuvé pour ce dossier${NNB}: approuve-le d’abord dans Claude Code (ou fais confiance au projet dans Codex).`,
   } as Record<string, string>,
   failedFallback: 'La demande a échoué.',
   rights: {
@@ -56,7 +69,7 @@ const fr = {
 
 const en: typeof fr = {
   title: 'MCP servers and skills',
-  footer: 'The runner only reads the files of Claude Code and Codex: nothing is started, and no command, address or variable leaves the computer. Turning a server off applies to the sessions started from the app only and never touches the agent’s configuration.',
+  footer: 'The runner only reads the files of Claude Code and Codex: nothing is started until you check a server, and no command, address or variable leaves the computer. Turning a server off applies to the sessions started from the app only and never touches the agent’s configuration.',
   loading: 'Reading the servers…',
   refresh: 'Refresh',
   refreshing: 'Reading…',
@@ -85,6 +98,10 @@ const en: typeof fr = {
   turnOff: 'Turn off',
   turnOn: 'Turn on',
   working: 'Working…',
+  check: 'Check',
+  checking: 'Checking…',
+  checked: { ok: 'Checked: it answers', sign_in: 'Checked: sign-in needed', failed: 'Checked: it does not answer', unknown: 'Checked: state unknown' },
+  checkOff: `Checking a server starts its program for a few seconds: that is off on this computer, run ${CHECK} there.`,
   truncated: 'There are more: the list is cut.',
   failures: {
     set_off: `Turning a server off from the app is denied on this computer: run ${ALLOW} there.`,
@@ -92,6 +109,9 @@ const en: typeof fr = {
     unsupported_name: 'Codex cannot turn off a server whose name has a character other than a letter, a digit, _ or -.',
     error: 'The computer could not write that choice.',
     expired: 'The computer did not answer in time.',
+    probe_off: `Checking a server is denied on this computer: run ${CHECK} there.`,
+    untrusted: 'This folder holds code from a pull request that may come from a fork, or git cannot vouch for it: nothing is started there.',
+    not_approved: 'This server comes from a file of the repository and your own agent has not approved it for this folder: approve it in Claude Code (or trust the project in Codex) first.',
   },
   failedFallback: 'The request failed.',
   rights: {
@@ -105,7 +125,7 @@ const en: typeof fr = {
 
 const es: typeof fr = {
   title: 'Servidores MCP y skills',
-  footer: 'El runner solo lee los archivos de Claude Code y Codex: no se inicia nada y ningún comando, dirección o variable sale del ordenador. Apagar un servidor solo vale para las sesiones lanzadas desde la app y nunca toca la configuración del agente.',
+  footer: 'El runner solo lee los archivos de Claude Code y Codex: no se inicia nada hasta que compruebas un servidor y ningún comando, dirección o variable sale del ordenador. Apagar un servidor solo vale para las sesiones lanzadas desde la app y nunca toca la configuración del agente.',
   loading: 'Leyendo los servidores…',
   refresh: 'Actualizar',
   refreshing: 'Leyendo…',
@@ -134,6 +154,10 @@ const es: typeof fr = {
   turnOff: 'Apagar',
   turnOn: 'Encender',
   working: 'En curso…',
+  check: 'Comprobar',
+  checking: 'Comprobando…',
+  checked: { ok: 'Comprobado: responde', sign_in: 'Comprobado: requiere iniciar sesión', failed: 'Comprobado: no responde', unknown: 'Comprobado: estado desconocido' },
+  checkOff: `Comprobar un servidor inicia su programa unos segundos: está apagado en este ordenador, ejecuta ${CHECK} allí.`,
   truncated: 'Hay más: la lista está cortada.',
   failures: {
     set_off: `Apagar un servidor desde la app está denegado en este ordenador: ejecuta ${ALLOW} allí.`,
@@ -141,6 +165,9 @@ const es: typeof fr = {
     unsupported_name: 'Codex no puede apagar un servidor cuyo nombre tiene un carácter distinto de letra, dígito, _ o -.',
     error: 'El ordenador no pudo escribir esa elección.',
     expired: 'El ordenador no respondió a tiempo.',
+    probe_off: `Comprobar un servidor está denegado en este ordenador: ejecuta ${CHECK} allí.`,
+    untrusted: 'Esta carpeta contiene código de una pull request que puede venir de un fork, o git no puede responder por ella: no se inicia nada allí.',
+    not_approved: 'Este servidor viene de un archivo del repositorio y tu propio agente no lo ha aprobado para esta carpeta: apruébalo primero en Claude Code (o confía en el proyecto en Codex).',
   },
   failedFallback: 'La solicitud falló.',
   rights: {
@@ -154,7 +181,7 @@ const es: typeof fr = {
 
 const zh: typeof fr = {
   title: 'MCP 服务器和技能',
-  footer: 'runner 只读取 Claude Code 和 Codex 的文件：不会启动任何东西，也没有命令、地址或变量离开电脑。关闭服务器只对从应用启动的会话有效，绝不会改动智能体自己的配置。',
+  footer: 'runner 只读取 Claude Code 和 Codex 的文件：在你检查某个服务器之前不会启动任何东西，也没有命令、地址或变量离开电脑。关闭服务器只对从应用启动的会话有效，绝不会改动智能体自己的配置。',
   loading: '正在读取服务器…',
   refresh: '刷新',
   refreshing: '读取中…',
@@ -183,6 +210,10 @@ const zh: typeof fr = {
   turnOff: '关闭',
   turnOn: '开启',
   working: '处理中…',
+  check: '检查',
+  checking: '检查中…',
+  checked: { ok: '已检查：有响应', sign_in: '已检查：需要登录', failed: '已检查：没有响应', unknown: '已检查：状态未知' },
+  checkOff: `检查服务器会启动其程序几秒钟：此电脑上已关闭，请在那台电脑上运行 ${CHECK}。`,
   truncated: '还有更多：列表已被截断。',
   failures: {
     set_off: `此电脑拒绝从应用中关闭服务器：请在那台电脑上运行 ${ALLOW}。`,
@@ -190,6 +221,9 @@ const zh: typeof fr = {
     unsupported_name: 'Codex 无法关闭名称含有字母、数字、_ 或 - 以外字符的服务器。',
     error: '电脑无法写入该选择。',
     expired: '电脑没有及时响应。',
+    probe_off: `此电脑拒绝检查服务器：请在那台电脑上运行 ${CHECK}。`,
+    untrusted: '这个文件夹含有可能来自 fork 的拉取请求代码，或 git 无法担保它：这里不会启动任何东西。',
+    not_approved: '这个服务器来自仓库里的文件，而你自己的智能体还没有为这个文件夹批准它：请先在 Claude Code 中批准（或在 Codex 中信任该项目）。',
   },
   failedFallback: '请求失败。',
   rights: {

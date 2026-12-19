@@ -1404,8 +1404,13 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   started by the agent, its tools are not offered). `session_remote.py mcp deny` refuses the
   change on a computer. A session's rights page ("Droits accordés") lists the servers and skills
   its latest run loaded and which were left out. What this does not do: no real connection
-  check (the health is static), no way to turn a skill off, and no Codex files on a runner with
-  Python older than 3.11.
+  check in a scan (the health is static), no way to turn a skill off, and no Codex files on a
+  runner with Python older than 3.11. "Check" on one server (runner 1.23, a trusted app, and
+  `session_remote.py mcp --health allow` on the computer, off by default) starts it for up to
+  15 seconds: Claude Code through its own `claude mcp get <name>`, Codex by the protocol's
+  `initialize` (or one request, with no credential, to a remote server's own address). It is
+  refused in a folder holding a pull request head from a fork, ends the whole process group,
+  and only "answers", "sign-in needed" or "does not answer" is shown.
 - **Accounts on a computer's page** (feature `computers_accounts`, runner 1.23,
   [hub-api.md §8.27](hub-api.md#827-several-accounts-per-agent-and-what-the-agents-did)): a computer
   can hold several accounts per agent, each its own config home (`CLAUDE_CONFIG_DIR`,

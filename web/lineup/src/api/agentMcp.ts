@@ -26,7 +26,11 @@ export interface McpServer {
   transport: string | null;
   health: McpHealth;
   off: boolean;
+  /** The last real check of this server, asked from this app or another: one word and when. */
+  checked: { state: McpChecked; at: string | null } | null;
 }
+
+export type McpChecked = 'ok' | 'sign_in' | 'failed' | 'unknown';
 
 export interface McpSkill {
   agent: string;
@@ -42,6 +46,8 @@ export interface McpRequest {
   target: string | null;
   state: McpRequestState;
   code: string | null;
+  /** The word a finished check came back with. */
+  health: McpChecked | null;
 }
 
 export interface AgentMcp {
@@ -49,6 +55,8 @@ export interface AgentMcp {
   runner: McpRunner;
   /** The computer's own switch for turning a server off from the app. */
   allow: 'on' | 'off' | null;
+  /** The computer's own switch for starting a server to check it (runner 1.23). */
+  probe: 'on' | 'off' | null;
   reported_at: string | null;
   servers: McpServer[];
   skills: McpSkill[];
@@ -85,7 +93,16 @@ function readServer(raw: unknown): McpServer | null {
     transport: str(s.transport),
     health: pick(s.health, ['ok', 'missing_program', 'unknown'] as const, 'unknown'),
     off: s.off === true,
+    checked: readChecked(s.checked),
   };
+}
+
+const CHECKED = ['ok', 'sign_in', 'failed', 'unknown'] as const;
+
+function readChecked(raw: unknown): McpServer['checked'] {
+  const c = obj(raw);
+  const state = pick(c.state, CHECKED, 'unknown');
+  return typeof c.state === 'string' ? { state, at: str(c.at) } : null;
 }
 
 function readSkill(raw: unknown): McpSkill | null {
@@ -100,7 +117,14 @@ export function readMcpRequest(raw: unknown): McpRequest | null {
   const r = obj(raw);
   const id = str(r.id);
   if (!id) return null;
-  return { id, kind: str(r.kind) ?? 'scan', target: str(r.target), state: pick(r.state, REQUEST, 'failed'), code: str(r.code) };
+  return {
+    id,
+    kind: str(r.kind) ?? 'scan',
+    target: str(r.target),
+    state: pick(r.state, REQUEST, 'failed'),
+    code: str(r.code),
+    health: typeof r.health === 'string' ? pick(r.health, CHECKED, 'unknown') : null,
+  };
 }
 
 export function readAgentMcp(raw: unknown): AgentMcp {
@@ -109,6 +133,7 @@ export function readAgentMcp(raw: unknown): AgentMcp {
     machine: str(v.machine) ?? '',
     runner: pick(v.runner, RUNNER, 'none'),
     allow: v.allow === 'on' || v.allow === 'off' ? v.allow : null,
+    probe: v.probe === 'on' || v.probe === 'off' ? v.probe : null,
     reported_at: str(v.reported_at),
     servers: list(v.servers).map(readServer).filter((s): s is McpServer => s !== null),
     skills: list(v.skills).map(readSkill).filter((s): s is McpSkill => s !== null),
@@ -143,6 +168,15 @@ export async function getAgentMcp(client: HubClient, machine: string, signal?: A
 /** Asks the runner to read the agents' files again. */
 export async function refreshAgentMcp(client: HubClient, machine: string): Promise<McpRequest | null> {
   return readMcpRequest(obj(await client.request<unknown>(`${base(machine)}/refresh`, { method: 'POST', body: {} })).request);
+}
+
+/**
+ * Starts one listed server on its computer for a few seconds to check it: a trusted app only, and
+ * only when that computer allowed it. The hub answers with a request to read until it is done.
+ */
+export async function checkMcpServer(client: HubClient, machine: string, server: { agent: string; name: string; folder: string | null }): Promise<McpRequest | null> {
+  const body = { agent: server.agent, name: server.name, ...(server.folder ? { folder: server.folder } : {}) };
+  return readMcpRequest(obj(await client.request<unknown>(`${base(machine)}/health`, { method: 'POST', body })).request);
 }
 
 /** Turns a server off (or on again) for the runs the app starts: a trusted app only. */

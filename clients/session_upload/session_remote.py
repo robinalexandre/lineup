@@ -6854,7 +6854,7 @@ def clis_command(files: Files, config: dict[str, Any], state: str | None, auto: 
 # computer's own switch (``mcp deny``, on by default) refuses the change.
 
 MCP_ID = re.compile(r"mc_[0-9a-f]{16}")
-MCP_KINDS = ("scan", "set", "commands")
+MCP_KINDS = ("scan", "set", "commands", "health")
 MCP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@ -]{0,79}")
 MCP_BARE_KEY = re.compile(r"[A-Za-z0-9_-]{1,64}")
 MAX_MCP_SERVERS = 200
@@ -6960,13 +6960,18 @@ def _claude_plugins(config_dir: Path) -> list[tuple[str, Path]]:
 
 
 def scan_mcp(
-    files: Files, config: dict[str, Any], accounts: dict[str, Any] | None = None
+    files: Files,
+    config: dict[str, Any],
+    accounts: dict[str, Any] | None = None,
+    specs: dict[tuple[str, str, str | None], tuple[Any, str, str]] | None = None,
 ) -> dict[str, Any]:
     """Every MCP server and skill the agents would load here, with where each comes from.
     ``scope`` is ``user``, ``project`` (an allowed folder, named by its id here) or ``plugin``;
     ``origin`` a file or folder name relative to that place; ``off`` whether this computer's
     runs leave the server out. The user's own come from the config home of the account a run
-    uses (``accounts``: agent to account; the active ones when None)."""
+    uses (``accounts``: agent to account; the active ones when None). ``specs``, when given,
+    collects each server's own entry and the folder it loads from for a health check on this
+    computer: it never leaves the runner."""
     home = files.paths.claude.parent
     chosen = {
         agent: (accounts or {}).get(agent) or files.paths.account(agent, None)
@@ -6982,9 +6987,19 @@ def scan_mcp(
     servers: list[dict[str, Any]] = []
     skills: list[dict[str, Any]] = []
 
-    def server(agent: str, name: Any, spec: Any, scope: str, folder: str | None, origin: str):
+    def server(
+        agent: str,
+        name: Any,
+        spec: Any,
+        scope: str,
+        folder: str | None,
+        origin: str,
+        cwd: Any = None,
+    ):
         if not isinstance(name, str) or not MCP_NAME.fullmatch(name):
             return
+        if specs is not None:
+            specs[(agent, name, folder)] = (spec, str(cwd or home), origin)
         transport, health = _mcp_health(spec)
         servers.append(
             {
@@ -7016,7 +7031,13 @@ def scan_mcp(
         ).items():
             if isinstance(spec, dict):
                 server(
-                    "claude", f"plugin:{plugin}:{name}", spec, "plugin", None, f"plugin {plugin}"
+                    "claude",
+                    f"plugin:{plugin}:{name}",
+                    spec,
+                    "plugin",
+                    None,
+                    f"plugin {plugin}",
+                    root,
                 )
         skill("claude", _mcp_skills(root / "skills"), "plugin", None, f"plugin {plugin}")
     codex = _mcp_toml(codex_dir / "config.toml")
@@ -7028,10 +7049,10 @@ def scan_mcp(
     for repo, folder in repos:
         local = projects.get(folder)
         for name, spec in _mcp_servers(local).items():
-            server("claude", name, spec, "project", repo, "~/.claude.json")
+            server("claude", name, spec, "project", repo, "~/.claude.json", folder)
         shared = _mcp_read(Path(folder) / ".mcp.json")
         for name, spec in _mcp_servers(shared).items():
-            server("claude", name, spec, "project", repo, ".mcp.json")
+            server("claude", name, spec, "project", repo, ".mcp.json", folder)
         skill(
             "claude",
             _mcp_skills(Path(folder) / ".claude" / "skills"),
@@ -7041,7 +7062,7 @@ def scan_mcp(
         )
         mine = _mcp_toml(Path(folder) / ".codex" / "config.toml")
         for name, spec in _mcp_servers(mine, "mcp_servers").items():
-            server("codex", name, spec, "project", repo, ".codex/config.toml")
+            server("codex", name, spec, "project", repo, ".codex/config.toml", folder)
         skill(
             "codex",
             _mcp_skills(Path(folder) / ".agents" / "skills"),
@@ -7059,6 +7080,7 @@ def scan_mcp(
             for s in skills[:MAX_MCP_SKILLS]
         ],
         "truncated": len(servers) > MAX_MCP_SERVERS or len(skills) > MAX_MCP_SKILLS,
+        "probe": "on" if mcp_probe_on(files) else "off",
     }
 
 
@@ -7274,6 +7296,328 @@ def slash_answer(runner: Runner, request: dict[str, Any], cwd: str | None) -> di
     }
 
 
+# A health check starts the server's own program, so it needs this computer's own switch (``mcp
+# --health allow``, off by default), a trusted app's tap on that one server, a folder offered to
+# the app that is not a pull request head from a fork, a short time limit, the protocol's
+# ``initialize`` and nothing else, and its whole process group ended after. Claude Code's own
+# ``claude mcp get <name>`` (documented: it reports Connected, Needs authentication or Failed to
+# connect) does it for Claude; Codex has no such command, so the runner sends ``initialize`` itself
+# (stdio) or one request to the configured address with no credential (http). Only ok, sign_in,
+# failed or unknown leaves this function: the server's own words never do.
+
+MCP_PROBE_SECONDS = 15
+MCP_PROBE_LINES = 20
+MCP_INITIALIZE = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+        "protocolVersion": "2025-03-26",
+        "capabilities": {},
+        "clientInfo": {"name": "lineup-health", "version": "1"},
+    },
+}
+
+
+def mcp_probe_on(files: Files) -> bool:
+    """This computer's own switch for starting a server to check it, read from the file each time
+    (turning it off counts at once, whichever process did): off unless turned on here, and off
+    when the file cannot be read."""
+    found = su.read_json(files.config, None)
+    mcp = found.get("mcp") if isinstance(found, dict) else None
+    return isinstance(mcp, dict) and mcp.get("probe") is True
+
+
+def update_mcp_config(files: Files, change: Callable[[dict[str, Any]], dict[str, Any]]) -> dict:
+    """The ``mcp`` key of the configuration file read, changed and written back under a lock of
+    its own: another process's change of another key of it is never undone, and a changed switch
+    reaches every reader at once."""
+    with su.file_lock(files.home / "config.lock"):
+        found = su.read_json(files.config, {})
+        raw = found if isinstance(found, dict) else {}
+        held = raw.get("mcp") if isinstance(raw.get("mcp"), dict) else {}
+        raw["mcp"] = change(dict(held))
+        su.private_dir(files.home)
+        su.write_json(files.config, raw)
+        return raw["mcp"]
+
+
+def _literal(spec: dict[str, Any]) -> bool:
+    """Whether an entry holds nothing this runner would have to expand: it never fills in a
+    ``${VAR}`` of a command, its arguments, its environment or an address from its own environment,
+    so an entry that has one is neither started nor called."""
+    values: list[Any] = [spec.get("command"), spec.get("url")]
+    found = spec.get("args")
+    values += found if isinstance(found, list) else []
+    given = spec.get("env")
+    values += list(given.values()) if isinstance(given, dict) else []
+    return not any(isinstance(v, str) and "${" in v for v in values)
+
+
+def _probe_base_env() -> dict[str, str]:
+    """The runner's environment without what a run never gets either: this program's own
+    ``LINEUP_*`` names, library, git and shell hooks."""
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ENV_BLOCKED_NAMES - {"PATH", "HOME", "USER", "LOGNAME", "TMPDIR"}
+        and not k.startswith(ENV_BLOCKED)
+    }
+
+
+def _end_group(process: subprocess.Popen) -> None:
+    signal_group(process.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+    with contextlib.suppress(OSError):
+        process.kill()
+    with contextlib.suppress(subprocess.SubprocessError, OSError):
+        process.wait(5)
+
+
+def _probe_env(spec: dict[str, Any]) -> dict[str, str]:
+    env = _probe_base_env()
+    given = spec.get("env")
+    for key, value in (given if isinstance(given, dict) else {}).items():
+        if (
+            isinstance(key, str)
+            and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key)
+            and not key.startswith(ENV_BLOCKED)
+            and key not in ENV_BLOCKED_NAMES
+            and isinstance(value, str)
+        ):
+            env[key] = value
+    return env
+
+
+def _probe_stdio(spec: dict[str, Any], cwd: str) -> str:
+    """``initialize`` sent to the server's own program: ``ok`` for a result, else ``failed``."""
+    command = spec.get("command")
+    given = spec.get("args")
+    args = given if isinstance(given, list) else []
+    if not _literal(spec) or not isinstance(command, str) or not command:
+        return "unknown"
+    if not all(isinstance(a, str) for a in args):
+        return "unknown"
+    try:
+        process = subprocess.Popen(  # noqa: S603 (a list, no shell; the user's own entry)
+            [command, *args],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            cwd=cwd,
+            env=_probe_env(spec),
+            text=True,
+            errors="replace",
+            start_new_session=os.name != "nt",
+        )
+    except (OSError, ValueError):
+        return "failed"
+    verdict: list[str] = []
+
+    def read() -> None:
+        for _ in range(MCP_PROBE_LINES):
+            line = process.stdout.readline() if process.stdout else ""
+            if not line:
+                return
+            try:
+                found = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(found, dict) and found.get("id") == 1:
+                verdict.append("ok" if "result" in found else "failed")
+                return
+
+    reader = threading.Thread(target=read, daemon=True)
+    try:
+        assert process.stdin is not None
+        process.stdin.write(json.dumps(MCP_INITIALIZE) + "\n")
+        process.stdin.flush()
+        reader.start()
+        reader.join(MCP_PROBE_SECONDS)
+    except (OSError, ValueError):
+        pass
+    finally:
+        _end_group(process)
+    return verdict[0] if verdict else "failed"
+
+
+def _probe_http(spec: dict[str, Any]) -> str:
+    """One request to the configured address and nowhere else, with no stored credential: a
+    redirect is not followed, 401 and 403 say a sign-in is needed."""
+    import urllib.error  # noqa: PLC0415
+    import urllib.request  # noqa: PLC0415
+
+    url = spec.get("url")
+    if (
+        not _literal(spec)
+        or not isinstance(url, str)
+        or not url.startswith(("http://", "https://"))
+    ):
+        return "unknown"
+
+    class Stay(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+            return None
+
+    sse = spec.get("type") == "sse"
+    request = urllib.request.Request(  # noqa: S310 (http or https, checked above)
+        url,
+        data=None if sse else json.dumps(MCP_INITIALIZE).encode(),
+        headers={
+            "Accept": "text/event-stream" if sse else "application/json, text/event-stream",
+            **({} if sse else {"Content-Type": "application/json"}),
+        },
+        method="GET" if sse else "POST",
+    )
+    try:
+        with urllib.request.build_opener(Stay).open(request, timeout=MCP_PROBE_SECONDS) as reply:
+            return "ok" if 200 <= reply.status < 300 else "failed"
+    except urllib.error.HTTPError as error:
+        return "sign_in" if error.code in (401, 403) else "failed"
+    except (urllib.error.URLError, OSError, ValueError):
+        return "failed"
+
+
+def _probe_claude(program: str, name: str, cwd: str, account: dict[str, str]) -> str:
+    """``claude mcp get <name>`` in the folder the server loads from, as the account the scan and
+    the approvals were read from (its config home in the environment), read for its status line."""
+    try:
+        process = subprocess.Popen(  # noqa: S603 (a list, no shell; the name was matched)
+            [program, "mcp", "get", name],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            cwd=cwd,
+            env={**_probe_base_env(), **account, "MCP_TIMEOUT": str(MCP_PROBE_SECONDS * 1000)},
+            text=True,
+            errors="replace",
+            start_new_session=os.name != "nt",
+        )
+    except (OSError, ValueError):
+        return "unknown"
+    try:
+        out, _ = process.communicate(timeout=MCP_PROBE_SECONDS + 5)
+    except subprocess.TimeoutExpired:
+        out = ""
+    finally:
+        _end_group(process)
+    found = re.search(r"^\s*status\s*:\s*(.+)$", out, re.IGNORECASE | re.MULTILINE)
+    text = (found[1] if found else out.replace(name, "")).lower()
+    if "failed" in text or "connection error" in text:
+        return "failed"
+    if "needs authentication" in text:
+        return "sign_in"
+    if "connected" in text:
+        return "ok"
+    return "unknown"
+
+
+def claude_files(files: Files, account: Any) -> tuple[Path, Path]:
+    """An account's ``.claude.json`` and ``settings.json``, where scan_mcp reads them."""
+    if account is not None and account.id != su.DEFAULT_ACCOUNT:
+        return account.home / ".claude.json", account.home / "settings.json"
+    home = files.paths.claude.parent
+    return home / ".claude.json", home / ".claude" / "settings.json"
+
+
+def codex_files(files: Files, account: Any) -> Path:
+    """An account's Codex ``config.toml``, where scan_mcp reads it."""
+    if account is not None and account.id != su.DEFAULT_ACCOUNT:
+        return account.home / "config.toml"
+    return files.paths.claude.parent / ".codex" / "config.toml"
+
+
+def codex_trusts(config_toml: Path, folder: str) -> bool:
+    """Whether this account's own Codex configuration (its ``config.toml``) marks the project
+    ``trusted``. Missing or unreadable is no."""
+    projects = _mcp_toml(config_toml).get("projects")
+    real = _real(folder)
+    return isinstance(projects, dict) and any(
+        isinstance(key, str)
+        and isinstance(entry, dict)
+        and entry.get("trust_level") == "trusted"
+        and _real(key) == real
+        for key, entry in projects.items()
+    )
+
+
+def claude_approves(claude_json: Path, settings: Path, folder: str, name: str) -> bool:
+    """Whether this account's own Claude Code files show this ``.mcp.json`` server approved for
+    this folder: the workspace trusted there, and the server named (or all of them approved) in
+    the account's ``.claude.json`` entry of the folder or its ``settings.json``, and not refused in
+    either. An approval in another account never counts. Nothing is read from a file inside the
+    repository; unreadable is no."""
+    projects = _mcp_servers(_mcp_read(claude_json), "projects")
+    real = _real(folder)
+    mine = next(
+        (v for k, v in projects.items() if isinstance(k, str) and _real(k) == real),
+        None,
+    )
+    user = _mcp_read(settings)
+    if not isinstance(mine, dict) or mine.get("hasTrustDialogAccepted") is not True:
+        return False
+    sources = [mine] + ([user] if isinstance(user, dict) else [])
+
+    def names(key: str) -> list[Any]:
+        return [n for s in sources for n in (s.get(key) if isinstance(s.get(key), list) else [])]
+
+    if name in names("disabledMcpjsonServers"):
+        return False
+    return name in names("enabledMcpjsonServers") or any(
+        s.get("enableAllProjectMcpServers") is True for s in sources
+    )
+
+
+def probe_mcp(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
+    """Checks one server of the last scan, on a trusted app's tap: ``health`` is ``ok``,
+    ``sign_in``, ``failed`` or ``unknown`` (a server Claude Code itself has not approved yet, or
+    one whose entry this cannot read)."""
+    if not mcp_probe_on(runner.files):
+        return {"result": "refused", "code": "probe_off"}
+    agent, name, folder = request.get("agent"), request.get("name"), request.get("folder")
+    if agent not in MCP_AGENTS or not isinstance(name, str) or not MCP_NAME.fullmatch(name):
+        return {"result": "failed", "code": "invalid", "detail": "A request of an unknown shape."}
+    # One account for everything: the entry it starts, the approvals and the environment.
+    chosen = {a: runner.files.paths.account(a, None) for a in MCP_AGENTS}
+    mine = chosen[agent]
+    specs: dict[tuple[str, str, str | None], tuple[Any, str, str]] = {}
+    scan_mcp(runner.files, runner.config, chosen, specs)
+    found = specs.get((agent, name, folder if isinstance(folder, str) else None))
+    if found is None:
+        return {"result": "refused", "code": "not_found"}
+    spec, cwd, origin = found
+    if folder is not None:
+        if not allowed(runner.config, cwd) or not os.path.isdir(cwd):
+            return {"result": "refused", "code": "not_found"}
+        # The folder's own check, which refuses on any git error, an unreadable or empty
+        # branch, a detached head, a fork's worktree or a path inside one.
+        if _folder_untrusted(runner.files, None, cwd):
+            return {"result": "refused", "code": "untrusted"}
+        branch = _git(cwd, "symbolic-ref", "--short", "-q", "HEAD")
+        if branch.returncode != 0 or not branch.stdout.strip():
+            return {"result": "refused", "code": "untrusted"}
+        if untrusted_run(runner.files, {"branch": branch.stdout.strip()}, cwd):
+            return {"result": "refused", "code": "untrusted"}
+        # A server a repository defines runs only when the user's own agent configuration, never
+        # a file of the repository, trusts it.
+        if agent == "claude" and origin == ".mcp.json":
+            if not claude_approves(*claude_files(runner.files, mine), cwd, name):
+                return {"result": "refused", "code": "not_approved"}
+        if agent == "codex" and origin == ".codex/config.toml":
+            if not codex_trusts(codex_files(runner.files, mine), cwd):
+                return {"result": "refused", "code": "not_approved"}
+    elif not isinstance(spec, dict):
+        return {"result": "done", "health": "unknown"}
+    if agent == "claude":
+        health = _probe_claude(runner.program("claude"), name, cwd, account_vars(mine))
+    elif isinstance(spec, dict) and spec.get("command"):
+        health = _probe_stdio(spec, cwd)
+    elif isinstance(spec, dict) and spec.get("url"):
+        health = _probe_http(spec)
+    else:
+        health = "unknown"
+    return {"result": "done", "health": health}
+
+
 def set_mcp(runner: Runner, target: Any) -> dict[str, Any]:
     """Turns a server off or on for the runs of this computer (``agent:name:off|on``). The name
     must be one the scan finds; only this runner's own file changes."""
@@ -7294,10 +7638,12 @@ def set_mcp(runner: Runner, target: Any) -> dict[str, Any]:
         off.add(name)
     else:
         off.discard(name)
-    mcp = runner.config.get("mcp") if isinstance(runner.config.get("mcp"), dict) else {}
-    held = mcp.get("off") if isinstance(mcp.get("off"), dict) else {}
-    runner.config["mcp"] = {**mcp, "off": {**held, agent: sorted(off)}}
-    save_config(runner.files, runner.config)
+
+    def change(mcp: dict[str, Any]) -> dict[str, Any]:
+        held = mcp.get("off") if isinstance(mcp.get("off"), dict) else {}
+        return {**mcp, "off": {**held, agent: sorted(off)}}
+
+    runner.config["mcp"] = update_mcp_config(runner.files, change)
     return {"result": "done", **scan_mcp(runner.files, runner.config)}
 
 
@@ -7310,6 +7656,8 @@ def answer_mcp(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
             return set_mcp(runner, request.get("target"))
         if request.get("kind") == "commands":
             return slash_answer(runner, request, request.get("cwd"))
+        if request.get("kind") == "health":
+            return probe_mcp(runner, request)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         return {"result": "failed", "code": "error", "detail": str(error)[:200]}
     return {"result": "failed", "code": "invalid", "detail": "A request of an unknown shape."}
@@ -7325,12 +7673,22 @@ def send_mcp(runner: Runner, request: dict[str, Any]) -> None:
         log(runner.files, f"{request['id']}: not told to the hub: {error}")
 
 
-def mcp_command(files: Files, config: dict[str, Any], state: str | None) -> int:
+def mcp_command(
+    files: Files, config: dict[str, Any], state: str | None, health: str | None = None
+) -> int:
     """``mcp allow|deny``: this computer's own switch for the app's off switch of an MCP server,
-    changed here only and said to the hub."""
+    and ``mcp --health allow|deny`` the one for starting a server to check it, changed here only
+    and said to the hub."""
+    if health is not None:
+        config["mcp"] = update_mcp_config(files, lambda held: {**held, "probe": health == "allow"})
+        told = tell_hub(files)
+        shown = "allowed" if health == "allow" else "denied"
+        print(f"Checking MCP servers from Lineup: {shown} on this computer ({told}).")
+        return 0
     if state is None:
         print(
             f"Turning MCP servers off from Lineup: {'allowed' if mcp_set_on(config) else 'denied'}."
+            f" Checking their health: {'allowed' if mcp_probe_on(files) else 'denied'}."
         )
         return 0
     held = config.get("mcp") if isinstance(config.get("mcp"), dict) else {}
@@ -8926,7 +9284,7 @@ def source_untrusted(files: Files, paths: Any, session_id: str) -> bool:
     return any(_folder_untrusted(files, session_id, folder) for folder in folders)
 
 
-def _folder_untrusted(files: Files, session_id: str, folder: str) -> bool:
+def _folder_untrusted(files: Files, session_id: str | None, folder: str) -> bool:
     """The runner's own records first: the session recorded on a worktree made from a fork, or
     the folder inside one, whatever git answers. Then git: its top level inside such a worktree,
     a ``pr/`` branch, a detached HEAD in a worktree made here, or a branch that cannot be read.
@@ -8936,7 +9294,9 @@ def _folder_untrusted(files: Files, session_id: str, folder: str) -> bool:
     if not os.path.isdir(folder):
         # Gone (a removed worktree whose record went with it): nothing says what it held.
         return True
-    if any(entry.get("fork") and session_id in entry.get("sessions", []) for entry in made):
+    if session_id and any(
+        entry.get("fork") and session_id in entry.get("sessions", []) for entry in made
+    ):
         return True
     if any(entry.get("fork") and inside(folder, entry["path"]) for entry in made):
         return True
@@ -11770,6 +12130,14 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     mc.add_argument("state", nargs="?", choices=("allow", "deny"))
+    mc.add_argument(
+        "--health",
+        choices=("allow", "deny"),
+        help=(
+            "allow a trusted app to start one MCP server of an offered folder for a few seconds "
+            "to check it (off by default)"
+        ),
+    )
     pt = commands.add_parser(
         "ports",
         help="show the ports a session's programs listen on in the app (allow, deny)",
@@ -12120,7 +12488,7 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
     if args.command == "git":
         return git_command(files, config, args.state)
     if args.command == "mcp":
-        return mcp_command(files, config, args.state)
+        return mcp_command(files, config, args.state, args.health)
     if args.command == "accounts":
         return accounts_command(files, args)
     if args.command == "ports":

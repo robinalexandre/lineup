@@ -23,6 +23,36 @@ public enum McpHealth: String, LenientEnum, CaseIterable {
     public static let unknownValue = McpHealth.unknown
 }
 
+/// The word a real check of one server came back with (runner 1.23): its program answered the
+/// protocol's `initialize`, it needs a sign-in, or it did not answer. Nothing else leaves the computer.
+public enum McpChecked: String, LenientEnum, CaseIterable {
+    case ok
+    case signIn = "sign_in"
+    case failed
+    case unknown
+
+    public static let unknownValue = McpChecked.unknown
+}
+
+/// The last check of a server and when it ran.
+public struct McpCheck: Codable, Hashable, Sendable {
+    public var state: McpChecked
+    public var at: Date?
+
+    public init(state: McpChecked, at: Date? = nil) {
+        self.state = state
+        self.at = at
+    }
+
+    enum CodingKeys: String, CodingKey { case state, at }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        state = (try? c.decodeIfPresent(McpChecked.self, forKey: .state)) ?? .unknown
+        at = try? c.decodeIfPresent(Date.self, forKey: .at)
+    }
+}
+
 public struct McpServer: Codable, Hashable, Sendable, Identifiable {
     /// `claude` or `codex`; a later hub may add more.
     public var agent: String
@@ -38,11 +68,14 @@ public struct McpServer: Codable, Hashable, Sendable, Identifiable {
     public var health: McpHealth
     /// Off for the runs the app starts.
     public var off: Bool
+    /// The last real check, asked from an app (runner 1.23); `nil` until one ran.
+    public var checked: McpCheck?
 
     public init(
         agent: String, name: String, scope: McpScope = .user, folder: String? = nil, origin: String? = nil,
-        transport: String? = nil, health: McpHealth = .unknown, off: Bool = false
+        transport: String? = nil, health: McpHealth = .unknown, off: Bool = false, checked: McpCheck? = nil
     ) {
+        self.checked = checked
         self.agent = agent
         self.name = name
         self.scope = scope
@@ -55,7 +88,7 @@ public struct McpServer: Codable, Hashable, Sendable, Identifiable {
 
     public var id: String { "\(agent):\(scope.rawValue):\(folder ?? ""):\(name)" }
 
-    enum CodingKeys: String, CodingKey { case agent, name, scope, folder, origin, transport, health, off }
+    enum CodingKeys: String, CodingKey { case agent, name, scope, folder, origin, transport, health, off, checked }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -67,6 +100,7 @@ public struct McpServer: Codable, Hashable, Sendable, Identifiable {
         transport = try? c.decodeIfPresent(String.self, forKey: .transport)
         health = (try? c.decodeIfPresent(McpHealth.self, forKey: .health)) ?? .unknown
         off = (try? c.decodeIfPresent(Bool.self, forKey: .off)) ?? false
+        checked = try? c.decodeIfPresent(McpCheck.self, forKey: .checked)
     }
 }
 
@@ -107,18 +141,23 @@ public struct McpRequest: Codable, Hashable, Sendable, Identifiable {
     /// `agent:name:off` or `agent:name:on` for a `set`.
     public var target: String?
     public var state: WorktreeRequestState
-    /// `set_off`, `not_found`, `unsupported_name`, `error` or `invalid`.
+    /// `set_off`, `not_found`, `unsupported_name`, `error`, `invalid`, `probe_off`, `untrusted` or `not_approved`.
     public var code: String?
+    /// For a finished `health` request: the word it came back with.
+    public var health: McpChecked?
 
-    public init(id: String, kind: String = "scan", target: String? = nil, state: WorktreeRequestState, code: String? = nil) {
+    public init(
+        id: String, kind: String = "scan", target: String? = nil, state: WorktreeRequestState, code: String? = nil, health: McpChecked? = nil
+    ) {
         self.id = id
         self.kind = kind
         self.target = target
         self.state = state
         self.code = code
+        self.health = health
     }
 
-    enum CodingKeys: String, CodingKey { case id, kind, target, state, code }
+    enum CodingKeys: String, CodingKey { case id, kind, target, state, code, health }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -127,6 +166,12 @@ public struct McpRequest: Codable, Hashable, Sendable, Identifiable {
         target = try? c.decodeIfPresent(String.self, forKey: .target)
         state = (try? c.decodeIfPresent(WorktreeRequestState.self, forKey: .state)) ?? .other
         code = try? c.decodeIfPresent(String.self, forKey: .code)
+        health = try? c.decodeIfPresent(McpChecked.self, forKey: .health)
+    }
+
+    /// The target a `health` request carries: `agent:folder-or-dash:name`.
+    public static func checkTarget(agent: String, folder: String?, name: String) -> String {
+        "\(agent):\(folder ?? "-"):\(name)"
     }
 
     /// The target a `set` request carries for a server turned off (or back on).
@@ -142,6 +187,9 @@ public struct AgentMcp: Codable, Hashable, Sendable {
     /// The computer's own switch for turning a server off from the app (`session_remote.py mcp
     /// deny`, on by default); `nil` until its runner said it.
     public var allow: ComputerSwitch?
+    /// The computer's own switch for starting a server to check it (`session_remote.py mcp --health
+    /// allow`, off by default); `nil` from a runner older than 1.23.
+    public var probe: ComputerSwitch?
     public var reportedAt: Date?
     public var servers: [McpServer]
     public var skills: [McpSkill]
@@ -150,9 +198,11 @@ public struct AgentMcp: Codable, Hashable, Sendable {
     public var requests: [McpRequest]
 
     public init(
-        machine: String, runner: WorktreesRunnerState = .ready, allow: ComputerSwitch? = .on, reportedAt: Date? = nil,
-        servers: [McpServer] = [], skills: [McpSkill] = [], truncated: Bool = false, requests: [McpRequest] = []
+        machine: String, runner: WorktreesRunnerState = .ready, allow: ComputerSwitch? = .on, probe: ComputerSwitch? = nil,
+        reportedAt: Date? = nil, servers: [McpServer] = [], skills: [McpSkill] = [], truncated: Bool = false,
+        requests: [McpRequest] = []
     ) {
+        self.probe = probe
         self.machine = machine
         self.runner = runner
         self.allow = allow
@@ -164,7 +214,7 @@ public struct AgentMcp: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case machine, runner, allow, servers, skills, truncated, requests
+        case machine, runner, allow, probe, servers, skills, truncated, requests
         case reportedAt = "reported_at"
     }
 
@@ -173,6 +223,7 @@ public struct AgentMcp: Codable, Hashable, Sendable {
         machine = (try? c.decodeIfPresent(String.self, forKey: .machine)) ?? ""
         runner = (try? c.decodeIfPresent(WorktreesRunnerState.self, forKey: .runner)) ?? .none
         allow = try? c.decodeIfPresent(ComputerSwitch.self, forKey: .allow)
+        probe = try? c.decodeIfPresent(ComputerSwitch.self, forKey: .probe)
         reportedAt = try? c.decodeIfPresent(Date.self, forKey: .reportedAt)
         servers = c.lossy(McpServer.self, .servers)
         skills = c.lossy(McpSkill.self, .skills)
@@ -185,6 +236,10 @@ public struct AgentMcp: Codable, Hashable, Sendable {
 
     /// A server may be turned off from here: the runner can be asked and the computer did not deny it.
     public var canSet: Bool { canAsk && allow != .off }
+
+    /// A server may be started to check it: the runner can be asked and the computer did not keep
+    /// the switch off (a runner older than 1.23 says nothing, and the hub refuses it in words).
+    public var canCheck: Bool { canAsk && probe != .off }
 
     public var hasWaitingRequest: Bool { requests.contains { $0.state.isWaiting } }
 
@@ -320,6 +375,29 @@ public struct RightsMcp: Codable, Hashable, Sendable {
         servers = c.lossy(Server.self, .servers)
         skills = c.lossy(Skill.self, .skills)
         truncated = (try? c.decodeIfPresent(Bool.self, forKey: .truncated)) ?? false
+    }
+}
+
+/// What the app sends to check one listed server: its agent, name and, for a project one, the
+/// allowed folder's id. The runner finds the entry in its own scan.
+public struct McpCheckServer: Codable, Hashable, Sendable {
+    public var agent: String
+    public var name: String
+    public var folder: String?
+
+    public init(agent: String, name: String, folder: String? = nil) {
+        self.agent = agent
+        self.name = name
+        self.folder = folder
+    }
+
+    enum CodingKeys: String, CodingKey { case agent, name, folder }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(agent, forKey: .agent)
+        try c.encode(name, forKey: .name)
+        try c.encodeIfPresent(folder, forKey: .folder)
     }
 }
 

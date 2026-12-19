@@ -4277,9 +4277,9 @@ answers `404` on these routes), runner 1.22 and later. The runner reads the file
 and Codex read (the user's `~/.claude.json`, `~/.claude/skills`, the enabled plugins' folders,
 `~/.codex/config.toml`, `~/.codex/skills`, `~/.agents/skills`, and in each allowed folder
 `.mcp.json`, the folder's own entry in `~/.claude.json`, `.claude/skills`, `.codex/config.toml`
-and `.agents/skills`) and tells the hub what is there. It starts no server and runs no command:
-`health` is static (`ok`: the program is found or the address looks like one, `missing_program`,
-`unknown`). The hub keeps a name, a scope, the allowed folder's id, a short origin (`~/.claude.json`,
+and `.agents/skills`) and tells the hub what is there. A scan starts no server and runs no
+command: `health` is static (`ok`: the program is found or the address looks like one,
+`missing_program`, `unknown`). A real check is a separate request (see "Checking one server"). The hub keeps a name, a scope, the allowed folder's id, a short origin (`~/.claude.json`,
 `.mcp.json`, `plugin <name>`...) and a transport: never a command, an argument, an address, a
 variable or an absolute path. A scan is answered in seconds: the app starts one (`202 {"request":
 Request}`) and reads `GET …/agent-mcp` until its `state` is `done`, `failed`, `refused` or
@@ -4316,6 +4316,60 @@ kind, `commands`, for the `/` menu of a session (§8.26): the same channel, neve
   loads in its folder (absent from an older runner). `GET /sessions/{id}/rights` returns it as
   checked here again.
 - Requests and the latest scan are kept in the hub's memory: after a restart the app asks again.
+
+**Checking one server** (runner 1.23). Launching a server runs its command, so it is a tap on that
+one server, never part of a scan:
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `POST /sessions/computers/{machine}/agent-mcp/health` | `{"agent", "name", "folder"?}` | `202 {"request"}` (`kind: "health"`, its `health` once done: `ok`, `sign_in`, `failed` or `unknown`). A trusted device only (`403`); `404` for a server the last scan did not list; `409 health_off` (the computer's switch), `runner_too_old`, `runner_offline` |
+
+The `GET` answer gains `probe` (`"on"`, `"off"` or `null`: the computer's own switch, `session_remote.py
+mcp --health allow`, **off by default**) and, on each server, `checked`: `{"state", "at"}` or `null`.
+Request codes gain `probe_off`, `untrusted` and `not_approved`.
+
+- **What runs.** The request names an agent, a name and a folder id; the runner looks the entry up
+  in its own scan, so the hub never holds or sends a command, argument, address or variable. A
+  server of the user's own or a plugin's is checkable. One of a folder is started only when the
+  folder is offered to the app **and** the folder's own check passes: any git error, an unreadable
+  or empty branch, a detached HEAD, a `pr/` branch, or a path inside a recorded fork worktree is
+  `untrusted`, as for runs. And a server a repository defines is started only when the user's own
+  agent configuration trusts it, never a file of the repository (`not_approved` otherwise, said in
+  words by the apps): Claude Code's `.mcp.json` servers need the folder's workspace trusted and
+  the server named in `enabledMcpjsonServers` (or `enableAllProjectMcpServers`) in the user's
+  `~/.claude.json` entry of that folder or `~/.claude/settings.json`, and not in
+  `disabledMcpjsonServers`; Codex's `.codex/config.toml` servers need `trust_level = "trusted"`
+  for that project in the user's `~/.codex/config.toml`. Claude Code's documentation says an
+  unapproved project server stays at "Pending approval" instead of being connected, and an
+  approval the repository carries is ignored in an untrusted folder; it does not say whether
+  `claude mcp get` starts an approved one in an untrusted folder, so the runner's own gate above
+  holds either way. A server one of the user's own entries of `~/.claude.json` defines for a
+  folder needs no approval. An entry whose command, arguments, environment or address holds `${`
+  is `unknown`, with no process and no request: this runner never expands a variable.
+- **One account for the whole check** (§8.27): the entry it starts, the approvals above and the
+  environment all come from the account the agent's next runs use (`claude_files` /
+  `codex_files`: that account's own `.claude.json`, `settings.json` or `config.toml`, and for
+  Claude Code its config home as `CLAUDE_CONFIG_DIR`). An approval or a trust in another account
+  never counts. The computer's `mcp --health` switch is read from its configuration file at each
+  check, unreadable meaning off, so turning it off counts at once in every process; it is changed
+  by a locked read, change and write of its own key (`config.lock`), which leaves the file's other
+  keys alone.
+- The check's own environment is the runner's without `LINEUP_*`, `LD_*`, `DYLD_*`, `GIT_*`,
+  `PYTHON*`, `BASH_*`, `SHELL` and `NODE_OPTIONS`, and an entry's own `env` cannot set them
+  either. A remote server's request never follows a redirect, to another host or the same one
+  (it reads `failed`).
+- **Claude Code** is asked with its own command, `claude mcp get <name>`, run in the folder the server
+  loads from: its documentation says it connects and reports `Connected`, `Needs authentication` or
+  `Failed to connect` (a project server Claude has not approved reads `Pending approval`, which is
+  `unknown` here: this never approves one). **Codex** has no such command, so the runner sends the
+  protocol's `initialize` and nothing else: to a stdio server's program on its stdin (its own `env`,
+  the folder as working directory), to a remote server with one request to the configured address
+  and no stored credential (a redirect is not followed; 401 and 403 read `sign_in`).
+- **Bounds.** 15 seconds at most, the program in its own process group, ended whole afterwards, one
+  at a time. Only one of the four words leaves the runner: the server's own output, errors and
+  address never do.
+- Not covered: Windows (the runner ends a group with POSIX calls), and a Codex server that needs
+  the agent's own sign-in cannot be told from a failure.
 
 ### 8.24 A coordinator session and its workers
 

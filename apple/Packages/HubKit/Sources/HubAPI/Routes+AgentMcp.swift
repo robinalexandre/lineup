@@ -16,6 +16,13 @@ extension Routes {
             .send(.post, "/sessions/computers/\(segment(machine))/agent-mcp/refresh")
         }
 
+        /// Starts one listed server for a few seconds to check it (runner 1.23): a trusted device
+        /// only (`403`), `404` for a server the last scan did not list, `409 health_off` while the
+        /// computer's own switch is off, `runner_too_old`. The answer is one word on the request.
+        public static func check(machine: String, server: McpCheckServer) -> Endpoint<McpRequestAnswer> {
+            .send(.post, "/sessions/computers/\(segment(machine))/agent-mcp/health", body: server)
+        }
+
         /// Turns a server off for the runs the app starts, or back on. A trusted device only (`403`
         /// otherwise); `404` for a server the last scan did not list; `409 mcp_set_off` while the
         /// computer's own switch is off.
