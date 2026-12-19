@@ -107,6 +107,9 @@ import { ShellConfirmDialog } from './ShellConfirmDialog';
 import { TerminalDialog } from './TerminalDialog';
 import { terminalCopy } from './terminalCopy';
 import { takeOverAgreed, TakeOverDialog } from './TakeOver';
+import { promptHistory, rememberPrompt, stepRecall, withQuote, withSpoken, type Recall } from './composerAids';
+import { QuoteButton } from './QuoteButton';
+import { useDictation } from './useDictation';
 import './remote.css';
 
 /** An image picked in the composer, ready to send. */
@@ -411,6 +414,13 @@ function Composer({
   const [shellHint, setShellHint] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalHint, setTerminalHint] = useState(false);
+  const history = promptHistory.use()[sessionId] ?? [];
+  const [recall, setRecall] = useState<Recall | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const dictation = useDictation(
+    (spoken) => setText((current) => withSpoken(current, spoken)),
+    (found) => setProblem(found === 'denied' ? copy.dictateDenied : copy.dictateFailed),
+  );
   const blocker = sendBlocker(machine);
   // The field grows with what is typed, up to the height its style allows.
   useEffect(() => {
@@ -452,6 +462,7 @@ function Composer({
     }
     // A command edited after a failed send is a new command: a new key, so the hub never answers with the old one.
     if (inShell) setShellKey(newIdempotencyKey());
+    setRecall(null);
     setText(value);
   };
 
@@ -532,6 +543,9 @@ function Composer({
           key,
         ),
       );
+      rememberPrompt(sessionId, typed);
+      dictation.stop();
+      setRecall(null);
       setText('');
       setImages([]);
       setKey(newIdempotencyKey());
@@ -620,7 +634,43 @@ function Composer({
     }
   };
 
+  const onQuote = (selected: string) => {
+    if (blocker || inShell) return;
+    setRecall(null);
+    setText((current) => withQuote(current, selected));
+    toast.show({ text: copy.quoted });
+    input.current?.focus();
+  };
+
+  const pickHistory = (prompt: string) => {
+    setHistoryOpen(false);
+    setRecall(null);
+    setText(prompt);
+    input.current?.focus();
+  };
+
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      !inShell &&
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      const field = event.currentTarget;
+      const step = stepRecall(history, recall, event.key, text, { start: field.selectionStart, end: field.selectionEnd });
+      if (step) {
+        event.preventDefault();
+        setText(step.text);
+        setRecall(step.recall);
+        // The caret goes to the start going back and to the end coming forward, so the key can be pressed again.
+        const at = event.key === 'ArrowUp' ? 0 : step.text.length;
+        requestAnimationFrame(() => field.setSelectionRange(at, at));
+        return;
+      }
+    }
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       submit();
@@ -708,6 +758,7 @@ function Composer({
       {quickOn && session?.repo ? (
         <QuickCommandBar repo={session.repo} current={text} disabled={sending || Boolean(blocker)} onPick={pickQuick} />
       ) : null}
+      {!inShell && !blocker ? <QuoteButton onQuote={onQuote} /> : null}
       <div className="remote-composer__box">
         <textarea
           ref={input}
@@ -773,6 +824,49 @@ function Composer({
               <Icon name="paperclip" size={16} />
             </button>
           </>
+        ) : null}
+        {!inShell ? (
+          <div className="remote-history">
+            <button
+              type="button"
+              className="button button--plain"
+              aria-label={copy.history}
+              aria-expanded={historyOpen}
+              title={copy.historyHelp}
+              disabled={Boolean(blocker)}
+              onClick={() => setHistoryOpen((open) => !open)}
+            >
+              <Icon name="history" size={16} />
+            </button>
+            {historyOpen ? (
+              <ul className="remote-history__list" aria-label={copy.history}>
+                {history.length === 0 ? (
+                  <li className="t-footnote t-secondary">{copy.historyEmpty}</li>
+                ) : (
+                  history.map((prompt) => (
+                    <li key={prompt}>
+                      <button type="button" className="button button--plain remote-history__item" title={prompt} onClick={() => pickHistory(prompt)}>
+                        {prompt.replace(/\s+/g, ' ')}
+                      </button>
+                    </li>
+                  ))
+                )}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+        {!inShell && dictation.supported ? (
+          <button
+            type="button"
+            className={`button button--plain remote-composer__dictate${dictation.listening ? ' is-on' : ''}`}
+            aria-label={dictation.listening ? copy.dictateStop : copy.dictate}
+            aria-pressed={dictation.listening}
+            title={copy.dictateHelp}
+            disabled={Boolean(blocker)}
+            onClick={dictation.listening ? dictation.stop : dictation.start}
+          >
+            <Icon name="mic" size={16} />
+          </button>
         ) : null}
         <div className="remote-composer__actions">
           {inShell ? (

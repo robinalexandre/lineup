@@ -1276,6 +1276,27 @@ Done on the hub (hub-api.md §8.24), tried against a fake hub only. Not done yet
 `lineup` command a session runs (`worker start|send|stop|list`, `check`, `report`, `ask`) and
 the bundled skill that teaches Claude Code and Codex to use it, the worker dock in the
 apps, and the `auto` mode and sub-agent tree this was meant to build on (#560, #561).
+### Writing to a session: last messages, quotes and dictation
+
+Three aids of the web composer, all on the device: nothing is sent by them, nothing goes
+through the hub, and they need no feature flag beyond the composer itself.
+
+- **Last messages.** Up at the very start of the box brings back the last message you sent
+  from this device to that session, again for an older one, and Down comes back to what you
+  were typing. A button next to the paperclip lists them and fills the box on a tap. The
+  device keeps the last 20 per session (30 sessions, messages up to 4,000 characters) in its
+  own storage, never the `!` commands.
+- **Quote.** Select text in the transcript and "Quote in message" appears next to it: the
+  text goes into the box as a `>` quote after what you typed, with room to answer, cut at
+  2,000 characters.
+- **Dictation.** A microphone button, only where the browser has speech recognition. It
+  adds each finished phrase to the box in the app's language and stops on a second tap or
+  after a send. The browser decides where the voice is processed, which for some browsers is
+  their servers.
+
+Not done yet: `@` to mention a tracked file, `/` for commands and skills, saved prompts per
+repository, and the same aids in the Apple app (its dictation would use the Speech framework
+on device).
 
 ### What the app shows
 
