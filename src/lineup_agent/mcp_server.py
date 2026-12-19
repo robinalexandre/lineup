@@ -33,6 +33,7 @@ import re
 import secrets
 import sqlite3
 import threading
+import unicodedata
 from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -51,7 +52,7 @@ from lineup_agent.hub_features import listed
 from lineup_agent.hub_sessions import Filters
 from lineup_agent.hub_space import confidential, repo_key, text_leaves
 from lineup_agent.hub_store import HubStore, digest, iso
-from lineup_agent.redaction import redact
+from lineup_agent.redaction import plainly_shown, redact
 from lineup_agent.tools.calendar import format_when
 
 log = logging.getLogger(__name__)
@@ -95,6 +96,7 @@ REQUEST_LIFETIME = timedelta(minutes=30)
 MAX_WAITING = 3
 REQUESTS_PER_HOUR = 10
 MARKER = "tool-message"
+_DASHES = re.compile("[\u2010-\u2015\u2212]")
 # A message from a tool always runs in the mode that asks, whatever its session last used.
 SEND_MODE = "default"
 
@@ -997,11 +999,11 @@ class McpServer:
     async def _ask(self, token: Token, tool: McpTool, args: dict[str, Any]) -> dict[str, Any]:
         session_id = _session_arg(args)
         text = args.get("text")
-        # Kept as it is shown and sent: no invisible character tells the two apart.
-        text = visible(text).strip() if isinstance(text, str) else ""
+        # Filtered before it is checked, stored and hashed: what the user reads is what is sent.
+        text = plain_text(text) if isinstance(text, str) else ""
         if not text or len(text) > MESSAGE_LIMIT:
-            raise ToolRefused(f"text is 1 to {MESSAGE_LIMIT} characters.")
-        if MARKER in text.lower():
+            raise ToolRefused(f"text is 1 to {MESSAGE_LIMIT} characters that can be read.")
+        if MARKER in _DASHES.sub("-", unicodedata.normalize("NFKC", text)).casefold():
             raise ToolRefused(f"text may not hold “{MARKER}”.")
         if await self.readers.session(session_id) is None:
             raise ToolRefused("No such session.")
@@ -1046,6 +1048,13 @@ class McpServer:
         answered = self.store.request(request_id)
         assert answered is not None
         return answered
+
+
+def plain_text(text: str) -> str:
+    """``text`` as its reader sees it (redaction.plainly_shown), empty when nothing in it can
+    be read (blanks, or combining marks on nothing)."""
+    text = plainly_shown(text).strip()
+    return text if any(unicodedata.category(ch)[0] in "LNPS" for ch in text) else ""
 
 
 def delivered(language: str, name: str, text: str) -> str:

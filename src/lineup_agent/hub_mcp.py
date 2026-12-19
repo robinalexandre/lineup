@@ -269,6 +269,9 @@ async def create_token(request: Request, me: AppDevice) -> Response:
     server = _server(request)
     _trusted(request, me)
     body = await read_json(request)
+    if isinstance(body.get("name"), str):
+        # It stands in the confirmation and in what the session is told.
+        body["name"] = mcp_server.plain_text(body["name"])
     name = text_field(body, "name", mcp_server.NAME_LIMIT, required=True) or ""
     scopes = _scopes(body)
     days = body.get("expires_in_days", mcp_server.DEFAULT_DAYS)
