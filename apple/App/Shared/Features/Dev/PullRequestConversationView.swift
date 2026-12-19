@@ -39,6 +39,9 @@ struct PullRequestConversationSection: View {
             }
         }
         .task(id: LoadKey(pr: pr.id, updated: pr.updated)) { await store.loadConversation(pr: pr.id) }
+        .task(id: LoadKey(pr: pr.id, updated: pr.updated)) {
+            if HubCapabilities.resolvingThreadsAfterPush { await store.loadThreadStates(pr: pr.id) }
+        }
         .sheet(item: $composing) { draft in
             PullRequestCommentSheet(prID: pr.id, draft: draft)
         }
@@ -92,9 +95,11 @@ struct PullRequestConversationSection: View {
                 .foregroundStyle(.secondary)
                 .padding(Spacing.cardPadding)
         }
+        let states = acts && talk.actsOnOpenPR && HubCapabilities.resolvingThreadsAfterPush
+            ? store.threadStates(pr: pr.id).value : nil
         ForEach(Array(threads.enumerated()), id: \.element.id) { index, thread in
             if index > 0 { Divider().padding(.leading, Spacing.cardPadding) }
-            ThreadView(thread: thread, acts: acts) { comment, reaction in
+            ThreadView(thread: thread, acts: acts, afterPush: afterPush(thread, states: states, head: talk.head)) { comment, reaction in
                 react(reaction, on: comment.id, author: comment.author, head: talk.head)
             } reply: {
                 composing = PullRequestCommentDraft(
@@ -107,6 +112,10 @@ struct PullRequestConversationSection: View {
         if talk.truncated {
             Divider()
             note(DevCopy.string("dev.conversation.truncated"), symbol: "scissors")
+        }
+        if let states, states.threads.contains(where: { !$0.resolved }) {
+            Divider()
+            note(DevCopy.string("dev.threads.footnote"), symbol: "checkmark.bubble")
         }
         Divider()
         if acts {
@@ -128,6 +137,23 @@ struct PullRequestConversationSection: View {
             note(CommonCopy.unavailableOffline, symbol: "wifi.slash")
         } else {
             note(DevCopy.string("dev.conversation.read_only"), symbol: "lock")
+        }
+    }
+
+    /// "Résoudre après le prochain push" under an unresolved review thread the hub knows, at the
+    /// head shown; nothing is resolved unless this box is ticked.
+    private func afterPush(_ thread: PullRequestThread, states: PullRequestThreadStates?, head: String) -> AfterPushToggle? {
+        guard thread.isReview, let state = states?.state(of: thread.id), !state.resolved else { return nil }
+        let enable = !state.afterPush
+        return AfterPushToggle(isOn: state.afterPush) {
+            Task {
+                await actions.onConversation(
+                    enable ? DevCopy.string("dev.threads.saved") : DevCopy.string("dev.threads.cleared"), symbol: "checkmark.bubble"
+                ) {
+                    () async throws(APIError) in
+                    try await store.setResolveAfterPush(pr: pr.id, head: head, thread: thread.id, enabled: enable)
+                }
+            }
         }
     }
 
@@ -183,9 +209,16 @@ struct PullRequestConversationSection: View {
 // MARK: - A thread
 
 /// A review thread (its place in the diff, then its comments) or a conversation comment alone.
+/// A thread's "Résoudre après le prochain push" box (`dev_thread_resolve`).
+struct AfterPushToggle {
+    let isOn: Bool
+    let action: () -> Void
+}
+
 private struct ThreadView: View {
     let thread: PullRequestThread
     let acts: Bool
+    var afterPush: AfterPushToggle?
     let react: (PullRequestComment, PullRequestReaction) -> Void
     let reply: () -> Void
 
@@ -209,6 +242,21 @@ private struct ThreadView: View {
                     .tint(Color.hub.tint)
                     .hubTouchTarget(width: false)
                     .padding(.leading, thread.comments.count > 1 ? Spacing.l : 0)
+            }
+            if acts, let afterPush {
+                Button(action: afterPush.action) {
+                    Label(
+                        DevCopy.string("dev.threads.after_push"),
+                        systemImage: afterPush.isOn ? "checkmark.square.fill" : "square")
+                }
+                .font(.footnote.weight(.semibold))
+                .buttonStyle(.borderless)
+                .tint(Color.hub.tint)
+                .hubTouchTarget(width: false)
+                .padding(.leading, thread.comments.count > 1 ? Spacing.l : 0)
+                .accessibilityLabel(DevCopy.string("dev.threads.after_push_label \(place ?? thread.id)"))
+                .accessibilityValue(afterPush.isOn ? DevCopy.string("dev.viewed.on") : DevCopy.string("dev.viewed.off"))
+                .accessibilityAddTraits(.isToggle)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

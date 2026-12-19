@@ -69,6 +69,7 @@ struct PullRequestDetailView: View {
             if showsFiles(pr) { filesRow(pr) }
             if HubCapabilities.linkingPullRequestsByHand { PullRequestSessionsSection(pr: pr) }
             DevRelatedSection(items: pr.related, page: .pullRequest)
+            if PullRequestStackSection.offers(pr) { PullRequestStackSection(pr: pr) }
             if showsConversation(pr) { PullRequestConversationSection(pr: pr) }
             if !pr.votes.isEmpty { votes(pr) }
             description(pr)
@@ -98,6 +99,9 @@ struct PullRequestDetailView: View {
             if pr.canMerge && pr.hostActions { confirmation = .merge(pr.ref, pr.target) }
         }
         .menuBarActions(\.itemActions, itemActions(pr))
+        .task(id: QueueKey(pr: pr.id, updated: pr.updated)) {
+            if mergeQueueOffered(pr) { await store.loadMergeQueue(pr: pr.id) }
+        }
         .task(id: pr.id) {
             if shownChanges == nil, pr.isUnread { shownChanges = pr.changes }
             guard pr.isUnread else { return }
@@ -105,6 +109,17 @@ struct PullRequestDetailView: View {
             guard !Task.isCancelled, store.pullRequest(pr.id)?.isUnread == true else { return }
             actions.quietly(silent: true) { store.markRead(pr: pr.id) }
         }
+    }
+
+    /// The merge queue is read again when the PR moved.
+    private struct QueueKey: Hashable {
+        let pr: String
+        let updated: Date?
+    }
+
+    /// "Ajouter à la file de fusion": where the hub reads it, on an open GitHub PR.
+    private func mergeQueueOffered(_ pr: PullRequest) -> Bool {
+        HubCapabilities.queueingPullRequests && pr.host == .github && !pr.status.isFinal
     }
 
     private func header(_ pr: PullRequest) -> some View {
@@ -155,6 +170,9 @@ struct PullRequestDetailView: View {
                 ) {
                     router.open(.dev(.sendToSession(.conflict(pr: pr.id))))
                 }
+            }
+            if mergeQueueOffered(pr), let queue = store.mergeQueue(pr: pr.id).value, queue.inQueue {
+                StateLine(symbol: "arrow.triangle.merge", text: DevCopy.queueSentence(queue))
             }
             if pr.ack != nil {
                 StateLine(
@@ -556,6 +574,15 @@ struct PullRequestDetailView: View {
                             confirmation = .autoMerge(pr.ref, head: talk.head, enabled: !talk.autoMerge)
                         }
                     }
+                    if mergeQueueOffered(pr), let queue = store.mergeQueue(pr: pr.id).value,
+                       queue.inQueue || (queue.available && !talk.draft) {
+                        Button(
+                            queue.inQueue ? DevCopy.string("dev.queue.remove") : DevCopy.string("dev.queue.add"),
+                            systemImage: queue.inQueue ? "xmark.circle" : "arrow.triangle.merge"
+                        ) {
+                            confirmation = .mergeQueue(pr.ref, base: queue.base, head: talk.head, enqueued: !queue.inQueue)
+                        }
+                    }
                     if HubCapabilities.managingPullRequests {
                         Button(DevCopy.string("dev.action.edit_pr"), systemImage: "pencil") {
                             managing = PullRequestManageDraft(kind: .edit, ref: pr.ref, talk: talk)
@@ -679,6 +706,11 @@ struct PullRequestDetailView: View {
                 await actions.onConversation(success, symbol: "arrow.triangle.merge") {
                     () async throws(APIError) in try await store.setAutoMerge(pr: pr.id, head: head, enabled: enabled)
                 }
+            case .mergeQueue(_, _, let head, let enqueued):
+                let success = enqueued ? DevCopy.string("dev.queue.added \(pr.ref)") : DevCopy.string("dev.queue.removed \(pr.ref)")
+                await actions.onConversation(success, symbol: "arrow.triangle.merge") {
+                    () async throws(APIError) in try await store.setMergeQueue(pr: pr.id, head: head, enqueued: enqueued)
+                }
             case .close(_, let head):
                 await actions.onConversation(DevCopy.string("dev.toast.closed \(pr.ref)"), symbol: "xmark.circle.fill") {
                     () async throws(APIError) in try await store.setState(pr: pr.id, head: head, .closed)
@@ -737,6 +769,8 @@ enum HostConfirmation: Hashable, Identifiable {
     case reopen(String, head: String)
     /// GitHub's auto-merge on or off (`dev_auto_merge`), at the head shown.
     case autoMerge(String, head: String, enabled: Bool)
+    /// The PR added to the base branch's merge queue, or taken out (`dev_merge_queue`), at the head shown.
+    case mergeQueue(String, base: String, head: String, enqueued: Bool)
 
     var id: Self { self }
 
@@ -755,6 +789,10 @@ enum HostConfirmation: Hashable, Identifiable {
             enabled
                 ? DevCopy.string("dev.batch.auto_merge.confirm_on \(ref) \(Self.short(head))")
                 : DevCopy.string("dev.batch.auto_merge.confirm_off \(ref) \(Self.short(head))")
+        case .mergeQueue(let ref, let base, let head, let enqueued):
+            enqueued
+                ? DevCopy.string("dev.queue.confirm_add \(ref) \(base) \(Self.short(head))")
+                : DevCopy.string("dev.queue.confirm_remove \(ref) \(Self.short(head))")
         }
     }
 
@@ -769,6 +807,8 @@ enum HostConfirmation: Hashable, Identifiable {
         case .reopen: DevCopy.string("dev.action.reopen_pr")
         case .autoMerge(_, _, let enabled):
             enabled ? DevCopy.string("dev.batch.auto_merge.on") : DevCopy.string("dev.batch.auto_merge.off")
+        case .mergeQueue(_, _, _, let enqueued):
+            enqueued ? DevCopy.string("dev.queue.add") : DevCopy.string("dev.queue.remove")
         }
     }
 

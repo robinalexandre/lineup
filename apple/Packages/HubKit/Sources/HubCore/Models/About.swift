@@ -290,6 +290,18 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A PR's title and description edited, reviewers requested or removed (§7.4), and a run's
     /// failed jobs alone re-run (§7.3). Checked with `HubAbout.managesPullRequests`.
     case devPrManage = "dev_pr_manage"
+    /// A GitHub PR's files marked viewed, synced with GitHub (§7.4). Checked with
+    /// `HubAbout.marksFilesViewed`.
+    case devPrViewed = "dev_pr_viewed"
+    /// A PR added to, or taken out of, the repository's merge queue (§7.4). Checked with
+    /// `HubAbout.queuesPullRequests`.
+    case devMergeQueue = "dev_merge_queue"
+    /// The stack of PRs a PR is in, and a PR opened on top of another (§7.4). Checked with
+    /// `HubAbout.stacksPullRequests`.
+    case devPrStacks = "dev_pr_stacks"
+    /// Review threads resolved on GitHub once a new commit follows (§7.4). Checked with
+    /// `HubAbout.resolvesThreadsAfterPush`.
+    case devThreadResolve = "dev_thread_resolve"
     /// GitHub deployments waiting for a review, approved or rejected from the app (§7.5).
     /// Checked with `HubAbout.reviewsDeployments`.
     case devDeployments = "dev_deployments"

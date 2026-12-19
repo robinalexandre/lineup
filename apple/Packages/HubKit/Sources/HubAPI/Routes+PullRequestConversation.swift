@@ -82,6 +82,23 @@ extension HubAbout {
         return actsOnPullRequests && features.contains(HubFeature.devPrManage.rawValue)
     }
 
+    /// The hub syncs the files marked viewed with GitHub: it lists `dev_pr_viewed` besides the PR actions.
+    public var marksFilesViewed: Bool { listsWithPullRequestActions(.devPrViewed) }
+
+    /// The hub adds a PR to the merge queue: it lists `dev_merge_queue` besides the PR actions.
+    public var queuesPullRequests: Bool { listsWithPullRequestActions(.devMergeQueue) }
+
+    /// The hub shows a PR's stack and opens a PR on top: it lists `dev_pr_stacks` besides the PR actions.
+    public var stacksPullRequests: Bool { listsWithPullRequestActions(.devPrStacks) }
+
+    /// The hub resolves review threads after a push: it lists `dev_thread_resolve` besides the PR actions.
+    public var resolvesThreadsAfterPush: Bool { listsWithPullRequestActions(.devThreadResolve) }
+
+    private func listsWithPullRequestActions(_ feature: HubFeature) -> Bool {
+        guard let features else { return false }
+        return actsOnPullRequests && features.contains(feature.rawValue)
+    }
+
     /// The hub turns GitHub's auto-merge on and off: it lists `dev_auto_merge` besides the PR
     /// actions. An older hub shows no such toggle.
     public var togglesAutoMerge: Bool {
