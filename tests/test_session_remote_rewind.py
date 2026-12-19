@@ -544,36 +544,88 @@ def test_a_fork_of_a_session_outside_the_folders_this_computer_offers_never_runs
     assert not Path(work, ".claude", "worktrees", "lineup-feat-never").exists()
 
 
-def test_a_fork_of_code_that_may_come_from_a_fork_stays_in_its_own_folder(paired, work, pr_work):
+def refused_fork(found, session, **extra):
+    return sr.fork_refusal(found, forking(session=session, **extra))
+
+
+def test_code_that_may_come_from_a_fork_is_never_forked_wherever_it_would_go(paired, work, pr_work):
     found = switched(paired, "allow")
-    same = forking(session=PRSRC, branch="pr/12/fix")
-    assert sr.fork_refusal(found, same) is None
-    elsewhere = forking(session=PRSRC, branch="feat/new")
-    assert sr.fork_refusal(found, elsewhere) == sr.FORK_UNTRUSTED_WORDS
-    assert sr.fork_refusal(found, forking(session=PRSRC)) == sr.FORK_UNTRUSTED_WORDS
-    based = forking(session=PRSRC, branch="pr/12/fix", base={"kind": "default"})
-    assert sr.fork_refusal(found, based) == sr.FORK_UNTRUSTED_WORDS
-    auto = forking(session=PRSRC, branch="pr/12/fix", permission_mode="auto")
-    assert sr.fork_refusal(found, auto) == sr.UNTRUSTED_AUTO
+    for extra in (
+        {"branch": "pr/12/fix"},
+        {"branch": "feat/new"},
+        {},
+        {"branch": "pr/12/fix", "permission_mode": "auto"},
+        {"branch": "pr/12/fix", "base": {"kind": "default"}},
+    ):
+        assert refused_fork(found, PRSRC, **extra) == sr.FORK_UNTRUSTED_WORDS, extra
+    assert "Start a new session instead" in sr.FORK_UNTRUSTED_WORDS
+    # A fork of that fork would live in the same folder: just as refused.
+    assert refused_fork(found, FORKED, branch="feat/new") == sr.FORK_UNTRUSTED_WORDS
 
 
-def test_a_fork_of_that_fork_is_just_as_restricted(paired, work, pr_work):
-    found = switched(paired, "allow")
-    assert sr.fork_refusal(found, forking(session=FORKED, branch="pr/12/fix")) is None
-    assert sr.fork_refusal(found, forking(session=FORKED, branch="feat/new")) == (
-        sr.FORK_UNTRUSTED_WORDS
-    )
-
-
-def test_a_worktree_recorded_as_a_fork_is_untrusted_whatever_its_branch(paired, work):
+def test_a_subfolder_of_a_worktree_made_from_a_fork_is_untrusted_too(paired, work):
     path = sr.worktree_for(str(work), "feat/looks-fine")
     sr.remember_worktree(paired, "widgets", str(work), "feat/looks-fine", path, True, fork=True)
-    write_transcript(paired, path, session=PRSRC, project="-rec")
+    sub = Path(path, "src", "deep")
+    sub.mkdir(parents=True)
+    write_transcript(paired, sub, session=PRSRC, project="-sub")
     found = switched(paired, "allow")
-    assert sr.fork_refusal(found, forking(session=PRSRC, branch="feat/other")) == (
-        sr.FORK_UNTRUSTED_WORDS
-    )
-    assert sr.fork_refusal(found, forking(session=PRSRC, branch="feat/looks-fine")) is None
+    assert refused_fork(found, PRSRC, branch="feat/other") == sr.FORK_UNTRUSTED_WORDS
+    assert sr.source_untrusted(paired, PRSRC, str(sub)) is True
+
+
+def test_a_branch_switched_or_a_detached_head_inside_such_a_worktree_changes_nothing(paired, work):
+    path = sr.worktree_for(str(work), "feat/looks-fine")
+    sr.remember_worktree(paired, "widgets", str(work), "feat/looks-fine", path, True, fork=True)
+    git(path, "switch", "-q", "-c", "innocent-name")
+    assert sr.source_untrusted(paired, PRSRC, path) is True
+    git(path, "checkout", "-q", "--detach")
+    assert sr.source_untrusted(paired, PRSRC, path) is True
+
+
+def test_a_detached_head_in_a_worktree_the_runner_made_is_untrusted(paired, work):
+    path = sr.worktree_for(str(work), "feat/mine")
+    sr.remember_worktree(paired, "widgets", str(work), "feat/mine", path, True)
+    assert sr.source_untrusted(paired, PRSRC, path) is False
+    git(path, "checkout", "-q", "--detach")
+    assert sr.source_untrusted(paired, PRSRC, path) is True
+    git(work, "checkout", "-q", "--detach")
+    assert sr.source_untrusted(paired, PRSRC, str(work)) is False, "one's own checkout is fine"
+
+
+def test_a_session_recorded_on_a_fork_worktree_stays_untrusted_when_its_folder_moved(
+    paired, work, tmp_path
+):
+    path = sr.worktree_for(str(work), "feat/looks-fine")
+    sr.remember_worktree(paired, "widgets", str(work), "feat/looks-fine", path, True, fork=True)
+    sr.note_session(paired, path, PRSRC)
+    elsewhere = Path(work, "other")
+    elsewhere.mkdir()
+    assert sr.source_untrusted(paired, PRSRC, str(elsewhere)) is True
+    assert sr.source_untrusted(paired, FORKED, str(elsewhere)) is False
+
+
+def test_a_git_folder_whose_branch_cannot_be_read_is_untrusted_and_a_plain_folder_is_not(
+    paired, work, tmp_path, monkeypatch
+):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    assert sr.source_untrusted(paired, PRSRC, str(plain)) is False
+    real = sr._git
+
+    def failing(folder, *args):
+        if args[:1] == ("symbolic-ref",):
+            return sr.subprocess.CompletedProcess(args, 128, "", "fatal: broken")
+        return real(folder, *args)
+
+    monkeypatch.setattr(sr, "_git", failing)
+    assert sr.source_untrusted(paired, PRSRC, str(work)) is True
+
+
+def test_an_ordinary_session_is_still_forked_in_the_same_folder_and_in_a_new_worktree(paired, work):
+    found = switched(paired, "allow")
+    assert refused_fork(found, SESSION) is None
+    assert refused_fork(found, SESSION, branch="feat/new") is None
 
 
 def test_a_claude_code_without_the_flags_fails_in_words_and_keeps_the_rewind(paired, hub, work):
@@ -598,16 +650,29 @@ def test_the_fork_check_also_runs_when_the_start_arrives_alone(
     found = runner(paired, script)
     found.step(0)
     found.join(60)
-    assert not record.exists() and "never in a new worktree" in hub.events[-1]["detail"]
+    assert not record.exists() and "Start a new session instead" in hub.events[-1]["detail"]
     assert not Path(work, ".claude", "worktrees", "lineup-feat-new").exists()
 
 
-def test_the_fork_request_is_refused_for_a_new_worktree_of_code_from_a_fork(paired, work, pr_work):
+def test_the_start_alone_is_refused_for_the_same_folder_too(
+    paired, hub, work, pr_work, fake_claude
+):
+    script, record = fake_claude
+    hub.offer(forking(session=PRSRC, branch="pr/12/fix"))
+    found = runner(paired, script)
+    found.step(0)
+    found.join(60)
+    assert not record.exists() and "Start a new session instead" in hub.events[-1]["detail"]
+
+
+def test_the_fork_request_is_refused_for_code_from_a_fork_and_a_rewind_in_place_is_not(
+    paired, work, pr_work
+):
     found = switched(paired, "allow")
     request = {"id": "rw_" + "a" * 16, "op": "fork", "message_uuid": U2}
-    elsewhere = {**request, "session_id": PRSRC, "where": "worktree"}
-    assert sr.rewind_answer(found, elsewhere) == {"result": "refused", "code": "fork_untrusted"}
-    same = {**request, "session_id": PRSRC, "where": "same"}
-    assert sr.rewind_answer(found, same) == {"result": "done", "data": {}}
-    trusted = {**request, "session_id": SESSION, "where": "worktree"}
-    assert sr.rewind_answer(found, trusted)["result"] == "done"
+    for where in ("same", "worktree"):
+        refused = sr.rewind_answer(found, {**request, "session_id": PRSRC, "where": where})
+        assert refused == {"result": "refused", "code": "fork_untrusted"}
+    assert sr.rewind_answer(found, {**request, "session_id": SESSION})["result"] == "done"
+    rewind = {**request, "op": "rewind", "session_id": PRSRC}
+    assert sr.rewind_answer(found, rewind)["result"] == "done"

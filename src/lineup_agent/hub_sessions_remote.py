@@ -3338,11 +3338,8 @@ async def fork_session(session_id: str, request: Request, device: AppDevice) -> 
     found = await run_in_threadpool(hub_session_rewind.fork_of, request, session_id, message_uuid)
     if found is None:
         raise not_found("No such message in this session.")
-    if found["untrusted"] and where != "same":
+    if found["untrusted"]:
         raise HubError(*hub_session_rewind.REFUSALS["fork_untrusted"])
-    if found["untrusted"] and mode == "auto":
-        # Code from another repository never runs with the agent's reviewer deciding alone.
-        mode = "default"
     if not found["repo"]:
         raise HubError(
             409, "no_folder", "This session ran in no folder its computer offers to start in."
@@ -3352,7 +3349,7 @@ async def fork_session(session_id: str, request: Request, device: AppDevice) -> 
         raise invalid("text", "text is the new session's first message: this one has none.")
     machine = await run_in_threadpool(hub_session_rewind.ready, request, session_id)
     await hub_session_rewind.ask(
-        request, machine, session_id, "fork", {"message_uuid": message_uuid, "where": where}
+        request, machine, session_id, "fork", {"message_uuid": message_uuid}
     )
     source_branch = found["branch"] if found["branch"] and valid_branch(found["branch"]) else None
     base = (
@@ -3381,11 +3378,6 @@ async def fork_session(session_id: str, request: Request, device: AppDevice) -> 
             effort,
             {"session_id": session_id, "message_uuid": message_uuid},
         )
-        if found["untrusted"]:
-            # The fork stays on the untrusted flow: every later message keeps its rules.
-            await run_in_threadpool(
-                hub_session_rewind.keep_untrusted, request, command["session_id"], session_id
-            )
         return 201, {"command": command, "forked_from": session_id}
 
     return await idempotent(request, "sessions.fork", create, body)

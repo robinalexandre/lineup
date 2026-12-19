@@ -505,33 +505,47 @@ def test_a_fork_of_an_agent_that_cannot_is_refused_in_words(client, app_token, u
 PR_SESSION = "33333333-2222-3333-4444-555555555555"
 
 
-def test_a_session_on_a_pr_branch_is_forked_in_its_own_folder_only_and_never_in_auto_mode(
+def test_a_session_on_a_pr_branch_is_never_forked_and_nothing_is_asked_or_started(
     client, app_token, uploader, runner
 ):
     turned_on(client, app_token, runner)
     conversation(client, uploader, PR_SESSION, branch="pr/12/fix")
     path = f"{BASE}/sessions/{PR_SESSION}/fork"
-    body = {"message_uuid": U2, "where": "worktree", "branch": "feat/elsewhere"}
-    refused = client.post(path, json=body, headers=bearer(app_token))
-    assert code_of(refused, 409) == "fork_untrusted"
+    for extra in ({"where": "worktree", "branch": "feat/elsewhere"}, {"where": "same"}, {}):
+        refused = client.post(path, json={"message_uuid": U2, **extra}, headers=bearer(app_token))
+        assert code_of(refused, 409) == "fork_untrusted", extra
+        assert "Start a new session instead" in refused.json()["detail"]
     assert requests_of(beat(client, runner)) == []
+    assert queued_starts(client, runner) == []
 
+
+def test_a_session_started_from_a_fork_pull_request_is_never_forked_either(
+    client, app_token, uploader, runner
+):
+    turned_on(client, app_token, runner)
+    conversation(client, uploader, PR_SESSION)
+    store = client.app.state.hub_sessions
+    with store.lock, store.db:
+        store.db.execute(
+            "UPDATE sessions SET source = ? WHERE id = ?", ('{"fork": true}', PR_SESSION)
+        )
+    found = client.post(
+        f"{BASE}/sessions/{PR_SESSION}/fork", json={"message_uuid": U2}, headers=bearer(app_token)
+    )
+    assert code_of(found, 409) == "fork_untrusted"
+
+
+def test_a_rewind_in_place_of_such_a_session_is_still_asked_of_its_runner(
+    client, app_token, uploader, runner
+):
+    beat(client, runner)
+    conversation(client, uploader, PR_SESSION, branch="pr/12/fix")
     response, taken = call(
         client,
         app_token,
         runner,
-        f"/sessions/{PR_SESSION}/fork",
-        {"message_uuid": U2, "mode": "auto"},
+        f"/sessions/{PR_SESSION}/rewind",
+        {"message_uuid": U2},
         {"result": "done", "data": {}},
     )
-    assert response.status_code == 201, response.text
-    assert taken["where"] == "same"
-    (start,) = queued_starts(client, runner)
-    assert start["branch"] == "pr/12/fix" and start["permission_mode"] != "auto"
-    # The fork keeps the source's status, so a fork of that fork is held to it too.
-    new = response.json()["command"]["session_id"]
-    store = client.app.state.hub_sessions
-    assert (
-        '"fork": true'
-        in store.db.execute("SELECT source FROM sessions WHERE id = ?", (new,)).fetchone()["source"]
-    )
+    assert response.status_code == 200 and taken["op"] == "rewind"

@@ -7899,8 +7899,8 @@ REWIND_WORDS = {
     "changed": "The files changed since the list was shown: look at it again.",
     "not_allowed": "The session's folder is not one this computer offers.",
     "not_git": "The session's folder is not a git repository.",
-    "fork_untrusted": "This session works on code that may come from a fork: it can be forked in "
-    "its own folder only, never in a new worktree.",
+    "fork_untrusted": "This session works on code that may come from a fork: it cannot be "
+    "forked. Start a new session instead.",
     "undo_failed": "The files as they are now could not be kept first, so nothing was changed.",
     "invalid": "The runner refused this request.",
     "failed": "The computer could not do it.",
@@ -8059,23 +8059,48 @@ OLD_CLAUDE_WORDS = (
     "noted and applies once it is updated."
 )
 FORK_UNTRUSTED_WORDS = (
-    "This session works on code that may come from a fork (a pull request head): it can be "
-    "forked in its own folder only, where the same limits hold, never in a new worktree."
+    "This session works on code that may come from a fork (a pull request head): it cannot "
+    "be forked. Start a new session instead."
 )
 
 
-def source_untrusted(files: Files, folder: str) -> bool:
-    """Whether the folder holds code that may come from a fork, read from its real branch
-    (a ``pr/`` branch) and from the record of the worktrees this runner made."""
-    head = _git(folder, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
-    return untrusted_run(files, {"branch": head}, folder)
+def source_untrusted(files: Files, session_id: str, folder: str) -> bool:
+    """Whether a session works on code that may come from a fork, deciding closed: its folder
+    is, or is inside, a worktree this runner recorded as made from a fork (resolved through the
+    git top level), the session is recorded on such a worktree, its branch is a ``pr/`` one, it
+    sits on a detached HEAD in a worktree this runner made, or it is a git folder whose branch
+    cannot be read. A folder that is not a git repository is not."""
+    made = made_worktrees(files).values()
+    if any(entry.get("fork") and session_id in entry.get("sessions", []) for entry in made):
+        return True
+    inside_tree = _git(folder, "rev-parse", "--show-toplevel")
+    if inside_tree.returncode != 0:
+        return "not a git repository" not in inside_tree.stderr.lower()
+    top = inside_tree.stdout.strip()
+    if not top:
+        return True
+    if any(
+        entry.get("fork") and (inside(folder, entry["path"]) or inside(top, entry["path"]))
+        for entry in made
+    ):
+        return True
+    head = _git(top, "symbolic-ref", "--short", "-q", "HEAD")
+    if head.returncode == 1:
+        # Detached: ordinary for a checkout of one's own, never for a worktree made here.
+        return any(inside(top, entry["path"]) for entry in made)
+    if head.returncode != 0 or not head.stdout.strip():
+        return True
+    branch = head.stdout.strip()
+    return untrusted_run(files, {"branch": branch}, top) or untrusted_run(
+        files, {"branch": branch}, folder
+    )
 
 
 def fork_refusal(runner: Runner, command: dict[str, Any]) -> str | None:
     """Why a start that forks a session cannot run, in words; None for any other command. The
     runner's own checks, whatever the hub asked before: this computer allows it, the source's
     folder is one it offers, the message is in the source's transcript, and a source on code
-    that may come from a fork is continued in its own folder only, never in auto mode."""
+    that may come from a fork is never forked."""
     fork = command.get("fork")
     if fork is None:
         return None
@@ -8089,21 +8114,7 @@ def fork_refusal(runner: Runner, command: dict[str, Any]) -> str | None:
     point = rewind_point(runner.paths, fork["session_id"], fork["message_uuid"])
     if isinstance(point, str):
         return REWIND_WORDS.get(point, REWIND_WORDS["failed"])
-    if not source_untrusted(runner.files, source):
-        return None
-    if command.get("permission_mode") == "auto":
-        return UNTRUSTED_AUTO
-    repo = command.get("repo") or runner.config.get("default")
-    root = runner.config["repos"].get(repo) if isinstance(repo, str) else None
-    branch = command.get("branch")
-    target = worktree_path(root, branch) if root and branch else root
-    if (
-        not target
-        or command.get("base") is not None
-        or command.get("pr") is not None
-        or not os.path.isdir(target)
-        or _real(target) != _real(source)
-    ):
+    if source_untrusted(runner.files, fork["session_id"], source):
         return FORK_UNTRUSTED_WORDS
     return None
 
@@ -8231,13 +8242,14 @@ def rewind_answer(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
     if isinstance(point, str):
         return _refused(point)
     wants_files = op == "rewind" and request.get("restore_files") is True
-    folder, why = rewind_folder(runner, session_id)
     if op == "fork":
-        if why or folder is None:
-            return _refused(why or "not_allowed")
-        if request.get("where") == "worktree" and source_untrusted(runner.files, folder):
+        source = latest_cwd(runner.paths, session_id)
+        if not source or not os.path.isdir(source) or not allowed(runner.config, source):
+            return _refused("not_allowed")
+        if source_untrusted(runner.files, session_id, source):
             return _refused("fork_untrusted")
         return {"result": "done", "data": {}}
+    folder, why = rewind_folder(runner, session_id)
     if op == "preview":
         return {"result": "done", "data": _preview(runner, session_id, message_uuid, folder)}
     blocked = session_blocked(runner, session_id)

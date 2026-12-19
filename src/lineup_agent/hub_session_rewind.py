@@ -90,8 +90,8 @@ REFUSALS: dict[str, tuple[int, str, str]] = {
     "fork_untrusted": (
         409,
         "fork_untrusted",
-        "This session works on code that may come from a fork: it can be forked in its own "
-        "folder only, never in a new worktree.",
+        "This session works on code that may come from a fork: it cannot be forked. Start a "
+        "new session instead.",
     ),
     "undo_failed": (
         409,
@@ -411,20 +411,6 @@ def fork_of(request: Request, session_id: str, message_uuid: str) -> dict[str, A
         or str(row["branch"] or "").startswith("pr/"),
         "text": row["text"] or "",
     }
-
-
-def keep_untrusted(request: Request, new_id: str, old_id: str) -> None:
-    """The fork of a session on code that may come from a fork is marked as one: it keeps the
-    source's own record when it has one, so a fork of that fork is untrusted too."""
-    store = session_store(request)
-    with store.lock, store.db:
-        row = store.db.execute("SELECT source FROM sessions WHERE id = ?", (old_id,)).fetchone()
-        try:
-            known = json.loads(row["source"]) if row is not None and row["source"] else {}
-        except ValueError:
-            known = {}
-        kept = {**(known if isinstance(known, dict) else {}), "fork": True}
-        store.db.execute("UPDATE sessions SET source = ? WHERE id = ?", (json.dumps(kept), new_id))
 
 
 def hide_rewound(request: Request, session_id: str, message_uuid: str) -> None:
