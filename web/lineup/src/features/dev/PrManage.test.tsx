@@ -85,7 +85,7 @@ describe('Relecteurs, titre et description', () => {
   it('says who is asked to review', async () => {
     open(`/pr/${PR}`);
     const section = await screen.findByRole('region', { name: /^Conversation/ });
-    await within(section).findByText('Relecteurs demandés : sam');
+    await within(section).findByText('Relecteurs demandés : sam');
   });
 
   it('asks a reviewer and stops asking another, at the head shown', async () => {
