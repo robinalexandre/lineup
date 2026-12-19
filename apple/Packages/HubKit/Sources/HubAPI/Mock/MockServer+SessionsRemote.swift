@@ -437,7 +437,7 @@ extension MockServer {
                 preview.reportedAt = db.clock.now.addingTimeInterval(-120)
                 return preview
             } : nil,
-            agents: [MachineAgent(id: MachineAgent.claude, supports: .everything, models: machine.runner ? Self.demoModels : [])])
+            agents: [MachineAgent(id: MachineAgent.claude, supports: Self.demoSupports, models: machine.runner ? Self.demoModels : [])])
     }
 
     /// Claude Code's aliases, the models a runner offers by default (§8.10).
@@ -610,7 +610,7 @@ extension MockServer {
         return kept
     }
 
-    private func checkReady(_ name: String) throws(APIError) {
+    func checkReady(_ name: String) throws(APIError) {
         guard let machine = db.sessionsRemote.machines.first(where: { $0.name == name }), machine.enabled else {
             throw .server(status: 409, code: "remote_off", detail: "Turn this computer on in the app first.")
         }
@@ -629,13 +629,13 @@ extension MockServer {
         return text
     }
 
-    private func newSessionID() -> String {
+    func newSessionID() -> String {
         let hex = Array(db.nextHex(32))
         func part(_ range: Range<Int>) -> String { String(hex[range]) }
         return [part(0..<8), part(8..<12), "4" + part(13..<16), "8" + part(17..<20), part(20..<32)].joined(separator: "-")
     }
 
-    private func newCommand(
+    func newCommand(
         machine: String, kind: String, sessionID: String, repo: String?, branch: String?, text: String, mode: String?,
         hours: Int?, now sendNow: Bool = false, attachments: [RemoteAttachment] = [], timeoutSeconds: Int? = nil
     ) -> RemoteCommand {

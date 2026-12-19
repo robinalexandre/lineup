@@ -76,6 +76,7 @@ final class AppModel {
     /// message, and commit, push and pull request from its folder (§8.19).
     let sessionFiles: SessionFilesStore
     let sessionMentions: SessionMentionsStore
+    let sessionRewind: SessionRewindStore
     let sessionGit: SessionGitStore
     let worktrees: WorktreesStore
     /// A computer's agent programs, checks and log (§8.18).
@@ -171,6 +172,7 @@ final class AppModel {
         sessionChanges = SessionChangesStore(repository: repository)
         sessionFiles = SessionFilesStore(repository: repository)
         sessionMentions = SessionMentionsStore()
+        sessionRewind = SessionRewindStore(repository: repository)
         sessionGit = SessionGitStore(repository: repository)
         worktrees = WorktreesStore(repository: repository)
         agentClis = AgentClisStore(repository: repository)
@@ -700,6 +702,7 @@ extension View {
             .environment(model.sessionChanges)
             .environment(model.sessionFiles)
             .environment(model.sessionMentions)
+            .environment(model.sessionRewind)
             .environment(model.sessionGit)
             .environment(model.worktrees)
             .environment(model.agentClis)

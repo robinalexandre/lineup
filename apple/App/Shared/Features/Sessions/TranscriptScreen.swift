@@ -27,6 +27,9 @@ private struct TranscriptContent: View {
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
     @State private var linkingPR = false
+    /// The message a rewind or a fork was asked from (hub-api.md §8.25).
+    @State private var rewinding: RewindRequest?
+    @State private var forking: RewindRequest?
     /// A terminal in the session's folder (§8.22): the confirmation, the sheet, and why one cannot open.
     @State private var confirmsTerminal = false
     @State private var terminalLaunch: TerminalLaunch?
@@ -94,6 +97,19 @@ private struct TranscriptContent: View {
                 toasts.show(ToastItem(words, symbol: "stop.circle", duration: 3))
             }
         }
+    }
+
+    /// "Revenir ici" and "Bifurquer d'ici" on the user's messages (hub-api.md §8.25), on the session's
+    /// own transcript only, from a hub that lists `sessions_rewind`. Shown off, with the reason, where
+    /// the session's agent or its computer's runner cannot.
+    private var rewindActions: RewindActions? {
+        guard capabilities.rewindsSessions, !target.isAgent, let session, remote.isAvailable,
+            let machine = remote.machine(session.machine), machine.enabled
+        else { return nil }
+        let agent = capabilities.drivesOtherAgents ? session.codingAgent : MachineAgent.claude
+        let access = RewindAccess.of(agent: agent, supports: machine.supports(agent) ?? .nothing)
+        return RewindActions(
+            access: access, rewind: { rewinding = RewindRequest(message: $0) }, fork: { forking = RewindRequest(message: $0) })
     }
 
     private var agent: SessionAgent? {
@@ -173,6 +189,16 @@ private struct TranscriptContent: View {
                 if let session {
                     NavigationStack { LinkPullRequestSheet(session: session) }
                 }
+            }
+            .sheet(item: $rewinding) { request in
+                NavigationStack {
+                    SessionRewindSheet(sessionID: target.sessionID, message: request.message) {
+                        Task { await refreshTranscript() }
+                    }
+                }
+            }
+            .sheet(item: $forking) { request in
+                NavigationStack { SessionForkSheet(sessionID: target.sessionID, message: request.message) }
             }
             .terminalPresentation(
                 machine: session?.machine ?? "", sessionID: target.sessionID, store: remote, confirms: $confirmsTerminal,
@@ -446,7 +472,7 @@ private struct TranscriptContent: View {
     private func messageView(_ message: Message) -> some View {
         switch (message.role, message.kind) {
         case (.user, .prompt), (.user, .command), (.user, .shell):
-            PromptBlock(message: message, inAgent: target.isAgent)
+            PromptBlock(message: message, inAgent: target.isAgent, rewind: rewindActions)
         case (.user, .shellOutput):
             ShellOutputBlock(message: message)
         case (_, .tools):
@@ -493,6 +519,9 @@ private struct TranscriptContent: View {
 
     @ViewBuilder
     private func contextMenu(for message: Message) -> some View {
+        if let rewind = rewindActions, rewind.offers(message) {
+            RewindMenuItems(message: message, actions: rewind)
+        }
         if let text = TranscriptModel.searchableText(of: message), !text.isEmpty {
             Button {
                 SessionsClipboard.copy(SessionsCopy.redactedPlain(text))

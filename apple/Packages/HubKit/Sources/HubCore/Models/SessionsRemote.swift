@@ -60,6 +60,9 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     public var takeOver: Bool
     /// Runner 1.16: a repository's setup file, sparse presets and per-folder variables.
     public var repoSetup: Bool
+    /// Runner 1.23: the conversation can continue from before one of its messages, and fork
+    /// (hub-api.md §8.25). Claude Code only; `everything` leaves it out, as an older runner does.
+    public var rewind: Bool
 
     public static let everything = AgentSupports(
         prompts: true, questions: true, sessionRules: true, images: true, sendNow: true, shell: true,
@@ -69,8 +72,9 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     public init(
         prompts: Bool = false, questions: Bool = false, sessionRules: Bool = false, images: Bool = false,
         sendNow: Bool = false, shell: Bool = false, startSource: Bool = false, compact: Bool = false,
-        stopTask: Bool = false, takeOver: Bool = false, repoSetup: Bool = false
+        stopTask: Bool = false, takeOver: Bool = false, repoSetup: Bool = false, rewind: Bool = false
     ) {
+        self.rewind = rewind
         self.repoSetup = repoSetup
         self.takeOver = takeOver
         self.stopTask = stopTask
@@ -85,7 +89,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case prompts, questions, images, shell, compact
+        case prompts, questions, images, shell, compact, rewind
         case stopTask = "stop_task"
         case takeOver = "take_over"
         case repoSetup = "repo_setup"
@@ -107,6 +111,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
         stopTask = (try? c.decodeIfPresent(Bool.self, forKey: .stopTask)) ?? false
         takeOver = (try? c.decodeIfPresent(Bool.self, forKey: .takeOver)) ?? false
         repoSetup = (try? c.decodeIfPresent(Bool.self, forKey: .repoSetup)) ?? false
+        rewind = (try? c.decodeIfPresent(Bool.self, forKey: .rewind)) ?? false
     }
 }
 

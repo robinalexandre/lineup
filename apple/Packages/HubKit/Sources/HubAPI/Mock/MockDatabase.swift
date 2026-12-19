@@ -31,6 +31,8 @@ struct MockDatabase: Sendable {
     var sessionChanges = MockSessionChanges()
     /// Each session's files and git folder (§8.19, §8.21).
     var sessionFolders = MockSessionFolders()
+    /// The sessions rewound to a message, and the undo a restore left (§8.25).
+    var sessionRewinds = MockSessionRewinds()
     /// Automations (§34): each with its runs, and the webhooks' secrets.
     var automations = MockAutomations()
     /// "Needs you" (§5.1): the version of each row of "À traiter" opened, by `kind:id`, and the

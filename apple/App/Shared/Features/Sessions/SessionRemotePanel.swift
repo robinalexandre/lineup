@@ -24,6 +24,7 @@ struct SessionRemotePanel: View {
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
     @Environment(SessionMentionsStore.self) private var mentions
+    @Environment(SessionRewindStore.self) private var rewinds
     #if os(iOS)
         @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
@@ -193,6 +194,11 @@ struct SessionRemotePanel: View {
             if draft.isEmpty, let saved = await remote.draft(for: session.id) { draft = saved }
             draftLoaded = true
             applyMentions()
+            applyRewound()
+        }
+        // The message a rewind gave back (§8.25) goes before what was already typed.
+        .onChange(of: rewinds.draft(for: session.id)) { _, text in
+            if text != nil { applyRewound() }
         }
         // Files picked with "Mentionner dans le message" in the session's Files view (§8.21).
         .onChange(of: mentions.paths(for: session.id)) { _, paths in
@@ -362,6 +368,13 @@ struct SessionRemotePanel: View {
         let paths = mentions.take(session: session.id)
         guard !paths.isEmpty else { return }
         draft = SessionMention.apply(paths, to: draft)
+    }
+
+    /// A rewound message comes back into the box, before what is typed there; nothing is sent.
+    private func applyRewound() {
+        guard draftLoaded, let text = rewinds.takeDraft(for: session.id) else { return }
+        draft = draft.isEmpty ? text : text + "\n\n" + draft
+        composerFocused = true
     }
 
     private func drop(_ message: QueuedSessionMessage) {
