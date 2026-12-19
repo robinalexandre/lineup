@@ -299,6 +299,32 @@ describe('Fork from here', () => {
     });
   });
 
+  it('keeps its key when the answer was lost, and takes a new one after a refusal or a change', async () => {
+    const answers = ['lost', 'refused', 'refused'];
+    const { user, calls } = open({
+      [`POST ${FORK}`]: () => {
+        if (answers.shift() === 'lost') throw new TypeError('Failed to fetch');
+        return { status: 409, body: { code: 'session_busy', detail: 'x' } };
+      },
+    });
+    await user.click((await screen.findAllByRole('button', { name: /Start a new session from here/ }))[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Fork from here' });
+    const submit = within(dialog).getByRole('button', { name: /^Fork/ });
+    for (const sent of [1, 2, 3]) {
+      await waitFor(() => expect(submit).toBeEnabled());
+      await user.click(submit);
+      await waitFor(() => expect(posted(calls, FORK)).toHaveLength(sent));
+      await within(dialog).findByRole('alert');
+    }
+    await user.type(within(dialog).getByLabelText('The new session’s first message'), ' now');
+    await user.click(submit);
+    await waitFor(() => expect(posted(calls, FORK)).toHaveLength(4));
+    const keys = posted(calls, FORK).map((c) => c.headers.get('Idempotency-Key'));
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(new Set(keys).size).toBe(3);
+  });
+
   it('says a session on code from a fork cannot be forked', async () => {
     const { user } = open({
       [`POST ${FORK}`]: {

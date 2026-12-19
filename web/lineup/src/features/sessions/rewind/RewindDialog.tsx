@@ -6,8 +6,9 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { newIdempotencyKey } from '../../../api/client';
+import { isHubError } from '../../../api/errors';
 import { hub } from '../../../api/hub';
 import { previewRewind, rewindTo, undoRestore, type FileChange, type Rewound } from '../../../api/sessionRewind';
 import { Dialog } from '../../../design/Dialog';
@@ -60,6 +61,8 @@ export function RewindDialog({
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [key, setKey] = useState(newIdempotencyKey);
+  const [undoKey, setUndoKey] = useState(newIdempotencyKey);
+  useEffect(() => setKey(newIdempotencyKey()), [withFiles]);
   const [done, setDone] = useState<Rewound | null>(null);
   const [undone, setUndone] = useState(false);
 
@@ -91,7 +94,7 @@ export function RewindDialog({
       else onClose();
     } catch (error) {
       setProblem(rewindError(error));
-      setKey(newIdempotencyKey());
+      if (!(isHubError(error) && error.status === 0)) setKey(newIdempotencyKey());
     } finally {
       setWorking(false);
     }
@@ -103,10 +106,11 @@ export function RewindDialog({
     setWorking(true);
     setProblem(null);
     try {
-      await trusted(() => undoRestore(hub, sessionId, { n: wanted.n, digest: wanted.digest as string }, newIdempotencyKey()));
+      await trusted(() => undoRestore(hub, sessionId, { n: wanted.n, digest: wanted.digest as string }, undoKey));
       setUndone(true);
     } catch (error) {
       setProblem(rewindError(error));
+      if (!(isHubError(error) && error.status === 0)) setUndoKey(newIdempotencyKey());
     } finally {
       setWorking(false);
     }

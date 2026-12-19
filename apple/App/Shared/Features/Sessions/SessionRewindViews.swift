@@ -159,6 +159,7 @@ struct SessionRewindSheet: View {
     @State private var undone = false
     /// One key per attempt: a retry after a lost answer rewinds once.
     @State private var key = UUID().uuidString.lowercased()
+    @State private var undoKey = UUID().uuidString.lowercased()
 
     private enum Phase {
         case loading
@@ -267,6 +268,7 @@ struct SessionRewindSheet: View {
                 // Never ticked for the user: putting files back is a choice made each time.
                 Toggle(SessionRewindCopy.string("files.toggle"), isOn: $withFiles)
                     .accessibilityIdentifier("RewindRestoreFiles")
+                    .onChange(of: withFiles) { key = UUID().uuidString.lowercased() }
             }
             if withFiles, found.hasList {
                 Section {
@@ -364,7 +366,7 @@ struct SessionRewindSheet: View {
             problem = SessionRewindCopy.message(error)
             // A refusal is a new attempt's business; a lost answer keeps its key.
             if error.code == "changed" { await read() }
-            key = UUID().uuidString.lowercased()
+            if !error.isConnectivity { key = UUID().uuidString.lowercased() }
         }
     }
 
@@ -374,11 +376,12 @@ struct SessionRewindSheet: View {
         problem = nil
         defer { isSending = false }
         do {
-            _ = try await store.undo(session: sessionID, wanted, key: UUID().uuidString.lowercased())
+            _ = try await store.undo(session: sessionID, wanted, key: undoKey)
             undone = true
         } catch {
             guard error != .cancelled else { return }
             problem = SessionRewindCopy.message(error)
+            if !error.isConnectivity { undoKey = UUID().uuidString.lowercased() }
         }
     }
 }
@@ -470,6 +473,7 @@ struct SessionForkSheet: View {
                     .disabled(!canSend)
             }
         }
+        .onChange(of: [place == .same ? "same" : "worktree", branch, text]) { key = UUID().uuidString.lowercased() }
         .overlay { if isSending { ProgressView().controlSize(.large) } }
         .sensoryFeedback(.error, trigger: problem) { _, new in new != nil }
         #if os(macOS)
@@ -491,7 +495,8 @@ struct SessionForkSheet: View {
         } catch {
             guard error != .cancelled else { return }
             problem = SessionRewindCopy.message(error)
-            key = UUID().uuidString.lowercased()
+            // A lost answer keeps its key: trying again must not fork twice.
+            if !error.isConnectivity { key = UUID().uuidString.lowercased() }
         }
     }
 }

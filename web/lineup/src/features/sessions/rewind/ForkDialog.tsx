@@ -4,9 +4,10 @@
  * (changed if wanted). This session does not change.
  */
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { newIdempotencyKey } from '../../../api/client';
+import { isHubError } from '../../../api/errors';
 import { hub } from '../../../api/hub';
 import { forkFrom } from '../../../api/sessionRewind';
 import { paths } from '../../../app/links';
@@ -40,6 +41,7 @@ export function ForkDialog({
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [key, setKey] = useState(newIdempotencyKey);
+  useEffect(() => setKey(newIdempotencyKey()), [where, branch, text]);
   const branchOk = where === 'same' || (BRANCH.test(branch) && !branch.endsWith('/') && !branch.endsWith('.lock'));
 
   const submit = async () => {
@@ -64,7 +66,8 @@ export function ForkDialog({
       if (forked.sessionId) navigate(paths.session(forked.sessionId));
     } catch (error) {
       setProblem(rewindError(error));
-      setKey(newIdempotencyKey());
+      // A lost answer keeps its key: trying again must not fork twice.
+      if (!(isHubError(error) && error.status === 0)) setKey(newIdempotencyKey());
     } finally {
       setWorking(false);
     }
