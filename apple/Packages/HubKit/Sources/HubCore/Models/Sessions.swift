@@ -529,15 +529,22 @@ public struct PlanUsage: Codable, Hashable, Sendable {
     public var warnAt: Double
     public var machines: [MachinePlanUsage]
     public var overall: Overall?
+    /// The Codex plan's gauges (§8.6): the same object as this one, absent until a computer
+    /// reported Codex limits (and from an older hub).
+    public var codex: CodexPlanUsage?
 
-    public init(warnAt: Double = PlanUsage.defaultWarnAt, machines: [MachinePlanUsage] = [], overall: Overall? = nil) {
+    public init(
+        warnAt: Double = PlanUsage.defaultWarnAt, machines: [MachinePlanUsage] = [], overall: Overall? = nil,
+        codex: CodexPlanUsage? = nil
+    ) {
         self.warnAt = warnAt
         self.machines = machines
         self.overall = overall
+        self.codex = codex
     }
 
     enum CodingKeys: String, CodingKey {
-        case machines, overall
+        case machines, overall, codex
         case warnAt = "warn_at"
     }
 
@@ -547,6 +554,7 @@ public struct PlanUsage: Codable, Hashable, Sendable {
         let read = (try? c.decodeIfPresent([Lenient<MachinePlanUsage>].self, forKey: .machines)) ?? []
         machines = read.compactMap(\.value)
         overall = (try? c.decodeIfPresent(Overall.self, forKey: .overall)) ?? nil
+        codex = (try? c.decodeIfPresent(CodexPlanUsage.self, forKey: .codex)) ?? nil
     }
 
     /// What Sessions shows: nothing when no computer ever reported, « Usage unavailable »
@@ -571,6 +579,38 @@ public struct PlanUsage: Codable, Hashable, Sendable {
                 ? $0.usedPercentage > $1.usedPercentage : ($0.kind == "seven_day" && $1.kind != "seven_day")
         }
     }
+}
+
+/// The Codex plan (§8.6): `GET /sessions/usage`'s `codex`, the Claude plan's object without
+/// `continuations`. `plan` reads it as a `PlanUsage` so one view and one rule serve both.
+public struct CodexPlanUsage: Codable, Hashable, Sendable {
+    public var warnAt: Double
+    public var machines: [MachinePlanUsage]
+    public var overall: PlanUsage.Overall?
+
+    public init(warnAt: Double = PlanUsage.defaultWarnAt, machines: [MachinePlanUsage] = [], overall: PlanUsage.Overall? = nil) {
+        self.warnAt = warnAt
+        self.machines = machines
+        self.overall = overall
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case machines, overall
+        case warnAt = "warn_at"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        warnAt = (try? c.decodeIfPresent(Double.self, forKey: .warnAt)) ?? PlanUsage.defaultWarnAt
+        let read = (try? c.decodeIfPresent([Lenient<MachinePlanUsage>].self, forKey: .machines)) ?? []
+        machines = read.compactMap(\.value)
+        overall = (try? c.decodeIfPresent(PlanUsage.Overall.self, forKey: .overall)) ?? nil
+    }
+
+    /// The same figures as a plan with no Codex part of its own.
+    public var plan: PlanUsage { PlanUsage(warnAt: warnAt, machines: machines, overall: overall) }
+
+    public func state(now: Date) -> PlanUsage.State { plan.state(now: now) }
 }
 
 /// One computer's status (§8.9): each figure is `nil` when its computer could not read it, never 0.

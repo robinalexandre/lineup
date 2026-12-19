@@ -75,6 +75,10 @@ final class AppModel {
     let worktrees: WorktreesStore
     /// A computer's agent programs, checks and log (§8.18).
     let agentClis: AgentClisStore
+    /// A computer's MCP servers and skills, and the off switch for the app's runs (§8.23).
+    let agentMcp: AgentMcpStore
+    /// Linear and Jira accounts, what they follow and the open issues (§37).
+    let trackers: TrackersStore
     /// A PR linked to a session, or unlinked, by hand (§8.8).
     let prLinks: PrLinksStore
     /// Rename, pin, archive, note and delete a session (§8.3).
@@ -159,6 +163,8 @@ final class AppModel {
         sessionChanges = SessionChangesStore(repository: repository)
         worktrees = WorktreesStore(repository: repository)
         agentClis = AgentClisStore(repository: repository)
+        agentMcp = AgentMcpStore(repository: repository)
+        trackers = TrackersStore(repository: repository)
         guides = GuidesStore(repository: repository)
         logs = LogsStore(repository: repository)
         meals = MealsStore(repository: repository)
@@ -681,6 +687,8 @@ extension View {
             .environment(model.sessionChanges)
             .environment(model.worktrees)
             .environment(model.agentClis)
+            .environment(model.agentMcp)
+            .environment(model.trackers)
             .environment(model.prLinks)
             .environment(model.sessionManage)
             .environment(model.guides)

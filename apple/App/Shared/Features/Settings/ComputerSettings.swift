@@ -231,6 +231,9 @@ struct ComputerSettings: View {
             if entry?.driven == true, capabilities.readsAgentClis {
                 AgentClisSections(machine: machine)
             }
+            if entry?.driven == true, capabilities.readsAgentMcp {
+                AgentMcpSections(machine: machine)
+            }
             if let entry, entry.status != nil || !entry.uploaders.isEmpty || !entry.runners.isEmpty {
                 ComputerPartsSection(entry: entry, app: row?.app, canSetUp: store.offersComputerSetup())
             } else if let error = store.computersError {
