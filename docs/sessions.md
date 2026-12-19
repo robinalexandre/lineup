@@ -1031,17 +1031,22 @@ the agent's `session/update` notifications as the live activity (tool calls as o
 each reply as it streams, its plan as the plan, its thoughts never), and `session/cancel`
 then the process's end for a stop from the app.
 
-| Agent | Program, as started | Minimum release | Environment | Transcript on disk |
-|---|---|---|---|---|
-| Gemini CLI | `gemini --acp --approval-mode default` (the flag overrides a saved `defaultApprovalMode` that would approve edits unasked) | 0.68.0 | `NO_BROWSER=true` (signed out, it would open a browser here and wait) | `~/.gemini` (not listed yet) |
-| OpenCode | `opencode acp` | 1.18.31 (1.x), 2.0.14 (2.x) | `OPENCODE_CLIENT=acp`, `OPENCODE_ENABLE_QUESTION_TOOL=false` (1.x cannot answer ACP questions) | `~/.local/share/opencode` (not listed yet) |
-| GitHub Copilot CLI | `copilot --acp` | 1.0.88 | `COPILOT_ALLOW_ALL` and `COPILOT_ASSISTED_APPROVAL` removed (they would widen what asks you, or abort its startup) | `~/.copilot` (not listed yet) |
-| Cursor CLI | `cursor-agent --disable-auto-update acp` | 2.0.13 (2.x), 2026.10.21 (calendar builds) | none | `~/.cursor/acp-sessions` (not listed yet) |
+| Agent | Program, as started | Minimum release | Environment | Transcript listed | Modes from the app | Update |
+|---|---|---|---|---|---|---|
+| Gemini CLI | `gemini --acp --approval-mode default` (the flag overrides a saved `defaultApprovalMode` that would approve edits unasked) | 0.68.0 | `NO_BROWSER=true` (signed out, it would open a browser here and wait) | yes: `~/.gemini/tmp/<project>/chats/session-*.jsonl` | `default`, `autoEdit`, `plan`, and `yolo` only as an explicit, confirmed choice on a computer that allows it | `gemini update`, latest from npm `@google/gemini-cli` |
+| OpenCode | `opencode acp` | 1.18.31 (1.x), 2.0.14 (2.x) | `OPENCODE_CLIENT=acp`, `OPENCODE_ENABLE_QUESTION_TOOL=false` (1.x cannot answer ACP questions) | no: its sessions are in a SQLite database (older releases a tree of JSON files), neither read | none offered: its agents `build` and `plan` are its modes, but the default `build` agent edits files and runs commands without a permission request unless the user's own OpenCode configuration asks, so neither counts as asking; its normal mode, set before every prompt, is `build`, and the rights page says what it does unasked | none documented |
+| GitHub Copilot CLI | `copilot --acp` | 1.0.88 | `COPILOT_ALLOW_ALL` and `COPILOT_ASSISTED_APPROVAL` removed (they would widen what asks you, or abort its startup) | yes: `$COPILOT_HOME` or `~/.copilot`, `session-state/<id>/events.jsonl` | its modes `…/session-modes#agent` (normal, asks) and `#plan` (read only), from Orca's public dialect (its own ACP page says nothing of modes); Autopilot is not listed, so it counts as asking nothing and is never accepted. From 1.0.119 a separate `permissions` option (values `off` asks, `auto` assisted, `on` allows everything) is set to `off` before every prompt and watched during the turn like the mode; `auto` and `on` are never offered | `copilot update`, latest from npm `@github/copilot` |
+| Cursor CLI | `cursor-agent --disable-auto-update acp` | 2.0.13 (2.x), 2026.10.21 (calendar builds) | none | no: no documentation of what its CLI keeps on disk | none offered. Its ACP documentation says the modes are `agent` (full tool access), `plan` and `ask` (read only), but the page redirected to an unrelated site when fetched, and neither it nor Orca's Cursor dialect gives the ACP mode ids or says whether `agent` asks before it acts: no normal mode is named, so a run that offers modes is refused in words and one that says nothing runs as before | none: its command could not be confirmed from its documentation, so the app says it cannot be updated from there |
 
 The runner reads `--version` before each run and refuses a release below its line's minimum,
 in words. The program is found on the `PATH` (or named in `remote.json`: `"gemini":
 "/path/to/gemini"`), and the computer reports the agent as installed only when it is; the
-app lists what the runner reports.
+app lists what the runner reports. In a computer's agent programs ([hub-api.md
+§8.18](hub-api.md#818-a-computers-agent-programs)) each of the four shows its version, the
+minimum for its release line and whether it meets it, and, where the table says so, the latest
+release and an update the app may run (with the computer's own `clis allow` switch, as for
+Claude Code). None of them documents a command that says whether it is signed in, so that stays
+unknown and none is run for it.
 
 What these agents do from the app, and what they never do:
 
@@ -1050,24 +1055,104 @@ What these agents do from the app, and what they never do:
   or any failure answers *reject once* (or a cancel when the agent offers none). The runner
   never picks an "always" option. In `acceptEdits` mode only a request for a file edit is
   answered by the runner itself, as allowed once; everything else still asks you.
-- **No `plan` or `auto` mode,** because ACP has no read-only mode every agent keeps and no
-  reviewer of Lineup's own to trust: the runner refuses them in words. No flag that skips an
-  agent's approvals is ever passed, and the environment variables that would are removed.
+- **No `plan` and no `auto`,** because ACP has no read-only mode every agent keeps and no
+  reviewer of Lineup's own to trust: Claude Code's and Codex's auto means a reviewer judges each
+  action, and these agents have none. The runner (and the hub, for a start, a message and a
+  race) refuses `plan` in words, and `auto` (the app's default) is turned into `default` for
+  them: an agent started from an older app that sends only `auto` still asks. No flag that skips
+  an agent's approvals is ever passed, and the environment variables that would are removed.
+- **A mode that approves everything by itself is a separate, explicit choice.** Gemini CLI
+  has one (`yolo`): nothing reviews it. It is offered only on a computer that allowed it with its
+  own switch (`session_remote.py skip-all allow`; off by default, kept in `remote.json`, which
+  the hub never writes and the runner reads again from the file where it enforces it: before it
+  starts the agent and before each prompt, an unreadable file meaning off; the file is changed
+  under a lock, key by key, so another writer's older copy never turns it back on), picked for one message from a trusted app after a confirmation that says
+  "approves everything by itself, nothing reviews it", and the runner checks the switch and the
+  confirmation again before it asks the agent for the mode. Never for a pull request head that
+  may be a fork, an automation, a race, a hand-over or a coordinator's worker; never kept for
+  the next message (the next one asks again) and never remembered by the apps as the default. A
+  mode the table does not list counts as one that asks nothing. One rule holds for every
+  agent, whatever the channel. The table names each agent's normal mode, the one it runs in by
+  default, as its own documentation or source gives it: Gemini CLI `default` (it asks), OpenCode
+  `build` (it edits files and runs commands without a permission request unless the user's own
+  OpenCode settings say otherwise, which the session's rights page and the app say). For
+  Copilot CLI `…#agent`. For Cursor's CLI none could be confirmed: it refuses to run, in
+  words, when it offers modes, and runs as before when it says nothing. A second option is
+  guarded the same way: a `permissions` option (category `permissions` or id `allow_all`, Copilot
+  CLI from 1.0.119) is set to `off` before every prompt, its latest statement must be exactly
+  `off`, any other statement during the turn ends the process group, and one that cannot be set
+  ends the run in words; an agent whose table names no such value, and offers one, is refused
+  (`a newer Lineup may be needed`). An older release without it runs as before. Every message the agent sends from the moment its process starts (a replay of the
+  session included) is read for its mode: `modes.currentModeId`, `currentModeId` of a
+  `current_mode_update`, every `mode` option of `configOptions` (in the open answer, in a
+  `config_option_update`, in the answer to a setting); a mode that is present but cannot be read
+  makes it unknown. If the agent ever states or offers a mode, then right before the prompt, and
+  after the model is set, the runner sets the mode it wants explicitly (your confirmed choice,
+  else the agent's normal mode) and goes on only when the agent's latest statement is exactly
+  that mode, else the run ends in words (an agent that does not offer its normal mode is told
+  to need a newer Lineup). If it says nothing until the turn, its first statement is accepted
+  only if it is its normal mode, and becomes the guard. A set_mode answered with nothing counts as the agent
+  accepting the mode. During the turn, any other statement, or an unreadable one, ends the
+  agent's process group at once (a cancel it may ignore is no stop), the sentence saying why is
+  the run's outcome, and any permission or file request it still makes is refused. An agent that
+  never states nor offers a mode works as before. The session's rights page says what the mode
+  lets it do.
+- **Model and mode, only what the agent offers.** After opening its session the runner reads
+  what the agent says it can be set to (the protocol's `configOptions` of category `model` or
+  `mode`, or its `modes` and `models` state) and sets the model asked for with
+  `session/set_config_option` or `session/set_model`, and the mode with `session/set_mode` or
+  `session/set_config_option`, before the prompt, each only if that very session lists it, else
+  the run ends in words and nothing is sent. The models the app offers are the ids the agent
+  listed the last time the runner opened a session with it (none before the first run: the agent
+  is never started only to ask); the modes are the ones above, whose meaning is in the agent's
+  own source (Gemini CLI: `default` asks, `plan` is read only, `autoEdit` edits unasked and so
+  goes with accept-edits, `yolo` is the explicit choice above). An agent with no model or
+  mode to offer says so in words, and the app shows no picker for it. Each message starts the
+  agent again, so the model and the mode are set again with each one.
 - **Nothing offered through the protocol:** no `fs` and no `terminal` capability, so an agent
   writes and runs only through its own tools, each of which asks. The agent's own settings
   (a saved allow-all, say) are the agent's: Lineup removes the ones it knows of, not all.
-- **Text only, no model or effort from the app, no questions, no "always for this session",
+- **Text only, no effort from the app, no questions, no "always for this session",
   no `!` shell command, no "send now", no Remote Control, no take over, no Compact,** and no
   pull request head that may come from a fork or worktree sharing `node_modules` or `.venv`
   (Lineup cannot guard these agents there), as for Codex.
 - **A session is the agent's own.** The runner keeps the agent's session id, its folder and the
   commands it sent in `~/.claude/session-upload/acp-sessions.json`, to open the same session for
   the next message; a command the runner already wrote before it restarted is never sent twice.
-  The agent's own transcript is not read yet, so these sessions are listed by what the app
-  started, with their live activity, and have no resume line in the app.
+  Where the agent keeps a transcript the uploader can read (Gemini CLI and Copilot CLI, in the
+  table), the session is listed from it as Codex's are, under the id the app gave it, with its
+  prompts, replies and one line per tool call (never its thoughts, tool outputs or settings);
+  the others are listed by what the app started, with their live activity. None has a resume
+  line in the app.
+- **What the uploader reads, and never.** For Gemini CLI, one JSONL file per session in
+  `~/.gemini/tmp/<project>/chats/` (a record per line, a message written again each time it
+  changes, listed once; the project's folder from `<project>/.project_root`); the older
+  single-JSON files and sub-agent files are not read. For Copilot CLI, `events.jsonl` in each
+  `session-state/<session id>/` (events of a sub-agent are its parent's work, and not listed). A
+  line is read once, bounded, and secrets are masked as for Claude's and Codex's, the session's
+  confidentiality and pruning are theirs too. A file or folder that is a link, or resolves
+  outside the agent's own folder, is never opened, and nothing else of that folder is: no
+  `settings.json`, `oauth_creds.json`, `config.json` or credentials, only the files named. One
+  entry per line of the transcript, so a Gemini reply that carries text and several tool calls
+  lists its text, then its calls as the message is written again. OpenCode keeps its sessions in a SQLite database
+  (older releases a tree of JSON files) and nothing documents a stable on-disk format for
+  Cursor's CLI, so neither is listed; the table says so.
 
 Not seen working yet: none of the four ran for real. The protocol was written from the ACP
-specification and Orca's launch table and run against a stand-in on stdio.
+specification and Orca's launch table and run against a stand-in on stdio. The transcripts'
+formats are read from Gemini CLI's own source (`chatRecordingService.ts`,
+`chatRecordingTypes.ts`, `projectRegistry.ts`) and the Copilot SDK's published session-events
+schema; the Copilot CLI's own docs name `events.jsonl` and do not describe it.
+
+**Main agent and sub-tasks.** Starting a session with one of these agents from the app, a
+race, a handoff to or from one, and a worker started by a coordinator that names `agent`
+([hub-api.md §8.24](hub-api.md#824-a-coordinator-session-and-its-workers): a worker may be any of
+the six agents, always in the default permission mode) work with them today, as do the session
+screens (live activity, permission prompts, files, git, terminal). What does not: forking or
+rewinding (Claude Code only), a coordinator that is itself one of these agents (the `lineup`
+command a coordinator calls its workers with is not shipped, and would be installed for Claude
+Code and Codex first: #578), and the agents' own sub-agents and background tasks, which are
+theirs and never shown.
 
 ### Racing agents on one task
 

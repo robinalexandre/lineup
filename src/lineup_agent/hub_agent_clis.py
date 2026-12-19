@@ -36,7 +36,7 @@ AppDevice = Annotated[Device, Depends(require_device("app"))]
 RunnerDevice = Annotated[Device, Depends(require_device("runner"))]
 
 CLIS_RUNNER = "1.15"
-AGENTS = ("claude", "codex")
+AGENTS = ("claude", "codex", "gemini", "opencode", "copilot", "cursor")
 KINDS = ("scan", "doctor", "log", "update")
 RESULTS = ("done", "failed", "refused")
 CODES = (
@@ -92,6 +92,11 @@ def cli_of(item: Any) -> dict[str, Any] | None:
         "outdated": _yes_no(item.get("outdated")),
         "signed_in": _yes_no(item.get("signed_in")),
         "can_update": item.get("can_update") is True,
+        # Runner 1.23: the oldest release Lineup drives (an agent reached through ACP has
+        # one) and whether this one is at or above it; null when Lineup sets none or the
+        # release could not be read.
+        "minimum": _version(item.get("minimum")),
+        "meets_minimum": _yes_no(item.get("meets_minimum")),
         "supports": sorted(k for k, v in supports.items() if v is True and isinstance(k, str))[:40]
         if isinstance(supports, dict)
         else [],

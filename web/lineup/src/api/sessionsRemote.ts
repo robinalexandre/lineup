@@ -48,6 +48,43 @@ export interface MachineAgent {
   models?: string[];
   /** The reasoning efforts its runner says it takes (runner 1.14); absent or [] = none offered. */
   efforts?: string[];
+  /** The modes an agent reached through ACP offers and Lineup knows the meaning of (runner 1.23); absent or [] = none. */
+  modes?: AgentMode[];
+}
+
+/**
+ * `ask`: it asks before it acts; `plan`: read only; `edits`: it edits unasked (goes with accept edits);
+ * `skip`: it approves everything by itself and nothing reviews it: never what auto means, only an explicit
+ * choice, confirmed for that one message, on a computer that allowed it (`allowed`).
+ */
+export type AgentModeKind = 'ask' | 'plan' | 'edits' | 'skip';
+
+export interface AgentMode {
+  id: string;
+  name: string;
+  kind: AgentModeKind;
+  /** Always true for a mode that asks; a `skip` one only while the computer's own switch allows it. */
+  allowed: boolean;
+}
+
+const AGENT_MODE_KINDS: readonly string[] = ['ask', 'plan', 'edits', 'skip'];
+
+function agentModes(value: unknown): AgentMode[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const found: AgentMode[] = [];
+  for (const item of value as unknown[]) {
+    if (typeof item !== 'object' || item === null) continue;
+    const mode = item as Record<string, unknown>;
+    if (typeof mode.id !== 'string' || typeof mode.kind !== 'string' || !AGENT_MODE_KINDS.includes(mode.kind)) continue;
+    found.push({
+      id: mode.id,
+      name: typeof mode.name === 'string' && mode.name ? mode.name : mode.id,
+      kind: mode.kind as AgentModeKind,
+      // A runner that does not say allows no mode that asks nothing.
+      allowed: mode.kind !== 'skip' || mode.allowed === true,
+    });
+  }
+  return found;
 }
 
 const EVERYTHING: AgentSupports = {
@@ -261,6 +298,8 @@ export interface RemoteCommand {
   model?: string | null;
   /** The effort asked for (runner 1.14); null for the agent's default and on an older hub. */
   effort?: string | null;
+  /** The mode an ACP agent was asked to work in (runner 1.23); null for the agent's own and on an older hub. */
+  agent_mode?: string | null;
   /** Feature `sessions_queue` (§8.17): still waiting and not taken, so it can be edited, moved and merged. */
   editable?: boolean;
   /** Its place among the session's waiting messages (1 is taken first). */
@@ -466,6 +505,7 @@ function readAgents(raw: unknown): MachineAgent[] {
         // Absent from a hub or a runner older than races: the agent's default only.
         models: Array.isArray(a.models) ? a.models.filter((model): model is string => typeof model === 'string') : undefined,
         efforts: Array.isArray(a.efforts) ? a.efforts.filter((effort): effort is string => typeof effort === 'string') : undefined,
+        modes: agentModes(a.modes),
       };
     })
     .filter((agent): agent is MachineAgent => agent !== null);
@@ -929,6 +969,10 @@ export async function sendToSession(
     model?: string | null;
     /** Likewise one of its `efforts`, or null. Absent keys keep what the session's last message used. */
     effort?: string | null;
+    /** Likewise one of the agent's `modes` (ACP agents, runner 1.23), or null. */
+    agent_mode?: string | null;
+    /** True only with a mode of kind `skip` the user confirmed for this message. */
+    confirm_skip_all?: boolean;
     /** Sent where the hub lists `sessions_queue`: a failure of this message holds the ones behind it (§8.17). */
     pausable?: boolean;
     /** The user accepted that the session closes in the terminal it is open in: at the end of its turn, or at once with `now` (§8.17). */
@@ -1011,6 +1055,10 @@ export async function startSession(
     /** One of the computer's `models` / `efforts` for that agent; left out for the default. */
     model?: string;
     effort?: string;
+    /** One of the agent's `modes` on that computer (ACP agents); left out for the agent's own. */
+    agent_mode?: string;
+    /** True only with a mode of kind `skip` the user confirmed for this session. */
+    confirm_skip_all?: boolean;
     /** Only to a hub with `sessions_from_issue`. */
     source?: StartSourceInput;
     base?: StartBaseInput;

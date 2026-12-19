@@ -2604,8 +2604,14 @@ RemoteMachine = {
   "cleanup": CleanupPreview,     // the worktree clean-up's preview ("Worktrees" below); absent on an older server
   "agents": [{"id": "claude" | "codex" | "gemini" | "opencode" | "copilot" | "cursor", // feature sessions_agents (the last four: runner 1.22, through ACP): the agents its runner found installed;
               "supports": AgentSupports,  // [Claude Code, everything] for a runner older than 1.5; absent on an older server
-              "models": ["opus", "sonnet"]}] // feature sessions_race: the models its runner offers for it
-                                            // (runner 1.6, set on the computer); [] = the agent's default only
+              "models": ["opus", "sonnet"],  // feature sessions_race: the models its runner offers for it
+                                            // (runner 1.6, set on the computer); [] = the agent's default only.
+                                            // An ACP agent's are the ids it offered the last time the runner opened
+                                            // a session with it (runner 1.23), brackets and commas allowed
+              "modes": [{"id": "plan", "name": "Plan", "kind": "ask" | "plan" | "edits" | "skip", "allowed": true}]}]
+                                            // runner 1.23: the modes of an ACP agent whose meaning is known from
+                                            // its own documentation (see "ACP agents' models and modes" below);
+                                            // [] for every other agent and for an older runner
 }
 
 AgentSupports = {                // what the agent can take from the app on that computer
@@ -2662,7 +2668,8 @@ Command = {
   "attempts": 1,                 // claims so far: above 1 once its computer's runner restarted
   "timeout_seconds": 60 | null,  // kind shell: its time limit; null for the others
   "agent": "claude" | "codex" | "gemini" | "opencode" | "copilot" | "cursor",   // feature sessions_agents: the agent it runs with; absent on an older server
-  "model": "sonnet" | null       // feature sessions_race: the model asked for (null: the agent's default)
+  "model": "sonnet" | null,      // feature sessions_race: the model asked for (null: the agent's default)
+  "agent_mode": "plan" | null    // an ACP agent's own mode asked for (runner 1.23); null: the agent's own
 }
 
 Prompt = {
@@ -2694,7 +2701,7 @@ Prompt = {
 | `GET /sessions/remote` | | `{"machines": [RemoteMachine], "queue_hours": {"default": 48, "max": 168}, "prompt_minutes": 30, "permission_modes": ["default", "acceptEdits", "plan", "auto"], "default_permission_mode": "auto"}`: every computer that sent sessions, has a runner or a switch, by name. `default_permission_mode` (absent before the auto mode) is the mode the apps' pickers start on; an app that finds none starts on `default` and never offers a mode the list leaves out |
 | `PUT /sessions/remote/machines/{machine}` | `{"enabled": bool}` | `{"machine": RemoteMachine}`. Allowed before a runner is paired |
 | `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan" \| "auto" (the agent's auto mode: its own reviewer decides each call; queued as `default` for an agent whose runner does not report `supports.auto`), "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false), "pausable"?: bool (default false; §8.17: a failure of this message holds back the ones behind it until Retry or Discard), "take_over"?: bool (default false; §8.17: the user accepts that the session closes in the terminal it is open in)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
-| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" \| "gemini" \| "opencode" \| "copilot" \| "cursor" (feature `sessions_agents`; the last four through the Agent Client Protocol, runner 1.22, [sessions.md](sessions.md#agents-through-the-agent-client-protocol)), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session), "source"?: Source, "base"?: Base (feature `sessions_from_issue`, below)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
+| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" \| "gemini" \| "opencode" \| "copilot" \| "cursor" (feature `sessions_agents`; the last four through the Agent Client Protocol, runner 1.22, [sessions.md](sessions.md#agents-through-the-agent-client-protocol)), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "agent_mode"?: string (an ACP agent's own mode, runner 1.23: one of that agent's `modes`, see "ACP agents' models and modes" below; `422` (`agent_mode`) otherwise), "confirm_skip_all"?: bool (with an `agent_mode` of kind `skip` only, below), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session), "source"?: Source, "base"?: Base (feature `sessions_from_issue`, below)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
 | `GET /sessions/remote/commands?session_id=&machine=&active=true\|false&limit=` | `limit` 1-200 (default 50) | `{"commands": [Command]}`, newest first; `active=true` keeps `queued` and `running` |
 | `GET /sessions/remote/commands/{id}` | | `{"command": Command}` |
 | `POST /sessions/remote/commands/{id}/cancel` | | `{"command": Command}`: a queued one is `canceled`; a running one gets `stop_requested` and ends `canceled` once its computer stopped it; `409 finished` otherwise |
@@ -3105,6 +3112,52 @@ All optional; an older app or runner never sees them.
 - A session's `usage.context` is `{"tokens", "window"}`: the prompt the last response read and
   the window it counts against (200 000, or 1 000 000 past it); absent when none was counted.
   "Compact" is a send of `/compact`.
+
+#### ACP agents' models and modes
+
+Runner 1.23. For Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor's CLI (`gemini`,
+`opencode`, `copilot`, `cursor`, [sessions.md](sessions.md#agents-through-the-agent-client-protocol)),
+`POST /sessions/remote/start`, `POST /sessions/remote/send` and `POST /sessions/{id}/handoff`
+take `"model"` (as for any agent) and `"agent_mode"`, and `Command.agent_mode` says what was
+asked. The hub never invents either: each is one the computer's runner reported, so an agent
+without a model or a mode says so in words (`422`, `model` or `agent_mode`) and the app lists only
+what is reported.
+
+- **Models** are the ids the agent itself listed (`configOptions` of category `model` in the
+  protocol, or its `models` state) the last time the runner opened a session with it: nothing is
+  offered before the first run, and the runner sets the one asked for through the protocol only
+  if that very session still lists it. A list set on the computer
+  (`session_remote.py models gemini …`) wins. An id may carry `[ ] , = +`.
+- **Modes** are reported only where the agent's own source or documentation says what each
+  does, as `{"id", "name", "kind", "allowed"}` (`kind`: `ask` asks before it acts, `plan` is
+  read only, `edits` edits unasked, `skip` approves everything by itself and nothing reviews
+  it; `allowed` is false for a `skip` mode while the computer's own switch is off). Today only
+  Gemini CLI reports any (`default`, `autoEdit`, `yolo`, `plan`); a mode the runner does not know
+  counts as `skip` and is never offered. An `edits` mode goes with `acceptEdits` only (`422`,
+  `agent_mode`, otherwise).
+- **`auto` never selects a `skip` mode.** These agents have no reviewer judging each action, so
+  `supports.auto` stays false and the hub keeps turning `auto` into `default` for them: an older
+  app or hub that sends only `auto` (the app's default) gets the agent's asking mode, no
+  `agent_mode`. A `skip` mode is reached only by naming it, for that one message, with
+  `"confirm_skip_all": true` (the app's plain confirmation, worded as "approves everything by
+  itself, nothing reviews it"), from a trusted device (as for any start), on a computer whose
+  own switch allows it (`session_remote.py skip-all allow`, off by default, kept in
+  `remote.json`; the runner checks it again, and the command carries `skip_confirmed`). Refused
+  with `422 confirmation_needed` (`confirm_skip_all`) without the confirmation and `409
+  skip_mode_off` (`agent_mode`) where the computer does not allow it. Never for a pull request
+  head that may be a fork, a hand-off (it takes the modes that ask only), a race, an automation
+  or a coordinator's worker (none can name a mode), and never kept: the next message without the
+  confirmation runs in the asking mode. The runner sets the wanted mode before each prompt and
+  ends the agent's process group if it states any other during the turn (sessions.md).
+- **No plan permission mode** for an ACP agent: `422 agent_unsupported` (`permission_mode`)
+  on a start, a message or a race.
+- A message that names no `agent_mode` keeps the last message's (a `skip` one never), whatever
+  else it changes (the model, the effort); an explicit `null` puts the agent's own mode back,
+  and a name applies from that message on. A kept mode that can no longer be applied (the
+  computer stopped reporting it, or an `edits` mode and a permission mode other than
+  `acceptEdits`) refuses the message in words: `422 kept_mode_unavailable` (`agent_mode`),
+  so nobody believes a limit is in force when it is not. `confirm_skip_all` is a body field of
+  `start` and `send` only.
 
 ### 8.5 A pull request's or a run's news sent to its session
 
@@ -3615,6 +3668,14 @@ RaceDiff = {
   is one the computer offers (`session_remote.py models`, set on the computer: Claude Code's
   `opus`, `sonnet` and `haiku` by default, none for Codex). A message sent later to a run
   keeps its model; the runner refuses a model it does not offer, in words.
+- **ACP agents race too** (`gemini`, `opencode`, `copilot`, `cursor`, runner 1.22): a run's
+  `agent` is any of the six, each with a model the computer reports for it (an ACP agent's are
+  the ids it offered, runner 1.23, [§8.4](#84-talking-to-a-session-from-the-app)). Every run is
+  a plain start, so an ACP agent's refusals hold for it: `422 agent_unsupported`
+  (`permission_mode`) for a plan race, and a run's new worktree gets no shared `node_modules` or
+  `.venv` links, as a Codex run's. Their diffs and tests come from the worktree and the
+  transcript the same way when their transcript is listed (Gemini CLI, Copilot CLI); the others
+  show a diff and no tests. A race takes no `agent_mode`: its runs start in each agent's own mode.
 - **Several runs on one computer** run as many at once as it takes (`max_runs`, 2 by default);
   the others wait as `held: "busy"`.
 - A race is forgotten 30 days after it started, once none of its runs waits or runs.
@@ -3907,8 +3968,11 @@ adds routes and optional fields only; the runner is unchanged (no new version).
 `POST /sessions/{id}/handoff` (a trusted device, as `POST /sessions/remote/start`; a browser
 needs its live passkey check) starts a new session on the old one's computer, in its
 repository and branch, which the runner opens in the branch's existing worktree or the
-repository's own folder. Body, every field optional: `agent` (`claude` | `codex`, default
-`claude`), `model`, `effort`, `permission_mode`, `expires_in_hours`, and `text` (what to do
+repository's own folder. Body, every field optional: `agent` (`claude` | `codex` | `gemini` |
+`opencode` | `copilot` | `cursor`, default `claude`; the last four are refused as a start refuses
+them, `409 agent_unavailable` where the runner does not report them, and their `model` and
+`agent_mode` are the ones the runner reported, [§8.4](#84-talking-to-a-session-from-the-app)),
+`model`, `effort`, `agent_mode`, `permission_mode`, `expires_in_hours`, and `text` (what to do
 next, at most 4000 characters; a default line otherwise). Answers `201`
 `{"command": Command, "continued_from": "<id>"}` and refuses as a start does
 (`agent_unavailable`, `agent_unsupported`, `invalid`, `computer_off`, `runner_missing` …), plus
@@ -4058,8 +4122,16 @@ account or a path. Requests are answered in seconds to minutes: the app starts o
 
 `Cli`: `{"id", "installed", "version", "latest" (the newest version npm lists, or null),
 "outdated" (true, false or null), "signed_in" (true, false or null), "can_update" (the agent
-documents a self-update command: Claude Code does, Codex does not), "supports": [names the
-agent can do from the app here]}`. `Check`: `{"id": "git" \| "disk" \| "agent_signed_in" \|
+documents a self-update command: Claude Code does, Codex does not), "minimum" (runner 1.23: the
+oldest release Lineup drives for an agent reached through ACP, that of the release line of the
+installed version, else null), "meets_minimum" (true, false or null), "supports": [names the
+agent can do from the app here]}`. `id` is `claude`, `codex`, or from runner 1.23 `gemini`,
+`opencode`, `copilot`, `cursor`. For those four only what their own documentation gives is
+asked: `--version`; `latest` from npm for Gemini CLI (`@google/gemini-cli`) and Copilot CLI
+(`@github/copilot`) and null for the others; `signed_in` is always null (none documents a
+command that tells, so none is run and no check fails for it); `can_update` for Gemini CLI
+(`gemini update`) and Copilot CLI (`copilot update`); OpenCode and Cursor's CLI answer
+`unsupported` (no command is documented, or could be confirmed, so none is run). A release below `minimum` is not run from the app, which says so. `Check`: `{"id": "git" \| "disk" \| "agent_signed_in" \|
 "tool" \| "setup_script", "status": "ok" \| "warn" \| "fail", "subject", "value"}` (`subject` is
 an agent, a folder id or `folder:tool`; `value` is the free disk space in MB for `disk`); the
 app words each check and says how to fix one that is not `ok`. `Request`: `{"id", "kind":

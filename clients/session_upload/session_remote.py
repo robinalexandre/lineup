@@ -171,9 +171,33 @@ def load_config(files: Files) -> dict[str, Any]:
     return config
 
 
+CONFIG_LOCK = "remote.json.lock"
+# The keys of remote.json a writer holding an older copy of it must never put back.
+KEPT_ON_DISK = ("acp",)
+
+
 def save_config(files: Files, config: dict[str, Any]) -> None:
+    """Writes remote.json from a copy a caller loaded earlier, under the file's lock: the keys
+    of ``KEPT_ON_DISK`` (the switch for the modes that ask nothing) are read again from the
+    file and never taken from that copy, so a stale one cannot turn a switch back on."""
     su.private_dir(files.home)
-    su.write_json(files.config, config)
+    with su.file_lock(files.home / CONFIG_LOCK):
+        disk = su.read_json(files.config, {})
+        disk = disk if isinstance(disk, dict) else {}
+        merged = {k: v for k, v in config.items() if k not in KEPT_ON_DISK}
+        merged.update({k: disk[k] for k in KEPT_ON_DISK if k in disk})
+        su.write_json(files.config, merged)
+
+
+def change_config(files: Files, key: str, value: Any) -> None:
+    """One key of remote.json changed: read, changed and written back under the file's lock,
+    so no other writer's copy undoes it."""
+    su.private_dir(files.home)
+    with su.file_lock(files.home / CONFIG_LOCK):
+        disk = su.read_json(files.config, {})
+        disk = disk if isinstance(disk, dict) else {}
+        disk[key] = value
+        su.write_json(files.config, disk)
 
 
 def log(files: Files, message: str) -> None:
@@ -5608,13 +5632,17 @@ ACP_TOOLS = {
 # read-only mode every agent keeps, and no reviewer of Lineup's own to trust.
 ACP_MODES = ("default", "acceptEdits")
 ACP_UNSUPPORTED_MODE = (
-    "{name} runs in the default and accept-edits modes from Lineup: every request it makes "
-    "asks you (accept-edits allows its file edits)."
+    "{name} runs in the default and accept-edits modes from Lineup, never in auto (nothing "
+    "reviews it): every request it makes asks you (accept-edits allows its file edits)."
 )
 UNTRUSTED_ACP = (
     "{name} cannot ignore a repository's own configuration: a pull request head that may be "
     "a fork runs with Claude Code only."
 )
+
+
+COPILOT_MODES = "https://agentclientprotocol.com/protocol/session-modes"
+COPILOT_AGENT, COPILOT_PLAN = f"{COPILOT_MODES}#agent", f"{COPILOT_MODES}#plan"
 
 
 @dataclass(frozen=True)
@@ -5635,6 +5663,28 @@ class AcpQuirks:
     scrub: tuple[str, ...] = ()
     # The agent's own transcript or session store, where one is known (docs/sessions.md).
     store: str = ""
+    # The modes the app may pick, whose meaning is known from the agent's own documentation or
+    # source, as (id, name, kind): "ask" (asks before it acts), "plan" (read only), "edits"
+    # (edits unasked) or "skip" (asks nothing). A mode not listed counts as "skip": it is never
+    # offered, never accepted.
+    modes: tuple[tuple[str, str, str], ...] = ()
+    # The agent's normal mode, as its documentation or source names it: the one it runs in by
+    # default. Before every prompt the runner sets it explicitly (unless the user picked one from
+    # ``modes``) and goes on only while it is the agent's latest statement. None where it could not
+    # be confirmed: such an agent that offers modes refuses to run, in words.
+    normal: str | None = None
+    # What the normal mode does without asking, said on the rights page and in the app, for an
+    # agent whose normal mode does not ask for everything.
+    unasked: str = ""
+    # The value of the agent's ``permissions`` option that asks (Copilot CLI: ``off``). Set
+    # before every prompt, required as its latest statement, and watched during the turn, by
+    # the same rule as the mode. An agent with such an option and no value here ends the run
+    # in words.
+    permissions_off: str | None = None
+    # What the app may do with the program (runner 1.23): the command that updates it, where
+    # the agent documents one, and the npm package its latest release is read from.
+    update: tuple[str, ...] | None = None
+    package: str | None = None
 
 
 ACP_QUIRKS: dict[str, AcpQuirks] = {
@@ -5649,6 +5699,17 @@ ACP_QUIRKS: dict[str, AcpQuirks] = {
         # Signed out, Gemini would open a browser on this computer and wait for it.
         env=(("NO_BROWSER", "true"),),
         store="~/.gemini",
+        # The approval modes of Gemini CLI's ACP server (packages/cli/src/acp/acpUtils.ts,
+        # buildAvailableModes: ids from ApprovalMode in packages/core/src/policy/types.ts).
+        modes=(
+            ("default", "Default", "ask"),
+            ("autoEdit", "Auto edit", "edits"),
+            ("yolo", "YOLO", "skip"),
+            ("plan", "Plan", "plan"),
+        ),
+        normal="default",
+        update=("update",),
+        package="@google/gemini-cli",
     ),
     "opencode": AcpQuirks(
         id="opencode",
@@ -5659,6 +5720,17 @@ ACP_QUIRKS: dict[str, AcpQuirks] = {
         # 1.x cannot answer ACP's questions: its question tool stays off.
         env=(("OPENCODE_CLIENT", "acp"), ("OPENCODE_ENABLE_QUESTION_TOOL", "false")),
         store="~/.local/share/opencode",
+        # opencode.ai/docs/acp: its primary agents are its modes (a `mode` option, and
+        # `session/set_mode` sets the agent). opencode.ai/docs/agents and /permissions: the
+        # default `build` agent edits and runs commands WITHOUT a permission request unless the
+        # user's own configuration asks; `plan` does not edit normal project files, its shell
+        # stays under that configuration. So `build` is its normal mode but asks for nothing
+        # by default, and no mode of its is offered from the app.
+        normal="build",
+        unasked=(
+            "its default build agent edits files and runs commands without asking, unless "
+            "OpenCode's own settings say otherwise"
+        ),
     ),
     "copilot": AcpQuirks(
         id="copilot",
@@ -5670,6 +5742,21 @@ ACP_QUIRKS: dict[str, AcpQuirks] = {
         # An inherited allow-all would widen what asks you; the assisted one aborts startup.
         scrub=("COPILOT_ALLOW_ALL", "COPILOT_ASSISTED_APPROVAL"),
         store="~/.copilot",
+        update=("update",),
+        package="@github/copilot",
+        # Its own ACP page says nothing of modes; they are read from Orca's public dialect
+        # (stablyai/orca, MIT, src/main/acp/acp-dialects/copilot-dialect.ts): the ACP session
+        # mode ids `...session-modes#agent` (normal) and `#plan`. Autopilot also exists: not
+        # listed, so it counts as a mode that asks nothing and is never accepted.
+        modes=(
+            (COPILOT_AGENT, "Agent", "ask"),
+            (COPILOT_PLAN, "Plan", "plan"),
+        ),
+        normal=COPILOT_AGENT,
+        # From 1.0.119 a separate `permissions` option (default id `allow_all`) with values `off`
+        # (asks), `auto` (assisted) and `on` (allows everything), independent of the mode (Orca's
+        # copilot-acp-launch-spec.ts). Only `off` is ever set or accepted.
+        permissions_off="off",
     ),
     "cursor": AcpQuirks(
         id="cursor",
@@ -5680,6 +5767,10 @@ ACP_QUIRKS: dict[str, AcpQuirks] = {
         # ascending order is by release date, so the major picks (see acp_floor).
         floors=("2026.10.21", "2.0.13"),
         store="~/.cursor",
+        # No update command: its documentation could not be read here, and the app would run a
+        # program on the user's computer. Its modes could not be confirmed either (its
+        # documentation redirected elsewhere): no normal mode, so it refuses to run, in words,
+        # when it offers modes.
     ),
 }
 
@@ -5723,10 +5814,256 @@ def acp_version_refusal(quirks: AcpQuirks, found: str | None) -> str | None:
 
 def acp_args(quirks: AcpQuirks, program: str, command: dict[str, Any]) -> list[str]:
     """The agent's own ACP command line, fixed per agent: never a flag from the command, and
-    never one that skips its approvals."""
+    never one that skips its approvals. ``auto`` is not a mode of these agents: they have no
+    reviewer judging each action, so it never selects a mode that asks nothing."""
     if command["permission_mode"] not in ACP_MODES:
         raise RuntimeError(ACP_UNSUPPORTED_MODE.format(name=quirks.name))
     return [program, *quirks.args]
+
+
+# A mode that asks nothing is reached by an explicit choice for one message only, on a computer
+# that allowed it (``skip-all allow``, off by default). A mode the table does not know counts as
+# one that asks nothing.
+ACP_SKIP_OFF = (
+    "{name}'s {mode} mode approves everything by itself and nothing reviews it: it is off on "
+    "this computer (run session_remote.py skip-all allow there)."
+)
+ACP_SKIP_UNCONFIRMED = (
+    "{name}'s {mode} mode approves everything by itself and nothing reviews it: it runs only "
+    "when the app confirms it for that message."
+)
+
+
+def acp_skip_all_on(config: dict[str, Any]) -> bool:
+    """This computer's own switch for the modes of ACP agents that ask nothing: off unless
+    allowed here, kept in remote.json, which the hub never writes."""
+    acp = config.get("acp")
+    return isinstance(acp, dict) and acp.get("skip_all") is True
+
+
+def acp_mode_kind(quirks: AcpQuirks, mode_id: str) -> str:
+    """What the agent's own documentation says the mode does. One it does not list counts as
+    one that asks nothing."""
+    return next((kind for known, _, kind in quirks.modes if known == mode_id), "skip")
+
+
+def acp_wanted_mode(
+    quirks: AcpQuirks, command: dict[str, Any], config: dict[str, Any] | None = None
+) -> str | None:
+    """The agent mode the app picked for this message, checked again here against the agent's
+    own table: an edits mode only with accept-edits; a mode that asks nothing only when the
+    app confirmed it for this message and this computer allows it (``config`` None checks the
+    command alone, for the first look at it). No pick leaves the agent in its asking mode."""
+    picked = command.get("agent_mode")
+    if picked is None:
+        return None
+    kind = next((k for known, _, k in quirks.modes if known == picked), None)
+    if kind is None:
+        raise RuntimeError(f"{quirks.name} offers no mode {picked} from Lineup.")
+    if kind == "edits" and command.get("permission_mode") != "acceptEdits":
+        raise RuntimeError(
+            f"{quirks.name}'s {picked} mode edits without asking: it goes with accept-edits."
+        )
+    if kind == "skip":
+        if command.get("skip_confirmed") is not True:
+            raise RuntimeError(ACP_SKIP_UNCONFIRMED.format(name=quirks.name, mode=picked))
+        if config is not None and not acp_skip_all_on(config):
+            raise RuntimeError(ACP_SKIP_OFF.format(name=quirks.name, mode=picked))
+    return picked
+
+
+def acp_modes_report(quirks: AcpQuirks, config: dict[str, Any]) -> list[dict[str, Any]]:
+    """The modes the agent's documentation gives a meaning to; one that asks nothing says
+    whether this computer allows it."""
+    return [
+        {
+            "id": i,
+            "name": name,
+            "kind": kind,
+            "allowed": kind != "skip" or acp_skip_all_on(config),
+        }
+        for i, name, kind in quirks.modes
+    ]
+
+
+ACP_MODE_CHANGED = (
+    "{name} is in its {mode} mode, which may approve things without asking and which Lineup did "
+    "not choose for this message: the run was stopped."
+)
+ACP_MODE_NOT_STATED = (
+    "{name} says nothing about its modes, so its {mode} mode cannot be set or checked: the run "
+    "was not started."
+)
+ACP_PERMISSIONS_CHANGED = (
+    "{name} is in a permissions setting ({value}) that may approve things without asking and "
+    "which Lineup did not choose: the run was stopped."
+)
+ACP_PERMISSIONS_UNKNOWN = (
+    "{name} offers a permissions setting Lineup does not know: a newer Lineup may be needed. "
+    "The run was not started."
+)
+ACP_PERMISSIONS_UNSETTABLE = (
+    "{name} offers a permissions setting but not the value that asks (off), or did not take it: "
+    "the run was not started."
+)
+ACP_NO_NORMAL_MODE = (
+    "{name} offers modes, but Lineup does not know which one is its normal mode: a newer Lineup "
+    "may be needed. The run was not started."
+)
+ACP_MODE_MISSING = (
+    "{name} does not offer its {mode} mode in this session: a newer Lineup may be needed. The run "
+    "was not started."
+)
+
+
+def is_permissions_option(option: dict[str, Any]) -> bool:
+    """The option that sets what asks, apart from the mode: category ``permissions`` or id
+    ``allow_all`` (Copilot CLI 1.0.119 and later, per Orca's public launch spec)."""
+    return option.get("category") == "permissions" or option.get("id") == "allow_all"
+
+
+class AcpModes:
+    """What an agent has said about its modes, from every message it sent since its process
+    started (a replay included), whichever channel: ``modes.currentModeId``, ``currentModeId``
+    of a ``current_mode_update``, the ``currentValue`` of each ``mode`` option. The rule it
+    serves is one: once the agent states or offers a mode, the run goes on only while its
+    latest statement is exactly the mode the run set. Anything about modes that is present but
+    cannot be read marks it ``unknown``. An agent that never states nor offers a mode leaves it
+    empty, and the rule does not apply."""
+
+    def __init__(self) -> None:
+        self.seen: set[str] = set()
+        self.latest: str | None = None
+        self.unknown = False
+        self.offered = False
+        # A second guarded option, by the same rule: Copilot CLI's ``permissions`` option (id
+        # ``allow_all``), which sets what asks independently of the mode. ``touched_perm`` says
+        # whether the last payload read said something about it.
+        self.perm_latest: str | None = None
+        self.perm_unknown = False
+        self.perm_offered = False
+        self.touched_perm = False
+
+    def say(self, mode_id: str) -> None:
+        self.seen.add(mode_id)
+        self.latest, self.unknown = mode_id, False
+
+    @property
+    def perm_active(self) -> bool:
+        return self.perm_offered or self.perm_latest is not None or self.perm_unknown
+
+    def feed(self, payload: Any) -> bool:
+        """Reads one message's payload; True when it said something about the agent's mode (and
+        ``touched_perm`` when it said something about its permissions option)."""
+        self.touched_perm = False
+        if not isinstance(payload, dict):
+            return False
+        for option in (
+            payload.get("configOptions") if isinstance(payload.get("configOptions"), list) else []
+        ):
+            if isinstance(option, dict) and is_permissions_option(option):
+                self.touched_perm = self.perm_offered = True
+                value = option.get("currentValue")
+                if isinstance(value, str) and value:
+                    self.perm_latest, self.perm_unknown = value, False
+                else:
+                    self.perm_latest, self.perm_unknown = None, True
+        stated = False
+        if "currentModeId" in payload:
+            stated = True
+            self._state(payload["currentModeId"])
+        if "modes" in payload:
+            stated = True
+            modes = payload["modes"]
+            if not isinstance(modes, dict):
+                self._state(None)
+            else:
+                available = modes.get("availableModes")
+                self.offered = self.offered or bool(available)
+                self._state(modes.get("currentModeId"))
+        options = payload.get("configOptions")
+        for option in options if isinstance(options, list) else []:
+            if isinstance(option, dict) and option.get("category") == "mode":
+                stated = True
+                self.offered = True
+                self._state(option.get("currentValue"))
+        return stated
+
+    def _state(self, value: Any) -> None:
+        if isinstance(value, str) and value:
+            self.say(value)
+        else:
+            self.latest, self.unknown = None, True
+
+    @property
+    def active(self) -> bool:
+        return self.offered or self.latest is not None or self.unknown
+
+
+ACP_OPTIONS_FILE = "acp-options.json"
+ACP_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/\[\],=+-]{0,119}")
+
+
+def acp_models(files: Files, agent: str) -> list[str]:
+    """The models an ACP agent offered the last time the runner opened a session with it (its
+    own ids): nothing before the first run, as the agent is never started just to ask."""
+    data = su.read_json(files.home / ACP_OPTIONS_FILE, {})
+    found = data.get(agent) if isinstance(data, dict) else None
+    models = found.get("models") if isinstance(found, dict) else None
+    names = models if isinstance(models, list) else []
+    return list(dict.fromkeys(n for n in names if isinstance(n, str) and ACP_MODEL.fullmatch(n)))[
+        :MAX_MODELS
+    ]
+
+
+def acp_learn_models(files: Files, agent: str, models: list[str]) -> None:
+    clean = [m for m in dict.fromkeys(models) if ACP_MODEL.fullmatch(m)][:MAX_MODELS]
+    if clean == acp_models(files, agent):
+        return
+    data = su.read_json(files.home / ACP_OPTIONS_FILE, {})
+    data = data if isinstance(data, dict) else {}
+    data[agent] = {"models": clean}
+    su.private_dir(files.home)
+    su.write_json(files.home / ACP_OPTIONS_FILE, data)
+
+
+def acp_offered(opened: dict[str, Any]) -> dict[str, Any]:
+    """What an agent's session response says it can be set to, from the protocol's three
+    ways: ``configOptions`` (selects, a ``model`` or ``mode`` category), the older ``modes``
+    state and the unstable ``models`` state. Anything of another shape is left out.
+
+    Returns ``{"models": {id: how}, "modes": {id: how}}``, where ``how`` is the request that
+    sets it: ``("config", config_id)``, ``("mode",)`` or ``("model",)``."""
+    found: dict[str, dict[str, tuple[str, ...]]] = {"models": {}, "modes": {}, "permissions": {}}
+    options = opened.get("configOptions")
+    for option in options if isinstance(options, list) else []:
+        if not isinstance(option, dict) or option.get("type") != "select":
+            continue
+        slot = {"model": "models", "mode": "modes"}.get(str(option.get("category")))
+        if is_permissions_option(option):
+            slot = "permissions"
+        config_id = option.get("id")
+        if slot is None or not isinstance(config_id, str) or not config_id:
+            continue
+        choices = option.get("options")
+        for choice in choices if isinstance(choices, list) else []:
+            # A flat list of {value, name}, or groups of them ({group, name, options}).
+            inner = choice.get("options") if isinstance(choice, dict) else None
+            for leaf in inner if isinstance(inner, list) else [choice]:
+                value = leaf.get("value") if isinstance(leaf, dict) else None
+                if isinstance(value, str) and value:
+                    found[slot].setdefault(value, ("config", config_id))
+    modes = opened.get("modes")
+    for entry in modes.get("availableModes", []) if isinstance(modes, dict) else []:
+        mode_id = entry.get("id") if isinstance(entry, dict) else None
+        if isinstance(mode_id, str) and mode_id:
+            found["modes"].setdefault(mode_id, ("mode",))
+    models = opened.get("models")
+    for entry in models.get("availableModels", []) if isinstance(models, dict) else []:
+        model_id = entry.get("modelId") if isinstance(entry, dict) else None
+        if isinstance(model_id, str) and model_id:
+            found["models"].setdefault(model_id, ("model",))
+    return found
 
 
 def acp_env(quirks: AcpQuirks, base: dict[str, str]) -> dict[str, str]:
@@ -5846,6 +6183,20 @@ class AcpRun(Live):
         self.activity = AcpActivity()
         self.acp_session: str | None = None
         self.replaying = False
+        self.wanted_mode: str | None = None
+        self.modes = AcpModes()
+        # The mode the run set before the prompt: from then on, nothing else may be stated.
+        self.guard: str | None = None
+        # The mode the run set (None when the agent states and offers none), the lock the reader
+        # thread and the run share for everything about modes, and whether the prompt went.
+        self.target: str | None = None
+        # The same for the permissions option, where the agent has one.
+        self.target_perm: str | None = None
+        self.guard_perm: str | None = None
+        self.armed = False
+        self.mode_lock = threading.RLock()
+        self.acks: dict[int, str] = {}
+        self.violation: str | None = None
         self.ids = 0
         self.waiting: dict[int, tuple[threading.Event, list[Any]]] = {}
         self.writing = threading.Lock()
@@ -5872,13 +6223,23 @@ class AcpRun(Live):
             return False
         return True
 
-    def _call(self, method: str, params: dict[str, Any], seconds: float | None) -> dict[str, Any]:
+    def _call(
+        self,
+        method: str,
+        params: dict[str, Any],
+        seconds: float | None,
+        ack_mode: str | None = None,
+    ) -> dict[str, Any]:
         """A request and its answer's result. Waits while the process lives, watching for a
         stop from the app (``session/cancel``, then the process ended) and the time limit;
-        raises with the agent's own error words, or when the process ended first."""
+        raises with the agent's own error words, or when the process ended first. ``ack_mode``
+        names the mode this request sets: its answer is applied by the reader thread, in the
+        order the agent's messages came (``_hear``)."""
         with self.lock:
             self.ids += 1
             request_id = self.ids
+            if ack_mode is not None:
+                self.acks[request_id] = ack_mode
             slot: tuple[threading.Event, list[Any]] = (threading.Event(), [])
             self.waiting[request_id] = slot
         if not self._send({"id": request_id, "method": method, "params": params}):
@@ -5935,7 +6296,90 @@ class AcpRun(Live):
                     answers.append({"error": {"code": -32603, "message": "it ended"}})
                 event.set()
 
+    def _hear(self, message: dict[str, Any]) -> None:
+        """Every message of the agent, from the moment its process starts (a replay included),
+        is read for what it says of its mode. Once the run set its mode (``guard``), any
+        statement of another one, or one that cannot be read, ends the process group at once:
+        it is the agent that is in a mode that asks nothing, a cancel it may ignore is no stop."""
+        with self.mode_lock:
+            if isinstance(message.get("method"), str):
+                params = message.get("params")
+                payload = params.get("update") if isinstance(params, dict) else None
+                stated = self.modes.feed(payload)
+            else:
+                stated = self.modes.feed(message.get("result"))
+                with self.lock:
+                    ack = self.acks.pop(message.get("id"), None)
+                if ack is not None and "error" not in message and not stated:
+                    # A plain answer to a set-mode (``{}``) is the agent accepting that mode,
+                    # applied here in the order received, never later by another thread.
+                    self.modes.say(ack)
+                    stated = True
+            if not self.armed or self.violation:
+                return
+            if self.modes.touched_perm:
+                # The permissions option, by the same rule: only its asking value is let through,
+                # and an agent whose table names none accepts no statement of it at all.
+                perm = self.modes.perm_latest
+                want = self.guard_perm or self.quirks.permissions_off
+                if self.modes.perm_unknown or perm is None or perm != want:
+                    said = f"permissions {perm or 'unreadable'}"
+                    self.violation = ACP_PERMISSIONS_CHANGED.format(
+                        name=self.quirks.name, value=said
+                    )
+                    self._hard_stop()
+                    return
+                self.guard_perm = perm
+            if not stated:
+                return
+            state = self.modes.latest
+            if self.guard is not None:
+                bad = self.modes.unknown or state != self.guard
+            else:
+                # Silent until the prompt: its first statement, in the turn, is accepted only if
+                # it is the agent's named normal mode, and then becomes the guard.
+                bad = self.modes.unknown or state is None or state != self.quirks.normal
+                if not bad:
+                    self.guard = state
+            if bad:
+                said = state or "an unreadable one"
+                self.violation = ACP_MODE_CHANGED.format(name=self.quirks.name, mode=said)
+                self._hard_stop()
+
+    def _arm(self) -> None:
+        """Right before the prompt, under the lock the reader thread takes: if the agent states
+        or offers any mode, its latest statement must be exactly the mode the run set. From
+        then on any statement of another mode ends the process group (``_hear``)."""
+        # Before each prompt the switch is read again: turned off here, a mode that asks
+        # nothing does not go on.
+        acp_wanted_mode(self.quirks, self.first.command, load_config(self.files))
+        with self.mode_lock:
+            state = self.modes
+            if state.active and (state.unknown or state.latest != self.target):
+                said = state.latest or "unknown"
+                raise RuntimeError(ACP_MODE_CHANGED.format(name=self.quirks.name, mode=said))
+            if state.perm_active and (state.perm_unknown or state.perm_latest != self.target_perm):
+                said = f"permissions {state.perm_latest or 'unreadable'}"
+                raise RuntimeError(
+                    ACP_PERMISSIONS_CHANGED.format(name=self.quirks.name, value=said)
+                )
+            self.guard = self.target if state.active else None
+            self.guard_perm = self.target_perm if state.perm_active else None
+            self.armed = True
+
+    def _hard_stop(self) -> None:
+        process = self.process
+        if process is None:
+            return
+        if os.name == "nt":
+            _end(process)
+        else:
+            with contextlib.suppress(OSError, ProcessLookupError):
+                signal_group(process.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+                process.kill()
+
     def on_message(self, message: dict[str, Any]) -> None:
+        self._hear(message)
         method, request_id = message.get("method"), message.get("id")
         if isinstance(method, str):
             params = message.get("params")
@@ -5943,6 +6387,15 @@ class AcpRun(Live):
             if request_id is None:
                 if method == "session/update":
                     self.on_update(params)
+            elif self.violation:
+                # The run is over: whatever the agent still asks (a permission, a file) is refused.
+                refusal = {"outcome": {"outcome": "cancelled"}}
+                if method == "session/request_permission":
+                    self._send({"id": request_id, "result": refusal})
+                else:
+                    self._send(
+                        {"id": request_id, "error": {"code": -32000, "message": "Run stopped"}}
+                    )
             elif method == "session/request_permission":
                 threading.Thread(
                     target=self._permission, args=(request_id, params), daemon=True
@@ -5975,6 +6428,8 @@ class AcpRun(Live):
         """A ``session/request_permission``: the app's yes picks the agent's own allow-once
         option, anything else its reject-once one (or a cancel when it offers none). Never an
         "always" option; accept-edits answers an edit's request itself."""
+        if self.violation:
+            return
         options = params.get("options")
         options = [o for o in options if isinstance(o, dict)] if isinstance(options, list) else []
         call = params.get("toolCall")
@@ -6007,6 +6462,8 @@ class AcpRun(Live):
             answer = pick("allow_once")
         else:
             answer = pick("reject_once")
+        if self.violation:
+            answer = {"outcome": {"outcome": "cancelled"}}
         self._send({"id": request_id, "result": answer})
 
     # --- The run --------------------------------------------------------------------------
@@ -6045,7 +6502,10 @@ class AcpRun(Live):
             if old:
                 raise RuntimeError(old)
             args = acp_args(quirks, program, self.first.command)
-            self.rights = acp_rights(quirks, self.mode)
+            # The switch is read from the file at each point it is enforced, never from a copy
+            # loaded earlier; a file that cannot be read means off.
+            self.wanted_mode = acp_wanted_mode(quirks, self.first.command, load_config(files))
+            self.rights = acp_rights(quirks, self.mode, self.wanted_mode)
             self.rights["setup"] = env_report(files, self.runner.config, cwd, self.first.command)
             if tell(self.runner, self.first, "started", rights=self.rights):
                 self.stop(self.first.id)
@@ -6076,7 +6536,9 @@ class AcpRun(Live):
                     ending = str(stopped)
                 except RuntimeError as error:
                     said = str(error)
-                    if "ended before" in said:
+                    if self.violation:
+                        said = self.violation
+                    elif "ended before" in said:
                         said += ": " + _stderr_tail(errors_file)
                     with self.lock:
                         if self.first.active:
@@ -6130,18 +6592,23 @@ class AcpRun(Live):
                 # The agent replays the session's past as updates before it answers.
                 self.replaying, self.acp_session = True, wanted
                 try:
-                    self._call("session/load", {**base, "sessionId": wanted}, ACP_STEP_SECONDS)
+                    opened = self._call(
+                        "session/load", {**base, "sessionId": wanted}, ACP_STEP_SECONDS
+                    )
                 finally:
                     self.replaying = False
             elif can_resume:
                 self.acp_session = wanted
-                self._call("session/resume", {**base, "sessionId": wanted}, ACP_STEP_SECONDS)
+                opened = self._call(
+                    "session/resume", {**base, "sessionId": wanted}, ACP_STEP_SECONDS
+                )
             else:
                 raise RuntimeError(f"{self.quirks.name} cannot continue a session from Lineup.")
             session = wanted
         if not isinstance(session, str) or not ACP_ID.fullmatch(session):
             raise RuntimeError(f"{self.quirks.name} opened no session.")
         self.acp_session = session
+        self._configure(opened, session)
         # Kept before the prompt goes: a runner that restarts mid-turn never sends it twice.
         before = acp_state(self.files).get(self.session_id, {}).get("taken")
         taken = [*(before if isinstance(before, list) else [])[-19:], self.first.id]
@@ -6149,6 +6616,7 @@ class AcpRun(Live):
             self.files, self.session_id, acp=session, cwd=cwd, agent=self.agent, taken=taken
         )
         text = str(self.first.command["text"])
+        self._arm()
         self.first.written_at = time.monotonic()
         done = self._call(
             "session/prompt",
@@ -6161,7 +6629,9 @@ class AcpRun(Live):
             self.activity._end(delivery.id, None)
             if not delivery.active:
                 return
-            if reason == "cancelled":
+            if self.violation:
+                delivery.outcome = ("failed", self.violation)
+            elif reason == "cancelled":
                 delivery.outcome = ("canceled", "Stopped from the app.")
             elif reason == "refusal":
                 delivery.outcome = ("failed", f"{self.quirks.name} refused to answer.")
@@ -6171,6 +6641,85 @@ class AcpRun(Live):
                 elif reason == "max_turn_requests":
                     delivery.cut_off = "max_turns"
                 delivery.outcome = ("done", None)
+
+    def _configure(self, opened: dict[str, Any], session: str) -> None:
+        """The model and the mode the message asked for, set through the protocol before the
+        prompt goes, each one only when this very session lists it: an agent that offers
+        neither says so in words and the run ends."""
+        offered = acp_offered(opened)
+        acp_learn_models(self.files, self.agent, list(offered["models"]))
+        name = self.quirks.name
+        model = self.first.command.get("model")
+        if model is not None:
+            how = offered["models"].get(model)
+            if how is None:
+                raise RuntimeError(f"{name} does not offer the model {model} in this session.")
+            self._set(how, session, "model", "modelId", model)
+        self._settle_mode(offered, session)
+
+    def _settle_mode(self, offered: dict[str, Any], session: str) -> None:
+        """The one rule about modes. If the agent states or offers any mode, from any channel
+        and at any time since its process started, the mode this run wants is set explicitly
+        (the user's confirmed choice, else a known asking mode) and the run goes on only when the
+        agent's latest statement is exactly that mode; otherwise it ends in words. It runs after
+        the model is set and right before the prompt, so no earlier answer is trusted. An agent
+        that never states nor offers a mode is left as it is."""
+        state, name = self.modes, self.quirks.name
+        self._settle_permissions(offered, session)
+        if not state.active:
+            if self.wanted_mode is not None:
+                # A limit the user asked for must never look in force when it is not.
+                raise RuntimeError(ACP_MODE_NOT_STATED.format(name=name, mode=self.wanted_mode))
+            return
+        # The user's pick, else the agent's named normal mode: the one it runs in by default.
+        target = self.wanted_mode or self.quirks.normal
+        if target is None:
+            raise RuntimeError(ACP_NO_NORMAL_MODE.format(name=name))
+        how = offered["modes"].get(target)
+        if how is None:
+            raise RuntimeError(ACP_MODE_MISSING.format(name=name, mode=target))
+        self._set(how, session, "mode", "modeId", target)
+        with self.mode_lock:
+            if state.unknown or state.latest != target:
+                raise RuntimeError(
+                    ACP_MODE_CHANGED.format(name=name, mode=state.latest or "unknown")
+                )
+            self.target = target
+
+    def _settle_permissions(self, offered: dict[str, Any], session: str) -> None:
+        """The second guarded option, by the same rule as the mode. If the agent states or offers
+        a permissions option: for an agent whose table names no asking value it ends the run in
+        words; otherwise the asking value is set (never ``auto`` or ``on``) and the run goes on
+        only when the option's latest statement is exactly it. An agent without the option (an
+        older release) is left as before."""
+        state, name = self.modes, self.quirks.name
+        if not state.perm_active:
+            return
+        off = self.quirks.permissions_off
+        if off is None:
+            raise RuntimeError(ACP_PERMISSIONS_UNKNOWN.format(name=name))
+        how = offered["permissions"].get(off)
+        if how is None:
+            raise RuntimeError(ACP_PERMISSIONS_UNSETTABLE.format(name=name))
+        self._set(how, session, "permissions", "value", off)
+        with self.mode_lock:
+            if state.perm_unknown or state.perm_latest != off:
+                raise RuntimeError(ACP_PERMISSIONS_UNSETTABLE.format(name=name))
+            self.target_perm = off
+
+    def _set(
+        self, how: tuple[str, ...], session: str, kind: str, field: str, value: str
+    ) -> dict[str, Any]:
+        if how[0] == "config":
+            method, params = "session/set_config_option", {"configId": how[1], "value": value}
+        else:
+            method, params = f"session/set_{kind}", {field: value}
+        return self._call(
+            method,
+            {"sessionId": session, **params},
+            ACP_STEP_SECONDS,
+            ack_mode=value if kind == "mode" else None,
+        )
 
     def _settle(self, ending: str | None, errors_file: Path) -> None:
         tail = _stderr_tail(errors_file).replace("Claude Code failed", f"{self.quirks.name} failed")
@@ -6192,9 +6741,10 @@ ACP_SHARED = (
 )
 
 
-def acp_rights(quirks: AcpQuirks, mode: str) -> dict[str, Any]:
+def acp_rights(quirks: AcpQuirks, mode: str, agent_mode: str | None = None) -> dict[str, Any]:
     """What an ACP run may do, for the session's rights page: each of its requests asks in
-    Lineup, an edit's request only answered by the runner in accept-edits mode."""
+    Lineup, an edit's request only answered by the runner in accept-edits mode, and what the
+    agent's own mode (picked, or the skip mode of auto) lets it do without asking."""
     permissions = [
         {
             "kind": "ask",
@@ -6211,6 +6761,27 @@ def acp_rights(quirks: AcpQuirks, mode: str) -> dict[str, Any]:
     if mode == "acceptEdits":
         permissions.insert(
             0, {"kind": "allow", "rule": f"{quirks.name} file edits", "source": "runner"}
+        )
+    if quirks.unasked and agent_mode is None:
+        # Its normal mode does not ask for everything: said on the rights page, plainly.
+        permissions.insert(
+            0, {"kind": "allow", "rule": f"{quirks.name}: {quirks.unasked}", "source": "runner"}
+        )
+    kinds = {mode_id: (name, kind) for mode_id, name, kind in quirks.modes}
+    if agent_mode in kinds and kinds[agent_mode][1] in ("edits", "skip"):
+        everything = kinds[agent_mode][1] == "skip"
+        permissions.insert(
+            0,
+            {
+                "kind": "allow",
+                "rule": f"{quirks.name} {kinds[agent_mode][0]} mode: "
+                + (
+                    "approves everything by itself, nothing reviews it"
+                    if everything
+                    else "file edits go unasked"
+                ),
+                "source": "runner",
+            },
         )
     return {
         "permission_mode": mode,
@@ -6244,6 +6815,7 @@ class Acp:
         self.id, self.name, self.short = quirks.id, quirks.name, quirks.name
 
     def supports_here(self, files: Files) -> dict[str, bool]:
+        # Never auto: these agents have no reviewer judging each action (``supports`` says so).
         return dict(self.supports)
 
     def _entry(self, paths: Any, session_id: str) -> dict[str, Any]:
@@ -6270,12 +6842,14 @@ class Acp:
             return "Shell commands from Lineup run in Claude Code sessions only."
         if command.get("attachments"):
             return f"{self.name} sessions take text only from Lineup."
-        if command.get("model") is not None:
-            return f"{self.name} takes no model from Lineup: it uses its own."
         if command["permission_mode"] not in ACP_MODES:
             return ACP_UNSUPPORTED_MODE.format(name=self.name)
         if pr_untrusted(command.get("pr")):
             return UNTRUSTED_ACP.format(name=self.name)
+        try:
+            acp_wanted_mode(self.quirks, command)
+        except RuntimeError as error:
+            return str(error)
         return None
 
     def run(self, runner: Runner, delivery: Delivery) -> AcpRun:
@@ -6316,13 +6890,20 @@ def effort_args(agent: str, command: dict[str, Any]) -> list[str]:
     return ["--effort", effort]
 
 
-def models_of(config: dict[str, Any], agent: str) -> list[str]:
+def models_of(config: dict[str, Any], agent: str, files: Files | None = None) -> list[str]:
     """The models this computer offers for ``agent``: its own list (remote.json ``models``),
-    else the default. A name that is not a plain model name is never offered."""
+    else the default; for an ACP agent without a list, the ids it offered the last time the
+    runner opened a session with it. A name that is not a plain model name is never offered."""
     chosen = config.get("models")
     found = chosen.get(agent) if isinstance(chosen, dict) else None
-    names = found if isinstance(found, list) else list(DEFAULT_MODELS.get(agent, ()))
-    return [n for n in names if isinstance(n, str) and MODEL.fullmatch(n)][:MAX_MODELS]
+    if isinstance(found, list):
+        names = found
+    elif agent in ACP_QUIRKS and files is not None:
+        names = acp_models(files, agent)
+    else:
+        names = list(DEFAULT_MODELS.get(agent, ()))
+    plain = MODEL if agent not in ACP_QUIRKS else ACP_MODEL
+    return [n for n in names if isinstance(n, str) and plain.fullmatch(n)][:MAX_MODELS]
 
 
 def model_args(agent: str, command: dict[str, Any]) -> list[str]:
@@ -6561,6 +7142,18 @@ CLI_COMMANDS: dict[str, dict[str, Any]] = {
         "update": None,
         "package": "@openai/codex",
     },
+    # The ACP agents (runner 1.23): only what their own documentation gives. None of the four
+    # documents a command that tells whether the agent is signed in (signed in stays unknown),
+    # and the update command and npm package are the ones ``ACP_QUIRKS`` carries.
+    **{
+        agent: {
+            "version": ["--version"],
+            "auth": None,
+            "update": list(quirks.update) if quirks.update else None,
+            "package": quirks.package,
+        }
+        for agent, quirks in ACP_QUIRKS.items()
+    },
 }
 # What each marker file of a folder asks of the computer.
 MARKER_TOOLS = (
@@ -6631,9 +7224,13 @@ def newer(latest: str, version: str) -> bool:
 
 
 def signed_in(agent: str, program: str, extra_env: dict[str, str] | None = None) -> bool | None:
-    """Whether the agent's program says it is signed in: yes or no, None when it cannot tell.
+    """Whether the agent's program says it is signed in: yes or no, None when it cannot tell
+    (an agent whose documentation gives no command for it is never run to ask).
     ``extra_env`` names an account's config home (runner 1.23)."""
-    argv = [program, *CLI_COMMANDS[agent]["auth"]]
+    command = CLI_COMMANDS[agent]["auth"]
+    if command is None:
+        return None
+    argv = [program, *command]
     if extra_env:
         code, text = cli_exec(argv, CLI_PROBE_SECONDS, extra_env)
     else:
@@ -6655,9 +7252,10 @@ def latest_release(runner: Runner, agent: str) -> str | None:
     if cached is not None and time.time() - cached[0] < CLI_LATEST_SECONDS:
         return cached[1]
     npm = shutil.which("npm")
+    package = CLI_COMMANDS[agent]["package"]
     latest = None
-    if npm:
-        code, text = cli_exec([npm, "view", CLI_COMMANDS[agent]["package"], "version"], 20)
+    if npm and package:
+        code, text = cli_exec([npm, "view", package, "version"], 20)
         latest = version_in(text) if code == 0 else None
     runner.cli_latest[agent] = (time.time(), latest)
     return latest
@@ -6681,6 +7279,10 @@ def scan_clis(runner: Runner) -> list[dict[str, Any]]:
             "signed_in": None,
             "can_update": CLI_COMMANDS[agent.id]["update"] is not None,
             "supports": agent.supports_here(runner.files),
+            # The oldest release Lineup drives and whether this one is at or above it (an ACP
+            # agent has one; runner 1.23).
+            "minimum": None,
+            "meets_minimum": None,
         }
         if item["installed"]:
             code, text = cli_exec([program, *CLI_COMMANDS[agent.id]["version"]], CLI_PROBE_SECONDS)
@@ -6691,6 +7293,11 @@ def scan_clis(runner: Runner) -> list[dict[str, Any]]:
             item["latest"] = latest_release(runner, agent.id)
             if item["version"] and item["latest"]:
                 item["outdated"] = newer(item["latest"], item["version"])
+            quirks = ACP_QUIRKS.get(agent.id)
+            if quirks is not None and item["version"]:
+                item["minimum"] = acp_floor(quirks, item["version"])
+                if item["minimum"]:
+                    item["meets_minimum"] = acp_version_refusal(quirks, item["version"]) is None
         found.append(item)
     return found
 
@@ -6709,7 +7316,7 @@ def doctor_checks(runner: Runner, clis: list[dict[str, Any]]) -> list[dict[str, 
     except OSError:
         checks.append(_check("disk", "warn"))
     for item in clis:
-        if item["installed"]:
+        if item["installed"] and (item["signed_in"] is not None or item["id"] not in ACP_QUIRKS):
             ok = item["signed_in"] is True
             checks.append(_check("agent_signed_in", "ok" if ok else "fail", item["id"]))
     for repo, folder in sorted(runner.config["repos"].items()):
@@ -10594,8 +11201,12 @@ class Runner:
                 "id": agent.id,
                 "installed": installed(self.program(agent.id)),
                 "supports": agent.supports_here(self.files),
-                "models": models_of(self.config, agent.id),
+                "models": models_of(self.config, agent.id, self.files),
                 "efforts": efforts_of(agent.id),
+                # The modes of an ACP agent Lineup knows the meaning of (runner 1.23).
+                "modes": acp_modes_report(ACP_QUIRKS[agent.id], load_config(self.files))
+                if agent.id in ACP_QUIRKS
+                else [],
             }
             for agent in AGENTS.values()
         ]
@@ -10663,6 +11274,11 @@ class Runner:
                 continue
             agent = AGENTS[agent_of(command)]
             refusal = agent.refusal(command) or fork_refusal(self, command)
+            if refusal is None and agent.id in ACP_QUIRKS:
+                try:
+                    acp_wanted_mode(ACP_QUIRKS[agent.id], command, load_config(self.files))
+                except RuntimeError as error:
+                    refusal = str(error)
             # Claude Code runs as it always did (a missing program fails the run); another
             # agent is never tried where it was not found.
             if refusal is None and agent.id != "claude" and not installed(self.program(agent.id)):
@@ -10671,7 +11287,7 @@ class Runner:
             if (
                 refusal is None
                 and model is not None
-                and model not in models_of(self.config, agent.id)
+                and model not in models_of(self.config, agent.id, self.files)
             ):
                 refusal = f"This computer offers no model {model} for {agent.name}."
             if refusal is not None:
@@ -11107,7 +11723,17 @@ def _sane(command: Any) -> bool:
     message_uuid, attempt = command.get("message_uuid"), command.get("attempt")
     attachments = command.get("attachments")
     model = command.get("model")
-    if model is not None and not (isinstance(model, str) and MODEL.fullmatch(model)):
+    plain = ACP_MODEL if agent_of(command) in ACP_QUIRKS else MODEL
+    if model is not None and not (isinstance(model, str) and plain.fullmatch(model)):
+        return False
+    agent_mode = command.get("agent_mode")
+    if agent_mode is not None and not (
+        agent_of(command) in ACP_QUIRKS
+        and isinstance(agent_mode, str)
+        and agent_mode in {i for i, _, _ in ACP_QUIRKS[agent_of(command)].modes}
+    ):
+        return False
+    if command.get("skip_confirmed") not in (None, True, False):
         return False
     if command.get("effort") not in (None, *EFFORTS.get(agent_of(command), ())):
         return False
@@ -12107,6 +12733,19 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     sl.add_argument("state", nargs="?", choices=("allow", "deny"))
+    sk = commands.add_parser(
+        "skip-all",
+        help="let the app run Gemini CLI and the other ACP agents in a mode that asks nothing "
+        "(allow, deny; none: show)",
+        description=(
+            "Modes that ask nothing: an agent reached through ACP (Gemini CLI's yolo) has a mode "
+            "in which it approves everything by itself, and nothing reviews it. A trusted app "
+            "may pick it for one message, after a confirmation that says so; never from auto, "
+            "never for a pull request that may be a fork, an automation, a race or a handover. "
+            "Off by default; kept in remote.json, which the hub never writes."
+        ),
+    )
+    sk.add_argument("state", nargs="?", choices=("allow", "deny"))
     cs = commands.add_parser(
         "clis",
         help="let the app update the agents' programs on this computer (allow, deny)",
@@ -12483,6 +13122,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return terminal_command(files, config, args.state)
     if args.command == "sleep":
         return sleep_switch_command(files, config, args.state)
+    if args.command == "skip-all":
+        return skip_all_command(files, config, args.state)
     if args.command == "clis":
         return clis_command(files, config, args.state, args.auto)
     if args.command == "git":
@@ -12589,6 +13230,22 @@ def awake_command_switch(files: Files, config: dict[str, Any], state: str | None
         return 0
     now = "on" if awake_on(config) else "off"
     print(f"Kept awake while a session runs: {now} on this computer.")
+    return 0
+
+
+def skip_all_command(files: Files, config: dict[str, Any], state: str | None) -> int:
+    """``skip-all allow|deny``: this computer's own switch for the modes of ACP agents that ask
+    nothing, changed here only and said to the hub (the next poll lists the modes as allowed or
+    not); with no state, where it stands."""
+    if state is None:
+        now = "allowed" if acp_skip_all_on(config) else "denied"
+        print(f"Agent modes that ask nothing, from Lineup: {now} on this computer.")
+        return 0
+    config["acp"] = {"skip_all": state == "allow"}
+    change_config(files, "acp", config["acp"])
+    told = tell_hub(files)
+    shown = "allowed" if state == "allow" else "denied"
+    print(f"Agent modes that ask nothing, from Lineup: {shown} on this computer ({told}).")
     return 0
 
 
@@ -12992,6 +13649,8 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         f"  Shell commands    {'on' if shell_on(config) else 'off · run shell on to allow'}",
         f"  Terminals         {'on' if terminal_on(config) else 'off · run terminal on to allow'}",
         f"  Sleep from app    {'allowed' if sleep_on(config) else 'denied · run sleep allow'}",
+        "  No-ask agent mode "
+        + ("allowed" if acp_skip_all_on(config) else "denied · run skip-all allow"),
         f"  Agent updates     {'allowed' if clis_update_on(config) else 'denied · run clis allow'}",
         f"  MCP off from app  {'allowed' if mcp_set_on(config) else 'denied · run mcp allow'}",
         f"  Dev servers       {'shown' if ports_on(config) else 'hidden · run ports allow'}",

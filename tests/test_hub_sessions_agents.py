@@ -146,7 +146,13 @@ def test_each_computer_lists_the_agents_its_runner_found(client, app_token, runn
     poll(client, runner)
     (mac,) = get(client, app_token, "/sessions/remote")["machines"]
     assert mac["agents"] == [
-        {"id": "claude", "supports": {**EVERYTHING, **later}, "models": [], "efforts": []}
+        {
+            "id": "claude",
+            "supports": {**EVERYTHING, **later},
+            "models": [],
+            "efforts": [],
+            "modes": [],
+        }
     ]
 
 

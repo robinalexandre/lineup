@@ -67,10 +67,10 @@ const queued = { status: 201, body: { command: { ...commands[0], state: 'queued'
 describe('the model', () => {
   it('reads the efforts and the compact support, and none from an older runner', () => {
     const machine = readMachine(offering([CLAUDE]).machines[0])!;
-    expect(agentPicks(machine, 'claude')).toEqual({ models: ['opus', 'sonnet'], efforts: ['low', 'medium', 'high'] });
+    expect(agentPicks(machine, 'claude')).toEqual({ models: ['opus', 'sonnet'], efforts: ['low', 'medium', 'high'], modes: [] });
     expect(machine.agents[0]?.supports.compact).toBe(true);
-    expect(agentPicks(readMachine(mac)!, 'claude')).toEqual({ models: [], efforts: [] });
-    expect(agentPicks(machine, 'codex')).toEqual({ models: [], efforts: [] });
+    expect(agentPicks(readMachine(mac)!, 'claude')).toEqual({ models: [], efforts: [], modes: [] });
+    expect(agentPicks(machine, 'codex')).toEqual({ models: [], efforts: [], modes: [] });
   });
 
   it('shows what a message ran with, and starts the pickers from the latest one', () => {
@@ -78,8 +78,8 @@ describe('the model', () => {
     const older = readCommand({ ...commands[0], id: 'rc_old', kind: 'send', model: 'opus', effort: null, created_at: '2026-11-26T13:00:00Z' })!;
     expect(pickedLine(sent)).toBe('sonnet · High');
     expect(pickedLine({ model: null, effort: null })).toBeNull();
-    expect(latestPick([older, sent])).toEqual({ model: 'sonnet', effort: 'high' });
-    expect(latestPick([])).toEqual({ model: '', effort: '' });
+    expect(latestPick([older, sent])).toEqual({ model: 'sonnet', effort: 'high', agentMode: '' });
+    expect(latestPick([])).toEqual({ model: '', effort: '', agentMode: '' });
   });
 
   it('reads the context share in whole percent, never over 100, and nothing from an odd answer', () => {

@@ -234,7 +234,7 @@ shows no version and no "needs update". An uploader 1.6 sends `uploader_version`
 status, which an older hub skips as an unknown field; an older uploader sends none, and the
 hub then never claims it is outdated.
 
-Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor's CLI (`gemini`, `opencode`, `copilot`, `cursor`, runner 1.22) use the same fields: a runner older than 1.22 never reports them, so no command for them is queued for it, and an older hub leaves them out of the agents a runner reports (it skips an agent it does not know), so an older hub or runner shows what it always showed.
+Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor's CLI (`gemini`, `opencode`, `copilot`, `cursor`, runner 1.22) use the same fields: a runner older than 1.22 never reports them, so no command for them is queued for it, and an older hub leaves them out of the agents a runner reports (it skips an agent it does not know), so an older hub or runner shows what it always showed. Their models, modes (`agents[].modes`, `Command.agent_mode`) and the minimum release shown with their program (`Cli.minimum`, `Cli.meets_minimum`) come with runner 1.23: an older runner reports no mode, so the hub refuses one in words, and an older hub or app skips the fields and shows no picker. An app or hub that sends only `auto` for one of these agents gets `default`: `auto` never selects a mode that approves everything by itself (`agents[].modes[].allowed`, `confirm_skip_all`, `Command.skip_confirmed`: an explicit, confirmed choice, on a computer that allowed it).
 
 Other coding agents (`sessions_agents`, same section) are optional fields only: `agent` and
 `native_id` on a session, `agents` on a computer and `agent` on a command and on a start's

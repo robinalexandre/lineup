@@ -195,6 +195,8 @@ extend-immutable-calls = ["fastapi.Depends"]
 "tests/test_hub_sessions_agents.py" = ["S105", "S106", "S604", "F811"]
 "tests/test_hub_sessions_model_effort.py" = ["S105", "S106", "F811"]
 "tests/test_session_remote_effort.py" = ["S105", "S106", "F811"]
+"tests/test_hub_sessions_acp.py" = ["S105", "S106", "F811"]
+"tests/test_session_upload_acp_agents.py" = ["S105", "S106", "F811"]
 # Runs the installed git-crypt, when there is one, to check the codec against it.
 "tests/test_config_crypt.py" = ["S105", "S106", "S603", "S607"]
 # Runs the installed ssh-keygen, when there is one, to check the hub's signatures against it.

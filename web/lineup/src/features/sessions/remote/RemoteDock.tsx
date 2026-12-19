@@ -19,6 +19,7 @@ import {
   sendToSession,
   startingMode,
   type ActivityItem,
+  type AgentMode,
   type Answer,
   type ImageUpload,
   type RemoteCommand,
@@ -82,9 +83,15 @@ import {
   contextPercent,
   CONTEXT_WARN,
   latestPick,
+  decideAgentMode,
+  modesFor,
   pickedLine,
+  sameApproval,
+  skipsEverything,
   sessionAgent,
+  type AgentModePick,
   type QuestionPick,
+  type SkipApproval,
 } from './model';
 import {
   agentsOffered,
@@ -378,9 +385,9 @@ function Composer({
   /** What the session's agent cannot do from here, said once above the field. */
   notes: string[];
   /** The models and efforts the session's agent takes on this computer; none offered when empty. */
-  picks: { models: string[]; efforts: string[] };
+  picks: { models: string[]; efforts: string[]; modes: AgentMode[] };
   /** What the session's last message ran with: where the pickers start. */
-  latest: { model: string; effort: string };
+  latest: { model: string; effort: string; agentMode: string };
   /** The agent takes `/compact`. */
   compactTaken: boolean;
 }) {
@@ -418,13 +425,39 @@ function Composer({
   const [pickedEffort, setPickedEffort] = useState<string | null>(null);
   const model = pickedModel ?? latest.model;
   const effort = pickedEffort ?? latest.effort;
+  const [agentPick, setAgentPick] = useState<AgentModePick>({ kind: 'none' });
+  // Only the agent's modes that go with the permission mode picked, as the hub checks them.
+  const agentModes = modesFor(picks.modes, mode);
+  // The last message's mode is where the picker starts, except one that approves everything by itself:
+  // that is chosen and confirmed again for each message, never remembered.
+  const remembered = skipsEverything(picks.modes, latest.agentMode) ? '' : latest.agentMode;
+  // What the picker shows: the pick, else the mode the last message kept. Showing it sends nothing.
+  const shownId = agentPick.kind === 'mode' ? agentPick.id : agentPick.kind === 'standard' ? '' : remembered;
+  const agentMode = agentModes.some((item) => item.id === shownId) ? shownId : '';
+  const skipping = skipsEverything(picks.modes, agentMode);
+  // The confirmation is a value bound to this message (session, text, images, permission mode, mode), never a
+  // flag: it stops counting as soon as any of them changes, and is dropped with the send and a change of session.
+  const [approval, setApproval] = useState<SkipApproval | null>(null);
+  const [images, setImages] = useState<PickedImage[]>([]);
+  const messageNow = {
+    session: sessionId,
+    text: text.trim(),
+    attachments: images.map((image) => `${image.name}:${image.data.length}`),
+    permission: mode,
+  };
+  const skipBound: SkipApproval = { ...messageNow, mode: agentMode };
+  const skipOk = skipping && sameApproval(approval, skipBound);
+  useEffect(() => {
+    setApproval(null);
+    setAgentPick({ kind: 'none' });
+  }, [sessionId]);
+  const agentModeId = useId();
   const modelId = useId();
   const effortId = useId();
   const percent = contextPercent(session?.usage?.context);
   const [key, setKey] = useState(newIdempotencyKey);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [images, setImages] = useState<PickedImage[]>([]);
   const [marking, setMarking] = useState<number | null>(null);
   const [shell, setShell] = useState(false);
   const [limit, setLimit] = useState<number>(DEFAULT_SHELL_TIMEOUT);
@@ -547,6 +580,15 @@ function Composer({
   const send = async (now = false, confirmed = false) => {
     const typed = text.trim();
     if (!typed || sending || blocker) return;
+    const decision = decideAgentMode(agentModes, agentPick, approval, messageNow);
+    if (decision.action === 'choose-again') {
+      setProblem(pickCopy.modeGone);
+      return;
+    }
+    if (decision.action === 'confirm') {
+      setProblem(pickCopy.skipConfirm);
+      return;
+    }
     if (inTerminal && !confirmed && (now || !agreed)) {
       setClosing(now ? 'now' : 'turn_end');
       return;
@@ -573,6 +615,10 @@ function Composer({
             ...(now ? { now: true } : {}),
             ...(pickedModel !== null ? { model: pickedModel || null } : {}),
             ...(pickedEffort !== null ? { effort: pickedEffort || null } : {}),
+            // Nothing picked sends nothing about the mode (the session keeps its own); only an actual pick of
+            // the default sends the null.
+            ...(decision.agent_mode !== undefined ? { agent_mode: decision.agent_mode } : {}),
+            ...(decision.confirm ? { confirm_skip_all: true } : {}),
             ...(queueOffered() ? { pausable: true } : {}),
             ...(takesOver && (confirmed || agreed) ? { take_over: true } : {}),
           },
@@ -584,6 +630,9 @@ function Composer({
       setRecall(null);
       setText('');
       setImages([]);
+      // The confirmation was for this message alone, and nothing keeps a mode that approves everything.
+      setApproval(null);
+      if (decision.confirm) setAgentPick({ kind: 'none' });
       setKey(newIdempotencyKey());
       toast.show({ text: copy.sent(machine.machine) });
       void queryClient.invalidateQueries({ queryKey: [...COMMANDS_KEY, sessionId] });
@@ -1013,6 +1062,37 @@ function Composer({
                     ))}
                   </select>
                 </>
+              ) : null}
+              {agentModes.length > 0 ? (
+                <>
+                  <label className="visually-hidden" htmlFor={agentModeId}>
+                    {pickCopy.mode}
+                  </label>
+                  <select
+                    id={agentModeId}
+                    className="assistant__select remote-composer__mode"
+                    value={agentMode}
+                    onChange={(event) => {
+                      setAgentPick(event.target.value ? { kind: 'mode', id: event.target.value } : { kind: 'standard' });
+                      setApproval(null);
+                    }}
+                    disabled={Boolean(blocker)}
+                    title={`${pickCopy.mode}. ${pickCopy.applies}`}
+                  >
+                    <option value="">{pickCopy.defaultMode}</option>
+                    {agentModes.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.kind === 'skip' ? `${item.name} (${pickCopy.skipTag})` : item.name}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : null}
+              {skipping ? (
+                <label className="remote-composer__confirm">
+                  <input type="checkbox" checked={skipOk} onChange={(event) => setApproval(event.target.checked ? skipBound : null)} />
+                  <span>{pickCopy.skipConfirm}</span>
+                </label>
               ) : null}
               {percent !== null ? (
                 <span
