@@ -111,6 +111,12 @@ export function offersAutoMerge(): boolean {
   return offersPrActions() && aboutStore.get().features?.includes('dev_auto_merge') === true;
 }
 
+/** The server asks and removes reviewers, edits a PR's title and description, and re-runs only a
+ * run's failed jobs (`dev_pr_manage`, with the PR actions). */
+export function offersPrManage(): boolean {
+  return offersPrActions() && aboutStore.get().features?.includes('dev_pr_manage') === true;
+}
+
 export function offersHunkQuestions(): boolean {
   return offersSessionFeedback() && offersPrFiles();
 }

@@ -534,8 +534,9 @@ was **not run against the real service** yet, collected from the feature pages:
   about a change, the review notes pinned on its diff and sent to its session, its
   conversation and its actions, the several items sent to a session in one message, and the
   deployments waiting for a review were tried against recorded GitHub answers and the apps'
-  mock hubs only; the calls that mark a PR ready or back to draft, or turn its auto-merge on
-  or off, never reached GitHub ([dev-activity.md](docs/dev-activity.md)).
+  mock hubs only; the calls that mark a PR ready or back to draft, turn its auto-merge on
+  or off, ask or remove reviewers, edit its title and description, or re-run a run's failed
+  jobs, never reached GitHub ([dev-activity.md](docs/dev-activity.md)).
 - **Memory on the knowledge map**: ported from a private deployment where it runs against
   GitHub and the kb container; from this repository only against a simulated GitHub and
   model.

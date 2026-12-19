@@ -6,7 +6,15 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { newIdempotencyKey } from '../../api/client';
-import { postComment, reviewDeployment, type AckBody, type CommentBody, type Deployment } from '../../api/dev';
+import {
+  editPullRequest,
+  postComment,
+  reviewDeployment,
+  setReviewers,
+  type AckBody,
+  type CommentBody,
+  type Deployment,
+} from '../../api/dev';
 import { hub } from '../../api/hub';
 import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
@@ -321,6 +329,257 @@ export function CommentSheet({
               </p>
             ) : null}
             <p className="field__help">{devCopy.conversation.postFootnote(body.head.slice(0, 7))}</p>
+          </div>
+        </Modal>
+      )}
+    </Discardable>
+  );
+}
+
+const TITLE_LIMIT = 256;
+const DESCRIPTION_LIMIT = 60_000;
+
+/** An open PR's title and description changed on GitHub (§7.4), at the head shown. A description
+ * the server could not hand over whole (too long, or holding a key) is left alone. */
+export function EditPrSheet({
+  prId,
+  refText,
+  head,
+  title: first,
+  description: firstDescription,
+  onClose,
+}: {
+  prId: string;
+  refText: string;
+  head: string;
+  title: string;
+  description: string | null;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [title, setTitle] = useState(first);
+  const [description, setDescription] = useState(firstDescription ?? '');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const key = useRef(newIdempotencyKey());
+  const titleField = useId();
+  const descriptionField = useId();
+  const locked = firstDescription === null;
+  const dirty = title !== first || (!locked && description !== firstDescription);
+  const save = async () => {
+    if (!dirty || title.trim() === '' || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      await editPullRequest(
+        hub,
+        prId,
+        head,
+        { ...(title !== first ? { title: title.trim() } : {}), ...(!locked && description !== firstDescription ? { description } : {}) },
+        key.current,
+      );
+      void queryClient.invalidateQueries({ queryKey: ['dev'] });
+      toast.show({ text: devCopy.conversation.edited(refText) });
+      onClose();
+    } catch (caught) {
+      setError(failureMessage(caught));
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <Discardable dirty={dirty} onClose={onClose}>
+      {(cancel) => (
+        <Modal
+          title={devCopy.conversation.editTitle}
+          onCancel={cancel}
+          footer={
+            <>
+              <button type="button" className="button" onClick={cancel} data-dismiss>
+                {commonCopy.cancel}
+              </button>
+              <PendingButton
+                pending={sending}
+                className="button--primary"
+                onClick={() => void save()}
+                disabled={!dirty || title.trim() === ''}
+              >
+                {devCopy.conversation.save}
+              </PendingButton>
+            </>
+          }
+        >
+          <p className="dev-sheet__subject t-mono">{refText}</p>
+          <div className="field">
+            <label className="field__label" htmlFor={titleField}>
+              {devCopy.conversation.fieldTitle}
+            </label>
+            <input
+              id={titleField}
+              className="field__input"
+              maxLength={TITLE_LIMIT}
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value.replace(/[\r\n]+/g, ' ').slice(0, TITLE_LIMIT));
+                key.current = newIdempotencyKey();
+              }}
+              data-autofocus
+            />
+          </div>
+          <div className="field">
+            <label className="field__label" htmlFor={descriptionField}>
+              {devCopy.conversation.fieldDescription}
+            </label>
+            <textarea
+              id={descriptionField}
+              className="field__input dev-textarea"
+              rows={8}
+              maxLength={DESCRIPTION_LIMIT}
+              value={description}
+              disabled={locked}
+              onChange={(e) => {
+                setDescription(e.target.value.slice(0, DESCRIPTION_LIMIT));
+                key.current = newIdempotencyKey();
+              }}
+            />
+            {locked ? <p className="field__help">{devCopy.conversation.descriptionLocked}</p> : null}
+            {error ? (
+              <p className="field__error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <p className="field__help">{devCopy.conversation.editFootnote(head.slice(0, 7))}</p>
+          </div>
+        </Modal>
+      )}
+    </Discardable>
+  );
+}
+
+const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+
+/** The logins typed, split on commas and spaces, a leading @ dropped, none twice. */
+export function parseLogins(text: string): string[] {
+  const seen = new Set<string>();
+  const logins: string[] = [];
+  for (const raw of text.split(/[\s,;]+/)) {
+    const login = raw.replace(/^@/, '');
+    if (login === '' || seen.has(login.toLowerCase())) continue;
+    seen.add(login.toLowerCase());
+    logins.push(login);
+  }
+  return logins;
+}
+
+/** Who is asked to review an open PR on GitHub (§7.4): the ones asked already, each with a box to
+ * stop asking, and a field to ask others. */
+export function ReviewersSheet({
+  prId,
+  refText,
+  head,
+  reviewers,
+  onClose,
+}: {
+  prId: string;
+  refText: string;
+  head: string;
+  reviewers: string[];
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [typed, setTyped] = useState('');
+  const [stopped, setStopped] = useState<string[]>([]);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const key = useRef(newIdempotencyKey());
+  const field = useId();
+  const add = parseLogins(typed);
+  const invalid = add.some((login) => !LOGIN.test(login));
+  const empty = add.length === 0 && stopped.length === 0;
+  const save = async () => {
+    if (empty || invalid || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      await setReviewers(hub, prId, head, { add, remove: stopped }, key.current);
+      void queryClient.invalidateQueries({ queryKey: ['dev'] });
+      toast.show({ text: devCopy.conversation.reviewersSaved(refText) });
+      onClose();
+    } catch (caught) {
+      setError(failureMessage(caught));
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <Discardable dirty={!empty || typed !== ''} onClose={onClose}>
+      {(cancel) => (
+        <Modal
+          title={devCopy.conversation.reviewersTitle}
+          onCancel={cancel}
+          footer={
+            <>
+              <button type="button" className="button" onClick={cancel} data-dismiss>
+                {commonCopy.cancel}
+              </button>
+              <PendingButton
+                pending={sending}
+                className="button--primary"
+                onClick={() => void save()}
+                disabled={empty || invalid}
+              >
+                {devCopy.conversation.save}
+              </PendingButton>
+            </>
+          }
+        >
+          <p className="dev-sheet__subject t-mono">{refText}</p>
+          {reviewers.length === 0 ? (
+            <p className="field__help">{devCopy.conversation.reviewersNone}</p>
+          ) : (
+            <ul className="dev-rows">
+              {reviewers.map((login) => (
+                <li key={login}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={stopped.includes(login)}
+                      onChange={(e) => {
+                        setStopped(e.target.checked ? [...stopped, login] : stopped.filter((other) => other !== login));
+                        key.current = newIdempotencyKey();
+                      }}
+                    />{' '}
+                    {devCopy.conversation.reviewersStop(login)}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="field">
+            <label className="field__label" htmlFor={field}>
+              {devCopy.conversation.reviewersAdd}
+            </label>
+            <input
+              id={field}
+              className="field__input t-mono"
+              value={typed}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(e) => {
+                setTyped(e.target.value);
+                key.current = newIdempotencyKey();
+              }}
+              data-autofocus
+            />
+            {error ? (
+              <p className="field__error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <p className="field__help">{devCopy.conversation.reviewersFootnote(head.slice(0, 7))}</p>
           </div>
         </Modal>
       )}

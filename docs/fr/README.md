@@ -581,8 +581,9 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   session, sa conversation et ses actions, plusieurs points envoyés à une session en un seul
   message, et les déploiements qui attendent une relecture ont été essayés face à des
   réponses de GitHub enregistrées et aux hubs simulés des apps seulement ; les appels qui
-  passent une PR prête ou en brouillon, ou activent ou coupent son auto-merge, n'ont jamais
-  atteint GitHub ([dev-activity.md](../dev-activity.md)).
+  passent une PR prête ou en brouillon, activent ou coupent son auto-merge, demandent ou
+  retirent des relecteurs, modifient son titre et sa description, ou relancent les jobs en
+  échec d'une exécution, n'ont jamais atteint GitHub ([dev-activity.md](../dev-activity.md)).
 - **La mémoire sur la carte des connaissances** : reprise d'un déploiement privé où elle
   tourne avec GitHub et le conteneur kb ; depuis ce dépôt, seulement face à un GitHub et un
   modèle simulés.

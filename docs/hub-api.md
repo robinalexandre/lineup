@@ -1844,7 +1844,7 @@ They call GitHub with the server's token and need `HUB_GITHUB_ACTIONS=true`; oth
 | `POST /dev/prs/{id}/approve` | | `{"pr": PR}` (`reviewed: true`) |
 | `POST /dev/prs/{id}/merge` | `{"method"?: "squash" \| "merge" \| "rebase"}` (default: squash when the repo allows it) | `{"pr": PR}` |
 | `POST /dev/prs/{id}/checks/rerun` | `{"name": string}` | `202 {"pr": PR}` |
-| `POST /dev/builds/{id}/rerun` | | `202 {"build": Build}` |
+| `POST /dev/builds/{id}/rerun` | `{"failed_only"?: bool}` (feature `dev_pr_manage`) | `202 {"build": Build}` |
 
 The app shows a confirmation dialog before calling one of these.
 
@@ -1862,7 +1862,13 @@ The app shows a confirmation dialog before calling one of these.
   run and the job ran on the PR's head commit; any other check run is re-requested; a
   commit status cannot be re-run (`422`, `field: "name"`).
 - **builds/rerun**: GitHub Actions runs only. The run is re-run whole, its row in
-  `builds.json` turns `queued`, and the steps kept for the attempt before are removed.
+  `builds.json` turns `queued`, and the steps kept for the attempt before are removed. With
+  `failed_only: true` (feature `dev_pr_manage`) only the run's failed jobs, and the jobs that
+  need them, run again (GitHub's `rerun-failed-jobs`); the row is requeued the same way. A
+  `failed_only` that is not a boolean answers `422` (`field`), after the checks above. GitHub
+  refuses while the run is still going or has no failed job: `409 host_refused`, in its words.
+  An older server ignores the field and re-runs the whole run, so an app offers "re-run failed
+  jobs" only where `dev_pr_manage` is listed.
 - After an action, the record is brought up to date from GitHub with the refresh's rules
   (§4). The action stands even when that update fails; it is never answered `500` once
   GitHub took it. Each action is logged with the device that asked it.
@@ -1872,7 +1878,7 @@ The app shows a confirmation dialog before calling one of these.
 Feature `dev_pr_actions` (listed with `dev` when the server holds a GitHub token; an older
 server answers `404`: hide the conversation and these actions). Reply in a review thread, add
 a conversation or line comment, add a reaction, mark a PR ready for review or back to draft,
-close and reopen it, on GitHub with the server's token. **GitHub only**: an Azure DevOps or
+close and reopen it, ask and remove reviewers, edit its title and description, on GitHub with the server's token. **GitHub only**: an Azure DevOps or
 GitLab PR answers `409 host_unreachable` (the server does not act on those hosts yet).
 
 `GET /dev/prs/{id}/conversation` reads the PR as GitHub shows it now (kept 10 seconds). It
@@ -1907,6 +1913,23 @@ needs no `HUB_GITHUB_ACTIONS`:
 | `POST /dev/prs/{id}/ready` | `{"head", "draft": bool}` (`false`: ready for review, `true`: back to draft) | `{"pr": PR, "draft": bool}` |
 | `POST /dev/prs/{id}/state` | `{"head", "state": "closed" \| "open"}` | `{"pr": PR}` |
 | `POST /dev/prs/{id}/auto-merge` (feature `dev_auto_merge`) | `{"head", "enabled": bool}` | `{"pr": PR, "auto_merge": bool}` |
+| `POST /dev/prs/{id}/reviewers` (feature `dev_pr_manage`) | `{"head", "add"?: [login], "remove"?: [login]}` (each up to 15 GitHub logins) | `{"pr": PR, "reviewers": [login]}` |
+| `POST /dev/prs/{id}/edit` (feature `dev_pr_manage`) | `{"head", "title"?: string (1-256, one line), "description"?: string (≤ 60000)}` | `{"pr": PR, "title": string, "description": string \| null}` |
+
+- **Reviewers and edit** (feature `dev_pr_manage`, listed with `dev`; an older server lists no
+  such name and answers `404`: the app hides them). The conversation gains `title`,
+  `description` and `reviewers` (the logins asked to review, GitHub's spelling). Only an open
+  PR changes (`409 host_refused` otherwise), at the `head` shown. `reviewers` asks the
+  `add` logins and stops asking the `remove` ones (`POST` and `DELETE`
+  `/pulls/{n}/requested_reviewers`): people only, no team; a login is either added or removed;
+  one already asked, or not asked, is left alone; the PR's author is refused; GitHub's own
+  refusal (not a collaborator) is said in its words as `409 host_refused`. `edit` changes the
+  title and/or the description, only what differs from GitHub's now. The description is the
+  PR's own text and is never redacted, since a save would write the redaction back: when it is
+  longer than 60000 characters or looks like it holds a key, the conversation gives
+  `description: null` and a change to it answers `409 host_refused` (edit it on GitHub); a
+  title or description that looks like a key or a token answers `422` and nothing is sent. The
+  `head` check below applies to both.
 
 - **Auto-merge** goes through GitHub's GraphQL API (`enablePullRequestAutoMerge`,
   `disablePullRequestAutoMerge`): `true` merges the PR by itself once the checks and reviews
@@ -4570,7 +4593,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /dev/prs/{id}/files` (feature `dev_pr_files`) | `app` | §7.1 |
 | `POST /dev/prs/{id}/read`, `PUT`/`DELETE /dev/prs/{id}/ack`, `POST /dev/prs/ack-all`, `PUT`/`DELETE /dev/prs/{id}/park`, `DELETE /dev/prs/{id}`, `POST /dev/reviews/{id}/track`, `PUT`/`DELETE /dev/builds/{id}/ack`, `POST /dev/issues/{id}/read`, `DELETE /dev/issues/{id}`, `DELETE /dev/issues`, `POST /dev/news/read` | `app` | §7.2 |
 | `POST /dev/prs/{id}/approve`, `/merge`, `/checks/rerun`, `POST /dev/builds/{id}/rerun` | `app` | §7.3 |
-| `GET /dev/prs/{id}/conversation`, `POST /dev/prs/{id}/comments`, `/reactions`, `/ready`, `/state` (feature `dev_pr_actions`), `/auto-merge` (feature `dev_auto_merge`) | `app` | §7.4 |
+| `GET /dev/prs/{id}/conversation`, `POST /dev/prs/{id}/comments`, `/reactions`, `/ready`, `/state` (feature `dev_pr_actions`), `/auto-merge` (feature `dev_auto_merge`), `/reviewers`, `/edit` (feature `dev_pr_manage`) | `app` | §7.4 |
 | `GET /dev/deployments`, `POST /dev/deployments/{id}/review` (feature `dev_deployments`) | `app` | §7.5 |
 | `GET`/`POST /dev/prs/{id}/notes`, `PUT`/`DELETE /dev/prs/{id}/notes/{note_id}`, `POST /dev/prs/{id}/notes/sent` (feature `dev_pr_notes`) | `app` | §7.6 |
 | `GET`/`POST /dev/accounts`, `PUT`/`DELETE /dev/accounts/{id}`, `POST /dev/accounts/{id}/device`, `POST /dev/accounts/{id}/device/poll`, `GET /dev/accounts/{id}/repos`, `GET`/`PUT /dev/repos`, `PUT`/`DELETE /dev/repos/{id}` | `app` | §29 |

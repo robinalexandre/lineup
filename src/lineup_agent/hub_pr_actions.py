@@ -1,6 +1,7 @@
 """A GitHub pull request's conversation, and the actions the app takes in it
 (docs/hub-api.md §7.4): reply in a review thread, add a conversation or a line comment, add
-a reaction, mark it ready for review or draft, close and reopen it.
+a reaction, mark it ready for review or draft, close and reopen it, ask or stop asking for
+reviewers, edit its title and description.
 
 The same rules as the host actions of §7.3 (hub_github.py): ``HUB_GITHUB_ACTIONS``, an
 explicit tap in the app, a confirmation where it matters, GitHub's refusal said in its own
@@ -59,6 +60,10 @@ REACTIONS = ("+1", "-1", "laugh", "confused", "heart", "hooray", "rocket", "eyes
 SIDES = ("LEFT", "RIGHT")
 STATES = ("closed", "open")
 HEAD = re.compile(r"[0-9a-f]{7,64}")
+LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+REVIEWERS_AT_ONCE = 15
+TITLE_CHARS = 256
+DESCRIPTION_CHARS = 60_000
 _COMMENT_ID = re.compile(r"(issue|review)/([0-9]{1,20})")
 _LINK = re.compile(r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+#[a-z_]+[0-9]+")
 _READY = (
@@ -93,6 +98,9 @@ class Conversation:
     truncated: bool
     fetched: str
     auto_merge: bool = False
+    title: str = ""
+    description: str | None = ""
+    reviewers: tuple[str, ...] = ()
 
 
 def head_moved() -> HubError:
@@ -147,6 +155,28 @@ def comment_of(kind: str, item: Any, bots: set[str]) -> dict[str, Any] | None:
         "outdated": kind == "review" and line is None,
         "reactions": _reactions(item.get("reactions")),
     }
+
+
+def _description(body: Any) -> str | None:
+    """The PR's description as GitHub holds it, to be edited and sent back whole: ``None`` when
+    it is too long to be edited here or looks like it holds a key (it is never sent redacted,
+    for the edit would write the redaction over it)."""
+    if body is None:
+        return ""
+    if not isinstance(body, str) or len(body) > DESCRIPTION_CHARS or redaction.holds_secret(body):
+        return None
+    return body
+
+
+def _reviewers(users: Any) -> tuple[str, ...]:
+    """The logins asked to review, as GitHub spells them."""
+    if not isinstance(users, list):
+        return ()
+    return tuple(
+        login
+        for user in users
+        if isinstance(user, dict) and isinstance(login := user.get("login"), str) and login
+    )
 
 
 class Reader:
@@ -205,6 +235,9 @@ class Reader:
             ),
             fetched=iso(now),
             auto_merge=isinstance(pull.get("auto_merge"), dict),
+            title=hub_prs.plain(pull.get("title"), TITLE_CHARS) or "",
+            description=_description(pull.get("body")),
+            reviewers=_reviewers(pull.get("requested_reviewers")),
         )
         async with self._lock:
             self._kept[key] = (now + KEPT, found)
@@ -343,6 +376,9 @@ async def get_conversation(pr_id: str, request: Request, me: AppDevice) -> Respo
         "state": found.state,
         "draft": found.draft,
         "auto_merge": found.auto_merge,
+        "title": found.title,
+        "description": found.description,
+        "reviewers": list(found.reviewers),
         "author": found.author,
         "me": github.host.login or None,
         "can_act": github.actions,
@@ -549,3 +585,119 @@ async def _reopened(github: HubGitHub, target: Target, ref: PullRef) -> str:
         except Exception as exc:
             log.warning("Hub: %s reopened, its ended record kept: %r", ref.label, exc)
     return path
+
+
+def _logins(body: dict[str, Any], field: str) -> list[str]:
+    found = body.get(field, [])
+    if (
+        not isinstance(found, list)
+        or len(found) > REVIEWERS_AT_ONCE
+        or not all(isinstance(login, str) and LOGIN.fullmatch(login) for login in found)
+    ):
+        raise invalid(
+            field, f"{field} is up to {REVIEWERS_AT_ONCE} GitHub logins (people, not teams)."
+        )
+    unique: dict[str, str] = {}
+    for login in found:
+        unique.setdefault(login.lower(), login)
+    return list(unique.values())
+
+
+@router.post("/dev/prs/{pr_id}/reviewers")
+async def post_reviewers(pr_id: str, request: Request, me: AppDevice) -> Response:
+    """Ask people to review an open PR (``add``) and stop asking others (``remove``)."""
+    body = await read_json(request)
+    github, target = await _resolve(request, pr_id, acting=True)
+    head = _head(body)
+    add, remove = _logins(body, "add"), _logins(body, "remove")
+    if not add and not remove:
+        raise invalid("add", "add or remove names at least one GitHub login.")
+    if {a.lower() for a in add} & {r.lower() for r in remove}:
+        raise invalid("remove", "A login is either asked or taken off, not both.")
+    ref = target.ref
+    try:
+        found = await _now(github, request, target, head)
+        if found.state != "open":
+            raise HostRefused(409, f"The PR is {found.state}: only an open one changes.")
+        if any(login.lower() == found.author.lower() for login in add):
+            raise HostRefused(409, "The author of a PR cannot be asked to review it.")
+        # Only what changes goes to GitHub: who is asked already, or not asked, is left alone.
+        asked = {login.lower(): login for login in found.reviewers}
+        add = [login for login in add if login.lower() not in asked]
+        remove = [asked[login.lower()] for login in remove if login.lower() in asked]
+        listed: Any = None
+        if remove:
+            listed = await github.host.call(
+                "DELETE", f"{ref.path}/requested_reviewers", {"reviewers": remove}
+            )
+        if add:
+            listed = await github.host.call(
+                "POST", f"{ref.path}/requested_reviewers", {"reviewers": add}
+            )
+    except (HostDown, HostRefused) as exc:
+        raise _host_error(exc) from exc
+    reader_of(request, github).forget(ref)
+    log.info("Hub: reviewers of %s changed from device %s", ref.label, me.id)
+    reviewers = (
+        list(_reviewers(listed.get("requested_reviewers"))) if isinstance(listed, dict) else None
+    )
+    if reviewers is None:
+        reviewers = list(found.reviewers)
+    path = await _after_action(github, target.path, ref)
+    pr = _present_pr(request, github, path, _fallback(target))
+    return respond(request, {"pr": pr, "reviewers": reviewers})
+
+
+@router.post("/dev/prs/{pr_id}/edit")
+async def post_edit(pr_id: str, request: Request, me: AppDevice) -> Response:
+    """Change an open PR's title and description (each only when given)."""
+    body = await read_json(request, 256 * 1024)
+    github, target = await _resolve(request, pr_id, acting=True)
+    head = _head(body)
+    title, description = body.get("title"), body.get("description")
+    if title is None and description is None:
+        raise invalid("title", "title or description is what to change.")
+    changes: dict[str, str] = {}
+    if title is not None:
+        if not isinstance(title, str) or not title.strip() or len(title) > TITLE_CHARS:
+            raise invalid("title", f"title is one line, 1 to {TITLE_CHARS} characters.")
+        if "\n" in title or "\r" in title:
+            raise invalid("title", "title is one line.")
+        changes["title"] = title.strip()
+    if description is not None:
+        if not isinstance(description, str) or len(description) > DESCRIPTION_CHARS:
+            raise invalid("description", f"description is at most {DESCRIPTION_CHARS} characters.")
+        changes["body"] = description
+    for field, value in (("title", changes.get("title")), ("description", description)):
+        if isinstance(value, str) and redaction.holds_secret(value):
+            raise invalid(field, "This looks like a key or a token: nothing was changed.")
+    ref = target.ref
+    try:
+        found = await _now(github, request, target, head)
+        if found.state != "open":
+            raise HostRefused(409, f"The PR is {found.state}: only an open one changes.")
+        if "body" in changes and found.description is None:
+            raise HostRefused(
+                409, "The description is too long, or holds a key: edit it on GitHub."
+            )
+        sent = {
+            key: value
+            for key, value in changes.items()
+            if value != (found.title if key == "title" else found.description)
+        }
+        if sent:
+            await github.host.call("PATCH", ref.path, sent)
+    except (HostDown, HostRefused) as exc:
+        raise _host_error(exc) from exc
+    reader_of(request, github).forget(ref)
+    log.info("Hub: %s edited on GitHub from device %s", ref.label, me.id)
+    path = await _after_action(github, target.path, ref)
+    pr = _present_pr(request, github, path, _fallback(target))
+    return respond(
+        request,
+        {
+            "pr": pr,
+            "title": changes.get("title", found.title),
+            "description": changes.get("body", found.description),
+        },
+    )
