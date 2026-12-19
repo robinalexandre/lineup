@@ -212,6 +212,10 @@ enum SessionsRoute: Hashable, Sendable {
     /// "Modifications": what a session changed on its computer, opened on a file when `path`
     /// names one, with notes sent back to it (hub-api.md §8.12).
     case changes(id: String, path: String?)
+    /// "Fichiers": a session's folder as a tree, each file opened read-only (hub-api.md §8.21).
+    case files(id: String)
+    /// "Git": commit, push and open a pull request from a session's folder (hub-api.md §8.19).
+    case git(id: String)
 
     var presentation: Route.Presentation {
         switch self {

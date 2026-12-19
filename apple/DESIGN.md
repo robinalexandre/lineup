@@ -1543,6 +1543,34 @@ itself (`session_remote.py on`).
   Every row carries its source as a capsule: "projet", "local", "runner Lineup". Footer:
   "Signalés il y a 5 min…", the truncation note, and that the user's own `~/.claude` is not
   listed. None reported yet: "Aucun lancement depuis l'app n'a encore signalé ses droits."
+- **Fichiers** (`sessions_files`, API §8.21; "Fichiers" in the transcript's `…` menu, pushed):
+  a session's folder on its computer. A search field (by name, on the list; on the hub when the
+  folder is listed in part), then the tree in one card, folders first, a chevron to open one,
+  the size at the right of a file. A tap opens the file read-only in a sheet: Markdown drawn
+  (a "Rendu" / "Source" switch), an image, a PDF in PDFKit, other text monospaced and scrolling
+  sideways; a note says when the text was cut or secrets were masked; a binary or too large
+  file is only named. "Mentionner dans le message" (also in a row's context menu) leaves the
+  path for the session's message box, a toast says so; "+" in the toolbar opens "Ajouter un
+  fichier au dossier": a folder of the worktree, a photo or a file, a name; "Ajouter" asks
+  "Ajouter docs/notes.txt (12 Ko) au dossier de la session ?" before anything leaves. Nothing
+  is cached on the device: leaving the screen forgets the tree and the files.
+- **Git** (`sessions_git`, API §8.19; "Git" in the transcript's `…` menu, pushed): a card with
+  the upstream (or "Branche pas encore poussée"), the commit and when the runner read it, and
+  in words what the computer said (a runner to update, one that does not answer, the computer's
+  `git on` switch off, a read that failed). Then "Actions": "Commit…", "Push", "Ouvrir une pull
+  request…" and, only on a branch already pushed and not `main`, `master`, `trunk` or
+  `develop`, "Forcer le push…" in the attention colour; each row says in a line why it is not
+  available. Every action is a sheet that names what will happen ("Commiter sur feat/x : 2
+  fichiers", "Pousser feat/x vers origin/feat/x", "Ouvrir sur acme/importer : feat/x → main"),
+  carries what the screen read (the fingerprint, the head) and goes on its own button only. The
+  commit sheet lists the files and takes the message the user types (4000 characters); a hook
+  that refuses shows its output, monospaced. A force push asks again in a destructive
+  confirmation. The pull request sheet loads the draft, with title, body and base editable and a
+  "Brouillon" switch, and ends on "Ouvrir sur GitHub".
+- **Phase et ligne d'une session** (`sessions_status`, API §8.20): under a row's title, "En
+  revue · Tests verts, il reste la doc" in the context style, with a glyph for the phase
+  (`circle`, `circle.lefthalf.filled`, `eye`, `checkmark.circle`). Text the agent wrote, shown
+  as plain text.
 - **Modifications** (`sessions_changes`, API §8.12; `plus.forwardslash.minus` in the
   transcript's toolbar, pushed): what the session changed in its folder on its computer. A
   card: the branch (monospaced), "Depuis la création du worktree" or "Depuis origin/main",

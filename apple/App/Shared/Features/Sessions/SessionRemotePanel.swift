@@ -23,6 +23,7 @@ struct SessionRemotePanel: View {
     @Environment(HubCapabilities.self) private var capabilities
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
+    @Environment(SessionMentionsStore.self) private var mentions
     #if os(iOS)
         @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
@@ -191,6 +192,11 @@ struct SessionRemotePanel: View {
             draftLoaded = false
             if draft.isEmpty, let saved = await remote.draft(for: session.id) { draft = saved }
             draftLoaded = true
+            applyMentions()
+        }
+        // Files picked with "Mentionner dans le message" in the session's Files view (§8.21).
+        .onChange(of: mentions.paths(for: session.id)) { _, paths in
+            if !paths.isEmpty { applyMentions() }
         }
         .task(id: session.id) { recalled = await remote.promptHistory(for: session.id) }
         .onAppear {
@@ -348,6 +354,14 @@ struct SessionRemotePanel: View {
             let emptied = await remote.sendQueuedNow(session: session.id)
             if !emptied { toasts.show(ToastItem(SessionsRemoteCopy.string("sessions.remote.queued.still_offline"), symbol: "wifi.slash", duration: 3)) }
         }
+    }
+
+    /// The paths waiting from the Files view go into the message as inline code; nothing is sent.
+    private func applyMentions() {
+        guard draftLoaded else { return }
+        let paths = mentions.take(session: session.id)
+        guard !paths.isEmpty else { return }
+        draft = SessionMention.apply(paths, to: draft)
     }
 
     private func drop(_ message: QueuedSessionMessage) {

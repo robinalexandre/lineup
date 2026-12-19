@@ -58,6 +58,7 @@ struct SessionRow: View {
                     capsules
                 }
             }
+            statusView
             doneMeansView
             lastPromptView
             lastReplyView
@@ -91,6 +92,7 @@ struct SessionRow: View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             titleView
             if hasContext { contextView }
+            statusView
             doneMeansView
             lastPromptView
             lastReplyView
@@ -126,6 +128,23 @@ struct SessionRow: View {
                 Image(systemName: "note.text").font(.hub.rowContext).foregroundStyle(.secondary)
                     .accessibilityHidden(true)
             }
+        }
+    }
+
+    /// What the session says of itself: "En revue · Tests verts, il reste la doc" (hub-api.md
+    /// §8.20, `sessions_status`). Plain text the agent wrote: nothing reads it as an instruction.
+    /// An older hub sends none, and a hub that does not list the feature shows none.
+    @ViewBuilder
+    private var statusView: some View {
+        if HubCapabilities.current?.showsSessionStatus ?? true, let line = SessionsCopy.statusLine(of: session) {
+            Label {
+                Text(verbatim: line).lineLimit(1).truncationMode(.tail)
+            } icon: {
+                Image(systemName: SessionsCopy.phaseSymbol(of: session))
+            }
+            .font(.hub.rowContext)
+            .foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
         }
     }
 
@@ -284,6 +303,7 @@ struct SessionRow: View {
             case .text(let text), .ref(let text), .status(let text, _): text
             }
         }
+        if HubCapabilities.current?.showsSessionStatus ?? true, let line = SessionsCopy.statusLine(of: session) { parts.append(line) }
         if showsLastPrompt, let lastReply { parts.append(SessionsCopy.string("sessions.row.last_reply \(SessionsCopy.redacted(lastReply))")) }
         if session.agents > 0 { parts.append(SessionAgentsStrip.rowLine(count: session.agents, working: session.agentsWorking)) }
         if session.open { parts.append(SessionsCopy.string("sessions.row.open_now")) }

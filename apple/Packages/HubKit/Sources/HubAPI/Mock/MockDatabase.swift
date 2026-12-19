@@ -29,6 +29,8 @@ struct MockDatabase: Sendable {
     var sessionsRemote = MockSessionsRemote()
     /// Each session's changes as last read, and the notes on them (§8.12).
     var sessionChanges = MockSessionChanges()
+    /// Each session's files and git folder (§8.19, §8.21).
+    var sessionFolders = MockSessionFolders()
     /// Automations (§34): each with its runs, and the webhooks' secrets.
     var automations = MockAutomations()
     /// "Needs you" (§5.1): the version of each row of "À traiter" opened, by `kind:id`, and the

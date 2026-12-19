@@ -135,6 +135,12 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     /// The line the user gave for what done means, shown on the session.
     public var doneMeans: String?
     public var hasNote: Bool?
+    /// What the session says of itself (§8.20, feature `sessions_status`): one line of text the
+    /// agent wrote, the phase it set (`todo`, `in_progress`, `in_review`, `done`) and when;
+    /// `nil` until it says something and from an older hub.
+    public var statusLine: String?
+    public var phase: String?
+    public var statusAt: Date?
 
     public var isPinned: Bool { pinned == true }
     public var isArchived: Bool { archived == true }
@@ -148,8 +154,11 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         live: SessionLive? = nil, lastReply: String? = nil, cwd: String? = nil, agent: String? = nil,
         nativeID: String? = nil, agentsWorking: Int? = nil, remoteControlURL: String? = nil,
         pinned: Bool? = nil, archived: Bool? = nil, doneMeans: String? = nil, hasNote: Bool? = nil,
-        source: SessionSource? = nil
+        source: SessionSource? = nil, statusLine: String? = nil, phase: String? = nil, statusAt: Date? = nil
     ) {
+        self.statusLine = statusLine
+        self.phase = phase
+        self.statusAt = statusAt
         self.pinned = pinned
         self.archived = archived
         self.doneMeans = doneMeans
@@ -189,7 +198,9 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     enum CodingKeys: String, CodingKey {
         case id, space, kind, machine, repo, worktree, branch, title, entrypoint, version
         case messages, prompts, prs, pr, open, state, agents, usage, live, cwd, agent, pinned, archived
-        case source
+        case source, phase
+        case statusLine = "status_line"
+        case statusAt = "status_at"
         case doneMeans = "done_means"
         case hasNote = "has_note"
         case nativeID = "native_id"
@@ -233,6 +244,18 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         return url
     }
 
+    /// The phase the session set, when it is one of the four the hub knows.
+    public var sessionPhase: SessionPhase? { phase.flatMap(SessionPhase.init(rawValue:)) }
+
+    /// The line the session wrote of itself, trimmed; `nil` when blank.
+    public var statusText: String? {
+        guard let line = statusLine?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty else { return nil }
+        return line
+    }
+
+    /// Whether the row has a phase or a line to show (§8.20).
+    public var hasStatus: Bool { sessionPhase != nil || statusText != nil }
+
     /// The coding agent, Claude Code when the hub names none.
     public var codingAgent: String { agent ?? MachineAgent.claude }
     public var isCodex: Bool { agent == MachineAgent.codex }
@@ -242,6 +265,15 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         guard let repo else { return nil }
         return worktree.map { "\(repo)@\($0)" } ?? repo
     }
+}
+
+/// The phase a session sets for itself (§8.20, feature `sessions_status`). A phase this build
+/// does not know is left out of the row rather than shown raw.
+public enum SessionPhase: String, CaseIterable, Sendable {
+    case todo
+    case inProgress = "in_progress"
+    case inReview = "in_review"
+    case done
 }
 
 /// A terminal session's live state, as its computer's hooks report it at once (§8.3 `live`).

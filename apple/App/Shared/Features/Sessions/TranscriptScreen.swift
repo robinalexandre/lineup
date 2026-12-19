@@ -412,6 +412,11 @@ private struct TranscriptContent: View {
         router.open(.sessions(.changes(id: target.sessionID, path: path)))
     }
 
+    /// "Fichiers" (hub-api.md §8.21) and "Git" (§8.19), from the session's own transcript, on a
+    /// hub that serves them.
+    private var showsFiles: Bool { capabilities.readsSessionFiles && !target.isAgent }
+    private var showsGit: Bool { capabilities.runsSessionGit && !target.isAgent }
+
     @ViewBuilder
     private func block(_ message: Message, previous: Message?, edited: [String]? = nil) -> some View {
         let isMatch = model.currentMatch == message.index
@@ -700,6 +705,23 @@ private struct TranscriptContent: View {
         }
         ShareLink(item: shareExport, preview: SharePreview(navigationTitle)) {
             Label(SessionsCopy.string("sessions.transcript.action.share"), systemImage: "square.and.arrow.up")
+        }
+        if showsFiles || showsGit {
+            Divider()
+            if showsFiles {
+                Button {
+                    router.open(.sessions(.files(id: target.sessionID)))
+                } label: {
+                    Label(SessionsCopy.string("sessions.files.title"), systemImage: "folder")
+                }
+            }
+            if showsGit {
+                Button {
+                    router.open(.sessions(.git(id: target.sessionID)))
+                } label: {
+                    Label(SessionsCopy.string("sessions.git.title"), systemImage: "arrow.triangle.branch")
+                }
+            }
         }
         if let prs = session?.prs, !prs.isEmpty {
             Divider()

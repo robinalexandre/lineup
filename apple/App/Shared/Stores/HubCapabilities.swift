@@ -148,6 +148,24 @@ final class HubCapabilities {
         servesEverything || (about?.readsSessionChanges ?? false) && offers(HubFeature.sessions)
     }
 
+    /// "Fichiers": a session's folder listed, a file opened read-only and added to (hub-api.md
+    /// §8.21): the hub lists `sessions_files`. An older hub shows none of it.
+    var readsSessionFiles: Bool {
+        servesEverything || (about?.readsSessionFiles ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// "Commit…", "Push" and "Ouvrir une pull request…" from a session's folder (hub-api.md
+    /// §8.19): the hub lists `sessions_git`. An older hub shows none of it.
+    var runsSessionGit: Bool {
+        servesEverything || (about?.runsSessionGit ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// A session's own status line and phase on its row (hub-api.md §8.20): the hub lists
+    /// `sessions_status`. An older hub shows none of it.
+    var showsSessionStatus: Bool {
+        servesEverything || (about?.showsSessionStatus ?? false) && offers(HubFeature.sessions)
+    }
+
     /// A computer's worktrees listed and removed on request (hub-api.md §8.13): the hub lists
     /// `sessions_worktrees`. An older hub shows none of it.
     var managesWorktrees: Bool {
@@ -405,6 +423,8 @@ extension Route {
         case .tasks: [.tasks]
         case .sessions(.automations), .sessions(.automation): [.sessions, .automations]
         case .sessions(.changes): [.sessions, .sessionsChanges]
+        case .sessions(.files): [.sessions, .sessionsFiles]
+        case .sessions(.git): [.sessions, .sessionsGit]
         case .sessions: [.sessions]
         case .sport, .runner, .guide: [.guides]
         case .recipes(.addMeal): [.guides, .meals]
