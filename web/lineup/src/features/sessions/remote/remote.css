@@ -821,3 +821,40 @@
 .terminal__note {
   color: var(--label-secondary);
 }
+/* "Quote in message" floats above the text selected in the transcript. */
+.remote-quote {
+  position: fixed;
+  z-index: 30;
+  transform: translateX(-50%);
+  box-shadow: var(--shadow-popover, 0 4px 16px rgb(0 0 0 / 0.2));
+}
+.remote-history {
+  position: relative;
+}
+.remote-history__list {
+  position: absolute;
+  inset-block-end: calc(100% + var(--space-xs));
+  inset-inline-start: 0;
+  z-index: 20;
+  display: grid;
+  gap: 2px;
+  width: min(22em, 80vw);
+  max-height: 16em;
+  margin: 0;
+  padding: var(--space-xs);
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-lg);
+  background: var(--background-elevated, var(--background));
+}
+.remote-history__item {
+  width: 100%;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.remote-composer__dictate.is-on {
+  color: var(--red, var(--tint));
+}
