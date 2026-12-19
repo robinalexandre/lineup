@@ -1953,13 +1953,16 @@ needs no `HUB_GITHUB_ACTIONS`:
   `{"head", "enqueued": bool}` → `{"pr": PR, "merge_queue": {…as above}}` adds the PR
   (`enqueuePullRequest`) or takes it out (`dequeuePullRequest`); only an open PR that is not a
   draft joins, on a base branch that has a queue (`409 host_refused` otherwise, GitHub's own
-  refusal in its words); already as asked, nothing is asked of GitHub.
+  refusal in its words); already as asked, nothing is asked of GitHub. The commit shown goes
+  to GitHub as `expectedHeadOid`; when GitHub refuses, the PR is read again and a head other
+  than `head` answers `409 head_moved`, whatever GitHub's wording.
 - **Stacked PRs** (feature `dev_pr_stacks`). `GET /dev/prs/{id}/stack` → `{"stack": [{"number",
   "title", "state": "open" | "merged" | "closed", "draft", "url", "head", "base", "id": hub id
   | null, "current": bool, "parent": number | null, "depth": n}], "forks": bool, "cycle": bool,
   "truncated": bool, "base_gone": bool}`, root first, each PR before the ones based on it. The
-  PR above is the one whose head branch (in this repository) is this PR's base: an open one
-  first, else a merged one, else a closed one; the walk up ends at a merged or closed PR
+  PR above is the one whose head branch (in this repository) is this PR's base: an open one,
+  else a merged or closed one only when that branch has exactly one finished PR (several mean
+  a long-lived branch); the walk never goes above the repository's default branch, and ends at a merged or closed PR
   (`base_gone`) and at a PR met twice (`cycle`). The PRs below are the open ones whose base is a
   PR's head branch; several on one branch are a `fork`. The walk is capped (10 above, 5 deep, 30
   PRs, 12 GitHub listings) and says so (`truncated`). `POST /dev/prs/{id}/stack` `{"head",

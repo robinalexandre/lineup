@@ -52,7 +52,6 @@ MEMBERS = 30
 LISTINGS = 12
 PER_LISTING = 30
 _BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,200}")
-_SPOT = {"open": 0, "merged": 1, "closed": 2}
 
 
 def _state(pull: dict[str, Any]) -> str:
@@ -129,8 +128,11 @@ async def _parent(listings: _Listings, base: str) -> dict[str, Any] | None:
         and _repo_of(p.get("head")) == repo
         and isinstance(p.get("number"), int)
     ]
-    same.sort(key=lambda p: (_SPOT[_state(p)], -p["number"]))
-    return same[0] if same else None
+    opened = [p for p in same if _state(p) == "open"]
+    if opened:
+        return max(opened, key=lambda p: p["number"])
+    # Several finished PRs from one branch mean a long-lived branch, not a stack base.
+    return same[0] if len(same) == 1 else None
 
 
 async def _children(listings: _Listings, head: str) -> list[dict[str, Any]]:
@@ -152,7 +154,9 @@ async def read_stack(github: HubGitHub, ref: PullRef, pull: dict[str, Any]) -> d
     above: list[dict[str, Any]] = []
     cycle = False
     base = me["base"]
-    while base and len(above) < ABOVE:
+    trunk = (pull.get("base") or {}).get("repo") or {}
+    default = trunk.get("default_branch") if isinstance(trunk, dict) else None
+    while base and base != default and len(above) < ABOVE:
         parent = await _parent(listings, base)
         if parent is None:
             break

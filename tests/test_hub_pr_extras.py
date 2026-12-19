@@ -72,6 +72,9 @@ class GitHub:
         self.mutations: list[tuple[str, dict]] = []
         self.creations: list[dict] = []
         self.refuse_resolve: str | None = None
+        self.refuse_enqueue: str | None = None
+        self.push_on_refuse = False
+        self.pull412 = routes_.w.host.pulls[("acme", "widgets", 412)]
         self.listed: list[str] = []
         inner = routes_.w.host.handle
         host = routes_.w.host
@@ -119,6 +122,11 @@ class GitHub:
             files = {"nodes": nodes, "pageInfo": {"hasNextPage": False, "endCursor": None}}
             return {"data": {"node": {"files": files}}}
         if "enqueuePullRequest" in text:
+            assert "expectedHeadOid: $head" in text
+            if self.refuse_enqueue:
+                if self.push_on_refuse:
+                    self.pull412["head"]["sha"] = NEW_HEAD
+                return {"errors": [{"message": self.refuse_enqueue}]}
             self.mutations.append(("enqueue", variables))
             self.queue["entry"] = {"id": "MQE_1", "position": 1, "state": "QUEUED"}
             return {"data": {}}
@@ -230,13 +238,24 @@ async def test_a_pr_joins_and_leaves_the_merge_queue_at_the_head_shown(routes, g
     queue = answer.json()["merge_queue"]
     assert queue["in_queue"] is True and queue["position"] == 1 and queue["state"] == "QUEUED"
     assert answer.json()["pr"]["id"] == PR_ID
-    assert gh.mutations == [("enqueue", {"id": "PR_kw1"})]
+    assert gh.mutations == [("enqueue", {"id": "PR_kw1", "head": HEAD})]
     # Already queued: nothing more is asked of GitHub.
     await call(routes, "POST", pr("/merge-queue"), {"head": HEAD, "enqueued": True})
     assert len(gh.mutations) == 1
     answer = await call(routes, "POST", pr("/merge-queue"), {"head": HEAD, "enqueued": False})
     assert answer.json()["merge_queue"]["in_queue"] is False
     assert gh.mutations[1] == ("dequeue", {"id": "MQE_1"})
+
+
+async def test_a_refused_enqueue_is_head_moved_only_when_the_head_moved(routes, gh):
+    gh.queue["available"] = True
+    gh.refuse_enqueue = "Head branch was modified"
+    answer = await call(routes, "POST", pr("/merge-queue"), {"head": HEAD, "enqueued": True})
+    assert "modified" in assert_error(answer, 409, "host_refused")["detail"]
+    gh.push_on_refuse = True
+    answer = await call(routes, "POST", pr("/merge-queue"), {"head": HEAD, "enqueued": True})
+    assert_error(answer, 409, "head_moved")
+    assert gh.mutations == []
 
 
 async def test_the_merge_queue_refuses_what_cannot_be_done(routes, gh):
@@ -315,6 +334,27 @@ async def test_a_loop_of_branches_stops_the_walk_and_is_said(routes, gh):
     body = (await call(routes, "GET", pr("/stack"))).json()
     assert body["cycle"] is True
     assert sorted(n for n, _ in numbers(body)) == [410, 412]
+
+
+async def test_the_walk_up_stops_at_the_default_branch(routes, gh):
+    routes.w.host.pulls[("acme", "widgets", 412)]["base"]["repo"] = {"default_branch": "main"}
+    gh.pulls = [pull(300, "main", "production", merged=True)]
+    body = (await call(routes, "GET", pr("/stack"))).json()
+    assert numbers(body) == [(412, 0)] and body["base_gone"] is False
+    assert gh.listed == [q for q in gh.listed if "head=" not in q]
+
+
+async def test_a_long_lived_branch_is_no_stack_base(routes, gh):
+    routes.w.host.pulls[("acme", "widgets", 412)]["base"]["ref"] = "develop"
+    gh.pulls = [
+        pull(300, "develop", "main", merged=True),
+        pull(301, "develop", "main", merged=True),
+    ]
+    body = (await call(routes, "GET", pr("/stack"))).json()
+    assert numbers(body) == [(412, 0)] and body["base_gone"] is False
+    # An open PR from that branch is still the base.
+    gh.pulls.append(pull(302, "develop", "main"))
+    assert numbers((await call(routes, "GET", pr("/stack"))).json()) == [(302, 0), (412, 1)]
 
 
 async def test_a_pr_from_a_fork_is_not_the_base_s_pr(routes, gh):

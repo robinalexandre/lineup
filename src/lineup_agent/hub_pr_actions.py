@@ -105,7 +105,8 @@ _QUEUE = (
     " node(id: $id) { ... on PullRequest { mergeQueueEntry { id position state } } } }"
 )
 _ENQUEUE = (
-    "mutation($id: ID!) { enqueuePullRequest(input: {pullRequestId: $id})"
+    "mutation($id: ID!, $head: GitObjectID!) {"
+    " enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head})"
     " { mergeQueueEntry { id } } }"
 )
 _DEQUEUE = "mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { id } } }"
@@ -918,7 +919,12 @@ async def post_merge_queue(pr_id: str, request: Request, me: AppDevice) -> Respo
                 raise HostRefused(409, "A draft cannot be queued: mark it ready for review first.")
             if not state["available"]:
                 raise HostRefused(409, f"{found.base} has no merge queue on this repository.")
-            await _graphql(github, _ENQUEUE, {"id": found.node})
+            try:
+                await _graphql(github, _ENQUEUE, {"id": found.node, "head": head})
+            except HostRefused:
+                # Told apart by the commit, not by GitHub's wording.
+                await _now(github, request, target, head)
+                raise
         elif not wanted and state["in_queue"]:
             if not state["entry"]:
                 raise HostDown("GitHub answered oddly.")
