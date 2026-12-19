@@ -121,6 +121,31 @@ struct TerminalTests {
         #expect(TerminalKeys.applying(ctrl: false, alt: false, to: "x") == "x")
     }
 
+    @Test("A key the user defined sends exactly what was written, the escapes read as the web app reads them")
+    func customKeys() {
+        #expect(TerminalCustomKeys.parse("ls -la\\n") == "ls -la\n")
+        #expect(TerminalCustomKeys.parse("\\e[A\\t\\r\\\\") == "\u{1B}[A\t\r\\")
+        #expect(TerminalCustomKeys.parse("\\x03") == "\u{03}" && TerminalCustomKeys.parse("\\x1B") == "\u{1B}")
+        #expect(TerminalCustomKeys.parse("\\xZZ\\q\\") == "\\xZZ\\q\\")
+        #expect(TerminalCustomKeys.parse("plain") == "plain")
+        #expect(TerminalCustomKey(label: "Quit", keys: "q\\n").data == "q\n")
+    }
+
+    @Test("The user's keys are limited in number and length, kept as text, and a damaged list reads empty")
+    func customKeyLimits() {
+        #expect(TerminalCustomKeys.make(label: "  ", keys: "x") == nil)
+        #expect(TerminalCustomKeys.make(label: "ok", keys: "") == nil)
+        #expect(TerminalCustomKeys.make(label: String(repeating: "a", count: 13), keys: "x") == nil)
+        #expect(TerminalCustomKeys.make(label: "ok", keys: String(repeating: "x", count: 65)) == nil)
+        #expect(TerminalCustomKeys.make(label: " Quit ", keys: "q")?.label == "Quit")
+        let many = (0..<20).map { TerminalCustomKey(label: "k\($0)", keys: "x") }
+        let stored = TerminalCustomKeys.encode(many)
+        #expect(TerminalCustomKeys.decode(stored).count == TerminalCustomKeys.maxCount)
+        #expect(TerminalCustomKeys.decode("not json").isEmpty && TerminalCustomKeys.decode("[]").isEmpty)
+        let mixed = #"[{"label": "ok", "keys": "a"}, {"label": "", "keys": "b"}, {"label": "x", "keys": ""}]"#
+        #expect(TerminalCustomKeys.decode(mixed) == [TerminalCustomKey(label: "ok", keys: "a")])
+    }
+
     @Test("A long paste goes in pieces the hub accepts, in order")
     func pieces() {
         #expect(TerminalKeys.pieces(of: "").isEmpty)

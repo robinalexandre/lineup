@@ -1497,7 +1497,9 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   when the shell exits, when you leave the screen, after 30 minutes without a key, or when the
   hub stops answering; its whole process group is hung up. Open it from the device that
   will use it: another device cannot read or type into it. The rights page says where it
-  stands. Not yet: Windows, and the Apple apps.
+  stands. The key row and your own keys are on the web, iPhone and Mac (kept on the device,
+  12 at most, each sending only what you wrote when you tap it; opening a terminal runs
+  nothing by itself). Not yet: Windows, which needs ConPTY (see the hub reference).
 - **The queue under your hand** (feature `sessions_queue`, runner 1.19,
   [hub-api.md §8.17](hub-api.md#817-a-sessions-queue-under-the-users-hand)): a message still
   waiting for its computer can be edited, moved up or down and merged with the ones next to it,

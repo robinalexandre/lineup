@@ -4270,6 +4270,18 @@ of `GET /sessions/{id}/rights` a `terminal` block `{"computer", "idle_seconds": 
 "input"}, "output_chars", "kept_after_close": false}`. Terminals live in the hub's memory: a
 restart closes them all.
 
+- **The key row and the user's own keys** are the apps' own, never the hub's: Esc, Tab, sticky Ctrl
+  and Alt and the arrows send the usual control bytes, and a key the user defines (a label and what
+  it sends, written `\n`, `\t`, `\e`, `\x03`) is kept on that device only (the browser's local
+  storage on the web, the app's own settings on iPhone and Mac), at most 12 keys, a label of at most
+  12 characters and 64 characters sent. A key sends exactly what the user wrote, when tapped, and
+  nothing runs by itself on opening a terminal. The hub sees a key as any other typed data: no log.
+- **Windows (ConPTY)** is not built. The runner uses POSIX pseudo-terminals (`pty.fork`, `setsid`,
+  `killpg`); Windows would need a ConPTY session (`CreatePseudoConsole` through the `pywinpty` or
+  `ctypes` wrapper, a pipe pair read in threads), a job object to end the whole process tree where
+  POSIX ends the group, the user's own shell found (`pwsh`, then `cmd`), CRLF and resize handled by
+  ConPTY, and a Windows runner to test on. The switch already reports `off` there.
+
 ### 8.23 A computer's MCP servers and skills
 
 Feature `computers_mcp` in `GET /about` (listed with `sessions`; an older server lists none and
