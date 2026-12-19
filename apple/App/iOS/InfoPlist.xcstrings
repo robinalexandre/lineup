@@ -290,6 +290,35 @@
           }
         }
       }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineup uses speech recognition to dictate your messages to sessions. Your voice is processed on the device when the language allows it, else by Apple. Only the text you send goes to your hub."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineup usa el reconocimiento de voz para dictar tus mensajes a las sesiones. La voz se procesa en el dispositivo cuando el idioma lo permite; si no, la procesa Apple. Solo el texto que envías va a tu hub."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineup utilise la reconnaissance vocale pour dicter tes messages aux sessions. La voix est traitée sur l’appareil quand la langue le permet, sinon par Apple. Seul le texte que tu envoies va à ton hub."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineup 使用语音识别向会话听写你的消息。语言支持时在设备上处理语音，否则由 Apple 处理。只有你发送的文字会发到你的 hub。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

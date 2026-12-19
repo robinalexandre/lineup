@@ -16,6 +16,9 @@ settings:
     GENERATE_INFOPLIST_FILE: YES
 packages:
   HubKit: { path: Packages/HubKit }
+  # The terminal of a session (hub-api.md §8.22): SwiftTerm's TerminalView draws what the shell says.
+  # Linked into the two apps only, never into HubKit; pinned to an exact release.
+  SwiftTerm: { url: "https://github.com/migueldeicaza/SwiftTerm", exactVersion: 1.99.6 }
 targets:
   Lineup-iOS:
     type: application
@@ -44,6 +47,8 @@ targets:
       - { target: HubNotificationService }
       # The share sheet: what another app shares goes to the chat (ARCHITECTURE §12).
       - { target: HubShare-iOS }
+      # The terminal screen of a session (UIKit TerminalView).
+      - { package: SwiftTerm }
     settings:
       base:
         PRODUCT_NAME: Lineup
@@ -85,6 +90,8 @@ targets:
       - { target: HubWidgets-macOS }
       # The share sheet: what another app shares goes to the chat (ARCHITECTURE §12).
       - { target: HubShare-macOS }
+      # The terminal screen of a session (AppKit TerminalView).
+      - { package: SwiftTerm }
     settings:
       base:
         PRODUCT_NAME: Lineup

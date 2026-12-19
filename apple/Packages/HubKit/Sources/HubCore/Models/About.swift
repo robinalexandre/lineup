@@ -307,6 +307,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A session's dev servers, opened at the computer's own address (§8.15). Only with
     /// `sessions`; an older hub has no route for it.
     case sessionsDevServers = "sessions_dev_servers"
+    /// An interactive terminal in a session's folder, on a pseudo-terminal the runner owns (§8.22).
+    /// Only with `sessions`, a trusted device, and the computer's own switch (`terminal on`); an
+    /// older hub has no route for it.
+    case sessionsTerminal = "sessions_terminal"
     /// Commit, push and open a pull request from a session's folder (§8.19). Only with
     /// `sessions`; an older hub has no route for it. The app has no screen for it yet.
     case sessionsGit = "sessions_git"

@@ -47,11 +47,27 @@ public struct LocalSnapshot: Codable, Sendable, Hashable {
     public var pendingEfforts: [PendingEffort]
     /// What was typed to a session and not sent, by session id (DESIGN §6.7).
     public var sessionDrafts: [String: String]
+    /// The last messages sent from this device to each session, newest first (`ComposerAids`): to
+    /// recall one in the composer. Never a `!` shell command.
+    public var promptHistory: [String: PromptHistory]
+
+    /// One session's recalled messages, and when one was last added (the oldest sessions go first).
+    public struct PromptHistory: Codable, Sendable, Hashable {
+        public var prompts: [String]
+        public var updated: Date
+
+        public init(prompts: [String], updated: Date) {
+            self.prompts = prompts
+            self.updated = updated
+        }
+    }
 
     public init(
         runs: [String: RunState] = [:], checks: [String: Set<Int>] = [:], cooking: [String: Cooking] = [:],
-        timers: TimerBoard = TimerBoard(), pendingEfforts: [PendingEffort] = [], sessionDrafts: [String: String] = [:]
+        timers: TimerBoard = TimerBoard(), pendingEfforts: [PendingEffort] = [], sessionDrafts: [String: String] = [:],
+        promptHistory: [String: PromptHistory] = [:]
     ) {
+        self.promptHistory = promptHistory
         self.runs = runs
         self.checks = checks
         self.cooking = cooking
@@ -64,6 +80,7 @@ public struct LocalSnapshot: Codable, Sendable, Hashable {
         case runs, checks, cooking, timers
         case pendingEfforts = "pending_efforts"
         case sessionDrafts = "session_drafts"
+        case promptHistory = "prompt_history"
     }
 
     /// Each part is read on its own: one that no longer decodes is lost, not the whole file.
@@ -75,6 +92,7 @@ public struct LocalSnapshot: Codable, Sendable, Hashable {
         timers = (try? c.decodeIfPresent(TimerBoard.self, forKey: .timers)) ?? TimerBoard()
         pendingEfforts = (try? c.decodeIfPresent([PendingEffort].self, forKey: .pendingEfforts)) ?? []
         sessionDrafts = (try? c.decodeIfPresent([String: String].self, forKey: .sessionDrafts)) ?? [:]
+        promptHistory = (try? c.decodeIfPresent([String: PromptHistory].self, forKey: .promptHistory)) ?? [:]
     }
 }
 
@@ -224,6 +242,33 @@ public actor LocalState {
         let kept = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
         guard value.sessionDrafts[sessionID] != kept else { return }
         try update { $0.sessionDrafts[sessionID] = kept }
+    }
+
+    /// The last messages sent to a session from this device, newest first.
+    public func promptHistory(for sessionID: String) -> [String] {
+        value.promptHistory[sessionID]?.prompts ?? []
+    }
+
+    /// Remembers one more message sent to a session (`ComposerAids.remembered`): twenty per
+    /// session, thirty sessions, the least recently written dropped first.
+    public func rememberPrompt(_ prompt: String, for sessionID: String, at now: Date = Date()) throws {
+        let current = value.promptHistory[sessionID]?.prompts ?? []
+        let next = ComposerAids.remembered(current, adding: prompt)
+        guard next != current else { return }
+        try update { state in
+            state.promptHistory[sessionID] = LocalSnapshot.PromptHistory(prompts: next, updated: now)
+            if state.promptHistory.count > ComposerAids.historySessions {
+                let oldest = state.promptHistory.sorted { $0.value.updated < $1.value.updated }
+                    .prefix(state.promptHistory.count - ComposerAids.historySessions)
+                for (id, _) in oldest { state.promptHistory[id] = nil }
+            }
+        }
+    }
+
+    /// Forgets the messages recalled for a session (it was deleted).
+    public func forgetPromptHistory(for sessionID: String) throws {
+        guard value.promptHistory[sessionID] != nil else { return }
+        try update { $0.promptHistory[sessionID] = nil }
     }
 
     /// Drops the runs past their 6 hours, so the file does not grow with every workout.

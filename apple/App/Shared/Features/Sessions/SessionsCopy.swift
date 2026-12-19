@@ -198,6 +198,16 @@ enum SessionsClipboard {
         NSPasteboard.general.setString(string, forType: .string)
         #endif
     }
+
+    /// What the system clipboard holds as text, for a paste into the terminal.
+    @MainActor
+    static func text() -> String? {
+        #if os(iOS)
+        UIPasteboard.general.string
+        #else
+        NSPasteboard.general.string(forType: .string)
+        #endif
+    }
 }
 
 /// Days of the list, newest first, from each session's last activity.

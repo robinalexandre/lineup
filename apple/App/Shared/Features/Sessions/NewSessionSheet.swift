@@ -515,6 +515,8 @@ struct NewSessionSheet: View {
             if chosen?.supports(agent).prompts != true {
                 lines.append(SessionsRemoteCopy.string("sessions.remote.agent.codex.no_prompts"))
             }
+        } else if MachineAgent.isACP(agent) {
+            lines.append(SessionsRemoteCopy.string("sessions.remote.agent.acp.limits"))
         }
         return lines.joined(separator: " ")
     }

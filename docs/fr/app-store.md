@@ -454,8 +454,8 @@ App Store Connect › App Privacy. URL de la politique de confidentialité :
   que Lineup envoie va au serveur de l'utilisateur, que l'éditeur ne peut pas joindre, bilan
   d'usage compris (quels écrans et actions sont utilisés : des noms, des comptes et des
   durées, jamais de contenu ; le hub de l'utilisateur le garde et l'utilisateur peut le
-  couper). L'app n'a ni mesure d'audience envoyée à l'éditeur ou à quiconque, ni publicité, ni SDK de plantage, ni SDK tiers (son seul
-  paquet, swift-markdown d'Apple, tourne sur l'appareil). Les rapports de plantage viennent
+  couper). L'app n'a ni mesure d'audience envoyée à l'éditeur ou à quiconque, ni publicité, ni SDK de plantage, ni SDK tiers (ses paquets, swift-markdown d'Apple et le terminal open source
+  SwiftTerm, tournent sur l'appareil et n'ouvrent aucune connexion). Les rapports de plantage viennent
   du partage facultatif d'Apple, qui ne se déclare pas.
 - **Suivi** : non. `NSPrivacyTracking` vaut false et il n'y a aucun domaine de suivi.
 

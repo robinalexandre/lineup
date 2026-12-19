@@ -65,6 +65,9 @@ struct SessionRemotePanel: View {
     @AppStorage("sessions.takeOver.agreed") private var agreesToTakeOver = false
     @State private var confirmsEnd = false
     @State private var confirmsNow = false
+    /// The composer's aids (#570): dictation, and the last messages sent from this device.
+    @State private var dictation = Dictation()
+    @State private var recalled: [String] = []
 
     private struct ImageMarkup {
         var original: Data
@@ -188,6 +191,22 @@ struct SessionRemotePanel: View {
             draftLoaded = false
             if draft.isEmpty, let saved = await remote.draft(for: session.id) { draft = saved }
             draftLoaded = true
+        }
+        .task(id: session.id) { recalled = await remote.promptHistory(for: session.id) }
+        .onAppear {
+            dictation.onSpoken = { spoken in draft = ComposerAids.withSpoken(draft, spoken: spoken) }
+        }
+        .onDisappear { dictation.cancel() }
+        .onChange(of: dictation.problem) { _, found in
+            guard let found else { return }
+            problem = SessionsRemoteCopy.dictation(found)
+        }
+        // "Citer dans le message" in the transcript puts the quote here, after what is typed.
+        .onChange(of: remote.quotes[session.id]) { _, text in
+            guard text != nil, let quote = remote.takeQuote(for: session.id) else { return }
+            if shellMode { leaveShell() }
+            draft = ComposerAids.withQuote(draft, selected: quote)
+            composerFocused = true
         }
         .task(id: DraftKey(session: session.id, text: draft)) {
             guard draftLoaded else { return }
@@ -378,8 +397,9 @@ struct SessionRemotePanel: View {
             && RemoteCommand.openInTerminal(session.open, commands: remote.commands(for: session.id), now: HubClock.now)
     }
 
-    /// What a Codex session cannot do from here, said once above the composer.
+    /// What a Codex or an ACP agent's session cannot do from here, said once above the composer.
     private var agentNotes: [String] {
+        if MachineAgent.isACP(agent) { return [SessionsRemoteCopy.string("sessions.remote.agent.acp.limits")] }
         guard agent == MachineAgent.codex else { return [] }
         var notes = [SessionsRemoteCopy.string("sessions.remote.agent.codex.limits")]
         if !agentSupports.prompts { notes.append(SessionsRemoteCopy.string("sessions.remote.agent.codex.no_prompts")) }
@@ -564,6 +584,75 @@ struct SessionRemotePanel: View {
 
     private func sendNowByKey() { sendDraft(now: true) }
 
+    // MARK: Aids: dictation and the last messages (#570)
+
+    /// The microphone, where the Speech framework takes the app's language: a tap starts and stops
+    /// the dictation, a long press lists the last messages sent from this device to the session.
+    /// Without dictation, the list alone, once there is one.
+    @ViewBuilder
+    private var aidsMenu: some View {
+        if dictation.isSupported {
+            Menu {
+                recalledItems
+            } label: {
+                Label(
+                    SessionsRemoteCopy.string(
+                        dictation.isListening ? "sessions.remote.composer.dictate.stop" : "sessions.remote.composer.dictate"),
+                    systemImage: dictation.isListening ? "mic.fill" : "mic"
+                )
+                .labelStyle(.iconOnly)
+                .foregroundStyle(dictation.isListening ? Color.hub.tint : Color.secondary)
+                .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+            } primaryAction: {
+                Task { await dictation.toggle() }
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.borderless)
+            .fixedSize()
+            .help(SessionsRemoteCopy.string("sessions.remote.composer.dictate.help"))
+            .accessibilityIdentifier("SessionComposerDictate")
+        } else if !recalled.isEmpty {
+            Menu {
+                recalledItems
+            } label: {
+                Label(SessionsRemoteCopy.string("sessions.remote.composer.history"), systemImage: "clock.arrow.circlepath")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.borderless)
+            .fixedSize()
+            .help(SessionsRemoteCopy.string("sessions.remote.composer.history.help"))
+            .accessibilityIdentifier("SessionComposerHistory")
+        }
+    }
+
+    @ViewBuilder
+    private var recalledItems: some View {
+        Section(SessionsRemoteCopy.string("sessions.remote.composer.history")) {
+            if recalled.isEmpty {
+                Text(SessionsRemoteCopy.string("sessions.remote.composer.history.empty"))
+            } else {
+                ForEach(recalled, id: \.self) { prompt in
+                    Button(Self.preview(of: prompt)) { recall(prompt) }
+                }
+            }
+        }
+    }
+
+    /// The first line of a recalled message, short enough for a menu.
+    static func preview(of prompt: String) -> String {
+        let line = prompt.split(whereSeparator: \.isNewline).first.map(String.init) ?? prompt
+        return line.count > 80 ? String(line.prefix(80)) + "…" : line
+    }
+
+    /// A message to send again: in an empty box it is the box; after what is typed it comes below,
+    /// so nothing typed is lost.
+    private func recall(_ prompt: String) {
+        draft = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? prompt : draft + "\n\n" + prompt
+        composerFocused = true
+    }
+
     private var composerRow: some View {
         composerContainer {
             TextField(SessionsRemoteCopy.string("sessions.remote.composer.placeholder"), text: $draft, axis: .vertical)
@@ -596,6 +685,7 @@ struct SessionRemotePanel: View {
 
             modelEffortMenus
             if takesImages { attachMenu }
+            aidsMenu
             if offersShell { shellToggle }
             contextGauge
 
@@ -1089,6 +1179,7 @@ struct SessionRemotePanel: View {
             return
         }
         problem = nil
+        dictation.cancel()
         let attachments = takesImages ? images.compactMap { RemoteImage(data: $0.data) } : []
         let message = RemoteSend(
             sessionID: session.id, text: String(text.prefix(20_000)), permissionMode: mode == "default" ? nil : mode,
@@ -1102,6 +1193,9 @@ struct SessionRemotePanel: View {
         draftKey = UUID().uuidString.lowercased()
         onSend()
         Task {
+            // Kept on this device for "Derniers messages"; a `!` command never comes through here.
+            await remote.rememberPrompt(typedText, for: session.id)
+            recalled = await remote.promptHistory(for: session.id)
             let outcome = await remote.send(
                 message, key: typed.key, machine: session.machine, label: SessionsRemoteCopy.messageLabel(text))
             switch outcome {

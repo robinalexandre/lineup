@@ -141,6 +141,16 @@ public struct MachineAgent: Codable, Hashable, Sendable, Identifiable {
         efforts = c.lossy(String.self, .efforts).filter { !$0.isEmpty }
     }
 
+    /// The agents the runner drives through the Agent Client Protocol (runner 1.22): Gemini CLI,
+    /// OpenCode, GitHub Copilot CLI and Cursor CLI. They take text only (the web app's `acpLimits`).
+    public static let acp = ["gemini", "opencode", "copilot", "cursor"]
+
+    /// Whether `agent` is one of those.
+    public static func isACP(_ agent: String?) -> Bool {
+        guard let agent else { return false }
+        return acp.contains(agent)
+    }
+
     /// The product name people know: Claude Code, Codex, Gemini CLI, OpenCode, GitHub Copilot CLI,
     /// Cursor CLI, else the hub's id.
     public static func name(of agent: String?) -> String {
@@ -179,6 +189,9 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     /// Shell commands from the app, the computer's own switch (`session_remote.py shell on`) as
     /// its runner last said; `nil` from a runner older than 1.3 or an older hub.
     public var shell: ComputerSwitch?
+    /// Interactive terminals (§8.22, `sessions_terminal`), the computer's own switch
+    /// (`session_remote.py terminal on`) as its runner last said; `nil` from an older hub or runner.
+    public var terminal: ComputerSwitch?
     /// Its runner is behind the hub's expected version; `false` from an older hub.
     public var runnerNeedsUpdate: Bool
     /// The worktree clean-up preview its runner reported; `nil` from an older hub or runner.
@@ -190,8 +203,10 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
         machine: String, enabled: Bool = false, computer: ComputerSwitch? = nil, runner: Bool = false,
         online: Bool = false, lastPollAt: Date? = nil, repos: [RemoteRepo] = [], coder: Bool = false,
         runnerVersion: String? = nil, ready: Bool = false, shell: ComputerSwitch? = nil, runnerNeedsUpdate: Bool = false,
-        cleanup: CleanupPreview? = nil, agents: [MachineAgent] = MachineAgent.claudeOnly
+        cleanup: CleanupPreview? = nil, agents: [MachineAgent] = MachineAgent.claudeOnly,
+        terminal: ComputerSwitch? = nil
     ) {
+        self.terminal = terminal
         self.agents = agents
         self.cleanup = cleanup
         self.runnerNeedsUpdate = runnerNeedsUpdate
@@ -209,7 +224,7 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case machine, enabled, computer, runner, online, repos, coder, ready, shell, cleanup, agents
+        case machine, enabled, computer, runner, online, repos, coder, ready, shell, cleanup, agents, terminal
         case lastPollAt = "last_poll_at"
         case runnerVersion = "runner_version"
         case runnerNeedsUpdate = "runner_needs_update"
@@ -229,6 +244,7 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
         runnerVersion = try? c.decodeIfPresent(String.self, forKey: .runnerVersion)
         ready = (try? c.decodeIfPresent(Bool.self, forKey: .ready)) ?? false
         shell = try? c.decodeIfPresent(ComputerSwitch.self, forKey: .shell)
+        terminal = try? c.decodeIfPresent(ComputerSwitch.self, forKey: .terminal)
         cleanup = try? c.decodeIfPresent(CleanupPreview.self, forKey: .cleanup)
         agents = c.contains(.agents) ? c.lossy(MachineAgent.self, .agents) : MachineAgent.claudeOnly
     }
@@ -262,6 +278,19 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     /// The computer runs shell commands from the app: its runner said `on`. Off, unknown or not
     /// said (a runner older than 1.3) all read as off.
     public var runsShell: Bool { shell == .on }
+
+    /// The computer takes terminals from the app (§8.22): its runner said `on`.
+    public var runsTerminal: Bool { terminal == .on }
+
+    /// Why a terminal cannot open on this computer now; `nil` when it can. `.off` is the switch
+    /// (`session_remote.py terminal on`), `.unsaid` a runner older than 1.22 or a hub without it.
+    public var terminalBlocker: TerminalBlocker? {
+        switch terminal {
+        case .on: nil
+        case .off: .off
+        case .unknown, nil: .unsaid
+        }
+    }
 
     /// The repository a new session starts in when none is chosen.
     public var defaultRepo: RemoteRepo? { repos.first(where: \.isDefault) ?? repos.first }

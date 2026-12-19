@@ -24,7 +24,7 @@ docs/app-store.md ("App Privacy"), docs/privacy.md and `PrivacyInfo.xcprivacy` s
 
 The app has no analytics sent to the publisher or anyone else (the usage summary above stays
 on the user's own hub), no advertising, no crash SDK, no third-party SDK that collects
-anything (its one package, swift-markdown, is Apple's and runs on the device). Crash reports
+anything (its packages are swift-markdown, Apple's, and SwiftTerm, an open-source terminal view; both run on the device and open no connection). Crash reports
 come from Apple's own opt-in sharing, which the developer does not declare.
 
 ### What the push relay keeps
