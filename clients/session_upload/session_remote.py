@@ -8064,25 +8064,41 @@ FORK_UNTRUSTED_WORDS = (
 )
 
 
-def source_untrusted(files: Files, session_id: str, folder: str) -> bool:
-    """Whether a session works on code that may come from a fork, deciding closed: its folder
-    is, or is inside, a worktree this runner recorded as made from a fork (resolved through the
-    git top level), the session is recorded on such a worktree, its branch is a ``pr/`` one, it
-    sits on a detached HEAD in a worktree this runner made, or it is a git folder whose branch
-    cannot be read. A folder that is not a git repository is not."""
-    made = made_worktrees(files).values()
+def has_git_entry(folder: str) -> bool:
+    """A ``.git`` file or folder in ``folder`` or one of its parents."""
+    path = os.path.realpath(folder)
+    while True:
+        if os.path.lexists(os.path.join(path, ".git")):
+            return True
+        parent = os.path.dirname(path)
+        if parent == path:
+            return False
+        path = parent
+
+
+def source_untrusted(files: Files, paths: Any, session_id: str) -> bool:
+    """Whether a session works on code that may come from a fork, deciding closed, from the
+    folder it started in and the one it works in now: either one untrusted is enough."""
+    folders = {f for f in (session_cwd(paths, session_id), latest_cwd(paths, session_id)) if f}
+    return any(_folder_untrusted(files, session_id, folder) for folder in folders)
+
+
+def _folder_untrusted(files: Files, session_id: str, folder: str) -> bool:
+    """The runner's own records first: the session recorded on a worktree made from a fork, or
+    the folder inside one, whatever git answers. Then git: its top level inside such a worktree,
+    a ``pr/`` branch, a detached HEAD in a worktree made here, or a branch that cannot be read.
+    When git fails the folder is trusted only if neither it nor a parent holds a ``.git`` entry
+    and it is in no worktree this runner made; git's own words are never read."""
+    made = list(made_worktrees(files).values())
     if any(entry.get("fork") and session_id in entry.get("sessions", []) for entry in made):
         return True
-    inside_tree = _git(folder, "rev-parse", "--show-toplevel")
-    if inside_tree.returncode != 0:
-        return "not a git repository" not in inside_tree.stderr.lower()
-    top = inside_tree.stdout.strip()
-    if not top:
+    if any(entry.get("fork") and inside(folder, entry["path"]) for entry in made):
         return True
-    if any(
-        entry.get("fork") and (inside(folder, entry["path"]) or inside(top, entry["path"]))
-        for entry in made
-    ):
+    inside_tree = _git(folder, "rev-parse", "--show-toplevel")
+    top = inside_tree.stdout.strip()
+    if inside_tree.returncode != 0 or not top:
+        return has_git_entry(folder) or any(inside(folder, entry["path"]) for entry in made)
+    if any(entry.get("fork") and inside(top, entry["path"]) for entry in made):
         return True
     head = _git(top, "symbolic-ref", "--short", "-q", "HEAD")
     if head.returncode == 1:
@@ -8114,7 +8130,7 @@ def fork_refusal(runner: Runner, command: dict[str, Any]) -> str | None:
     point = rewind_point(runner.paths, fork["session_id"], fork["message_uuid"])
     if isinstance(point, str):
         return REWIND_WORDS.get(point, REWIND_WORDS["failed"])
-    if source_untrusted(runner.files, fork["session_id"], source):
+    if source_untrusted(runner.files, runner.paths, fork["session_id"]):
         return FORK_UNTRUSTED_WORDS
     return None
 
@@ -8246,7 +8262,7 @@ def rewind_answer(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
         source = latest_cwd(runner.paths, session_id)
         if not source or not os.path.isdir(source) or not allowed(runner.config, source):
             return _refused("not_allowed")
-        if source_untrusted(runner.files, session_id, source):
+        if source_untrusted(runner.files, runner.paths, session_id):
             return _refused("fork_untrusted")
         return {"result": "done", "data": {}}
     folder, why = rewind_folder(runner, session_id)

@@ -571,26 +571,65 @@ def test_a_subfolder_of_a_worktree_made_from_a_fork_is_untrusted_too(paired, wor
     write_transcript(paired, sub, session=PRSRC, project="-sub")
     found = switched(paired, "allow")
     assert refused_fork(found, PRSRC, branch="feat/other") == sr.FORK_UNTRUSTED_WORDS
-    assert sr.source_untrusted(paired, PRSRC, str(sub)) is True
+    assert untrusted(paired, PRSRC, sub) is True
+
+
+def untrusted(paired, session, folder):
+    """The session's transcript says it works in ``folder``; whether the runner holds it so."""
+    write_transcript(paired, folder, session=session, project="-probe")
+    return sr.source_untrusted(paired, paired.paths, session)
 
 
 def test_a_branch_switched_or_a_detached_head_inside_such_a_worktree_changes_nothing(paired, work):
     path = sr.worktree_for(str(work), "feat/looks-fine")
     sr.remember_worktree(paired, "widgets", str(work), "feat/looks-fine", path, True, fork=True)
     git(path, "switch", "-q", "-c", "innocent-name")
-    assert sr.source_untrusted(paired, PRSRC, path) is True
+    assert untrusted(paired, PRSRC, path) is True
     git(path, "checkout", "-q", "--detach")
-    assert sr.source_untrusted(paired, PRSRC, path) is True
+    assert untrusted(paired, PRSRC, path) is True
+
+
+def test_a_recorded_fork_worktree_with_a_broken_git_file_is_untrusted(paired, work):
+    path = sr.worktree_for(str(work), "feat/looks-fine")
+    sr.remember_worktree(paired, "widgets", str(work), "feat/looks-fine", path, True, fork=True)
+    Path(path, ".git").write_text("not a gitdir line\n")
+    assert sr._git(path, "rev-parse", "--show-toplevel").returncode != 0
+    assert untrusted(paired, PRSRC, path) is True
+    # Even a worktree made here that is not from a fork stays closed when git cannot be read.
+    mine = sr.worktree_for(str(work), "feat/mine")
+    sr.remember_worktree(paired, "widgets", str(work), "feat/mine", mine, True)
+    Path(mine, ".git").write_text("not a gitdir line\n")
+    assert untrusted(paired, FORKED, mine) is True
+
+
+def test_a_session_that_started_in_a_fork_worktree_and_moved_out_is_untrusted(paired, work):
+    path = sr.worktree_for(str(work), "feat/looks-fine")
+    sr.remember_worktree(paired, "widgets", str(work), "feat/looks-fine", path, True, fork=True)
+    out = Path(work, "other")
+    out.mkdir()
+    rows = [
+        entry("user", U1, None, "first", path),
+        entry("assistant", A1, U1, [{"type": "text", "text": "one"}], out),
+        entry("user", U2, A1, "second", out),
+    ]
+    write_transcript(paired, out, session=PRSRC, rows=rows, project="-moved")
+    assert sr.session_cwd(paired.paths, PRSRC) == str(path)
+    assert sr.latest_cwd(paired.paths, PRSRC) == str(out)
+    assert sr.source_untrusted(paired, paired.paths, PRSRC) is True
+    # The other way round: started in an ordinary folder, now in the fork worktree.
+    rows = [entry("user", U1, None, "first", out), entry("user", U2, U1, "second", path)]
+    write_transcript(paired, out, session=FORKED, rows=rows, project="-moved")
+    assert sr.source_untrusted(paired, paired.paths, FORKED) is True
 
 
 def test_a_detached_head_in_a_worktree_the_runner_made_is_untrusted(paired, work):
     path = sr.worktree_for(str(work), "feat/mine")
     sr.remember_worktree(paired, "widgets", str(work), "feat/mine", path, True)
-    assert sr.source_untrusted(paired, PRSRC, path) is False
+    assert untrusted(paired, PRSRC, path) is False
     git(path, "checkout", "-q", "--detach")
-    assert sr.source_untrusted(paired, PRSRC, path) is True
+    assert untrusted(paired, PRSRC, path) is True
     git(work, "checkout", "-q", "--detach")
-    assert sr.source_untrusted(paired, PRSRC, str(work)) is False, "one's own checkout is fine"
+    assert untrusted(paired, PRSRC, str(work)) is False, "one's own checkout is fine"
 
 
 def test_a_session_recorded_on_a_fork_worktree_stays_untrusted_when_its_folder_moved(
@@ -601,8 +640,8 @@ def test_a_session_recorded_on_a_fork_worktree_stays_untrusted_when_its_folder_m
     sr.note_session(paired, path, PRSRC)
     elsewhere = Path(work, "other")
     elsewhere.mkdir()
-    assert sr.source_untrusted(paired, PRSRC, str(elsewhere)) is True
-    assert sr.source_untrusted(paired, FORKED, str(elsewhere)) is False
+    assert untrusted(paired, PRSRC, elsewhere) is True
+    assert untrusted(paired, FORKED, elsewhere) is False
 
 
 def test_a_git_folder_whose_branch_cannot_be_read_is_untrusted_and_a_plain_folder_is_not(
@@ -610,7 +649,8 @@ def test_a_git_folder_whose_branch_cannot_be_read_is_untrusted_and_a_plain_folde
 ):
     plain = tmp_path / "plain"
     plain.mkdir()
-    assert sr.source_untrusted(paired, PRSRC, str(plain)) is False
+    assert untrusted(paired, PRSRC, plain) is False
+    assert not sr.has_git_entry(str(plain))
     real = sr._git
 
     def failing(folder, *args):
@@ -619,7 +659,7 @@ def test_a_git_folder_whose_branch_cannot_be_read_is_untrusted_and_a_plain_folde
         return real(folder, *args)
 
     monkeypatch.setattr(sr, "_git", failing)
-    assert sr.source_untrusted(paired, PRSRC, str(work)) is True
+    assert untrusted(paired, PRSRC, work) is True
 
 
 def test_an_ordinary_session_is_still_forked_in_the_same_folder_and_in_a_new_worktree(paired, work):
