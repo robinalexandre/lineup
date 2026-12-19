@@ -1276,6 +1276,17 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   request. Every one of these takes the bar sending takes: a trusted app, the computer's
   switches on. Not yet run against a real Claude Code: the id of a task is taken from its
   sub-agent's stream, and a task Claude Code does not know is said so.
+- **A session's files** (feature `sessions_files`, runner 1.22,
+  [hub-api.md §8.21](hub-api.md#821-a-sessions-files)): a "Files" view next to "Changes" lists the
+  files of the session's folder (what git tracks or does not ignore, by name, with a search),
+  opens one read-only (Markdown drawn, images and PDFs previewed, text redacted and cut) and
+  inserts its path in the message box with "Mention in message". A photo or a file picked on
+  the device can be added to a folder of the worktree from a trusted app, after a confirmation
+  that shows the exact path, never over an existing file. It needs two switches on the computer,
+  set there and nowhere else: `session_remote.py files allow` (off by default: until then the
+  view says so) and `files --upload allow` for adding. The same rules as a message: only a
+  folder this computer offers to the app, never a `.env`-like or key file (not listed, not read,
+  not written), no link followed, no ignored file, every size capped, nothing stored on the hub.
 - **Under a session's transcript,** when its computer is ready (open or closed: a closed
   session is resumed): a box to write to the session, with its mode (ask before acting,
   accept edits, plan first). A computer asleep or offline still takes the message, which

@@ -1,6 +1,6 @@
 ---
 source: docs/lineup-web.md
-source-sha256: f9029e15a430bc4e7eaf216e7da9aa9f6b3aba3c2dd4da3e1ec11ac93a195e1b
+source-sha256: 23e59e348fc4f076b5367b812a4b2d98662481ffa09a8872a9b728f406cbe81f
 ---
 
 # Lineup sur le web
@@ -24,7 +24,9 @@ que son `dist/` dans l'image de l'agent, où `lineup_web.py` la sert à `/lineup
 - un chemin qui n'est pas un fichier de la compilation est une route de l'app
   (`/lineup/pr/<id>`) et reçoit `index.html` ; un fichier manquant reste un 404 ;
 - chaque réponse porte une Content-Security-Policy stricte (`script-src 'self'`, pas de
-  script en ligne, pas de tiers), `X-Frame-Options: DENY` et `noindex`.
+  script en ligne, pas de tiers ; `frame-src blob:` seulement pour qu'un PDF de session
+  s'affiche en aperçu depuis les octets que l'app a elle-même mis dans un blob),
+  `X-Frame-Options: DENY` et `noindex`.
 
 L'app ne parle qu'à `/hub/v1` sur la même origine, donc elle n'a pas besoin de CORS. Le
 jeton de l'appareil est gardé dans le `localStorage` du navigateur pour cette origine ;

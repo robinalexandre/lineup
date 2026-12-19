@@ -229,7 +229,8 @@ Device = {
   changes in its folder, and the user's notes on them, §8.12) and `sessions_worktrees` (a
   computer's worktrees listed and removed on demand, §8.13) and `computers_clis` (a computer's
   agent programs, their sign-in and update, its checks and log, §8.18) and `sessions_dev_servers` (a session's dev servers, opened at the
-  computer's own address, §8.15) and `sessions_git` (commit, push and open a pull request from a session's folder, §8.19) and `sessions_from_issue` (a session
+  computer's own address, §8.15) and `sessions_git` (commit, push and open a pull request from a session's folder, §8.19) and `sessions_files` (a session's files listed, opened and
+  added to, §8.21) and `sessions_from_issue` (a session
   started from an issue or a pull request on a chosen base, §8.4) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
@@ -3375,7 +3376,7 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "awake": "on" | "off" | null}],             // kept awake while a session runs, its
                                                             // own switch (null: no runner, or one
                                                             // older than 1.10)
- "expected_versions": {"uploader": "1.7", "runner": "1.20"}}
+ "expected_versions": {"uploader": "1.7", "runner": "1.22"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
@@ -4040,6 +4041,7 @@ show and to send to the session. The runner's poll carries `git_writes` and its 
   folder again.
 - Not in this version: a message drafted by a model, GitLab and Azure DevOps pull requests, and
   the apps' screens.
+
 ### 8.20 A session's own status and phase
 
 Feature `sessions_status` in `GET /about` (listed with `sessions`; an older hub lists none, and
@@ -4058,6 +4060,48 @@ an app shows nothing of it). A session says, in its own words, where it stands.
   in_review` (`--clear`), on the computer's own token, so a session can only speak for its
   own computer. Reaching it through an MCP server, with a token kind of its own and scopes,
   is not built (issue 411).
+
+### 8.21 A session's files
+
+Feature `sessions_files` in `GET /about` (listed with `sessions`; an older server lists none and
+answers `404` on these routes), runner 1.22 and later. The app lists the files of a session's
+folder (what git tracks, and what it does not ignore), opens one read-only and, from a trusted
+device, adds one to a folder of the worktree. Nothing is stored on the hub: a request waits in
+its memory for the session's own computer, the answer goes to the app that waits for it and is
+dropped, and an upload's bytes leave the hub's memory as soon as the runner takes them.
+
+Two switches on the computer, set there and nowhere else (`remote.json`, which the hub never
+writes): `session_remote.py files allow` (off by default: until then every route answers `409
+files_off`) and `files --upload allow` (a second one, for adding a file: `409 upload_off`
+otherwise). The runner's poll carries them as `files` and `files_upload` (`"on"` or `"off"`) and
+the poll answer an optional `file_requests: [{"id": "fl_…", "session_id", "op": "tree" | "read" |
+"upload", …}]`.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /sessions/{id}/files?q=` | | `{"session_id", "name", "branch", "truncated", "files": [{"path", "size"}]}`: the paths git lists, sorted, at most 5 000 (`truncated` past that); `q` keeps the paths that hold it, whatever the case |
+| `GET /sessions/{id}/files/content?path=` | | `{"path", "size", "kind": "text" \| "image" \| "pdf" \| "binary" \| "too_large", "type", "text", "data", "truncated", "redacted"}`: `text` redacted and cut at 200 000 characters; `data` the bytes in base64 for an image (1.5 MB at most) or a PDF (3 MB at most), checked by their first bytes; `binary` and `too_large` only named |
+| `POST /sessions/{id}/files/upload` | `{"dir": "src", "name": "photo.png", "data": base64, "confirmed": true}` | `201 {"path", "size"}`. A trusted device only (`403`); `422 invalid` without `confirmed`, for a path or name that is not plain, or for data over 4 MB; `409 exists` over an existing file (never replaced); `Idempotency-Key` honoured |
+| `POST /sessions/remote/runner/file-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "data"?}` | `{"kept": true}` |
+
+Errors of the three app routes: `404` for an unknown session or file; `409 runner_offline`,
+`runner_too_old`, `files_off`, `upload_off`, `not_allowed` (the folder is not one the computer
+offers), `not_git`, `exists`; `403 secret_file`; `413 too_large`; `422 invalid`; `502 failed`;
+`504 runner_timeout` (the runner took the request but did not answer within 30 seconds).
+
+- **Secrets**: a `.env`-like file (`.env`, `.env.*`, `.envrc`), a key or certificate (`*.pem`,
+  `*.key`, `*.p12`, `id_rsa`…), `.netrc`, `.npmrc`, `.pypirc`, `credentials`, and anything under
+  `.git`, `.ssh`, `.aws` or `.gnupg` is never listed, never read and never written, by the runner
+  and again by the hub (`403 secret_file` before anything is queued).
+- **Folders**: only a session's folder inside one the computer offers to the app, found from its
+  transcript, and its git top. A path is relative, with `/`, with no `..`; a link is never
+  followed, in a path or at its end; an ignored file is not listed and not read.
+- **Reading**: text is redacted on the computer and again on the hub; the runner reads at most
+  200 000 bytes of text, and sends an image or a PDF only whole.
+- **Adding** never replaces: the file is created exclusively, so an existing name (a link
+  included) is refused with `exists`. The name is one plain component; the folder must already
+  exist in the worktree.
+- Requests are kept in the hub's memory only and expire within a minute or two.
 
 ## 9. Guides, workouts, meals
 
@@ -4643,6 +4687,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/remote/runner/dev-servers`, `POST /sessions/remote/runner/dev-server-requests/{id}` | `runner` | §8.15 |
 | `GET /sessions/{id}/git`, `POST …/git/refresh`, `/git/commit`, `/git/push`, `GET …/git/pull-request/draft`, `POST …/git/pull-request` (feature `sessions_git`; every write needs a trusted device) | `app` | §8.19 |
 | `POST /sessions/remote/runner/git-requests/{id}` | `runner` | §8.19 |
+| `GET /sessions/{id}/files`, `GET /sessions/{id}/files/content`, `POST /sessions/{id}/files/upload` (feature `sessions_files`; an upload needs a trusted device) | `app` | §8.21 |
+| `POST /sessions/remote/runner/file-requests/{id}` | `runner` | §8.21 |
 | `GET /sessions/{id}/handover`, `POST`, `DELETE /sessions/{id}/continuation`, `GET`, `PUT /sessions/handover/settings`, `POST /sessions/{id}/handoff` (feature `sessions_handoff`; a hand-off and a choice or the setting turned on need a trusted device) | `app` | §8.16 |
 | `POST /sessions/remote/runner/changes` (`{"session_id", "request"?: "ch_…", "changes": RunnerChanges}` or `{"session_id", "request"?, "error": "not_found" \| "not_allowed" \| "not_git"}`; `RunnerChanges` is `Changes` with each list `{"files": [RunnerDiff file + "image"?], "truncated"}`) | `runner` | §8.12 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |

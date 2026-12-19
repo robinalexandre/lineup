@@ -35,6 +35,7 @@ import { useNow } from '../../../shared/hooks';
 import { useOptimistic } from '../../../shared/optimistic';
 import { useToast } from '../../../shared/toast';
 import { commandWorkStatus } from '../../../shared/workStatus';
+import { onMention, takeMentions, withMentions } from '../files/mention';
 import { Glyph } from '../Glyph';
 import { placeOf } from '../model';
 import { remoteCopy } from './copy';
@@ -373,6 +374,15 @@ function Composer({
   const fileInput = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
+  // Paths the Files view marked "Mention in message" join what is typed (docs/hub-api.md §8.21).
+  useEffect(() => {
+    const take = () => {
+      const paths = takeMentions(sessionId);
+      if (paths.length > 0) setText((current) => withMentions(current, paths));
+    };
+    take();
+    return onMention(take);
+  }, [sessionId]);
   const [mode, setMode] = useState(startingMode(modes, defaultMode));
   // Null: not touched, the session keeps what its last message used. A pick applies from the next message.
   const [pickedModel, setPickedModel] = useState<string | null>(null);

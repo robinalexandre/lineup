@@ -644,7 +644,9 @@ FEATURES: tuple[Feature, ...] = (
         # saved quick commands per repo, offered before a free `!` command;
         # each session's coding agent, and new sessions with Codex (``agent``, per computer);
         # one prompt raced by several agents and models, compared, one kept (§8.10);
-        # each session's changes and the notes on them (hub_session_changes.py, §8.12).
+        # each session's changes and the notes on them (hub_session_changes.py, §8.12);
+        # each session's files, listed and opened read-only, and a file added from a trusted
+        # device (hub_session_files.py, §8.16).
         # a session started from an issue or a pull request, on a base chosen in the app.
         # a push when a run or a terminal session finishes, fails or stops, and each
         # device's delivery rules for the pushes of sessions (§11.3);
@@ -683,6 +685,7 @@ FEATURES: tuple[Feature, ...] = (
             "computers_clis",
             "sessions_dev_servers",
             "sessions_git",
+            "sessions_files",
             "sessions_queue",
             "sessions_take_over",
             "sessions_status",

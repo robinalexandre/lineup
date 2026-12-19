@@ -131,6 +131,8 @@ def test_every_answer_carries_the_strict_csp(dist):
     assert "connect-src 'self'" in CSP
     assert "img-src 'self' data:" in CSP
     assert "frame-ancestors 'none'" in CSP
+    # A session's PDF preview (§8.21): a blob made by the app's own script, nothing else.
+    assert "frame-src blob:" in CSP and "object-src 'none'" in CSP
     assert "unsafe-inline" not in CSP
     assert "unsafe-eval" not in CSP
 

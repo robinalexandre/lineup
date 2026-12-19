@@ -193,6 +193,7 @@ from lineup_agent.hub_session_changes import router as hub_session_changes_route
 from lineup_agent.hub_session_ci_watch import router as hub_session_ci_watch_router
 from lineup_agent.hub_session_ci_watch import serve as serve_ci_watch
 from lineup_agent.hub_session_drafts import router as hub_session_drafts_router
+from lineup_agent.hub_session_files import router as hub_session_files_router
 from lineup_agent.hub_session_git import GitWrites
 from lineup_agent.hub_session_git import router as hub_session_git_router
 from lineup_agent.hub_session_handover import router as hub_session_handover_router
@@ -3507,6 +3508,7 @@ def start_hub(
             "computers_clis",
             "sessions_dev_servers",
             "sessions_git",
+            "sessions_files",
             "sessions_queue",
             "sessions_status",
         }
@@ -5121,6 +5123,7 @@ app.include_router(hub_worktree_manage_router)
 app.include_router(hub_agent_clis_router)
 app.include_router(hub_dev_servers_router)
 app.include_router(hub_session_git_router)
+app.include_router(hub_session_files_router)
 app.include_router(hub_sessions_remote_router)
 app.include_router(hub_queue_routes_router)
 app.include_router(hub_automations_router)
