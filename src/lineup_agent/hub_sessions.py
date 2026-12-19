@@ -3069,6 +3069,10 @@ async def with_prs(request: Request, store: SessionStore, sessions: list[dict[st
     (hub_session_prs, API §8.3); the PRs are read here, the sessions' branches off the loop."""
     index = hub_session_prs.pr_index(request)
     await run_in_threadpool(hub_session_prs.enrich, store, sessions, index)
+    workers = getattr(request.app.state, "hub_workers", None)
+    if workers is not None:
+        # The session that started it and the workers it started (hub_session_workers.py, §8.24).
+        await run_in_threadpool(workers.enrich, store, sessions)
 
 
 @router.get("/sessions")

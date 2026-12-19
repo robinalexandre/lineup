@@ -105,9 +105,13 @@ new routes and an optional `continuations` list on `GET /sessions/usage`: an app
 them only where the name is listed, an older app never calls them and ignores the list, and
 the runner is unchanged.
 A coordinator session's workers (`sessions_workers`, listed with `sessions`,
-[hub-api.md §8.24](hub-api.md#824-a-coordinator-session-and-its-workers)) are new routes only,
-off until turned on for a computer: an app shows the dock and the settings only where the
-name is listed, and an older app never calls them.
+[hub-api.md §8.24](hub-api.md#824-a-coordinator-session-and-its-workers)) are new routes,
+two optional fields on a session (`worker_of`, `workers`) and on a claimed message
+(`coordinator`, `workers`), and an optional `workers` on the runner's poll, off until turned on
+for a computer: an app shows the dock and the settings only where the name is listed, and an
+older app never calls them and shows workers as plain sessions. A runner older than 1.23 ignores
+the fields and gives no session the `lineup` command; the settings say it needs an update. An
+older hub sends no such field, so runner 1.23 offers the command to nobody.
 Several items of a PR sent in one message (`dev_batch_send`, listed with `sessions`,
 [hub-api.md §8.5](hub-api.md#85-a-pull-requests-or-a-runs-news-sent-to-its-session)) is the
 draft's new topic `batch` with its optional `items`: an older server lists no such name, so the

@@ -218,6 +218,10 @@ export interface SessionSummary {
   /** The issue or pull request the session was started from (`sessions_from_issue`); its pull
    * request, once one is opened on its branch, is in `prs`. Absent on an older hub. */
   source?: SessionSource | null;
+  /** The session that started this one as a worker, and how many workers it started itself
+   * (`sessions_workers`, §8.24); null for neither, absent on an older hub. */
+  worker_of?: { id: string; title: string | null; state: string } | null;
+  workers?: { running: number; total: number } | null;
 }
 
 export interface SessionSource {

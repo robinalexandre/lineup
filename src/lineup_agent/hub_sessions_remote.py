@@ -1475,7 +1475,11 @@ class RemoteQueue:
         fork: dict[str, str] | None = None,
         agent_mode: str | None = None,
         skip_confirmed: bool = False,
+        session_id: str | None = None,
     ) -> dict[str, Any]:
+        """``session_id``: the new session's own, picked by the caller that records it first
+        (hub_session_workers.py)."""
+
         def work() -> dict[str, Any]:
             row = self._ready(machine, runners)
             supports = _agent_ready(row, machine, agent, bool(images))
@@ -1545,6 +1549,7 @@ class RemoteQueue:
                 fork=fork,
                 agent_mode=agent_mode,
                 skip_confirmed=skip_confirmed and agent_mode is not None,
+                session_id=session_id,
             )
             if done_means:
                 # The agent reads it with the first message; the session shows it too.
@@ -1682,8 +1687,9 @@ class RemoteQueue:
         fork: dict[str, str] | None = None,
         agent_mode: str | None = None,
         skip_confirmed: bool = False,
+        session_id: str | None = None,
     ) -> dict[str, Any]:
-        session_id = _session_uuid()
+        session_id = session_id or _session_uuid()
         self._placeholder(session_id, machine, repo, branch, text, agent, source)
         return self._add(
             machine,
@@ -3980,6 +3986,9 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
         rewinds = hub_session_rewind.state_of(request)
         rewinds.noted(machine, body.get("rewind"), body.get("rewind_files"))
         found["rewind_requests"] = rewinds.for_runner(machine)
+        # The computer's own switch for a coordinator's workers (hub_session_workers.py, §8.24).
+        if (workers := getattr(request.app.state, "hub_workers", None)) is not None:
+            workers.noted(machine, body.get("workers"))
         # The apps' requests to stop one sub-agent or task of a session (§8.17).
         found["task_stops"] = queue_control.stops_of(request).for_runner(machine)
         # The apps' terminals waiting to open in a session's folder (hub_terminals.py, §8.22).
@@ -4047,6 +4056,10 @@ async def runner_claim(command_id: str, request: Request, device: RunnerDevice) 
     if not _COMMAND_ID.fullmatch(command_id):
         raise not_found("No such command.")
     found = await _call(remote_queue(request).claim, machine, command_id, _run_id(body))
+    workers = getattr(request.app.state, "hub_workers", None)
+    if workers is not None:
+        # Who started the session, and whether its run gets the local `lineup` command (§8.24).
+        found = await run_in_threadpool(workers.marked, machine, found)
     return respond(request, {"command": found})
 
 
@@ -4590,6 +4603,8 @@ class AutomationSessions:
         agent: str = CODING_AGENTS[0],
         model: str | None = None,
         effort: str | None = None,
+        base: dict[str, str] | None = None,
+        session_id: str | None = None,
     ) -> dict[str, Any]:
         if mode not in PERMISSION_MODES:
             raise TargetRefused("invalid", f"{mode} is no mode a session starts in.")
@@ -4600,14 +4615,23 @@ class AutomationSessions:
         try:
             if precheck:
                 return await run_in_threadpool(queue.start_with_precheck, *arguments, precheck)
-            if (agent, model, effort) != (CODING_AGENTS[0], None, None):
-                # The agent, model and effort a coordinator picked for a worker.
-                return await run_in_threadpool(
-                    queue.start, *arguments, None, agent, model, None, None, None, effort
+            # The agent, model, effort, starting commit and id of a coordinator's worker.
+            return await run_in_threadpool(
+                lambda: queue.start(
+                    *arguments,
+                    agent=agent,
+                    model=model,
+                    effort=effort,
+                    base=base,
+                    session_id=session_id,
                 )
-            return await run_in_threadpool(queue.start, *arguments)
+            )
         except Refused as refused:
             raise TargetRefused(refused.code, refused.detail) from None
+
+    async def computers(self) -> list[dict[str, Any]]:
+        """Every computer as GET /sessions/remote lists it."""
+        return await run_in_threadpool(self._queue().machines, self._runners(), set())
 
     async def cancel(self, command_id: str) -> None:
         """A message or a start still waiting is canceled, one running is asked to stop."""
