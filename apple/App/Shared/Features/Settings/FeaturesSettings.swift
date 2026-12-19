@@ -110,6 +110,21 @@ struct FeaturesSettings: View {
                     .accessibilityIdentifier("feature.repos")
                 }
             }
+            if model.capabilities.offers(HubFeature.dev), !model.trackers.isAbsent {
+                Section {
+                    NavigationLink {
+                        TrackersScreen()
+                    } label: {
+                        Label {
+                            RowText(TrackersCopy.string("trackers.title"), detail: TrackersCopy.string("trackers.row.detail"))
+                        } icon: {
+                            Image(systemName: "checklist").foregroundStyle(Color.hub.tint)
+                        }
+                    }
+                    .accessibilityIdentifier("feature.trackers")
+                }
+                .task { await model.trackers.probe() }
+            }
             if let features {
                 FeaturesList(
                     features: features, toConnect: toConnect, assistant: model.capabilities.assistantName,

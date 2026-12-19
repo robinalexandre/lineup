@@ -156,6 +156,10 @@ struct SessionRightsScreen: View {
             setupSection(setup)
         }
 
+        if let mcp = rights.mcp {
+            mcpSection(mcp)
+        }
+
         if !rights.files.isEmpty {
             Section {
                 ForEach(Self.keyed(rights.files, "file"), id: \.key) { _, file in
@@ -215,6 +219,55 @@ struct SessionRightsScreen: View {
         } footer: {
             Text(SessionsRemoteCopy.string("sessions.remote.rights.setup.env.help"))
         }
+    }
+
+    /// "Serveurs MCP et skills chargés" (runner 1.22, hub-api.md §8.23): what the run loads in its
+    /// folder, each with its scope and where it comes from, and the servers turned off from the app.
+    private func mcpSection(_ mcp: RightsMcp) -> some View {
+        Section {
+            if mcp.servers.isEmpty {
+                Text(AgentMcpCopy.string("agentmcp.rights.none_servers")).foregroundStyle(.secondary)
+            }
+            ForEach(Self.keyed(mcp.servers, "mcp-server"), id: \.key) { _, server in
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    HStack(spacing: Spacing.s) {
+                        Text(server.name).font(.hub.rowTitle)
+                        if server.off {
+                            sourceCapsule(AgentMcpCopy.string("agentmcp.rights.off"))
+                        }
+                    }
+                    Text(mcpDetail(scope: server.scope, origin: server.origin))
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if mcp.skills.isEmpty {
+                Text(AgentMcpCopy.string("agentmcp.rights.none_skills")).foregroundStyle(.secondary)
+            }
+            ForEach(Self.keyed(mcp.skills, "mcp-skill"), id: \.key) { _, skill in
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    Label(skill.name, systemImage: "wand.and.stars").font(.hub.rowTitle)
+                    Text(mcpDetail(scope: skill.scope, origin: skill.origin))
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        } header: {
+            Text(AgentMcpCopy.string("agentmcp.rights.title"))
+        } footer: {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                if mcp.truncated { Text(AgentMcpCopy.string("agentmcp.truncated")) }
+                Text(AgentMcpCopy.string("agentmcp.rights.intro"))
+            }
+        }
+    }
+
+    private func mcpDetail(scope: McpScope, origin: String?) -> String {
+        let label = AgentMcpCopy.scope(scope)
+        guard let origin else { return label }
+        return AgentMcpCopy.string("agentmcp.rights.server_line \(label) \(AgentMcpCopy.string("agentmcp.origin \(origin)"))")
     }
 
     private static func statusKey(_ status: SetupFileStatus) -> String.LocalizationValue {

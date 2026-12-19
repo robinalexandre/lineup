@@ -1498,10 +1498,13 @@ public struct SessionRights: Codable, Hashable, Sendable {
     public var truncated: Bool
     /// The repository's setup file and the variables' names (runner 1.16); `nil` from an older runner.
     public var setup: RightsSetup?
+    /// The MCP servers and skills the run loads in its folder (runner 1.22, §8.23); `nil` from an older runner.
+    public var mcp: RightsMcp?
 
     public init(
         permissionMode: String? = nil, defaultMode: RightsDefaultMode? = nil, permissions: [RightsRule] = [],
-        hooks: [RightsHook] = [], files: [RightsFile] = [], truncated: Bool = false, setup: RightsSetup? = nil
+        hooks: [RightsHook] = [], files: [RightsFile] = [], truncated: Bool = false, setup: RightsSetup? = nil,
+        mcp: RightsMcp? = nil
     ) {
         self.permissionMode = permissionMode
         self.defaultMode = defaultMode
@@ -1510,10 +1513,11 @@ public struct SessionRights: Codable, Hashable, Sendable {
         self.files = files
         self.truncated = truncated
         self.setup = setup
+        self.mcp = mcp
     }
 
     enum CodingKeys: String, CodingKey {
-        case permissions, hooks, files, truncated, setup
+        case permissions, hooks, files, truncated, setup, mcp
         case permissionMode = "permission_mode"
         case defaultMode = "default_mode"
     }
@@ -1527,6 +1531,7 @@ public struct SessionRights: Codable, Hashable, Sendable {
         files = c.lossy(RightsFile.self, .files)
         truncated = (try? c.decodeIfPresent(Bool.self, forKey: .truncated)) ?? false
         setup = try? c.decodeIfPresent(RightsSetup.self, forKey: .setup)
+        mcp = try? c.decodeIfPresent(RightsMcp.self, forKey: .mcp)
     }
 
     public func rules(_ kind: RightsRuleKind) -> [RightsRule] {

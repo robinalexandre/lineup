@@ -153,6 +153,12 @@ final class HubCapabilities {
         servesEverything || (about?.readsAgentClis ?? false) && offers(HubFeature.sessions)
     }
 
+    /// A computer's MCP servers and skills, and the off switch for the app's runs (hub-api.md
+    /// §8.23): the hub lists `computers_mcp`. An older hub shows none of it.
+    var readsAgentMcp: Bool {
+        servesEverything || (about?.readsAgentMcp ?? false) && offers(HubFeature.sessions)
+    }
+
     /// A session's queue edited, a failed message retried, a reply continued and a task stopped
     /// (hub-api.md §8.17): the hub lists `sessions_queue`. An older hub shows none of it.
     var controlsSessionQueue: Bool {

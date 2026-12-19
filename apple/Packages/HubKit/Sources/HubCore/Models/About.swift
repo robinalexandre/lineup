@@ -151,6 +151,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.computersClis.rawValue) == true
     }
 
+    /// The hub shows a computer's MCP servers and skills and turns a server off for the runs the
+    /// app starts (hub-api.md §8.23): it lists `computers_mcp`. An older hub shows none of it.
+    public var readsAgentMcp: Bool {
+        features?.contains(HubFeature.computersMcp.rawValue) == true
+    }
+
     /// The hub lets a session's queue be edited, a failed message be retried and a task be stopped
     /// (hub-api.md §8.17): it lists `sessions_queue`. An older hub offers none of it.
     public var controlsSessionQueue: Bool {
@@ -317,6 +323,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A computer's agent programs (Claude Code, Codex) with their version, sign-in and update, its
     /// checks and its connection log (§8.18). Checked with `HubAbout.readsAgentClis`.
     case computersClis = "computers_clis"
+    /// A computer's MCP servers and skills, and an off switch for the runs the app starts
+    /// (§8.23). Checked with `HubAbout.readsAgentMcp`.
+    case computersMcp = "computers_mcp"
     /// A session's waiting messages edited, moved and merged, a failed one that pauses the queue, a
     /// reply cut off and one sub-agent or task stopped (§8.17). Checked with `HubAbout.controlsSessionQueue`.
     case sessionsQueue = "sessions_queue"
