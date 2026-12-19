@@ -48,6 +48,7 @@ from lineup_agent import (
     hub_agent_clis,
     hub_dev_servers,
     hub_needs_you,
+    hub_session_git,
     hub_session_handover,
     hub_session_prs,
     hub_worktree_manage,
@@ -3631,6 +3632,10 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
         dev = hub_dev_servers.state_of(request)
         dev.noted(machine, body.get("dev_servers"), body.get("dev_host"))
         found["dev_server_requests"] = dev.for_runner(machine)
+        # The apps' commits and pushes (hub_session_git.py, §8.16).
+        git = hub_session_git.writes_of(request)
+        git.noted(machine, body.get("git_writes"))
+        found["git_requests"] = git.for_runner(machine)
         # The apps' requests to stop one sub-agent or task of a session (§8.17).
         found["task_stops"] = queue_control.stops_of(request).for_runner(machine)
         asked = (
@@ -3641,6 +3646,7 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
             or found["worktree_requests"]
             or found["cli_requests"]
             or found["dev_server_requests"]
+            or found["git_requests"]
             or found["task_stops"]
         )
         if asked or loop.time() >= deadline:

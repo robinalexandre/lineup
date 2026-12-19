@@ -193,6 +193,8 @@ from lineup_agent.hub_session_changes import router as hub_session_changes_route
 from lineup_agent.hub_session_ci_watch import router as hub_session_ci_watch_router
 from lineup_agent.hub_session_ci_watch import serve as serve_ci_watch
 from lineup_agent.hub_session_drafts import router as hub_session_drafts_router
+from lineup_agent.hub_session_git import GitWrites
+from lineup_agent.hub_session_git import router as hub_session_git_router
 from lineup_agent.hub_session_handover import router as hub_session_handover_router
 from lineup_agent.hub_session_handover import serve as serve_handover
 from lineup_agent.hub_session_live import live_rows
@@ -3362,6 +3364,8 @@ def start_hub(
         app.state.hub_cli_requests = CliRequests()
         # Each session's dev servers, as the computers report them (hub_dev_servers.py).
         app.state.hub_dev_servers = DevServers()
+        # Each computer's git switch and each session's folder as read (hub_session_git.py).
+        app.state.hub_git_writes = GitWrites()
         # Each computer's uploader sends them: POST /refresh has nothing to read again.
         app.state.hub_refresh_skips = {"sessions": "uploaded"}
     tasks: list[asyncio.Task] = []
@@ -3502,6 +3506,7 @@ def start_hub(
             "sessions_worktrees",
             "computers_clis",
             "sessions_dev_servers",
+            "sessions_git",
             "sessions_queue",
         }
         if app.state.hub_push.enabled:
@@ -5114,6 +5119,7 @@ app.include_router(hub_session_changes_router)
 app.include_router(hub_worktree_manage_router)
 app.include_router(hub_agent_clis_router)
 app.include_router(hub_dev_servers_router)
+app.include_router(hub_session_git_router)
 app.include_router(hub_sessions_remote_router)
 app.include_router(hub_queue_routes_router)
 app.include_router(hub_automations_router)

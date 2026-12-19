@@ -1202,6 +1202,18 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   cargo from its marker files) and its setup script, each failing check saying how to fix it;
   "Show the connection log" reads the runner's last lines with paths, addresses and tokens
   masked.
+- **Commit, push and open a pull request** (feature `sessions_git`, runner 1.21,
+  [hub-api.md §8.19](hub-api.md#819-commit-push-and-open-a-pull-request-from-a-session)): a
+  trusted app commits what a session changed in its folder (the files, a message you write,
+  the output of a failing hook), pushes the branch (setting its upstream) and opens the pull
+  request on GitHub with the server's token, drafted from the commits and the repository's
+  template with `Closes #n` when the session started from that repository's issue, and linked
+  to the session at once. Each action is confirmed on its exact text and refused when the
+  folder changed since the screen read it. A force push is a separate action
+  (`--force-with-lease`), never a fallback and never to `main`, `master`, `trunk` or `develop`.
+  It needs `session_remote.py git on` on the computer (off by default), and host actions on the
+  server (`HUB_GITHUB_ACTIONS`) for the pull request. Drafted messages, GitLab and Azure
+  DevOps, and the apps' screens are not there yet.
 - **A session's dev servers** (feature `sessions_dev_servers`, runner 1.18,
   [hub-api.md §8.15](hub-api.md#815-a-sessions-dev-servers)): above a session's transcript, a
   strip lists the local ports that programs started from the session's folder listen on, with

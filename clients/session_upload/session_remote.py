@@ -45,7 +45,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.20"
+VERSION = "1.21"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -5961,6 +5961,270 @@ def ports_command(
     return 0
 
 
+# --- Commit and push from the app (runner 1.21) --------------------------------------------
+#
+# With this computer's own switch (``git on``, off by default) a trusted app can ask this runner
+# to commit what a session changed in its folder and to push its branch. The hub never sends a
+# command, a path or a branch name: a request names a session and, for a commit, the message and
+# the fingerprint of the folder as the user's screen read it. The runner re-reads the folder, and
+# refuses when it changed since (``changed``). Every git call is a fixed list, with no shell;
+# a push is never forced unless the request says so, and then only with ``--force-with-lease``,
+# never as a fallback of a refused push, and never to the default branches.
+
+GIT_ID_RE = re.compile(r"gw_[0-9a-f]{16}")
+GIT_KINDS = ("state", "commit", "push")
+GIT_MESSAGE = 4000
+GIT_FILES = 200
+GIT_COMMITS = 20
+GIT_OUTPUT = 2000
+GIT_PROTECTED = ("main", "master", "trunk", "develop")
+_GIT_REMOTE = re.compile(
+    r"(?:https?://(?:[^/@]+@)?|ssh://(?:[^/@]+@)?|[^/@:\s]+@)github\.com[/:]"
+    r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]{0,38})/"
+    r"(?P<name>(?!\.{1,2}(?:\.git)?/?$)[A-Za-z0-9._-]{1,100}?)(?:\.git)?/?"
+)
+
+
+def git_on(config: dict[str, Any]) -> bool:
+    """This computer's own switch for the app's commit and push: off unless turned on here."""
+    switch = config.get("git")
+    return isinstance(switch, dict) and switch.get("enabled") is True
+
+
+def git_repo_of(remote: str) -> str | None:
+    """``owner/name`` of a github.com remote, never its credentials or its path."""
+    found = _GIT_REMOTE.fullmatch(remote.strip())
+    return f"{found['owner']}/{found['name']}" if found else None
+
+
+def _git_run(
+    target: str, args: list[str], text: str | None = None, seconds: int = 120
+) -> subprocess.CompletedProcess:
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+    return subprocess.run(  # noqa: S603 (a list, no shell; every value checked)
+        ["git", "-C", target, *args],  # noqa: S607
+        input=text,
+        capture_output=True,
+        text=True,
+        timeout=seconds,
+        check=False,
+        env=env,
+    )
+
+
+def git_output(done: subprocess.CompletedProcess) -> str:
+    """What a git command said, masked and cut to its tail."""
+    text = mask_secrets(su.redact(f"{done.stdout or ''}{done.stderr or ''}")).strip()
+    return text[-GIT_OUTPUT:]
+
+
+def git_fingerprint(target: str, head: str) -> str | None:
+    """A hash of what a commit would take: the head, the status, the tracked edits and, for a new
+    file, its size and time. None when git cannot say."""
+    status = _git_run(target, ["status", "--porcelain=v1", "-z", "--untracked-files=all"])
+    diff = subprocess.run(  # noqa: S603 (a list, no shell)
+        ["git", "-C", target, "diff", "HEAD", "--binary", "--no-ext-diff", "--no-textconv"],  # noqa: S607
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    if status.returncode or diff.returncode:
+        return None
+    digest = hashlib.sha256()
+    digest.update(head.encode())
+    digest.update(status.stdout.encode("utf-8", "replace"))
+    digest.update(diff.stdout)
+    others = _git_run(target, ["ls-files", "--others", "--exclude-standard", "-z"])
+    for rel in sorted(p for p in others.stdout.split("\0") if p):
+        try:
+            stat = os.lstat(os.path.join(target, rel))
+        except OSError:
+            continue
+        digest.update(f"{rel}\0{stat.st_size}\0{stat.st_mtime_ns}\0".encode("utf-8", "replace"))
+    return digest.hexdigest()[:32]
+
+
+def git_folder(runner: Runner, session_id: str) -> str | None:
+    """The top folder of the session's repository, only in a folder offered to the app."""
+    live = runner.lives.get(session_id)
+    cwd = live.cwd if isinstance(live, Live) and live.cwd else None
+    cwd = cwd or latest_cwd(runner.paths, session_id)
+    if not cwd or not os.path.isdir(cwd) or not allowed(runner.config, cwd):
+        return None
+    top = _git(cwd, "rev-parse", "--show-toplevel").stdout.strip()
+    return top if top and allowed(runner.config, top) else None
+
+
+def git_state(target: str, base: str | None = None) -> dict[str, Any] | None:
+    """What the app's commit screen shows: the branch, what it follows, the files a commit would
+    take, the fingerprint of all that, the commits not on the default branch and the repository
+    on GitHub the folder's remote names."""
+    head = _commit_of(target, "HEAD")
+    if head is None:
+        return None
+    fingerprint = git_fingerprint(target, head)
+    status = _git_run(target, ["status", "--porcelain=v1", "-z", "--untracked-files=all"])
+    if fingerprint is None or status.returncode:
+        return None
+    files = []
+    entries = [e for e in status.stdout.split("\0") if e]
+    skip = False
+    for entry in entries:
+        if skip:  # the old name of a rename
+            skip = False
+            continue
+        code, path = entry[:2], entry[3:]
+        skip = "R" in code or "C" in code
+        files.append({"path": su.clean_line(path, 300), "status": code.strip() or "?"})
+    branch = _git(target, "branch", "--show-current").stdout.strip()
+    upstream = _git(target, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
+    follows = upstream.stdout.strip() if upstream.returncode == 0 else ""
+    ahead = behind = None
+    if follows:
+        counts = _git(target, "rev-list", "--left-right", "--count", f"HEAD...{follows}")
+        parts = counts.stdout.split()
+        if counts.returncode == 0 and len(parts) == 2 and all(p.isdigit() for p in parts):
+            ahead, behind = int(parts[0]), int(parts[1])
+    remote = _git(target, "remote", "get-url", "origin")
+    mark, base_ref = base, None
+    if mark is None:
+        for ref in DEFAULT_REFS:
+            tip = _commit_of(target, ref)
+            if tip is not None:
+                merged = _git(target, "merge-base", "HEAD", tip).stdout.strip()
+                if HEX_COMMIT.fullmatch(merged):
+                    mark, base_ref = merged, ref
+                    break
+    default_branch = None
+    if base_ref:
+        named = base_ref
+        if named == "origin/HEAD":
+            named = _git(
+                target, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"
+            ).stdout.strip()
+        name = named.split("/", 1)[1] if named.startswith("origin/") else named
+        default_branch = name if valid_branch(name) else None
+    commits: list[str] = []
+    if mark and mark != head:
+        log_out = _git(target, "log", "--format=%s", f"-{GIT_COMMITS}", f"{mark}..HEAD")
+        if log_out.returncode == 0:
+            commits = [su.clean_line(line, 200) for line in log_out.stdout.splitlines() if line]
+    return {
+        "branch": su.clean_line(branch, 200) or None,
+        "upstream": su.clean_line(follows, 200) or None,
+        "ahead": ahead,
+        "behind": behind,
+        "head": head,
+        "fingerprint": fingerprint,
+        "files": files[:GIT_FILES],
+        "truncated": len(files) > GIT_FILES,
+        "repo": git_repo_of(remote.stdout) if remote.returncode == 0 else None,
+        "base_ref": base_ref,
+        "default_branch": default_branch,
+        "commits": commits,
+    }
+
+
+def git_commit(target: str, message: str, fingerprint: str) -> dict[str, Any]:
+    """Stages everything the folder changed (what ignore files leave out stays out) and commits
+    it, when the folder is still as the user's screen read it. A hook's output comes back."""
+    head = _commit_of(target, "HEAD")
+    branch = _git(target, "branch", "--show-current").stdout.strip()
+    if head is None or not branch:
+        return {"result": "refused", "code": "detached"}
+    if git_fingerprint(target, head) != fingerprint:
+        return {"result": "refused", "code": "changed"}
+    if _git_run(target, ["status", "--porcelain", "--untracked-files=all"]).stdout.strip() == "":
+        return {"result": "refused", "code": "nothing"}
+    added = _git_run(target, ["add", "-A"])
+    if added.returncode:
+        return {"result": "failed", "code": "failed", "detail": git_output(added)}
+    done = _git_run(target, ["commit", "-q", "-F", "-"], text=message, seconds=300)
+    if done.returncode:
+        return {"result": "failed", "code": "hook_failed", "detail": git_output(done)}
+    return {"result": "done", "detail": git_output(done) or None}
+
+
+def git_push(target: str, force: bool, head: Any = None) -> dict[str, Any]:
+    """Pushes the branch to its remote (``origin`` when it has none), setting the upstream. A
+    forced push is ``--force-with-lease`` and never to a default branch; a refused push is
+    reported, never retried another way."""
+    branch = _git(target, "branch", "--show-current").stdout.strip()
+    if not branch or not valid_branch(branch):
+        return {"result": "refused", "code": "detached"}
+    if isinstance(head, str) and _commit_of(target, "HEAD") != head:
+        return {"result": "refused", "code": "changed"}
+    if force and branch in GIT_PROTECTED:
+        return {"result": "refused", "code": "protected"}
+    configured = _git(target, "config", "--get", f"branch.{branch}.remote").stdout.strip()
+    remote = configured if configured and not configured.startswith("-") else "origin"
+    if _git(target, "remote", "get-url", remote).returncode:
+        return {"result": "refused", "code": "no_remote"}
+    args = ["push", "-u", "--force-with-lease"] if force else ["push", "-u"]
+    done = _git_run(target, [*args, remote, f"HEAD:refs/heads/{branch}"], seconds=300)
+    if done.returncode:
+        return {"result": "failed", "code": "push_rejected", "detail": git_output(done)}
+    return {"result": "done", "detail": None}
+
+
+def answer_git(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
+    """One request of the app, done now: its answer for the hub, with the folder's fresh state."""
+    if not git_on(runner.config):
+        return {"result": "refused", "code": "off"}
+    session_id = request.get("session_id")
+    target = git_folder(runner, session_id) if isinstance(session_id, str) else None
+    if target is None:
+        return {"result": "refused", "code": "not_found"}
+    kind = request.get("kind")
+    if kind == "commit":
+        message, fingerprint = request.get("message"), request.get("fingerprint")
+        if (
+            not isinstance(message, str)
+            or not message.strip()
+            or len(message) > GIT_MESSAGE
+            or not isinstance(fingerprint, str)
+        ):
+            return {"result": "refused", "code": "invalid"}
+        found = git_commit(target, message.strip() + "\n", fingerprint)
+    elif kind == "push":
+        found = git_push(target, request.get("force") is True, request.get("head"))
+    else:
+        found = {"result": "done"}
+    state = git_state(target)
+    if state is not None:
+        found["state"] = state
+    elif found["result"] == "done":
+        return {"result": "failed", "code": "failed"}
+    return found
+
+
+def send_git(runner: Runner, request: dict[str, Any]) -> None:
+    try:
+        found = answer_git(runner, request)
+    except (OSError, subprocess.SubprocessError) as error:
+        log(runner.files, f"{request['id']}: git failed: {error}")
+        found = {"result": "failed", "code": "failed"}
+    try:
+        runner.hub.call(
+            "POST", f"/sessions/remote/runner/git-requests/{request['id']}", found, seconds=60
+        )
+    except (su.HubError, su.Unreachable) as error:
+        log(runner.files, f"{request['id']}: not told to the hub: {error}")
+
+
+def git_command(files: Files, config: dict[str, Any], state: str | None) -> int:
+    """``git on|off``: this computer's own switch for the app's commit and push, changed here
+    only and said to the hub."""
+    if state is None:
+        print(f"Git writes from Lineup: {'on' if git_on(config) else 'off'} on this computer.")
+        return 0
+    config["git"] = {"enabled": state == "on"}
+    save_config(files, config)
+    told = tell_hub(files)
+    print(f"Git writes from Lineup: {state} on this computer ({told}).")
+    return 0
+
+
 # --- Staying awake while a session runs -----------------------------------------------------
 
 
@@ -6459,6 +6723,10 @@ class Runner:
         self.dev_paths: dict[tuple[str, int], str] = {}
         self.dev_at = 0.0
         self.dev_busy = threading.Lock()
+        # The app's commits and pushes (runner 1.21): the ones in hand, and one at a time.
+        self.git_busy: set[str] = set()
+        self.git_lock = threading.Lock()
+        self.git_serial = threading.Lock()
 
     def upload(self) -> None:
         """The reply on its way: the uploader sends what the transcript gained."""
@@ -6503,6 +6771,9 @@ class Runner:
             # Whether it tells the app the ports a session's programs listen on (its own switch,
             # `ports`), and the address the app opens them at (runner 1.18).
             "dev_servers": "on" if ports_on(self.config) else "off",
+            # Whether the app may commit and push a session's folder here (its own switch,
+            # `git`, runner 1.21).
+            "git_writes": "on" if git_on(self.config) else "off",
             # The coding agents found here and what each can do from the app: the hub starts
             # a session only with an agent its runner reports installed.
             "agents": self.agents(),
@@ -6583,6 +6854,7 @@ class Runner:
         self.worktrees_requested(answer.get("worktree_requests"))
         self.clis_requested(answer.get("cli_requests"))
         self.dev_servers_step(answer.get("dev_server_requests"))
+        self.git_requested(answer.get("git_requests"))
         self.task_stops_requested(answer.get("task_stops"))
         self.auto_update()
         for command in answer.get("commands") or []:
@@ -6754,6 +7026,29 @@ class Runner:
                         continue
                     self.cli_busy.add(request["id"])
                 threading.Thread(target=self._cli, args=(request,), daemon=True).start()
+
+    def git_requested(self, requests: Any) -> None:
+        """The app's commits and pushes (feature sessions_git): each in a thread of its own,
+        since a hook or a push can take minutes, one at a time per request."""
+        for request in requests if isinstance(requests, list) else []:
+            if (
+                isinstance(request, dict)
+                and GIT_ID_RE.fullmatch(str(request.get("id")))
+                and request.get("kind") in GIT_KINDS
+            ):
+                with self.git_lock:
+                    if request["id"] in self.git_busy:
+                        continue
+                    self.git_busy.add(request["id"])
+                threading.Thread(target=self._git, args=(request,), daemon=True).start()
+
+    def _git(self, request: dict[str, Any]) -> None:
+        try:
+            with self.git_serial:
+                send_git(self, request)
+        finally:
+            with self.git_lock:
+                self.git_busy.discard(request["id"])
 
     def task_stops_requested(self, requests: Any) -> None:
         """The app's requests to stop one task of a session (feature sessions_queue): each in a
@@ -7927,6 +8222,18 @@ def _parser() -> argparse.ArgumentParser:
     pt.add_argument("state", nargs="?", choices=("allow", "deny"))
     pt.add_argument("--host", help="this computer's address for opening a preview from a device")
     pt.add_argument("--no-host", action="store_true", help="forget the address set with --host")
+    gw = commands.add_parser(
+        "git",
+        help="let the app commit and push a session's folder here (on, off)",
+        description=(
+            "Git writes: with on, a trusted app's Commit and Push act on a session's folder "
+            "on this computer, after the user confirmed the exact action and only when the "
+            "folder is still as the screen read it. A push is never forced unless asked, and "
+            "then only with --force-with-lease. Off by default; kept in remote.json, which the "
+            "hub never writes. With no state, shows where it stands."
+        ),
+    )
+    gw.add_argument("state", nargs="?", choices=("on", "off"))
     cl = commands.add_parser(
         "cleanup",
         help="remove the worktrees whose pull requests ended, or only preview it (on, off)",
@@ -8194,6 +8501,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return sleep_switch_command(files, config, args.state)
     if args.command == "clis":
         return clis_command(files, config, args.state, args.auto)
+    if args.command == "git":
+        return git_command(files, config, args.state)
     if args.command == "ports":
         return ports_command(files, config, args.state, args.host, args.no_host)
     if args.command == "awake":
@@ -8687,6 +8996,7 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         f"  Sleep from app    {'allowed' if sleep_on(config) else 'denied · run sleep allow'}",
         f"  Agent updates     {'allowed' if clis_update_on(config) else 'denied · run clis allow'}",
         f"  Dev servers       {'shown' if ports_on(config) else 'hidden · run ports allow'}",
+        f"  Git writes        {'on' if git_on(config) else 'off · run git on to allow'}",
         f"  Kept awake        {'on' if awake_on(config) else 'off · run awake on'}",
         f"  Worktree clean-up {'on' if cleanup_on(config) else 'off · preview only'}",
         f"  Manual removal    {'on' if manage_on(config) else 'off · run manage on'}",

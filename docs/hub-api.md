@@ -229,7 +229,7 @@ Device = {
   changes in its folder, and the user's notes on them, §8.12) and `sessions_worktrees` (a
   computer's worktrees listed and removed on demand, §8.13) and `computers_clis` (a computer's
   agent programs, their sign-in and update, its checks and log, §8.18) and `sessions_dev_servers` (a session's dev servers, opened at the
-  computer's own address, §8.15) and `sessions_from_issue` (a session
+  computer's own address, §8.15) and `sessions_git` (commit, push and open a pull request from a session's folder, §8.19) and `sessions_from_issue` (a session
   started from an issue or a pull request on a chosen base, §8.4) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
@@ -3958,6 +3958,55 @@ app words each check and says how to fix one that is not `ok`. `Request`: `{"id"
 - Requests and the latest answers are kept in the hub's memory: after a restart the app asks
   again.
 
+### 8.19 Commit, push and open a pull request from a session
+
+Feature `sessions_git` in `GET /about` (an older server lists none and answers `404` on these
+routes), runner 1.21 and later. A trusted app commits what a session changed in its folder,
+pushes its branch and opens the pull request, with the exact action shown first. The hub never
+sends a command, a path or a branch name: a request names a session and what the user read.
+The computer's own switch (`session_remote.py git on`, off by default, kept in `remote.json`,
+which the hub never writes) allows it; the runner reports it with each poll (`git_writes`) and
+the hub refuses with `409 git_off` otherwise.
+
+The runner reads the session's folder (the one its transcript last worked in, only if it is a
+folder offered to the app) and says: `branch`, `upstream`, `ahead`/`behind`, `head`, the `files`
+a commit would take (`path`, `status`), the `commits` not on the default branch, `repo`
+(`owner/name` of a github.com `origin`, never its credentials), `default_branch` and a
+`fingerprint`, a hash of the head, the status and the edits. A write carries what the screen
+read and the runner reads the folder again: a commit whose `fingerprint` is no longer the
+folder's, or a push whose `head` is not HEAD, is refused (`changed`), by the hub against the
+latest read and by the runner against the folder.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /sessions/{id}/git` | | `{"session_id", "machine", "runner": "ready" \| "needs_update" \| "offline" \| "none", "writes": "on" \| "off" \| null, "state": State \| null, "read_at", "requests": [Request]}` |
+| `POST /sessions/{id}/git/refresh` | | `202 {"request"}`: the runner reads the folder again (any paired app) |
+| `POST /sessions/{id}/git/commit` | `{"message", "fingerprint", "confirmed": true}` | `202 {"request"}`. `message` up to 4000 characters, taken with `git add -A` (ignored files stay out) then `git commit -F -`. A trusted device only (`403`); `422 invalid`; `409 changed`, `busy`, `git_off`, `runner_offline`, `runner_too_old` |
+| `POST /sessions/{id}/git/push` | `{"head", "confirmed": true, "force"?: bool}` | `202 {"request"}`. Sets the upstream. `force` is `--force-with-lease`, a separate request, never the retry of a refused push, and never to `main`, `master`, `trunk` or `develop` (`protected`). Same refusals |
+| `GET /sessions/{id}/git/pull-request/draft` | | `{"repo", "head", "base", "draft": false, "template": bool, "title", "body"}`: the commits' list, the repository's pull request template (read on GitHub) and `Closes #n` when the session started from an issue of that repository. `409 not_read`, `not_pushed`, `host_unreachable`; `503 disabled` |
+| `POST /sessions/{id}/git/pull-request` | `{"title", "body", "base", "head", "draft", "confirmed": true}` | `201 {"repo", "number", "url", "draft"}`. Opened with the hub's token (host actions on, `HUB_GITHUB_ACTIONS`) from the branch the runner reported pushed (`ahead` 0 with an upstream), then linked to the session (§8.8). `409 changed`, `not_pushed`, `host_refused` (GitHub's own reason), `502 upstream` |
+| `POST /sessions/remote/runner/git-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "state"?: State}` | `{"kept": true}` |
+
+`State`: `{"branch", "upstream", "ahead", "behind", "head", "fingerprint", "files": [{"path",
+"status"}], "truncated", "repo", "default_branch", "commits": [text]}`. `Request`: `{"id",
+"kind": "state" \| "commit" \| "push", "state": "queued" \| "sent" \| "done" \| "refused" \|
+"failed" \| "expired", "code": "off" \| "not_found" \| "invalid" \| "changed" \| "nothing" \|
+"detached" \| "protected" \| "no_remote" \| "hook_failed" \| "push_rejected" \| "failed" \|
+null, "detail", "created_at"}`. A failed hook's output (`hook_failed`) or a rejected push's
+(`push_rejected`) is in `detail`, redacted and cut to its last 2000 characters, for the app to
+show and to send to the session. The runner's poll carries `git_writes` and its answer
+`git_requests: [{"id", "kind", "session_id", "message"?, "fingerprint"?, "force"?, "head"?}]`.
+
+- **No fallback**: a rejected push is reported; a force push is only ever asked for by the user,
+  as its own confirmed action.
+- **Nothing runs from the hub's words**: the runner passes the message on its stdin, builds
+  every git call as a fixed list with no shell, never prompts for a password, and refuses a
+  folder outside those offered to the app.
+- Requests and the latest state are kept in the hub's memory: after a restart the app reads the
+  folder again.
+- Not in this version: a message drafted by a model, GitLab and Azure DevOps pull requests, and
+  the apps' screens.
+
 ## 9. Guides, workouts, meals
 
 The guides' store (`GuideStore`, [guides.md](guides.md)), under device auth, with
@@ -4539,6 +4588,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/remote/runner/cli-requests/{id}` | `runner` | §8.18 |
 | `GET /sessions/{id}/dev-servers`, `POST /sessions/{id}/dev-servers/{port}/stop` (feature `sessions_dev_servers`; a stop needs a trusted device) | `app` | §8.15 |
 | `POST /sessions/remote/runner/dev-servers`, `POST /sessions/remote/runner/dev-server-requests/{id}` | `runner` | §8.15 |
+| `GET /sessions/{id}/git`, `POST …/git/refresh`, `/git/commit`, `/git/push`, `GET …/git/pull-request/draft`, `POST …/git/pull-request` (feature `sessions_git`; every write needs a trusted device) | `app` | §8.19 |
+| `POST /sessions/remote/runner/git-requests/{id}` | `runner` | §8.19 |
 | `GET /sessions/{id}/handover`, `POST`, `DELETE /sessions/{id}/continuation`, `GET`, `PUT /sessions/handover/settings`, `POST /sessions/{id}/handoff` (feature `sessions_handoff`; a hand-off and a choice or the setting turned on need a trusted device) | `app` | §8.16 |
 | `POST /sessions/remote/runner/changes` (`{"session_id", "request"?: "ch_…", "changes": RunnerChanges}` or `{"session_id", "request"?, "error": "not_found" \| "not_allowed" \| "not_git"}`; `RunnerChanges` is `Changes` with each list `{"files": [RunnerDiff file + "image"?], "truncated"}`) | `runner` | §8.12 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |

@@ -16,6 +16,7 @@ runs it finds, in one commit per poll.
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import json
 import logging
@@ -759,6 +760,14 @@ def log_excerpt(raw: str, steps: list[dict[str, Any]], failed_step: int | None) 
 # --- GitHub ----------------------------------------------------------------------------------
 
 
+PR_TEMPLATES = (
+    ".github/pull_request_template.md",
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    "pull_request_template.md",
+    "docs/pull_request_template.md",
+)
+
+
 class HostDown(Exception):
     """GitHub did not answer, or answered oddly: ``502 upstream``."""
 
@@ -988,6 +997,42 @@ class GitHubHost:
                 409, "This check's job did not run on the PR's head commit: nothing was rerun."
             )
         return run_id
+
+    async def create_pull(
+        self, repo: str, head: str, base: str, title: str, body: str, draft: bool
+    ) -> dict[str, Any]:
+        """Opens a pull request of ``owner/name`` from its branch ``head``: GitHub's ``number``
+        and ``html_url``. GitHub refuses a branch it does not hold, or a PR that already exists."""
+        found = await self.call(
+            "POST",
+            f"repos/{repo}/pulls",
+            {"title": title, "head": head, "base": base, "body": body, "draft": draft},
+        )
+        number = found.get("number") if isinstance(found, dict) else None
+        url = found.get("html_url") if isinstance(found, dict) else None
+        if not isinstance(number, int) or isinstance(number, bool) or not isinstance(url, str):
+            raise HostDown("GitHub answered oddly.")
+        return {"number": number, "url": url}
+
+    async def pull_template(self, repo: str) -> str | None:
+        """The repository's pull request template, the first of the places GitHub reads."""
+        for path in PR_TEMPLATES:
+            try:
+                found = await self._get(f"repos/{repo}/contents/{path}")
+            except HostRefused as exc:
+                if exc.status == 404:
+                    continue
+                raise
+            if not isinstance(found, dict) or found.get("encoding") != "base64":
+                continue
+            content = found.get("content")
+            if not isinstance(content, str):
+                continue
+            try:
+                return base64.b64decode(content).decode("utf-8")
+            except (ValueError, UnicodeDecodeError):
+                continue
+        return None
 
     async def rerun_run(self, ref: RunRef) -> None:
         await self.call("POST", f"repos/{ref.owner}/{ref.repo}/actions/runs/{ref.run}/rerun")
