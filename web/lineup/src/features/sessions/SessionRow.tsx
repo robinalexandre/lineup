@@ -92,6 +92,13 @@ export function SessionRow({
               </span>
             ) : null}
             {waits ? <span className="session-row__live tone-text--pending">{waits}</span> : null}
+            {session.status_line || session.phase ? (
+              <span className="session-row__prompt" title={manageCopy.statusLabel}>
+                {[session.phase ? (manageCopy.phases[session.phase] ?? null) : null, session.status_line]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            ) : null}
             {session.done_means ? <span className="session-row__prompt">{manageCopy.doneMeans(session.done_means)}</span> : null}
             {agents ? (
               <span className="session-row__agents">

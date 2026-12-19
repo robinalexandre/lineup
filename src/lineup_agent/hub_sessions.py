@@ -1240,6 +1240,12 @@ _SCHEMA = (
         observed_at TEXT NOT NULL,
         received_at TEXT NOT NULL
     );
+    # What a session says of itself (API §8.19, ``sessions_status``): one line and a phase,
+    # published by its own computer's uploader; kept apart from the user's own fields.
+    """
+    ALTER TABLE sessions ADD COLUMN status_line TEXT;
+    ALTER TABLE sessions ADD COLUMN phase TEXT;
+    ALTER TABLE sessions ADD COLUMN status_at TEXT;
     """,
 )
 
@@ -1261,11 +1267,14 @@ _SUMMARY_COLUMNS = (
     "s.agent_title, s.first_prompt, s.last_prompt, s.sent_last_prompt, s.entrypoint, s.version, "
     "s.started_at, s.last_at, s.messages, s.prompts, s.prs, s.agents, s.cwd, s.agent, "
     "s.native_id, s.remote_control_url, s.source, s.hub_title, s.pinned_at, s.archived_at, "
-    "s.done_means, (s.note IS NOT NULL AND s.note != '') AS has_note"
+    "s.done_means, s.status_line, s.phase, s.status_at, "
+    "(s.note IS NOT NULL AND s.note != '') AS has_note"
 )
 
 MAX_NOTE = 20000
 MAX_DONE_MEANS = 300
+MAX_STATUS_LINE = 140
+PHASES = ("todo", "in_progress", "in_review", "done")
 ARCHIVED_CHOICES = ("exclude", "include", "only")
 # The tables that hold a session's own rows by ``session_id``, emptied when it is deleted.
 _SESSION_TABLES = (
@@ -1375,6 +1384,11 @@ def _summary(
         "pinned": row["pinned_at"] is not None,
         "archived": row["archived_at"] is not None,
         "done_means": row["done_means"],
+        # What the session says of itself (feature ``sessions_status``); null until it does.
+        # Text written by the agent: shown as text, never acted on.
+        "status_line": row["status_line"],
+        "phase": row["phase"],
+        "status_at": row["status_at"],
         "has_note": bool(row["has_note"]),
         # The issue or pull request it was started from (feature ``sessions_from_issue``);
         # its pull request, once one is opened on its branch, is in ``prs``.
@@ -2311,6 +2325,38 @@ class SessionStore:
                 self._reindex_title(session_id)
         return True
 
+    def set_status(
+        self, machine: str, session_id: str, line: str | None, phase: str | None, clear: bool
+    ) -> bool:
+        """A session's own line and phase, as its computer's uploader reports them; a field
+        left out stays. False for a session of another computer or that the hub does not
+        hold (the two read alike, so an id is never confirmed)."""
+        stamp = iso(self.now())
+        with self._lock, self._db:
+            row = self._db.execute(
+                "SELECT machine FROM sessions WHERE id = ?", (session_id,)
+            ).fetchone()
+            if row is None or row["machine"] != machine:
+                return False
+            if clear:
+                self._db.execute(
+                    "UPDATE sessions SET status_line = NULL, phase = NULL, status_at = NULL "
+                    "WHERE id = ?",
+                    (session_id,),
+                )
+                return True
+            if line is not None:
+                self._db.execute(
+                    "UPDATE sessions SET status_line = ?, status_at = ? WHERE id = ?",
+                    (line or None, stamp, session_id),
+                )
+            if phase is not None:
+                self._db.execute(
+                    "UPDATE sessions SET phase = ?, status_at = ? WHERE id = ?",
+                    (phase, stamp, session_id),
+                )
+        return True
+
     def _reindex_title(self, session_id: str) -> None:
         current = self._db.execute(
             "SELECT custom_title, ai_title, agent_title, first_prompt, hub_title FROM sessions "
@@ -2908,6 +2954,52 @@ async def put_open_sessions(request: Request, device: UploaderDevice) -> Respons
     states = _reported_states(body.get("states"))
     stored = await run_in_threadpool(session_store(request).set_open, machine, unique, states)
     return respond(request, {"machine": machine, "open": stored})
+
+
+@router.put("/sessions/{session_id}/progress")
+async def put_session_progress(
+    session_id: str, request: Request, device: UploaderDevice
+) -> Response:
+    """A session publishes its own one-line status and phase (§8.19, ``sessions_status``).
+
+    Only its own computer's uploader may: the session must be one of that computer's. The
+    words are the agent's, so they are redacted and shown as text, and nothing acts on them.
+    Send ``line`` (at most 140 characters, "" takes it back), ``phase`` (todo, in_progress,
+    in_review or done) or both; ``{"clear": true}`` takes both back."""
+    body = await read_json(request, 16 * 1024)
+    machine = uploader_machine(body, device)
+    unknown = set(body) - {"machine", "line", "phase", "clear"}
+    if unknown:
+        raise invalid(sorted(unknown)[0], "Not a field of a session's progress.")
+    clear = body.get("clear", False)
+    if not isinstance(clear, bool):
+        raise invalid("clear", "clear is true or false.")
+    line = body.get("line")
+    if line is not None and (not isinstance(line, str) or len(line) > MAX_STATUS_LINE * 4):
+        raise invalid("line", f"line is one line of at most {MAX_STATUS_LINE} characters.")
+    phase = body.get("phase")
+    if phase is not None and phase not in PHASES:
+        raise invalid("phase", f"phase is one of {', '.join(PHASES)}.")
+    if not clear and line is None and phase is None:
+        raise invalid("body", "Send line, phase or clear.")
+    shown = clean_line(line, MAX_STATUS_LINE) if line else ("" if line == "" else None)
+    if line and not shown:
+        raise invalid("line", "line is text, or empty to take it back.")
+    done = _INGEST_SESSION_ID.fullmatch(session_id) and await run_in_threadpool(
+        session_store(request).set_status, machine, session_id, shown, phase, clear
+    )
+    if not done:
+        raise not_found("No such session.")
+    summaries = await run_in_threadpool(session_store(request).summaries_of, [session_id])
+    found = summaries[session_id]
+    return respond(
+        request,
+        {
+            "status_line": found["status_line"],
+            "phase": found["phase"],
+            "status_at": found["status_at"],
+        },
+    )
 
 
 def _reported_states(value: Any) -> dict[str, str] | None:

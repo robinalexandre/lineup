@@ -223,7 +223,7 @@ Device = {
   each device's delivery rules, §11.3, with `HUB_PUSH` on) and `sessions_shell` (a `!` command run in a session's folder, each
   computer turning it on itself, §8.4) and `sessions_quick_commands` (saved quick commands per
   repo for that `!` mode, §8.4) and `sessions_agents` (each session's coding agent, and new
-  sessions with Codex where a computer has it, §8.4) and `sessions_manage` (a session renamed,
+  sessions with Codex where a computer has it, §8.4) and `sessions_status` (a session's own one-line status and phase, §8.19) and `sessions_manage` (a session renamed,
   pinned, archived, annotated and deleted from the hub, §8.3) and `sessions_race` (one prompt raced by
   several agents or models, compared, one kept, §8.10) and `sessions_changes` (each session's
   changes in its folder, and the user's notes on them, §8.12) and `sessions_worktrees` (a
@@ -4040,6 +4040,24 @@ show and to send to the session. The runner's poll carries `git_writes` and its 
   folder again.
 - Not in this version: a message drafted by a model, GitLab and Azure DevOps pull requests, and
   the apps' screens.
+### 8.19 A session's own status and phase
+
+Feature `sessions_status` in `GET /about` (listed with `sessions`; an older hub lists none, and
+an app shows nothing of it). A session says, in its own words, where it stands.
+
+| Route | Body | Answer |
+|---|---|---|
+| `PUT /sessions/{id}/progress` (`uploader`) | `{"machine": string, "line"?: string, "phase"?: "todo" \| "in_progress" \| "in_review" \| "done", "clear"?: bool}`; at least one of `line`, `phase`, `clear` | `{"status_line", "phase", "status_at"}`. A field left out stays; `line: ""` takes the line back; `clear: true` takes both back. `422` for a phase that is none of the four, a line that is not text, a field it does not know; `403` for any token but an uploader's; `404 not_found` for a session the hub does not hold or that belongs to another computer (the two read alike) |
+
+- `line` is one line of at most 140 characters, redacted and folded here as any text the hub
+  keeps. It is text the agent wrote: apps show it as plain text and nothing reads it as an
+  instruction. The route sets only these fields: it cannot write a title, a note or a message.
+- Every summary and `GET /sessions/{id}` carry `status_line`, `phase` and `status_at` (`null`
+  until the session says something; an older hub sends none).
+- The uploader sends it with `session_upload.py progress --session <id> --line "..." --phase
+  in_review` (`--clear`), on the computer's own token, so a session can only speak for its
+  own computer. Reaching it through an MCP server, with a token kind of its own and scopes,
+  is not built (issue 411).
 
 ## 9. Guides, workouts, meals
 
@@ -4602,6 +4620,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /sessions`, `GET /sessions/facets`, `GET /sessions/search`, `GET /sessions/{id}`, `GET /sessions/{id}/messages` | `app` | §8.3 |
 | `PUT`/`DELETE /sessions/{id}/pr-links/{owner}/{name}/{number}`, `PUT`/`DELETE /sessions/{id}/pr-links/{pr_id}` (feature `sessions_pr_links_manual`) | `app` | §8.8 |
 | `PATCH /sessions/{id}`, `DELETE /sessions/{id}` (feature `sessions_manage`; a `title` and a delete need a trusted device) | `app` | §8.3 |
+| `PUT /sessions/{id}/progress` (feature `sessions_status`) | `uploader` | §8.19 |
 | `PUT /sessions/usage` (feature `sessions_usage`) | `uploader` | §8.6 |
 | `GET /sessions/usage` (feature `sessions_usage`) | `app` | §8.6 |
 | `POST /sessions/live` (feature `sessions_live_state`) | `uploader` | §8.7 |

@@ -124,6 +124,8 @@ class FakeHub:
                     if "states" in body:
                         hub.states[body["machine"]] = body["states"]
                     return self._answer(200, {})
+                if self.path.endswith("/progress") and self.command == "PUT":
+                    return self._answer(200, {"phase": body.get("phase")})
                 if self.path == "/hub/v1/sessions/ingest" and self.command == "POST":
                     return self._answer(*hub.ingest(body))
                 if self.path == "/hub/v1/sessions/usage" and self.command == "PUT" and hub.usage:
@@ -1824,6 +1826,19 @@ def test_open_lists_live_sessions(paired, hub):
     (paired.registry / "junk.json").write_text("{")
     assert su.send_open(paired, None, 5) == {"ok": True, "open": [sid("live")]}
     assert hub.open == {"mac": [sid("live")]}
+
+
+def test_progress_says_a_sessions_line_and_phase(paired, hub):
+    key = "sk-ant-api03-" + "a" * 40
+    done = su.send_progress(paired, sid("live"), f"fixing {key}", "in_review")
+    assert done == {"ok": True, "phase": "in_review"}
+    sent = hub.requests[-1]
+    assert (sent["method"], sent["path"]) == ("PUT", f"/hub/v1/sessions/{sid('live')}/progress")
+    assert sent["body"]["machine"] == "mac" and sent["body"]["phase"] == "in_review"
+    assert "sk-ant" not in sent["body"]["line"]
+    assert su.send_progress(paired, "not-a-uuid", "x")["ok"] is False
+    assert su.main(["progress", "--session", sid("live"), "--clear"], paired) == 0
+    assert su.main(["progress", "--session", sid("live")], paired) == 2
 
 
 def test_open_sends_only_uuid_session_ids(paired, hub):

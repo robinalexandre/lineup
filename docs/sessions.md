@@ -1259,6 +1259,12 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   one process that listens on that port. The strip is the same on the web, iPhone and Mac, and
   a server with no address says why (none set on that computer, or reachable there only). Only processes of your own user whose working folder is inside a folder of a session
   that runner ran since it started are shown; it needs `lsof`.
+- **A session's own status** (feature `sessions_status`,
+  [hub-api.md §8.19](hub-api.md#819-a-sessions-own-status-and-phase)): a session can say in one line
+  (140 characters) where it stands and in which phase (to do, in progress, in review, done),
+  with `session_upload.py progress` on its computer. The line and the phase show on its row
+  on the web. It is the agent's own text, shown as text and acted on by nothing, and only
+  the uploader of the session's own computer can set it. Not an MCP tool yet.
 - **The queue under your hand** (feature `sessions_queue`, runner 1.19,
   [hub-api.md §8.17](hub-api.md#817-a-sessions-queue-under-the-users-hand)): a message still
   waiting for its computer can be edited, moved up or down and merged with the ones next to it,
