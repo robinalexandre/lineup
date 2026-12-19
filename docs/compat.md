@@ -373,6 +373,9 @@ feature; an older hub answers `404`. A runner older than 1.21 ignores `git_reque
 refuses with `409 runner_too_old`. The hub's expected runner version rises to 1.21. A write
 holds a session id and what the user read (a message, a fingerprint, a head commit), never a
 path, a branch or a command; the computer's own switch `git on` is off by default.
+Drafted texts (`POST …/git/draft`, `GET …/git/fix-draft`, a `draft` request kind and `scope`)
+need runner 1.23: an older runner makes the hub answer `409 runner_too_old` and an app hides
+"Draft from the changes"; a hub without a model answers `503 no_model`.
 A terminal in a session's folder (`sessions_terminal`, [hub-api.md §8.22](hub-api.md#822-a-terminal-in-a-sessions-folder))
 adds routes, two runner routes, one optional field on the runner's poll (`terminal`, its own
 switch), one on the poll answer (`terminal_requests`), a `terminal` field on each computer of

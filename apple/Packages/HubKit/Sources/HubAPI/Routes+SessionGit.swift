@@ -30,6 +30,18 @@ extension Routes {
             Endpoint.send(.post, "/sessions/\(segment(id))/git/push", body: body, creating: true).idempotencyKey(idempotencyKey)
         }
 
+        /// Asks the server's model for a commit message or a pull request's text from the folder's
+        /// diff (runner 1.23), after the user agreed to send it. `409 changed`, `runner_too_old`,
+        /// `git_off`; `503 no_model`. The answer lands on the request (`draft`).
+        public static func draftText(session id: String, _ body: GitDraftBody, idempotencyKey: String) -> Endpoint<GitRequestAccepted> {
+            Endpoint.send(.post, "/sessions/\(segment(id))/git/draft", body: body, creating: true).idempotencyKey(idempotencyKey)
+        }
+
+        /// The message that asks the session to fix a failed commit or push; `404` for any other request.
+        public static func fixDraft(session id: String, request requestID: String) -> Endpoint<GitFixDraft> {
+            .get("/sessions/\(segment(id))/git/fix-draft", query: [QueryItem("request_id", requestID)])
+        }
+
         /// The pull request the commits suggest. `409 not_read`, `not_pushed`, `host_unreachable`;
         /// `503 disabled`. It reads GitHub for the repository's template, so it may take a while.
         public static func draft(session id: String) -> Endpoint<PullRequestDraft> {

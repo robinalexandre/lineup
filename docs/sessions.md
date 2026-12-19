@@ -1447,8 +1447,15 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   folder changed since the screen read it. A force push is a separate action
   (`--force-with-lease`), never a fallback and never to `main`, `master`, `trunk` or `develop`.
   It needs `session_remote.py git on` on the computer (off by default), and host actions on the
-  server (`HUB_GITHUB_ACTIONS`) for the pull request. Drafted messages, GitLab and Azure
-  DevOps, and the apps' screens are not there yet.
+  server (`HUB_GITHUB_ACTIONS`) for the pull request. "Draft from the changes" (runner 1.23)
+  has the server's own model write a commit message, or a pull request's title and
+  description, from the diff: after you agreed to send it, with secrets masked and secret
+  files left out, to a model that has no tool and no write access, and what it writes is only
+  a suggestion in a field you edit. When a hook refuses a commit or a push is rejected, its
+  output is shown as plain text and "Ask the session to fix" shows you the message first
+  (the output quoted as data) before sending it to the session. The web, iPhone and Mac apps
+  have the same screen. GitLab and Azure DevOps pull requests are not there: the server reads
+  them but has no write action for them.
 - **A session's dev servers** (feature `sessions_dev_servers`, runner 1.18,
   [hub-api.md §8.15](hub-api.md#815-a-sessions-dev-servers)): above a session's transcript, a
   strip lists the local ports that programs started from the session's folder listen on, with

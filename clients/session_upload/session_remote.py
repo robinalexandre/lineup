@@ -38,6 +38,7 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -8019,7 +8020,12 @@ def ports_command(
 # never as a fallback of a refused push, and never to the default branches.
 
 GIT_ID_RE = re.compile(r"gw_[0-9a-f]{16}")
-GIT_KINDS = ("state", "commit", "push")
+GIT_KINDS = ("state", "commit", "push", "draft")
+GIT_DIFF_CHARS = 24_000
+GIT_NEW_FILES = 5
+GIT_NEW_FILE_CHARS = 1500
+GIT_READ_FACTOR = 4
+GIT_DIFF_PATHS = 300
 GIT_MESSAGE = 4000
 GIT_FILES = 200
 GIT_COMMITS = 20
@@ -8102,6 +8108,17 @@ def git_folder(runner: Runner, session_id: str) -> str | None:
     return top if top and allowed(runner.config, top) else None
 
 
+def git_base_mark(target: str) -> tuple[str | None, str | None]:
+    """The commit HEAD branched from the default branch and the ref that named it."""
+    for ref in DEFAULT_REFS:
+        tip = _commit_of(target, ref)
+        if tip is not None:
+            merged = _git(target, "merge-base", "HEAD", tip).stdout.strip()
+            if HEX_COMMIT.fullmatch(merged):
+                return merged, ref
+    return None, None
+
+
 def git_state(target: str, base: str | None = None) -> dict[str, Any] | None:
     """What the app's commit screen shows: the branch, what it follows, the files a commit would
     take, the fingerprint of all that, the commits not on the default branch and the repository
@@ -8133,15 +8150,7 @@ def git_state(target: str, base: str | None = None) -> dict[str, Any] | None:
         if counts.returncode == 0 and len(parts) == 2 and all(p.isdigit() for p in parts):
             ahead, behind = int(parts[0]), int(parts[1])
     remote = _git(target, "remote", "get-url", "origin")
-    mark, base_ref = base, None
-    if mark is None:
-        for ref in DEFAULT_REFS:
-            tip = _commit_of(target, ref)
-            if tip is not None:
-                merged = _git(target, "merge-base", "HEAD", tip).stdout.strip()
-                if HEX_COMMIT.fullmatch(merged):
-                    mark, base_ref = merged, ref
-                    break
+    mark, base_ref = (base, None) if base is not None else git_base_mark(target)
     default_branch = None
     if base_ref:
         named = base_ref
@@ -8214,6 +8223,136 @@ def git_push(target: str, force: bool, head: Any = None) -> dict[str, Any]:
     return {"result": "done", "detail": None}
 
 
+def _new_file_head(target: str, rel: str) -> str | None:
+    """The first characters of an untracked text file, never through a link; None for anything
+    else (binary, unreadable, a secret by its name)."""
+    path = os.path.join(target, rel)
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            return None
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, "rb") as handle:
+            raw = handle.read(GIT_NEW_FILE_CHARS * GIT_READ_FACTOR)
+    except OSError:
+        return None
+    if b"\0" in raw:
+        return None
+    return _masked_cut(raw.decode("utf-8", "replace"), GIT_NEW_FILE_CHARS)[0]
+
+
+def _masked_cut(text: str, limit: int) -> tuple[str, bool]:
+    """``text`` masked whole first, then cut at ``limit``: a secret is recognised before the cut
+    can split it, and what the cut leaves of a known secret's start is held back."""
+    read = GIT_READ_FACTOR * limit
+    masked = mask_secrets(su.redact(su.bounded(text, read)))
+    cut = len(masked) > limit or len(text) > read
+    return hold_secret_prefix(masked[:limit], True, cut), cut
+
+
+def _git_diff_list(target: str, base: list[str]) -> list[tuple[str, str]] | None:
+    """The changed paths and their status, literally (``-z``, no renames: a renamed file is its
+    old path's deletion and its new path's addition), as git's own pathspec-free listing."""
+    done = subprocess.run(  # noqa: S603 (a list, no shell)
+        ["git", "-C", target, "diff", *base]  # noqa: S607
+        + ["--name-status", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--"],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=60,
+        check=False,
+    )
+    if done.returncode:
+        return None
+    items = done.stdout.split("\0")
+    return [(a, b) for a, b in zip(items[0::2], items[1::2]) if a and b]
+
+
+def _only_listed(diff: str, kept: list[str]) -> str:
+    """A second net on the diff git printed: only the ``diff --git`` blocks whose header is one of
+    the kept paths' (the prefixes are forced, so it can be spelled out). A block whose paths cannot
+    be read that way, or are not in the list, is left out."""
+    heads = {f"a/{p} b/{p}" for p in kept}
+    out, keep = [], False
+    for line in diff.splitlines(keepends=True):
+        if line.startswith("diff --git "):
+            keep = line[len("diff --git ") :].rstrip("\r\n") in heads
+        if keep:
+            out.append(line)
+    return "".join(out)
+
+
+def git_diff(target: str, scope: str, fingerprint: Any = None, head: Any = None) -> dict[str, Any]:
+    """What a message is drafted from: the diff the next commit would take (``commit``, only while
+    the folder is still as the screen read it) or the one the pull request would carry
+    (``pull_request``, once the branch's head is the one read). Secret files are left out, new
+    files are shown by their first lines, and the whole is masked and cut: it is data for a model
+    that has no tool, never an instruction."""
+    current = _commit_of(target, "HEAD")
+    if current is None:
+        return {"result": "refused", "code": "detached"}
+    if scope == "commit":
+        if git_fingerprint(target, current) != fingerprint:
+            return {"result": "refused", "code": "changed"}
+        base_args = ["HEAD"]
+    else:
+        if isinstance(head, str) and current != head:
+            return {"result": "refused", "code": "changed"}
+        mark, _ = git_base_mark(target)
+        if mark is None:
+            return {"result": "refused", "code": "nothing"}
+        base_args = [f"{mark}..HEAD"]
+    changed = _git_diff_list(target, base_args)
+    if changed is None:
+        return {"result": "failed", "code": "failed"}
+    others = _git_run(target, ["ls-files", "--others", "--exclude-standard", "-z"])
+    untracked = [p for p in others.stdout.split("\0") if p] if scope == "commit" else []
+    refused = [rel for _, rel in changed if secret_path(rel)]
+    # A secret file deleted (a rename counts) may have come back under another name, edited or
+    # not: every file added then goes by its name only, with no content.
+    renamed_away = any(status == "D" and secret_path(rel) for status, rel in changed)
+    nameless = [rel for status, rel in changed if status == "A" and not secret_path(rel)]
+    nameless += [p for p in untracked if not secret_path(p)] if renamed_away else []
+    named_only = nameless if renamed_away else []
+    paths = [
+        rel
+        for status, rel in changed
+        if not secret_path(rel)
+        and rel not in named_only
+        # A file replaced by a folder of its name: a literal pathspec reaches what is below it.
+        and not any(r.startswith(rel + "/") for r in refused)
+    ][:GIT_DIFF_PATHS]
+    fresh = [] if renamed_away else [p for p in untracked if not secret_path(p)]
+    if not paths and not fresh and not named_only:
+        return {"result": "refused", "code": "nothing"}
+    parts = []
+    if paths:
+        done = subprocess.run(  # noqa: S603 (a list, no shell)
+            ["git", "--literal-pathspecs", "-c", "core.quotepath=off", "-C", target, "diff"]  # noqa: S607
+            + base_args
+            + ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--submodule=short"]
+            + ["--src-prefix=a/", "--dst-prefix=b/", "-U2", "--"]
+            + paths,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        if done.returncode:
+            return {"result": "failed", "code": "failed"}
+        parts.append(_only_listed(done.stdout, paths))
+    for rel in fresh[:GIT_NEW_FILES]:
+        shown = _new_file_head(target, rel)
+        if shown is not None:
+            parts.append(f"new file {su.clean_line(rel, 300)}:\n{shown}")
+    if len(fresh) > GIT_NEW_FILES:
+        parts.append(f"(and {len(fresh) - GIT_NEW_FILES} more new files)")
+    for rel in named_only[: GIT_NEW_FILES * 4]:
+        parts.append(f"added, content not shown: {su.clean_line(rel, 300)}")
+    text, cut = _masked_cut("\n".join(p for p in parts if p), GIT_DIFF_CHARS)
+    return {"result": "done", "diff": text, "truncated": cut or len(paths) >= GIT_DIFF_PATHS}
+
+
 def answer_git(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
     """One request of the app, done now: its answer for the hub, with the folder's fresh state."""
     if not git_on(runner.config):
@@ -8235,6 +8374,11 @@ def answer_git(runner: Runner, request: dict[str, Any]) -> dict[str, Any]:
         found = git_commit(target, message.strip() + "\n", fingerprint)
     elif kind == "push":
         found = git_push(target, request.get("force") is True, request.get("head"))
+    elif kind == "draft":
+        scope = request.get("scope")
+        if scope not in ("commit", "pull_request"):
+            return {"result": "refused", "code": "invalid"}
+        found = git_diff(target, scope, request.get("fingerprint"), request.get("head"))
     else:
         found = {"result": "done"}
     state = git_state(target)

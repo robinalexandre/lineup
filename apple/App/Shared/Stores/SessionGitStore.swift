@@ -91,6 +91,20 @@ final class SessionGitStore {
         return await settle(accepted.request, session: id)
     }
 
+    /// A text the server's model writes from the folder's diff, after the user agreed to send it.
+    /// Returns the request once the model answered; the text is in `drafted`. Nothing is applied.
+    func draftText(session id: String, _ body: GitDraftBody, key: String) async throws(APIError) -> GitRequest {
+        writing.insert(id)
+        defer { writing.remove(id) }
+        let accepted = try await repository.client.send(Routes.SessionGit.draftText(session: id, body, idempotencyKey: key))
+        return await settle(accepted.request, session: id)
+    }
+
+    /// The message "Ask the session to fix" would send for a failed commit or push.
+    func fixText(session id: String, request requestID: String) async throws(APIError) -> GitFixDraft {
+        try await repository.client.send(Routes.SessionGit.fixDraft(session: id, request: requestID))
+    }
+
     /// The pull request the commits suggest; reads GitHub for the repository's template.
     func draft(session id: String) async throws(APIError) -> PullRequestDraft {
         try await repository.client.send(Routes.SessionGit.draft(session: id))

@@ -138,6 +138,13 @@ extension MockServer {
                 return .json(
                     GitRequestAccepted(request: record(.commit, .refused, code: "nothing", session: session)), status: 202)
             }
+            // The demo's pre-commit hook refuses a message that says so.
+            if message.localizedCaseInsensitiveContains("hook") {
+                let output = "lint failed: src/importer/statements.py:41 unused import `os`"
+                return .json(
+                    GitRequestAccepted(request: record(.commit, .failed, code: "hook_failed", detail: output, session: session)),
+                    status: 202)
+            }
             state.files = []
             state.ahead += 1
             state.head = db.nextHex(40)
@@ -162,6 +169,35 @@ extension MockServer {
             db.sessionFolders.git[session] = state
             db.sessionFolders.gitReadAt[session] = now
             return .json(GitRequestAccepted(request: record(.push, .done, session: session)), status: 202)
+
+        case ("POST", ["draft"]):
+            let body = try request.decode(GitDraftBody.self)
+            guard body.confirmed else { throw .invalid(field: "confirmed", detail: "confirmed must be true.") }
+            switch body.scope {
+            case .commit:
+                guard body.fingerprint == state.fingerprint else {
+                    throw .server(status: 409, code: "changed", detail: "The folder changed since it was read.")
+                }
+                let written = GitDraftedText(message: "fix(importer): keep the Paris time zone on parsed dates\n\nDates lost their zone when read.")
+                return .json(
+                    GitRequestAccepted(request: record(.draft, .done, session: session, scope: "commit", drafted: written)), status: 202)
+            case .pullRequest:
+                guard body.head == state.head else {
+                    throw .server(status: 409, code: "changed", detail: "The folder changed since it was read.")
+                }
+                let written = GitDraftedText(title: "fix(importer): keep the Paris time zone", body: "Dates lost their zone when read; they keep it now.")
+                return .json(
+                    GitRequestAccepted(request: record(.draft, .done, session: session, scope: "pull_request", drafted: written)),
+                    status: 202)
+            }
+
+        case ("GET", ["fix-draft"]):
+            guard let id = request.value("request_id"),
+                let failed = db.sessionFolders.requests[session]?.first(where: { $0.id == id && ($0.code == "hook_failed" || $0.code == "push_rejected") })
+            else { throw .notFound }
+            let text =
+                "The commit I asked for from the app did not go through. Read git's output below, fix the cause in the working folder.\n\n=====OUTPUT demo\n\(failed.detail ?? "")\n=====OUTPUT demo"
+            return .json(GitFixDraft(request: id, kind: failed.code == "hook_failed" ? "commit" : "push", text: text))
 
         case ("GET", ["pull-request", "draft"]):
             guard state.upstream != nil, state.ahead == 0, let repo = state.repo else {
@@ -200,8 +236,13 @@ extension MockServer {
             requests: db.sessionFolders.requests[session] ?? [])
     }
 
-    private func record(_ kind: GitRequest.Kind, _ state: GitRequest.State, code: String? = nil, session: String) -> GitRequest {
-        let made = GitRequest(id: "gr_" + db.nextHex(16), kind: kind, state: state, code: code, createdAt: db.clock.now)
+    private func record(
+        _ kind: GitRequest.Kind, _ state: GitRequest.State, code: String? = nil, detail: String? = nil, session: String,
+        scope: String? = nil, drafted: GitDraftedText? = nil
+    ) -> GitRequest {
+        let made = GitRequest(
+            id: "gr_" + db.nextHex(16), kind: kind, state: state, code: code, detail: detail, createdAt: db.clock.now, scope: scope,
+            drafted: drafted)
         db.sessionFolders.requests[session, default: []].append(made)
         return made
     }

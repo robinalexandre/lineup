@@ -145,10 +145,36 @@ public enum GitBranch {
     }
 }
 
-/// A request the app made of the runner: a read, a commit or a push.
+/// A text the server's model drafted from the folder's diff (runner 1.23): a commit message, or a
+/// pull request's title and description. A suggestion for an editable field, applied to nothing.
+public struct GitDraftedText: Codable, Hashable, Sendable {
+    public var message: String?
+    public var title: String?
+    public var body: String?
+
+    public init(message: String? = nil, title: String? = nil, body: String? = nil) {
+        self.message = message
+        self.title = title
+        self.body = body
+    }
+
+    enum CodingKeys: String, CodingKey { case message, title, body }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        func text(_ key: CodingKeys) -> String? {
+            (try? values.decodeIfPresent(String.self, forKey: key))?.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        message = text(.message)
+        title = text(.title)
+        body = text(.body)
+    }
+}
+
+/// A request the app made of the runner: a read, a commit, a push or a drafted text.
 public struct GitRequest: Codable, Hashable, Sendable, Identifiable {
     public enum Kind: String, LenientEnum {
-        case state, commit, push, unknown
+        case state, commit, push, draft, unknown
 
         public static let unknownValue = Kind.unknown
     }
@@ -169,19 +195,29 @@ public struct GitRequest: Codable, Hashable, Sendable, Identifiable {
     /// and cut to its last 2000 characters; shown, and sent to the session on request.
     public var detail: String?
     public var createdAt: Date?
+    /// For a `draft`: `commit` or `pull_request`.
+    public var scope: String?
+    /// For a `draft` that is done: what the model wrote.
+    public var drafted: GitDraftedText?
 
-    public init(id: String, kind: Kind = .state, state: State = .queued, code: String? = nil, detail: String? = nil, createdAt: Date? = nil) {
+    public init(
+        id: String, kind: Kind = .state, state: State = .queued, code: String? = nil, detail: String? = nil, createdAt: Date? = nil,
+        scope: String? = nil, drafted: GitDraftedText? = nil
+    ) {
         self.id = id
         self.kind = kind
         self.state = state
         self.code = code
         self.detail = detail
         self.createdAt = createdAt
+        self.scope = scope
+        self.drafted = drafted
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, state, code, detail
+        case id, kind, state, code, detail, scope
         case createdAt = "created_at"
+        case drafted = "draft"
     }
 
     public init(from decoder: Decoder) throws {
@@ -192,6 +228,8 @@ public struct GitRequest: Codable, Hashable, Sendable, Identifiable {
         code = (try? values.decodeIfPresent(String.self, forKey: .code))?.flatMap { $0.isEmpty ? nil : $0 }
         detail = (try? values.decodeIfPresent(String.self, forKey: .detail))?.flatMap { $0.isEmpty ? nil : $0 }
         createdAt = try? values.decodeIfPresent(Date.self, forKey: .createdAt)
+        scope = (try? values.decodeIfPresent(String.self, forKey: .scope))?.flatMap { $0.isEmpty ? nil : $0 }
+        drafted = try? values.decodeIfPresent(GitDraftedText.self, forKey: .drafted)
     }
 
     /// Still on its way to the runner or back.
@@ -308,6 +346,59 @@ public struct GitPushBody: Codable, Hashable, Sendable {
         try values.encode(head, forKey: .head)
         try values.encode(confirmed, forKey: .confirmed)
         if force { try values.encode(true, forKey: .force) }
+    }
+}
+
+/// `POST /sessions/{id}/git/draft`: asks the server's model for a text written from the folder's
+/// diff, once the user agreed to send it. `commit` carries the fingerprint the screen read,
+/// `pull_request` its head.
+public struct GitDraftBody: Codable, Hashable, Sendable {
+    public enum Scope: String, Codable, Sendable { case commit, pullRequest = "pull_request" }
+
+    public var scope: Scope
+    public var fingerprint: String?
+    public var head: String?
+    public var confirmed: Bool
+
+    public init(scope: Scope, fingerprint: String? = nil, head: String? = nil, confirmed: Bool = true) {
+        self.scope = scope
+        self.fingerprint = fingerprint
+        self.head = head
+        self.confirmed = confirmed
+    }
+
+    enum CodingKeys: String, CodingKey { case scope, fingerprint, head, confirmed }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(scope, forKey: .scope)
+        try values.encodeIfPresent(fingerprint, forKey: .fingerprint)
+        try values.encodeIfPresent(head, forKey: .head)
+        try values.encode(confirmed, forKey: .confirmed)
+    }
+}
+
+/// `GET /sessions/{id}/git/fix-draft`: the message "Ask the session to fix" would send for a failed
+/// hook or a rejected push, for the user to read and edit first. The runner's output is quoted in
+/// it as data; it goes through the usual send route.
+public struct GitFixDraft: Codable, Hashable, Sendable {
+    public var request: String
+    public var kind: String
+    public var text: String
+
+    public init(request: String = "", kind: String = "", text: String = "") {
+        self.request = request
+        self.kind = kind
+        self.text = text
+    }
+
+    enum CodingKeys: String, CodingKey { case request, kind, text }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        request = (try? values.decodeIfPresent(String.self, forKey: .request)) ?? ""
+        kind = (try? values.decodeIfPresent(String.self, forKey: .kind)) ?? ""
+        text = (try? values.decodeIfPresent(String.self, forKey: .text)) ?? ""
     }
 }
 

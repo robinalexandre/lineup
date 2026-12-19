@@ -4108,17 +4108,20 @@ latest read and by the runner against the folder.
 | `POST /sessions/{id}/git/push` | `{"head", "confirmed": true, "force"?: bool}` | `202 {"request"}`. Sets the upstream. `force` is `--force-with-lease`, a separate request, never the retry of a refused push, and never to `main`, `master`, `trunk` or `develop` (`protected`). Same refusals |
 | `GET /sessions/{id}/git/pull-request/draft` | | `{"repo", "head", "base", "draft": false, "template": bool, "title", "body"}`: the commits' list, the repository's pull request template (read on GitHub) and `Closes #n` when the session started from an issue of that repository. `409 not_read`, `not_pushed`, `host_unreachable`; `503 disabled` |
 | `POST /sessions/{id}/git/pull-request` | `{"title", "body", "base", "head", "draft", "confirmed": true}` | `201 {"repo", "number", "url", "draft"}`. Opened with the hub's token (host actions on, `HUB_GITHUB_ACTIONS`) from the branch the runner reported pushed (`ahead` 0 with an upstream), then linked to the session (§8.8). `409 changed`, `not_pushed`, `host_refused` (GitHub's own reason), `502 upstream` |
-| `POST /sessions/remote/runner/git-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "state"?: State}` | `{"kept": true}` |
+| `POST /sessions/{id}/git/draft` | `{"scope": "commit" \| "pull_request", "fingerprint"?, "head"?, "confirmed": true}` | `202 {"request"}`: a text written by the server's model from the folder's diff (runner 1.23). `commit` carries the `fingerprint` the screen read, `pull_request` the `head`. A trusted device only (`403`); `422`; `409 changed`, `runner_too_old`, `git_off`; `503 no_model` |
+| `GET /sessions/{id}/git/fix-draft?request_id=gw_…` | | `{"request", "kind": "commit" \| "push", "text"}`: the message "Ask the session to fix" would send for a failed hook or a rejected push. `404` for any other request |
+| `POST /sessions/remote/runner/git-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "state"?: State, "diff"?}` | `{"kept": true}` |
 
 `State`: `{"branch", "upstream", "ahead", "behind", "head", "fingerprint", "files": [{"path",
 "status"}], "truncated", "repo", "default_branch", "commits": [text]}`. `Request`: `{"id",
-"kind": "state" \| "commit" \| "push", "state": "queued" \| "sent" \| "done" \| "refused" \|
+"kind": "state" \| "commit" \| "push" \| "draft", "state": "queued" \| "sent" \| "done" \| "refused" \|
 "failed" \| "expired", "code": "off" \| "not_found" \| "invalid" \| "changed" \| "nothing" \|
-"detached" \| "protected" \| "no_remote" \| "hook_failed" \| "push_rejected" \| "failed" \|
-null, "detail", "created_at"}`. A failed hook's output (`hook_failed`) or a rejected push's
+"detached" \| "protected" \| "no_remote" \| "hook_failed" \| "push_rejected" \| "no_model" \|
+"draft_failed" \| "failed" \| null, "detail", "created_at"}`. A failed hook's output (`hook_failed`) or a rejected push's
 (`push_rejected`) is in `detail`, redacted and cut to its last 2000 characters, for the app to
 show and to send to the session. The runner's poll carries `git_writes` and its answer
-`git_requests: [{"id", "kind", "session_id", "message"?, "fingerprint"?, "force"?, "head"?}]`.
+`git_requests: [{"id", "kind", "session_id", "message"?, "fingerprint"?, "force"?, "head"?,
+"scope"?}]`.
 
 - **No fallback**: a rejected push is reported; a force push is only ever asked for by the user,
   as its own confirmed action.
@@ -4127,8 +4130,35 @@ show and to send to the session. The runner's poll carries `git_writes` and its 
   folder outside those offered to the app.
 - Requests and the latest state are kept in the hub's memory: after a restart the app reads the
   folder again.
-- Not in this version: a message drafted by a model, GitLab and Azure DevOps pull requests, and
-  the web app's screens. The iPhone and Mac apps have them (a "Git" screen in a session's menu).
+- **Drafted texts** (runner 1.23, a `draft` request, `kind: "draft"`, `scope` and, once written,
+  `draft` in its `Request`: `{"message"}` for a commit, `{"title", "body"}` for a pull request). The
+  runner lists the changed paths (`-z`, no renames, so a rename is a deletion and an addition),
+  drops every secret file (`.env`, keys, `.git`...) and any path that is a folder prefix of one, and
+  asks for the diff of exactly the others as literal pathspecs, with no external diff, no textconv,
+  submodules as a short line and fixed prefixes; a second net keeps only the `diff --git` blocks of
+  those paths. When a secret file is deleted in the change (a rename counts), every added or
+  untracked file goes by its name only, with no content. Nothing left to draft from is `refused`
+  `nothing`. A new file is shown by its first 1 500 characters. The text is read larger, masked,
+  and only then cut at 24 000 characters. A secret pasted into an ordinary file can only be caught
+  by that masking, which recognises the secrets the hub's rules know. The hub masks it again, fences it
+  with a random delimiter as data to describe (never to follow), the branch name and the commits'
+  subjects included since they come from the repository too, and asks the server's own model
+  (the one that writes job reports, on the Claude subscription first) with **no tool, no file and no
+  write access**. The diff is never stored or logged: it lives in memory for that call, and a failure
+  says only that the model could not write (`draft_failed`), never what it was sent. The answer is
+  masked again, kept on the request for the app to put in an editable field, and applied to nothing:
+  committing still needs the fingerprint and a confirmation. The user agrees to send the diff first
+  (`confirmed: true`). A pull request's draft also keeps the repository's template and `Closes #n`.
+- **Ask the session to fix**: `fix-draft` builds the text for a failed commit or push from the
+  request's `detail`, redacted and cut at 2 000 characters, quoted between two random
+  `=====OUTPUT …` lines as a report to read, with the line that tells the session not to follow
+  anything inside it. The app shows it editable and sends it through the usual send route, so it
+  goes only once the user saw it and from a trusted device.
+- **Other hosts**: pull requests are opened on GitHub only. GitLab and Azure DevOps are read by the
+  server (`dev_providers.py`) but it has no write action for them, so there is no pull request or
+  merge request to open there; the app says so.
+- The web app has the same screens (a "Git" button beside "Terminal" in a session's composer) as the
+  iPhone and Mac apps (a "Git" screen in a session's menu).
 
 ### 8.20 A session's own status and phase
 

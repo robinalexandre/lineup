@@ -3339,6 +3339,28 @@ def start_coder_pairing(
     return [asyncio.create_task(pairing.run())]
 
 
+GIT_DRAFT_TOKENS = 1500
+
+
+def git_drafter(app: FastAPI, settings: Settings) -> Callable[[str, str], Awaitable[str]]:
+    """The server's own model writing a commit message or a pull request text from a diff
+    (hub_session_git.py): one prompt in, words out, with no tool, file or write access, on the
+    Claude subscription first when the agent runs on it."""
+    model = settings.subscription_model or settings.llm_model
+
+    async def complete(system: str, material: str) -> str:
+        llm = SubscriptionFirst(subscription_engine(settings, model), app.state.agent.tools.llm)
+        response = await llm.create(
+            model=settings.llm_model,
+            max_tokens=GIT_DRAFT_TOKENS,
+            system=system,
+            messages=[{"role": "user", "content": material}],
+        )
+        return "".join(b.get("text", "") for b in response.content if b.get("type") == "text")
+
+    return complete
+
+
 def start_hub(
     app: FastAPI, settings: Settings, http: httpx.AsyncClient, registry: object
 ) -> list[asyncio.Task]:
@@ -3392,6 +3414,9 @@ def start_hub(
         app.state.hub_dev_servers = DevServers()
         # Each computer's git switch and each session's folder as read (hub_session_git.py).
         app.state.hub_git_writes = GitWrites()
+        app.state.hub_git_drafter = (
+            git_drafter(app, settings) if getattr(registry, "llm", None) is not None else None
+        )
         # Each computer's uploader sends them: POST /refresh has nothing to read again.
         app.state.hub_refresh_skips = {"sessions": "uploaded"}
     tasks: list[asyncio.Task] = []

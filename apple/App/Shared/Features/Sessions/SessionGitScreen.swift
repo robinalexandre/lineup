@@ -24,11 +24,14 @@ struct SessionGitScreen: View {
 
         let kind: Kind
         let state: SessionGitState
+        /// The session's computer: where a message to the session goes.
+        let machine: String
         var id: String { kind.rawValue }
     }
 
     private var loaded: Loadable<SessionGitAnswer> { store.answer(sessionID) }
     private var session: SessionSummary? { sessions.summary(sessionID) }
+    private var machine: String { loaded.value?.machine ?? session?.machine ?? "" }
 
     var body: some View {
         DetailColumn {
@@ -68,9 +71,9 @@ struct SessionGitScreen: View {
         .sheet(item: $sheet) { item in
             NavigationStack {
                 switch item.kind {
-                case .commit: SessionGitCommitSheet(sessionID: sessionID, state: item.state)
-                case .push: SessionGitPushSheet(sessionID: sessionID, state: item.state, force: false)
-                case .force: SessionGitPushSheet(sessionID: sessionID, state: item.state, force: true)
+                case .commit: SessionGitCommitSheet(sessionID: sessionID, machine: item.machine, state: item.state)
+                case .push: SessionGitPushSheet(sessionID: sessionID, machine: item.machine, state: item.state, force: false)
+                case .force: SessionGitPushSheet(sessionID: sessionID, machine: item.machine, state: item.state, force: true)
                 case .pullRequest: SessionGitPullRequestSheet(sessionID: sessionID, state: item.state)
                 }
             }
@@ -278,24 +281,24 @@ struct SessionGitScreen: View {
                 actionRow(
                     SessionsCopy.string("sessions.git.commit.action"), detail: SessionsCopy.string("sessions.git.commit.action.detail"),
                     symbol: "checkmark.circle", enabled: canWrite && state.canCommit && !store.isWriting(sessionID)
-                ) { sheet = GitSheet(kind: .commit, state: state) }
+                ) { sheet = GitSheet(kind: .commit, state: state, machine: machine) }
                 Divider().padding(.leading, Spacing.cardPadding)
                 actionRow(
                     SessionsCopy.string("sessions.git.push.action"), detail: pushDetail(state),
                     symbol: "arrow.up.circle", enabled: canWrite && state.canPush && !store.isWriting(sessionID)
-                ) { sheet = GitSheet(kind: .push, state: state) }
+                ) { sheet = GitSheet(kind: .push, state: state, machine: machine) }
                 Divider().padding(.leading, Spacing.cardPadding)
                 actionRow(
                     SessionsCopy.string("sessions.git.pr.action"), detail: pullRequestDetail(state),
                     symbol: "arrow.triangle.pull", enabled: canWrite && state.canOpenPullRequest && !store.isWriting(sessionID)
-                ) { sheet = GitSheet(kind: .pullRequest, state: state) }
+                ) { sheet = GitSheet(kind: .pullRequest, state: state, machine: machine) }
                 if !state.branchIsProtected, state.upstream != nil {
                     Divider().padding(.leading, Spacing.cardPadding)
                     actionRow(
                         SessionsCopy.string("sessions.git.force.action"), detail: SessionsCopy.string("sessions.git.force.action.detail"),
                         symbol: "exclamationmark.arrow.triangle.2.circlepath", enabled: canWrite && state.canForcePush && !store.isWriting(sessionID),
                         destructive: true
-                    ) { sheet = GitSheet(kind: .force, state: state) }
+                    ) { sheet = GitSheet(kind: .force, state: state, machine: machine) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -367,7 +370,7 @@ enum SessionGitCopy {
             break
         }
         switch error.code {
-        case "changed", "busy", "git_off", "runner_offline", "runner_too_old", "not_pushed", "not_read", "protected":
+        case "changed", "busy", "git_off", "runner_offline", "runner_too_old", "not_pushed", "not_read", "protected", "no_model":
             return SessionsCopy.named("sessions.git.error.\(error.code)")
         case "no_passkey", "passkey_required":
             return DevCopy.string("dev.session.refusal.passkey")
@@ -383,7 +386,8 @@ enum SessionGitCopy {
     static func words(for request: GitRequest) -> String {
         let code = request.code ?? "failed"
         switch code {
-        case "off", "not_found", "invalid", "changed", "nothing", "detached", "protected", "no_remote", "hook_failed", "push_rejected", "failed":
+        case "off", "not_found", "invalid", "changed", "nothing", "detached", "protected", "no_remote", "hook_failed", "push_rejected", "failed",
+            "no_model", "draft_failed":
             return SessionsCopy.named("sessions.git.code.\(code)")
         default:
             return SessionsCopy.named("sessions.git.code.failed")
