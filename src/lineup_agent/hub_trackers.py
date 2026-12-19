@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Any
 
 import httpx
@@ -328,7 +329,37 @@ async def set_status(ident: str, ref: str, request: Request, _me: AppDevice) -> 
     if state not in {s.id for s in allowed}:
         raise invalid("state", "The issue cannot move to that status.")
     issue = await _asked(request, store, account, lambda t: t.set_status(ref, state))
+    if (watch := getattr(request.app.state, "tracker_watch", None)) is not None:
+        watch.own(ident, issue)
     return respond(
         request,
         {"issue": issue.as_json(ident) | {"write": True} if issue is not None else None},
+    )
+
+
+@router.get("/dev/trackers/{ident}/issues/{ref}/start")
+async def issue_start(ident: str, ref: str, request: Request, _me: AppDevice) -> Response:
+    """What "Start a session" from this issue begins with: the issue as it is now and a
+    ``source`` for ``POST /sessions/remote/start`` (§8.4). Its ``body`` is the issue's text,
+    third-party words the session only ever gets quoted as data, shown to the user to edit
+    before it goes."""
+    store = _store(request)
+    account = _account(store, ident)
+    ref = _ref(ref)
+    issue, description = await _asked(request, store, account, lambda t: t.read(ref))
+    number = re.search(r"(\d{1,9})$", issue.key)
+    if number is None or int(number[1]) == 0:
+        raise HubError(409, "no_number", "This issue has no number a session can name.")
+    source = {
+        "kind": "issue",
+        "number": int(number[1]),
+        "url": issue.url,
+        "title": issue.title,
+        "tracker": account["provider"],
+        "key": issue.key,
+        "body": description,
+    }
+    return respond(
+        request,
+        {"issue": issue.as_json(ident) | {"write": bool(account.get("write"))}, "source": source},
     )

@@ -666,6 +666,50 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "Esta cuenta no puede cambiar incidencias: permite primero las acciones.",
         "此账户不能修改问题：请先允许其执行操作。",
     ),
+    "This issue has no number a session can name.": (
+        "Ce ticket n'a pas de numéro qu'une session puisse nommer.",
+        "Esta incidencia no tiene un número que una sesión pueda nombrar.",
+        "此问题没有会话可以引用的编号。",
+    ),
+    # GitHub Projects (§38).
+    "The GitHub token cannot use Projects: it needs the `read:project` scope to look at a "
+    "board and `project` to move cards. Add it to the token (github.com/settings/tokens), "
+    "or sign in again from Settings with a token that has it.": (
+        "Le jeton GitHub ne peut pas utiliser les Projects : il lui faut le scope "
+        "`read:project` pour voir un tableau et `project` pour déplacer des cartes. Ajoute-le "
+        "au jeton (github.com/settings/tokens), ou reconnecte-toi depuis les Réglages avec un "
+        "jeton qui l'a.",
+        "El token de GitHub no puede usar Projects: necesita el scope `read:project` para ver "
+        "un tablero y `project` para mover tarjetas. Añádelo al token "
+        "(github.com/settings/tokens), o vuelve a iniciar sesión desde Ajustes con un token "
+        "que lo tenga.",
+        "GitHub 令牌无法使用 Projects：查看看板需要 `read:project` 权限，移动卡片需要 "
+        "`project` 权限。请在令牌中添加（github.com/settings/tokens），或在设置中用带有该权限的"
+        "令牌重新登录。",
+    ),
+    "GitHub did not accept the token.": (
+        "GitHub n'a pas accepté le jeton.",
+        "GitHub no aceptó el token.",
+        "GitHub 不接受此令牌。",
+    ),
+    "No such project.": ("Ce projet n'existe pas.", "Ese proyecto no existe.", "没有这个项目。"),
+    "No such card.": ("Cette carte n'existe pas.", "Esa tarjeta no existe.", "没有这张卡片。"),
+    "That is not an option of the field.": (
+        "Ce n'est pas une option du champ.",
+        "Esa no es una opción del campo.",
+        "这不是该字段的选项。",
+    ),
+    "This project has no such single-select field to move cards by.": (
+        "Ce projet n'a pas de champ à choix unique pour déplacer les cartes.",
+        "Este proyecto no tiene un campo de selección única para mover tarjetas.",
+        "此项目没有可用于移动卡片的单选字段。",
+    ),
+    "The card changed on GitHub since the app showed it: nothing was moved. Look again.": (
+        "La carte a changé sur GitHub depuis son affichage : rien n'a été déplacé. Regarde à "
+        "nouveau.",
+        "La tarjeta cambió en GitHub desde que la app la mostró: no se movió nada. Vuelve a mirar.",
+        "自应用显示后，该卡片已在 GitHub 上变化：没有移动任何内容。请重新查看。",
+    ),
 }
 
 

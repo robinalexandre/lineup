@@ -11,6 +11,7 @@ import { hub } from '../../api/hub';
 import {
   addTracker,
   followScopes,
+  issueStart,
   removeTracker,
   scopesQuery,
   setIssueStatus,
@@ -24,7 +25,9 @@ import {
   type TrackerIssue,
   type TrackerProvider,
 } from '../../api/trackers';
+import type { StartSourceInput } from '../../api/sessionsRemote';
 import { ConfirmDialog, FieldProblem } from '../../design/Dialog';
+import { StartFromSourceSheet, startFromSourceOffered } from '../sessions/remote/entry';
 import { commonCopy } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
 import { AssistantPage, AssistantProblem, SwitchRow } from '../settings/AssistantParts';
@@ -292,6 +295,12 @@ function IssueRow({ issue, onChange }: { issue: TrackerIssue; onChange: () => vo
     },
     onError: (error) => toast.show({ text: trackerErrorText(error) }),
   });
+  const [source, setSource] = useState<StartSourceInput | null>(null);
+  const start = useMutation({
+    mutationFn: () => issueStart(hub, issue),
+    onSuccess: (found) => setSource(found.source),
+    onError: (error) => toast.show({ text: trackerErrorText(error) }),
+  });
   const url = httpsUrl(issue.url);
   const priority = copy.issues.priority[issue.priority] ?? issue.priority_label ?? '';
   return (
@@ -331,6 +340,18 @@ function IssueRow({ issue, onChange }: { issue: TrackerIssue; onChange: () => vo
           </button>
         )
       ) : null}
+      {startFromSourceOffered() ? (
+        <button
+          type="button"
+          className="button button--plain"
+          disabled={start.isPending}
+          onClick={() => start.mutate()}
+          aria-label={copy.issues.startFor(issue.key)}
+        >
+          {copy.issues.start}
+        </button>
+      ) : null}
+      {source ? <StartFromSourceSheet source={source} onClose={() => setSource(null)} /> : null}
     </li>
   );
 }

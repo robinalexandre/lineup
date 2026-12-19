@@ -42,6 +42,7 @@ ACCOUNTS_KEPT = 10
 SCOPES_KEPT = 50
 TITLE = 300
 NAME = 100
+DESCRIPTION = 4000
 _ID = re.compile(r"[^a-z0-9.-]+")
 _SITE = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\.atlassian\.net")
 _KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
@@ -69,6 +70,36 @@ def plain(value: Any, limit: int) -> str:
     text = re.sub(r"[\x00-\x1f\x7f\u2028\u2029]+", " ", value)
     text = re.sub(r"[<>]", "", text)
     return " ".join(text.split())[:limit]
+
+
+def multiline(value: Any, limit: int) -> str:
+    """Text of several lines, cut: control characters out, blank runs shortened. What an
+    issue says about itself, handed on only as quoted data."""
+    if not isinstance(value, str):
+        return ""
+    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f\u2028\u2029]+", " ", value.replace("\r", ""))
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()[:limit]
+
+
+def adf_text(node: Any, limit: int) -> str:
+    """The text of an Atlassian document (Jira's description), blocks on their own lines."""
+    parts: list[str] = []
+
+    def walk(item: Any, level: int) -> None:
+        if level > 20 or not isinstance(item, dict) or sum(map(len, parts)) > limit:
+            return
+        if item.get("type") == "text" and isinstance(item.get("text"), str):
+            parts.append(item["text"])
+        elif item.get("type") == "hardBreak":
+            parts.append("\n")
+        for child in item.get("content") or []:
+            walk(child, level + 1)
+        if item.get("type") in ("paragraph", "heading", "listItem", "codeBlock", "blockquote"):
+            parts.append("\n")
+
+    walk(node, 0)
+    return multiline("".join(parts), limit)
 
 
 def stamp(value: Any) -> str:
@@ -239,6 +270,10 @@ class Tracker:
     async def set_status(self, ref: str, state: str) -> Issue | None:
         raise NotImplementedError
 
+    async def read(self, ref: str) -> tuple[Issue, str]:
+        """One issue as it is now, with its description: third-party text, cut."""
+        raise NotImplementedError
+
 
 # --- Linear ----------------------------------------------------------------------------------
 
@@ -352,6 +387,17 @@ class Linear(Tracker):
             raise TrackerRefused(400, "Linear did not change the status.")
         issue = done.get("issue")
         return linear_issue(issue) if isinstance(issue, dict) else None
+
+    async def read(self, ref: str) -> tuple[Issue, str]:
+        data = await self.graphql(
+            "query($id: String!) { issue(id: $id) { description " + LINEAR_ISSUE + " } }",
+            {"id": ref},
+        )
+        row = data.get("issue")
+        found = linear_issue(row) if isinstance(row, dict) else None
+        if found is None or not isinstance(row, dict):
+            raise TrackerRefused(404, "Linear has no such issue.")
+        return found, multiline(row.get("description"), DESCRIPTION)
 
 
 def _nodes(value: Any) -> list[dict[str, Any]]:
@@ -496,6 +542,17 @@ class Jira(Tracker):
         )
         found = await self.call("GET", f"{self.api}/issue/{ref}?fields={JIRA_FIELDS}")
         return self.issue(found) if isinstance(found, dict) else None
+
+    async def read(self, ref: str) -> tuple[Issue, str]:
+        found = await self.call("GET", f"{self.api}/issue/{ref}?fields={JIRA_FIELDS},description")
+        issue = self.issue(found) if isinstance(found, dict) else None
+        if issue is None or not isinstance(found, dict):
+            raise TrackerRefused(404, "Jira has no such issue.")
+        fields = found.get("fields")
+        description = fields.get("description") if isinstance(fields, dict) else None
+        if isinstance(description, str):
+            return issue, multiline(description, DESCRIPTION)
+        return issue, adf_text(description, DESCRIPTION)
 
 
 def _jira_time(value: Any) -> Any:

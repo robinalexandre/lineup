@@ -29,6 +29,12 @@ describe('branch proposal', () => {
     expect(proposeBranch(6, '???')).toBe('fix/6');
     expect(proposeBranch(7, 'a'.repeat(100)).length).toBeLessThanOrEqual(50);
   });
+
+  it('names a tracker issue by its key', () => {
+    expect(proposeBranch(12, 'Crash on start', 'ENG-12')).toBe('fix/eng-12-crash-on-start');
+    expect(proposeBranch(12, 'feat: Dark mode', 'OPS-12')).toBe('feat/ops-12-dark-mode');
+    expect(proposeBranch(12, '???', 'ENG-12')).toBe('fix/eng-12');
+  });
 });
 
 describe('base and source inputs', () => {

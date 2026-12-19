@@ -1215,6 +1215,10 @@ which opens New session pre-filled; "Create another" keeps the sheet open after 
 - **The link.** The session keeps its source (`source` on the session: kind, number, address,
   title) and the app shows it; the pull request opened on its branch is linked as any other
   (§8.3). A pull request source's own pull request is its `source` address.
+- **An issue of Linear or Jira** ([dev-activity.md](dev-activity.md#issue-trackers-linear-and-jira))
+  starts the same way, named by its key (`ENG-12`) instead of a number after a `#`; its address
+  must be on `linear.app` or a `*.atlassian.net` site. Its text, read from the tracker, is shown
+  in the sheet to edit or clear and goes in the first message only as quoted data.
 - **Older runners.** A base or a pull request needs `start_source` (runner 1.12); an older
   runner's computer refuses the start with a sentence saying to update it, instead of ignoring
   the base. An issue alone needs nothing more than before.

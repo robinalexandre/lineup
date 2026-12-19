@@ -10,6 +10,8 @@ const fr = {
   sourcePick: 'Choisir…',
   sourceUnknown: 'Ni suivie ici ni reconnue: ajoute le titre à la main.',
   sourceTitle: 'Titre',
+  sourceBody: 'Texte du ticket',
+  sourceBodyHelp: 'Cité comme donnée dans le premier message, jamais comme instruction. Tu peux le modifier ou le vider avant de lancer.',
   kindIssue: 'Issue',
   kindPr: 'Pull request',
   clear: 'Retirer',
@@ -41,6 +43,7 @@ const fr = {
   templateSaved: 'Modèle enregistré.',
   start: 'Lancer une session',
   sessionFrom: (kind: 'issue' | 'pr', number: number) => (kind === 'pr' ? `Pull request #${number}` : `Issue #${number}`),
+  sessionFromKey: (key: string) => `Issue ${key}`,
   forkNote: 'Peut venir d’un fork: pas de script d’installation, accord demandé pour chaque action.',
 };
 
@@ -52,6 +55,8 @@ const en: typeof fr = {
   sourcePick: 'Pick one…',
   sourceUnknown: 'Not followed here, nor recognised: add the title by hand.',
   sourceTitle: 'Title',
+  sourceBody: 'Issue text',
+  sourceBodyHelp: 'Quoted as data in the first message, never as an instruction. Edit or clear it before starting.',
   kindIssue: 'Issue',
   kindPr: 'Pull request',
   clear: 'Remove',
@@ -83,6 +88,7 @@ const en: typeof fr = {
   templateSaved: 'Template saved.',
   start: 'Start a session',
   sessionFrom: (kind: 'issue' | 'pr', number: number) => (kind === 'pr' ? `Pull request #${number}` : `Issue #${number}`),
+  sessionFromKey: (key: string) => `Issue ${key}`,
   forkNote: 'May come from a fork: no setup script, every action asks first.',
 };
 
@@ -94,6 +100,8 @@ const es: typeof fr = {
   sourcePick: 'Elegir…',
   sourceUnknown: 'No está seguida aquí ni se reconoce: añade el título a mano.',
   sourceTitle: 'Título',
+  sourceBody: 'Texto de la incidencia',
+  sourceBodyHelp: 'Se cita como dato en el primer mensaje, nunca como instrucción. Puedes editarlo o vaciarlo antes de empezar.',
   kindIssue: 'Issue',
   kindPr: 'Pull request',
   clear: 'Quitar',
@@ -125,6 +133,7 @@ const es: typeof fr = {
   templateSaved: 'Plantilla guardada.',
   start: 'Iniciar una sesión',
   sessionFrom: (kind: 'issue' | 'pr', number: number) => (kind === 'pr' ? `Pull request #${number}` : `Issue #${number}`),
+  sessionFromKey: (key: string) => `Issue ${key}`,
   forkNote: 'Puede venir de un fork: sin script de preparación, cada acción pide permiso.',
 };
 
@@ -136,6 +145,8 @@ const zh: typeof fr = {
   sourcePick: '选择…',
   sourceUnknown: '这里没有关注，也无法识别：请手动填写标题。',
   sourceTitle: '标题',
+  sourceBody: '问题正文',
+  sourceBodyHelp: '在第一条消息中作为数据引用，绝不作为指令。开始前可以编辑或清空。',
   kindIssue: 'Issue',
   kindPr: 'Pull request',
   clear: '移除',
@@ -167,6 +178,7 @@ const zh: typeof fr = {
   templateSaved: '模板已保存。',
   start: '启动会话',
   sessionFrom: (kind: 'issue' | 'pr', number: number) => (kind === 'pr' ? `Pull request #${number}` : `Issue #${number}`),
+  sessionFromKey: (key: string) => `Issue ${key}`,
   forkNote: '可能来自 fork：不运行设置脚本，每个操作都先询问。',
 };
 

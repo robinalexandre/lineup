@@ -7,6 +7,7 @@
 
 import { queryOptions } from '@tanstack/react-query';
 import { newIdempotencyKey, type HubClient } from './client';
+import type { StartSourceInput } from './sessionsRemote';
 
 export type Category = 'todo' | 'doing' | 'done' | 'other';
 export type Priority = 'urgent' | 'high' | 'medium' | 'low' | 'none';
@@ -121,6 +122,18 @@ export function statesQuery(client: HubClient, issue: TrackerIssue, enabled: boo
     enabled,
     retry: false,
   });
+}
+
+/**
+ * What "Start a session" from an issue begins with: the issue as it is now and the `source` for
+ * `POST /sessions/remote/start`. Its `body` is the issue's text, third-party words the session
+ * only gets quoted as data; the user edits it before the start.
+ */
+export function issueStart(client: HubClient, issue: TrackerIssue) {
+  return client.request<{ issue: TrackerIssue; source: StartSourceInput }>(
+    `/dev/trackers/${encodeURIComponent(issue.account)}/issues/${encodeURIComponent(issue.ref)}/start`,
+    { etag: false },
+  );
 }
 
 /** Adds an account; a retry passes the same `key`. The token is only in this call's body. */

@@ -75,11 +75,13 @@ export function slug(text: string, max = 40): string {
  * The branch proposed for an issue: `fix/123-short-title`, the type taken from a
  * conventional title (`feat(export): …`) and `fix` otherwise. The user edits it.
  */
-export function proposeBranch(number: number, title: string): string {
+export function proposeBranch(number: number, title: string, key?: string): string {
   const typed = /^([a-z]+)(\([^)]*\))?!?:\s*(.*)$/i.exec(title.trim());
   const type = typed && TYPES.includes((typed[1] ?? '').toLowerCase()) ? (typed[1] ?? '').toLowerCase() : 'fix';
   const words = slug(typed && TYPES.includes(type) ? (typed[3] ?? '') : title);
-  return words ? `${type}/${number}-${words}` : `${type}/${number}`;
+  // A tracker's issue is named by its key (ENG-12), as its own branch names usually are.
+  const name = key ? slug(key, 40) || String(number) : String(number);
+  return words ? `${type}/${name}-${words}` : `${type}/${name}`;
 }
 
 export type BaseKind = 'default' | 'branch' | 'commit';

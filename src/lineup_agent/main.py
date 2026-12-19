@@ -151,6 +151,7 @@ from lineup_agent.hub_features import router as hub_features_router
 from lineup_agent.hub_followups import router as hub_followups_router
 from lineup_agent.hub_github import open_github
 from lineup_agent.hub_github import router as hub_github_router
+from lineup_agent.hub_github_projects import router as hub_github_projects_router
 from lineup_agent.hub_github_sync import open_github_sync
 from lineup_agent.hub_goals import router as hub_goals_router
 from lineup_agent.hub_guides import router as hub_guides_router
@@ -474,6 +475,8 @@ from lineup_agent.tools.workouts import (
     WorkoutSource,
     build_workout_tools,
 )
+from lineup_agent.tracker_watch import TrackerWatch
+from lineup_agent.trackers import TrackerStore
 from lineup_agent.transcription import Transcriber, shared_transcriber
 from lineup_agent.transcription import available as voice_available
 from lineup_agent.usage_analytics import DB_FILE as USAGE_DB
@@ -4051,10 +4054,10 @@ def follow_repos(
     """The followed repositories (docs/dev-activity.md): what the dev activity, its pushes,
     the pull requests tool, the security watch and the coding jobs read, and the server's
     own reads of GitLab and Azure DevOps."""
-    open_trackers(app, settings, settings.hub_path)
+    watching = watch_trackers(app, settings, http, open_trackers(app, settings, settings.hub_path))
     store = open_followed(app, settings, settings.hub_path)
     if store is None:
-        return []
+        return watching
     dev_providers.configure(settings.dev_local_hosts)
     dev = next(f for f in hub_features.FEATURES if f.name == "dev")
 
@@ -4090,7 +4093,29 @@ def follow_repos(
         client_ids=lambda: hub_repos.oauth_clients(settings),
         is_off=dev_off,
     )
-    return [asyncio.create_task(provider_sync.run_forever())] if provider_sync else []
+    if provider_sync:
+        watching.append(asyncio.create_task(provider_sync.run_forever()))
+    return watching
+
+
+def watch_trackers(
+    app: FastAPI, settings: Settings, http: httpx.AsyncClient, store: TrackerStore | None
+) -> list[asyncio.Task]:
+    """A push when a followed Linear or Jira issue changes (tracker_watch.py)."""
+    app.state.tracker_watch = None
+    if store is None:
+        return []
+    dev = next(f for f in hub_features.FEATURES if f.name == "dev")
+    watch = TrackerWatch(
+        store,
+        http,
+        lambda: getattr(app.state, "hub_push", None),
+        strings(settings.language),
+        is_off=lambda: hub_features.is_off(app, dev),
+    )
+    watch.load()
+    app.state.tracker_watch = watch
+    return [asyncio.create_task(watch.run_forever())]
 
 
 async def github_login(app: FastAPI) -> str:
@@ -5173,6 +5198,7 @@ app.include_router(hub_deployments_router)
 app.include_router(hub_dev_router)
 app.include_router(hub_repos_router)
 app.include_router(hub_trackers_router)
+app.include_router(hub_github_projects_router)
 app.include_router(hub_webhook_router)
 app.include_router(hub_overview_router)
 app.include_router(hub_needs_you_router)

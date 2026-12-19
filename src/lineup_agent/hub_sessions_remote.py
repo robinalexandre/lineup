@@ -306,11 +306,17 @@ SLEEP_OFF = "Sleep is off on {machine}: run session_remote.py sleep allow there.
 # session is started from, the base of its new branch, and the repo's prompt template.
 SOURCE_KINDS = ("issue", "pr")
 SOURCE_HOSTS = ("github", "gitlab")
+TRACKER_KINDS = ("linear", "jira")
+_SOURCE_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
 MAX_SOURCE_TITLE = 200
 MAX_SOURCE_BODY = 4_000
 MAX_TEMPLATE = 2_000
 DEFAULT_TEMPLATE = (
     "Work on {{issue_kind}} #{{issue_number}} ({{issue_url}}). Its title:{{issue_title}}"
+)
+# An issue of a tracker is named by its key (ENG-12), not by a number after a "#".
+TRACKER_TEMPLATE = (
+    "Work on {{issue_kind}} {{issue_number}} ({{issue_url}}). Its title:{{issue_title}}"
 )
 _BASE = re.compile(r"[0-9a-f]{7,64}")
 # A sparse-checkout preset's name (runner 1.16), as the repository's setup file names it.
@@ -356,6 +362,16 @@ def _source(body: dict[str, Any]) -> dict[str, Any] | None:
         raise invalid("source.host", f"host is one of {SOURCE_HOSTS}.")
     if host is not None:
         found["host"] = host
+    tracker, key = value.get("tracker"), value.get("key")
+    if tracker is not None or key is not None:
+        # An issue of Linear or Jira (docs/hub-api.md §37.2): named by its key, on its own site.
+        site = (urlsplit(url).hostname or "").lower()
+        on_site = site == "linear.app" if tracker == "linear" else site.endswith(".atlassian.net")
+        if kind != "issue" or host is not None or tracker not in TRACKER_KINDS or not on_site:
+            raise invalid("source.tracker", f"tracker is one of {TRACKER_KINDS}, on its own site.")
+        if not isinstance(key, str) or not _SOURCE_KEY.fullmatch(key):
+            raise invalid("source.key", "key is the issue's key, such as ENG-12.")
+        found["tracker"], found["key"] = tracker, key
     if kind == "pr":
         head = value.get("head")
         if host is None:
@@ -423,7 +439,7 @@ def fill_template(template: str, source: dict[str, Any]) -> str:
         "issue_url": source["url"],
         # Written by other people: quoted like the body, never plain text of the message.
         "issue_title": f"\n> {source['title']}\n" if source["title"] else "",
-        "issue_number": str(source["number"]),
+        "issue_number": source.get("key") or str(source["number"]),
         "issue_kind": "pull request" if source["kind"] == "pr" else "issue",
     }
     return _TEMPLATE_FIELD.sub(lambda m: values[m.group(1)], template)
@@ -439,7 +455,8 @@ def first_message(source: dict[str, Any], template: str | None, text: str) -> st
     """The first message of a session started from an issue: the number and the address as
     facts (the repo's template), the title and the body only as quoted data, with a line
     saying so, then what the user typed."""
-    facts = fill_template(template or DEFAULT_TEMPLATE, source).strip()
+    fallback = TRACKER_TEMPLATE if source.get("key") else DEFAULT_TEMPLATE
+    facts = fill_template(template or fallback, source).strip()
     parts = [facts]
     quoted = "> " in facts or bool(source.get("body"))
     if quoted:
