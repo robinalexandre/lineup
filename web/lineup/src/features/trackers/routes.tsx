@@ -1,5 +1,5 @@
-import type { RouteObject } from 'react-router';
-import { PAGES } from '../../app/links';
+import { Navigate, type RouteObject } from 'react-router';
+import { DEEP_LINKS, PAGES, paths } from '../../app/links';
 import { Offered } from '../settings/FeatureGate';
 import { TrackersScreen } from './TrackersScreen';
 
@@ -12,4 +12,6 @@ export const trackersRoutes: RouteObject[] = [
       </Offered>
     ),
   },
+  // `hub://trackers`, the link of a followed issue's push: the same screen.
+  { path: DEEP_LINKS.trackers, element: <Navigate to={paths.trackers()} replace /> },
 ];

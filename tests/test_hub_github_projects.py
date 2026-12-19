@@ -264,6 +264,8 @@ async def test_a_project_is_a_board_by_its_status_field_and_a_table(hub, github)
     assert by_title["Fix the crash"]["values"][NOTE] == "x"
     assert by_title["Fix the crash"]["repo"] == "acme/api" and found["truncated"] is False
     assert sum("after" in q for q in github.queries) >= 2
+    assert found["project"]["owner"] == "acme"
+    assert all("owner {" in q for q in github.queries if "items(first" in q)
 
 
 async def test_another_single_select_field_can_group_the_board(hub, github):
@@ -287,7 +289,7 @@ async def test_a_project_without_a_status_field_is_a_table_only(hub, github):
 
 
 async def test_a_project_longer_than_the_pages_read_says_so(hub, github):
-    github.pages = 8
+    github.pages = 20
     for n in range(40):
         github.cards[f"PVTI_more{n:04d}"] = card(f"PVTI_more{n:04d}", f"Task {n}", TODO)
     found = (await hub.call("GET", f"/dev/github-projects/{PROJECT}")).json()

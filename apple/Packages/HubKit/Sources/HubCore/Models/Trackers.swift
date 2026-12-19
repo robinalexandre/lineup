@@ -362,6 +362,26 @@ public struct TrackerStatesPage: Codable, Hashable, Sendable {
     }
 }
 
+/// `GET /dev/trackers/{id}/issues/{ref}/start` (§37.2): the issue and the source of a session
+/// started from it, its `body` the issue's text, third-party words the user edits before the start.
+public struct TrackerStart: Codable, Hashable, Sendable {
+    public var issue: TrackerIssue?
+    public var source: StartSource
+
+    public init(issue: TrackerIssue? = nil, source: StartSource) {
+        self.issue = issue
+        self.source = source
+    }
+
+    enum CodingKeys: String, CodingKey { case issue, source }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        issue = try? c.decodeIfPresent(TrackerIssue.self, forKey: .issue)
+        source = try c.decode(StartSource.self, forKey: .source)
+    }
+}
+
 /// `{"account": …}`: an account added, changed or followed.
 public struct TrackerAccountResponse: Codable, Hashable, Sendable {
     public var account: TrackerAccount

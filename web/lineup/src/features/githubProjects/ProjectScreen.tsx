@@ -76,6 +76,7 @@ function Board({ projectId, view, field }: { projectId: string; view: ProjectVie
   const toast = useToast();
   const queryClient = useQueryClient();
   const board = view.board;
+  const [shown, setShown] = useState<Record<string, number>>({});
   const refresh = () => void queryClient.invalidateQueries({ queryKey: githubProjectKey(projectId, field) });
   const move = useMutation({
     mutationFn: ({ card, option }: { card: ProjectCard; option: string | null }) =>
@@ -98,7 +99,7 @@ function Board({ projectId, view, field }: { projectId: string; view: ProjectVie
             {column.name} <span className="t-footnote t-secondary">{column.cards.length}</span>
           </h2>
           <ul className="gh-board__cards">
-            {column.cards.map((card) => (
+            {column.cards.slice(0, shown[column.id ?? 'none'] ?? COLUMN_SHOWN).map((card) => (
               <li key={card.id} className="gh-card" data-testid={`card-${card.id}`}>
                 <CardTitle card={card} />
                 <span className="t-footnote t-secondary">{cardLabel(card)}</span>
@@ -126,11 +127,26 @@ function Board({ projectId, view, field }: { projectId: string; view: ProjectVie
               </li>
             ))}
           </ul>
+          {column.cards.length > (shown[column.id ?? 'none'] ?? COLUMN_SHOWN) ? (
+            <button
+              type="button"
+              className="button button--plain"
+              onClick={() =>
+                setShown((was) => ({ ...was, [column.id ?? 'none']: (was[column.id ?? 'none'] ?? COLUMN_SHOWN) + COLUMN_SHOWN }))
+              }
+            >
+              {copy.project.showMore(column.cards.length - (shown[column.id ?? 'none'] ?? COLUMN_SHOWN))}
+            </button>
+          ) : null}
         </section>
       ))}
     </div>
   );
 }
+
+/** A long board stays usable: each column shows this many cards, then offers the rest. */
+const COLUMN_SHOWN = 50;
+const ROWS_SHOWN = 200;
 
 function CardTitle({ card }: { card: ProjectCard }) {
   const url = httpsUrl(card.url);
@@ -150,6 +166,7 @@ function CardTitle({ card }: { card: ProjectCard }) {
 function Table({ view }: { view: ProjectView }) {
   const options = new Map((view.board?.options ?? []).map((option) => [option.id, option.name]));
   const others = view.fields.filter((f) => f.id !== view.board?.id);
+  const [rows, setRows] = useState(ROWS_SHOWN);
   return (
     <div className="gh-table__wrap">
       <table className="gh-table" data-testid="github-table">
@@ -165,7 +182,7 @@ function Table({ view }: { view: ProjectView }) {
           </tr>
         </thead>
         <tbody>
-          {view.items.map((card) => (
+          {view.items.slice(0, rows).map((card) => (
             <tr key={card.id} data-testid={`row-${card.id}`}>
               <td>
                 <CardTitle card={card} /> <span className="t-footnote t-secondary">{cardLabel(card)}</span>
@@ -178,6 +195,11 @@ function Table({ view }: { view: ProjectView }) {
           ))}
         </tbody>
       </table>
+      {view.items.length > rows ? (
+        <button type="button" className="button button--plain" onClick={() => setRows((n) => n + ROWS_SHOWN)}>
+          {copy.project.showMore(view.items.length - rows)}
+        </button>
+      ) : null}
     </div>
   );
 }

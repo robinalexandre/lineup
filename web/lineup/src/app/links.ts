@@ -66,6 +66,8 @@ export const DEEP_LINKS = {
   activity: 'activity',
   /** One plan and its steps (§33); `hub://project/<id>?space=`. */
   project: 'project/:id',
+  /** The issue trackers' screen (§37), where a followed issue's push leads. */
+  trackers: 'trackers',
 } as const;
 
 export type DeepLinkKind = keyof typeof DEEP_LINKS;

@@ -144,7 +144,7 @@ struct NewSessionSheet: View {
             sourceText = picked.url
             if let name = picked.repoName, let match = chosen?.repos.first(where: { $0.id == name }) { repo = match.id }
             if picked.kind == .issue {
-                let proposal = StartSourceParser.proposedBranch(number: picked.number, title: picked.title)
+                let proposal = StartSourceParser.proposedBranch(number: picked.number, title: picked.title, key: picked.key)
                 if branch.isEmpty || branch == proposedBranch { branch = proposal }
                 proposedBranch = proposal
                 if baseChoice == .checkout, runnerTakesBase { baseChoice = .default }
@@ -373,6 +373,9 @@ struct NewSessionSheet: View {
                         .font(.hub.footnote)
                         .foregroundStyle(.secondary)
                 }
+                if source.tracker != nil {
+                    trackerText
+                }
                 if source.kind == .issue {
                     Button(SessionsRemoteCopy.string("sessions.remote.template.edit")) { editingTemplate = true }
                         .accessibilityIdentifier("NewSessionTemplate")
@@ -404,6 +407,40 @@ struct NewSessionSheet: View {
             }
         } footer: {
             if source != nil { Text(SessionsRemoteCopy.string("sessions.remote.new.source.footer")) }
+        }
+    }
+
+    /// An issue of Linear or Jira (hub-api.md §37.2): its title and its text, both editable before the
+    /// start. The hub quotes them in the first message under a line saying they are data, not
+    /// instructions; clearing the text sends none.
+    @ViewBuilder
+    private var trackerText: some View {
+        TextField(
+            SessionsRemoteCopy.string("sessions.remote.new.source.title"),
+            text: Binding(
+                get: { source?.title ?? "" },
+                set: { title in
+                    source?.title = String(title.prefix(200))
+                    if let current = source, branch.isEmpty || branch == proposedBranch {
+                        let proposal = StartSourceParser.proposedBranch(number: current.number, title: current.title, key: current.key)
+                        branch = proposal
+                        proposedBranch = proposal
+                    }
+                })
+        )
+        .accessibilityIdentifier("NewSessionSourceTitle")
+        if source?.body != nil {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text(SessionsRemoteCopy.string("sessions.remote.new.source.body")).font(.hub.footnote).foregroundStyle(.secondary)
+                TextEditor(
+                    text: Binding(
+                        get: { source?.body ?? "" },
+                        set: { source?.body = String($0.prefix(4_000)) })
+                )
+                .frame(minHeight: 120)
+                .accessibilityIdentifier("NewSessionSourceBody")
+                Text(SessionsRemoteCopy.string("sessions.remote.new.source.body.help")).font(.hub.footnote).foregroundStyle(.secondary)
+            }
         }
     }
 

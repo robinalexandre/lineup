@@ -77,26 +77,33 @@ def multiline(value: Any, limit: int) -> str:
     issue says about itself, handed on only as quoted data."""
     if not isinstance(value, str):
         return ""
-    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f\u2028\u2029]+", " ", value.replace("\r", ""))
-    text = re.sub(r"[ \t]+\n", "\n", text)
+    # Bounded before any pattern runs: a few times the limit is room for the blanks cut below.
+    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f\u2028\u2029]+", " ", value[: limit * 4])
+    text = "\n".join(line.rstrip() for line in text.replace("\r", "").split("\n"))
     return re.sub(r"\n{3,}", "\n\n", text).strip()[:limit]
 
 
 def adf_text(node: Any, limit: int) -> str:
     """The text of an Atlassian document (Jira's description), blocks on their own lines."""
     parts: list[str] = []
+    left = [limit * 2]
+
+    def add(text: str) -> None:
+        text = text[: left[0]]
+        left[0] -= len(text)
+        parts.append(text)
 
     def walk(item: Any, level: int) -> None:
-        if level > 20 or not isinstance(item, dict) or sum(map(len, parts)) > limit:
+        if level > 20 or not isinstance(item, dict) or left[0] <= 0:
             return
         if item.get("type") == "text" and isinstance(item.get("text"), str):
-            parts.append(item["text"])
+            add(item["text"])
         elif item.get("type") == "hardBreak":
-            parts.append("\n")
+            add("\n")
         for child in item.get("content") or []:
             walk(child, level + 1)
         if item.get("type") in ("paragraph", "heading", "listItem", "codeBlock", "blockquote"):
-            parts.append("\n")
+            add("\n")
 
     walk(node, 0)
     return multiline("".join(parts), limit)
@@ -270,8 +277,9 @@ class Tracker:
     async def set_status(self, ref: str, state: str) -> Issue | None:
         raise NotImplementedError
 
-    async def read(self, ref: str) -> tuple[Issue, str]:
-        """One issue as it is now, with its description: third-party text, cut."""
+    async def read(self, ref: str, text: bool = True) -> tuple[Issue, str]:
+        """One issue as it is now, with its description (third-party text, cut) unless
+        ``text`` is off, when it is empty and not asked of the tracker."""
         raise NotImplementedError
 
 
@@ -388,16 +396,19 @@ class Linear(Tracker):
         issue = done.get("issue")
         return linear_issue(issue) if isinstance(issue, dict) else None
 
-    async def read(self, ref: str) -> tuple[Issue, str]:
+    async def read(self, ref: str, text: bool = True) -> tuple[Issue, str]:
         data = await self.graphql(
-            "query($id: String!) { issue(id: $id) { description " + LINEAR_ISSUE + " } }",
+            "query($id: String!) { issue(id: $id) { "
+            + ("description " if text else "")
+            + LINEAR_ISSUE
+            + " } }",
             {"id": ref},
         )
         row = data.get("issue")
         found = linear_issue(row) if isinstance(row, dict) else None
         if found is None or not isinstance(row, dict):
             raise TrackerRefused(404, "Linear has no such issue.")
-        return found, multiline(row.get("description"), DESCRIPTION)
+        return found, multiline(row.get("description"), DESCRIPTION) if text else ""
 
 
 def _nodes(value: Any) -> list[dict[str, Any]]:
@@ -543,11 +554,14 @@ class Jira(Tracker):
         found = await self.call("GET", f"{self.api}/issue/{ref}?fields={JIRA_FIELDS}")
         return self.issue(found) if isinstance(found, dict) else None
 
-    async def read(self, ref: str) -> tuple[Issue, str]:
-        found = await self.call("GET", f"{self.api}/issue/{ref}?fields={JIRA_FIELDS},description")
+    async def read(self, ref: str, text: bool = True) -> tuple[Issue, str]:
+        fields_asked = JIRA_FIELDS + (",description" if text else "")
+        found = await self.call("GET", f"{self.api}/issue/{ref}?fields={fields_asked}")
         issue = self.issue(found) if isinstance(found, dict) else None
         if issue is None or not isinstance(found, dict):
             raise TrackerRefused(404, "Jira has no such issue.")
+        if not text:
+            return issue, ""
         fields = found.get("fields")
         description = fields.get("description") if isinstance(fields, dict) else None
         if isinstance(description, str):

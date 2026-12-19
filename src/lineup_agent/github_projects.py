@@ -18,7 +18,7 @@ from lineup_agent.hub_github import GitHubHost, HostDown, HostRefused
 from lineup_agent.trackers import plain
 
 PAGE = 100
-MAX_PAGES = 5
+MAX_PAGES = 15
 PROJECTS_PAGES = 3
 ORGS = 20
 TITLE = 300
@@ -107,8 +107,7 @@ PROJECTS = (
 )
 PROJECT = (
     "query($id: ID!, $after: String, $fields: Boolean!) { node(id: $id) { ... on ProjectV2 {"
-    " id number title url closed"
-    " fields(first: 50) @include(if: $fields) { nodes { __typename"
+    " " + _PROJECT_HEAD + " fields(first: 50) @include(if: $fields) { nodes { __typename"
     " ... on ProjectV2FieldCommon { id name dataType }"
     " ... on ProjectV2SingleSelectField { options { id name } } } }"
     " items(first: " + str(PAGE) + ", after: $after) { pageInfo { hasNextPage endCursor }"

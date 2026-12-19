@@ -110,6 +110,8 @@ struct MockDatabase: Sendable {
     var followedRepos: [FollowedRepo] = []
     var providerRepos: [String: [ProviderRepo]] = [:]
     var signIns: [String: MockSignIn] = [:]
+    /// The one GitHub project the mock serves (§38): its cards move when the app moves them.
+    var githubProject: GithubProjectView = MockDatabase.seedGithubProject()
     /// What the assistant learned about the user (§21) and its nights (§22).
     var portrait = PortraitPage()
     var dreams: DreamsPage

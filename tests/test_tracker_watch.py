@@ -135,6 +135,7 @@ async def test_the_first_read_is_no_news_and_a_move_is_one_push(setup):
         "body": "Moved to In Review",
     }
     assert alert["hub"]["kind"] == "issue.updated"
+    assert alert["hub"]["url"] == "hub://trackers"
     assert await setup.watch.check() == 0
 
 

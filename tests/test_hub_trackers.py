@@ -13,7 +13,7 @@ from test_hub_autonomy import _pair, assert_error
 from lineup_agent import hub_messages, hub_trackers
 from lineup_agent.hub import install
 from lineup_agent.hub_store import HubStore
-from lineup_agent.trackers import TrackerStore, clean_site
+from lineup_agent.trackers import TrackerStore, adf_text, clean_site, multiline
 
 BASE = "/hub/v1"
 LINEAR = "https://api.linear.app/graphql"
@@ -156,6 +156,18 @@ async def test_a_jira_site_email_and_token(hub):
         "invalid",
         "email",
     )
+
+
+def test_a_huge_run_of_blanks_is_cut_before_anything_is_matched_on_it():
+    hostile = "a" + " " * 5_000_000 + "\n" + "\t" * 5_000_000 + "b\n\n\n\n\nc"
+    cut = multiline(hostile, 4000)
+    assert cut.startswith("a") and len(cut) <= 4000
+    assert multiline("one  \n\n\n\ntwo \r\n", 100) == "one\n\ntwo"
+    document = {
+        "type": "doc",
+        "content": [{"type": "paragraph", "content": [{"type": "text", "text": "x" * 10**7}] * 50}],
+    }
+    assert adf_text(document, 4000) == "x" * 4000
 
 
 def test_a_site_is_only_ever_a_jira_cloud_address():

@@ -45,6 +45,8 @@ POLL_SECONDS = 300
 MAX_EVENTS = 5
 LOOKUPS = 10
 SEEN_KEPT = 500
+# The issue trackers' screen; an app that does not know the kind ignores the link.
+LINK = "hub://trackers"
 
 
 def utcnow() -> datetime:
@@ -205,7 +207,7 @@ class TrackerWatch:
                     continue
                 lookups -= 1
                 try:
-                    issue, _description = await tracker.read(ref)
+                    issue, _ = await tracker.read(ref, text=False)
                 except TrackerRefused:
                     continue
                 except TrackerDown:
@@ -267,6 +269,7 @@ class TrackerWatch:
                 subtitle=issue.title,
                 body=line,
                 thread=f"tracker:{account['id']}",
+                url=LINK,
                 occurrence=f"{issue.status}|{issue.assignee}|{issue.updated}",
             )
             sent += push.notify(event) is not None
@@ -280,6 +283,7 @@ class TrackerWatch:
                     title=account["label"],
                     body=self.strings.hub_push_tracker_more.format(n=more),
                     thread=f"tracker:{account['id']}",
+                    url=LINK,
                     occurrence=news[MAX_EVENTS][0].updated + f"|{more}",
                 )
             )

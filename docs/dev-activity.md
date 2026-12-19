@@ -324,7 +324,7 @@ changed on GitHub since, nothing is written and the card is shown again. GitHub 
 conditional write, so a change landing in the same instant, between the server's check and its
 write, can still be overwritten. Projects need a token with the `project` scope (`read:project`
 to look only): without it the app says so in words and the rest keeps working. A project longer
-than 500 cards is cut and says so; a project with no single-select Status field is a table only.
+than 1500 cards is cut and says so; a project with no single-select Status field is a table only.
 Routes: [hub-api.md §38](hub-api.md#38-github-projects). Verified against recorded answers only
 (the tests).
 

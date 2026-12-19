@@ -42,6 +42,13 @@ extension Routes {
             .get("/dev/trackers/\(segment(id))/issues/\(segment(ref))/states", timeout: .seconds(30))
         }
 
+        /// What "Start a session" from the issue begins with (§37.2): the issue as it is now and the
+        /// `source` for `POST /sessions/remote/start`, its `body` the issue's text. Needs no `write`.
+        /// `409 no_number` for a key with no number.
+        public static func start(account id: String, ref: String) -> Endpoint<TrackerStart> {
+            .get("/dev/trackers/\(segment(id))/issues/\(segment(ref))/start", timeout: .seconds(30))
+        }
+
         /// `409 write_off` while the account's `write` is off, `422` (field `state`) for a status the issue cannot move to.
         public static func setStatus(account id: String, ref: String, state: String) -> Endpoint<TrackerIssueResponse> {
             .send(.put, "/dev/trackers/\(segment(id))/issues/\(segment(ref))/status", body: TrackerStatusChange(state: state))

@@ -155,6 +155,19 @@ describe('GitHub Projects', () => {
     );
   });
 
+  it('keeps a long column usable: 50 cards, then the rest on request', async () => {
+    const many = Array.from({ length: 120 }, (_, n) => ({ ...cards[0]!, id: `PVTI_many${String(n).padStart(4, '0')}`, title: `Done ${n}` }));
+    const { user } = open(`/settings/github-projects/${PROJECT}`, {
+      [`GET ${API}/dev/github-projects/${PROJECT}`]: { body: { ...view, items: many } },
+    });
+    const column = await screen.findByTestId('column-f75ad846');
+    expect(within(column).getAllByRole('listitem')).toHaveLength(50);
+    await user.click(within(column).getByRole('button', { name: 'Show 70 more' }));
+    expect(within(column).getAllByRole('listitem')).toHaveLength(100);
+    await user.click(within(column).getByRole('button', { name: 'Show 20 more' }));
+    expect(within(column).getAllByRole('listitem')).toHaveLength(120);
+  });
+
   it('says when a long project was cut', async () => {
     open(`/settings/github-projects/${PROJECT}`, {
       [`GET ${API}/dev/github-projects/${PROJECT}`]: { body: { ...view, truncated: true } },
