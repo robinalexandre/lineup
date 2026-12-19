@@ -635,7 +635,9 @@ them):
   `base.sparse` names one; the runner then runs `git sparse-checkout set --cone` with that
   preset's folders in the new worktree, before the copies and links. The hub takes it only
   from a runner that supports `repo_setup` and offers that preset; a preset the approved
-  file does not name, or of a file not approved, is ignored with a line in `remote.log`.
+  file does not name, or of a file not approved, is ignored with a line in `remote.log`. New
+  session offers the folder's presets on the web, iPhone and Mac ("Folders to check out",
+  the whole repository by default), and nothing when the hub, the runner or the folder has none.
 - **Variables from the keychain, `op` or a file, set on this computer only.** `setup <name>
   --env NAME=keychain:SERVICE` (macOS Keychain, or `secret-tool` on Linux), `--env
   NAME=op:op://vault/item/field` (1Password's `op read`) or `--env NAME=file:/path/outside#KEY`
@@ -1211,8 +1213,9 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   listens on that computer alone (the usual `localhost` default) opens only with `--host
   localhost` on the computer itself; start it on all addresses (for example `--host 0.0.0.0`)
   to open it from another device, and mind that anyone on that network can then reach it.
-  "Stop" (a trusted app only, after a confirmation) ends the one process that listens on that
-  port. Only processes of your own user whose working folder is inside a folder of a session
+  "Stop" (a trusted app only, a browser after its passkey check, after a confirmation) ends the
+  one process that listens on that port. The strip is the same on the web, iPhone and Mac, and
+  a server with no address says why (none set on that computer, or reachable there only). Only processes of your own user whose working folder is inside a folder of a session
   that runner ran since it started are shown; it needs `lsof`.
 - **The queue under your hand** (feature `sessions_queue`, runner 1.19,
   [hub-api.md §8.17](hub-api.md#817-a-sessions-queue-under-the-users-hand)): a message still

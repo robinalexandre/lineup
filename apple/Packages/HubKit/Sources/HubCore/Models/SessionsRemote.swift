@@ -58,6 +58,8 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     public var stopTask: Bool
     /// Runner 1.20: a session open in a terminal can be closed there and continued from the app.
     public var takeOver: Bool
+    /// Runner 1.16: a repository's setup file, sparse presets and per-folder variables.
+    public var repoSetup: Bool
 
     public static let everything = AgentSupports(
         prompts: true, questions: true, sessionRules: true, images: true, sendNow: true, shell: true,
@@ -67,8 +69,9 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     public init(
         prompts: Bool = false, questions: Bool = false, sessionRules: Bool = false, images: Bool = false,
         sendNow: Bool = false, shell: Bool = false, startSource: Bool = false, compact: Bool = false,
-        stopTask: Bool = false, takeOver: Bool = false
+        stopTask: Bool = false, takeOver: Bool = false, repoSetup: Bool = false
     ) {
+        self.repoSetup = repoSetup
         self.takeOver = takeOver
         self.stopTask = stopTask
         self.compact = compact
@@ -85,6 +88,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
         case prompts, questions, images, shell, compact
         case stopTask = "stop_task"
         case takeOver = "take_over"
+        case repoSetup = "repo_setup"
         case startSource = "start_source"
         case sessionRules = "session_rules"
         case sendNow = "send_now"
@@ -102,6 +106,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
         compact = (try? c.decodeIfPresent(Bool.self, forKey: .compact)) ?? false
         stopTask = (try? c.decodeIfPresent(Bool.self, forKey: .stopTask)) ?? false
         takeOver = (try? c.decodeIfPresent(Bool.self, forKey: .takeOver)) ?? false
+        repoSetup = (try? c.decodeIfPresent(Bool.self, forKey: .repoSetup)) ?? false
     }
 }
 
