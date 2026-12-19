@@ -123,6 +123,8 @@ export const PAGES = {
   connectorsCallback: 'connectors/callback',
   /** Which repositories the dev activity follows, on which accounts (docs/hub-api.md §29). */
   followedRepos: 'settings/repos',
+  /** Linear and Jira accounts, the teams or projects followed and their issues (docs/hub-api.md §37). */
+  trackers: 'settings/trackers',
   /** Portrait's long lists in full: what is remembered, the guesses checked. */
   portraitFacts: 'portrait/facts',
   portraitGuesses: 'portrait/guesses',
@@ -212,6 +214,7 @@ export const paths = {
   addComputer: (machine?: string) => `/settings/add-computer${machine ? `?machine=${enc(machine)}` : ''}`,
   connectorsCallback: () => '/connectors/callback',
   followedRepos: () => '/settings/repos',
+  trackers: () => '/settings/trackers',
   portraitFacts: () => '/portrait/facts',
   portraitGuesses: () => '/portrait/guesses',
 } as const;

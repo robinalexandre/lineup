@@ -589,6 +589,83 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "los ajustes del servidor.",
         "服务器不调用端口 {}：只调用 443 和 8443，或在服务器设置的 DEV_LOCAL_HOSTS 中加入 {}:{}。",
     ),
+    # Linear and Jira (§37).
+    "The issue trackers are not on this server.": (
+        "Les gestionnaires de tickets ne sont pas sur ce serveur.",
+        "Los gestores de incidencias no están en este servidor.",
+        "此服务器上没有问题跟踪器。",
+    ),
+    "No such issue.": ("Ce ticket n'existe pas.", "Esa incidencia no existe.", "没有这个问题。"),
+    "Add a token to this account first.": (
+        "Ajoute d'abord un jeton à ce compte.",
+        "Añade primero un token a esta cuenta.",
+        "请先为此账户添加令牌。",
+    ),
+    "email is required: the one of your Atlassian account.": (
+        "L'e-mail est requis : celui de ton compte Atlassian.",
+        "Hace falta el correo: el de tu cuenta de Atlassian.",
+        "需要邮箱：你的 Atlassian 账户的邮箱。",
+    ),
+    "That does not look like an email address.": (
+        "Cela ne ressemble pas à une adresse e-mail.",
+        "Eso no parece una dirección de correo.",
+        "这看起来不像邮箱地址。",
+    ),
+    "site is required: your-company.atlassian.net.": (
+        "Le site est requis : ton-entreprise.atlassian.net.",
+        "Hace falta el sitio: tu-empresa.atlassian.net.",
+        "需要站点：your-company.atlassian.net。",
+    ),
+    "site is a Jira Cloud address: your-company.atlassian.net.": (
+        "Le site est une adresse Jira Cloud : ton-entreprise.atlassian.net.",
+        "El sitio es una dirección de Jira Cloud: tu-empresa.atlassian.net.",
+        "站点应为 Jira Cloud 地址：your-company.atlassian.net。",
+    ),
+    "The tracker did not accept this token.": (
+        "Le gestionnaire n'a pas accepté ce jeton.",
+        "El gestor no aceptó este token.",
+        "跟踪器不接受此令牌。",
+    ),
+    "The tracker could not be asked: {}": (
+        "Le gestionnaire n'a pas pu être interrogé : {}",
+        "No se pudo consultar el gestor: {}",
+        "无法访问跟踪器：{}",
+    ),
+    "At most {} tracker accounts.": (
+        "{} comptes de gestionnaire au plus.",
+        "{} cuentas de gestor como máximo.",
+        "最多 {} 个跟踪器账户。",
+    ),
+    "scopes is a list of ids.": (
+        "scopes est une liste d'identifiants.",
+        "scopes es una lista de ids.",
+        "scopes 是 id 列表。",
+    ),
+    "At most {} at once.": (
+        "{} au plus à la fois.",
+        "{} como máximo a la vez.",
+        "一次最多 {} 个。",
+    ),
+    "Not reached by this account: {}.": (
+        "Non accessible avec ce compte : {}.",
+        "Esta cuenta no lo alcanza: {}.",
+        "此账户无法访问：{}。",
+    ),
+    "state is the id of a status the issue may move to.": (
+        "state est l'identifiant d'un statut vers lequel le ticket peut passer.",
+        "state es el id de un estado al que la incidencia puede pasar.",
+        "state 是问题可转入的状态的 id。",
+    ),
+    "The issue cannot move to that status.": (
+        "Le ticket ne peut pas passer à ce statut.",
+        "La incidencia no puede pasar a ese estado.",
+        "该问题无法转入此状态。",
+    ),
+    "This account may not change issues: allow actions for it first.": (
+        "Ce compte ne peut pas modifier les tickets : autorise d'abord les actions.",
+        "Esta cuenta no puede cambiar incidencias: permite primero las acciones.",
+        "此账户不能修改问题：请先允许其执行操作。",
+    ),
 }
 
 

@@ -275,6 +275,19 @@ your Azure DevOps to keep them current. An Azure DevOps account added in the app
 personal access token (Code: Read, Build: Read) is read by the server itself instead,
 when it can reach your organization.
 
+## Issue trackers: Linear and Jira
+
+Beside the code hosts, the app can read the issues of Linear and Jira Cloud. Add an account
+with a token (Linear: a personal API key; Jira: your Atlassian email, your site such as
+`acme.atlassian.net`, and an API token), pick the teams or projects to follow, and their open
+issues come with status, assignee and priority. Moving an issue to another status needs the
+account's "Allow actions", off by default. Tokens stay on the server (`tracker-tokens.json`,
+readable by its user only) and are never sent back to an app; a Jira site is only ever a
+`*.atlassian.net` address, and what a tracker holds is read as plain text. Routes:
+[hub-api.md §37](hub-api.md#37-issue-trackers-linear-and-jira). Verified against recorded
+answers only (the tests). Not built yet: a push when an issue changes, "Start a session" from
+an issue, and GitHub Projects boards.
+
 ## What it may not do
 
 - No host action without the account's "Allow actions", and none on GitLab or Azure

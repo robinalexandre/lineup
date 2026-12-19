@@ -220,6 +220,8 @@ from lineup_agent.hub_space import open_space_settings
 from lineup_agent.hub_space import router as hub_space_router
 from lineup_agent.hub_store import HubStore
 from lineup_agent.hub_terminals import router as hub_terminals_router
+from lineup_agent.hub_trackers import open_trackers
+from lineup_agent.hub_trackers import router as hub_trackers_router
 from lineup_agent.hub_usage import router as hub_usage_router
 from lineup_agent.hub_watches import router as hub_watches_router
 from lineup_agent.hub_webhook import HubWebhook
@@ -4040,6 +4042,7 @@ def follow_repos(
     """The followed repositories (docs/dev-activity.md): what the dev activity, its pushes,
     the pull requests tool, the security watch and the coding jobs read, and the server's
     own reads of GitLab and Azure DevOps."""
+    open_trackers(app, settings, settings.hub_path)
     store = open_followed(app, settings, settings.hub_path)
     if store is None:
         return []
@@ -5158,6 +5161,7 @@ app.include_router(hub_pr_actions_router)
 app.include_router(hub_deployments_router)
 app.include_router(hub_dev_router)
 app.include_router(hub_repos_router)
+app.include_router(hub_trackers_router)
 app.include_router(hub_webhook_router)
 app.include_router(hub_overview_router)
 app.include_router(hub_needs_you_router)
