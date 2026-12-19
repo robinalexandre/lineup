@@ -7140,8 +7140,8 @@ Request = {"id": "mr_…", "token_id", "name", "tool": "send_session_message",
   so what is shown and what is sent are the same characters. A text with nothing left to read is
   refused. An app shows it as plain text, with no Markdown and no link.
 - What is sent goes through the sessions' queue (§8.4) in the mode `default`, as the text
-  between `<tool-message>` markers after a line that says which tool wrote it and that it
-  approves nothing. Standing approvals (§17) do not know these requests.
+  between `<tool-message-…>` markers drawn at random for that message, so that no text can close
+  them, after a line that names them, says which tool wrote it and that it approves nothing. Standing approvals (§17) do not know these requests.
 
 ### 39.2 The endpoint
 
