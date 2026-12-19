@@ -7509,6 +7509,7 @@ def git_command(files: Files, config: dict[str, Any], state: str | None) -> int:
     save_config(files, config)
     told = tell_hub(files)
     print(f"Git writes from Lineup: {state} on this computer ({told}).")
+    return 0
 
 
 # --- A session's files (runner 1.22) --------------------------------------------------------
