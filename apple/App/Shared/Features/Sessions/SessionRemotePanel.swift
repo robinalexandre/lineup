@@ -61,6 +61,15 @@ struct SessionRemotePanel: View {
     /// with, `""` is the agent's default.
     @State private var modelPick: String?
     @State private var effortPick: String?
+    /// An ACP agent's own mode for the next message; `nil` keeps what the last one used, except a mode
+    /// that approves everything by itself: that one is chosen and confirmed again for each message.
+    @State private var agentModePick = AgentModePick.none
+    /// The confirmation of a mode that approves everything by itself is a value bound to one message
+    /// (`SkipApproval`), never a flag: `pendingApproval` while the dialog asks, `skipApproval` once the
+    /// user said yes, both dropped on a cancel, a change of session or of the draft, and after the send.
+    @State private var confirmsSkip = false
+    @State private var pendingApproval: SkipApproval?
+    @State private var skipApproval: SkipApproval?
     @State private var showsCompact = false
     /// The user agreed, on this device, that a message closes the terminal its session is open in at
     /// the end of the turn there.
@@ -280,7 +289,29 @@ struct SessionRemotePanel: View {
             showsShellOff = false
             modelPick = nil
             effortPick = nil
+            agentModePick = .none
+            dropSkipApproval()
             showsCompact = false
+        }
+        .onChange(of: draft) { _, _ in dropSkipApproval() }
+        // A take-over dialog that closes without sending (a cancel) takes the confirmation with it: a
+        // send consumes it first, so whatever is left a moment later is dropped.
+        .onChange(of: confirmsEnd) { _, open in if !open { Task { @MainActor in dropSkipApproval() } } }
+        .onChange(of: confirmsNow) { _, open in if !open { Task { @MainActor in dropSkipApproval() } } }
+        .confirmationDialog(
+            SessionsRemoteCopy.string("sessions.remote.composer.skip_title"), isPresented: $confirmsSkip,
+            titleVisibility: .visible
+        ) {
+            Button(SessionsRemoteCopy.string("sessions.remote.composer.skip_send"), role: .destructive) {
+                skipApproval = pendingApproval
+                pendingApproval = nil
+                sendDraft()
+            }
+            Button(SessionsRemoteCopy.string("sessions.remote.composer.skip_cancel"), role: .cancel) {
+                dropSkipApproval()
+            }
+        } message: {
+            Text(SessionsRemoteCopy.string("sessions.remote.composer.skip_confirm"))
         }
         .takeOverConfirmation(now: false, machine: session.machine, isPresented: $confirmsEnd) {
             agreesToTakeOver = true
@@ -457,6 +488,28 @@ struct SessionRemotePanel: View {
     private var shownModel: String { modelPick ?? lastRun?.model ?? "" }
     private var shownEffort: String { effortPick ?? lastRun?.effort ?? "" }
 
+    /// The agent's own modes that go with the permission mode picked; the hub refuses the rest.
+    private var agentModes: [AgentMode] { machine?.agentModes(for: agent, permission: mode) ?? [] }
+    /// Where the picker starts: the last message's mode, never one that approves everything by itself.
+    private var rememberedAgentMode: String {
+        let last = lastRun?.agentMode ?? ""
+        return agentModes.contains { $0.id == last && !$0.skipsEverything } ? last : ""
+    }
+    /// What the picker shows: the pick, else the mode the last message kept. Showing it sends nothing.
+    private var shownAgentMode: AgentMode? {
+        switch agentModePick {
+        case .none: agentModes.first { $0.id == rememberedAgentMode }
+        case .standard: nil
+        case .mode(let id): agentModes.first { $0.id == id }
+        }
+    }
+    private var skipping: Bool { shownAgentMode?.skipsEverything == true }
+
+    private func dropSkipApproval() {
+        skipApproval = nil
+        pendingApproval = nil
+    }
+
     private var modelChoice: RemoteChoice { RemoteChoice(picked: shownModel, changed: shownModel != (lastRun?.model ?? "")) }
     private var effortChoice: RemoteChoice { RemoteChoice(picked: shownEffort, changed: shownEffort != (lastRun?.effort ?? "")) }
 
@@ -497,6 +550,33 @@ struct SessionRemotePanel: View {
             choiceMenu(
                 title: SessionsRemoteCopy.string("sessions.remote.composer.effort"), symbol: "brain", options: efforts,
                 selection: Binding(get: { shownEffort }, set: { effortPick = $0 }), identifier: "SessionComposerEffort")
+        }
+        if !agentModes.isEmpty {
+            let title = SessionsRemoteCopy.string("sessions.remote.composer.agent_mode")
+            let shown = shownAgentMode.map(SessionsRemoteCopy.agentModeLabel)
+                ?? SessionsRemoteCopy.string("sessions.remote.composer.agent_mode.default")
+            Menu {
+                Picker(
+                    title,
+                    selection: Binding(
+                        get: { shownAgentMode?.id ?? "" },
+                        set: { agentModePick = $0.isEmpty ? .standard : .mode($0) })
+                ) {
+                    Text(SessionsRemoteCopy.string("sessions.remote.composer.agent_mode.default")).tag("")
+                    ForEach(agentModes) { Text(verbatim: SessionsRemoteCopy.agentModeLabel($0)).tag($0.id) }
+                }
+            } label: {
+                Label(shown, systemImage: skipping ? "exclamationmark.shield" : "slider.horizontal.3")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.borderless)
+            .fixedSize()
+            .accessibilityLabel(title)
+            .accessibilityValue(shown)
+            .help("\(title): \(shown)")
+            .accessibilityIdentifier("SessionComposerAgentMode")
         }
     }
 
@@ -1425,6 +1505,27 @@ struct SessionRemotePanel: View {
     private func sendDraft(now: Bool = false, confirmed: Bool = false) {
         let typedText = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend, !typedText.isEmpty else { return }
+        // One decision about the mode (HubKit `AgentModeSend`): nothing picked sends nothing about it, a
+        // picked mode that is gone blocks the send, and a mode that approves everything by itself needs
+        // the confirmation bound to this very text, images, session and permission mode.
+        let agentChoice: RemoteChoice
+        let confirmSkip: Bool
+        switch AgentModeSend.decide(
+            offered: agentModes, pick: agentModePick, approval: skipApproval, sessionID: session.id, text: typedText,
+            attachments: images.map { $0.id.uuidString }, permission: mode)
+        {
+        case .chooseAgain:
+            problem = SessionsRemoteCopy.string("sessions.remote.composer.agent_mode.gone")
+            return
+        case .confirm(_, let approval):
+            pendingApproval = approval
+            skipApproval = nil
+            confirmsSkip = true
+            return
+        case .send(let choice, let confirmed):
+            agentChoice = choice
+            confirmSkip = confirmed
+        }
         if isInTerminal, !confirmed, now || !agreesToTakeOver {
             if now { confirmsNow = true } else { confirmsEnd = true }
             return
@@ -1442,13 +1543,22 @@ struct SessionRemotePanel: View {
             sessionID: session.id, text: String(text.prefix(20_000)), permissionMode: mode == "default" ? nil : mode,
             attachments: attachments, now: now && (confirmed || offersSendNow),
             model: models.isEmpty ? .unchanged : modelChoice, effort: efforts.isEmpty ? .unchanged : effortChoice,
-            pausable: capabilities.controlsSessionQueue, takeOver: takesOver && (confirmed || agreesToTakeOver))
+            pausable: capabilities.controlsSessionQueue, takeOver: takesOver && (confirmed || agreesToTakeOver),
+            agentMode: agentChoice, confirmSkipAll: confirmSkip)
         let typed = (draft: draft, images: images, markups: markups, key: draftKey)
+        let skipSend = confirmSkip
         draft = ""
         images = []
         markups = [:]
         draftKey = UUID().uuidString.lowercased()
+        // The confirmation was for this message alone: nothing keeps the mode for the next one.
+        dropSkipApproval()
+        if skipSend { agentModePick = .none }
         onSend()
+        if skipSend {
+            sendSkipping(message, typed: typed, label: text)
+            return
+        }
         Task {
             // Kept on this device for "Derniers messages"; a `!` command never comes through here.
             await remote.rememberPrompt(typedText, for: session.id)
@@ -1467,6 +1577,33 @@ struct SessionRemotePanel: View {
                     images = typed.images
                     markups = typed.markups
                     draftKey = typed.key
+                }
+                problem = SessionsRemoteCopy.message(for: error)
+                if error.sessionRemoteRefusal != nil { await remote.refreshOverview() }
+            }
+        }
+    }
+
+    /// A message in a mode that approves everything by itself is sent at once and never waits in the
+    /// outbox (it must not run later, by surprise). On a lost connection the composer gets its text
+    /// back with the same key, so a retry runs once; after a definite refusal it gets a new one.
+    private func sendSkipping(
+        _ message: RemoteSend,
+        typed: (draft: String, images: [ChatStore.Attachment], markups: [UUID: ImageMarkup], key: String),
+        label: String
+    ) {
+        Task {
+            await remote.rememberPrompt(typed.draft.trimmingCharacters(in: .whitespacesAndNewlines), for: session.id)
+            recalled = await remote.promptHistory(for: session.id)
+            do throws(APIError) {
+                _ = try await remote.sendConfirmed(message, key: typed.key)
+                await remote.refresh(session: session.id)
+            } catch {
+                if draft.isEmpty, images.isEmpty {
+                    draft = typed.draft
+                    images = typed.images
+                    markups = typed.markups
+                    draftKey = error.isConnectivity ? typed.key : UUID().uuidString.lowercased()
                 }
                 problem = SessionsRemoteCopy.message(for: error)
                 if error.sessionRemoteRefusal != nil { await remote.refreshOverview() }

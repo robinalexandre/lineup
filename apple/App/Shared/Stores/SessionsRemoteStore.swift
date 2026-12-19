@@ -299,6 +299,16 @@ final class SessionsRemoteStore {
         commands[sessionID] = commands(for: sessionID).filter { $0.id != message.shownID }
     }
 
+    /// A message in a mode that approves everything by itself, confirmed by the user for this message
+    /// alone: sent at once and shown once the hub answered, never put in the outbox (it must not run
+    /// later, by surprise). Refused or offline, it throws and the composer keeps the text; the same key
+    /// sends it once, whatever the number of tries after a lost connection.
+    func sendConfirmed(_ message: RemoteSend, key: String) async throws(APIError) -> RemoteCommand {
+        let command = try await repository.client.send(Routes.SessionsRemote.send(message).idempotencyKey(key)).command
+        remember(command)
+        return command
+    }
+
     /// A shell command the user typed and confirmed: sent at once and only then shown, never put
     /// in the outbox (a command must not run later, by surprise). Refused or offline, it throws
     /// and the composer keeps the command with why. The same key sends it once, whatever the

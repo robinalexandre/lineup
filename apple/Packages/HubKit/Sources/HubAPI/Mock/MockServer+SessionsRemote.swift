@@ -57,6 +57,8 @@ struct MockSessionsRemote: Sendable {
     var issueTemplates: [String: String] = [:]
     /// The races started (§8.10), newest last; each run's state is read from its command.
     var races: [Race] = []
+    /// The computers' own switch for the modes of ACP agents that ask nothing (`skip-all allow`): off by default.
+    var skipAllowed = false
 
     static func demo(machines names: [String]) -> MockSessionsRemote {
         var remote = MockSessionsRemote()
@@ -241,9 +243,14 @@ extension MockServer {
                     finish(index, as: .done)
                 }
             }
-            let command = newCommand(
+            try checkAgentMode(
+                machine: session.machine, agent: session.agent, mode: body.agentMode.name, permission: body.permissionMode,
+                confirmed: body.confirmSkipAll)
+            var command = newCommand(
                 machine: session.machine, kind: "send", sessionID: session.id, repo: session.repo, branch: session.branch,
                 text: text, mode: body.permissionMode, hours: body.expiresInHours, now: now, attachments: attachments)
+            command.agentMode = body.agentMode.name
+            if let index = db.sessionsRemote.commands.indices.last { db.sessionsRemote.commands[index].agentMode = command.agentMode }
             return .json(RemoteCommandAnswer(command: command), status: 201)
 
         case ("POST", "shell"):
@@ -307,6 +314,9 @@ extension MockServer {
             if let branch = body.branch, !RemoteStart.isPlainBranch(branch) {
                 throw .invalid(field: "branch", detail: "branch is a plain branch name (letters, digits, . _ / -).")
             }
+            try checkAgentMode(
+                machine: body.machine, agent: body.agent, mode: body.agentMode, permission: body.permissionMode,
+                confirmed: body.confirmSkipAll)
             let sessionID = newSessionID()
             let firstLine = text.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? text
             let branch = body.source?.kind == .pr ? body.source?.head : body.branch
@@ -319,9 +329,11 @@ extension MockServer {
                         SessionSource(kind: $0.kind, number: $0.number, url: $0.url, title: $0.title)
                     }),
                 at: 0)
-            let command = newCommand(
+            var command = newCommand(
                 machine: body.machine, kind: "start", sessionID: sessionID, repo: repo, branch: branch, text: text,
                 mode: body.permissionMode, hours: body.expiresInHours)
+            command.agentMode = body.agentMode
+            if let index = db.sessionsRemote.commands.indices.last { db.sessionsRemote.commands[index].agentMode = body.agentMode }
             return .json(RemoteCommandAnswer(command: command), status: 201)
 
         case ("GET", "commands"):
@@ -437,7 +449,44 @@ extension MockServer {
                 preview.reportedAt = db.clock.now.addingTimeInterval(-120)
                 return preview
             } : nil,
-            agents: [MachineAgent(id: MachineAgent.claude, supports: Self.demoSupports, models: machine.runner ? Self.demoModels : [])])
+            agents: [MachineAgent(id: MachineAgent.claude, supports: Self.demoSupports, models: machine.runner ? Self.demoModels : [])]
+                + (machine.runner ? [demoGemini] : []))
+    }
+
+    func allowSkipAll(_ on: Bool) { db.sessionsRemote.skipAllowed = on }
+
+    /// Gemini CLI as a runner 1.23 reports it: the models it offered, the modes whose meaning is known.
+    var demoGemini: MachineAgent {
+        MachineAgent(
+            id: "gemini", supports: AgentSupports(prompts: true), models: ["auto-gemini-3", "gemini-2.5-pro"],
+            modes: [
+                AgentMode(id: "default", name: "Default", kind: .ask),
+                AgentMode(id: "autoEdit", name: "Auto edit", kind: .edits),
+                AgentMode(id: "plan", name: "Plan", kind: .plan),
+                AgentMode(id: "yolo", name: "YOLO", kind: .skip, allowed: db.sessionsRemote.skipAllowed),
+            ])
+    }
+
+    /// The hub's rules for an agent's own mode (§8.4 "ACP agents' models and modes"): one the computer reports,
+    /// an edits mode only with accept edits, and a mode that approves everything by itself only where the
+    /// computer allows it and the app confirmed it for this message. `auto` never stands for it.
+    func checkAgentMode(machine: String, agent: String?, mode: String?, permission: String?, confirmed: Bool?) throws(APIError) {
+        guard let mode, !mode.isEmpty else { return }
+        guard agent == "gemini", let found = demoGemini.modes.first(where: { $0.id == mode }) else {
+            throw .invalid(field: "agent_mode", detail: "\(machine) offers no mode \(mode).")
+        }
+        if found.kind == .edits, permission != "acceptEdits" {
+            throw .invalid(field: "agent_mode", detail: "This mode edits without asking: it goes with acceptEdits.")
+        }
+        if found.kind == .skip {
+            guard found.allowed else {
+                throw .server(status: 409, code: "skip_mode_off", detail: "\(machine) does not allow this mode (session_remote.py skip-all allow).")
+            }
+            guard confirmed == true else {
+                throw .server(
+                    status: 422, code: "confirmation_needed", detail: "This mode approves everything by itself and nothing reviews it: confirm it.")
+            }
+        }
     }
 
     /// Claude Code's aliases, the models a runner offers by default (§8.10).

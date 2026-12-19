@@ -92,12 +92,23 @@ public struct HandoffRequest: Codable, Hashable, Sendable {
     public var model: String?
     public var effort: String?
     public var text: String?
+    /// An ACP agent's own mode (runner 1.23); the request names no permission mode, so only a mode
+    /// that goes with `default` is sent.
+    public var agentMode: String?
 
-    public init(agent: String, model: String? = nil, effort: String? = nil, text: String? = nil) {
+    public init(
+        agent: String, model: String? = nil, effort: String? = nil, text: String? = nil, agentMode: String? = nil
+    ) {
         self.agent = agent
         self.model = model
         self.effort = effort
         self.text = text
+        self.agentMode = agentMode.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case agent, model, effort, text
+        case agentMode = "agent_mode"
     }
 }
 

@@ -120,6 +120,64 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     }
 }
 
+/// What an agent's own mode lets it do without asking (runner 1.23, hub-api.md §8.4 "ACP agents'
+/// models and modes"). A kind this app does not know is never offered: the hub only lists the four.
+public enum AgentModeKind: String, Codable, Hashable, Sendable {
+    /// It asks before it acts.
+    case ask
+    /// Read only.
+    case plan
+    /// It edits unasked: goes with "accept edits" (or auto).
+    case edits
+    /// It approves everything by itself and nothing reviews it: never what auto means, only an explicit
+    /// choice, confirmed for that one message, on a computer that allowed it (`allowed`).
+    case skip
+}
+
+/// A mode an agent reached through ACP offers and whose meaning its runner knows.
+public struct AgentMode: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var kind: AgentModeKind
+    /// Always true for a mode that asks; a `skip` one only while the computer's own switch allows it
+    /// (`session_remote.py skip-all allow`). A runner that does not say allows none.
+    public var allowed: Bool
+
+    public init(id: String, name: String? = nil, kind: AgentModeKind, allowed: Bool = true) {
+        self.id = id
+        self.name = name ?? id
+        self.kind = kind
+        self.allowed = allowed
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, kind, allowed }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        let named = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        name = named.isEmpty ? id : named
+        kind = try c.decode(AgentModeKind.self, forKey: .kind)
+        let said = (try? c.decodeIfPresent(Bool.self, forKey: .allowed)) ?? nil
+        allowed = kind != .skip || said == true
+    }
+
+    /// A mode that approves everything by itself: confirmed by the user for each message, never
+    /// remembered, never what a permission mode stands for.
+    public var skipsEverything: Bool { kind == .skip }
+
+    /// Whether the picker offers this mode with `permission` (`default`, `acceptEdits`, `plan`, `auto`): one
+    /// that edits unasked only with accept edits, one that asks nothing only where the computer allows it,
+    /// the others with any. `auto` never stands for a mode that asks nothing.
+    public func goes(with permission: String) -> Bool {
+        switch kind {
+        case .skip: allowed
+        case .edits: permission == "acceptEdits"
+        case .ask, .plan: permission != "plan" || kind == .plan
+        }
+    }
+}
+
 /// A coding agent a computer's runner found: `claude` (Claude Code) or `codex`; an id this app
 /// does not know is kept and shown as the hub names it.
 public struct MachineAgent: Codable, Hashable, Sendable, Identifiable {
@@ -135,12 +193,19 @@ public struct MachineAgent: Codable, Hashable, Sendable, Identifiable {
     public var models: [String]
     /// The reasoning efforts its runner offers; `[]` means the agent takes none.
     public var efforts: [String]
+    /// The modes of an agent reached through ACP that its runner knows the meaning of (runner 1.23);
+    /// `[]` means none is offered, and is what an older hub or runner says.
+    public var modes: [AgentMode]
 
-    public init(id: String, supports: AgentSupports = .nothing, models: [String] = [], efforts: [String] = []) {
+    public init(
+        id: String, supports: AgentSupports = .nothing, models: [String] = [], efforts: [String] = [],
+        modes: [AgentMode] = []
+    ) {
         self.id = id
         self.supports = supports
         self.models = models
         self.efforts = efforts
+        self.modes = modes
     }
 
     public init(from decoder: any Decoder) throws {
@@ -149,6 +214,7 @@ public struct MachineAgent: Codable, Hashable, Sendable, Identifiable {
         supports = (try? c.decodeIfPresent(AgentSupports.self, forKey: .supports)) ?? .nothing
         models = c.lossy(String.self, .models).filter { !$0.isEmpty }
         efforts = c.lossy(String.self, .efforts).filter { !$0.isEmpty }
+        modes = c.lossy(AgentMode.self, .modes)
     }
 
     /// The agents the runner drives through the Agent Client Protocol (runner 1.22): Gemini CLI,
@@ -276,6 +342,12 @@ public struct RemoteMachine: Codable, Hashable, Sendable, Identifiable {
     /// The efforts this computer offers for `agent`; `[]` means it takes none.
     public func efforts(for agent: String) -> [String] {
         agents.first(where: { $0.id == agent })?.efforts ?? []
+    }
+
+    /// The modes `agent` offers here that go with `permission`: the hub refuses the others, so the
+    /// pickers never offer them. `[]` means the agent offers none.
+    public func agentModes(for agent: String, permission: String) -> [AgentMode] {
+        (agents.first(where: { $0.id == agent })?.modes ?? []).filter { $0.goes(with: permission) }
     }
 
     /// The agents a new session may start with here, Claude Code first; Claude Code alone on a
@@ -501,6 +573,8 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     public var model: String?
     /// The effort asked for; `nil` is the agent's default, or an older hub.
     public var effort: String?
+    /// The mode an ACP agent was asked to work in (runner 1.23); `nil` is the agent's own, or an older hub.
+    public var agentMode: String?
     /// Feature `sessions_queue` (hub-api.md §8.17): still waiting and not taken by its computer, so it
     /// can be edited, moved and merged. `false` on an older hub.
     public var editable: Bool
@@ -520,8 +594,9 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         detail: String? = nil, prompt: RemotePrompt? = nil, now: Bool = false, attachments: [RemoteAttachment] = [],
         attempts: Int? = nil, timeoutSeconds: Int? = nil, model: String? = nil,
         effort: String? = nil, editable: Bool = false, position: Int? = nil, paused: Bool = false,
-        retryable: Bool = false, cutOff: String? = nil
+        retryable: Bool = false, cutOff: String? = nil, agentMode: String? = nil
     ) {
+        self.agentMode = agentMode
         self.editable = editable
         self.position = position
         self.paused = paused
@@ -555,6 +630,7 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, machine, kind, repo, branch, text, state, held, detail, prompt, now, attachments, attempts, model, effort
         case editable, position, paused, retryable
+        case agentMode = "agent_mode"
         case cutOff = "cut_off"
         case sessionID = "session_id"
         case permissionMode = "permission_mode"
@@ -591,6 +667,7 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
         timeoutSeconds = try? c.decodeIfPresent(Int.self, forKey: .timeoutSeconds)
         model = try? c.decodeIfPresent(String.self, forKey: .model)
         effort = try? c.decodeIfPresent(String.self, forKey: .effort)
+        agentMode = try? c.decodeIfPresent(String.self, forKey: .agentMode)
         editable = (try? c.decodeIfPresent(Bool.self, forKey: .editable)) ?? false
         position = try? c.decodeIfPresent(Int.self, forKey: .position)
         paused = (try? c.decodeIfPresent(Bool.self, forKey: .paused)) ?? false
@@ -615,7 +692,7 @@ public struct RemoteCommand: Codable, Hashable, Sendable, Identifiable {
             id: localID(key: key), machine: machine, sessionID: message.sessionID, permissionMode: message.permissionMode ?? "default",
             text: message.text, state: .queued, createdAt: date, now: message.now ?? false,
             attachments: (message.attachments ?? []).map { RemoteAttachment(type: $0.type, mediaType: $0.mediaType) },
-            model: message.model.name, effort: message.effort.name)
+            model: message.model.name, effort: message.effort.name, agentMode: message.agentMode.name)
     }
 
     /// Shown before the hub's answer to a cancel: a queued message is canceled, a running one
@@ -1033,6 +1110,11 @@ public struct RemoteSend: Codable, Hashable, Sendable {
     /// `standard` is sent as an explicit null (the agent's default).
     public var model: RemoteChoice
     public var effort: RemoteChoice
+    /// One of the agent's `modes` (ACP agents, runner 1.23), with the same three states.
+    public var agentMode: RemoteChoice
+    /// The user confirmed, for this message alone, a mode that approves everything by itself. Left
+    /// out unless true; never kept for the next message.
+    public var confirmSkipAll: Bool?
     /// Said where the hub lists `sessions_queue`: a failure of this message holds the ones behind it
     /// until Retry or Discard. Left out unless true, so an older hub sees the body it knew.
     public var pausable: Bool?
@@ -1043,8 +1125,11 @@ public struct RemoteSend: Codable, Hashable, Sendable {
     public init(
         sessionID: String, text: String, permissionMode: String? = nil, expiresInHours: Int? = nil,
         attachments: [RemoteImage] = [], now: Bool = false, model: RemoteChoice = .unchanged,
-        effort: RemoteChoice = .unchanged, pausable: Bool = false, takeOver: Bool = false
+        effort: RemoteChoice = .unchanged, pausable: Bool = false, takeOver: Bool = false,
+        agentMode: RemoteChoice = .unchanged, confirmSkipAll: Bool = false
     ) {
+        self.confirmSkipAll = confirmSkipAll ? true : nil
+        self.agentMode = agentMode
         self.takeOver = takeOver ? true : nil
         self.pausable = pausable ? true : nil
         self.model = model
@@ -1059,6 +1144,8 @@ public struct RemoteSend: Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case text, attachments, now, model, effort, pausable
+        case agentMode = "agent_mode"
+        case confirmSkipAll = "confirm_skip_all"
         case takeOver = "take_over"
         case sessionID = "session_id"
         case permissionMode = "permission_mode"
@@ -1077,6 +1164,8 @@ public struct RemoteSend: Codable, Hashable, Sendable {
         takeOver = try? c.decodeIfPresent(Bool.self, forKey: .takeOver)
         model = RemoteChoice(c, .model)
         effort = RemoteChoice(c, .effort)
+        agentMode = RemoteChoice(c, .agentMode)
+        confirmSkipAll = try? c.decodeIfPresent(Bool.self, forKey: .confirmSkipAll)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -1091,6 +1180,8 @@ public struct RemoteSend: Codable, Hashable, Sendable {
         try c.encodeIfPresent(takeOver, forKey: .takeOver)
         try model.encode(into: &c, key: .model)
         try effort.encode(into: &c, key: .effort)
+        try agentMode.encode(into: &c, key: .agentMode)
+        try c.encodeIfPresent(confirmSkipAll, forKey: .confirmSkipAll)
     }
 }
 
@@ -1149,12 +1240,18 @@ public struct RemoteStart: Codable, Hashable, Sendable {
     /// Left out unless the user picked one, so an older hub never sees them.
     public var model: String?
     public var effort: String?
+    /// One of the agent's `modes` (ACP agents, runner 1.23); left out unless the user picked one.
+    public var agentMode: String?
+    /// The user confirmed, for this start alone, a mode that approves everything by itself.
+    public var confirmSkipAll: Bool?
 
     public init(
         machine: String, repo: String? = nil, branch: String? = nil, text: String, permissionMode: String? = nil,
         expiresInHours: Int? = nil, agent: String? = nil, source: StartSource? = nil, base: StartBase? = nil,
-        model: String? = nil, effort: String? = nil
+        model: String? = nil, effort: String? = nil, agentMode: String? = nil, confirmSkipAll: Bool = false
     ) {
+        self.confirmSkipAll = confirmSkipAll && agentMode.map({ !$0.isEmpty }) == true ? true : nil
+        self.agentMode = agentMode.flatMap { $0.isEmpty ? nil : $0 }
         self.model = model.flatMap { $0.isEmpty ? nil : $0 }
         self.effort = effort.flatMap { $0.isEmpty ? nil : $0 }
         self.source = source
@@ -1170,6 +1267,8 @@ public struct RemoteStart: Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case machine, repo, branch, text, agent, source, base, model, effort
+        case agentMode = "agent_mode"
+        case confirmSkipAll = "confirm_skip_all"
         case permissionMode = "permission_mode"
         case expiresInHours = "expires_in_hours"
     }

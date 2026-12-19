@@ -108,6 +108,12 @@ enum SessionsRemoteCopy {
         labeledModes.contains(mode) ? named("sessions.remote.mode.\(mode)") : mode
     }
 
+    /// An ACP agent's own mode as the picker names it: the agent's name for it, and for one that
+    /// approves everything by itself, what it does, plainly.
+    static func agentModeLabel(_ mode: AgentMode) -> String {
+        mode.skipsEverything ? string("sessions.remote.composer.skip_tag \(mode.name)") : mode.name
+    }
+
     /// The modes with words of their own: those every hub knows, and `auto`, which only a newer
     /// hub lists (so it is never offered to an older one).
     static let labeledModes = RemoteOverview.knownModes + ["auto"]
