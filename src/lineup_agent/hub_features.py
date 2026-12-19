@@ -682,6 +682,7 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_worktrees",
             "computers_clis",
             "sessions_dev_servers",
+            "sessions_git",
             "sessions_queue",
             "sessions_take_over",
         ),

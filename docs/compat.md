@@ -326,6 +326,15 @@ only when it still belongs to that session's folder and its own switch `ports al
 default) is on. No preview goes through the hub: an app opens the address the user set on the
 computer.
 
+Commit, push and open a pull request from a session (`sessions_git`,
+[hub-api.md §8.19](hub-api.md#819-commit-push-and-open-a-pull-request-from-a-session)) adds
+routes, one runner route, one optional field on the runner's poll (`git_writes`, its own switch)
+and one on the poll answer (`git_requests`). An app offers it only on a hub that lists the
+feature; an older hub answers `404`. A runner older than 1.21 ignores `git_requests`: the hub
+refuses with `409 runner_too_old`. The hub's expected runner version rises to 1.21. A write
+holds a session id and what the user read (a message, a fingerprint, a head commit), never a
+path, a branch or a command; the computer's own switch `git on` is off by default.
+
 A session's queue under the user's hand (`sessions_queue`, [hub-api.md §8.17](hub-api.md#817-a-sessions-queue-under-the-users-hand))
 adds routes, an optional `pausable` field on a send, four optional fields on a command
 (`editable`, `paused`, `retryable`, `cut_off`), an optional `cut_off` on the runner's `done`
