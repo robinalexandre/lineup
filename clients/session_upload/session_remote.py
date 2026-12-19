@@ -201,19 +201,20 @@ def mask_secrets(text: str) -> str:
 STDERR_READ = 256 * 1024
 
 
-def hold_secret_prefix(text: str, final: bool) -> str:
+def hold_secret_prefix(text: str, final: bool, cut: bool = False) -> str:
     """Streamed text masked: before the final flush a trailing suffix that is a proper prefix
-    of a known secret is held back until the next piece completes (or ends) it."""
-    text = mask_secrets(text)
-    if final:
-        return text
+    of a known secret is held back until the next piece completes (or ends) it. ``cut``: the
+    text was stopped by a length cap, so no piece will complete it and such a suffix is
+    dropped, the final flush included. The suffix is found on the raw text, before masking:
+    a secret inside a longer one, masked first, would hide that the longer one has begun."""
     held = 0
-    for value in _KNOWN_SECRETS:
-        for size in range(min(len(value) - 1, len(text)), held, -1):
-            if text.endswith(value[:size]):
-                held = size
-                break
-    return text[: len(text) - held]
+    if cut or not final:
+        for value in _KNOWN_SECRETS:
+            for size in range(min(len(value) - 1, len(text)), held, -1):
+                if text.endswith(value[:size]):
+                    held = size
+                    break
+    return mask_secrets(text[: len(text) - held])
 
 
 def mask_deep(value: Any) -> Any:
@@ -3861,6 +3862,7 @@ def tell(
 ACTIVITY_EVERY = 1.0
 MAX_ACTIVITY_ITEMS = 50
 MAX_ACTIVITY_TEXT = 4_000
+ACTIVITY_TEXT_KEPT = MAX_ACTIVITY_TEXT + 200  # what a slot keeps of its text
 MAX_ACTIVITY_LINE = 300
 VERBS = {
     "Bash": "Running",
@@ -3939,7 +3941,7 @@ class Activity:
         slot = (command_id, key)
         before = self.texts.get(slot, "") if append else ""
         # Kept a little past what is sent, so the cut still sees whole words.
-        self.texts[slot] = (before + text)[: MAX_ACTIVITY_TEXT + 200]
+        self.texts[slot] = (before + text)[:ACTIVITY_TEXT_KEPT]
         self.dirty.add(slot)
 
     def add(self, command_id: str, event: dict[str, Any]) -> None:
@@ -4018,7 +4020,8 @@ class Activity:
         for slot in sorted(self.dirty):
             raw = self.texts.get(slot, "")
             final = slot in self.final
-            shown = hold_secret_prefix(raw if final else _whole_words(raw), final)
+            cut = len(raw) >= ACTIVITY_TEXT_KEPT
+            shown = hold_secret_prefix(raw if final else _whole_words(raw), final, cut)
             text = su.clean(shown, MAX_ACTIVITY_TEXT).rstrip() if shown.strip() else ""
             if text and text != self.sent.get(slot):
                 self.sent[slot] = text
