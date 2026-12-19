@@ -1,0 +1,42 @@
+.tool-request__text {
+  max-height: 50vh;
+  margin: var(--space-s) 0;
+  padding: var(--space-s) var(--space-m);
+  overflow: auto;
+  border-left: 3px solid var(--separator);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tool-secret__text {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.tool-calls {
+  display: grid;
+  gap: var(--space-xxs);
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.tool-form {
+  gap: var(--space-l);
+  justify-items: stretch;
+}
+.tool-form > .button {
+  justify-self: start;
+}
+.tool-form .form-row input:not([type]) {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+}
+.tool-request__text ~ .assistant-row__actions,
+.tool-secret__text + .assistant-row__actions {
+  margin-top: var(--space-xs);
+}

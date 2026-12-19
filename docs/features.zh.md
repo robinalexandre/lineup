@@ -389,6 +389,7 @@ Apple 备忘录和 iCloud 登录，任何提供 MCP 服务器的服务。
 - **Apple 备忘录**: 搜索和阅读。 _可选: 一个 iCloud 登录._ [了解更多](apple.md) <!-- tools: apple_notes; hub: icloud -->
 - **在聊天里重新登录 iCloud**: Apple 结束会话时，通过一个一次性页面重新登录，绝不在聊天里输入。 _可选: 一个 iCloud 登录._ [了解更多](apple.md#when-the-login-expires)
 - **连接器**: 任何为 AI 助手提供连接器的服务（云服务商、出租管理工具……），登录一次即可：随意读取，修改前总是先给你看，也可以设为只读。 _可选: 该服务的连接器（一个 MCP 服务器）和一次登录._ [了解更多](connectors.md) <!-- tools: connectors, mcp_client; hub: connectors -->
+- **其他工具读取 Lineup**: 编程助手或其他 AI 客户端通过 MCP 读取你勾选的日程、提醒、编程会话和拉取请求，各用自己的令牌，令牌会过期，你也可以随时断开；它想发给会话的消息，要等你读过原文并允许后才发送。工作、机密或你不想提及的内容绝不外传，也绝不会进入你的助手。Slack 中的 Claude 和 claude.ai 暂时还不能连接。仅在本地服务器上用虚构数据试过。 _可选: 在 App 中创建的令牌._ [了解更多](mcp.md) <!-- hub: mcp_server -->
 
 ## 安全
 

@@ -657,6 +657,10 @@ class Strings:
     # the body by the watchdog's state (stuck, relink, failed).
     hub_push_channel_down_title: str  # {channel}
     hub_push_channel_down: dict[str, str]
+    # A connected tool asks to send something (tool.request, hub_mcp.py): its name, never
+    # what it wrote.
+    hub_push_tool_request_title: str  # {name}
+    hub_push_tool_request_body: str
     # The app's chat (hub_chat.py): the push when actions wait for the user's go there, the
     # line when the user stops a turn, and when a turn failed.
     hub_chat_proposals_one: str
@@ -1786,6 +1790,8 @@ LANGUAGES: dict[str, Strings] = {
             "relink": "Link the phone again: scan the QR code.",
             "failed": "The session failed: link the phone again.",
         },
+        hub_push_tool_request_title="{name} asks to send a message",
+        hub_push_tool_request_body="Read it in Lineup and allow or refuse it.",
         hub_chat_proposals_one="1 action waits for your go",
         hub_chat_proposals_many="{count} actions wait for your go",
         hub_chat_stopped="Stopped: nothing more was done.",
@@ -3035,6 +3041,8 @@ LANGUAGES: dict[str, Strings] = {
             "relink": "Relie à nouveau le téléphone : scanne le QR code.",
             "failed": "La session a échoué : relie à nouveau le téléphone.",
         },
+        hub_push_tool_request_title="{name} demande à envoyer un message",
+        hub_push_tool_request_body="Lis-le dans Lineup, puis accepte ou refuse.",
         hub_chat_proposals_one="1 action attend ton accord",
         hub_chat_proposals_many="{count} actions attendent ton accord",
         hub_chat_stopped="Arrêté : rien de plus n'a été fait.",
@@ -4248,6 +4256,8 @@ LANGUAGES: dict[str, Strings] = {
             "relink": "Vuelve a vincular el teléfono: escanea el código QR.",
             "failed": "La sesión falló: vuelve a vincular el teléfono.",
         },
+        hub_push_tool_request_title="{name} pide enviar un mensaje",
+        hub_push_tool_request_body="Léelo en Lineup y permítelo o recházalo.",
         hub_chat_proposals_one="1 acción espera tu aprobación",
         hub_chat_proposals_many="{count} acciones esperan tu aprobación",
         hub_chat_stopped="Detenido: no se ha hecho nada más.",
@@ -5369,6 +5379,8 @@ LANGUAGES: dict[str, Strings] = {
             "relink": "请重新关联手机：扫描二维码。",
             "failed": "会话失败：请重新关联手机。",
         },
+        hub_push_tool_request_title="{name} 请求发送一条消息",
+        hub_push_tool_request_body="在 Lineup 中阅读后，允许或拒绝。",
         hub_chat_proposals_one="有 1 个操作等你同意",
         hub_chat_proposals_many="有 {count} 个操作等你同意",
         hub_chat_stopped="已停止：没有再做任何事。",

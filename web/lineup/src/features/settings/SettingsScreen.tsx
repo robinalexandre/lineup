@@ -16,6 +16,7 @@ import { PasskeysSection } from '../passkeys/PasskeysSection';
 import { FollowedReposSettingsLink } from '../repos/entry';
 import { TrackersSettingsLink } from '../trackers/entry';
 import { GithubProjectsSettingsLink } from '../githubProjects/entry';
+import { ToolsSettingsLink } from '../tools/entry';
 import { remoteCopy } from '../sessions/remote/copy';
 import { devicesCopy } from './devices/copy';
 import { remoteOffered } from '../sessions/remote/queries';
@@ -112,6 +113,7 @@ export function SettingsScreen() {
           <FollowedReposSettingsLink />
           <TrackersSettingsLink />
           <GithubProjectsSettingsLink />
+          <ToolsSettingsLink />
           {offers('usage_analytics') ? (
             <Link to={paths.usage()} className="settings__link">
               <span className="t-headline">{usageCopy.title}</span>

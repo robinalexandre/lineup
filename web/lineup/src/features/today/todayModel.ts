@@ -180,6 +180,8 @@ function itemFeature(item: AttentionItem): Feature | null {
       return 'sessions';
     case 'deployment':
       return 'dev';
+    case 'tool':
+      return 'mcp_server';
     default:
       return item.reason === 'estimated' ? 'meals' : null;
   }
@@ -240,6 +242,9 @@ export function itemLink(item: AttentionItem): RowLink | null {
     case 'channel':
       // Settings, where the chat says what happened and what to do.
       return { to: paths.settings() };
+    case 'tool':
+      // Connected tools, where the exact text is read and allowed or refused.
+      return { to: paths.tools() };
     default:
       // "<assistant> a estimé tes repas" comes with no kind of its own.
       return item.reason === 'estimated' ? { to: paths.meals() } : null;

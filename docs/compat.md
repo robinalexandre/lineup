@@ -396,6 +396,12 @@ version rises to 1.20.
 
 A session's own status (`sessions_status`, hub-api.md §8.20) adds a route and three summary
 fields (`status_line`, `phase`, `status_at`); an older hub sends none and the apps show nothing.
+Connected tools (`mcp_server`, [hub-api.md §39](hub-api.md#39-connected-tools-an-mcp-server)) are
+new routes, a row kind (`tool`) sent to an app that asks for `needs_you=1`, and a push kind
+(`tool.request`) with its category. An app that does not know them skips the row and shows the
+push as its text; the request then waits for another app, or expires with nothing sent. A push
+relay older than this release refuses the kind, so that push is lost and the row still shows. An
+older hub lists no `mcp_server` and the apps show no screen.
 A session's files (`sessions_files`, [hub-api.md §8.21](hub-api.md#821-a-sessions-files)) adds
 three app routes, one runner route, two optional fields on the runner's poll (`files` and
 `files_upload`, its own switches) and one on the poll answer (`file_requests`). An app shows a

@@ -60,6 +60,7 @@ const fr = {
     channel_stuck: 'Toujours coupé après plusieurs redémarrages',
     channel_relink: 'Relie le téléphone à nouveau',
     channel_failed: 'Session en échec : relie le téléphone',
+    tool_request: 'Un outil demande à envoyer un message',
   } satisfies Partial<Record<AttentionReason, string>>,
 
   /** À traiter as the "Needs you" inbox (DESIGN §5). */
@@ -233,6 +234,7 @@ const en: typeof fr = {
     channel_stuck: 'Still down after several restarts',
     channel_relink: 'Link the phone again',
     channel_failed: 'Session failed: link the phone again',
+    tool_request: 'A tool asks to send a message',
   },
 
   needsYou: {
@@ -402,6 +404,7 @@ const es: typeof fr = {
     channel_stuck: 'Sigue caído tras varios reinicios',
     channel_relink: 'Vuelve a vincular el teléfono',
     channel_failed: 'Sesión fallida: vuelve a vincular el teléfono',
+    tool_request: 'Una herramienta pide enviar un mensaje',
   },
 
   needsYou: {
@@ -570,6 +573,7 @@ const zh: typeof fr = {
     channel_stuck: '多次重启后仍未恢复',
     channel_relink: '请重新关联手机',
     channel_failed: '会话失败：请重新关联手机',
+    tool_request: '有工具请求发送消息',
   },
 
   needsYou: {

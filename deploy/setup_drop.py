@@ -114,6 +114,7 @@ FORMS: dict[str, re.Pattern[str] | set[str]] = {
     "INVESTIGATIONS_ENABLED": {"true"},
     "STARTUP_REVIEWS_ENABLED": {"true"},
     "MODELS_IN_APP": {"false"},
+    "CONNECTED_TOOLS": {"false"},
     # What the user chose that still needs a connection (lineup_agent.feature_groups); on
     # the Compose-only path the warden also turns on the services they need (OPTIONAL).
     "WANTED_FEATURES": re.compile(r"[a-z_]{1,30}(,[a-z_]{1,30}){0,59}"),

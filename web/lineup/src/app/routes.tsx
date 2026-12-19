@@ -25,6 +25,7 @@ import { remindersRoutes } from '../features/reminders/routes';
 import { reposRoutes } from '../features/repos/routes';
 import { trackersRoutes } from '../features/trackers/routes';
 import { githubProjectsRoutes } from '../features/githubProjects/routes';
+import { toolsRoutes } from '../features/tools/routes';
 import { searchRoutes } from '../features/search/routes';
 import { sessionsRoutes } from '../features/sessions/routes';
 import { accountsRoutes } from '../features/accounts/routes';
@@ -94,6 +95,7 @@ export const shellRoutes: RouteObject[] = [
   ...reposRoutes,
   ...trackersRoutes,
   ...githubProjectsRoutes,
+  ...toolsRoutes,
 ];
 
 export const appRoutes: RouteObject[] = [

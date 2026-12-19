@@ -391,6 +391,7 @@ Apple Notes and the iCloud login, any service with an MCP server.
 - **Apple Notes**: searched and read. _Optional: an iCloud login._ [More](apple.md) <!-- tools: apple_notes; hub: icloud -->
 - **iCloud login from the chat**: when Apple ends the session, the login is redone from a one-time page, never in the chat. _Optional: an iCloud login._ [More](apple.md#when-the-login-expires)
 - **Connectors**: any service that offers a connector for AI assistants (a cloud provider, a rental tool…), logged in once: read freely, a change always shown first, or read-only. _Optional: the service's connector (an MCP server) and a login._ [More](connectors.md) <!-- tools: connectors, mcp_client; hub: connectors -->
+- **Other tools read Lineup**: a coding agent or another AI client reads the agenda, reminders, coding sessions and pull requests you tick, over MCP, with a token of its own that expires and that you can cut at any time; a message it wants to send to a session waits until you read the exact text and allow it. Nothing Pro, confidential or left out leaves, and it never reaches your assistant. Claude in Slack and claude.ai cannot connect yet. Tried with made-up data on a local server only. _Optional: a token made in the app._ [More](mcp.md) <!-- hub: mcp_server -->
 
 ## Security
 
