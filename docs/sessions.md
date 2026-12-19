@@ -1265,6 +1265,22 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   with `session_upload.py progress` on its computer. The line and the phase show on its row
   on the web. It is the agent's own text, shown as text and acted on by nothing, and only
   the uploader of the session's own computer can set it. Not an MCP tool yet.
+- **A terminal in a session's folder** (feature `sessions_terminal`, runner 1.22,
+  [hub-api.md §8.22](hub-api.md#822-a-terminal-in-a-sessions-folder)): "Terminal" beside the
+  message box opens your own shell, on a real pseudo-terminal, in the folder of the session on
+  its computer, drawn with xterm.js on the web, with a key row (Esc, Tab, sticky Ctrl and Alt,
+  arrows), keys you define yourself (kept on the device), copy, paste, text size and
+  scrollback. Where `!` runs one command, this is a whole session of them. It needs the
+  computer's own switch, `session_remote.py terminal on` (off by default; POSIX only, Windows
+  needs ConPTY and is not done yet), a trusted app and your confirmation each time. Nothing
+  opens a port on the computer: the runner carries the output to the hub and the keys back
+  in requests it makes itself. Everything shown is redacted before it leaves the computer and
+  again on the hub; what you type goes to the shell and nowhere else, and neither the
+  hub nor the computer keeps anything once the terminal closes. It closes when you close it,
+  when the shell exits, when you leave the screen, after 30 minutes without a key, or when the
+  hub stops answering; its whole process group is hung up. Open it from the device that
+  will use it: another device cannot read or type into it. The rights page says where it
+  stands. Not yet: Windows, and the Apple apps.
 - **The queue under your hand** (feature `sessions_queue`, runner 1.19,
   [hub-api.md §8.17](hub-api.md#817-a-sessions-queue-under-the-users-hand)): a message still
   waiting for its computer can be edited, moved up or down and merged with the ones next to it,

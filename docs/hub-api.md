@@ -230,7 +230,8 @@ Device = {
   computer's worktrees listed and removed on demand, §8.13) and `computers_clis` (a computer's
   agent programs, their sign-in and update, its checks and log, §8.18) and `sessions_dev_servers` (a session's dev servers, opened at the
   computer's own address, §8.15) and `sessions_git` (commit, push and open a pull request from a session's folder, §8.19) and `sessions_files` (a session's files listed, opened and
-  added to, §8.21) and `sessions_from_issue` (a session
+  added to, §8.21) and `sessions_terminal` (an interactive terminal in a session's
+  folder, each computer turning it on itself, §8.22) and `sessions_from_issue` (a session
   started from an issue or a pull request on a chosen base, §8.4) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
@@ -4103,6 +4104,56 @@ offers), `not_git`, `exists`; `403 secret_file`; `413 too_large`; `422 invalid`;
   exist in the worktree.
 - Requests are kept in the hub's memory only and expire within a minute or two.
 
+### 8.22 A terminal in a session's folder
+
+Feature `sessions_terminal` in `GET /about` (listed with `sessions`; an older server lists none
+and answers `404` on these routes), runner 1.22 and later, POSIX computers (Windows needs
+ConPTY, not done yet). A trusted app opens a real terminal, the user's own shell on a
+pseudo-terminal the runner owns, in the folder of a session on its computer. **No port is
+opened on the computer**: the runner asks the hub for work as it always does, then carries the
+terminal's output to the hub in requests of its own and long-polls the keys that come back.
+
+The guards, each checked on both sides:
+
+- **The computer's own switch**, `session_remote.py terminal on` (off by default, kept in
+  `remote.json`, which the hub never writes), said in the runner's poll as `terminal: "on" |
+  "off"`. The hub opens nothing for a runner that did not say `on`, closes every terminal of a
+  computer whose runner says `off`, and the runner opens none while its own switch is off.
+- **A trusted device that opened it.** Every app route needs the trust a send needs (a native
+  app, or a browser with a live passkey check) and a terminal answers only to the device that
+  opened it (`404` for another). Opening needs `confirmed: true`, once the user chose to.
+- **Nothing is kept.** Output is held in the hub's memory, redacted on the computer and again
+  here, bounded to `output_chars` characters, and dropped the moment the terminal closes (its
+  state alone stays for two minutes, so an open screen can say what happened). What the user
+  types goes to the runner and no further: no log, no store, no `Idempotency-Key` record.
+  Redaction masks the secrets the hub's rules know in what is shown; a secret cut in two reads
+  is held back for a quarter of a second to be seen whole, and one printed in pieces the rules
+  cannot join is not masked.
+- **It never outlives its use.** The hub closes it when the app stopped reading it for
+  `idle_seconds.app` (5 minutes) or the user typed nothing for `idle_seconds.input` (30
+  minutes); the runner closes it by itself after the same 30 minutes, when the hub does not
+  answer for 150 seconds, at the shell's exit and at a close, hanging up its whole process
+  group. At most 3 terminals per computer and 12 in all.
+
+| Route | Answer |
+|---|---|
+| `POST /sessions/remote/terminals` `{"session_id", "cols"?: 10-400 (80), "rows"?: 5-200 (24), "confirmed": true}`, `Idempotency-Key` | `201 {"terminal": Terminal}`, `state: "opening"` until the runner took it. `403` for an untrusted device; `404` unknown session; `409 terminal_off` (the computer's runner did not say `on`), `runner_offline`, `runner_too_old`; `422` (`confirmed`, `cols`, `session_id`); `429 too_many_terminals` |
+| `GET /sessions/remote/terminals?session_id=` | `{"terminals": [Terminal]}`: this device's open ones, to pick one up again |
+| `GET /sessions/remote/terminals/{id}?after=N&wait=S` | `{"terminal": Terminal, "data": string, "offset": int, "reset": bool}`: what it said from character offset `after` (0 at first) on; waits up to `wait` (0-25 s) for something new or a change of state. `reset` when `after` is no longer kept: the screen starts again from `data` |
+| `POST …/{id}/input` `{"data": string (1-8192)}` | `{"kept": false}`; `409 terminal_closed` |
+| `POST …/{id}/resize` `{"cols", "rows"}` | `{"kept": true}` |
+| `POST …/{id}/close` | `{"terminal": Terminal}`; ends the shell and drops what it showed |
+| `POST /sessions/remote/runner/terminals/{id}/output` `{"machine", "data"?, "opened"?, "ended"?, "exit"?, "detail"?}` | `{"close": bool}` (`runner`) |
+| `POST /sessions/remote/runner/terminals/{id}/input` `{"machine", "wait": 0-25}` | `{"input": string, "resize": {"cols","rows"} \| null, "close": bool}`, long-polled (`runner`) |
+
+`Terminal` is `{"id": "tm_…", "machine", "session_id", "state": "opening" | "open" | "closed",
+"cols", "rows", "exit_code": int | null, "detail": string | null}`. The runner's poll answer
+gains `terminal_requests: [{"id", "session_id", "cols", "rows"}]`, each handed over once. The
+machines of `GET /sessions/remote` gain `terminal` (`"on"`, `"off"` or `null`) and the answer
+of `GET /sessions/{id}/rights` a `terminal` block `{"computer", "idle_seconds": {"app",
+"input"}, "output_chars", "kept_after_close": false}`. Terminals live in the hub's memory: a
+restart closes them all.
+
 ## 9. Guides, workouts, meals
 
 The guides' store (`GuideStore`, [guides.md](guides.md)), under device auth, with
@@ -4689,6 +4740,9 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/remote/runner/git-requests/{id}` | `runner` | §8.19 |
 | `GET /sessions/{id}/files`, `GET /sessions/{id}/files/content`, `POST /sessions/{id}/files/upload` (feature `sessions_files`; an upload needs a trusted device) | `app` | §8.21 |
 | `POST /sessions/remote/runner/file-requests/{id}` | `runner` | §8.21 |
+
+| `POST`, `GET /sessions/remote/terminals`, `GET /sessions/remote/terminals/{id}`, `POST …/{id}/input`, `…/resize`, `…/close` (feature `sessions_terminal`; every one needs a trusted device, the one that opened it) | `app` | §8.22 |
+| `POST /sessions/remote/runner/terminals/{id}/output`, `POST /sessions/remote/runner/terminals/{id}/input` | `runner` | §8.22 |
 | `GET /sessions/{id}/handover`, `POST`, `DELETE /sessions/{id}/continuation`, `GET`, `PUT /sessions/handover/settings`, `POST /sessions/{id}/handoff` (feature `sessions_handoff`; a hand-off and a choice or the setting turned on need a trusted device) | `app` | §8.16 |
 | `POST /sessions/remote/runner/changes` (`{"session_id", "request"?: "ch_…", "changes": RunnerChanges}` or `{"session_id", "request"?, "error": "not_found" \| "not_allowed" \| "not_git"}`; `RunnerChanges` is `Changes` with each list `{"files": [RunnerDiff file + "image"?], "truncated"}`) | `runner` | §8.12 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |

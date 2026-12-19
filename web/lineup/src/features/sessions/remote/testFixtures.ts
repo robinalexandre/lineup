@@ -271,3 +271,26 @@ export const cleanupStatus = (cleanup: unknown) => ({
   ...remoteStatus,
   machines: [{ ...remoteStatus.machines[0], cleanup }, remoteStatus.machines[1]],
 });
+
+/** A runner of 1.22 with terminals turned on, on a hub with `sessions_terminal` (§8.22). */
+export const terminalStatus = {
+  ...remoteStatus,
+  machines: [{ ...remoteStatus.machines[0], runner_version: '1.22', terminal: 'on' }, remoteStatus.machines[1]],
+};
+
+/** The rights of a hub with `sessions_terminal`: what a terminal from the app may do there. */
+export const terminalRights = {
+  ...rights,
+  terminal: { computer: 'on', idle_seconds: { app: 300, input: 1800 }, output_chars: 200000, kept_after_close: false },
+};
+
+export const OPENED_TERMINAL = {
+  id: 'tm_0123456789abcdef',
+  machine: 'mac',
+  session_id: 'a',
+  state: 'open',
+  cols: 80,
+  rows: 24,
+  exit_code: null,
+  detail: null,
+};

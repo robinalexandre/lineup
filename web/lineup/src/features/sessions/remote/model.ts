@@ -19,6 +19,7 @@ import { PasskeyCancelled } from '../../../auth/passkey';
 import { commonCopy, errorMessage } from '../../../shared/copy';
 import { agoAge, parseInstant } from '../../../shared/format';
 import { remoteCopy } from './copy';
+import { terminalCopy } from './terminalCopy';
 
 /** The hub's own code (`remote_off`, `no_passkey`…), which the shared error type may not know. */
 export function serverCode(error: unknown): string | null {
@@ -57,6 +58,12 @@ export function remoteErrorText(error: unknown): string {
       return copy.canceled;
     case 'shell_off':
       return copy.shellOff;
+    case 'terminal_off':
+      return terminalCopy.offHere;
+    case 'terminal_closed':
+      return terminalCopy.closed;
+    case 'too_many_terminals':
+      return terminalCopy.tooMany;
     case 'agent_unavailable':
       return copy.agentUnavailable;
     case 'agent_unsupported':
@@ -236,6 +243,12 @@ export function limitLabel(seconds: number): string {
 export function shellBlocker(machine: RemoteMachine): string | null {
   if (machine.shell === 'on') return null;
   return machine.shell === 'off' ? remoteCopy.shell.off(machine.machine) : remoteCopy.shell.unknown(machine.machine);
+}
+
+/** Why a terminal cannot open on this computer now, in words; null when it can. */
+export function terminalBlocker(machine: RemoteMachine): string | null {
+  if (machine.terminal === 'on') return null;
+  return machine.terminal === 'off' ? terminalCopy.off(machine.machine) : terminalCopy.unknown(machine.machine);
 }
 
 /** Typing "!" first in an empty box enters shell mode, as in Claude Code; the "!" is not kept. */

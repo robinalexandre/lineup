@@ -338,6 +338,17 @@ feature; an older hub answers `404`. A runner older than 1.21 ignores `git_reque
 refuses with `409 runner_too_old`. The hub's expected runner version rises to 1.21. A write
 holds a session id and what the user read (a message, a fingerprint, a head commit), never a
 path, a branch or a command; the computer's own switch `git on` is off by default.
+A terminal in a session's folder (`sessions_terminal`, [hub-api.md §8.22](hub-api.md#822-a-terminal-in-a-sessions-folder))
+adds routes, two runner routes, one optional field on the runner's poll (`terminal`, its own
+switch), one on the poll answer (`terminal_requests`), a `terminal` field on each computer of
+`GET /sessions/remote` and a `terminal` block on `GET /sessions/{id}/rights`. An app offers a
+terminal only on a hub that lists the feature; an older hub answers `404`. A runner older than
+1.22 never says `terminal`, so the hub refuses to open one for it (`409 terminal_off`,
+`runner_too_old`) and ignores `terminal_requests`; a runner 1.22 on an older hub gets no
+request. The hub's expected runner version rises to 1.22. Nothing the hub sends names a
+command, a path or a program: a request holds a session id and a size, and the runner runs
+the user's own shell in the folder it already knows for that session, only with its own
+switch `terminal on` (off by default) and never on Windows.
 
 A session's queue under the user's hand (`sessions_queue`, [hub-api.md §8.17](hub-api.md#817-a-sessions-queue-under-the-users-hand))
 adds routes, an optional `pausable` field on a send, four optional fields on a command

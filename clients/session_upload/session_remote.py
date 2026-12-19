@@ -25,6 +25,7 @@ import atexit
 import base64
 import binascii
 import calendar
+import codecs
 import contextlib
 import hashlib
 import hmac
@@ -7218,6 +7219,381 @@ def _noted(text: str, note: str) -> str:
     return f"{text.rstrip(chr(10))}\n{note}" if text.strip() else note
 
 
+# --- An interactive terminal from the app (runner 1.22) ------------------------------------
+#
+# With this computer's own switch (``terminal on``, off by default, never on Windows yet) a
+# terminal the app asked for opens as a pseudo-terminal in a session's folder, running the
+# user's own shell. The runner opens no port: the terminal's output goes to the hub in requests
+# the runner makes, and the keys come back in a long poll it makes. What the shell prints is
+# redacted here before it leaves the computer (the hub redacts it again); what the user types
+# is written to the shell and kept nowhere (not in the log, not on disk). The terminal ends at
+# the app's close, the shell's exit, its idle limit or when the hub cannot be reached for a
+# while, and its whole process group with it.
+
+TERMINAL_ID = re.compile(r"tm_[0-9a-f]{16}")
+MAX_TERMINALS = 3
+TERMINAL_IDLE = 1800.0  # nothing typed
+TERMINAL_LOST = 150.0  # the hub not answering
+TERMINAL_INPUT_WAIT = 20
+TERMINAL_READ = 4096
+TERMINAL_HOLD = 12  # a word this long (or longer) waits for what may follow it to be redacted
+TERMINAL_HOLD_MAX = 256
+TERMINAL_FLUSH = 0.25
+TERMINAL_SEND = 32_000
+TERMINAL_OFF = "Terminals are off on this computer: run session_remote.py terminal on there."
+
+
+def terminal_on(config: dict[str, Any], windows: bool | None = None) -> bool:
+    """This computer's own switch for terminals from the app: off unless set here."""
+    terminal = config.get("terminal")
+    return not _windows(windows) and isinstance(terminal, dict) and terminal.get("enabled") is True
+
+
+class TerminalStream:
+    """What a shell printed, as text that may leave the computer: decoded as it comes, and
+    redacted. The last word of a chunk, when it is long enough to be a secret, waits for the
+    next chunk (or a quarter of a second) so a secret cut in two by a read is still seen
+    whole."""
+
+    def __init__(self) -> None:
+        self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        self.held = ""
+        self.held_at = 0.0
+
+    def feed(self, raw: bytes, now: float) -> str:
+        text = self.held + self.decoder.decode(raw)
+        self.held = ""
+        cut = max((text.rfind(c) for c in " \t\r\n"), default=-1) + 1
+        tail = text[cut:]
+        if TERMINAL_HOLD <= len(tail) <= TERMINAL_HOLD_MAX:
+            self.held, self.held_at = tail, now
+            text = text[:cut]
+        return su.redact(text) if text else ""
+
+    def flush(self, now: float, force: bool = False) -> str:
+        if not self.held or not (force or now - self.held_at >= TERMINAL_FLUSH):
+            return ""
+        text, self.held = self.held, ""
+        return su.redact(text)
+
+
+def terminal_shell() -> str | None:
+    """The user's own shell when it is an absolute program, else the POSIX one."""
+    own = os.environ.get("SHELL", "")
+    if own and os.path.isabs(own) and os.access(own, os.X_OK):
+        return own
+    return setup_shell()
+
+
+def set_terminal_size(fd: int, cols: int, rows: int) -> None:
+    import fcntl
+    import struct
+    import termios
+
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+
+def _own_terminal() -> None:
+    """In the child, once it leads a session: the slave end is its controlling terminal, so
+    Ctrl-C and job control reach the foreground program."""
+    import fcntl
+    import termios
+
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+
+def hang_up(process: subprocess.Popen) -> None:
+    """What closing a terminal window does: the shell is hung up on (an interactive shell
+    ignores SIGTERM), then asked to end, then killed, each one its whole process group."""
+    for sig, seconds in (
+        (signal.SIGHUP, 2),
+        (signal.SIGTERM, 3),
+        (getattr(signal, "SIGKILL", signal.SIGTERM), 5),
+    ):
+        signal_group(process.pid, sig)
+        try:
+            process.wait(seconds)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+    with contextlib.suppress(OSError):
+        process.kill()
+
+
+class TerminalRun:
+    """One terminal: a shell on a pseudo-terminal in a session's folder, three threads (what it
+    prints, what is sent to the hub, the keys that come back) and one process group."""
+
+    def __init__(self, runner: Runner, request: dict[str, Any]) -> None:
+        self.runner = runner
+        self.id = str(request["id"])
+        self.session_id = str(request["session_id"])
+        self.cols, self.rows = int(request["cols"]), int(request["rows"])
+        self.stream = TerminalStream()
+        self.pending: list[str] = []
+        self.lock = threading.Lock()
+        self.wake = threading.Event()
+        self.stopped = threading.Event()
+        self.eof = threading.Event()
+        self.detail: str | None = None
+        self.process: subprocess.Popen | None = None
+        self.master: int | None = None
+        self.last_input = time.monotonic()
+        self.last_ok = time.monotonic()
+        self.thread = threading.Thread(target=self._main, daemon=True)
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def alive(self) -> bool:
+        return self.thread.is_alive()
+
+    def stop(self, detail: str | None = None) -> None:
+        self.detail = self.detail or detail
+        self.stopped.set()
+        self.wake.set()
+
+    def _hub(self, path: str, body: dict[str, Any], seconds: float = 20.0) -> Any:
+        try:
+            answer = self.runner.hub.call("POST", path, body, seconds=seconds)
+        except (su.HubError, su.Unreachable) as error:
+            if isinstance(error, su.HubError) and getattr(error, "status", None) == 404:
+                self.stop("The hub no longer knows this terminal.")
+            elif time.monotonic() - self.last_ok > TERMINAL_LOST:
+                self.stop("Closed: the hub could not be reached.")
+            raise
+        self.last_ok = time.monotonic()
+        return answer
+
+    def _say(self, **body: Any) -> dict[str, Any]:
+        path = f"/sessions/remote/runner/terminals/{self.id}/output"
+        answer = self._hub(path, body)
+        if isinstance(answer, dict) and answer.get("close"):
+            self.stop()
+        return answer if isinstance(answer, dict) else {}
+
+    def _folder(self) -> str:
+        for agent in AGENTS:
+            try:
+                with selection_lock:
+                    return folder_for(
+                        self.runner, {"kind": "send", "session_id": self.session_id}, agent=agent
+                    )
+            except RuntimeError:
+                continue
+        raise RuntimeError("this session's folder is not on this computer, or not allowed here")
+
+    def _spawn(self, cwd: str) -> None:
+        import pty
+
+        shell = terminal_shell()
+        if shell is None:
+            raise RuntimeError("no shell found on this computer")
+        env = run_env(os.environ)
+        env.update(TERM="xterm-256color", COLORTERM="truecolor", LINEUP_TERMINAL="1")
+        master, slave = pty.openpty()
+        try:
+            set_terminal_size(slave, self.cols, self.rows)
+            self.process = subprocess.Popen(  # noqa: S603 (the user's own shell, switch on)
+                [shell, "-i"],
+                cwd=cwd,
+                env=env,
+                stdin=slave,
+                stdout=slave,
+                stderr=slave,
+                close_fds=True,
+                start_new_session=True,
+                preexec_fn=_own_terminal,  # noqa: PLW1509 (one ioctl, before exec)
+            )
+        except BaseException:
+            os.close(master)
+            raise
+        finally:
+            os.close(slave)
+        self.master = master
+
+    def _reader(self) -> None:
+        import select
+
+        fd = self.master
+        assert fd is not None
+        while not self.stopped.is_set():
+            try:
+                ready, _, _ = select.select([fd], [], [], 0.2)
+                if not ready:
+                    continue
+                raw = os.read(fd, TERMINAL_READ)
+            except OSError:
+                break
+            if not raw:
+                break
+            text = self.stream.feed(raw, time.monotonic())
+            if text:
+                with self.lock:
+                    self.pending.append(text)
+                self.wake.set()
+        self.eof.set()
+        self.wake.set()
+
+    def _take(self) -> str:
+        with self.lock:
+            held = self.stream.flush(time.monotonic(), force=self.eof.is_set())
+            if held:
+                self.pending.append(held)
+            text, self.pending = "".join(self.pending), []
+        return text
+
+    def _sender(self) -> None:
+        """Carries what the shell printed to the hub, at once and a bounded piece at a time."""
+        first = True
+        while True:
+            self.wake.wait(0.1)
+            self.wake.clear()
+            text = self._take()
+            if self.stopped.is_set() or self.eof.is_set():
+                break
+            if not text and not first:
+                continue
+            try:
+                self._say(data=text[:TERMINAL_SEND], opened=first)
+                first = False
+                if len(text) > TERMINAL_SEND:
+                    with self.lock:
+                        self.pending.insert(0, text[TERMINAL_SEND:])
+                    self.wake.set()
+            except (su.HubError, su.Unreachable):
+                with self.lock:
+                    self.pending.insert(0, text)
+                time.sleep(1)
+
+    def _final(self) -> None:
+        """The shell ended or was stopped: what is left, the exit code, and the end."""
+        process, code = self.process, None
+        if process is not None:
+            if process.poll() is None:
+                hang_up(process)
+            code = process.returncode
+        text = self._take()
+        for _ in range(3):
+            try:
+                self._say(data=text[:TERMINAL_SEND], ended=True, exit=code, detail=self.detail)
+                break
+            except (su.HubError, su.Unreachable):
+                time.sleep(1)
+
+    def _keys(self) -> None:
+        """The keys, a new size and the close order the hub holds for this terminal."""
+        path = f"/sessions/remote/runner/terminals/{self.id}/input"
+        fd = self.master
+        assert fd is not None
+        while not self.stopped.is_set() and not self.eof.is_set():
+            if time.monotonic() - self.last_input > TERMINAL_IDLE:
+                self.stop("Closed: nothing was typed for a while.")
+                return
+            try:
+                answer = self._hub(
+                    path, {"wait": TERMINAL_INPUT_WAIT}, seconds=TERMINAL_INPUT_WAIT + 15
+                )
+            except (su.HubError, su.Unreachable):
+                time.sleep(2)
+                continue
+            if not isinstance(answer, dict):
+                continue
+            size = answer.get("resize")
+            if isinstance(size, dict) and all(type(size.get(k)) is int for k in ("cols", "rows")):
+                with contextlib.suppress(OSError, ValueError):
+                    set_terminal_size(fd, size["cols"], size["rows"])
+            keys = answer.get("input")
+            if isinstance(keys, str) and keys:
+                self.last_input = time.monotonic()
+                data = keys.encode("utf-8")
+                with contextlib.suppress(OSError):
+                    while data:
+                        data = data[os.write(fd, data) :]
+            if answer.get("close"):
+                self.stop()
+
+    def _refuse(self) -> None:
+        """Not opened: the hub is told why, so the app says it."""
+        with contextlib.suppress(su.HubError, su.Unreachable):
+            self._say(data="", ended=True, detail=self.detail)
+
+    def _main(self) -> None:
+        files = self.runner.files
+        try:
+            if not terminal_on(self.runner.config):
+                self.detail = TERMINAL_OFF
+                self._say(data="", ended=True, detail=TERMINAL_OFF)
+                return
+            self._spawn(self._folder())
+            sender = threading.Thread(target=self._sender, daemon=True)
+            reader = threading.Thread(target=self._reader, daemon=True)
+            reader.start()
+            sender.start()
+            self._keys()
+            self.stopped.set()
+            self.wake.set()
+            sender.join(5)
+            reader.join(5)
+            self._final()
+        except Exception as error:  # noqa: BLE001 (any failure ends the terminal, told to the app)
+            log(files, f"{self.id}: terminal: {type(error).__name__}: {error}")
+            self.stopped.set()
+            with contextlib.suppress(su.HubError, su.Unreachable, OSError):
+                self._say(data="", ended=True, detail=str(error)[:200])
+        finally:
+            if self.master is not None:
+                with contextlib.suppress(OSError):
+                    os.close(self.master)
+
+
+def terminals_step(runner: Runner, requests: Any) -> None:
+    """The terminals the hub waits to have opened (switch on only), and the ones that ended
+    forgotten. A request that does not look as the hub writes it is dropped."""
+    for found in [k for k, run in runner.terminals.items() if not run.alive()]:
+        del runner.terminals[found]
+    if not terminal_on(runner.config):
+        for run in runner.terminals.values():
+            run.stop(TERMINAL_OFF)
+    for request in requests if isinstance(requests, list) else []:
+        sane = (
+            isinstance(request, dict)
+            and TERMINAL_ID.fullmatch(str(request.get("id")))
+            and SESSION_ID.fullmatch(str(request.get("session_id")))
+            and all(type(request.get(k)) is int for k in ("cols", "rows"))
+            and 1 <= request["cols"] <= 400
+            and 1 <= request["rows"] <= 200
+        )
+        if not sane or request["id"] in runner.terminals:
+            continue
+        run = TerminalRun(runner, request)
+        if not terminal_on(runner.config) or len(runner.terminals) >= MAX_TERMINALS:
+            run.detail = TERMINAL_OFF if not terminal_on(runner.config) else "Too many terminals."
+            threading.Thread(target=run._refuse, daemon=True).start()
+            continue
+        runner.terminals[run.id] = run
+        run.start()
+
+
+def terminal_command(files: Files, config: dict[str, Any], state: str | None) -> int:
+    """``terminal on|off``: this computer's own switch for terminals from the app, changed here
+    only and said to the hub; with no state, where it stands."""
+    if state is None:
+        now = "on" if terminal_on(config) else "off"
+        print(f"Terminals from Lineup: {now} on this computer.")
+        return 0
+    if state == "on" and _windows(None):
+        print("Terminals are not available on Windows yet (they need ConPTY).")
+        return 2
+    config["terminal"] = {"enabled": state == "on"}
+    save_config(files, config)
+    told = tell_hub(files)
+    print(f"Terminals from Lineup: {state} on this computer ({told}).")
+    if state == "on" and not config["enabled"]:
+        print("Sessions from Lineup are still off here: run 'on' too.")
+    return 0
+
+
 # --- The loop ----------------------------------------------------------------------------
 
 
@@ -7281,6 +7657,8 @@ class Runner:
         self.git_busy: set[str] = set()
         self.git_lock = threading.Lock()
         self.git_serial = threading.Lock()
+        # The terminals from the app open now (runner 1.22), by id.
+        self.terminals: dict[str, TerminalRun] = {}
 
     def upload(self) -> None:
         """The reply on its way: the uploader sends what the transcript gained."""
@@ -7332,6 +7710,9 @@ class Runner:
             # `files`), runner 1.22.
             "files": "on" if files_on(self.config) else "off",
             "files_upload": "on" if files_upload_on(self.config) else "off",
+            # Whether the app may open a terminal in a session's folder (its own switch,
+            # `terminal`, runner 1.22).
+            "terminal": "on" if terminal_on(self.config) else "off",
             # The coding agents found here and what each can do from the app: the hub starts
             # a session only with an agent its runner reports installed.
             "agents": self.agents(),
@@ -7414,6 +7795,7 @@ class Runner:
         self.dev_servers_step(answer.get("dev_server_requests"))
         self.git_requested(answer.get("git_requests"))
         self.files_requested(answer.get("file_requests"))
+        terminals_step(self, answer.get("terminal_requests"))
         self.task_stops_requested(answer.get("task_stops"))
         self.auto_update()
         for command in answer.get("commands") or []:
@@ -8760,6 +9142,19 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     sh.add_argument("state", nargs="?", choices=("on", "off"))
+    te = commands.add_parser(
+        "terminal",
+        help="let the app open a terminal in its sessions' folders here (on, off; none: show)",
+        description=(
+            "Terminals from Lineup: a trusted app opens your own shell on a pseudo-terminal in "
+            "a session's folder on this computer. No port is opened: its output goes to the "
+            "hub in requests this runner makes, redacted, and its keys come back the same way; "
+            "nothing typed or shown is kept, and the terminal ends at its close, the shell's "
+            "exit or 30 minutes without a key. Off by default; kept in remote.json, which the "
+            "hub never writes. Needs 'on' too. Not on Windows yet."
+        ),
+    )
+    te.add_argument("state", nargs="?", choices=("on", "off"))
     sl = commands.add_parser(
         "sleep",
         help="let the app put this computer to sleep (allow, deny; none: show)",
@@ -9088,6 +9483,8 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return 0
     if args.command == "shell":
         return shell_command(files, config, args.state)
+    if args.command == "terminal":
+        return terminal_command(files, config, args.state)
     if args.command == "sleep":
         return sleep_switch_command(files, config, args.state)
     if args.command == "clis":
@@ -9586,6 +9983,7 @@ def render_status(files: Files, config: dict[str, Any]) -> str:
         f"  On this computer  {'on' if config['enabled'] else 'off · run on'}",
         "  Agents            " + (", ".join(found) or "none found"),
         f"  Shell commands    {'on' if shell_on(config) else 'off · run shell on to allow'}",
+        f"  Terminals         {'on' if terminal_on(config) else 'off · run terminal on to allow'}",
         f"  Sleep from app    {'allowed' if sleep_on(config) else 'denied · run sleep allow'}",
         f"  Agent updates     {'allowed' if clis_update_on(config) else 'denied · run clis allow'}",
         f"  Dev servers       {'shown' if ports_on(config) else 'hidden · run ports allow'}",

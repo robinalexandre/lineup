@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { paths } from '../../../app/links';
-import type { Rights, RightsHook, RightsRule, RightsSetup, RuleKind, ShellRights } from '../../../api/sessionsRemote';
+import type { Rights, RightsHook, RightsRule, RightsSetup, RuleKind, ShellRights, TerminalRights } from '../../../api/sessionsRemote';
 import { EmptyState, SkeletonRow } from '../../../design/components';
 import { Icon } from '../../../design/Icon';
 import { commonCopy } from '../../../shared/copy';
@@ -17,6 +17,7 @@ import { sessionsCopy } from '../copy';
 import { sessionTitle } from '../model';
 import { useSessionDetail } from '../queries';
 import { remoteCopy } from './copy';
+import { terminalCopy } from './terminalCopy';
 import { limitLabel, modeLabel, remoteErrorText } from './model';
 import { useRights } from './queries';
 import './remote.css';
@@ -69,6 +70,7 @@ export function RightsView({ sessionId }: { sessionId: string }) {
           ) : null}
           {body}
           {rights.data?.shell ? <ShellSection shell={rights.data.shell} /> : null}
+          {rights.data?.terminal ? <TerminalSection terminal={rights.data.terminal} /> : null}
         </div>
       </div>
     </div>
@@ -220,6 +222,28 @@ function ShellSection({ shell }: { shell: ShellRights }) {
         <li>{copy.limits(limitLabel(shell.timeout_seconds.default), limitLabel(shell.timeout_seconds.max))}</li>
         <li>{copy.output(number(shell.output_chars))}</li>
         {shell.shared_confirm ? <li>{copy.shared}</li> : null}
+      </ul>
+    </section>
+  );
+}
+
+/** How a terminal from the app runs on the session's computer; hidden on a hub without terminals. */
+function TerminalSection({ terminal }: { terminal: TerminalRights }) {
+  const copy = terminalCopy.rights;
+  const state = terminal.computer === 'on' ? copy.on : terminal.computer === 'off' ? copy.off : copy.unknown;
+  return (
+    <section className="rights__section rights__shell rights__terminal" aria-labelledby="rights-terminal">
+      <h2 className="t-section-header" id="rights-terminal">
+        {copy.title}
+      </h2>
+      <p className={terminal.computer === 'on' ? 'rights__shell-state is-on' : 'rights__shell-state'}>
+        <Icon name="terminal" size={13} />
+        {state}
+      </p>
+      <ul className="rights__list rights__notes">
+        <li>{copy.folder}</li>
+        <li>{copy.idle(limitLabel(terminal.idle_seconds.app), limitLabel(terminal.idle_seconds.input))}</li>
+        {terminal.kept_after_close ? null : <li>{copy.kept}</li>}
       </ul>
     </section>
   );

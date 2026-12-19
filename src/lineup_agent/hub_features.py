@@ -658,7 +658,8 @@ FEATURES: tuple[Feature, ...] = (
         # a session's waiting messages edited, reordered and merged, a failed message that
         # pauses its queue, a reply cut off, and one sub-agent or task stopped
         # (hub_queue_control.py, §8.17); a session open in a terminal closed there and
-        # continued from the app (§8.17, "A session open in a terminal").
+        # continued from the app (§8.17, "A session open in a terminal"); an interactive
+        # terminal in a session's folder, each computer turning it on itself (§8.22).
         also=(
             "sessions_remote",
             "sessions_shell",
@@ -689,6 +690,7 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_queue",
             "sessions_take_over",
             "sessions_status",
+            "sessions_terminal",
         ),
     ),
     Feature(
