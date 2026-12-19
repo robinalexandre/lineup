@@ -645,6 +645,11 @@ class Strings:
     hub_push_issue_unlabeled: str  # {label}
     hub_push_issue_labeled: str  # {label}
     hub_push_issue_followed: str
+    # A followed Linear or Jira issue changed (issue.updated, tracker_watch.py).
+    hub_push_tracker_status: str  # {status}
+    hub_push_tracker_assigned: str  # {who}
+    hub_push_tracker_unassigned: str
+    hub_push_tracker_more: str  # {n}
     # A day's meal estimates landed (meal.estimated): its title, and its body.
     hub_push_meals_title: str
     hub_push_meals_body: str  # {count}, {protein}
@@ -1769,6 +1774,10 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_issue_unlabeled="Label removed: {label}",
         hub_push_issue_labeled="Labeled {label}",
         hub_push_issue_followed="Now followed",
+        hub_push_tracker_status="Moved to {status}",
+        hub_push_tracker_assigned="Assigned to {who}",
+        hub_push_tracker_unassigned="No longer assigned",
+        hub_push_tracker_more="{n} more issues changed",
         hub_push_meals_title="Meals estimated",
         hub_push_meals_body="{count} estimated · {protein} g protein",
         hub_push_channel_down_title="{channel} stopped answering",
@@ -3014,6 +3023,10 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_issue_unlabeled="Étiquette retirée : {label}",
         hub_push_issue_labeled="Étiquette {label}",
         hub_push_issue_followed="Maintenant suivie",
+        hub_push_tracker_status="Passé à {status}",
+        hub_push_tracker_assigned="Assigné à {who}",
+        hub_push_tracker_unassigned="N’est plus assigné",
+        hub_push_tracker_more="{n} autres tickets ont changé",
         hub_push_meals_title="Repas estimés",
         hub_push_meals_body="{count} repas · {protein} g prot",
         hub_push_channel_down_title="{channel} ne répond plus",
@@ -4223,6 +4236,10 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_issue_unlabeled="Etiqueta quitada: {label}",
         hub_push_issue_labeled="Etiquetada {label}",
         hub_push_issue_followed="Ahora la sigues",
+        hub_push_tracker_status="Pasó a {status}",
+        hub_push_tracker_assigned="Asignada a {who}",
+        hub_push_tracker_unassigned="Ya no está asignada",
+        hub_push_tracker_more="Han cambiado {n} incidencias más",
         hub_push_meals_title="Comidas estimadas",
         hub_push_meals_body="{count} estimada(s) · {protein} g de proteínas",
         hub_push_channel_down_title="{channel} ya no responde",
@@ -5340,6 +5357,10 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_issue_unlabeled="已移除标签：{label}",
         hub_push_issue_labeled="已添加标签 {label}",
         hub_push_issue_followed="已关注",
+        hub_push_tracker_status="已改为 {status}",
+        hub_push_tracker_assigned="已分配给 {who}",
+        hub_push_tracker_unassigned="已取消分配",
+        hub_push_tracker_more="另有 {n} 个问题发生了变化",
         hub_push_meals_title="餐食已估算",
         hub_push_meals_body="已估算 {count} 餐 · 蛋白质 {protein} 克",
         hub_push_channel_down_title="{channel} 已停止响应",

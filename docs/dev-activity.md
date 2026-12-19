@@ -299,9 +299,34 @@ issues come with status, assignee and priority. Moving an issue to another statu
 account's "Allow actions", off by default. Tokens stay on the server (`tracker-tokens.json`,
 readable by its user only) and are never sent back to an app; a Jira site is only ever a
 `*.atlassian.net` address, and what a tracker holds is read as plain text. Routes:
-[hub-api.md §37](hub-api.md#37-issue-trackers-linear-and-jira). Verified against recorded
-answers only (the tests). Not built yet: a push when an issue changes, "Start a session" from
-an issue, and GitHub Projects boards.
+[hub-api.md §37](hub-api.md#37-issue-trackers-linear-and-jira).
+
+- **Pushes.** Every 5 minutes the server compares the open issues of what you follow with what it
+  saw last time. A status that moved or an assignee that changed is one push in your "followed
+  issue updated" category, with your mutes and the confidential-work rule applied like any other
+  push. Never news: the first read of a team or project (and of one followed again, or of an
+  account resumed after a pause), a change you made yourself from the app, and anything already
+  told, even after a restart. An issue that left the list is read once: a closed one is news, one
+  moved elsewhere is not. A burst past five issues becomes five pushes and one summary.
+- **Start a session.** Each issue has "Start a session", on a hub that starts sessions from
+  issues ([sessions.md](sessions.md#starting-from-an-issue-or-a-pull-request)). New session opens
+  with the issue's key and title, a branch named after its key and the issue's text, which you
+  can edit or clear. The first message carries the key and address as facts, the title and the
+  text only as quoted data under a line saying so: an issue asks nothing of the session.
+
+## GitHub Projects
+
+The projects your GitHub token reaches (yours and your organizations') open as a board by their
+Status field, or as a table of every field. A card is moved from a menu on it and the new status
+is written back to GitHub, once host actions are allowed on the server (`HUB_GITHUB_ACTIONS`, or
+the GitHub account's "Allow actions"). The app sends what it showed with the move; if the card
+changed on GitHub since, nothing is written and the card is shown again. GitHub has no
+conditional write, so a change landing in the same instant, between the server's check and its
+write, can still be overwritten. Projects need a token with the `project` scope (`read:project`
+to look only): without it the app says so in words and the rest keeps working. A project longer
+than 1500 cards is cut and says so; a project with no single-select Status field is a table only.
+Routes: [hub-api.md §38](hub-api.md#38-github-projects). Verified against recorded answers only
+(the tests).
 
 ## What it may not do
 

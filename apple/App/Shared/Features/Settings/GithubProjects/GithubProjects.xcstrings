@@ -1,0 +1,267 @@
+{
+  "sourceLanguage" : "fr",
+  "strings" : {
+    "githubProjects.actions_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Moving cards is turned off on this server (HUB_GITHUB_ACTIONS)." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mover tarjetas está desactivado en este servidor (HUB_GITHUB_ACTIONS)." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le déplacement des cartes est désactivé sur ce serveur (HUB_GITHUB_ACTIONS)." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "此服务器已关闭移动卡片(HUB_GITHUB_ACTIONS)。" } }
+      }
+    },
+    "githubProjects.board" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Board" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tablero" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Tableau" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "看板" } }
+      }
+    },
+    "githubProjects.cards %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cards: %lld" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tarjetas: %lld" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Cartes\u202f: %lld" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "卡片:%lld" } }
+      }
+    },
+    "githubProjects.changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The card changed on GitHub since it was shown. Nothing was moved, and it is up to date now." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La tarjeta cambió en GitHub desde que se mostró. No se movió nada y ya está al día." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "La carte a changé sur GitHub depuis son affichage. Rien n’a été déplacé et elle est à jour." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "自显示以来,卡片已在 GitHub 上变化。没有移动任何内容,现已更新。" } }
+      }
+    },
+    "githubProjects.closed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Closed" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cerrado" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Fermé" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已关闭" } }
+      }
+    },
+    "githubProjects.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No GitHub project is reachable with this token." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ningún proyecto de GitHub es accesible con este token." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun projet GitHub n’est accessible avec ce jeton." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "此令牌无法访问任何 GitHub 项目。" } }
+      }
+    },
+    "githubProjects.error.not_found" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This project no longer exists or is no longer reachable." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Este proyecto ya no existe o ya no es accesible." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ce projet n’existe plus ou n’est plus accessible." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "此项目已不存在或无法再访问。" } }
+      }
+    },
+    "githubProjects.error.scope" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The GitHub token cannot use Projects. It needs the read:project scope to look at a board and project to move cards. Add it to the token at github.com/settings/tokens." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El token de GitHub no puede usar Projects. Necesita el permiso read:project para ver un tablero y project para mover tarjetas. Añádelo al token en github.com/settings/tokens." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le jeton GitHub ne peut pas utiliser les Projects. Il lui faut le droit read:project pour voir un tableau et project pour déplacer des cartes. Ajoute-le au jeton sur github.com/settings/tokens." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "GitHub 令牌无法使用项目。查看看板需要 read:project 权限,移动卡片需要 project 权限。请在 github.com/settings/tokens 为令牌添加。" } }
+      }
+    },
+    "githubProjects.error.token" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "GitHub did not accept the token." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "GitHub no aceptó el token." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "GitHub n’a pas accepté le jeton." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "GitHub 不接受此令牌。" } }
+      }
+    },
+    "githubProjects.error.upstream" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "GitHub is not answering. Try again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "GitHub no responde. Inténtalo de nuevo." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "GitHub ne répond pas. Réessaie." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "GitHub 没有响应,请重试。" } }
+      }
+    },
+    "githubProjects.group_by" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Group by" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Agrupar por" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Regrouper par" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "分组依据" } }
+      }
+    },
+    "githubProjects.kind.draft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Draft" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Borrador" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Brouillon" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "草稿" } }
+      }
+    },
+    "githubProjects.kind.issue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Issue" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Incidencia" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Issue" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "问题" } }
+      }
+    },
+    "githubProjects.kind.pull_request" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Pull request" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Pull request" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pull request" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拉取请求" } }
+      }
+    },
+    "githubProjects.more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "More projects exist, not shown." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Hay más proyectos, no se muestran." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "D’autres projets existent, non affichés." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "还有更多项目,未显示。" } }
+      }
+    },
+    "githubProjects.move %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Move %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mover %@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Déplacer %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "移动 %@" } }
+      }
+    },
+    "githubProjects.move.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Move to…" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mover a…" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Déplacer vers…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "移动到…" } }
+      }
+    },
+    "githubProjects.moved %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Moved to %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Movida a %@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Déplacée vers %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已移动到 %@" } }
+      }
+    },
+    "githubProjects.no_board" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This project has no single-select Status field, so it is shown as a table only." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Este proyecto no tiene un campo Estado de selección única, así que se muestra solo como tabla." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ce projet n’a pas de champ Statut à choix unique, il s’affiche donc en table seulement." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "此项目没有单选的“状态”字段,因此只显示为表格。" } }
+      }
+    },
+    "githubProjects.no_status" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No status" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin estado" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sans statut" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "无状态" } }
+      }
+    },
+    "githubProjects.off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "GitHub Projects are not available on this server." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Los proyectos de GitHub no están disponibles en este servidor." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les projets GitHub ne sont pas disponibles sur ce serveur." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "此服务器不提供 GitHub 项目。" } }
+      }
+    },
+    "githubProjects.open %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open %@ on GitHub" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir %@ en GitHub" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir %@ sur GitHub" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在 GitHub 上打开 %@" } }
+      }
+    },
+    "githubProjects.row.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Boards and tables" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tableros y tablas" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Tableaux et tables" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "看板和表格" } }
+      }
+    },
+    "githubProjects.show_more %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show %lld more" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar %lld más" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Afficher %lld de plus" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "再显示 %lld 张" } }
+      }
+    },
+    "githubProjects.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The GitHub projects of your account and organizations, as a board by status or a table." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Los proyectos de GitHub de tu cuenta y tus organizaciones, como tablero por estado o como tabla." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les projets GitHub de ton compte et de tes organisations, en tableau par statut ou en table." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "你的账户和组织的 GitHub 项目,可按状态显示为看板或表格。" } }
+      }
+    },
+    "githubProjects.table" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Table" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tabla" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Table" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "表格" } }
+      }
+    },
+    "githubProjects.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "GitHub Projects" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Proyectos de GitHub" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Projets GitHub" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "GitHub 项目" } }
+      }
+    },
+    "githubProjects.truncated %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Only the first %lld cards are shown." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Solo se muestran las primeras %lld tarjetas." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Seules les %lld premières cartes sont affichées." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "只显示前 %lld 张卡片。" } }
+      }
+    },
+    "githubProjects.view" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "View" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Vista" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Affichage" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "视图" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

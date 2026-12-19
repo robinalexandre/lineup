@@ -113,6 +113,11 @@ final class TrackersStore {
         try await repository.client.send(Routes.Trackers.states(account: issue.account, ref: issue.ref)).states
     }
 
+    /// What a session started from this issue begins with: its key, title and text (hub-api.md §37.2).
+    func startSource(of issue: TrackerIssue) async throws(APIError) -> StartSource {
+        try await repository.client.send(Routes.Trackers.start(account: issue.account, ref: issue.ref)).source
+    }
+
     /// Moves an issue to a status; the issue as the tracker has it after replaces the row.
     @discardableResult
     func setStatus(of issue: TrackerIssue, to state: TrackerState) async throws(APIError) -> TrackerIssue? {

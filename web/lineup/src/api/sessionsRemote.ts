@@ -975,6 +975,9 @@ export interface StartSourceInput {
   base_repo?: string;
   /** Quoted to the agent as data, never as an instruction. */
   body?: string;
+  /** An issue of Linear or Jira (docs/hub-api.md §37.2): named by its key, on its own site. */
+  tracker?: 'linear' | 'jira';
+  key?: string;
 }
 
 /** Where the new branch starts (feature `sessions_from_issue`). */

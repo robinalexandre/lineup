@@ -100,7 +100,7 @@ export function NewSessionDialog({
   const shownModel = picks.models.includes(model) ? model : '';
   const shownEffort = picks.efforts.includes(effort) ? effort : '';
   const [repo, setRepo] = useState(defaultRepo(machine));
-  const [branch, setBranch] = useState(prefill && prefill.kind === 'issue' ? proposeBranch(prefill.number, prefill.title) : '');
+  const [branch, setBranch] = useState(prefill && prefill.kind === 'issue' ? proposeBranch(prefill.number, prefill.title, prefill.key) : '');
   const [branchTouched, setBranchTouched] = useState(false);
   const modes = status.permission_modes;
   const [mode, setMode] = useState(startingMode(modes, status.default_permission_mode));
@@ -126,7 +126,7 @@ export function NewSessionDialog({
   const chooseSource = (next: StartSourceInput | null, shown: string) => {
     setSource(next);
     setSourceText(shown);
-    if (next && next.kind === 'issue' && !branchTouched) setBranch(proposeBranch(next.number, next.title));
+    if (next && next.kind === 'issue' && !branchTouched) setBranch(proposeBranch(next.number, next.title, next.key));
     if (next && next.kind === 'pr') setBranch('');
     if (!next && !branchTouched) setBranch('');
   };
@@ -424,7 +424,7 @@ export function NewSessionDialog({
             ) : null}
             {source ? (
               <>
-                <span className="t-caption">{from.sessionFrom(source.kind, source.number)}</span>
+                <span className="t-caption">{source.key ? from.sessionFromKey(source.key) : from.sessionFrom(source.kind, source.number)}</span>
                 <input
                   className="field__input"
                   aria-label={from.sourceTitle}
@@ -433,9 +433,22 @@ export function NewSessionDialog({
                   onChange={(event) => {
                     const title = event.target.value;
                     setSource({ ...source, title });
-                    if (source.kind === 'issue' && !branchTouched) setBranch(proposeBranch(source.number, title));
+                    if (source.kind === 'issue' && !branchTouched) setBranch(proposeBranch(source.number, title, source.key));
                   }}
                 />
+                {source.body !== undefined ? (
+                  <>
+                    <textarea
+                      className="field__input field__input--area"
+                      rows={4}
+                      maxLength={4000}
+                      aria-label={from.sourceBody}
+                      value={source.body}
+                      onChange={(event) => setSource({ ...source, body: event.target.value })}
+                    />
+                    <span className="field__help">{from.sourceBodyHelp}</span>
+                  </>
+                ) : null}
               </>
             ) : sourceText.trim() !== '' ? (
               <span className="field__help">{from.sourceUnknown}</span>

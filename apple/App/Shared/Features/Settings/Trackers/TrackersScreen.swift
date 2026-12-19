@@ -59,6 +59,9 @@ enum TrackersCopy {
 /// hub and cleared: nothing of it is kept on this device.
 struct TrackersScreen: View {
     @Environment(TrackersStore.self) private var store
+    @Environment(AppModel.self) private var model
+    @Environment(Router.self) private var router
+    @State private var starting: String?
     @State private var adding = false
     @State private var choosing: TrackerAccount?
     @State private var removing: TrackerAccount?
@@ -207,12 +210,31 @@ struct TrackersScreen: View {
                 Text(TrackersCopy.string("trackers.issues.empty")).foregroundStyle(.secondary)
             }
             ForEach(store.issues) { issue in
-                TrackerIssueRow(issue: issue) { moving = issue }
+                TrackerIssueRow(
+                    issue: issue, move: { moving = issue },
+                    start: model.capabilities.startsFromIssue ? { startSession(from: issue) } : nil,
+                    starting: starting == issue.id)
             }
         } header: {
             Text(TrackersCopy.string("trackers.issues.title"))
         }
         .accessibilityIdentifier("Tracker.issues")
+    }
+
+    /// "Lancer une session": the sheet opens with the issue's key, title and text to edit, the
+    /// branch proposed and the first message built by the hub. Nothing starts until the user does.
+    private func startSession(from issue: TrackerIssue) {
+        problem = nil
+        starting = issue.id
+        Task {
+            defer { starting = nil }
+            do throws(APIError) {
+                let source = try await store.startSource(of: issue)
+                router.open(.sessions(.newSessionFrom(StartPrefill(source: source))))
+            } catch {
+                problem = TrackersCopy.message(for: error)
+            }
+        }
     }
 
     private func label(of account: String) -> String {
@@ -225,6 +247,9 @@ struct TrackersScreen: View {
 private struct TrackerIssueRow: View {
     let issue: TrackerIssue
     let move: () -> Void
+    /// Nil on a hub that does not start sessions from issues.
+    let start: (() -> Void)?
+    let starting: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -242,6 +267,13 @@ private struct TrackerIssueRow: View {
             if issue.write {
                 Button(TrackersCopy.string("trackers.issues.status"), action: move)
                     .accessibilityLabel(TrackersCopy.string("trackers.issues.change \(issue.key)"))
+                    .frame(minHeight: 44, alignment: .leading)
+            }
+            if let start {
+                Button(TrackersCopy.string("trackers.issues.start"), action: start)
+                    .disabled(starting)
+                    .accessibilityLabel(TrackersCopy.string("trackers.issues.start.for \(issue.key)"))
+                    .accessibilityIdentifier("Tracker.start.\(issue.id)")
                     .frame(minHeight: 44, alignment: .leading)
             }
         }

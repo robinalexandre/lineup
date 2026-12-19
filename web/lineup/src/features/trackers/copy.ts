@@ -53,6 +53,8 @@ const fr = {
     moved: (status: string) => `Statut : ${status}`,
     accountFailed: (label: string) => `${label} n’a pas pu être lu.`,
     open: 'Ouvrir',
+    start: 'Lancer une session',
+    startFor: (key: string) => `Lancer une session depuis ${key}`,
   },
 };
 
@@ -107,6 +109,8 @@ const en: typeof fr = {
     moved: (status) => `Status: ${status}`,
     accountFailed: (label) => `${label} could not be read.`,
     open: 'Open',
+    start: 'Start a session',
+    startFor: (key) => `Start a session from ${key}`,
   },
 };
 
@@ -161,6 +165,8 @@ const es: typeof fr = {
     moved: (status) => `Estado: ${status}`,
     accountFailed: (label) => `No se pudo leer ${label}.`,
     open: 'Abrir',
+    start: 'Iniciar una sesión',
+    startFor: (key) => `Iniciar una sesión desde ${key}`,
   },
 };
 
@@ -215,6 +221,8 @@ const zh: typeof fr = {
     moved: (status) => `状态：${status}`,
     accountFailed: (label) => `无法读取 ${label}。`,
     open: '打开',
+    start: '启动会话',
+    startFor: (key) => `从 ${key} 启动会话`,
   },
 };
 

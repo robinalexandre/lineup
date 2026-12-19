@@ -66,6 +66,8 @@ export const DEEP_LINKS = {
   activity: 'activity',
   /** One plan and its steps (§33); `hub://project/<id>?space=`. */
   project: 'project/:id',
+  /** The issue trackers' screen (§37), where a followed issue's push leads. */
+  trackers: 'trackers',
 } as const;
 
 export type DeepLinkKind = keyof typeof DEEP_LINKS;
@@ -125,6 +127,9 @@ export const PAGES = {
   followedRepos: 'settings/repos',
   /** Linear and Jira accounts, the teams or projects followed and their issues (docs/hub-api.md §37). */
   trackers: 'settings/trackers',
+  /** GitHub Projects, as a board by status or a table, and one of them (docs/hub-api.md §38). */
+  githubProjects: 'settings/github-projects',
+  githubProject: 'settings/github-projects/:id',
   /** Portrait's long lists in full: what is remembered, the guesses checked. */
   portraitFacts: 'portrait/facts',
   portraitGuesses: 'portrait/guesses',
@@ -215,6 +220,8 @@ export const paths = {
   connectorsCallback: () => '/connectors/callback',
   followedRepos: () => '/settings/repos',
   trackers: () => '/settings/trackers',
+  githubProjects: () => '/settings/github-projects',
+  githubProject: (id: string) => `/settings/github-projects/${enc(id)}`,
   portraitFacts: () => '/portrait/facts',
   portraitGuesses: () => '/portrait/guesses',
 } as const;

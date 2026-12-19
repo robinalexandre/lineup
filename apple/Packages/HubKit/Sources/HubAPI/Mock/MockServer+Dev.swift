@@ -5,6 +5,7 @@ import HubCore
 
 extension MockServer {
     func devRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
+        if parts.first == "github-projects" { return try githubProjectsRoute(request, parts: parts) }
         if parts.first == "accounts" || parts.first == "repos" { return try followedReposRoute(request, parts: parts) }
         if parts.count >= 3, parts[0] == "prs", ["files", "notes"].contains(parts[2]) {
             return try pullRequestNotesRoute(request, parts: parts)

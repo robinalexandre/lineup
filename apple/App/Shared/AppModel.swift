@@ -84,6 +84,7 @@ final class AppModel {
     let agentMcp: AgentMcpStore
     /// Linear and Jira accounts, what they follow and the open issues (§37).
     let trackers: TrackersStore
+    let githubProjects: GithubProjectsStore
     /// A PR linked to a session, or unlinked, by hand (§8.8).
     let prLinks: PrLinksStore
     /// Rename, pin, archive, note and delete a session (§8.3).
@@ -173,6 +174,7 @@ final class AppModel {
         agentClis = AgentClisStore(repository: repository)
         agentMcp = AgentMcpStore(repository: repository)
         trackers = TrackersStore(repository: repository)
+        githubProjects = GithubProjectsStore(repository: repository)
         guides = GuidesStore(repository: repository)
         logs = LogsStore(repository: repository)
         meals = MealsStore(repository: repository)
@@ -700,6 +702,7 @@ extension View {
             .environment(model.agentClis)
             .environment(model.agentMcp)
             .environment(model.trackers)
+            .environment(model.githubProjects)
             .environment(model.prLinks)
             .environment(model.sessionManage)
             .environment(model.guides)

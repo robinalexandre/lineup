@@ -125,6 +125,23 @@ struct FeaturesSettings: View {
                 }
                 .task { await model.trackers.probe() }
             }
+            if model.capabilities.offers(HubFeature.dev), !model.githubProjects.isAbsent {
+                Section {
+                    NavigationLink {
+                        GithubProjectsScreen()
+                    } label: {
+                        Label {
+                            RowText(
+                                GithubProjectsCopy.string("githubProjects.title"),
+                                detail: GithubProjectsCopy.string("githubProjects.row.detail"))
+                        } icon: {
+                            Image(systemName: "rectangle.split.3x1").foregroundStyle(Color.hub.tint)
+                        }
+                    }
+                    .accessibilityIdentifier("feature.githubProjects")
+                }
+                .task { await model.githubProjects.probe() }
+            }
             if let features {
                 FeaturesList(
                     features: features, toConnect: toConnect, assistant: model.capabilities.assistantName,

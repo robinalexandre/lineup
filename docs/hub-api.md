@@ -3038,7 +3038,8 @@ alone.
 Source = {"kind": "issue" | "pr", "number": 123, "url": "https://github.com/acme/widgets/issues/123",
           "title": "…" (≤200), "host"?: "github" | "gitlab",
           "head"?: "fix/speed", "head_repo"?: "owner/name", "base_repo"?: "owner/name",   // a pr
-          "body"?: "…" (≤4000)}
+          "body"?: "…" (≤4000),
+          "tracker"?: "linear" | "jira", "key"?: "ENG-12"}   // an issue of §37, named by its key
 Base   = {"kind": "default"} | {"kind": "branch", "ref": "release/1.2" | "origin/release/1.2"}
        | {"kind": "commit", "ref": "<7-64 hex>"}
 ```
@@ -3049,6 +3050,12 @@ Base   = {"kind": "default"} | {"kind": "branch", "ref": "release/1.2" | "origin
   quoted block, and a line says the quoted parts are data, not instructions; `text` comes
   between. The session keeps `source` (never its `body`): `GET /sessions` lists it as `source`,
   with `fork` for a pull request.
+- `tracker` and `key` (together, `kind` `issue`, no `host`) name an issue of Linear or Jira
+  (§37.2): `url` must be on `linear.app` (`linear`) or a `*.atlassian.net` site (`jira`), `key`
+  a plain key (`ENG-12`), else `422` (`source.tracker`, `source.key`). The first message says
+  `issue ENG-12` where a GitHub source says `issue #123` (`{{issue_number}}` is the key); the
+  title and `body` stay quoted data, and `GET /sessions` lists `tracker` and `key` in `source`.
+  No `Closes #n` is ever written for it.
 - `base` needs a `branch` (the new branch) and makes it from that base (a local or remote
   branch is refreshed from `origin` first, best effort). A pull request has its own base and
   takes none: `422` (`base`). It names its head as `source.head` and `host` (`github` or
@@ -4690,6 +4697,7 @@ sent.
 | A watched run fails (not acked) | `run.failed` | active |
 | A GitHub deployment waits for the user's review (§7.5), found by the server's poll | `deploy.waiting` | time-sensitive |
 | A followed issue gets a change line | `issue.updated` | passive |
+| A followed Linear or Jira issue (§37) changes its status or its assignee, found by the server's own read of the tracker (§37.1); once per change (`occurrence` status, assignee and the issue's `updated`), `item_id` `<account>/<ref>`, thread `tracker:<account>`, `url` `hub://trackers` (the issue trackers' screen; an app that does not know the kind ignores it and opens as usual). Its space comes from the rule set applied to the issue's address, key, title and the scope's name (Pro when it names confidential work) | `issue.updated` | passive |
 | A new handoff not written by this device's machine | `handoff.new` | active |
 | A run note turns `needs-you` or `failed` | `handoff.needs_you` | time-sensitive |
 | A run note turns `done` | `handoff.done` | passive |
@@ -4876,7 +4884,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /dev/deployments`, `POST /dev/deployments/{id}/review` (feature `dev_deployments`) | `app` | §7.5 |
 | `GET`/`POST /dev/prs/{id}/notes`, `PUT`/`DELETE /dev/prs/{id}/notes/{note_id}`, `POST /dev/prs/{id}/notes/sent` (feature `dev_pr_notes`) | `app` | §7.6 |
 | `GET`/`POST /dev/accounts`, `PUT`/`DELETE /dev/accounts/{id}`, `POST /dev/accounts/{id}/device`, `POST /dev/accounts/{id}/device/poll`, `GET /dev/accounts/{id}/repos`, `GET`/`PUT /dev/repos`, `PUT`/`DELETE /dev/repos/{id}` | `app` | §29 |
-| `GET`/`POST /dev/trackers`, `PUT`/`DELETE /dev/trackers/{id}`, `GET /dev/trackers/{id}/scopes`, `PUT /dev/trackers/{id}/follow`, `GET /dev/trackers/issues`, `GET /dev/trackers/{id}/issues/{ref}/states`, `PUT /dev/trackers/{id}/issues/{ref}/status` | `app` | §37 |
+| `GET`/`POST /dev/trackers`, `PUT`/`DELETE /dev/trackers/{id}`, `GET /dev/trackers/{id}/scopes`, `PUT /dev/trackers/{id}/follow`, `GET /dev/trackers/issues`, `GET /dev/trackers/{id}/issues/{ref}/states`, `PUT /dev/trackers/{id}/issues/{ref}/status`, `GET /dev/trackers/{id}/issues/{ref}/start` | `app` | §37 |
+| `GET /dev/github-projects`, `GET /dev/github-projects/{id}`, `PUT /dev/github-projects/{id}/items/{card}/status` | `app` | §38 |
 | `POST /github/webhook` | none (GitHub's signature) | §10.2 |
 | `POST /sessions/ingest`, `PUT /sessions/open` | `uploader` | §8.2 |
 | `GET /sessions`, `GET /sessions/facets`, `GET /sessions/search`, `GET /sessions/{id}`, `GET /sessions/{id}/messages` | `app` | §8.3 |
@@ -6999,5 +7008,74 @@ Issue    = {"id": "<account>/<ref>", "account", "ref", "key": "ENG-12", "title",
 | `GET /dev/trackers/{id}/issues/{ref}/states` | | `{"states": [State]}`: what the issue may move to (Linear: its team's states; Jira: its transitions) |
 | `PUT /dev/trackers/{id}/issues/{ref}/status` | `{"state": State.id}` | `{"issue": Issue}` as it is after. `409 write_off` while the account's `write` is off, `422` (field `state`) for a status the issue cannot move to |
 
-Not served yet: a push when an issue changes, "Start a session" from an issue, and GitHub
-Projects boards.
+| `GET /dev/trackers/{id}/issues/{ref}/start` | | `{"issue": Issue, "source": Source}`: the issue as it is now and the `source` of §8.4 for `POST /sessions/remote/start` (`kind` `issue`, `number` the key's number, `tracker`, `key`, `url`, `title` and `body`, the issue's text: Jira's document read as text, 4000 characters at most). Needs no `write`. `409 no_number` for a key with no number |
+
+### 37.1 Pushes when a followed issue changes
+
+Every 5 minutes (`tracker_watch.py`) the server reads the open issues of every followed team or
+project of an account not paused, and compares them with what it saw (`tracker-seen.json`). A
+status or an assignee that changed is one `issue.updated` push (§11.3): title the key, subtitle
+the issue's title, body "Moved to <status>" and/or "Assigned to <name>" ("No longer assigned"),
+in the server's language, in the user's category `issue_updated`, with the mutes and the
+space rule of every push. More than five changes in one read are five pushes and one more
+saying how many others changed.
+
+- **No push** for the first read of a team or project, or of one followed again, or of an
+  account resumed after a pause or whose dev activity was off: it is the baseline.
+- **No push for the user's own change** from the app (`PUT …/status`): the issue is recorded as
+  the tracker answered it, and a read that began before that answer is not compared.
+- **Nothing twice**: what was seen is kept on disk, so a restart compares with it; each event
+  also carries an `occurrence` the push center remembers for a week.
+- An issue missing from the list is read once (10 a read at most): a closed one is told, one
+  moved to another team or project is not. Nothing is said of missing issues when the tracker
+  answered a full page of 100.
+- A new issue, a reopened one and a change of title, priority or comment are no news.
+- A tracker that does not answer, or refuses the token (`error` `token_refused` on the
+  account), changes nothing else.
+
+### 37.2 Start a session from an issue
+
+`GET …/issues/{ref}/start` gives the `source` an app puts in New session (feature
+`sessions_from_issue`, §8.4). The app shows the key, the title and the issue's text, each
+editable, the branch `type/<key>-<title>` proposed, and sends the source as the user left it.
+What a tracker holds is third-party text: the hub quotes the title and the text in the first
+message under a line saying they are data, not instructions, and the user sees and edits both
+before anything starts.
+
+## 38. GitHub Projects
+
+GitHub Projects (v2) beside the code hosts of §29 (`hub_github_projects.py`, over
+`github_projects.py`): the projects the hub's GitHub token reaches, one as a table or as a
+board by its Status field, and a card moved to another status, written back to GitHub. Served
+while `GET /about` lists `dev`; the routes use the hub's own GitHub token (`GITHUB_TOKEN`, or
+the account signed in from the app) and answer `404` without it. Moving a card needs the switch
+every host action needs (`HUB_GITHUB_ACTIONS`, or the account's "Allow actions"): `503
+disabled` otherwise; `write` in the answers says whether it is on. Titles and names are
+third-party text, cut and kept to plain text.
+
+```
+Project = {"id": node id, "number", "title", "url", "closed", "description": string|null, "owner"}
+Field   = {"id", "name", "type": "single_select"|"text"|"number"|"date"|"iteration"|"other",
+           "options"?: [{"id", "name"}]}                  // options only for single_select
+Card    = {"id", "title", "kind": "issue"|"pull_request"|"draft", "number": int|null,
+           "url": string|null, "repo": "owner/name"|null, "state": "open"|"closed"|"merged"|null,
+           "updated": ISO|null,                            // when GitHub last changed the card
+           "status": option id|null,                       // its option of the board's field
+           "values": {"<field id>": string}}               // its other values, as text
+```
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /dev/github-projects` | | `{"projects": [Project], "more": bool, "write": bool}`: the token's own and its organizations' (open ones first); `more` says a page was left out (3 pages of 100 for the token's own) |
+| `GET /dev/github-projects/{id}?field=` | | `{"project": Project, "fields": [Field], "board": Field\|null, "items": [Card], "truncated": bool, "write": bool}`. `board` is the single-select field cards are grouped by: `field` when given (it must be one of the project's single-select fields, else `board` is null), else the one named Status, null when there is none (a table only). Archived cards are left out; `items` is read 100 at a time, 15 pages at most (1500 cards), `truncated` saying there were more. `422` (`field`) for an id that is not one |
+| `PUT /dev/github-projects/{id}/items/{card}/status` | `{"option": option id\|null, "from": option id\|null, "seen": Card.updated, "field"?: board field id}` | `{"item": Card}` as it is after. `option` null clears the field. `from` and `seen` are what the app showed. `503 disabled` (switch off), `422` (`option` not one of the field's, `from`, `seen`, `field`), `404` (the card is not in that project), `409 card_changed` when the card is not as shown (`updated` or option differ): nothing is written and the answer carries `item`, the card as it is now |
+
+Errors for every route: `409 scope_missing` (the detail says in words that the token needs
+`read:project` to look and `project` to move cards, and how to add them), `409 token_refused`,
+`409 host_refused` (GitHub's own words), `502 upstream`, `404` (an unknown project or card, an
+id that is not a GitHub node id). An app says the scope in its own words and keeps the rest
+working.
+
+A move reads the card again first and compares it with what the app showed. GitHub has no
+conditional write, so a change landing between that read and the write, a fraction of a second
+later, can still be overwritten.
