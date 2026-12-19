@@ -360,7 +360,7 @@ reports the new `held` values only for a command that carries `take_over`, which
 never sends. An older app shows those two values as a plain "waiting". The hub's expected runner
 version rises to 1.20.
 
-A session's own status (`sessions_status`, hub-api.md §8.19) adds a route and three summary
+A session's own status (`sessions_status`, hub-api.md §8.20) adds a route and three summary
 fields (`status_line`, `phase`, `status_at`); an older hub sends none and the apps show nothing.
 
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,

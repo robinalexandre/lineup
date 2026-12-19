@@ -1034,10 +1034,10 @@ class GitHubHost:
                 continue
         return None
 
-    async def rerun_run(self, ref: RunRef) -> None:
-        await self.call("POST", f"repos/{ref.owner}/{ref.repo}/actions/runs/{ref.run}/rerun")
+    async def rerun_run(self, ref: RunRef, failed_only: bool = False) -> None:
         """Re-runs the run whole, or only its failed jobs (and the jobs that need them)."""
         again = "rerun-failed-jobs" if failed_only else "rerun"
+        await self.call("POST", f"repos/{ref.owner}/{ref.repo}/actions/runs/{ref.run}/{again}")
 
     async def job(self, ref: PullRef, job: int) -> Any:
         return await self._get(f"repos/{ref.owner}/{ref.repo}/actions/jobs/{job}")

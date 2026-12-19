@@ -1240,7 +1240,8 @@ _SCHEMA = (
         observed_at TEXT NOT NULL,
         received_at TEXT NOT NULL
     );
-    # What a session says of itself (API §8.19, ``sessions_status``): one line and a phase,
+    """,
+    # What a session says of itself (API §8.20, ``sessions_status``): one line and a phase,
     # published by its own computer's uploader; kept apart from the user's own fields.
     """
     ALTER TABLE sessions ADD COLUMN status_line TEXT;
@@ -2960,7 +2961,7 @@ async def put_open_sessions(request: Request, device: UploaderDevice) -> Respons
 async def put_session_progress(
     session_id: str, request: Request, device: UploaderDevice
 ) -> Response:
-    """A session publishes its own one-line status and phase (§8.19, ``sessions_status``).
+    """A session publishes its own one-line status and phase (§8.20, ``sessions_status``).
 
     Only its own computer's uploader may: the session must be one of that computer's. The
     words are the agent's, so they are redacted and shown as text, and nothing acts on them.

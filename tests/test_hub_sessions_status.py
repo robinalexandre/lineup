@@ -1,4 +1,4 @@
-"""A session's own line and phase (hub_sessions.py, docs/hub-api.md §8.19)."""
+"""A session's own line and phase (hub_sessions.py, docs/hub-api.md §8.20)."""
 
 # ruff: noqa: F811 - the imported fixtures are used by name as test arguments
 

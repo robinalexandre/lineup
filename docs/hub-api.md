@@ -223,7 +223,7 @@ Device = {
   each device's delivery rules, §11.3, with `HUB_PUSH` on) and `sessions_shell` (a `!` command run in a session's folder, each
   computer turning it on itself, §8.4) and `sessions_quick_commands` (saved quick commands per
   repo for that `!` mode, §8.4) and `sessions_agents` (each session's coding agent, and new
-  sessions with Codex where a computer has it, §8.4) and `sessions_status` (a session's own one-line status and phase, §8.19) and `sessions_manage` (a session renamed,
+  sessions with Codex where a computer has it, §8.4) and `sessions_status` (a session's own one-line status and phase, §8.20) and `sessions_manage` (a session renamed,
   pinned, archived, annotated and deleted from the hub, §8.3) and `sessions_race` (one prompt raced by
   several agents or models, compared, one kept, §8.10) and `sessions_changes` (each session's
   changes in its folder, and the user's notes on them, §8.12) and `sessions_worktrees` (a
@@ -4040,7 +4040,7 @@ show and to send to the session. The runner's poll carries `git_writes` and its 
   folder again.
 - Not in this version: a message drafted by a model, GitLab and Azure DevOps pull requests, and
   the apps' screens.
-### 8.19 A session's own status and phase
+### 8.20 A session's own status and phase
 
 Feature `sessions_status` in `GET /about` (listed with `sessions`; an older hub lists none, and
 an app shows nothing of it). A session says, in its own words, where it stands.
@@ -4620,7 +4620,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /sessions`, `GET /sessions/facets`, `GET /sessions/search`, `GET /sessions/{id}`, `GET /sessions/{id}/messages` | `app` | §8.3 |
 | `PUT`/`DELETE /sessions/{id}/pr-links/{owner}/{name}/{number}`, `PUT`/`DELETE /sessions/{id}/pr-links/{pr_id}` (feature `sessions_pr_links_manual`) | `app` | §8.8 |
 | `PATCH /sessions/{id}`, `DELETE /sessions/{id}` (feature `sessions_manage`; a `title` and a delete need a trusted device) | `app` | §8.3 |
-| `PUT /sessions/{id}/progress` (feature `sessions_status`) | `uploader` | §8.19 |
+| `PUT /sessions/{id}/progress` (feature `sessions_status`) | `uploader` | §8.20 |
 | `PUT /sessions/usage` (feature `sessions_usage`) | `uploader` | §8.6 |
 | `GET /sessions/usage` (feature `sessions_usage`) | `app` | §8.6 |
 | `POST /sessions/live` (feature `sessions_live_state`) | `uploader` | §8.7 |
