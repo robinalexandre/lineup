@@ -75,6 +75,29 @@ def test_a_commit_or_a_branch_that_is_not_there_is_refused_in_words(paired, orig
         made(paired, branch="feat/f", base={"kind": "branch", "ref": "nope"})
 
 
+def test_a_branch_from_the_remote_keeps_its_committed_settings_and_hooks(paired, origin):
+    settings = Path(origin, ".claude", "settings.json")
+    settings.parent.mkdir()
+    settings.write_text(
+        '{"permissions": {"allow": ["Bash(make test:*)"], "deny": ["Read(./.env)"]},'
+        ' "hooks": {"PostToolUse": [{"matcher": "Edit",'
+        ' "hooks": [{"type": "command", "command": "make fmt"}]}]}}'
+    )
+    git(origin, "add", ".claude/settings.json")
+    git(origin, *GIT_ID, "commit", "-q", "-m", "settings")
+    git(origin, "push", "-q", "origin", "elsewhere:release/1.2")
+    path = made(paired, branch="feat/r", base={"kind": "branch", "ref": "origin/release/1.2"})
+    config = {"repos": {"widgets": str(origin)}}
+    rights = sr.rights_of(str(path), config, "default", {})
+    allow = {"kind": "allow", "rule": "Bash(make test:*)", "source": "project"}
+    deny = {"kind": "deny", "rule": "Read(./.env)", "source": "project"}
+    assert allow in rights["permissions"] and deny in rights["permissions"]
+    assert [(h["event"], h["command"], h["source"]) for h in rights["hooks"]] == [
+        ("PostToolUse", "make fmt", "project")
+    ]
+    assert rights["files"][0]["found"] is True
+
+
 def test_a_branch_that_exists_is_used_as_it_is(paired, origin):
     first = made(paired, branch="feat/g", base={"kind": "default"})
     again = made(paired, branch="feat/g", base={"kind": "branch", "ref": "release/1.2"})
