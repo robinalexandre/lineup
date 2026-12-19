@@ -18,6 +18,7 @@ enum SessionsRemoteCopy {
     /// What a refused write means, in plain words; a failure that is not a refusal reads as
     /// the app's usual error sentence.
     static func message(for error: APIError) -> String {
+        if let refusal = error.terminalRefusal { return named("sessions.terminal.refusal.\(refusal.rawValue)") }
         if let refusal = error.sessionRemoteRefusal { return named("sessions.remote.refusal.\(refusal.rawValue)") }
         if case .server(409, "too_many"?, _) = error { return string("sessions.remote.shell.quick.too_many") }
         if case .invalid(let field?, _) = error, field == "base" || field.hasPrefix("source") {
@@ -54,6 +55,23 @@ enum SessionsRemoteCopy {
         machine.shell == nil
             ? string("sessions.remote.shell.off.old \(machine.machine)")
             : string("sessions.remote.shell.off \(machine.machine)")
+    }
+
+    /// Why dictation did not start or stopped.
+    static func dictation(_ problem: Dictation.Problem) -> String {
+        switch problem {
+        case .denied: string("sessions.remote.composer.dictate.denied")
+        case .unavailable: string("sessions.remote.composer.dictate.unavailable")
+        case .failed: string("sessions.remote.composer.dictate.failed")
+        }
+    }
+
+    /// Why a terminal cannot open on this computer, and how to turn it on there (hub-api.md §8.22).
+    static func terminalBlocked(_ blocker: TerminalBlocker, machine: String) -> String {
+        switch blocker {
+        case .off: string("sessions.terminal.off \(machine)")
+        case .unsaid: string("sessions.terminal.off.old \(machine)")
+        }
     }
 
     /// "Message « Lance les tests »": the first words of a message, for the outbox and the line

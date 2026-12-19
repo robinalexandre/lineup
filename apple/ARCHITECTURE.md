@@ -70,7 +70,8 @@ launch argument `-HubMock 1`. Older text that says "Hub" for the app means Lineu
 | Offline cache | **A file cache of Codable snapshots**, not SwiftData | See §5 |
 | Networking | `URLSession` with async/await, one `actor HubClient` | No dependency |
 | Secrets | Keychain, shared access group | Token readable by the widget and notification extensions |
-| Markdown | `swift-markdown` (Apple) parsed into native views | The only third-party package. No web view anywhere |
+| Markdown | `swift-markdown` (Apple) parsed into native views | No web view anywhere |
+| Terminal | `SwiftTerm` (MIT, `TerminalView` for UIKit and AppKit) in a session's terminal screen, pinned to an exact release in `project.yml`, linked into the two apps only | The only third-party package that is not Apple's. It draws what the hub sends and sends keys back; it opens no connection of its own |
 | Charts | Swift Charts | System |
 | Tests | Swift Testing for `HubKit`; a small XCUITest smoke suite per platform | |
 

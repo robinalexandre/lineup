@@ -309,6 +309,28 @@ public enum SessionRemoteRefusal: String, Sendable, Hashable, CaseIterable {
     public var isTrust: Bool { self == .untrustedPairing || self == .noPasskey || self == .passkeyRequired }
 }
 
+/// Why the hub or the runner refused a terminal (§8.22), as the app says it in words. The trust
+/// refusals of a send (`SessionRemoteRefusal.isTrust`) apply here too.
+public enum TerminalRefusal: String, Sendable, Hashable, CaseIterable {
+    /// `409`: the computer's runner did not say `terminal: "on"` (`session_remote.py terminal on`).
+    case terminalOff = "terminal_off"
+    /// `409`: the terminal ended or was closed.
+    case terminalClosed = "terminal_closed"
+    /// `409`: the computer's runner is not asking for work.
+    case runnerOffline = "runner_offline"
+    /// `409`: the runner is older than 1.22.
+    case runnerTooOld = "runner_too_old"
+    /// `429`: 3 terminals on that computer, or 12 in all.
+    case tooManyTerminals = "too_many_terminals"
+}
+
+extension APIError {
+    public var terminalRefusal: TerminalRefusal? {
+        guard case .server(let status, let code?, _) = self, status == 409 || status == 429 else { return nil }
+        return TerminalRefusal(rawValue: code)
+    }
+}
+
 extension APIError {
     public var sessionRemoteRefusal: SessionRemoteRefusal? {
         guard case .server(let status, let code?, _) = self, status == 403 || status == 409 else { return nil }

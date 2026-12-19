@@ -1295,8 +1295,9 @@ through the hub, and they need no feature flag beyond the composer itself.
   their servers.
 
 Not done yet: `@` to mention a tracked file, `/` for commands and skills, saved prompts per
-repository, and the same aids in the Apple app (its dictation would use the Speech framework
-on device).
+repository. The Apple app has the same aids (the last messages from a long press on the
+microphone, "Citer dans le message" on a transcript message, dictation with the Speech
+framework, on the device where the language allows it), written without a compiler at hand.
 
 ### What the app shows
 

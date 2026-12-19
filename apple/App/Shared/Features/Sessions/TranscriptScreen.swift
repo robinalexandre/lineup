@@ -27,6 +27,10 @@ private struct TranscriptContent: View {
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
     @State private var linkingPR = false
+    /// A terminal in the session's folder (§8.22): the confirmation, the sheet, and why one cannot open.
+    @State private var confirmsTerminal = false
+    @State private var terminalLaunch: TerminalLaunch?
+    @State private var terminalHint: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -170,6 +174,9 @@ private struct TranscriptContent: View {
                     NavigationStack { LinkPullRequestSheet(session: session) }
                 }
             }
+            .terminalPresentation(
+                machine: session?.machine ?? "", sessionID: target.sessionID, store: remote, confirms: $confirmsTerminal,
+                launch: $terminalLaunch, hint: $terminalHint)
             .onAppear { pin.pin(scrolledID, at: .now) }
             .task { await load() }
             .onChange(of: scrolledID) { old, id in
@@ -488,6 +495,17 @@ private struct TranscriptContent: View {
             } label: {
                 Label(SessionsCopy.string("sessions.transcript.action.copy_message"), systemImage: "doc.on.doc")
             }
+            // "Citer dans le message": the message goes into the composer as a Markdown quote. The
+            // text of a SwiftUI `Text` cannot be read back from a selection, so it is the whole message.
+            if !target.isAgent, let session, remote.canDrive(session) {
+                Button {
+                    remote.quote(SessionsCopy.redactedPlain(text), in: session.id)
+                    toasts.show(ToastItem(SessionsCopy.string("sessions.transcript.toast.quoted"), symbol: "text.quote", duration: 2))
+                } label: {
+                    Label(SessionsCopy.string("sessions.transcript.action.quote"), systemImage: "text.quote")
+                }
+                .accessibilityIdentifier("TranscriptQuote")
+            }
         }
     }
 
@@ -710,6 +728,15 @@ private struct TranscriptContent: View {
                 }
             }
         }
+        if !target.isAgent, capabilities.opensTerminals, remote.isAvailable, let session {
+            Button {
+                askForTerminal(session)
+            } label: {
+                Label(SessionsCopy.string("sessions.terminal.action"), systemImage: "terminal")
+            }
+            .help(SessionsCopy.string("sessions.terminal.action.help"))
+            .accessibilityIdentifier("SessionTerminal")
+        }
         if !target.isAgent {
             Divider()
             if remote.isAvailable {
@@ -726,6 +753,18 @@ private struct TranscriptContent: View {
             } label: {
                 Label(SessionsCopy.string("sessions.transcript.info"), systemImage: "info.circle")
             }
+        }
+    }
+
+    /// "Terminal": a confirmation first, and only on a computer that took terminals on (its own
+    /// switch, `session_remote.py terminal on`); else the way to turn it on there.
+    private func askForTerminal(_ session: SessionSummary) {
+        if let blocker = remote.machine(session.machine)?.terminalBlocker {
+            terminalHint = SessionsRemoteCopy.terminalBlocked(blocker, machine: session.machine)
+        } else if remote.machine(session.machine) == nil {
+            terminalHint = SessionsRemoteCopy.terminalBlocked(.unsaid, machine: session.machine)
+        } else {
+            confirmsTerminal = true
         }
     }
 

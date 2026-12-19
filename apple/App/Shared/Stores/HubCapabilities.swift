@@ -97,6 +97,13 @@ final class HubCapabilities {
             || (about?.features?.contains(HubFeature.sessionsDevServers.rawValue) ?? false) && offers(HubFeature.sessions)
     }
 
+    /// "Terminal" on a session (§8.22): the hub lists `sessions_terminal`. Never in the demo, which
+    /// has no shell to open: it lists no features and would otherwise serve them all.
+    var opensTerminals: Bool {
+        !servesEverything
+            && (about?.features?.contains(HubFeature.sessionsTerminal.rawValue) ?? false) && offers(HubFeature.sessions)
+    }
+
     var linksPullRequestsByHand: Bool {
         servesEverything
             || (about?.features?.contains(HubFeature.sessionsPrLinksManual.rawValue) ?? false) && offers(HubFeature.sessions)

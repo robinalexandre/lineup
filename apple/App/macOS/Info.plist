@@ -40,6 +40,8 @@
 	<string>Lineup utilise la caméra pour photographier tes repas.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Lineup utilise le micro pour enregistrer les messages vocaux que tu envoies à l’assistant. L’enregistrement ne va qu’à ton hub.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Lineup utilise la reconnaissance vocale pour dicter tes messages aux sessions. La voix est traitée sur l’appareil quand la langue le permet, sinon par Apple. Seul le texte que tu envoies va à ton hub.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Lineup se connecte à ton serveur quand il est chez toi, sur ton réseau local.</string>
 	<key>NSAppTransportSecurity</key>
