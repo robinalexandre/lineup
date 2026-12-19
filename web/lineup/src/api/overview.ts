@@ -206,6 +206,11 @@ export interface SessionSummary {
   archived?: boolean;
   /** What the user said done means for this piece of work, given to the agent with the first message. */
   done_means?: string | null;
+  /** What the session says of itself (`sessions_status`): one line of text and a phase (todo,
+   * in_progress, in_review, done). Written by the agent: shown as text only. Absent on an older hub. */
+  status_line?: string | null;
+  phase?: string | null;
+  status_at?: string | null;
   has_note?: boolean;
   /** The issue or pull request the session was started from (`sessions_from_issue`); its pull
    * request, once one is opened on its branch, is in `prs`. Absent on an older hub. */

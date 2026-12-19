@@ -3508,6 +3508,7 @@ def start_hub(
             "sessions_dev_servers",
             "sessions_git",
             "sessions_queue",
+            "sessions_status",
         }
         if app.state.hub_push.enabled:
             # Each device's rules for the pushes of sessions (hub_session_live.py).

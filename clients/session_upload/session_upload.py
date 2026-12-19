@@ -6515,6 +6515,45 @@ def send_open(
     return {"ok": True, "open": sessions}
 
 
+# --- A session's own line and phase (API §8.19) -----------------------------------------
+
+PHASES = ("todo", "in_progress", "in_review", "done")
+
+
+def send_progress(
+    paths: Paths,
+    session_id: str,
+    line: str | None = None,
+    phase: str | None = None,
+    clear: bool = False,
+    budget: float = BUDGET_SECONDS,
+) -> dict[str, Any]:
+    """`PUT /sessions/{id}/progress`: what a session says of itself, as text for the app. The
+    hub redacts it, cuts it at 140 characters and acts on none of it."""
+    if not SESSION_ID.fullmatch(session_id):
+        return {"ok": False, "error": "not a session id"}
+    try:
+        found = settings(paths)
+    except ValueError as error:
+        return {"ok": False, "reason": "bad_url", "error": str(error)}
+    if found is None:
+        return {"ok": False, "reason": "not_paired"}
+    body: dict[str, Any] = {"machine": found.machine}
+    if clear:
+        body["clear"] = True
+    if line is not None:
+        body["line"] = redact(line)
+    if phase is not None:
+        body["phase"] = phase
+    client = Client(found.url, found.token, lambda: budget)
+    try:
+        answer = client.call("PUT", f"/sessions/{session_id}/progress", body)
+    except (HubError, Unreachable) as error:
+        log(paths, f"progress: {error}")
+        return {"ok": False, "error": str(error)}
+    return {"ok": True, **answer}
+
+
 # --- The live state of a terminal session (API §8.7) -------------------------------------
 
 # Claude Code's StopFailure errors that need the user to sign in again.
@@ -7082,6 +7121,11 @@ def _parser() -> argparse.ArgumentParser:
     pa.add_argument("--code", required=True)
     pa.add_argument("--name")
     pa.add_argument("--machine")
+    pg = commands.add_parser("progress", help="say a session's own one-line status and phase")
+    pg.add_argument("--session", default=os.environ.get("CLAUDE_SESSION_ID", ""))
+    pg.add_argument("--line", help="one line, at most 140 characters (empty takes it back)")
+    pg.add_argument("--phase", choices=PHASES)
+    pg.add_argument("--clear", action="store_true", help="take the line and the phase back")
     pr = commands.add_parser("preview", help="print what would be sent for one transcript")
     pr.add_argument("transcript", type=Path)
     pr.add_argument("--limit", type=int)
@@ -7158,6 +7202,17 @@ def main(argv: list[str] | None = None, paths: Paths | None = None) -> int:
         if result.get("error"):
             print(f"Error: {result['error']}", file=sys.stderr)
             return 1
+        return 0
+    if args.command == "progress":
+        if args.line is None and args.phase is None and not args.clear:
+            print("Give --line, --phase or --clear.", file=sys.stderr)
+            return 2
+        sent = send_progress(paths, args.session, args.line, args.phase, args.clear)
+        if not sent["ok"]:
+            reason = sent.get("reason") or sent.get("error") or "refused"
+            print(f"Not sent: {safe_text(str(reason))}.", file=sys.stderr)
+            return 1
+        print("Sent.")
         return 0
     if args.command == "hooks":
         if args.action == "install":
