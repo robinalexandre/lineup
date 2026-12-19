@@ -21,7 +21,9 @@ from lineup_agent.hub_sessions import SessionStore, _instant, session_store, upl
 from lineup_agent.hub_store import Device, iso
 
 WINDOWS = ("five_hour", "seven_day")
-SOURCES = ("statusline", "stream")
+SOURCES = ("statusline", "stream", "codex")
+# The source of a Codex plan reading: kept apart from Claude's, never mixed into its gauges.
+CODEX = "codex"
 # The chip on Sessions: a window at or past this share of the plan.
 WARN_AT = 80
 # A reset time this far from now is not one of a 5-hour or a weekly window.
@@ -85,9 +87,32 @@ def parse_report(body: dict[str, Any], device: Device, now: datetime) -> dict[st
     return {"machine": machine, "observed_at": observed_at, "source": source, "windows": windows}
 
 
+def _store_codex_report(store: SessionStore, report: dict[str, Any]) -> bool:
+    """The computer's latest Codex windows; a reading older than the stored one is dropped."""
+    now = store.now()
+    machine, observed_at = report["machine"], report["observed_at"]
+    with store.lock, store.db:
+        row = store.db.execute(
+            "SELECT observed_at FROM machine_codex_limits WHERE machine = ?", (machine,)
+        ).fetchone()
+        if row is not None and row["observed_at"] > observed_at:
+            return False
+        store.db.execute(
+            "INSERT INTO machine_codex_limits (machine, windows, observed_at, received_at) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT (machine) DO UPDATE SET "
+            "windows = excluded.windows, observed_at = excluded.observed_at, "
+            "received_at = excluded.received_at",
+            (machine, json.dumps(report["windows"]), observed_at, iso(now)),
+        )
+    return True
+
+
 def store_report(store: SessionStore, report: dict[str, Any]) -> bool:
     """Keeps every reading a while, for the sessions' quota shares (claude_quota), and the
-    computer's latest as its gauges; one seen before the stored latest is only history."""
+    computer's latest as its gauges; one seen before the stored latest is only history.
+    A Codex reading (source ``codex``) only replaces the computer's Codex windows."""
+    if report["source"] == CODEX:
+        return _store_codex_report(store, report)
     now = store.now()
     machine, observed_at = report["machine"], report["observed_at"]
     with store.lock, store.db:
@@ -135,15 +160,7 @@ def _tightest_first(windows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(windows, key=lambda w: (-w["used_percentage"], w["kind"] != "seven_day"))
 
 
-def limits(store: SessionStore) -> dict[str, Any]:
-    """``GET /sessions/usage``: per computer its windows still running, tightest first, and
-    over all computers the fullest of each window. A window whose reset passed says
-    nothing any more: it is dropped, never shown as 0."""
-    now = store.now()
-    with store.lock:
-        rows = store.db.execute(
-            "SELECT machine, windows, source, observed_at FROM machine_limits ORDER BY machine"
-        ).fetchall()
+def _gauges(rows: list[Any], now: datetime) -> dict[str, Any]:
     machines = []
     overall: dict[str, dict[str, Any]] = {}
     for row in rows:
@@ -186,6 +203,27 @@ def limits(store: SessionStore) -> dict[str, Any]:
         "overall": {"windows": total} if total else None,
         "warning": bool(total) and total[0]["used_percentage"] >= WARN_AT,
     }
+
+
+def limits(store: SessionStore) -> dict[str, Any]:
+    """``GET /sessions/usage``: per computer its windows still running, tightest first, and
+    over all computers the fullest of each window. A window whose reset passed says
+    nothing any more: it is dropped, never shown as 0. ``codex`` is the same for the Codex
+    plan, present once a computer reported it."""
+    now = store.now()
+    with store.lock:
+        rows = store.db.execute(
+            "SELECT machine, windows, source, observed_at FROM machine_limits ORDER BY machine"
+        ).fetchall()
+        codex_rows = store.db.execute(
+            "SELECT machine, windows, ? AS source, observed_at FROM machine_codex_limits "
+            "ORDER BY machine",
+            (CODEX,),
+        ).fetchall()
+    found = _gauges(rows, now)
+    if codex_rows:
+        found["codex"] = _gauges(codex_rows, now)
+    return found
 
 
 @router.put("/sessions/usage")

@@ -242,6 +242,17 @@ sends them to the hub when they changed, at most once a minute and every ten min
 they stay the same ([hub-api.md §8.6](hub-api.md#86-the-claude-plans-limits)). A session the
 runner starts from the app reads them from Claude Code's own `rate_limit_event` instead.
 
+**The Codex plan's windows.** A Codex rollout's `token_count` events carry the plan's own
+`rate_limits` (`used_percent`, `window_minutes`, a reset as `resets_at` or `resets_in_seconds`):
+the 5-hour window and the weekly one, told apart by their length. The uploader that reads a
+computer's Codex sessions keeps the newest reading of each in
+`~/.claude/session-upload/codex-rate-limits.json` and sends it with the same `PUT
+/sessions/usage` under the source `codex` ([hub-api.md §8.6](hub-api.md#86-the-claude-plans-limits));
+the app shows it as a second strip, "Codex plan", under Claude's. Only numbers leave the
+computer, nothing is asked of Codex, and Claude's gauges, shares and continuations never
+read these. Not covered yet: several accounts per agent on a computer and switching
+between them, and the stats card (agent time, sessions started, PRs opened).
+
 ```bash
 cp clients/session_upload/statusline.py ~/.claude/hooks/statusline.py
 python3 -I ~/.claude/hooks/statusline.py install    # wraps the statusLine of settings.json

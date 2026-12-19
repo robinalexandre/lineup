@@ -6,7 +6,7 @@
  */
 
 import { useState } from 'react';
-import type { MachineUsage, UsageWindow } from '../../../api/sessions';
+import type { MachineUsage, PlanUsage, UsageWindow } from '../../../api/sessions';
 import { agoAge, parseInstant } from '../../../shared/format';
 import { useNow } from '../../../shared/hooks';
 import { usageCopy } from './copy';
@@ -17,7 +17,6 @@ import './usage.css';
 export function PlanUsageStrip() {
   const usage = usePlanUsage();
   const now = useNow(60_000);
-  const [open, setOpen] = useState(false);
   if (usage.isPending && usage.fetchStatus !== 'idle') {
     return (
       <div className="usage-strip" aria-busy="true" aria-label={usageCopy.title}>
@@ -35,19 +34,30 @@ export function PlanUsageStrip() {
       </div>
     );
   }
-  const state = planState(usage.data, now);
+  return (
+    <>
+      <PlanSection plan={usage.data} title={usageCopy.title} now={now} />
+      {usage.data?.codex ? <PlanSection plan={usage.data.codex} title={usageCopy.codexTitle} now={now} /> : null}
+    </>
+  );
+}
+
+/** One plan's strip: Claude's, or Codex's when a computer reported it (same shape, §8.6). */
+function PlanSection({ plan, title, now }: { plan: PlanUsage | null | undefined; title: string; now: Date }) {
+  const [open, setOpen] = useState(false);
+  const state = planState(plan, now);
   if (state.kind === 'off') return null;
   if (state.kind === 'unavailable') {
     return (
       <div className="usage-strip usage-strip--quiet" role="status" title={usageCopy.unavailableHint}>
-        <span className="usage-strip__label">{usageCopy.title}</span>
+        <span className="usage-strip__label">{title}</span>
         <span className="usage-strip__text">{usageCopy.unavailable}</span>
       </div>
     );
   }
-  const machines = usage.data?.machines ?? [];
+  const machines = plan?.machines ?? [];
   return (
-    <section className="usage-strip" aria-label={usageCopy.title}>
+    <section className="usage-strip" aria-label={title}>
       <button
         type="button"
         className="usage-strip__summary"
@@ -55,9 +65,9 @@ export function PlanUsageStrip() {
         title={usageCopy.showComputers}
         onClick={() => setOpen((value) => !value)}
       >
-        <span className="usage-strip__label">{usageCopy.title}</span>
+        <span className="usage-strip__label">{title}</span>
         {state.warning ? (
-          <span className="chip chip--amber usage-strip__chip" title={usageCopy.nearLimitHint(usage.data?.warn_at ?? WARN_AT)}>
+          <span className="chip chip--amber usage-strip__chip" title={usageCopy.nearLimitHint(plan?.warn_at ?? WARN_AT)}>
             {usageCopy.nearLimit}
           </span>
         ) : null}
