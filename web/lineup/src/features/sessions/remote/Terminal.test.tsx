@@ -137,7 +137,7 @@ describe('the terminal button', () => {
     const user = userEvent.setup();
     open(`/session/${SESSION_ID}`, { 'GET /hub/v1/sessions/remote': { body: remoteStatus } });
     await user.click(await screen.findByRole('button', { name: 'Terminal' }));
-    expect(screen.getByText(/^mac hasn’t said whether it takes terminals: update its runner \(1\.21 or later\)/)).toBeInTheDocument();
+    expect(screen.getByText(/^mac hasn’t said whether it takes terminals: update its runner \(1\.22 or later\)/)).toBeInTheDocument();
   });
 });
 
