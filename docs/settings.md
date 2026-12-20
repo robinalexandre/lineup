@@ -452,15 +452,6 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `GOALS_ENABLED` | `false` | Long-term goals and the Activity view in Lineup (`HUB_ENABLED`), measured against the sessions, activity, measures and meals already read. Turned on once by itself when sport data exists, unless set. |
 | `GOALS_DIR` | `DATA_DIR/goals` | Where the goals are kept. |
 
-### Animal translation (beta)
-
-[animal-translation.md](animal-translation.md).
-
-| Setting | Default | What it does |
-|---|---|---|
-| `ANIMAL_TRANSLATION_ENABLED` | `false` | The sounds of one animal learned from your own recordings, each with a few words of context, then a guess for each new one, in Lineup (`HUB_ENABLED`). Beta. |
-| `ANIMAL_TRANSLATION_DIR` | `DATA_DIR/animal-translation` | Where the recordings and what was learned of them are kept. |
-
 ### Apple Health
 
 [apple-health.md](apple-health.md).

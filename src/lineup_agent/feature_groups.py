@@ -9,6 +9,7 @@ into ``WANTED_FEATURES``, and the app lists it as still to connect until one of 
 settings is set.
 
 Every optional feature of the hub (``hub_features.FEATURES``) belongs to exactly one item,
+a feature under test (``Feature.hidden``) excepted: the setup does not offer it,
 and every category of the site's catalogue (docs/features.md) to one group, or to
 ``BUILT_IN`` when nothing in it is a choice; tests/test_feature_groups.py keeps them so.
 
@@ -398,19 +399,6 @@ GROUPS: tuple[Group, ...] = (
                 ),
                 wizard="devices",
                 doc="home-devices.md",
-            ),
-            Item(
-                "animal_translation",
-                _l(
-                    "Animal translation (beta)",
-                    "Traduction animale (bêta)",
-                    "Traducción animal (beta)",
-                    "动物翻译（测试版）",
-                ),
-                hub=("animal_translation",),
-                on={"ANIMAL_TRANSLATION_ENABLED": "true"},
-                wizard="animal-translation",
-                doc="animal-translation.md",
             ),
             Item(
                 "home_assistant",

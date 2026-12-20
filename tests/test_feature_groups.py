@@ -28,7 +28,8 @@ def test_every_hub_feature_belongs_to_exactly_one_group_and_one_item():
         for item in group.items:
             for name in item.hub:
                 owners.setdefault(name, []).append(f"{group.key}/{item.key}")
-    assert set(owners) == {feature.name for feature in FEATURES}
+    # A feature under test (Feature.hidden) is not offered by the setup.
+    assert set(owners) == {feature.name for feature in FEATURES if not feature.hidden}
     assert {name: where for name, where in owners.items() if len(where) > 1} == {}
 
 

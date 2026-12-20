@@ -1,4 +1,4 @@
-"""Animal translation, beta (docs/animal-translation.md): the sounds of one animal learned
+"""Animal translation, under test (config.UNDOCUMENTED): the sounds of one animal learned
 from the user's own recordings, each tagged with a few words of context ("before food",
 "at the door"), and the likeliest of those contexts proposed for a new recording, with how
 sure the code is. A sound has no universal meaning: the code learns this one animal only,
