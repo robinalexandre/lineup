@@ -1,0 +1,64 @@
+/* GitHub Projects: a board by status, and a table. */
+
+.gh-project__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-m);
+}
+.gh-project__views {
+  display: flex;
+  gap: var(--space-xs);
+}
+.gh-project__group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.gh-board {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-m);
+  overflow-x: auto;
+  padding-bottom: var(--space-m);
+}
+.gh-board__column {
+  flex: 0 0 260px;
+  display: grid;
+  gap: var(--space-s);
+  padding: var(--space-s);
+  border-radius: var(--radius-m);
+  background: var(--bg-elevated);
+}
+.gh-board__cards {
+  display: grid;
+  gap: var(--space-s);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gh-card {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-s);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+
+.gh-table__wrap {
+  overflow-x: auto;
+}
+.gh-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.gh-table th,
+.gh-table td {
+  padding: var(--space-xs) var(--space-s);
+  border-bottom: 1px solid var(--separator);
+  text-align: left;
+  vertical-align: top;
+}

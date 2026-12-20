@@ -502,8 +502,13 @@ export function rerunCheck(client: HubClient, id: string, name: string, key = ne
   });
 }
 
-export function rerunBuild(client: HubClient, id: string, key = newIdempotencyKey()) {
-  return client.request<BuildAnswer>(`/dev/builds/${enc(id)}/rerun`, { method: 'POST', idempotencyKey: key });
+export function rerunBuild(client: HubClient, id: string, key = newIdempotencyKey(), failedOnly = false) {
+  return client.request<BuildAnswer>(`/dev/builds/${enc(id)}/rerun`, {
+    method: 'POST',
+    // Only the failed jobs: `dev_pr_manage`; the body is left empty for the whole run, as before.
+    ...(failedOnly ? { body: { failed_only: true } } : {}),
+    idempotencyKey: key,
+  });
 }
 
 // --- A GitHub PR's conversation and its actions (§7.4, feature `dev_pr_actions`) ------------
@@ -534,6 +539,11 @@ export interface Conversation {
   draft: boolean;
   /** GitHub's auto-merge is on (`dev_auto_merge`); absent on an older server. */
   auto_merge?: boolean;
+  /** The PR's title, its description (null: too long or holding a key, edited on GitHub) and the
+   * logins asked to review (`dev_pr_manage`); absent on an older server. */
+  title?: string;
+  description?: string | null;
+  reviewers?: string[];
   author: string;
   me: string | null;
   can_act: boolean;
@@ -585,6 +595,165 @@ export function setAutoMerge(client: HubClient, id: string, head: string, enable
     body: { head, enabled },
     idempotencyKey: key,
   });
+}
+
+/** Ask people to review and stop asking others (`dev_pr_manage`, §7.4). */
+export function setReviewers(
+  client: HubClient,
+  id: string,
+  head: string,
+  change: { add: string[]; remove: string[] },
+  key = newIdempotencyKey(),
+) {
+  return client.request<PRAnswer & { reviewers: string[] }>(`/dev/prs/${enc(id)}/reviewers`, {
+    method: 'POST',
+    body: { head, ...change },
+    idempotencyKey: key,
+  });
+}
+
+/** Change the title and the description of an open PR (`dev_pr_manage`, §7.4). */
+export function editPullRequest(
+  client: HubClient,
+  id: string,
+  head: string,
+  change: { title?: string; description?: string },
+  key = newIdempotencyKey(),
+) {
+  return client.request<PRAnswer & { title: string; description: string | null }>(`/dev/prs/${enc(id)}/edit`, {
+    method: 'POST',
+    body: { head, ...change },
+    idempotencyKey: key,
+  });
+}
+
+// --- Viewed files, merge queue, stacked PRs, threads resolved after a push (§7.4) -----------
+
+/** The files the user marked viewed on GitHub (`dev_pr_viewed`). */
+export interface ViewedFiles {
+  head: string;
+  viewed: string[];
+  truncated: boolean;
+}
+
+export function prViewedQuery(client: HubClient, prId: string) {
+  return queryOptions({
+    queryKey: ['dev', 'viewed', prId] as const,
+    queryFn: () => client.request<ViewedFiles>(`/dev/prs/${enc(prId)}/viewed`),
+    staleTime: 30_000,
+  });
+}
+
+export function setFilesViewed(
+  client: HubClient,
+  id: string,
+  head: string,
+  paths: string[],
+  viewed: boolean,
+  key = newIdempotencyKey(),
+) {
+  return client.request<{ head: string; viewed: string[]; changed: number }>(`/dev/prs/${enc(id)}/viewed`, {
+    method: 'POST',
+    body: { head, paths, viewed },
+    idempotencyKey: key,
+  });
+}
+
+/** Where the PR is in its base branch's merge queue (`dev_merge_queue`). */
+export interface MergeQueueState {
+  base: string;
+  available: boolean;
+  in_queue: boolean;
+  position: number | null;
+  state: string | null;
+}
+
+export function mergeQueueQuery(client: HubClient, prId: string) {
+  return queryOptions({
+    queryKey: ['dev', 'merge-queue', prId] as const,
+    queryFn: () => client.request<MergeQueueState & { head: string }>(`/dev/prs/${enc(prId)}/merge-queue`),
+    staleTime: 15_000,
+  });
+}
+
+export function setMergeQueue(client: HubClient, id: string, head: string, enqueued: boolean, key = newIdempotencyKey()) {
+  return client.request<PRAnswer & { merge_queue: MergeQueueState }>(`/dev/prs/${enc(id)}/merge-queue`, {
+    method: 'POST',
+    body: { head, enqueued },
+    idempotencyKey: key,
+  });
+}
+
+/** A PR of a stack (`dev_pr_stacks`); `id` is set when the hub follows it. */
+export interface StackMember {
+  number: number;
+  title: string;
+  state: 'open' | 'merged' | 'closed';
+  draft: boolean;
+  url: string;
+  head: string;
+  base: string;
+  id: string | null;
+  current: boolean;
+  parent: number | null;
+  depth: number;
+}
+
+export interface PrStack {
+  stack: StackMember[];
+  forks: boolean;
+  cycle: boolean;
+  truncated: boolean;
+  base_gone: boolean;
+}
+
+export function prStackQuery(client: HubClient, prId: string, updated: string) {
+  return queryOptions({
+    queryKey: ['dev', 'stack', prId, updated] as const,
+    queryFn: () => client.request<PrStack>(`/dev/prs/${enc(prId)}/stack`),
+    staleTime: 30_000,
+  });
+}
+
+export interface StackOnTop {
+  head: string;
+  branch: string;
+  title: string;
+  description?: string;
+  draft?: boolean;
+}
+
+export function openOnTop(client: HubClient, id: string, body: StackOnTop, key = newIdempotencyKey()) {
+  return client.request<{ pull: StackMember }>(`/dev/prs/${enc(id)}/stack`, { method: 'POST', body, idempotencyKey: key });
+}
+
+/** A review thread, by its first comment (`dev_thread_resolve`). */
+export interface PrThread {
+  comment: string;
+  resolved: boolean;
+  after_push: boolean;
+}
+
+export function prThreadsQuery(client: HubClient, prId: string) {
+  return queryOptions({
+    queryKey: ['dev', 'threads', prId] as const,
+    queryFn: () => client.request<{ head: string; threads: PrThread[] }>(`/dev/prs/${enc(prId)}/threads`),
+    staleTime: 15_000,
+  });
+}
+
+export function resolveAfterPush(
+  client: HubClient,
+  id: string,
+  head: string,
+  comments: string[],
+  enabled: boolean,
+  key = newIdempotencyKey(),
+) {
+  return client.request<{ pending: { comment: string; head: string; added: Instant }[] }>(
+    `/dev/prs/${enc(id)}/threads/resolve-after-push`,
+    { method: 'POST', body: { head, comments, enabled }, idempotencyKey: key },
+  );
 }
 
 // --- Deployments waiting for a review (§7.5, feature `dev_deployments`) ---------------------

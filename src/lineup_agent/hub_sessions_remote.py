@@ -11,7 +11,8 @@ Three rules hold it:
   take an ``app`` token only. No agent tool, chat, mail or page reaches them: nothing but
   this module writes ``remote_commands``, and tests/test_hub_sessions_remote.py checks
   that no other module imports it. The one other way in is ``AutomationSessions``: the run
-  of an automation the user turned on from a trusted device, handed over by main.py.
+  of an automation the user turned on from a trusted device, or a connected tool's message
+  once they allowed that exact text from one (mcp_server.py), handed over by main.py.
 - **Both switches on.** The hub's switch per computer (the app's) and the computer's own
   (``session_remote.py on``, a local file the hub never writes). A computer turned off
   in the app gets nothing; one turned off locally never asks.
@@ -45,11 +46,17 @@ from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from lineup_agent import (
+    hub_agent_accounts,
     hub_agent_clis,
+    hub_agent_mcp,
     hub_dev_servers,
     hub_needs_you,
+    hub_session_files,
+    hub_session_git,
     hub_session_handover,
     hub_session_prs,
+    hub_session_rewind,
+    hub_terminals,
     hub_worktree_manage,
 )
 from lineup_agent import hub_queue_control as queue_control
@@ -243,6 +250,10 @@ AGENT_SUPPORTS = (
     "stop_task",
     # Runner 1.20: closes a session open in a terminal, then continues it from the app.
     "take_over",
+    # Runner 1.23: continues from before one of its messages, and forks (§8.25).
+    "rewind",
+    # Runner 1.23: reads a session's commands and skills for the `/` menu (§8.26).
+    "slash",
 )
 # What an older runner never says and so never has.
 LATER_SUPPORTS = (
@@ -253,8 +264,17 @@ LATER_SUPPORTS = (
     "repo_setup",
     "stop_task",
     "take_over",
+    "rewind",
+    "slash",
 )
-AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex"}
+AGENT_NAMES = {
+    "claude": "Claude Code",
+    "codex": "Codex",
+    "gemini": "Gemini CLI",
+    "opencode": "OpenCode",
+    "copilot": "GitHub Copilot CLI",
+    "cursor": "Cursor CLI",
+}
 MAX_AGENTS = 10
 # A runner that names no agent (older than 1.5) runs Claude Code, which can do everything
 # that runner knew of.
@@ -265,8 +285,19 @@ CLAUDE_ONLY = (
     },
 )
 # The models a runner (1.6) offers per agent, by the names the agent's own --model takes.
-MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,79}")
-MAX_MODELS = 20
+# An ACP agent's own model ids may carry brackets, commas and equal signs (Cursor's
+# ``gpt-5.4[reasoning=medium]``): a name is only ever taken when the runner reported it.
+MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/\[\],=+-]{0,119}")
+MAX_MODELS = 40
+# The modes a runner (1.23) offers an ACP agent, by id, as the agent names them, and the
+# permission mode each needs: "ask" (it asks before it acts), "plan" (read only), "edits" (it
+# edits unasked: acceptEdits) and "skip" (it asks nothing: only with auto, so with every
+# switch and limit of auto).
+AGENT_MODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/#-]{0,79}")
+AGENT_MODE_KINDS = ("ask", "plan", "edits", "skip")
+MAX_AGENT_MODES = 8
+# The agents reached through the Agent Client Protocol (runner 1.21).
+ACP_AGENTS = ("gemini", "opencode", "copilot", "cursor")
 # The reasoning efforts a runner (1.14) says an agent takes, and the one a request may name.
 EFFORT = re.compile(r"[a-z]{3,8}")
 MAX_EFFORTS = 6
@@ -295,11 +326,17 @@ SLEEP_OFF = "Sleep is off on {machine}: run session_remote.py sleep allow there.
 # session is started from, the base of its new branch, and the repo's prompt template.
 SOURCE_KINDS = ("issue", "pr")
 SOURCE_HOSTS = ("github", "gitlab")
+TRACKER_KINDS = ("linear", "jira")
+_SOURCE_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
 MAX_SOURCE_TITLE = 200
 MAX_SOURCE_BODY = 4_000
 MAX_TEMPLATE = 2_000
 DEFAULT_TEMPLATE = (
     "Work on {{issue_kind}} #{{issue_number}} ({{issue_url}}). Its title:{{issue_title}}"
+)
+# An issue of a tracker is named by its key (ENG-12), not by a number after a "#".
+TRACKER_TEMPLATE = (
+    "Work on {{issue_kind}} {{issue_number}} ({{issue_url}}). Its title:{{issue_title}}"
 )
 _BASE = re.compile(r"[0-9a-f]{7,64}")
 # A sparse-checkout preset's name (runner 1.16), as the repository's setup file names it.
@@ -345,6 +382,16 @@ def _source(body: dict[str, Any]) -> dict[str, Any] | None:
         raise invalid("source.host", f"host is one of {SOURCE_HOSTS}.")
     if host is not None:
         found["host"] = host
+    tracker, key = value.get("tracker"), value.get("key")
+    if tracker is not None or key is not None:
+        # An issue of Linear or Jira (docs/hub-api.md §37.2): named by its key, on its own site.
+        site = (urlsplit(url).hostname or "").lower()
+        on_site = site == "linear.app" if tracker == "linear" else site.endswith(".atlassian.net")
+        if kind != "issue" or host is not None or tracker not in TRACKER_KINDS or not on_site:
+            raise invalid("source.tracker", f"tracker is one of {TRACKER_KINDS}, on its own site.")
+        if not isinstance(key, str) or not _SOURCE_KEY.fullmatch(key):
+            raise invalid("source.key", "key is the issue's key, such as ENG-12.")
+        found["tracker"], found["key"] = tracker, key
     if kind == "pr":
         head = value.get("head")
         if host is None:
@@ -412,7 +459,7 @@ def fill_template(template: str, source: dict[str, Any]) -> str:
         "issue_url": source["url"],
         # Written by other people: quoted like the body, never plain text of the message.
         "issue_title": f"\n> {source['title']}\n" if source["title"] else "",
-        "issue_number": str(source["number"]),
+        "issue_number": source.get("key") or str(source["number"]),
         "issue_kind": "pull request" if source["kind"] == "pr" else "issue",
     }
     return _TEMPLATE_FIELD.sub(lambda m: values[m.group(1)], template)
@@ -428,7 +475,8 @@ def first_message(source: dict[str, Any], template: str | None, text: str) -> st
     """The first message of a session started from an issue: the number and the address as
     facts (the repo's template), the title and the body only as quoted data, with a line
     saying so, then what the user typed."""
-    facts = fill_template(template or DEFAULT_TEMPLATE, source).strip()
+    fallback = TRACKER_TEMPLATE if source.get("key") else DEFAULT_TEMPLATE
+    facts = fill_template(template or fallback, source).strip()
     parts = [facts]
     quoted = "> " in facts or bool(source.get("body"))
     if quoted:
@@ -574,6 +622,85 @@ def _effort(body: dict[str, Any]) -> str | None:
     if not isinstance(value, str) or not EFFORT.fullmatch(value):
         raise invalid("effort", "effort is one of the names the computer offers for that agent.")
     return value
+
+
+def _agent_mode(body: dict[str, Any]) -> str | None:
+    value = body.get("agent_mode")
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or not AGENT_MODE.fullmatch(value):
+        raise invalid("agent_mode", "agent_mode is one of the modes the computer offers.")
+    return value
+
+
+def _confirmed(body: dict[str, Any]) -> bool:
+    value = body.get("confirm_skip_all", False)
+    if not isinstance(value, bool):
+        raise invalid("confirm_skip_all", "confirm_skip_all is true or false.")
+    return value
+
+
+def _agent_mode_ready(
+    row: Any,
+    machine: str,
+    agent: str,
+    agent_mode: str | None,
+    mode: str,
+    confirmed: bool = False,
+) -> None:
+    """A mode is one the computer's runner reports for that agent, and the request's
+    permission mode is the one it needs: a mode that edits unasked goes with acceptEdits.
+    A mode that asks nothing (nothing reviews it) is never what auto means: it needs this
+    computer's own switch (the runner lists it as not allowed otherwise) and the app's
+    confirmation of that very message (``confirm_skip_all``), and is never kept for the next."""
+    if agent_mode is None:
+        return
+    name = AGENT_NAMES.get(agent, agent)
+    found = next((a for a in agents_of(row) if a.get("id") == agent), None) or {}
+    offered = {m["id"]: m for m in found.get("modes") or []}
+    if agent_mode not in offered:
+        raise Refused(
+            422,
+            "agent_unsupported",
+            f"{name} on {machine} offers no mode {agent_mode}.",
+            "agent_mode",
+        )
+    kind = offered[agent_mode]["kind"]
+    if kind == "edits" and mode != "acceptEdits":
+        raise Refused(
+            422,
+            "invalid",
+            f"{name}'s {agent_mode} mode edits without asking: it goes with acceptEdits.",
+            "agent_mode",
+        )
+    if kind == "skip":
+        if not offered[agent_mode].get("allowed"):
+            raise Refused(
+                409,
+                "skip_mode_off",
+                f"{name}'s {agent_mode} mode approves everything by itself and nothing "
+                f"reviews it: {machine} does not allow it (session_remote.py skip-all allow).",
+                "agent_mode",
+            )
+        if not confirmed:
+            raise Refused(
+                422,
+                "confirmation_needed",
+                f"{name}'s {agent_mode} mode approves everything by itself and nothing "
+                "reviews it: confirm it for this message (confirm_skip_all).",
+                "confirm_skip_all",
+            )
+
+
+def _plan_ready(agent: str, mode: str, machine: str) -> None:
+    if mode == "plan" and agent in ACP_AGENTS:
+        raise Refused(
+            422,
+            "agent_unsupported",
+            f"{AGENT_NAMES.get(agent, agent)} on {machine} has no plan permission mode from "
+            "Lineup: it runs in the default and accept-edits modes.",
+            "permission_mode",
+        )
 
 
 def _model(body: dict[str, Any], field: str = "model") -> str | None:
@@ -902,6 +1029,7 @@ class RemoteQueue:
                     "supports": a["supports"],
                     "models": a.get("models") or [],
                     "efforts": a.get("efforts") or [],
+                    "modes": a.get("modes") or [],
                 }
                 for a in agents_of(row)
             ],
@@ -1119,7 +1247,7 @@ class RemoteQueue:
         runners: set[str],
         images: list[tuple[str, bytes]] | None = None,
         now: bool = False,
-        picked: dict[str, str | None] | None = None,
+        picked: dict[str, Any] | None = None,
         pausable: bool = False,
         take_over: bool = False,
     ) -> dict[str, Any]:
@@ -1147,8 +1275,22 @@ class RemoteQueue:
                 model, effort = picked.get("model"), picked.get("effort")
                 _model_ready(machine_row, machine, agent, model, "model")
                 _effort_ready(machine_row, machine, agent, effort)
+                if "agent_mode" in picked:
+                    # Named (even null: the agent's own): applies from this message on.
+                    agent_mode = picked["agent_mode"]
+                    skip_confirmed = picked.get("confirm_skip_all") is True
+                    _agent_mode_ready(
+                        machine_row, machine, agent, agent_mode, sent_mode, skip_confirmed
+                    )
+                else:
+                    # Absent: the session keeps its mode, whatever else the message changes.
+                    agent_mode = self._kept_agent_mode(session_id, machine_row, agent, sent_mode)
+                    skip_confirmed = False
             else:
                 model, effort = self._kept_choice(session_id, machine_row, agent)
+                agent_mode = self._kept_agent_mode(session_id, machine_row, agent, sent_mode)
+                skip_confirmed = False
+            _plan_ready(agent, sent_mode, machine)
             return self._add(
                 machine,
                 "send",
@@ -1164,6 +1306,8 @@ class RemoteQueue:
                 agent=agent,
                 model=model,
                 effort=effort,
+                agent_mode=agent_mode,
+                skip_confirmed=skip_confirmed and agent_mode is not None,
                 pausable=pausable,
                 take_over=("now" if now else "turn_end")
                 if take_over and supports.get("take_over")
@@ -1189,6 +1333,39 @@ class RemoteQueue:
             model if model in (found.get("models") or []) else None,
             effort if effort in (found.get("efforts") or []) else None,
         )
+
+    def _kept_agent_mode(
+        self, session_id: str, machine_row: Any, agent: str, mode: str
+    ) -> str | None:
+        """The ACP mode the session's last message used, kept by a message that names no
+        ``agent_mode`` (one that changes only the model or the effort keeps it too). A mode that
+        asks nothing is never kept: each message that wants it is confirmed again. A kept mode
+        that can no longer be applied (the computer stopped reporting it, the permission mode no
+        longer goes with it) refuses the message in words, so no one believes a limit is in
+        force when it is not; naming another mode, or null, goes on."""
+        last = self.store.db.execute(
+            "SELECT agent_mode FROM remote_commands WHERE session_id = ? "
+            "AND kind IN ('start', 'send') ORDER BY created_at DESC, rowid DESC LIMIT 1",
+            (session_id,),
+        ).fetchone()
+        kept = last["agent_mode"] if last else None
+        if kept is None:
+            return None
+        found = next((a for a in agents_of(machine_row) if a.get("id") == agent), None) or {}
+        kinds = {m["id"]: m["kind"] for m in found.get("modes") or []}
+        if kinds.get(kept) == "skip":
+            return None
+        try:
+            _agent_mode_ready(machine_row, "this computer", agent, kept, mode)
+        except Refused as refused:
+            raise Refused(
+                refused.status,
+                "kept_mode_unavailable",
+                f"This session's {kept} mode, kept from its last message, cannot be applied: "
+                f"{refused.detail} Name another agent_mode, or null for the agent's own.",
+                "agent_mode",
+            ) from None
+        return kept
 
     def shell(
         self,
@@ -1295,12 +1472,28 @@ class RemoteQueue:
         base: dict[str, str] | None = None,
         source: dict[str, Any] | None = None,
         effort: str | None = None,
+        fork: dict[str, str] | None = None,
+        agent_mode: str | None = None,
+        skip_confirmed: bool = False,
+        session_id: str | None = None,
     ) -> dict[str, Any]:
+        """``session_id``: the new session's own, picked by the caller that records it first
+        (hub_session_workers.py)."""
+
         def work() -> dict[str, Any]:
             row = self._ready(machine, runners)
             supports = _agent_ready(row, machine, agent, bool(images))
+            _plan_ready(agent, mode, machine)
+            if fork is not None and not supports.get("rewind"):
+                raise Refused(
+                    422,
+                    "agent_unsupported",
+                    f"{AGENT_NAMES.get(agent, agent)} cannot fork a session from Lineup.",
+                    "agent",
+                )
             _model_ready(row, machine, agent, model, "model")
             _effort_ready(row, machine, agent, effort)
+            _agent_mode_ready(row, machine, agent, agent_mode, mode, skip_confirmed)
             self._offered(row, machine, repo)
             pr = None
             first_branch, first_text, first_mode = branch, text, mode
@@ -1353,6 +1546,10 @@ class RemoteQueue:
                 pr=pr,
                 source=source,
                 effort=effort,
+                fork=fork,
+                agent_mode=agent_mode,
+                skip_confirmed=skip_confirmed and agent_mode is not None,
+                session_id=session_id,
             )
             if done_means:
                 # The agent reads it with the first message; the session shows it too.
@@ -1487,8 +1684,12 @@ class RemoteQueue:
         pr: dict[str, Any] | None = None,
         source: dict[str, Any] | None = None,
         effort: str | None = None,
+        fork: dict[str, str] | None = None,
+        agent_mode: str | None = None,
+        skip_confirmed: bool = False,
+        session_id: str | None = None,
     ) -> dict[str, Any]:
-        session_id = _session_uuid()
+        session_id = session_id or _session_uuid()
         self._placeholder(session_id, machine, repo, branch, text, agent, source)
         return self._add(
             machine,
@@ -1506,6 +1707,9 @@ class RemoteQueue:
             base=base,
             pr=pr,
             effort=effort,
+            fork=fork,
+            agent_mode=agent_mode,
+            skip_confirmed=skip_confirmed,
         )
 
     # --- Racing agents (API §8.10) -----------------------------------------------------
@@ -1533,6 +1737,7 @@ class RemoteQueue:
                 except Refused as refused:
                     refused.field = refused.field or f"runs[{index}].agent"
                     raise
+                _plan_ready(agent, mode, machine)
                 _model_ready(row, machine, agent, model, f"runs[{index}].model")
             self._offered(row, machine, repo)
             race_id = _new_id("race")
@@ -1786,6 +1991,9 @@ class RemoteQueue:
         effort: str | None = None,
         pausable: bool = False,
         take_over: str | None = None,
+        fork: dict[str, str] | None = None,
+        agent_mode: str | None = None,
+        skip_confirmed: bool = False,
     ) -> dict[str, Any]:
         command_id, now = _new_id("rc"), self.now
         if mode == "auto":
@@ -1793,14 +2001,21 @@ class RemoteQueue:
                 (a for a in agents_of(self._machine_row(machine)) if a.get("id") == agent), None
             )
             mode = mode_for((found or {}).get("supports") or {}, mode)
+        if agent_mode:
+            # Checked again on the row that is written, whatever called: a mode that asks
+            # nothing is never queued without its confirmation.
+            _agent_mode_ready(
+                self._machine_row(machine), machine, agent, agent_mode, mode, skip_confirmed
+            )
         images = images or []
         listed = [{"type": "image", "media_type": t, "bytes": len(d)} for t, d in images]
         self.store.db.execute(
             "INSERT INTO remote_commands (id, machine, kind, session_id, repo, branch, text, "
             "permission_mode, state, created_at, created_by, expires_at, message_uuid, "
             "send_now, attachments, timeout_seconds, agent, model, base, pr, effort, pausable, "
-            "take_over) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "take_over, fork, agent_mode, skip_confirmed) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+            "?, ?, ?)",
             (
                 command_id,
                 machine,
@@ -1824,6 +2039,9 @@ class RemoteQueue:
                 effort,
                 int(pausable),
                 take_over,
+                json.dumps(fork) if fork else None,
+                agent_mode,
+                int(skip_confirmed and agent_mode is not None),
             ),
         )
         for index, (media_type, data) in enumerate(images):
@@ -1878,6 +2096,7 @@ class RemoteQueue:
             "agent": row["agent"] or CODING_AGENTS[0],
             "model": row["model"],
             "effort": row["effort"],
+            "agent_mode": row["agent_mode"],
             **queue_control.fields(self.store.db, row),
         }
 
@@ -2715,10 +2934,20 @@ def _runner_command(
         found["model"] = row["model"]
     if row["effort"]:
         found["effort"] = row["effort"]
+    if row["agent_mode"]:
+        # The mode an ACP agent is asked to work in (runner 1.23).
+        found["agent_mode"] = row["agent_mode"]
+        if row["skip_confirmed"]:
+            # The app confirmed, for this message, a mode that asks nothing: the runner still
+            # checks its own switch (runner 1.23).
+            found["skip_confirmed"] = True
     if row["base"]:
         found["base"] = json.loads(row["base"])
     if row["pr"]:
         found["pr"] = json.loads(row["pr"])
+    if row["fork"] and row["kind"] == "start":
+        # A start that continues another session up to one of its messages (runner 1.23).
+        found["fork"] = json.loads(row["fork"])
     if row["precheck"] and row["kind"] == "start":
         # The command the computer's owner accepted or not (runner 1.13).
         found["precheck"] = row["precheck"]
@@ -2834,7 +3063,32 @@ def _reported_agents(value: Any) -> list[dict[str, Any]] | None:
                     if isinstance(e, str) and EFFORT.fullmatch(e)
                 )
             )[:MAX_EFFORTS],
+            # The modes an ACP agent offers (runner 1.23): [] for any other agent, and for a
+            # runner that says none.
+            "modes": _reported_modes(item.get("modes")),
         }
+    return list(found.values())
+
+
+def _reported_modes(value: Any) -> list[dict[str, Any]]:
+    found: dict[str, dict[str, Any]] = {}
+    for item in (value if isinstance(value, list) else [])[:MAX_AGENT_MODES]:
+        if not isinstance(item, dict) or item.get("kind") not in AGENT_MODE_KINDS:
+            continue
+        mode_id, name = item.get("id"), item.get("name")
+        if not isinstance(mode_id, str) or not AGENT_MODE.fullmatch(mode_id):
+            continue
+        found.setdefault(
+            mode_id,
+            {
+                "id": mode_id,
+                "name": clean_line(name, 60) if isinstance(name, str) and name.strip() else mode_id,
+                "kind": item["kind"],
+                # A mode that asks nothing is offered only where the computer's own switch
+                # allows it; the runner says so, and a runner that says nothing allows none.
+                "allowed": item["kind"] != "skip" or item.get("allowed") is True,
+            },
+        )
     return list(found.values())
 
 
@@ -3066,6 +3320,9 @@ def _wait(request: Request) -> int:
 async def remote_overview(request: Request, _: AppDevice) -> Response:
     queue = remote_queue(request)
     machines = await _call(queue.machines, _runners(request), _known_machines(request))
+    for entry in machines:
+        # Each computer's own switch for terminals, as its runner last said it (§8.22).
+        entry["terminal"] = hub_terminals.switch_view(request, entry["machine"])
     return respond(
         request,
         {
@@ -3110,11 +3367,13 @@ async def send_message(request: Request, device: AppDevice) -> Response:
     images = await run_in_threadpool(_attachments, body)
     queue = remote_queue(request)
     # A model or an effort named (even null: the agent's default) applies from this message on.
-    picked = (
-        {"model": _model(body), "effort": _effort(body)}
-        if "model" in body or "effort" in body
-        else None
-    )
+    picked: dict[str, Any] | None = None
+    if "model" in body or "effort" in body or "agent_mode" in body:
+        picked = {"model": _model(body), "effort": _effort(body)}
+        if "agent_mode" in body:
+            # Absent is not null: absent keeps the session's mode, null puts the agent's own.
+            picked["agent_mode"] = _agent_mode(body)
+            picked["confirm_skip_all"] = _confirmed(body)
 
     # An app that handles a paused queue says so (§8.17): a failed message then holds back
     # the ones behind it until Retry or Discard.
@@ -3161,7 +3420,8 @@ async def start_session(request: Request, device: AppDevice) -> Response:
     typed = body.get("text")
     text = _text(body) if source is None or typed not in (None, "") else ""
     mode, hours, agent = _mode(body), _hours(body), _agent(body)
-    model, effort = _model(body), _effort(body)
+    model, effort, agent_mode = _model(body), _effort(body), _agent_mode(body)
+    skip_confirmed = _confirmed(body)
     done_means = body.get("done_means")
     if done_means is not None and not isinstance(done_means, str):
         raise invalid("done_means", "done_means is one line of text.")
@@ -3187,6 +3447,9 @@ async def start_session(request: Request, device: AppDevice) -> Response:
             base,
             source,
             effort,
+            None,
+            agent_mode,
+            skip_confirmed,
         )
         return 201, {"command": command}
 
@@ -3203,6 +3466,7 @@ async def hand_off(session_id: str, request: Request, device: AppDevice) -> Resp
     check_trusted(request, device)
     body = await read_json(request)
     agent, model, effort = _agent(body), _model(body), _effort(body)
+    agent_mode = _agent_mode(body)
     mode, hours = _mode(body), _hours(body)
     note = body.get("text")
     if note is not None and (
@@ -3251,6 +3515,8 @@ async def hand_off(session_id: str, request: Request, device: AppDevice) -> Resp
             None,
             fork,
             effort,
+            None,
+            agent_mode,
         )
         await run_in_threadpool(
             hub_session_handover.link_handoff, request, command["session_id"], session_id
@@ -3258,6 +3524,76 @@ async def hand_off(session_id: str, request: Request, device: AppDevice) -> Resp
         return 201, {"command": command, "continued_from": session_id}
 
     return await idempotent(request, "sessions.handoff", create, body)
+
+
+@router.post("/sessions/{session_id}/fork")
+async def fork_session(session_id: str, request: Request, device: AppDevice) -> Response:
+    """A new session that continues this one up to just before one of its messages (Claude
+    Code's own fork), in the same folder or in a new worktree on a branch of its own (API
+    §8.25). It is a start: a trusted device's, with every check of one. Its first message is the
+    message's own text unless the app sends another."""
+    check_trusted(request, device)
+    body = await read_json(request, SEND_LIMIT)
+    message_uuid = hub_session_rewind.message_uuid_of(body)
+    where = body.get("where", "same")
+    if where not in ("same", "worktree"):
+        raise invalid("where", 'where is "same" (the session\'s folder) or "worktree".')
+    new_branch = _optional(body, "branch")
+    if where == "worktree" and (new_branch is None or not valid_branch(new_branch)):
+        raise invalid("branch", "branch is the new worktree's branch: letters, digits, . _ / -.")
+    if where == "same" and new_branch is not None:
+        raise invalid("branch", "branch is only for a new worktree.")
+    mode, hours = _mode(body), _hours(body)
+    model, effort = _model(body), _effort(body)
+    typed = body.get("text")
+    if typed is not None:
+        typed = _text(body)
+    found = await run_in_threadpool(hub_session_rewind.fork_of, request, session_id, message_uuid)
+    if found is None:
+        raise not_found("No such message in this session.")
+    if found["untrusted"]:
+        raise HubError(*hub_session_rewind.REFUSALS["fork_untrusted"])
+    if not found["repo"]:
+        raise HubError(
+            409, "no_folder", "This session ran in no folder its computer offers to start in."
+        )
+    text = typed if typed is not None else found["text"]
+    if not text.strip():
+        raise invalid("text", "text is the new session's first message: this one has none.")
+    machine = await run_in_threadpool(hub_session_rewind.ready, request, session_id)
+    await hub_session_rewind.ask(
+        request, machine, session_id, "fork", {"message_uuid": message_uuid}
+    )
+    source_branch = found["branch"] if found["branch"] and valid_branch(found["branch"]) else None
+    base = (
+        {"kind": "branch", "ref": source_branch} if where == "worktree" and source_branch else None
+    )
+    branch = new_branch if where == "worktree" else source_branch
+    queue = remote_queue(request)
+
+    async def create() -> tuple[int, Any]:
+        command = await _call(
+            queue.start,
+            found["machine"],
+            found["repo"],
+            branch,
+            text,
+            mode,
+            hours,
+            device.id,
+            _runners(request),
+            None,
+            found["agent"],
+            model,
+            None,
+            base,
+            None,
+            effort,
+            {"session_id": session_id, "message_uuid": message_uuid},
+        )
+        return 201, {"command": command, "forked_from": session_id}
+
+    return await idempotent(request, "sessions.fork", create, body)
 
 
 def _race_runs(body: dict[str, Any]) -> list[tuple[str, str | None]]:
@@ -3627,12 +3963,38 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
         clis = hub_agent_clis.requests_of(request)
         clis.noted(machine, body.get("cli_update"), body.get("cli_auto"))
         found["cli_requests"] = clis.for_runner(machine)
+        # The apps' requests about the computer's MCP servers and skills (§8.23).
+        mcp = hub_agent_mcp.requests_of(request)
+        mcp.noted(machine, body.get("mcp_set"))
+        found["mcp_requests"] = mcp.for_runner(machine)
+        # The apps' requests about the computer's accounts per agent (§8.27).
+        found["account_requests"] = hub_agent_accounts.requests_of(request).for_runner(machine)
         # The apps' stops of a session's dev servers (hub_dev_servers.py, §8.15).
         dev = hub_dev_servers.state_of(request)
         dev.noted(machine, body.get("dev_servers"), body.get("dev_host"))
         found["dev_server_requests"] = dev.for_runner(machine)
+        # The apps' commits and pushes (hub_session_git.py, §8.16).
+        git = hub_session_git.writes_of(request)
+        git.noted(machine, body.get("git_writes"))
+        found["git_requests"] = git.for_runner(machine)
+        # The apps' requests for a session's files (hub_session_files.py, §8.16).
+        files = hub_session_files.state_of(request)
+        files.noted(machine, body.get("files"), body.get("files_upload"))
+        found["file_requests"] = files.for_runner(machine)
+        # The apps' requests to rewind a session to a message, put its files back or check a
+        # fork (hub_session_rewind.py, §8.25).
+        rewinds = hub_session_rewind.state_of(request)
+        rewinds.noted(machine, body.get("rewind"), body.get("rewind_files"))
+        found["rewind_requests"] = rewinds.for_runner(machine)
+        # The computer's own switch for a coordinator's workers (hub_session_workers.py, §8.24).
+        if (workers := getattr(request.app.state, "hub_workers", None)) is not None:
+            workers.noted(machine, body.get("workers"))
         # The apps' requests to stop one sub-agent or task of a session (§8.17).
         found["task_stops"] = queue_control.stops_of(request).for_runner(machine)
+        # The apps' terminals waiting to open in a session's folder (hub_terminals.py, §8.22).
+        terminals = hub_terminals.state_of(request)
+        terminals.noted(machine, body.get("terminal"))
+        found["terminal_requests"] = terminals.for_runner(machine)
         asked = (
             found["commands"]
             or found["stop"]
@@ -3640,8 +4002,14 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
             or found.get("changes")
             or found["worktree_requests"]
             or found["cli_requests"]
+            or found["mcp_requests"]
+            or found["account_requests"]
             or found["dev_server_requests"]
+            or found["git_requests"]
+            or found["file_requests"]
+            or found["rewind_requests"]
             or found["task_stops"]
+            or found["terminal_requests"]
         )
         if asked or loop.time() >= deadline:
             return respond(request, found)
@@ -3688,6 +4056,10 @@ async def runner_claim(command_id: str, request: Request, device: RunnerDevice) 
     if not _COMMAND_ID.fullmatch(command_id):
         raise not_found("No such command.")
     found = await _call(remote_queue(request).claim, machine, command_id, _run_id(body))
+    workers = getattr(request.app.state, "hub_workers", None)
+    if workers is not None:
+        # Who started the session, and whether its run gets the local `lineup` command (§8.24).
+        found = await run_in_threadpool(workers.marked, machine, found)
     return respond(request, {"command": found})
 
 
@@ -3829,7 +4201,22 @@ async def session_rights(session_id: str, request: Request, _: AppDevice) -> Res
         found = await _call(remote_queue(request).rights, session_id)
     if found is None:
         raise not_found("No such session.")
+    # What an interactive terminal from the app may do there (§8.22).
+    found["terminal"] = {
+        "computer": hub_terminals.switch_view(request, _machine_of(request, session_id)),
+        "idle_seconds": {"app": hub_terminals.APP_IDLE, "input": hub_terminals.INPUT_IDLE},
+        "output_chars": hub_terminals.KEEP,
+        "kept_after_close": False,
+    }
     return respond(request, found)
+
+
+def _machine_of(request: Request, session_id: str) -> str | None:
+    store = session_store(request)
+    with store.lock:
+        found = store.db.execute("SELECT machine FROM sessions WHERE id = ?", (session_id,))
+        row = found.fetchone()
+    return row["machine"] if row else None
 
 
 def _rights(value: Any) -> dict[str, Any]:
@@ -3909,6 +4296,9 @@ def _rights(value: Any) -> dict[str, Any]:
     setup = _setup_rights(value.get("setup"))
     if setup is not None:
         found["setup"] = setup
+    mcp = hub_agent_mcp.rights_of(value.get("mcp"))
+    if mcp is not None:
+        found["mcp"] = mcp
     return found
 
 
@@ -3996,6 +4386,10 @@ async def _run_ended(app: Any, queue: RemoteQueue, command_id: str, state: str) 
     if handover is not None:
         # A turn that ran into a plan limit may continue after its reset (hub_session_handover.py).
         await handover.note_end(command_id)
+    workers = getattr(app.state, "hub_workers", None)
+    if workers is not None:
+        # A worker whose turn ended without a report tells its coordinator (hub_session_workers.py).
+        await workers.note_end(command_id)
     center = getattr(app.state, "hub_push", None)
     if center is None or not getattr(center, "enabled", False):
         return
@@ -4206,6 +4600,11 @@ class AutomationSessions:
         mode: str,
         by: str,
         precheck: str | None = None,
+        agent: str = CODING_AGENTS[0],
+        model: str | None = None,
+        effort: str | None = None,
+        base: dict[str, str] | None = None,
+        session_id: str | None = None,
     ) -> dict[str, Any]:
         if mode not in PERMISSION_MODES:
             raise TargetRefused("invalid", f"{mode} is no mode a session starts in.")
@@ -4216,7 +4615,30 @@ class AutomationSessions:
         try:
             if precheck:
                 return await run_in_threadpool(queue.start_with_precheck, *arguments, precheck)
-            return await run_in_threadpool(queue.start, *arguments)
+            # The agent, model, effort, starting commit and id of a coordinator's worker.
+            return await run_in_threadpool(
+                lambda: queue.start(
+                    *arguments,
+                    agent=agent,
+                    model=model,
+                    effort=effort,
+                    base=base,
+                    session_id=session_id,
+                )
+            )
+        except Refused as refused:
+            raise TargetRefused(refused.code, refused.detail) from None
+
+    async def computers(self) -> list[dict[str, Any]]:
+        """Every computer as GET /sessions/remote lists it."""
+        return await run_in_threadpool(self._queue().machines, self._runners(), set())
+
+    async def cancel(self, command_id: str) -> None:
+        """A message or a start still waiting is canceled, one running is asked to stop."""
+        if not _COMMAND_ID.fullmatch(command_id):
+            return
+        try:
+            await run_in_threadpool(self._queue().cancel, command_id)
         except Refused as refused:
             raise TargetRefused(refused.code, refused.detail) from None
 

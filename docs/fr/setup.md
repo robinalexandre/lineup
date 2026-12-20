@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: 8c2712abbdf77dec36b1c59c987f375d586b92755366bcd115377153fa8e98fb
+source-sha256: ce65c35b95a6e81fc657d259a480ed4bcc703c0fd8b8fa5e53941f32fc7ff22d
 ---
 
 # L'installation, pas à pas
@@ -513,6 +513,7 @@ comment vérifier que ça marche, et ce qui a été vérifié ou non avec le vra
 | Traduction animale (bêta) | les cris de votre animal appris de vos propres enregistrements, chacun avec quelques mots de contexte, puis une supposition pour chaque nouveau, dans Lineup | `ANIMAL_TRANSLATION_ENABLED=true`, le hub (`HUB_ENABLED`) ; PyAV ou ffmpeg sur le serveur pour tout sauf le WAV | [animal-translation.md](../animal-translation.md) |
 | Apple Santé | pas, séances, sommeil, fréquence cardiaque, poids et plus depuis votre iPhone ou iPad, type par type selon votre choix, gardés sur votre serveur et fusionnés avec Withings | `APPLE_HEALTH_ENABLED=true`, le hub (`HUB_ENABLED`), Lineup sur un iPhone ou un iPad | [apple-health.md](apple-health.md) |
 | Plusieurs modèles | d'autres modèles ajoutés depuis Lineup (une clé d'API, votre abonnement Claude ou ChatGPT, un serveur local), testés, retirés, et celui qui répond choisi dans les Réglages ou près de la zone de saisie du chat ; les conversations et la mémoire continuent | le hub (`HUB_ENABLED`) ; allumé par défaut, `MODELS_IN_APP=false` pour le couper | [models.md](../models.md) |
+| Outils connectés | d'autres outils (un agent de code, un autre client IA) lisent par MCP ce que vous permettez, chacun avec son jeton, et demandent dans l'app avant d'envoyer un message | le hub (`HUB_ENABLED`) ; allumé par défaut, inactif tant que vous n'avez pas créé de jeton, `CONNECTED_TOOLS=false` pour le couper | [mcp.md](../mcp.md) |
 | Bilan d'usage | les écrans et actions que vous utilisez, les lents, si une notification a mené à son écran : des noms et des comptes seulement, gardés sur votre serveur, allumé par défaut et coupé dans l'app | `USAGE_ANALYTICS_ENABLED=false` pour le couper, le hub (`HUB_ENABLED`) | [usage-analytics.md](usage-analytics.md) |
 | Objectifs et activité | quelques objectifs à long terme avec des anneaux de progression, et l'activité de la semaine d'un coup d'œil, dans Lineup | `GOALS_ENABLED=true`, le hub (`HUB_ENABLED`) ; des séances, Withings ou le journal alimentaire pour mesurer | [goals.md](goals.md) |
 | Projets | de longues tâches (vacances, un itinéraire, un déménagement) planifiées en étapes datées dans Lineup : l'assistant propose, vous validez, chaque étape devient un rappel ; il ne réserve ni ne paie | `PROJECTS_ENABLED=true`, le hub (`HUB_ENABLED`), un dépôt de notes (`NOTES_REPO`) pour les rappels | [projects.md](projects.md) |

@@ -1,5 +1,5 @@
 /**
- * Animal translation, beta (docs/hub-api.md §37, `hub_animal_translation.py`): one animal's
+ * Animal translation, beta (docs/hub-api.md §40, `hub_animal_translation.py`): one animal's
  * sounds learned from the user's recordings, and a guess for a new one.
  */
 

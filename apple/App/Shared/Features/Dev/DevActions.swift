@@ -86,14 +86,15 @@ struct DevActions {
     }
 
     /// An action in a PR's conversation (react, ready or draft, close, reopen), after its
-    /// dialog when it has one: as `host`, but a push since the head shown says so plainly.
+    /// dialog when it has one: as `host`, but a push since the head shown says so plainly. A
+    /// `nil` success is for a box the screen already shows ticked: no toast.
     @discardableResult
     func onConversation(
-        _ success: String, symbol: String, _ action: @escaping @MainActor () async throws(APIError) -> Void
+        _ success: String?, symbol: String, _ action: @escaping @MainActor () async throws(APIError) -> Void
     ) async -> Bool {
         do throws(APIError) {
             try await action()
-            toasts.show(ToastItem(success, symbol: symbol, symbolColor: .hub.statusOk))
+            if let success { toasts.show(ToastItem(success, symbol: symbol, symbolColor: .hub.statusOk)) }
             return true
         } catch {
             if DevStore.isHeadMoved(error) {

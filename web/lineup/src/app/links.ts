@@ -66,6 +66,10 @@ export const DEEP_LINKS = {
   activity: 'activity',
   /** One plan and its steps (§33); `hub://project/<id>?space=`. */
   project: 'project/:id',
+  /** The issue trackers' screen (§37), where a followed issue's push leads. */
+  trackers: 'trackers',
+  /** Connected tools (§39), where the push of a tool that asks to send something leads. */
+  tools: 'tools',
 } as const;
 
 export type DeepLinkKind = keyof typeof DEEP_LINKS;
@@ -83,6 +87,8 @@ export const PAGES = {
   sessionRights: 'session/:id/rights',
   /** What a session changed in its folder, and the notes on it (docs/hub-api.md §8.12). */
   sessionChanges: 'session/:id/changes',
+  /** A session's files, listed and opened read-only (docs/hub-api.md §8.21). */
+  sessionFiles: 'session/:id/files',
   /** One prompt raced by several agents, its runs side by side (docs/hub-api.md §8.10). */
   sessionRace: 'session/race/:id',
   /** Prompts sent on a schedule or an event to a session or a job (§34), or one of them. */
@@ -121,6 +127,13 @@ export const PAGES = {
   connectorsCallback: 'connectors/callback',
   /** Which repositories the dev activity follows, on which accounts (docs/hub-api.md §29). */
   followedRepos: 'settings/repos',
+  /** Linear and Jira accounts, the teams or projects followed and their issues (docs/hub-api.md §37). */
+  trackers: 'settings/trackers',
+  /** GitHub Projects, as a board by status or a table, and one of them (docs/hub-api.md §38). */
+  githubProjects: 'settings/github-projects',
+  githubProject: 'settings/github-projects/:id',
+  /** Other tools reaching Lineup over MCP, and what they ask to send (docs/hub-api.md §39). */
+  tools: 'settings/tools',
   /** Portrait's long lists in full: what is remembered, the guesses checked. */
   portraitFacts: 'portrait/facts',
   portraitGuesses: 'portrait/guesses',
@@ -175,13 +188,15 @@ export const paths = {
   sessionRights: (id: string) => `/session/${enc(id)}/rights`,
   /** `file`: the path to open and scroll to (a turn's card names it as the tool did). */
   sessionChanges: (id: string, file?: string | null) => withQuery(`/session/${enc(id)}/changes`, { file }),
+  /** `file`: the path to open. */
+  sessionFiles: (id: string, file?: string | null) => withQuery(`/session/${enc(id)}/files`, { file }),
   sessionRace: (id: string) => `/session/race/${enc(id)}`,
   automations: () => '/automations',
   automation: (id: string) => `/automations/${enc(id)}`,
   sport: (day?: string | null) => withQuery('/sport', { day }),
   recipes: () => '/recipes',
   activity: () => '/activity',
-  /** Animal translation, beta (§37): a web path only, the native app has no hub:// link for it yet. */
+  /** Animal translation, beta (§40): a web path only, the native app has no hub:// link for it yet. */
   animalTranslation: () => '/animal-translation',
   projects: (space: 'pro' | 'perso') => withQuery('/projects', { space }),
   project: (id: string) => `/project/${enc(id)}`,
@@ -210,6 +225,10 @@ export const paths = {
   addComputer: (machine?: string) => `/settings/add-computer${machine ? `?machine=${enc(machine)}` : ''}`,
   connectorsCallback: () => '/connectors/callback',
   followedRepos: () => '/settings/repos',
+  trackers: () => '/settings/trackers',
+  githubProjects: () => '/settings/github-projects',
+  githubProject: (id: string) => `/settings/github-projects/${enc(id)}`,
+  tools: () => '/settings/tools',
   portraitFacts: () => '/portrait/facts',
   portraitGuesses: () => '/portrait/guesses',
 } as const;

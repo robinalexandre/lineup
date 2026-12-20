@@ -107,10 +107,10 @@ enum UsageCopy {
 /// The Claude plan above the Sessions list (API §8.6, DESIGN §6.7): the tightest window first
 /// with its reset, « Limite proche » from 80 %, each computer on demand. Nothing on a hub
 /// without it or where no computer ever reported; « Usage indisponible » when no window is
-/// running, never 0.
+/// running, never 0. The Codex plan's gauges (same shape) come under Claude's, only when the
+/// hub sends them.
 struct PlanUsageRow: View {
     @Environment(SessionsStore.self) private var store
-    @State private var showsComputers = false
 
     var body: some View {
         if store.showsPlanUsage {
@@ -126,34 +126,10 @@ struct PlanUsageRow: View {
     @ViewBuilder
     private func content(now: Date) -> some View {
         if let usage = store.planUsage {
-            switch usage.state(now: now) {
-            case .off:
-                EmptyView()
-            case .unavailable:
-                HStack(spacing: Spacing.s) {
-                    title
-                    Text(UsageCopy.string("sessions.usage.unavailable"))
-                        .foregroundStyle(.secondary)
-                }
-                .font(.hub.footnote)
-                .help(UsageCopy.string("sessions.usage.unavailable.detail"))
-                .accessibilityElement(children: .combine)
-                .accessibilityHint(UsageCopy.string("sessions.usage.unavailable.detail"))
-            case .windows(let windows, let warning):
-                VStack(alignment: .leading, spacing: Spacing.xs) {
-                    Button {
-                        withAnimation(.snappy) { showsComputers.toggle() }
-                    } label: {
-                        summary(windows, warning: warning, now: now)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(UsageCopy.string("sessions.usage.show_computers"))
-                    .accessibilityValue(showsComputers ? Text(UsageCopy.string("sessions.usage.computers")) : Text(""))
-                    if showsComputers {
-                        ForEach(usage.machines) { machine in
-                            MachineUsageLine(machine: machine, now: now)
-                        }
-                    }
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                PlanUsageSection(usage: usage, title: UsageCopy.string("sessions.usage.title"), now: now)
+                if let codex = usage.codex {
+                    PlanUsageSection(usage: codex.plan, title: UsageCopy.string("sessions.usage.codex_title"), now: now)
                 }
             }
         } else if store.planUsageError != nil {
@@ -166,16 +142,58 @@ struct PlanUsageRow: View {
             .font(.hub.footnote)
         }
     }
+}
 
-    private var title: some View {
-        Text(UsageCopy.string("sessions.usage.title"))
+/// One plan's gauges (Claude's, or Codex's): its title, the tightest windows, each computer
+/// on demand.
+private struct PlanUsageSection: View {
+    let usage: PlanUsage
+    let title: String
+    let now: Date
+    @State private var showsComputers = false
+
+    var body: some View {
+        switch usage.state(now: now) {
+        case .off:
+            EmptyView()
+        case .unavailable:
+            HStack(spacing: Spacing.s) {
+                titleText
+                Text(UsageCopy.string("sessions.usage.unavailable"))
+                    .foregroundStyle(.secondary)
+            }
+            .font(.hub.footnote)
+            .help(UsageCopy.string("sessions.usage.unavailable.detail"))
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(UsageCopy.string("sessions.usage.unavailable.detail"))
+        case .windows(let windows, let warning):
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                Button {
+                    withAnimation(.snappy) { showsComputers.toggle() }
+                } label: {
+                    summary(windows, warning: warning, now: now)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(UsageCopy.string("sessions.usage.show_computers"))
+                .accessibilityValue(showsComputers ? Text(UsageCopy.string("sessions.usage.computers")) : Text(""))
+                if showsComputers {
+                    ForEach(usage.machines) { machine in
+                        MachineUsageLine(machine: machine, now: now)
+                    }
+                }
+            }
+        }
+    }
+
+    private var titleText: some View {
+        Text(title)
             .font(.hub.footnote.weight(.semibold))
     }
 
     private func summary(_ windows: [PlanWindow], warning: Bool, now: Date) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             HStack(spacing: Spacing.s) {
-                title
+                titleText
                 if warning {
                     Chip(UsageCopy.string("sessions.usage.near_limit"), symbol: "exclamationmark.triangle.fill",
                          tone: .status(.waiting), size: .small)
@@ -230,8 +248,11 @@ private struct MachineUsageLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
             HStack(spacing: Spacing.s) {
-                Label(machine.machine, systemImage: SessionsCopy.machineSymbol(machine.machine))
-                    .font(.hub.meta.weight(.medium))
+                Label(
+                    machine.account.map { "\(machine.machine) · \($0)" } ?? machine.machine,
+                    systemImage: SessionsCopy.machineSymbol(machine.machine)
+                )
+                .font(.hub.meta.weight(.medium))
                 Spacer(minLength: 0)
                 if let seen = machine.observedAt {
                     Text(seenText(seen))

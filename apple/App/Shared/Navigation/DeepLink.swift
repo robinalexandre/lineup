@@ -90,6 +90,13 @@ enum DeepLink: Hashable, Sendable {
         case "activity" where segments.isEmpty:
             self = .route(.activity)
             return
+        case "trackers" where segments.isEmpty:
+            // The followed issues' push: Réglages › Fonctionnalités, where "Gestionnaires de tickets" is.
+            self = .route(.settings(.section(.features)))
+            return
+        case "tools" where segments.isEmpty:
+            self = .route(.settings(.tools))
+            return
         case "repos" where segments.isEmpty:
             self = .route(.dev(.repos(nil)))
             return
@@ -183,6 +190,7 @@ enum DeepLink: Hashable, Sendable {
         case .settings(.dreams): components.host = "dreams"
         case .settings(.placesHome): components.host = "places"
         case .settings(.mailsHome): components.host = "mails"
+        case .settings(.tools): components.host = "tools"
         case .activity: components.host = "activity"
         case .projects(.plan(let id, let space)):
             components.host = "project"

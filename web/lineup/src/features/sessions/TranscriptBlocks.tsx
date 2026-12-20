@@ -12,6 +12,7 @@ import { clock, parseInstant } from '../../shared/format';
 import { sessionsCopy } from './copy';
 import { Glyph } from './Glyph';
 import { Markdown, MarkedText } from './Markdown';
+import { rewindCopy } from './rewind/copy';
 import { agentWorkStatus, formatDuration, shortToolName, toolSummary } from './model';
 
 /** A message longer than this folds until "Afficher la suite". */
@@ -55,6 +56,13 @@ export interface BlockContext {
   inAgent: boolean;
   needle?: string;
   onCopy: (text: string) => void;
+  /** "Rewind to here" and "Fork from here" on the user's messages (§8.25); absent where not offered. */
+  rewind?: {
+    enabled: boolean;
+    why: string | null;
+    onRewind: (message: Message) => void;
+    onFork: (message: Message) => void;
+  };
 }
 
 /** What the user typed: a block on the grouped background; commands and shell input as capsules. */
@@ -103,6 +111,28 @@ export function PromptBlock({
           <Glyph name="image" size={13} />
           {sessionsCopy.transcript.images(message.images)}
         </p>
+      ) : null}
+      {context.rewind && message.kind === 'prompt' && message.role === 'user' && message.origin !== 'system' && message.uuid ? (
+        <div className="prompt-block__actions" role="group" aria-label={rewindCopy.actions} title={context.rewind.why ?? undefined}>
+          <button
+            type="button"
+            className="button button--plain"
+            disabled={!context.rewind.enabled}
+            aria-label={rewindCopy.rewindLabel}
+            onClick={() => context.rewind?.onRewind(message)}
+          >
+            {rewindCopy.rewind}
+          </button>
+          <button
+            type="button"
+            className="button button--plain"
+            disabled={!context.rewind.enabled}
+            aria-label={rewindCopy.forkLabel}
+            onClick={() => context.rewind?.onFork(message)}
+          >
+            {rewindCopy.fork}
+          </button>
+        </div>
       ) : null}
     </div>
   );

@@ -92,6 +92,7 @@ CATEGORIES = frozenset(
         "session.failed",
         "session.stopped",
         "channel.down",
+        "tool.request",
     }
 )
 ENVIRONMENTS = ("sandbox", "production")

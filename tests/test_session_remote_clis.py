@@ -42,7 +42,7 @@ def ask(found, kind, target=None):
 
 def test_a_scan_says_version_latest_and_a_yes_or_no_for_sign_in(paired, said):
     found = runner(paired)
-    claude, codex = ask(found, "scan")["clis"]
+    claude, codex, *_ = ask(found, "scan")["clis"]
     assert claude["id"] == "claude" and claude["version"] == "2.1.5"
     assert claude["latest"] == "2.2.0" and claude["outdated"] is True
     assert claude["signed_in"] is True and claude["can_update"] is True
@@ -52,7 +52,7 @@ def test_a_scan_says_version_latest_and_a_yes_or_no_for_sign_in(paired, said):
 
 def test_a_program_that_is_not_here_is_only_marked_so(paired, said, monkeypatch):
     monkeypatch.setattr(sr, "installed", lambda program: False)
-    claude, _ = ask(runner(paired), "scan")["clis"]
+    claude, *_ = ask(runner(paired), "scan")["clis"]
     assert claude["installed"] is False and claude["version"] is None
     assert claude["signed_in"] is None and said[0] == []
 

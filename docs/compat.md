@@ -104,13 +104,30 @@ to another agent or model, and continuing one after its usage limit resets
 new routes and an optional `continuations` list on `GET /sessions/usage`: an app offers
 them only where the name is listed, an older app never calls them and ignores the list, and
 the runner is unchanged.
+A coordinator session's workers (`sessions_workers`, listed with `sessions`,
+[hub-api.md §8.24](hub-api.md#824-a-coordinator-session-and-its-workers)) are new routes,
+two optional fields on a session (`worker_of`, `workers`) and on a claimed message
+(`coordinator`, `workers`), and an optional `workers` on the runner's poll, off until turned on
+for a computer: an app shows the dock and the settings only where the name is listed, and an
+older app never calls them and shows workers as plain sessions. A runner older than 1.23 ignores
+the fields and gives no session the `lineup` command; the settings say it needs an update. An
+older hub sends no such field, so runner 1.23 offers the command to nobody.
 Several items of a PR sent in one message (`dev_batch_send`, listed with `sessions`,
 [hub-api.md §8.5](hub-api.md#85-a-pull-requests-or-a-runs-news-sent-to-its-session)) is the
 draft's new topic `batch` with its optional `items`: an older server lists no such name, so the
 app offers one send per item as before; an older app never asks. GitHub's auto-merge
 (`dev_auto_merge`, listed with `dev`, [hub-api.md §7.4](hub-api.md#74-a-pull-requests-conversation-and-its-actions-github-only))
 adds one route and an optional `auto_merge` field on the conversation: an older app skips
-the field, an older server lists no name and the app shows no auto-merge toggle.
+the field, an older server lists no name and the app shows no auto-merge toggle. Reviewers
+asked and removed, a PR's title and description edited, and only a run's failed jobs re-run
+(`dev_pr_manage`, listed with `dev`, same section) add two routes, the optional `failed_only`
+of the run re-run and the optional `title`, `description` and `reviewers` of the conversation:
+an older app skips the fields, an older server lists no name and the app offers none of it.
+Files viewed (`dev_pr_viewed`), the merge queue (`dev_merge_queue`), stacked PRs
+(`dev_pr_stacks`) and review threads resolved after a push (`dev_thread_resolve`), all listed
+with `dev`, add only new routes, none changes an existing answer: an older app never asks, an
+older server lists no name and the app shows no viewed box, no queue entry, no stack and no
+thread choice.
 
 A watch's radius in metres (`watches_radius_m`, listed with `watches`,
 [hub-api.md §26](hub-api.md#26-watches)) is one new field, `radius_m`, beside `radius_km`.
@@ -221,6 +238,8 @@ shows no version and no "needs update". An uploader 1.6 sends `uploader_version`
 status, which an older hub skips as an unknown field; an older uploader sends none, and the
 hub then never claims it is outdated.
 
+Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor's CLI (`gemini`, `opencode`, `copilot`, `cursor`, runner 1.22) use the same fields: a runner older than 1.22 never reports them, so no command for them is queued for it, and an older hub leaves them out of the agents a runner reports (it skips an agent it does not know), so an older hub or runner shows what it always showed. Their models, modes (`agents[].modes`, `Command.agent_mode`) and the minimum release shown with their program (`Cli.minimum`, `Cli.meets_minimum`) come with runner 1.23: an older runner reports no mode, so the hub refuses one in words, and an older hub or app skips the fields and shows no picker. An app or hub that sends only `auto` for one of these agents gets `default`: `auto` never selects a mode that approves everything by itself (`agents[].modes[].allowed`, `confirm_skip_all`, `Command.skip_confirmed`: an explicit, confirmed choice, on a computer that allowed it).
+
 Other coding agents (`sessions_agents`, same section) are optional fields only: `agent` and
 `native_id` on a session, `agents` on a computer and `agent` on a command and on a start's
 body. An older app never sends `agent` (it checks the name) and shows every session as Claude
@@ -292,6 +311,33 @@ request. Nothing the hub answers can name a path, a branch or a command: a reque
 id the runner gave, and the runner re-checks its own record, its folder and its `manage`
 switch (on by default, separate from `cleanup`, which keeps deciding the automatic removal).
 
+A computer's MCP servers and skills (`computers_mcp`, [hub-api.md §8.23](hub-api.md#823-a-computers-mcp-servers-and-skills))
+adds routes, a runner route, one new optional field on the runner's poll (`mcp_set`: its own
+switch), one on the poll answer (`mcp_requests`) and an optional `mcp` object in a run's `rights`.
+An app shows the list and the off switch only on a hub that lists the feature, and a session's
+rights page shows the section only when `rights.mcp` is there; an older hub answers `404` on the
+routes and an older app ignores the field. A runner older than 1.22 ignores `mcp_requests`: the
+hub reports it as `runner: "needs_update"` and refuses a request with `409 runner_too_old`. A
+runner 1.22 on an older hub never receives a request. The hub's expected runner version rises to
+1.22. Nothing the hub answers can name a command, an address or a path: a request holds an agent
+and a name from the last scan, the runner reads only the agents' own files, starts nothing, and
+keeps the off list in its own `remote.json`, never in the agents' configuration. A real check of
+one server (`POST …/agent-mcp/health`, `probe` and `checked` on the computer's MCP answer) needs
+runner 1.23 and its own switch `mcp --health allow` (off by default): an older app ignores the
+new fields, an older runner is refused with `409 runner_too_old`.
+
+Several accounts per agent on a computer (`computers_accounts`, [hub-api.md §8.27](hub-api.md#827-several-accounts-per-agent-and-what-the-agents-did))
+adds routes, two runner routes, one new field on the poll answer (`account_requests`) and an optional
+`account` (an id) on `PUT /sessions/usage` and on each machine of `GET /sessions/usage`. An app shows the
+accounts only on a hub that lists the feature; an older hub answers `404`, and an older app ignores
+the new fields. A runner older than 1.23 ignores `account_requests`: the hub reports it as
+`runner: "needs_update"` and refuses a request with `409 runner_too_old`. A runner 1.23 on an older hub
+never receives a request, and an older hub ignores the `account` it is sent. The hub's expected runner
+version rises to 1.23. A computer with one account behaves exactly as before. Nothing the hub
+answers can name a path, an email or a token: a request holds an agent and an id the runner declared,
+and the runner checks it again. The agents' stats (`sessions_stats`, `GET /sessions/stats`) add one
+route and nothing to upload.
+
 A computer's agent programs (`computers_clis`, [hub-api.md §8.18](hub-api.md#818-a-computers-agent-programs))
 adds routes, a runner route, two new optional fields on the runner's poll (`cli_update`,
 `cli_auto`: its own switches) and a new optional field on the poll answer (`cli_requests`). An
@@ -326,6 +372,29 @@ only when it still belongs to that session's folder and its own switch `ports al
 default) is on. No preview goes through the hub: an app opens the address the user set on the
 computer.
 
+Commit, push and open a pull request from a session (`sessions_git`,
+[hub-api.md §8.19](hub-api.md#819-commit-push-and-open-a-pull-request-from-a-session)) adds
+routes, one runner route, one optional field on the runner's poll (`git_writes`, its own switch)
+and one on the poll answer (`git_requests`). An app offers it only on a hub that lists the
+feature; an older hub answers `404`. A runner older than 1.21 ignores `git_requests`: the hub
+refuses with `409 runner_too_old`. The hub's expected runner version rises to 1.21. A write
+holds a session id and what the user read (a message, a fingerprint, a head commit), never a
+path, a branch or a command; the computer's own switch `git on` is off by default.
+Drafted texts (`POST …/git/draft`, `GET …/git/fix-draft`, a `draft` request kind and `scope`)
+need runner 1.23: an older runner makes the hub answer `409 runner_too_old` and an app hides
+"Draft from the changes"; a hub without a model answers `503 no_model`.
+A terminal in a session's folder (`sessions_terminal`, [hub-api.md §8.22](hub-api.md#822-a-terminal-in-a-sessions-folder))
+adds routes, two runner routes, one optional field on the runner's poll (`terminal`, its own
+switch), one on the poll answer (`terminal_requests`), a `terminal` field on each computer of
+`GET /sessions/remote` and a `terminal` block on `GET /sessions/{id}/rights`. An app offers a
+terminal only on a hub that lists the feature; an older hub answers `404`. A runner older than
+1.22 never says `terminal`, so the hub refuses to open one for it (`409 terminal_off`,
+`runner_too_old`) and ignores `terminal_requests`; a runner 1.22 on an older hub gets no
+request. The hub's expected runner version rises to 1.22. Nothing the hub sends names a
+command, a path or a program: a request holds a session id and a size, and the runner runs
+the user's own shell in the folder it already knows for that session, only with its own
+switch `terminal on` (off by default) and never on Windows.
+
 A session's queue under the user's hand (`sessions_queue`, [hub-api.md §8.17](hub-api.md#817-a-sessions-queue-under-the-users-hand))
 adds routes, an optional `pausable` field on a send, four optional fields on a command
 (`editable`, `paused`, `retryable`, `cut_off`), an optional `cut_off` on the runner's `done`
@@ -346,6 +415,49 @@ supports it: the hub then drops the field (`409 unsupported` on `send-now`). A r
 reports the new `held` values only for a command that carries `take_over`, which an older hub
 never sends. An older app shows those two values as a plain "waiting". The hub's expected runner
 version rises to 1.20.
+
+A session's own status (`sessions_status`, hub-api.md §8.20) adds a route and three summary
+fields (`status_line`, `phase`, `status_at`); an older hub sends none and the apps show nothing.
+Connected tools (`mcp_server`, [hub-api.md §39](hub-api.md#39-connected-tools-an-mcp-server)) are
+new routes, a row kind (`tool`) sent to an app that asks for `needs_you=1`, and a push kind
+(`tool.request`) with its category. An app that does not know them skips the row and shows the
+push as its text; the request then waits for another app, or expires with nothing sent. A push
+relay older than this release refuses the kind, so that push is lost and the row still shows. An
+older hub lists no `mcp_server` and the apps show no screen.
+A session's files (`sessions_files`, [hub-api.md §8.21](hub-api.md#821-a-sessions-files)) adds
+three app routes, one runner route, two optional fields on the runner's poll (`files` and
+`files_upload`, its own switches) and one on the poll answer (`file_requests`). An app shows a
+session's files only on a hub that lists the feature; an older hub answers `404`. A runner older
+than 1.22 ignores `file_requests` and never answers: the hub refuses with `409 runner_too_old`.
+The hub's expected runner version rises to 1.22. Nothing is stored on the hub and no path or
+command is ever sent to be run: a request names a session and a relative path, the runner checks
+it against its own folders, never reads a `.env`-like or key file, a link or an ignored file, and
+adds a file only with its second switch (`files --upload allow`, off by default), never over an
+existing one.
+
+Rewinding a session to a message and forking it (`sessions_rewind`,
+[hub-api.md §8.25](hub-api.md#825-rewind-to-a-message-and-fork-a-session)) adds four app routes,
+one runner route, a `fork` field on a start command, a `uuid` on the user messages of
+`GET /sessions/{id}/messages`, a `rewind` flag in an agent's `supports`, two poll fields
+(`rewind`, `rewind_files`) and `rewind_requests` on the poll answer. An older hub lists no
+feature and the apps show no action; an agent or a runner older than 1.23 reports no `rewind`
+support, and the routes refuse in words (`409 agent_unsupported`, `409 runner_too_old`). An
+older app ignores the new fields. The hub's expected runner version rises to 1.23. The runner
+never trusts the hub for what it writes: files only after a list the user saw and that still
+holds, only with its own second switch (`rewind --files allow`, off by default), a copy of the
+current files kept first, nothing while the session works, and no fork of code that may come
+from a fork.
+
+The message box's menus (`sessions_slash` and `sessions_saved_prompts`,
+[hub-api.md §8.26](hub-api.md#826-the-message-box--files--commands-and-skills-saved-prompts)) add
+one app route for a session's commands and skills, two for saved prompts, a `slash` flag in an
+agent's `supports` and a `commands` kind on the request channel of §8.23, which also gains the
+`not_allowed` code. An older hub lists neither feature and the apps show no `/` menu and no saved
+prompts; a runner older than 1.23 reports no `slash` support and the route answers `409
+runner_too_old`, which the apps say in words. `@` reuses the files routes of §8.21 and needs
+nothing new. An older app ignores the new fields and the two new features. The runner reads
+names and one line of description only, from folders the computer offers to the app, and the hub
+cleans and redacts them again.
 
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is

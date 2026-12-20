@@ -98,6 +98,7 @@ CATEGORIES: dict[str, bool] = {
     "session_failed": True,
     "session_stopped": True,
     "channel_down": True,
+    "tool_request": True,
 }
 LEVELS = {
     "pr.attention": "active",
@@ -120,6 +121,7 @@ LEVELS = {
     "session.failed": "active",
     "session.stopped": "passive",
     "channel.down": "active",
+    "tool.request": "time-sensitive",
 }
 # The state (apple/DESIGN.md §4.2) whose word leads each kind's title, so a push reads like
 # the row it opens; an event names its own when its item says otherwise (``Event.state``).
@@ -145,6 +147,7 @@ STATES = {
     "session.failed": "failed",
     "session.stopped": "idle",
     "channel.down": "needs_you",
+    "tool.request": "needs_you",
 }
 # A handoff's run, by its note's status; queued, scheduled and canceled ones are idle.
 RUN_STATES = {"running": "working", "needs-you": "needs_you", "done": "done", "failed": "failed"}
@@ -161,6 +164,7 @@ EVENT_KINDS = {
     "chat": "chat",
     "session": "session",
     "channel": "chat",
+    "tool": "chat",
 }
 BADGES = ("pro", "all", "none")
 ENVIRONMENTS = ("sandbox", "production")

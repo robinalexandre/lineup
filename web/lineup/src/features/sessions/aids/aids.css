@@ -1,0 +1,85 @@
+/* The @ and / menus above the message box, and the saved prompts menu beside the history button. */
+.remote-composer__box {
+  position: relative;
+}
+.aids-menu {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: calc(100% + var(--space-xs));
+  z-index: 30;
+  max-height: min(18em, 50vh);
+  overflow-y: auto;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-lg);
+  background: var(--background-elevated, var(--background));
+  box-shadow: var(--shadow-popover, 0 6px 24px rgb(0 0 0 / 0.18));
+}
+.aids-menu__list {
+  display: grid;
+  margin: 0;
+  padding: var(--space-xs);
+  list-style: none;
+}
+.aids-menu__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-s);
+  align-items: baseline;
+  /* A comfortable touch target. */
+  min-height: 44px;
+  padding: var(--space-xs) var(--space-s);
+  border-radius: var(--radius-md, 8px);
+  cursor: pointer;
+}
+.aids-menu__item.is-active {
+  background: var(--fill-tertiary, var(--fill-quaternary));
+}
+.aids-menu__primary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aids-menu__secondary {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aids-menu__notice {
+  margin: 0;
+  padding: var(--space-s) var(--space-m);
+}
+.saved-menu {
+  width: min(24em, 86vw);
+}
+.saved-menu__group {
+  display: grid;
+  gap: 2px;
+}
+.saved-menu__group > p {
+  margin: var(--space-xs) var(--space-xs) 0;
+}
+.saved-menu__items {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.saved-menu__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  padding-block-start: var(--space-xs);
+  border-block-start: 1px solid var(--separator);
+}
+.saved-where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+@media (pointer: coarse) {
+  .saved-menu .remote-history__item {
+    min-height: 44px;
+  }
+}

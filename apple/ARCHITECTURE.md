@@ -70,7 +70,8 @@ launch argument `-HubMock 1`. Older text that says "Hub" for the app means Lineu
 | Offline cache | **A file cache of Codable snapshots**, not SwiftData | See §5 |
 | Networking | `URLSession` with async/await, one `actor HubClient` | No dependency |
 | Secrets | Keychain, shared access group | Token readable by the widget and notification extensions |
-| Markdown | `swift-markdown` (Apple) parsed into native views | The only third-party package. No web view anywhere |
+| Markdown | `swift-markdown` (Apple) parsed into native views | No web view anywhere |
+| Terminal | `SwiftTerm` (MIT, `TerminalView` for UIKit and AppKit) in a session's terminal screen, pinned to an exact release in `project.yml`, linked into the two apps only | The only third-party package that is not Apple's. It draws what the hub sends and sends keys back; it opens no connection of its own |
 | Charts | Swift Charts | System |
 | Tests | Swift Testing for `HubKit`; a small XCUITest smoke suite per platform | |
 
@@ -1006,8 +1007,11 @@ the repository does not hold for Xcode Cloud: it installs XcodeGen, writes
 `Config/Signing.xcconfig` from the workflow's environment variables (`LINEUP_TEAM_ID`
 required; `LINEUP_BUNDLE_ID`, `LINEUP_APP_GROUP`, `LINEUP_KEYCHAIN_SERVICE`, `LINEUP_ID_PREFIX`,
 `LINEUP_LINK_HOST` and `LINEUP_UNIVERSAL_LINKS` optional, §0), generates
-the project and copies HubKit's `Package.resolved` into it, since Xcode Cloud resolves no
-package by itself. No key lives in the repository. The testers' "What to test" is written
+the project and copies `apple/Package.resolved` into it, since Xcode Cloud resolves no
+package by itself. After changing a package in `project.yml` or HubKit, build the app once: Xcode
+writes the app's pins over `Packages/HubKit/Package.resolved`. Copy that file to
+`apple/Package.resolved`, then restore HubKit's own pins with `git checkout` or `swift test`. SwiftTerm has a build plugin: Xcode asks to trust it on the first
+build, and `xcodebuild` needs `-skipPackagePluginValidation`. No key lives in the repository. The testers' "What to test" is written
 for each build by `ci_scripts/ci_post_xcodebuild.sh` into `TestFlight/WhatToTest.<locale>.txt`
 (Xcode Cloud reads `TestFlight/` next to the project): `ci_scripts/testflight_notes.sh` lists
 the latest feat, fix and perf pull requests that touched `apple/`, newest first, under the

@@ -31,6 +31,9 @@ final class SessionsRemoteStore {
     /// there after the app was closed and opened again.
     private(set) var queued: [QueuedSessionMessage] = []
     private var answerProblems: [String: String] = [:]
+    /// Text picked in a transcript ("Citer dans le message") that waits to go into that session's
+    /// composer, which takes it as soon as it shows (#570). Never sent anywhere.
+    private(set) var quotes: [String: String] = [:]
     /// The commands saved per repo for the `!` mode, as the hub last said (§8.4 "Quick commands").
     private(set) var quickCommands = QuickCommandsPage()
     /// Each repo's prompt template for issue starts, as the hub last said.
@@ -296,6 +299,16 @@ final class SessionsRemoteStore {
         commands[sessionID] = commands(for: sessionID).filter { $0.id != message.shownID }
     }
 
+    /// A message in a mode that approves everything by itself, confirmed by the user for this message
+    /// alone: sent at once and shown once the hub answered, never put in the outbox (it must not run
+    /// later, by surprise). Refused or offline, it throws and the composer keeps the text; the same key
+    /// sends it once, whatever the number of tries after a lost connection.
+    func sendConfirmed(_ message: RemoteSend, key: String) async throws(APIError) -> RemoteCommand {
+        let command = try await repository.client.send(Routes.SessionsRemote.send(message).idempotencyKey(key)).command
+        remember(command)
+        return command
+    }
+
     /// A shell command the user typed and confirmed: sent at once and only then shown, never put
     /// in the outbox (a command must not run later, by surprise). Refused or offline, it throws
     /// and the composer keeps the command with why. The same key sends it once, whatever the
@@ -311,6 +324,54 @@ final class SessionsRemoteStore {
     /// ended, the sent list still names it. Kept in memory only.
     func shellText(of command: RemoteCommand) -> String? {
         command.text ?? shellTexts[command.id]
+    }
+
+    // MARK: Terminals (hub-api.md §8.22)
+
+    /// Opens a terminal in the session's folder; only called once the user confirmed. Nothing here
+    /// is kept, queued or cached: a key typed must never run later.
+    func openTerminal(sessionID: String, cols: Int, rows: Int, key: String) async throws(APIError) -> RemoteTerminal {
+        try await repository.client.send(
+            Routes.SessionTerminals.open(TerminalOpen(sessionID: sessionID, cols: cols, rows: rows), idempotencyKey: key)
+        ).terminal
+    }
+
+    func readTerminal(_ id: String, after: Int, wait: Int) async throws(APIError) -> TerminalOutput {
+        try await repository.client.send(Routes.SessionTerminals.output(id, after: after, wait: wait))
+    }
+
+    func typeInTerminal(_ id: String, data: String) async throws(APIError) {
+        _ = try await repository.client.send(Routes.SessionTerminals.input(id, data: data))
+    }
+
+    func resizeTerminal(_ id: String, cols: Int, rows: Int) async throws(APIError) {
+        _ = try await repository.client.send(Routes.SessionTerminals.resize(id, cols: cols, rows: rows))
+    }
+
+    func closeTerminal(_ id: String) async throws(APIError) {
+        _ = try await repository.client.send(Routes.SessionTerminals.close(id))
+    }
+
+    // MARK: Messages recalled in the composer (#570)
+
+    /// The last messages sent from this device to the session, newest first; never a `!` command.
+    func promptHistory(for sessionID: String) async -> [String] {
+        await repository.stores.local.promptHistory(for: sessionID)
+    }
+
+    /// A quote for the session's composer.
+    func quote(_ text: String, in sessionID: String) {
+        guard !ComposerAids.quote(of: text).isEmpty else { return }
+        quotes[sessionID] = text
+    }
+
+    /// The composer took it.
+    func takeQuote(for sessionID: String) -> String? {
+        quotes.removeValue(forKey: sessionID)
+    }
+
+    func rememberPrompt(_ text: String, for sessionID: String) async {
+        try? await repository.stores.local.rememberPrompt(text, for: sessionID)
     }
 
     // MARK: Quick commands (hub-api.md §8.4)

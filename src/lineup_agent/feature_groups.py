@@ -215,6 +215,19 @@ GROUPS: tuple[Group, ...] = (
                 doc="models.md",
             ),
             Item(
+                "mcp_server",
+                _l(
+                    "Other tools connected to Lineup",
+                    "D'autres outils connectés à Lineup",
+                    "Otras herramientas conectadas a Lineup",
+                    "连接到 Lineup 的其他工具",
+                ),
+                hub=("mcp_server",),
+                off={"CONNECTED_TOOLS": "false"},
+                default=True,
+                doc="mcp.md",
+            ),
+            Item(
                 "whatsapp",
                 _l("WhatsApp", "WhatsApp", "WhatsApp", "WhatsApp"),
                 hub=("whatsapp",),

@@ -1,0 +1,29 @@
+.dev-servers {
+  flex: none;
+  padding: var(--space-xs) var(--space-l);
+  border-bottom: 1px solid var(--separator);
+}
+.dev-servers__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dev-servers__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+}
+.dev-servers__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dev-servers__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

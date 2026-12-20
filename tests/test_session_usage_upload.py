@@ -366,3 +366,115 @@ def test_a_headless_runs_rate_limit_event_replaces_its_window(paths):
     assert not su.note_rate_limit(paths, {"type": "rate_limit_event", "rate_limit_info": {}})
     overage = {"rate_limit_info": {"rateLimitType": "overage", "utilization": 1, "resetsAt": 1}}
     assert not su.note_rate_limit(paths, overage)
+
+
+# --- The Codex plan's windows (API §8.6, source "codex") --------------------------------
+
+
+def codex_count(at: str, total: int, limits: Any) -> dict[str, Any]:
+    usage = {"input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 5}
+    return {
+        "timestamp": at,
+        "type": "event_msg",
+        "payload": {
+            "type": "token_count",
+            "info": {
+                "total_token_usage": {"total_tokens": total},
+                "last_token_usage": {**usage, "total_tokens": 15},
+            },
+            "rate_limits": limits,
+        },
+    }
+
+
+def test_codex_windows_are_read_from_a_token_count_event():
+    both = codex_count(
+        "2026-12-13T09:00:06.000Z",
+        15,
+        {
+            "primary": {"used_percent": 12.0, "window_minutes": 300, "resets_at": 1765627200},
+            "secondary": {"used_percent": 40, "window_minutes": 10080, "resets_in_seconds": 3600},
+        },
+    )
+    found = su.codex_rate_limits(both)
+    assert found is not None
+    assert found["five_hour"] == {"used_percentage": 12.0, "resets_at": 1765627200.0}
+    # A relative reset counts from the reading.
+    assert found["seven_day"]["resets_at"] == found["observed_at"] + 3600
+    assert found["seven_day"]["used_percentage"] == 40
+    # The window is told by its length, not by primary or secondary.
+    swapped = codex_count(
+        "2026-12-13T09:00:06.000Z",
+        15,
+        {"primary": {"used_percent": 7, "window_minutes": 10080, "resets_at": 1765627200}},
+    )
+    assert list(su.codex_rate_limits(swapped)) == ["observed_at", "seven_day"]
+    assert su.codex_rate_limits(codex_count("2026-12-13T09:00:06.000Z", 15, None)) is None
+    assert su.codex_rate_limits({"type": "response_item", "payload": {}}) is None
+    odd = {"primary": {"used_percent": 1, "window_minutes": 1440, "resets_at": 1765627200}}
+    assert su.codex_rate_limits(codex_count("2026-12-13T09:00:06.000Z", 15, odd)) is None
+
+
+def test_the_newer_reading_of_a_codex_window_wins():
+    older = {"observed_at": 100.0, "five_hour": {"used_percentage": 50, "resets_at": 9.0}}
+    newer = {
+        "observed_at": 200.0,
+        "five_hour": {"used_percentage": 20, "resets_at": 99.0},
+        "seven_day": {"used_percentage": 3, "resets_at": 99.0},
+    }
+    merged = su.merge_codex_limits(newer, older)
+    assert merged["five_hour"]["used_percentage"] == 20
+    assert merged["seven_day"]["used_percentage"] == 3
+    assert su.merge_codex_limits(older, newer)["five_hour"]["used_percentage"] == 20
+    assert su.merge_codex_limits(None, None) is None
+
+
+def test_a_codex_rollout_batch_carries_its_windows_apart_from_its_counts(paths, tmp_path):
+    now = time.time()
+    reset = int(now + 3600)
+    path = tmp_path / "rollout-2026-12-13T09-00-00-0198a1b2-0000-7000-8000-000000000001.jsonl"
+    lines = [
+        codex_count(
+            "2026-12-13T09:00:06.000Z",
+            15,
+            {"primary": {"used_percent": 12, "window_minutes": 300, "resets_at": reset}},
+        ),
+        # The same totals again, carrying only a newer rate limit: no second count.
+        codex_count(
+            "2026-12-13T09:00:07.000Z",
+            15,
+            {"primary": {"used_percent": 14, "window_minutes": 300, "resets_at": reset}},
+        ),
+    ]
+    write_lines(path, lines)
+    source = su.Source(path, "k", "0198a1b2-0000-7000-8000-000000000001", "main", kind="codex")
+    record = su._fresh(source)
+    batch = su._read_batch(source, record, su.Run(None, "mac", None), 50)  # type: ignore[arg-type]
+    assert batch is not None
+    counts = batch[5]
+    assert len(counts.usage) == 1
+    assert counts.limits["five_hour"]["used_percentage"] == 14
+    # Kept on the computer, apart from Claude's, and joined with what was kept.
+    assert su.keep_codex_limits(paths, counts.limits, now=now)
+    kept = su.read_limits(paths, now, codex=True)
+    assert kept["source"] == "codex"
+    assert kept["five_hour"]["used_percentage"] == 14
+    assert su.read_limits(paths, now) is None
+
+
+def test_codex_windows_are_sent_with_their_own_source(paired, hub):
+    now = time.time()
+    su.write_json(
+        paired.codex_limits,
+        {"observed_at": now, "five_hour": {"used_percentage": 33, "resets_at": now + 3600}},
+    )
+    client = su.Client(hub.url, su.load_token(paired))
+    state: dict[str, Any] = {}
+    assert su.send_limits(paired, client, "mac", state, now=now, codex=True)
+    (sent,) = hub.limits
+    assert sent["source"] == "codex"
+    assert sent["five_hour"]["used_percentage"] == 33
+    assert "codex_limits" in state and "limits" not in state
+    report = su.status(paired)
+    assert report["codex_limits"]["five_hour"]["used_percentage"] == 33
+    assert "Codex usage" in su.render_status(report)

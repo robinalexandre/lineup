@@ -5,7 +5,9 @@ import HubCore
 
 extension MockServer {
     func sessionsRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
+        if parts == ["remote", "saved-prompts"] { return try savedPromptsRoute(request) }
         if parts.first == "remote" { return try sessionsRemoteRoute(request, parts: Array(parts.dropFirst())) }
+        if parts.count == 2, parts[1] == "slash-commands" { return try slashCommandsRoute(request, session: parts[0]) }
         if ["PUT", "DELETE"].contains(request.method), parts.count >= 3, parts[1] == "pr-links" {
             return try prLinkRoute(request, parts: parts)
         }
@@ -13,9 +15,21 @@ extension MockServer {
             return try manageRoute(request, id: parts[0])
         }
         if parts.count >= 2, parts[1] == "changes" { return try sessionChangesRoute(request, parts: parts) }
+        if parts.count >= 2, parts[1] == "files" { return try sessionFilesRoute(request, parts: parts) }
+        if parts.count >= 2, parts[1] == "git" { return try sessionGitRoute(request, parts: parts) }
+        if parts.count >= 2, parts[1] == "rewind" || parts[1] == "fork" { return try sessionRewindRoute(request, parts: parts) }
+        if parts == ["workers", "settings"] || (parts.count >= 2 && parts[1] == "workers") {
+            return try sessionWorkersRoute(request, parts: parts)
+        }
         if parts.first == "alerts" { return try sessionAlertsRoute(request, parts: parts) }
+        if parts.count >= 3, parts[0] == "computers", parts[2] == "agent-accounts" {
+            return try agentAccountsRoute(request, parts: parts)
+        }
         guard request.method == "GET" else { throw .forbidden }
         let id = parts.first ?? ""
+        if parts == ["stats"] {
+            return .json(sessionStats(scope: request.value("space").flatMap(Scope.init(rawValue:)) ?? .all))
+        }
         if parts.count == 2, parts[1] == "rights" { return try sessionRightsRoute(id) }
         if parts == ["usage"] { return .json(planUsage()) }
         if parts == ["computers"] { return .json(computersStatus()) }
@@ -47,7 +61,9 @@ extension MockServer {
 
         case "*/messages":
             guard let session = db.sessions.first(where: { $0.id == id }) else { throw .notFound }
-            let all = messages(for: session, stream: request.value("stream") ?? "main")
+            let stream = request.value("stream") ?? "main"
+            let listed = withPromptIDs(messages(for: session, stream: stream), session: id)
+            let all = stream == "main" ? visible(listed, session: id) : listed
             let limit = min(max(Int(request.value("limit") ?? "") ?? 100, 1), 500)
             let slice: ArraySlice<Message>
             if let after = request.value("after").flatMap(Int.init) {
@@ -204,6 +220,24 @@ extension MockServer {
         db.sessions[index] = changes.applied(to: db.sessions[index])
         if let note = changes.note { db.sessionNotes[id] = note }
         return .json(SessionDetailOut(session: db.sessions[index], outline: [], agents: [], note: db.sessionNotes[id] ?? ""))
+    }
+
+    /// The prompts of the main transcript, each with its id (§8.25), in order.
+    func promptMessages(_ id: String) -> [Message] {
+        guard let session = db.sessions.first(where: { $0.id == id }) else { return [] }
+        return withPromptIDs(messages(for: session, stream: "main"), session: id)
+            .filter { $0.role == .user && $0.kind == .prompt }
+            .sorted { $0.index < $1.index }
+    }
+
+    /// A user's prompt carries the id a rewind or a fork names it by.
+    func withPromptIDs(_ list: [Message], session: String) -> [Message] {
+        list.map { message in
+            guard message.role == .user, message.kind == .prompt else { return message }
+            var copy = message
+            copy.uuid = Self.promptUUID(session: session, index: message.index)
+            return copy
+        }
     }
 
     private func messages(for session: SessionSummary, stream: String) -> [Message] {

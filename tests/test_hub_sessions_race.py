@@ -102,7 +102,7 @@ def test_a_branch_given_is_the_runs_prefix(client, app_token, runner):
     [
         ([{"agent": "claude"}], "runs"),
         ([{"agent": "claude"}] * 5, "runs"),
-        ([{"agent": "claude"}, {"agent": "gemini"}], "runs[1].agent"),
+        ([{"agent": "claude"}, {"agent": "aider"}], "runs[1].agent"),
         ([{"agent": "claude"}, {"agent": "claude", "model": "--yolo"}], "runs[1].model"),
         ([{"agent": "claude"}, {"agent": "claude", "model": "gpt-5"}], "runs[1].model"),
     ],

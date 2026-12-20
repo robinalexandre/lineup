@@ -135,6 +135,16 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     /// The line the user gave for what done means, shown on the session.
     public var doneMeans: String?
     public var hasNote: Bool?
+    /// What the session says of itself (§8.20, feature `sessions_status`): one line of text the
+    /// agent wrote, the phase it set (`todo`, `in_progress`, `in_review`, `done`) and when;
+    /// `nil` until it says something and from an older hub.
+    public var statusLine: String?
+    public var phase: String?
+    public var statusAt: Date?
+    /// The session that started this one, and how many workers it started itself (§8.24, feature
+    /// `sessions_workers`); `nil` for neither and from an older hub.
+    public var workerOf: SessionWorkerLink?
+    public var workers: SessionWorkerCount?
 
     public var isPinned: Bool { pinned == true }
     public var isArchived: Bool { archived == true }
@@ -148,8 +158,14 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         live: SessionLive? = nil, lastReply: String? = nil, cwd: String? = nil, agent: String? = nil,
         nativeID: String? = nil, agentsWorking: Int? = nil, remoteControlURL: String? = nil,
         pinned: Bool? = nil, archived: Bool? = nil, doneMeans: String? = nil, hasNote: Bool? = nil,
-        source: SessionSource? = nil
+        source: SessionSource? = nil, statusLine: String? = nil, phase: String? = nil, statusAt: Date? = nil,
+        workerOf: SessionWorkerLink? = nil, workers: SessionWorkerCount? = nil
     ) {
+        self.workerOf = workerOf
+        self.workers = workers
+        self.statusLine = statusLine
+        self.phase = phase
+        self.statusAt = statusAt
         self.pinned = pinned
         self.archived = archived
         self.doneMeans = doneMeans
@@ -189,7 +205,10 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     enum CodingKeys: String, CodingKey {
         case id, space, kind, machine, repo, worktree, branch, title, entrypoint, version
         case messages, prompts, prs, pr, open, state, agents, usage, live, cwd, agent, pinned, archived
-        case source
+        case source, phase, workers
+        case workerOf = "worker_of"
+        case statusLine = "status_line"
+        case statusAt = "status_at"
         case doneMeans = "done_means"
         case hasNote = "has_note"
         case nativeID = "native_id"
@@ -233,6 +252,18 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         return url
     }
 
+    /// The phase the session set, when it is one of the four the hub knows.
+    public var sessionPhase: SessionPhase? { phase.flatMap(SessionPhase.init(rawValue:)) }
+
+    /// The line the session wrote of itself, trimmed; `nil` when blank.
+    public var statusText: String? {
+        guard let line = statusLine?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty else { return nil }
+        return line
+    }
+
+    /// Whether the row has a phase or a line to show (§8.20).
+    public var hasStatus: Bool { sessionPhase != nil || statusText != nil }
+
     /// The coding agent, Claude Code when the hub names none.
     public var codingAgent: String { agent ?? MachineAgent.claude }
     public var isCodex: Bool { agent == MachineAgent.codex }
@@ -242,6 +273,15 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
         guard let repo else { return nil }
         return worktree.map { "\(repo)@\($0)" } ?? repo
     }
+}
+
+/// The phase a session sets for itself (§8.20, feature `sessions_status`). A phase this build
+/// does not know is left out of the row rather than shown raw.
+public enum SessionPhase: String, CaseIterable, Sendable {
+    case todo
+    case inProgress = "in_progress"
+    case inReview = "in_review"
+    case done
 }
 
 /// A terminal session's live state, as its computer's hooks report it at once (§8.3 `live`).
@@ -483,24 +523,31 @@ public struct MachinePlanUsage: Codable, Hashable, Sendable, Identifiable {
     /// `statusline` or `stream` (a session started from Lineup).
     public var source: String?
     public var windows: [PlanWindow]
+    /// The account these windows were read for, when it is not the computer's own (runner 1.23,
+    /// hub-api.md §8.27): an id, never a label the hub does not have.
+    public var account: String?
 
-    public init(machine: String, observedAt: Date? = nil, source: String? = nil, windows: [PlanWindow] = []) {
+    public init(
+        machine: String, observedAt: Date? = nil, source: String? = nil, windows: [PlanWindow] = [], account: String? = nil
+    ) {
         self.machine = machine
         self.observedAt = observedAt
         self.source = source
         self.windows = windows
+        self.account = account
     }
 
     public var id: String { machine }
 
     enum CodingKeys: String, CodingKey {
-        case machine, source, windows
+        case machine, source, windows, account
         case observedAt = "observed_at"
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         machine = try c.decode(String.self, forKey: .machine)
+        account = (try? c.decodeIfPresent(String.self, forKey: .account)) ?? nil
         observedAt = (try? c.decodeIfPresent(Date.self, forKey: .observedAt)) ?? nil
         source = (try? c.decodeIfPresent(String.self, forKey: .source)) ?? nil
         let read = (try? c.decodeIfPresent([Lenient<PlanWindow>].self, forKey: .windows)) ?? []
@@ -529,15 +576,22 @@ public struct PlanUsage: Codable, Hashable, Sendable {
     public var warnAt: Double
     public var machines: [MachinePlanUsage]
     public var overall: Overall?
+    /// The Codex plan's gauges (§8.6): the same object as this one, absent until a computer
+    /// reported Codex limits (and from an older hub).
+    public var codex: CodexPlanUsage?
 
-    public init(warnAt: Double = PlanUsage.defaultWarnAt, machines: [MachinePlanUsage] = [], overall: Overall? = nil) {
+    public init(
+        warnAt: Double = PlanUsage.defaultWarnAt, machines: [MachinePlanUsage] = [], overall: Overall? = nil,
+        codex: CodexPlanUsage? = nil
+    ) {
         self.warnAt = warnAt
         self.machines = machines
         self.overall = overall
+        self.codex = codex
     }
 
     enum CodingKeys: String, CodingKey {
-        case machines, overall
+        case machines, overall, codex
         case warnAt = "warn_at"
     }
 
@@ -547,6 +601,7 @@ public struct PlanUsage: Codable, Hashable, Sendable {
         let read = (try? c.decodeIfPresent([Lenient<MachinePlanUsage>].self, forKey: .machines)) ?? []
         machines = read.compactMap(\.value)
         overall = (try? c.decodeIfPresent(Overall.self, forKey: .overall)) ?? nil
+        codex = (try? c.decodeIfPresent(CodexPlanUsage.self, forKey: .codex)) ?? nil
     }
 
     /// What Sessions shows: nothing when no computer ever reported, « Usage unavailable »
@@ -571,6 +626,38 @@ public struct PlanUsage: Codable, Hashable, Sendable {
                 ? $0.usedPercentage > $1.usedPercentage : ($0.kind == "seven_day" && $1.kind != "seven_day")
         }
     }
+}
+
+/// The Codex plan (§8.6): `GET /sessions/usage`'s `codex`, the Claude plan's object without
+/// `continuations`. `plan` reads it as a `PlanUsage` so one view and one rule serve both.
+public struct CodexPlanUsage: Codable, Hashable, Sendable {
+    public var warnAt: Double
+    public var machines: [MachinePlanUsage]
+    public var overall: PlanUsage.Overall?
+
+    public init(warnAt: Double = PlanUsage.defaultWarnAt, machines: [MachinePlanUsage] = [], overall: PlanUsage.Overall? = nil) {
+        self.warnAt = warnAt
+        self.machines = machines
+        self.overall = overall
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case machines, overall
+        case warnAt = "warn_at"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        warnAt = (try? c.decodeIfPresent(Double.self, forKey: .warnAt)) ?? PlanUsage.defaultWarnAt
+        let read = (try? c.decodeIfPresent([Lenient<MachinePlanUsage>].self, forKey: .machines)) ?? []
+        machines = read.compactMap(\.value)
+        overall = (try? c.decodeIfPresent(PlanUsage.Overall.self, forKey: .overall)) ?? nil
+    }
+
+    /// The same figures as a plan with no Codex part of its own.
+    public var plan: PlanUsage { PlanUsage(warnAt: warnAt, machines: machines, overall: overall) }
+
+    public func state(now: Date) -> PlanUsage.State { plan.state(now: now) }
 }
 
 /// One computer's status (§8.9): each figure is `nil` when its computer could not read it, never 0.
@@ -1422,12 +1509,16 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     public var durationMS: Int?
     /// A `shell_output`'s exit status was 0; `nil` on the other kinds and from an older hub.
     public var ok: Bool?
+    /// A prompt's id for a rewind or a fork (hub-api.md §8.25); `nil` on the other kinds and from an
+    /// older hub.
+    public var uuid: String?
 
     public init(
         index: Int, ts: Date? = nil, role: MessageRole, kind: MessageKind, text: String? = nil,
         origin: MessageOrigin? = nil, images: Int = 0, tools: [ToolCall]? = nil, agent: MessageAgent? = nil,
-        durationMS: Int? = nil, ok: Bool? = nil
+        durationMS: Int? = nil, ok: Bool? = nil, uuid: String? = nil
     ) {
+        self.uuid = uuid
         self.ok = ok
         self.index = index
         self.ts = ts
@@ -1442,7 +1533,7 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case index, ts, role, kind, text, origin, images, tools, agent, ok
+        case index, ts, role, kind, text, origin, images, tools, agent, ok, uuid
         case durationMS = "duration_ms"
     }
 
@@ -1478,6 +1569,7 @@ extension Message {
         agent = try c.decodeIfPresent(MessageAgent.self, forKey: .agent)
         durationMS = try c.decodeIfPresent(Int.self, forKey: .durationMS)
         ok = (try? c.decodeIfPresent(Bool.self, forKey: .ok)) ?? nil
+        uuid = (try? c.decodeIfPresent(String.self, forKey: .uuid)) ?? nil
     }
 }
 

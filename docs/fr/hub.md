@@ -1,6 +1,6 @@
 ---
 source: docs/hub.md
-source-sha256: 7e89788dbeedbb94e944a52cba3cde6531b611fa6a5fc4c3d5e1d40c17b1c6fa
+source-sha256: 2a20f98327aeb316900adee08fb8bf90224ad902afc8241327de118fc770e581
 ---
 
 # Le hub : l'API de l'app Lineup
@@ -536,7 +536,7 @@ fait entre-temps ne laisse jamais une référence sans ses objets.
 
 | Dans l'archive | Laissé de côté, et pourquoi |
 |---|---|
-| `hub.sqlite`, `sessions.sqlite` (sauf avec `--no-sessions`), `chat.sqlite`, `settings.json`, `features.json`, `github.json`, `push-relay.json`, `location.json`, `places.json`, `location-settings.json`, `dev-repos.json`, `dev-provider-sync.json`, `server-settings.json`, `pr-notes.json`, `session-change-notes.json` ; `kb-store/notes.git` (les notes de la base de connaissances sur le serveur, du volume `kb_store`) | `cache.json`, `pr-snapshot.json`, `kb-graph.json`, `github-sync.json` : reconstruits par le serveur (depuis le dépôt de notes, kb ou GitHub), certains déchiffrés. `location-history.sqlite` : une sauvegarde garderait vos positions plus longtemps que les jours que vous avez choisis. `handoff-key` : quiconque détient l'archive pourrait signer des notes qui tournent sur vos ordinateurs ; une clé perdue est recréée et déclarée de confiance une nouvelle fois. `chat-files/` : les fichiers et messages vocaux de la discussion, gardés seulement `FILES_KEEP_DAYS`. `dev-tokens.json` : les jetons des hébergeurs de code ; se reconnecter est plus sûr qu'une archive qui lit vos dépôts. `server-secrets.json` : les clés et jetons saisis dans les feuilles Configurer de l'app ; à ressaisir, pour la même raison. `session-changes/` : les derniers changements de chaque session, relus sur son ordinateur. `kb-token` : recréé ; le volume de kb (`kb_data`) : son index et son modèle, reconstruits. |
+| `hub.sqlite`, `sessions.sqlite` (sauf avec `--no-sessions`), `chat.sqlite`, `mcp.sqlite`, `settings.json`, `features.json`, `github.json`, `push-relay.json`, `location.json`, `places.json`, `location-settings.json`, `dev-repos.json`, `dev-provider-sync.json`, `server-settings.json`, `pr-notes.json`, `session-change-notes.json` ; `kb-store/notes.git` (les notes de la base de connaissances sur le serveur, du volume `kb_store`) | `cache.json`, `pr-snapshot.json`, `kb-graph.json`, `github-sync.json` : reconstruits par le serveur (depuis le dépôt de notes, kb ou GitHub), certains déchiffrés. `location-history.sqlite` : une sauvegarde garderait vos positions plus longtemps que les jours que vous avez choisis. `handoff-key` : quiconque détient l'archive pourrait signer des notes qui tournent sur vos ordinateurs ; une clé perdue est recréée et déclarée de confiance une nouvelle fois. `chat-files/` : les fichiers et messages vocaux de la discussion, gardés seulement `FILES_KEEP_DAYS`. `dev-tokens.json` : les jetons des hébergeurs de code ; se reconnecter est plus sûr qu'une archive qui lit vos dépôts. `server-secrets.json` : les clés et jetons saisis dans les feuilles Configurer de l'app ; à ressaisir, pour la même raison. `session-changes/` : les derniers changements de chaque session, relus sur son ordinateur. `kb-token` : recréé ; le volume de kb (`kb_data`) : son index et son modèle, reconstruits. |
 
 ```bash
 out=$HOME/backups/hub-$(date +%F).tar.gz

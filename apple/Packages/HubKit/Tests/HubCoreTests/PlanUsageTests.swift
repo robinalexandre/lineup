@@ -47,6 +47,32 @@ private func instant(_ hours: Double) -> String { Instant.format(now.addingTimeI
     #expect(usage.machines[0].windows.map(\.kind) == ["seven_day"])
 }
 
+@Test func theCodexPlanIsReadBesideClaudesAndAbsentOnAnOlderHub() throws {
+    let body = """
+        {"warn_at": 80, "machines": [{"machine": "mac", "windows": []}], "overall": null,
+         "codex": {"warn_at": 70, "warning": true,
+                   "machines": [{"machine": "mac", "observed_at": "\(instant(-0.1))", "source": "codex",
+                                 "windows": [{"kind": "five_hour", "used_percentage": 75, "resets_at": "\(instant(2))"}]}],
+                   "overall": {"windows": [{"kind": "five_hour", "used_percentage": 75, "resets_at": "\(instant(2))", "machine": "mac"}]}}}
+        """
+    let usage = try HubJSON.decode(PlanUsage.self, from: Data(body.utf8))
+    let codex = try #require(usage.codex)
+    #expect(codex.warnAt == 70)
+    #expect(codex.machines.first?.source == "codex")
+    guard case .windows(let windows, let warning) = codex.state(now: now) else {
+        Issue.record("expected windows")
+        return
+    }
+    #expect(windows.map(\.kind) == ["five_hour"])
+    #expect(warning)
+    #expect(usage.state(now: now) == .unavailable)
+
+    let older = try HubJSON.decode(PlanUsage.self, from: Data(#"{"machines": [], "overall": null}"#.utf8))
+    #expect(older.codex == nil)
+    let broken = try HubJSON.decode(PlanUsage.self, from: Data(#"{"machines": [], "codex": "soon"}"#.utf8))
+    #expect(broken.codex == nil)
+}
+
 @Test func aSessionReadsItsUsageAndAnOlderHubsSessionHasNone() throws {
     let counted = """
         {"id": "s1", "space": "pro", "kind": "interactive", "machine": "mac", "messages": 3, "prompts": 1,

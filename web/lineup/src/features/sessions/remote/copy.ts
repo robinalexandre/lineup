@@ -106,6 +106,11 @@ const fr = {
     defaultModel: 'Modèle par défaut',
     effort: 'Effort',
     defaultEffort: 'Effort par défaut',
+    mode: 'Mode de l’agent',
+    defaultMode: 'Mode par défaut de l’agent',
+    modeGone: 'Le mode choisi n’est plus proposé ici. Choisis-en un autre.',
+    skipTag: 'approuve tout par lui-même',
+    skipConfirm: `Je confirme pour ce message${NNB}: ce mode approuve tout par lui-même et rien ne le relit.`,
     efforts: { low: 'Faible', medium: 'Moyen', high: 'Élevé' } as Record<string, string>,
     applies: 'S’applique dès le prochain message.',
     gauge: (percent: number) => `Contexte utilisé${NNB}: ${percent}${NNB}%`,
@@ -136,6 +141,16 @@ const fr = {
     images: (n: number) => `${n} ${pluralFr(n, 'image', 'images')}`,
     annotate: (name: string) => `Annoter ${name}`,
     tooLong: `Le message et les notes dépassent 20${NNB}000 caractères.`,
+    history: 'Derniers messages',
+    historyHelp: 'Reprendre un de vos derniers messages (flèche haut dans le champ)',
+    historyEmpty: 'Aucun message envoyé d’ici pour l’instant.',
+    dictate: 'Dicter',
+    dictateStop: 'Arrêter la dictée',
+    dictateHelp: 'Dicter un message. Selon le navigateur, la voix peut être traitée par ses serveurs.',
+    dictateDenied: 'Le micro est refusé pour ce site.',
+    dictateFailed: 'La dictée s’est arrêtée.',
+    quote: 'Citer dans le message',
+    quoted: 'Citation ajoutée au message.',
   },
 
   markup: {
@@ -259,6 +274,7 @@ const fr = {
     badge: (name: string) => `Agent${NNB}: ${name}`,
     codexLimits: `Codex tourne dans son propre bac à sable (lecture seule, ou écriture dans le dossier avec «${NNB}Accepter les modifications${NNB}»)${NNB}: texte seul, sans commande shell ni «${NNB}Envoyer maintenant${NNB}».`,
     codexNoPrompts: `Codex ne peut pas te demander ton accord depuis cet ordinateur${NNB}: ce qui en a besoin est refusé. Sur l’ordinateur${NNB}: ${CODEX_HOOK_CMD}, puis approuve le hook dans codex (/hooks).`,
+    acpLimits: `Cet agent est piloté par le protocole ACP${NNB}: texte seul, modes par défaut et «${NNB}Accepter les modifications${NNB}» (ni plan, ni automatique${NNB}: rien ne relit ces agents), sans commande shell ni «${NNB}Envoyer maintenant${NNB}»${NNB}; modèle et mode seulement ceux qu’il propose${NNB}; chacune de ses demandes attend ton accord. Ce qui demande ton accord dépend de la configuration de l’agent lui-même (l’agent par défaut d’OpenCode modifie des fichiers et lance des commandes sans rien demander tant que sa configuration ne dit pas le contraire). Lineup règle le mode normal de l’agent avant chaque message et arrête l’exécution si l’agent en change. Là où ce mode n’a pas pu être confirmé (la CLI de Cursor), une exécution qui propose des modes est refusée.`,
   },
 
   rights: {
@@ -477,6 +493,11 @@ const en: typeof fr = {
     defaultModel: 'Default model',
     effort: 'Effort',
     defaultEffort: 'Default effort',
+    mode: 'Agent mode',
+    defaultMode: 'Agent’s own mode',
+    modeGone: 'The mode you picked is no longer offered here. Choose again.',
+    skipTag: 'approves everything by itself',
+    skipConfirm: 'I confirm for this message: this mode approves everything by itself and nothing reviews it.',
     efforts: { low: 'Low', medium: 'Medium', high: 'High' } as Record<string, string>,
     applies: 'Applies from the next message.',
     gauge: (percent: number) => `Context used: ${percent}%`,
@@ -507,6 +528,16 @@ const en: typeof fr = {
     images: (n: number) => `${n} ${pluralEn(n, 'image', 'images')}`,
     annotate: (name: string) => `Mark up ${name}`,
     tooLong: 'The message and the notes are over 20,000 characters.',
+    history: 'Recent messages',
+    historyHelp: 'Reuse one of your last messages (Up arrow in the box)',
+    historyEmpty: 'Nothing sent from here yet.',
+    dictate: 'Dictate',
+    dictateStop: 'Stop dictating',
+    dictateHelp: 'Dictate a message. Depending on the browser, the voice may be processed by its servers.',
+    dictateDenied: 'The microphone is blocked for this site.',
+    dictateFailed: 'Dictation stopped.',
+    quote: 'Quote in message',
+    quoted: 'Quote added to the message.',
   },
 
   markup: {
@@ -631,6 +662,8 @@ const en: typeof fr = {
     codexLimits:
       'Codex runs in its own sandbox (read-only, or writing in the folder with “Accept edits”): text only, no shell commands, no “Send now”.',
     codexNoPrompts: `Codex cannot ask for your approval from this computer: whatever needs it is refused. On the computer: ${CODEX_HOOK_CMD}, then trust the hook in codex (/hooks).`,
+    acpLimits:
+      'This agent is driven through ACP: text only, default and “Accept edits” modes (no plan and no auto: nothing reviews these agents), no shell commands, no “Send now”; model and mode only the ones it offers; each of its requests waits for your approval. What asks depends on the agent’s own configuration (OpenCode’s default agent edits files and runs commands without asking unless its settings say otherwise). Lineup sets the agent’s normal mode before each message and ends the run if the agent changes it. Where that mode could not be confirmed (Cursor’s CLI), a run that offers modes is refused.',
   },
 
   rights: {
@@ -848,6 +881,11 @@ const es: typeof fr = {
     defaultModel: 'Modelo por defecto',
     effort: 'Esfuerzo',
     defaultEffort: 'Esfuerzo por defecto',
+    mode: 'Modo del agente',
+    defaultMode: 'Modo propio del agente',
+    modeGone: 'El modo elegido ya no se ofrece aquí. Elige otro.',
+    skipTag: 'lo aprueba todo por sí mismo',
+    skipConfirm: 'Confirmo para este mensaje: este modo lo aprueba todo por sí mismo y nada lo revisa.',
     efforts: { low: 'Bajo', medium: 'Medio', high: 'Alto' } as Record<string, string>,
     applies: 'Se aplica desde el próximo mensaje.',
     gauge: (percent: number) => `Contexto usado: ${percent} %`,
@@ -878,6 +916,16 @@ const es: typeof fr = {
     images: (n: number) => `${n} ${pluralEs(n, 'imagen', 'imágenes')}`,
     annotate: (name: string) => `Anotar ${name}`,
     tooLong: 'El mensaje y las notas superan los 20.000 caracteres.',
+    history: 'Mensajes recientes',
+    historyHelp: 'Reutilizar uno de tus últimos mensajes (flecha arriba en el campo)',
+    historyEmpty: 'Todavía no se ha enviado nada desde aquí.',
+    dictate: 'Dictar',
+    dictateStop: 'Dejar de dictar',
+    dictateHelp: 'Dictar un mensaje. Según el navegador, la voz puede procesarse en sus servidores.',
+    dictateDenied: 'El micrófono está bloqueado para este sitio.',
+    dictateFailed: 'El dictado se detuvo.',
+    quote: 'Citar en el mensaje',
+    quoted: 'Cita añadida al mensaje.',
   },
 
   markup: {
@@ -1002,6 +1050,8 @@ const es: typeof fr = {
     codexLimits:
       'Codex se ejecuta en su propio sandbox (solo lectura, o escritura en la carpeta con «Aceptar los cambios»): solo texto, sin comandos de shell, sin «Enviar ahora».',
     codexNoPrompts: `Codex no puede pedirte permiso desde este ordenador: lo que lo necesite se rechaza. En el ordenador: ${CODEX_HOOK_CMD}, y luego confía en el hook en codex (/hooks).`,
+    acpLimits:
+      'Este agente se maneja con ACP: solo texto, modos predeterminado y «Aceptar los cambios» (sin plan ni automático: nada revisa a estos agentes), sin comandos shell ni «Enviar ahora»; modelo y modo solo los que ofrece; cada petición suya espera tu aprobación. Lo que pide aprobación depende de la configuración del propio agente (el agente por defecto de OpenCode edita archivos y ejecuta comandos sin preguntar mientras su configuración no diga lo contrario). Lineup fija el modo normal del agente antes de cada mensaje y termina la ejecución si el agente lo cambia. Donde ese modo no se pudo confirmar (la CLI de Cursor), se rechaza una ejecución que ofrece modos.',
   },
 
   rights: {
@@ -1218,6 +1268,11 @@ const zh: typeof fr = {
     defaultModel: '默认模型',
     effort: '推理强度',
     defaultEffort: '默认强度',
+    mode: '智能体模式',
+    defaultMode: '智能体自带模式',
+    modeGone: '你选的模式在这里已不再提供，请重新选择。',
+    skipTag: '自行批准一切',
+    skipConfirm: '我确认仅用于这条消息：该模式会自行批准一切，没有任何东西复核它。',
     efforts: { low: '低', medium: '中', high: '高' } as Record<string, string>,
     applies: '从下一条消息起生效。',
     gauge: (percent: number) => `已用上下文：${percent}%`,
@@ -1248,6 +1303,16 @@ const zh: typeof fr = {
     images: (n: number) => `${n} 张图片`,
     annotate: (name: string) => `标注 ${name}`,
     tooLong: '消息和注释超过 20,000 个字符。',
+    history: '最近的消息',
+    historyHelp: '重用你最近的消息之一（在输入框中按上方向键）',
+    historyEmpty: '还没有从这里发送过消息。',
+    dictate: '听写',
+    dictateStop: '停止听写',
+    dictateHelp: '听写一条消息。视浏览器而定，语音可能由其服务器处理。',
+    dictateDenied: '此网站的麦克风已被禁止。',
+    dictateFailed: '听写已停止。',
+    quote: '引用到消息',
+    quoted: '已将引用添加到消息。',
   },
 
   markup: {
@@ -1371,6 +1436,7 @@ const zh: typeof fr = {
     badge: (name: string) => `智能体：${name}`,
     codexLimits: 'Codex 在它自己的沙箱中运行（只读，或在“接受修改”模式下可写入该文件夹）：仅限文本，不支持 shell 命令和“立即发送”。',
     codexNoPrompts: `Codex 无法从这台电脑请求你的批准：需要批准的操作都会被拒绝。请在电脑上运行 ${CODEX_HOOK_CMD}，然后在 codex 中信任该 hook（/hooks）。`,
+    acpLimits: '此智能体通过 ACP 驱动：仅限文本，只支持默认和“接受修改”模式（没有计划和自动模式：没有任何东西复核这些智能体），不支持 shell 命令和“立即发送”；模型和模式只能选它提供的；它的每个请求都要等你批准。哪些操作需要批准取决于智能体自身的配置（OpenCode 的默认智能体在其配置没有另行规定时，会不经询问地修改文件和运行命令）。Lineup 会在每条消息前设置智能体的常规模式，智能体一旦改变它就结束这次运行。若无法确认其常规模式（Cursor CLI），提供模式的运行会被拒绝。',
   },
 
   rights: {

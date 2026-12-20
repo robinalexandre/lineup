@@ -121,6 +121,47 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.sessionsChanges.rawValue) == true
     }
 
+    /// The hub keeps each session's own status line and phase (hub-api.md §8.20): it lists
+    /// `sessions_status`. An older hub shows none of it.
+    public var showsSessionStatus: Bool {
+        features?.contains(HubFeature.sessionsStatus.rawValue) == true
+    }
+
+    /// The hub lists, opens and adds files of a session's folder (hub-api.md §8.21): it lists
+    /// `sessions_files`. An older hub shows no "Fichiers".
+    public var readsSessionFiles: Bool {
+        features?.contains(HubFeature.sessionsFiles.rawValue) == true
+    }
+
+    /// The hub rewinds a session to one of its messages, files included, and forks it from there
+    /// (hub-api.md §8.25): it lists `sessions_rewind`. An older hub shows neither action.
+    public var rewindsSessions: Bool {
+        features?.contains(HubFeature.sessionsRewind.rawValue) == true
+    }
+
+    /// The hub runs a session's workers (hub-api.md §8.24): it lists `sessions_workers`. An older
+    /// hub shows neither the dock nor the settings.
+    public var runsSessionWorkers: Bool {
+        features?.contains(HubFeature.sessionsWorkers.rawValue) == true
+    }
+
+    /// The hub lists a session's commands and skills for the `/` menu (hub-api.md §8.26): it lists
+    /// `sessions_slash`. An older hub shows no such menu.
+    public var readsSlashCommands: Bool {
+        features?.contains(HubFeature.sessionsSlash.rawValue) == true
+    }
+
+    /// The hub keeps prompts saved per repository or for all (§8.26): it lists `sessions_saved_prompts`.
+    public var keepsSavedPrompts: Bool {
+        features?.contains(HubFeature.sessionsSavedPrompts.rawValue) == true
+    }
+
+    /// The hub commits, pushes and opens a pull request from a session's folder (hub-api.md
+    /// §8.19): it lists `sessions_git`. An older hub shows none of it.
+    public var runsSessionGit: Bool {
+        features?.contains(HubFeature.sessionsGit.rawValue) == true
+    }
+
     /// The hub lists a computer's worktrees and removes them on request (hub-api.md §8.13): it
     /// lists `sessions_worktrees`. An older hub shows none of it.
     public var managesWorktrees: Bool {
@@ -149,6 +190,24 @@ public struct HubAbout: Codable, Hashable, Sendable {
     /// connection log (hub-api.md §8.18): it lists `computers_clis`. An older hub shows none of it.
     public var readsAgentClis: Bool {
         features?.contains(HubFeature.computersClis.rawValue) == true
+    }
+
+    /// The hub shows a computer's MCP servers and skills and turns a server off for the runs the
+    /// app starts (hub-api.md §8.23): it lists `computers_mcp`. An older hub shows none of it.
+    public var readsAgentMcp: Bool {
+        features?.contains(HubFeature.computersMcp.rawValue) == true
+    }
+
+    /// The hub shows a computer's accounts per agent and switches the one the next runs use
+    /// (hub-api.md §8.27): it lists `computers_accounts`. An older hub shows none of it.
+    public var readsAgentAccounts: Bool {
+        features?.contains(HubFeature.computersAccounts.rawValue) == true
+    }
+
+    /// The hub counts the agents' time, the sessions started and the pull requests per week,
+    /// computer and repository (hub-api.md §8.27): it lists `sessions_stats`.
+    public var readsSessionStats: Bool {
+        features?.contains(HubFeature.sessionsStats.rawValue) == true
     }
 
     /// The hub lets a session's queue be edited, a failed message be retried and a task be stopped
@@ -263,6 +322,21 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     case devBatchSend = "dev_batch_send"
     /// GitHub's auto-merge turned on or off on a PR (§7.4). Checked with `HubAbout.togglesAutoMerge`.
     case devAutoMerge = "dev_auto_merge"
+    /// A PR's title and description edited, reviewers requested or removed (§7.4), and a run's
+    /// failed jobs alone re-run (§7.3). Checked with `HubAbout.managesPullRequests`.
+    case devPrManage = "dev_pr_manage"
+    /// A GitHub PR's files marked viewed, synced with GitHub (§7.4). Checked with
+    /// `HubAbout.marksFilesViewed`.
+    case devPrViewed = "dev_pr_viewed"
+    /// A PR added to, or taken out of, the repository's merge queue (§7.4). Checked with
+    /// `HubAbout.queuesPullRequests`.
+    case devMergeQueue = "dev_merge_queue"
+    /// The stack of PRs a PR is in, and a PR opened on top of another (§7.4). Checked with
+    /// `HubAbout.stacksPullRequests`.
+    case devPrStacks = "dev_pr_stacks"
+    /// Review threads resolved on GitHub once a new commit follows (§7.4). Checked with
+    /// `HubAbout.resolvesThreadsAfterPush`.
+    case devThreadResolve = "dev_thread_resolve"
     /// GitHub deployments waiting for a review, approved or rejected from the app (§7.5).
     /// Checked with `HubAbout.reviewsDeployments`.
     case devDeployments = "dev_deployments"
@@ -298,6 +372,32 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A session's dev servers, opened at the computer's own address (§8.15). Only with
     /// `sessions`; an older hub has no route for it.
     case sessionsDevServers = "sessions_dev_servers"
+    /// An interactive terminal in a session's folder, on a pseudo-terminal the runner owns (§8.22).
+    /// Only with `sessions`, a trusted device, and the computer's own switch (`terminal on`); an
+    /// older hub has no route for it.
+    case sessionsTerminal = "sessions_terminal"
+    /// Commit, push and open a pull request from a session's folder (§8.19). Only with
+    /// `sessions`; an older hub has no route for it. Checked with `HubAbout.runsSessionGit`.
+    case sessionsGit = "sessions_git"
+    /// A session's own one-line status and phase on its summaries (§8.20). Only with `sessions`;
+    /// an older hub sends none. Checked with `HubAbout.showsSessionStatus`.
+    case sessionsStatus = "sessions_status"
+    /// A session's files listed, opened read-only and added to (§8.21). Only with `sessions`; an
+    /// older hub has no route for it. Checked with `HubAbout.readsSessionFiles`.
+    case sessionsFiles = "sessions_files"
+    /// A session rewound to one of its messages (its files put back too) and forked from there
+    /// (§8.25). Only with `sessions`; an older hub has no route for it. Checked with
+    /// `HubAbout.rewindsSessions`.
+    case sessionsRewind = "sessions_rewind"
+    /// The worker sessions a session started, with their reports, and the computers where one may
+    /// (§8.24). Only with `sessions`. Checked with `HubAbout.runsSessionWorkers`.
+    case sessionsWorkers = "sessions_workers"
+    /// A session's commands and skills for the `/` menu (§8.26). Only with `sessions`. Checked with
+    /// `HubAbout.readsSlashCommands`.
+    case sessionsSlash = "sessions_slash"
+    /// Prompts saved per repository or for all (§8.26). Only with `sessions`. Checked with
+    /// `HubAbout.keepsSavedPrompts`.
+    case sessionsSavedPrompts = "sessions_saved_prompts"
     /// Each computer's battery, CPU, memory, free disk and uptime, with when it was last seen
     /// (§8.9). Only with `sessions`; an older hub has no route for it.
     case computersStatus = "computers_status"
@@ -311,6 +411,15 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A computer's agent programs (Claude Code, Codex) with their version, sign-in and update, its
     /// checks and its connection log (§8.18). Checked with `HubAbout.readsAgentClis`.
     case computersClis = "computers_clis"
+    /// A computer's MCP servers and skills, and an off switch for the runs the app starts
+    /// (§8.23). Checked with `HubAbout.readsAgentMcp`.
+    case computersMcp = "computers_mcp"
+    /// Several accounts per agent on a computer, switched for the next runs from a trusted device
+    /// (§8.27). Checked with `HubAbout.readsAgentAccounts`.
+    case computersAccounts = "computers_accounts"
+    /// The agent time, sessions started and pull requests per week, computer and repository
+    /// (§8.27). Checked with `HubAbout.readsSessionStats`.
+    case sessionsStats = "sessions_stats"
     /// A session's waiting messages edited, moved and merged, a failed one that pauses the queue, a
     /// reply cut off and one sub-agent or task stopped (§8.17). Checked with `HubAbout.controlsSessionQueue`.
     case sessionsQueue = "sessions_queue"
@@ -355,6 +464,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// added and picked from the app (§36). An older hub never has them.
     case models
 
+    /// Connected tools: other programs reading the hub over MCP, and the messages they ask to send
+    /// (§39). An older hub never has them.
+    case mcpServer = "mcp_server"
+
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).
     public init?(rootPath path: String) {
@@ -380,6 +493,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
         case "/mail/send/accounts": self = .mailSend
         case "/accounts": self = .accounts
         case "/models": self = .models
+        case "/mcp/tokens": self = .mcpServer
         case "/goals", "/activity": self = .goals
         case "/health": self = .appleHealth
         case "/projects": self = .projects

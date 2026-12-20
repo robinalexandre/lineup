@@ -437,8 +437,8 @@ App Store Connect › App Privacy. Privacy policy URL:
   server, which the publisher cannot reach, usage summary included (which screens and
   actions are used: names, counts and durations, never content; the user's hub keeps it and
   the user can switch it off). The app has no analytics sent to the publisher or anyone else, no
-  advertising, no crash SDK and no third-party SDK (its one package, Apple's swift-markdown,
-  runs on the device). Crash reports come from Apple's own opt-in sharing, which is not declared.
+  advertising, no crash SDK and no third-party SDK (its packages, Apple's swift-markdown and the
+  open-source SwiftTerm terminal view, run on the device and open no connection). Crash reports come from Apple's own opt-in sharing, which is not declared.
 - **Tracking**: no. `NSPrivacyTracking` is false and there is no tracking domain.
 
 ## Screenshots

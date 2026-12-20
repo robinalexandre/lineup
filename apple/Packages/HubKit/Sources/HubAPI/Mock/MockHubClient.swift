@@ -41,5 +41,8 @@ public actor MockHubClient: HubClientProtocol {
 
     public func clearFailures() async { await server.clearFailures() }
 
+    /// The computers' own switch for the modes of ACP agents that ask nothing (`skip-all allow`): off by default.
+    public func allowSkipAll(_ on: Bool) async { await server.allowSkipAll(on) }
+
     public func recordedRequests() async -> [MockServer.RecordedRequest] { await server.recorded }
 }

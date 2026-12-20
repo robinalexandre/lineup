@@ -17,7 +17,9 @@ struct SessionHandoverStrip: View {
     @State private var state: HandoverState?
     @State private var busy = false
 
-    private static let agents = [MachineAgent.claude, MachineAgent.codex]
+    /// Every agent the hub takes for a hand-off; one the session's computer does not have answers
+    /// `agent_unavailable`, said in words.
+    private static let agents = [MachineAgent.claude, MachineAgent.codex] + MachineAgent.acp
 
     var body: some View {
         Group {

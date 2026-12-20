@@ -19,6 +19,7 @@ import {
   sendToSession,
   startingMode,
   type ActivityItem,
+  type AgentMode,
   type Answer,
   type ImageUpload,
   type RemoteCommand,
@@ -35,6 +36,8 @@ import { useNow } from '../../../shared/hooks';
 import { useOptimistic } from '../../../shared/optimistic';
 import { useToast } from '../../../shared/toast';
 import { commandWorkStatus } from '../../../shared/workStatus';
+import { onMention, takeMentions, withMentions } from '../files/mention';
+import { onDraft, takeDraft, withDraft } from '../rewind/draft';
 import { Glyph } from '../Glyph';
 import { placeOf } from '../model';
 import { remoteCopy } from './copy';
@@ -69,6 +72,7 @@ import {
   serverCode,
   SHELL_TIMEOUTS,
   shellBlocker,
+  terminalBlocker,
   shownCommands,
   sniffImage,
   toggled,
@@ -79,9 +83,15 @@ import {
   contextPercent,
   CONTEXT_WARN,
   latestPick,
+  decideAgentMode,
+  modesFor,
   pickedLine,
+  sameApproval,
+  skipsEverything,
   sessionAgent,
+  type AgentModePick,
   type QuestionPick,
+  type SkipApproval,
 } from './model';
 import {
   agentsOffered,
@@ -90,6 +100,7 @@ import {
   queueOffered,
   quickCommandsOffered,
   shellOffered,
+  terminalOffered,
   STATUS_KEY,
   takeOverOffered,
   trusted,
@@ -101,7 +112,20 @@ import {
 import { ContinueButton, QueueActions, waitingOf } from './QueueActions';
 import { QuickCommandBar } from './QuickCommands';
 import { ShellConfirmDialog } from './ShellConfirmDialog';
+import { offersSessionGit } from '../../../api/sessionGit';
+import { GitDialog } from '../git/GitDialog';
+import { gitCopy } from '../git/copy';
+import { TerminalDialog } from './TerminalDialog';
+import { terminalCopy } from './terminalCopy';
 import { takeOverAgreed, TakeOverDialog } from './TakeOver';
+import { promptHistory, rememberPrompt, stepRecall, withQuote, withSpoken, type Recall } from './composerAids';
+import { QuoteButton } from './QuoteButton';
+import { useDictation } from './useDictation';
+import { aidsCopy } from '../aids/copy';
+import { withPrompt } from '../aids/model';
+import { SavedPromptsMenu } from '../aids/SavedPrompts';
+import { useAidsMenu } from '../aids/useAidsMenu';
+import '../aids/aids.css';
 import './remote.css';
 
 /** An image picked in the composer, ready to send. */
@@ -191,6 +215,7 @@ export function RemoteDock({
           picks={agentPicks(composer, agent)}
           latest={latestPick(commands.data ?? [])}
           compactTaken={supports.compact === true}
+          agent={agent}
         />
       ) : null}
     </section>
@@ -336,9 +361,12 @@ function Composer({
   picks,
   latest,
   compactTaken,
+  agent,
 }: {
   sessionId: string;
   session: SessionSummary | undefined;
+  /** The session's coding agent: what its `@` mentions and its `/` or `$` commands look like. */
+  agent: string;
   machine: RemoteMachine;
   modes: string[];
   /** The server's default mode ("auto" since the agent's auto mode), when it names one. */
@@ -357,9 +385,9 @@ function Composer({
   /** What the session's agent cannot do from here, said once above the field. */
   notes: string[];
   /** The models and efforts the session's agent takes on this computer; none offered when empty. */
-  picks: { models: string[]; efforts: string[] };
+  picks: { models: string[]; efforts: string[]; modes: AgentMode[] };
   /** What the session's last message ran with: where the pickers start. */
-  latest: { model: string; effort: string };
+  latest: { model: string; effort: string; agentMode: string };
   /** The agent takes `/compact`. */
   compactTaken: boolean;
 }) {
@@ -373,19 +401,63 @@ function Composer({
   const fileInput = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
+  // Paths the Files view marked "Mention in message" join what is typed (docs/hub-api.md §8.21).
+  useEffect(() => {
+    const take = () => {
+      const paths = takeMentions(sessionId);
+      if (paths.length > 0) setText((current) => withMentions(current, paths));
+    };
+    take();
+    return onMention(take);
+  }, [sessionId]);
+  // A rewound message comes back into the box, before what was already typed (§8.25).
+  useEffect(() => {
+    const take = () => {
+      const draft = takeDraft(sessionId);
+      if (draft !== null) setText((current) => withDraft(current, draft));
+    };
+    take();
+    return onDraft(take);
+  }, [sessionId]);
   const [mode, setMode] = useState(startingMode(modes, defaultMode));
   // Null: not touched, the session keeps what its last message used. A pick applies from the next message.
   const [pickedModel, setPickedModel] = useState<string | null>(null);
   const [pickedEffort, setPickedEffort] = useState<string | null>(null);
   const model = pickedModel ?? latest.model;
   const effort = pickedEffort ?? latest.effort;
+  const [agentPick, setAgentPick] = useState<AgentModePick>({ kind: 'none' });
+  // Only the agent's modes that go with the permission mode picked, as the hub checks them.
+  const agentModes = modesFor(picks.modes, mode);
+  // The last message's mode is where the picker starts, except one that approves everything by itself:
+  // that is chosen and confirmed again for each message, never remembered.
+  const remembered = skipsEverything(picks.modes, latest.agentMode) ? '' : latest.agentMode;
+  // What the picker shows: the pick, else the mode the last message kept. Showing it sends nothing.
+  const shownId = agentPick.kind === 'mode' ? agentPick.id : agentPick.kind === 'standard' ? '' : remembered;
+  const agentMode = agentModes.some((item) => item.id === shownId) ? shownId : '';
+  const skipping = skipsEverything(picks.modes, agentMode);
+  // The confirmation is a value bound to this message (session, text, images, permission mode, mode), never a
+  // flag: it stops counting as soon as any of them changes, and is dropped with the send and a change of session.
+  const [approval, setApproval] = useState<SkipApproval | null>(null);
+  const [images, setImages] = useState<PickedImage[]>([]);
+  const messageNow = {
+    session: sessionId,
+    text: text.trim(),
+    attachments: images.map((image) => `${image.name}:${image.data.length}`),
+    permission: mode,
+  };
+  const skipBound: SkipApproval = { ...messageNow, mode: agentMode };
+  const skipOk = skipping && sameApproval(approval, skipBound);
+  useEffect(() => {
+    setApproval(null);
+    setAgentPick({ kind: 'none' });
+  }, [sessionId]);
+  const agentModeId = useId();
   const modelId = useId();
   const effortId = useId();
   const percent = contextPercent(session?.usage?.context);
   const [key, setKey] = useState(newIdempotencyKey);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [images, setImages] = useState<PickedImage[]>([]);
   const [marking, setMarking] = useState<number | null>(null);
   const [shell, setShell] = useState(false);
   const [limit, setLimit] = useState<number>(DEFAULT_SHELL_TIMEOUT);
@@ -395,6 +467,16 @@ function Composer({
   const [closing, setClosing] = useState<'turn_end' | 'now' | null>(null);
   const [quick, setQuick] = useState<string | null>(null);
   const [shellHint, setShellHint] = useState(false);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  const [terminalHint, setTerminalHint] = useState(false);
+  const [gitOpen, setGitOpen] = useState(false);
+  const history = promptHistory.use()[sessionId] ?? [];
+  const [recall, setRecall] = useState<Recall | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const dictation = useDictation(
+    (spoken) => setText((current) => withSpoken(current, spoken)),
+    (found) => setProblem(found === 'denied' ? copy.dictateDenied : copy.dictateFailed),
+  );
   const blocker = sendBlocker(machine);
   // The field grows with what is typed, up to the height its style allows.
   useEffect(() => {
@@ -408,6 +490,22 @@ function Composer({
   const shellOff = shellShown ? shellBlocker(machine) : null;
   const inShell = shell && shellShown && !shellOff;
   const hint = shellOff && (shellHint || text.startsWith('!')) ? shellOff : null;
+  const aids = useAidsMenu({
+    sessionId,
+    agent,
+    enabled: !inShell && !blocker,
+    text,
+    field: input,
+    apply: (value, at) => {
+      setRecall(null);
+      setText(value);
+      requestAnimationFrame(() => input.current?.setSelectionRange(at, at));
+    },
+  });
+
+  // A terminal exists only on a hub with `sessions_terminal`, for a computer that takes work now.
+  const terminalShown = terminalOffered() && !blocker;
+  const terminalOff = terminalShown ? terminalBlocker(machine) : null;
 
   const enterShell = (on: boolean) => {
     setShell(on);
@@ -432,7 +530,9 @@ function Composer({
     }
     // A command edited after a failed send is a new command: a new key, so the hub never answers with the old one.
     if (inShell) setShellKey(newIdempotencyKey());
+    setRecall(null);
     setText(value);
+    aids.track();
   };
 
   const finishMarking = (index: number, flattened: Flattened | null, marks: Mark[]) => {
@@ -480,6 +580,15 @@ function Composer({
   const send = async (now = false, confirmed = false) => {
     const typed = text.trim();
     if (!typed || sending || blocker) return;
+    const decision = decideAgentMode(agentModes, agentPick, approval, messageNow);
+    if (decision.action === 'choose-again') {
+      setProblem(pickCopy.modeGone);
+      return;
+    }
+    if (decision.action === 'confirm') {
+      setProblem(pickCopy.skipConfirm);
+      return;
+    }
     if (inTerminal && !confirmed && (now || !agreed)) {
       setClosing(now ? 'now' : 'turn_end');
       return;
@@ -506,14 +615,24 @@ function Composer({
             ...(now ? { now: true } : {}),
             ...(pickedModel !== null ? { model: pickedModel || null } : {}),
             ...(pickedEffort !== null ? { effort: pickedEffort || null } : {}),
+            // Nothing picked sends nothing about the mode (the session keeps its own); only an actual pick of
+            // the default sends the null.
+            ...(decision.agent_mode !== undefined ? { agent_mode: decision.agent_mode } : {}),
+            ...(decision.confirm ? { confirm_skip_all: true } : {}),
             ...(queueOffered() ? { pausable: true } : {}),
             ...(takesOver && (confirmed || agreed) ? { take_over: true } : {}),
           },
           key,
         ),
       );
+      rememberPrompt(sessionId, typed);
+      dictation.stop();
+      setRecall(null);
       setText('');
       setImages([]);
+      // The confirmation was for this message alone, and nothing keeps a mode that approves everything.
+      setApproval(null);
+      if (decision.confirm) setAgentPick({ kind: 'none' });
       setKey(newIdempotencyKey());
       toast.show({ text: copy.sent(machine.machine) });
       void queryClient.invalidateQueries({ queryKey: [...COMMANDS_KEY, sessionId] });
@@ -600,7 +719,54 @@ function Composer({
     }
   };
 
+  const onQuote = (selected: string) => {
+    if (blocker || inShell) return;
+    setRecall(null);
+    setText((current) => withQuote(current, selected));
+    toast.show({ text: copy.quoted });
+    input.current?.focus();
+  };
+
+  const pickHistory = (prompt: string) => {
+    setHistoryOpen(false);
+    setRecall(null);
+    setText(prompt);
+    input.current?.focus();
+  };
+
+  /** A saved prompt goes into the box at the caret and the box keeps the focus: nothing is sent. */
+  const insertPrompt = (prompt: string) => {
+    const next = withPrompt(text, input.current?.selectionStart ?? text.length, prompt);
+    setRecall(null);
+    setText(next.text);
+    toast.show({ text: aidsCopy.saved.inserted });
+    input.current?.focus();
+    requestAnimationFrame(() => input.current?.setSelectionRange(next.caret, next.caret));
+  };
+
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (aids.onKey(event)) return;
+    if (
+      !inShell &&
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      const field = event.currentTarget;
+      const step = stepRecall(history, recall, event.key, text, { start: field.selectionStart, end: field.selectionEnd });
+      if (step) {
+        event.preventDefault();
+        setText(step.text);
+        setRecall(step.recall);
+        // The caret goes to the start going back and to the end coming forward, so the key can be pressed again.
+        const at = event.key === 'ArrowUp' ? 0 : step.text.length;
+        requestAnimationFrame(() => field.setSelectionRange(at, at));
+        return;
+      }
+    }
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       submit();
@@ -688,7 +854,9 @@ function Composer({
       {quickOn && session?.repo ? (
         <QuickCommandBar repo={session.repo} current={text} disabled={sending || Boolean(blocker)} onPick={pickQuick} />
       ) : null}
+      {!inShell && !blocker ? <QuoteButton onQuote={onQuote} /> : null}
       <div className="remote-composer__box">
+        {aids.menu}
         <textarea
           ref={input}
           data-shortcut="composer"
@@ -697,6 +865,10 @@ function Composer({
           value={text}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={onKey}
+          onSelect={aids.track}
+          onFocus={aids.onFocus}
+          onBlur={aids.onBlur}
+          {...aids.field}
           onPaste={inShell ? undefined : onPaste}
           placeholder={inShell ? shellCopy.placeholder(machine.machine) : copy.placeholder(machine.machine)}
           aria-label={inShell ? shellCopy.label : copy.label}
@@ -718,6 +890,22 @@ function Composer({
             onClick={onToggleShell}
           >
             !
+          </button>
+        ) : null}
+        {terminalShown ? (
+          <button
+            type="button"
+            className="button button--plain remote-composer__terminal"
+            aria-disabled={terminalOff ? true : undefined}
+            title={terminalOff ?? terminalCopy.openHelp}
+            onClick={() => (terminalOff ? setTerminalHint(true) : setTerminalOpen(true))}
+          >
+            {terminalCopy.open}
+          </button>
+        ) : null}
+        {offersSessionGit() && !blocker ? (
+          <button type="button" className="button button--plain remote-composer__terminal" title={gitCopy.openHelp} onClick={() => setGitOpen(true)}>
+            {gitCopy.open}
           </button>
         ) : null}
         {takesImages && !inShell ? (
@@ -742,6 +930,52 @@ function Composer({
               <Icon name="paperclip" size={16} />
             </button>
           </>
+        ) : null}
+        {!inShell ? (
+          <div className="remote-history">
+            <button
+              type="button"
+              className="button button--plain"
+              aria-label={copy.history}
+              aria-expanded={historyOpen}
+              title={copy.historyHelp}
+              disabled={Boolean(blocker)}
+              onClick={() => setHistoryOpen((open) => !open)}
+            >
+              <Icon name="history" size={16} />
+            </button>
+            {historyOpen ? (
+              <ul className="remote-history__list" aria-label={copy.history}>
+                {history.length === 0 ? (
+                  <li className="t-footnote t-secondary">{copy.historyEmpty}</li>
+                ) : (
+                  history.map((prompt) => (
+                    <li key={prompt}>
+                      <button type="button" className="button button--plain remote-history__item" title={prompt} onClick={() => pickHistory(prompt)}>
+                        {prompt.replace(/\s+/g, ' ')}
+                      </button>
+                    </li>
+                  ))
+                )}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+        {!inShell ? (
+          <SavedPromptsMenu repo={session?.repo ?? null} current={text} disabled={Boolean(blocker)} onInsert={insertPrompt} />
+        ) : null}
+        {!inShell && dictation.supported ? (
+          <button
+            type="button"
+            className={`button button--plain remote-composer__dictate${dictation.listening ? ' is-on' : ''}`}
+            aria-label={dictation.listening ? copy.dictateStop : copy.dictate}
+            aria-pressed={dictation.listening}
+            title={copy.dictateHelp}
+            disabled={Boolean(blocker)}
+            onClick={dictation.listening ? dictation.stop : dictation.start}
+          >
+            <Icon name="mic" size={16} />
+          </button>
         ) : null}
         <div className="remote-composer__actions">
           {inShell ? (
@@ -829,6 +1063,37 @@ function Composer({
                   </select>
                 </>
               ) : null}
+              {agentModes.length > 0 ? (
+                <>
+                  <label className="visually-hidden" htmlFor={agentModeId}>
+                    {pickCopy.mode}
+                  </label>
+                  <select
+                    id={agentModeId}
+                    className="assistant__select remote-composer__mode"
+                    value={agentMode}
+                    onChange={(event) => {
+                      setAgentPick(event.target.value ? { kind: 'mode', id: event.target.value } : { kind: 'standard' });
+                      setApproval(null);
+                    }}
+                    disabled={Boolean(blocker)}
+                    title={`${pickCopy.mode}. ${pickCopy.applies}`}
+                  >
+                    <option value="">{pickCopy.defaultMode}</option>
+                    {agentModes.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.kind === 'skip' ? `${item.name} (${pickCopy.skipTag})` : item.name}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : null}
+              {skipping ? (
+                <label className="remote-composer__confirm">
+                  <input type="checkbox" checked={skipOk} onChange={(event) => setApproval(event.target.checked ? skipBound : null)} />
+                  <span>{pickCopy.skipConfirm}</span>
+                </label>
+              ) : null}
               {percent !== null ? (
                 <span
                   className={`remote-gauge${percent >= CONTEXT_WARN ? ' remote-gauge--warn' : ''}`}
@@ -899,11 +1164,21 @@ function Composer({
           {hint}
         </p>
       ) : null}
+      {terminalHint && terminalOff ? (
+        <p className="remote-composer__note t-footnote t-secondary" role="status">
+          <Icon name="terminal" size={12} />
+          {terminalOff}
+        </p>
+      ) : null}
       {problem ? (
         <p className="field__error" role="alert">
           {problem}
         </p>
       ) : null}
+      {terminalOpen ? (
+        <TerminalDialog sessionId={sessionId} machine={machineName(machine)} onClose={() => setTerminalOpen(false)} />
+      ) : null}
+      {gitOpen ? <GitDialog sessionId={sessionId} machine={machineName(machine)} onClose={() => setGitOpen(false)} /> : null}
       {confirming && session ? (
         <ShellConfirmDialog
           command={toConfirm}

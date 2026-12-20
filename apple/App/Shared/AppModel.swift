@@ -72,9 +72,27 @@ final class AppModel {
     let sessionsRemote: SessionsRemoteStore
     /// A session's changes on its computer and the notes on them (§8.12).
     let sessionChanges: SessionChangesStore
+    /// A session's files, read on its computer (§8.21), the paths picked to mention in its next
+    /// message, and commit, push and pull request from its folder (§8.19).
+    let sessionFiles: SessionFilesStore
+    let sessionMentions: SessionMentionsStore
+    let sessionRewind: SessionRewindStore
+    let sessionWorkers: SessionWorkersStore
+    /// The message box's menus: a session's commands and skills, and the saved prompts (§8.26).
+    let sessionAids: SessionAidsStore
+    let sessionGit: SessionGitStore
     let worktrees: WorktreesStore
     /// A computer's agent programs, checks and log (§8.18).
     let agentClis: AgentClisStore
+    /// A computer's MCP servers and skills, and the off switch for the app's runs (§8.23).
+    let agentMcp: AgentMcpStore
+    let agentAccounts: AgentAccountsStore
+    let sessionStats: SessionStatsStore
+    /// Linear and Jira accounts, what they follow and the open issues (§37).
+    let trackers: TrackersStore
+    let githubProjects: GithubProjectsStore
+    /// The programs that read the hub over MCP, and what they ask to send (§39).
+    let connectedTools: ConnectedToolsStore
     /// A PR linked to a session, or unlinked, by hand (§8.8).
     let prLinks: PrLinksStore
     /// Rename, pin, archive, note and delete a session (§8.3).
@@ -157,8 +175,20 @@ final class AppModel {
         sessionsRemote.isOffered = { capabilities.offers(HubFeature.sessions) && capabilities.offers(HubFeature.sessionsRemote) }
         sessionsRemote.onAbsent = { capabilities.record(.sessionsRemote, served: false) }
         sessionChanges = SessionChangesStore(repository: repository)
+        sessionFiles = SessionFilesStore(repository: repository)
+        sessionMentions = SessionMentionsStore()
+        sessionRewind = SessionRewindStore(repository: repository)
+        sessionWorkers = SessionWorkersStore(repository: repository)
+        sessionAids = SessionAidsStore(repository: repository)
+        sessionGit = SessionGitStore(repository: repository)
         worktrees = WorktreesStore(repository: repository)
         agentClis = AgentClisStore(repository: repository)
+        agentMcp = AgentMcpStore(repository: repository)
+        agentAccounts = AgentAccountsStore(repository: repository)
+        sessionStats = SessionStatsStore(repository: repository)
+        trackers = TrackersStore(repository: repository)
+        githubProjects = GithubProjectsStore(repository: repository)
+        connectedTools = ConnectedToolsStore(repository: repository)
         guides = GuidesStore(repository: repository)
         logs = LogsStore(repository: repository)
         meals = MealsStore(repository: repository)
@@ -679,8 +709,20 @@ extension View {
             .environment(model.sessions)
             .environment(model.sessionsRemote)
             .environment(model.sessionChanges)
+            .environment(model.sessionFiles)
+            .environment(model.sessionMentions)
+            .environment(model.sessionRewind)
+            .environment(model.sessionWorkers)
+            .environment(model.sessionAids)
+            .environment(model.sessionGit)
             .environment(model.worktrees)
             .environment(model.agentClis)
+            .environment(model.agentMcp)
+            .environment(model.agentAccounts)
+            .environment(model.sessionStats)
+            .environment(model.trackers)
+            .environment(model.githubProjects)
+            .environment(model.connectedTools)
             .environment(model.prLinks)
             .environment(model.sessionManage)
             .environment(model.guides)

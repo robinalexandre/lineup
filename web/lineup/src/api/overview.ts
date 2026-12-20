@@ -18,6 +18,8 @@ export type AttentionKind =
   | 'deployment'
   // A chat channel that needs the user (WhatsApp stuck or unlinked), with "Needs you".
   | 'channel'
+  // With "Needs you": a connected tool asks to send a message (§39).
+  | 'tool'
   // With the live state (`live=1`): a terminal session that waits for the user, answered there.
   | 'terminal';
 export type Tone = 'attention' | 'pending' | 'ok' | 'quiet';
@@ -55,6 +57,7 @@ export type AttentionReason =
   | 'channel_stuck'
   | 'channel_relink'
   | 'channel_failed'
+  | 'tool_request'
   | (string & {});
 
 export interface AttentionItem {
@@ -206,10 +209,19 @@ export interface SessionSummary {
   archived?: boolean;
   /** What the user said done means for this piece of work, given to the agent with the first message. */
   done_means?: string | null;
+  /** What the session says of itself (`sessions_status`): one line of text and a phase (todo,
+   * in_progress, in_review, done). Written by the agent: shown as text only. Absent on an older hub. */
+  status_line?: string | null;
+  phase?: string | null;
+  status_at?: string | null;
   has_note?: boolean;
   /** The issue or pull request the session was started from (`sessions_from_issue`); its pull
    * request, once one is opened on its branch, is in `prs`. Absent on an older hub. */
   source?: SessionSource | null;
+  /** The session that started this one as a worker, and how many workers it started itself
+   * (`sessions_workers`, §8.24); null for neither, absent on an older hub. */
+  worker_of?: { id: string; title: string | null; state: string } | null;
+  workers?: { running: number; total: number } | null;
 }
 
 export interface SessionSource {

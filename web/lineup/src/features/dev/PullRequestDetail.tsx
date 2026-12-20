@@ -30,7 +30,7 @@ import { fromIssueCopy } from '../sessions/remote/fromIssueCopy';
 import { startFromSourceOffered } from '../sessions/remote/entry';
 import { fromPullRequest } from '../sessions/remote/startSource';
 import { useDevCommands } from './commands';
-import { devCopy } from './copy';
+import { devCopy, prExtrasCopy } from './copy';
 import { useDevUi } from './DevUi';
 import { Mark } from './DevIcon';
 import { Markdown } from './Markdown';
@@ -56,6 +56,7 @@ import {
 } from './model';
 import { BatchSection } from './PrBatch';
 import { ConversationSection, stateEntries, useConversation } from './PrConversation';
+import { StackSection, useMergeQueue } from './PrStack';
 import { offersSessionLinks, PrSessionsSection } from './PrSessions';
 import { RelatedSection } from './Related';
 import { useDev } from './useDev';
@@ -105,11 +106,19 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
   })();
 
   const talk = useConversation(pr).data;
+  const queue = useMergeQueue(pr, hostOk && !isFinal(pr.status));
   const entries: MenuEntry[] = [];
   if (hostOk) {
     if (!pr.reviewed && primary !== 'approve') entries.push({ label: devCopy.action.approve, onSelect: c.approve, disabled: offline });
     if (rerunnableChecks(pr).length > 0) entries.push({ label: devCopy.action.rerunCi, onSelect: c.rerunCi, disabled: offline });
     entries.push(...stateEntries(pr, talk, offline, c));
+    if (talk?.can_act && talk.state === 'open' && queue && (queue.in_queue || !talk.draft)) {
+      entries.push(
+        queue.in_queue
+          ? { label: prExtrasCopy.queue.remove, onSelect: () => c.setMergeQueue(talk.head, queue.base, false), disabled: offline }
+          : { label: prExtrasCopy.queue.add, onSelect: () => c.setMergeQueue(talk.head, queue.base, true), disabled: offline },
+      );
+    }
     entries.push('separator');
   }
   if (pr.unread > 0) entries.push({ label: devCopy.action.read, onSelect: () => c.markRead(), hint: 'E' });
@@ -189,6 +198,7 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
             {devCopy.state.conflict(pr.target)}
           </StateLine>
         ) : null}
+        {queue?.in_queue ? <StateLine icon="merge">{prExtrasCopy.queue.is(queue.position)}</StateLine> : null}
         {pr.ack ? (
           <StateLine icon="bellSlash" action={{ label: devCopy.action.reactivate, onClick: c.reactivate }}>
             {ackSentence(pr, now)}
@@ -252,6 +262,8 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
       {offersSessionLinks() ? <PrSessionsSection pr={pr} /> : null}
 
       <RelatedSection items={pr.related} page="pr" />
+
+      <StackSection pr={pr} offline={offline} />
 
       <ConversationSection pr={pr} offline={offline} />
 

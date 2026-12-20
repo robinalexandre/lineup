@@ -665,9 +665,12 @@ FEATURES: tuple[Feature, ...] = (
         # several of a PR's items in one message (the draft's topic ``batch``, §8.5);
         # a `!` command run in a session's folder, each computer turning it on itself;
         # saved quick commands per repo, offered before a free `!` command;
-        # each session's coding agent, and new sessions with Codex (``agent``, per computer);
+        # each session's coding agent, and new sessions with Codex or an ACP agent (Gemini,
+        # OpenCode, Copilot, Cursor) (``agent``, per computer);
         # one prompt raced by several agents and models, compared, one kept (§8.10);
-        # each session's changes and the notes on them (hub_session_changes.py, §8.12).
+        # each session's changes and the notes on them (hub_session_changes.py, §8.12);
+        # each session's files, listed and opened read-only, and a file added from a trusted
+        # device (hub_session_files.py, §8.16).
         # a session started from an issue or a pull request, on a base chosen in the app.
         # a push when a run or a terminal session finishes, fails or stops, and each
         # device's delivery rules for the pushes of sessions (§11.3);
@@ -675,11 +678,21 @@ FEATURES: tuple[Feature, ...] = (
         # (hub_worktree_manage.py, §8.13);
         # each computer's agent programs with their version, sign-in and update, its checks
         # and its connection log (hub_agent_clis.py, §8.18);
+        # each computer's MCP servers and skills, and an off switch for the runs the app
+        # starts (hub_agent_mcp.py, §8.23);
         # each session's dev servers, opened at the computer's own address (§8.15);
         # a session's waiting messages edited, reordered and merged, a failed message that
         # pauses its queue, a reply cut off, and one sub-agent or task stopped
         # (hub_queue_control.py, §8.17); a session open in a terminal closed there and
-        # continued from the app (§8.17, "A session open in a terminal").
+        # continued from the app (§8.17, "A session open in a terminal"); an interactive
+        # terminal in a session's folder, each computer turning it on itself (§8.22);
+        # a session rewound to one of its messages, its files put back too, and forked from
+        # there (hub_session_rewind.py, §8.25);
+        # several accounts per agent on a computer, switched from a trusted device
+        # (hub_agent_accounts.py, §8.27), and the agent time, sessions started and pull
+        # requests per week, computer and repository (hub_session_stats.py, §8.27);
+        # a session's commands and skills for the `/` menu, and prompts saved per repository or
+        # for all (hub_composer_aids.py, §8.26).
         also=(
             "sessions_remote",
             "sessions_shell",
@@ -692,6 +705,7 @@ FEATURES: tuple[Feature, ...] = (
             "dev_batch_send",
             "sessions_ci_watch",
             "sessions_handoff",
+            "sessions_workers",
             "sessions_usage",
             "sessions_live_state",
             "sessions_plan",
@@ -704,9 +718,19 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_alerts",
             "sessions_worktrees",
             "computers_clis",
+            "computers_mcp",
             "sessions_dev_servers",
+            "sessions_git",
+            "sessions_files",
             "sessions_queue",
             "sessions_take_over",
+            "sessions_status",
+            "sessions_terminal",
+            "sessions_rewind",
+            "computers_accounts",
+            "sessions_stats",
+            "sessions_slash",
+            "sessions_saved_prompts",
         ),
     ),
     Feature(
@@ -761,12 +785,18 @@ FEATURES: tuple[Feature, ...] = (
         # user's review notes pinned on them (hub_pr_notes.py), its conversation and the
         # actions taken in it (hub_pr_actions.py), and the deployments waiting for the
         # user's review (hub_deployments.py), and GitHub's auto-merge turned on or off
-        # (hub_pr_actions.py).
+        # (hub_pr_actions.py), reviewers asked and taken off, a title and a description
+        # edited, and only a run's failed jobs run again (dev_pr_manage).
         also=(
             "dev_pr_files",
             "dev_pr_notes",
             "dev_pr_actions",
             "dev_auto_merge",
+            "dev_pr_manage",
+            "dev_pr_viewed",
+            "dev_merge_queue",
+            "dev_pr_stacks",
+            "dev_thread_resolve",
             "dev_deployments",
         ),
     ),
@@ -928,6 +958,30 @@ FEATURES: tuple[Feature, ...] = (
             "可以回答的模型在这里添加，并选择由哪个模型回答。",
         ),
         paths=("/models",),
+    ),
+    Feature(
+        "mcp_server",
+        "CONNECTED_TOOLS",
+        {
+            "en": "Connected tools",
+            "fr": "Outils connectés",
+            "es": "Herramientas conectadas",
+            "zh": "已连接的工具",
+        },
+        _wizard(
+            "Needs CONNECTED_TOOLS",
+            "Il faut CONNECTED_TOOLS",
+            "Necesita CONNECTED_TOOLS",
+            "需要 CONNECTED_TOOLS",
+        ),
+        _about(
+            "Other tools read what you allow, over MCP, and ask before they send.",
+            "D'autres outils lisent ce que tu permets, par MCP, et demandent avant d'envoyer.",
+            "Otras herramientas leen lo que permites, por MCP, y preguntan antes de enviar.",
+            "其他工具可通过 MCP 读取你允许的内容，发送前会先征求同意。",
+        ),
+        # The route tools call answers 404 until the user makes a first token (hub_mcp.py).
+        paths=("/mcp",),
     ),
     Feature(
         "sentinel",

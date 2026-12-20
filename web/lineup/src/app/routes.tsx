@@ -24,6 +24,9 @@ import { projectsRoutes } from '../features/projects/routes';
 import { recipesRoutes } from '../features/recipes/routes';
 import { remindersRoutes } from '../features/reminders/routes';
 import { reposRoutes } from '../features/repos/routes';
+import { trackersRoutes } from '../features/trackers/routes';
+import { githubProjectsRoutes } from '../features/githubProjects/routes';
+import { toolsRoutes } from '../features/tools/routes';
 import { searchRoutes } from '../features/search/routes';
 import { sessionsRoutes } from '../features/sessions/routes';
 import { accountsRoutes } from '../features/accounts/routes';
@@ -92,6 +95,9 @@ export const shellRoutes: RouteObject[] = [
   ...gated('models', modelsRoutes),
   ...settingsRoutes,
   ...reposRoutes,
+  ...trackersRoutes,
+  ...githubProjectsRoutes,
+  ...toolsRoutes,
 ];
 
 export const appRoutes: RouteObject[] = [

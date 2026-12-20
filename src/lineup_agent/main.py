@@ -115,8 +115,12 @@ from lineup_agent.hub import ROUTE as HUB_ROUTE
 from lineup_agent.hub import install as install_hub
 from lineup_agent.hub import open_hub
 from lineup_agent.hub_accounts import router as hub_accounts_router
+from lineup_agent.hub_agent_accounts import AccountRequests
+from lineup_agent.hub_agent_accounts import router as hub_agent_accounts_router
 from lineup_agent.hub_agent_clis import CliRequests
 from lineup_agent.hub_agent_clis import router as hub_agent_clis_router
+from lineup_agent.hub_agent_mcp import McpRequests
+from lineup_agent.hub_agent_mcp import router as hub_agent_mcp_router
 from lineup_agent.hub_animal_translation import router as hub_animal_translation_router
 from lineup_agent.hub_apns import build_apns
 from lineup_agent.hub_assistant import open_assistant
@@ -129,6 +133,7 @@ from lineup_agent.hub_cache import router as hub_cache_router
 from lineup_agent.hub_channels import channel_rows, watch_whatsapp
 from lineup_agent.hub_chat import LINEUP, SETTLED, AppChat, open_chat
 from lineup_agent.hub_chat import router as hub_chat_router
+from lineup_agent.hub_composer_aids import router as hub_composer_aids_router
 from lineup_agent.hub_computer_setup import router as hub_computer_setup_router
 from lineup_agent.hub_computers import router as hub_computers_router
 from lineup_agent.hub_connector_sign_in import router as hub_connector_sign_in_router
@@ -151,6 +156,7 @@ from lineup_agent.hub_features import router as hub_features_router
 from lineup_agent.hub_followups import router as hub_followups_router
 from lineup_agent.hub_github import open_github
 from lineup_agent.hub_github import router as hub_github_router
+from lineup_agent.hub_github_projects import router as hub_github_projects_router
 from lineup_agent.hub_github_sync import open_github_sync
 from lineup_agent.hub_goals import router as hub_goals_router
 from lineup_agent.hub_guides import router as hub_guides_router
@@ -165,6 +171,8 @@ from lineup_agent.hub_lost_phone import LostPhoneWatch
 from lineup_agent.hub_mail import router as hub_mail_router
 from lineup_agent.hub_mail_automations import router as hub_mail_automations_router
 from lineup_agent.hub_mail_send import router as hub_mail_send_router
+from lineup_agent.hub_mcp import request_rows, serve_mcp
+from lineup_agent.hub_mcp import router as hub_mcp_router
 from lineup_agent.hub_meals import router as hub_meals_router
 from lineup_agent.hub_models import router as hub_models_router
 from lineup_agent.hub_needs_you import needs_you_items
@@ -180,6 +188,10 @@ from lineup_agent.hub_pr_files import router as hub_pr_files_router
 from lineup_agent.hub_pr_notes import NOTES_FILE as PR_NOTES_FILE
 from lineup_agent.hub_pr_notes import PrNotes
 from lineup_agent.hub_pr_notes import router as hub_pr_notes_router
+from lineup_agent.hub_pr_stacks import router as hub_pr_stacks_router
+from lineup_agent.hub_pr_threads import open_thread_resolves
+from lineup_agent.hub_pr_threads import router as hub_pr_threads_router
+from lineup_agent.hub_pr_threads import run_forever as run_thread_resolves
 from lineup_agent.hub_projects import router as hub_projects_router
 from lineup_agent.hub_projects import step_reminders
 from lineup_agent.hub_push import PushCenter
@@ -195,11 +207,18 @@ from lineup_agent.hub_session_changes import router as hub_session_changes_route
 from lineup_agent.hub_session_ci_watch import router as hub_session_ci_watch_router
 from lineup_agent.hub_session_ci_watch import serve as serve_ci_watch
 from lineup_agent.hub_session_drafts import router as hub_session_drafts_router
+from lineup_agent.hub_session_files import router as hub_session_files_router
+from lineup_agent.hub_session_git import GitWrites
+from lineup_agent.hub_session_git import router as hub_session_git_router
 from lineup_agent.hub_session_handover import router as hub_session_handover_router
 from lineup_agent.hub_session_handover import serve as serve_handover
 from lineup_agent.hub_session_live import live_rows
 from lineup_agent.hub_session_live import router as hub_session_live_router
+from lineup_agent.hub_session_rewind import router as hub_session_rewind_router
+from lineup_agent.hub_session_stats import router as hub_session_stats_router
 from lineup_agent.hub_session_usage import router as hub_session_usage_router
+from lineup_agent.hub_session_workers import router as hub_session_workers_router
+from lineup_agent.hub_session_workers import serve as serve_workers
 from lineup_agent.hub_sessions import open_sessions
 from lineup_agent.hub_sessions import router as hub_sessions_router
 from lineup_agent.hub_sessions_remote import (
@@ -214,6 +233,9 @@ from lineup_agent.hub_signing import load_key, note_signer
 from lineup_agent.hub_space import open_space_settings
 from lineup_agent.hub_space import router as hub_space_router
 from lineup_agent.hub_store import HubStore
+from lineup_agent.hub_terminals import router as hub_terminals_router
+from lineup_agent.hub_trackers import open_trackers
+from lineup_agent.hub_trackers import router as hub_trackers_router
 from lineup_agent.hub_usage import router as hub_usage_router
 from lineup_agent.hub_watches import router as hub_watches_router
 from lineup_agent.hub_webhook import HubWebhook
@@ -462,6 +484,8 @@ from lineup_agent.tools.workouts import (
     WorkoutSource,
     build_workout_tools,
 )
+from lineup_agent.tracker_watch import TrackerWatch
+from lineup_agent.trackers import TrackerStore
 from lineup_agent.transcription import Transcriber, shared_transcriber
 from lineup_agent.transcription import available as voice_available
 from lineup_agent.usage_analytics import DB_FILE as USAGE_DB
@@ -3324,6 +3348,28 @@ def start_coder_pairing(
     return [asyncio.create_task(pairing.run())]
 
 
+GIT_DRAFT_TOKENS = 1500
+
+
+def git_drafter(app: FastAPI, settings: Settings) -> Callable[[str, str], Awaitable[str]]:
+    """The server's own model writing a commit message or a pull request text from a diff
+    (hub_session_git.py): one prompt in, words out, with no tool, file or write access, on the
+    Claude subscription first when the agent runs on it."""
+    model = settings.subscription_model or settings.llm_model
+
+    async def complete(system: str, material: str) -> str:
+        llm = SubscriptionFirst(subscription_engine(settings, model), app.state.agent.tools.llm)
+        response = await llm.create(
+            model=settings.llm_model,
+            max_tokens=GIT_DRAFT_TOKENS,
+            system=system,
+            messages=[{"role": "user", "content": material}],
+        )
+        return "".join(b.get("text", "") for b in response.content if b.get("type") == "text")
+
+    return complete
+
+
 def start_hub(
     app: FastAPI, settings: Settings, http: httpx.AsyncClient, registry: object
 ) -> list[asyncio.Task]:
@@ -3369,8 +3415,17 @@ def start_hub(
         app.state.hub_worktree_requests = WorktreeRequests()
         # The apps' requests about each computer's agents (hub_agent_clis.py).
         app.state.hub_cli_requests = CliRequests()
+        # The apps' requests about each computer's MCP servers and skills (hub_agent_mcp.py).
+        app.state.hub_mcp_requests = McpRequests()
+        # The apps' requests about each computer's accounts per agent (hub_agent_accounts.py).
+        app.state.hub_account_requests = AccountRequests()
         # Each session's dev servers, as the computers report them (hub_dev_servers.py).
         app.state.hub_dev_servers = DevServers()
+        # Each computer's git switch and each session's folder as read (hub_session_git.py).
+        app.state.hub_git_writes = GitWrites()
+        app.state.hub_git_drafter = (
+            git_drafter(app, settings) if getattr(registry, "llm", None) is not None else None
+        )
         # Each computer's uploader sends them: POST /refresh has nothing to read again.
         app.state.hub_refresh_skips = {"sessions": "uploaded"}
     tasks: list[asyncio.Task] = []
@@ -3439,7 +3494,17 @@ def start_hub(
     # Today's "Needs you" adds the sessions' prompts and the deployments waiting to the
     # overview for an app that asks, and keeps what the user opened (hub_needs_you.py).
     # A chat that needs the user (WhatsApp's session stuck or unlinked) joins it too.
-    app.state.hub_overview_extras = [waiting_rows, live_rows, needs_you_items, channel_rows]
+    # So does what a connected tool asks to send (hub_mcp.py).
+    app.state.hub_overview_extras = [
+        waiting_rows,
+        live_rows,
+        needs_you_items,
+        channel_rows,
+        request_rows,
+    ]
+    # Other tools over MCP (mcp_server.py): only what a token of the user's allows, and
+    # nothing before they make one.
+    serve_mcp(app, settings.hub_path, registry, AutomationSessions(app))
     # What runs, for GET /hub/v1/about: it lists what of it the user did not turn off
     # (hub_features.py), so the app offers only the screens served here. The overview
     # (Today) is built from whatever else is served, so it is always there.
@@ -3466,6 +3531,8 @@ def start_hub(
         features |= {"watches_radius_m", "watches_visited"}
     if app.state.health is not None:
         features.add("apple_health")
+    if settings.connected_tools:
+        features.add("mcp_server")
     if app.state.usage is not None:
         features.add("usage_analytics")
     if app.state.folder_suggestions is not None:
@@ -3512,8 +3579,18 @@ def start_hub(
             "sessions_manage",
             "sessions_worktrees",
             "computers_clis",
+            "computers_mcp",
             "sessions_dev_servers",
+            "sessions_git",
+            "sessions_files",
             "sessions_queue",
+            "sessions_status",
+            "sessions_terminal",
+            "sessions_rewind",
+            "computers_accounts",
+            "sessions_stats",
+            "sessions_slash",
+            "sessions_saved_prompts",
         }
         if app.state.hub_push.enabled:
             # Each device's rules for the pushes of sessions (hub_session_live.py).
@@ -3536,6 +3613,11 @@ def start_hub(
         handover = serve_handover(app, settings.hub_path, AutomationSessions(app), check_trusted)
         tasks.append(asyncio.create_task(handover.run()))
         features.add("sessions_handoff")
+        # A coordinator session starts worker sessions and gets their reports, per computer
+        # and capped (hub_session_workers.py).
+        workers = serve_workers(app, settings.hub_path, AutomationSessions(app), check_trusted)
+        tasks.append(asyncio.create_task(workers.run()))
+        features.add("sessions_workers")
     if {"sessions", "dev"} <= features:
         # A PR's or a run's failure offered to its session (hub_session_drafts.py).
         features |= {"dev_to_session", "dev_batch_send"}
@@ -3883,9 +3965,16 @@ def live_switches(
         app.state.settings = app.state.settings.model_copy(update={"models_in_app": on})
         return True
 
+    def mcp_server(on: bool) -> bool:
+        """Off, its routes answer 404 at once (hub_features.gate); the tokens are kept."""
+        if on:
+            app.state.hub_features.add("mcp_server")
+        return True
+
     http = getattr(app.state, "http", None)
     return {
         "guides": guides,
+        "mcp_server": mcp_server,
         "models": models,
         "meals": meals,
         "goals": goals,
@@ -4032,6 +4121,11 @@ def start_dev(
     if deployments is not None and settings.hub_github_poll_seconds > 0:
         poll = deployments.run_forever(app, settings.hub_github_poll_seconds, settings.language)
         tasks.append(asyncio.create_task(poll))
+    # Review threads to resolve once the session's next push lands (hub_pr_threads.py).
+    resolves = open_thread_resolves(app, settings.hub_path)
+    if github is not None:
+        every = max(60.0, float(settings.hub_github_poll_seconds or 300))
+        tasks.append(asyncio.create_task(run_thread_resolves(github, resolves, every)))
     return tasks + follow_repos(app, settings, http, registry, github, sync, token)
 
 
@@ -4047,9 +4141,10 @@ def follow_repos(
     """The followed repositories (docs/dev-activity.md): what the dev activity, its pushes,
     the pull requests tool, the security watch and the coding jobs read, and the server's
     own reads of GitLab and Azure DevOps."""
+    watching = watch_trackers(app, settings, http, open_trackers(app, settings, settings.hub_path))
     store = open_followed(app, settings, settings.hub_path)
     if store is None:
-        return []
+        return watching
     dev_providers.configure(settings.dev_local_hosts)
     dev = next(f for f in hub_features.FEATURES if f.name == "dev")
 
@@ -4085,7 +4180,29 @@ def follow_repos(
         client_ids=lambda: hub_repos.oauth_clients(settings),
         is_off=dev_off,
     )
-    return [asyncio.create_task(provider_sync.run_forever())] if provider_sync else []
+    if provider_sync:
+        watching.append(asyncio.create_task(provider_sync.run_forever()))
+    return watching
+
+
+def watch_trackers(
+    app: FastAPI, settings: Settings, http: httpx.AsyncClient, store: TrackerStore | None
+) -> list[asyncio.Task]:
+    """A push when a followed Linear or Jira issue changes (tracker_watch.py)."""
+    app.state.tracker_watch = None
+    if store is None:
+        return []
+    dev = next(f for f in hub_features.FEATURES if f.name == "dev")
+    watch = TrackerWatch(
+        store,
+        http,
+        lambda: getattr(app.state, "hub_push", None),
+        strings(settings.language),
+        is_off=lambda: hub_features.is_off(app, dev),
+    )
+    watch.load()
+    app.state.tracker_watch = watch
+    return [asyncio.create_task(watch.run_forever())]
 
 
 async def github_login(app: FastAPI) -> str:
@@ -4144,6 +4261,9 @@ async def stop_hub(app: FastAPI, tasks: list[asyncio.Task]) -> None:
         await cache.aclose()
     if (sessions := getattr(app.state, "hub_sessions", None)) is not None:
         sessions.close()
+    if (served := getattr(app.state, "mcp_server", None)) is not None:
+        served.store.close()
+        app.state.mcp_server = None
     if (store := getattr(app.state, "hub", None)) is not None:
         store.close()
 
@@ -5142,13 +5262,22 @@ app.include_router(hub_passkeys_router)
 app.include_router(hub_session_changes_router)
 app.include_router(hub_worktree_manage_router)
 app.include_router(hub_agent_clis_router)
+app.include_router(hub_agent_mcp_router)
+app.include_router(hub_agent_accounts_router)
+app.include_router(hub_session_stats_router)
 app.include_router(hub_dev_servers_router)
+app.include_router(hub_session_git_router)
+app.include_router(hub_session_files_router)
+app.include_router(hub_session_rewind_router)
+app.include_router(hub_composer_aids_router)
+app.include_router(hub_terminals_router)
 app.include_router(hub_sessions_remote_router)
 app.include_router(hub_queue_routes_router)
 app.include_router(hub_automations_router)
 app.include_router(hub_session_drafts_router)
 app.include_router(hub_session_ci_watch_router)
 app.include_router(hub_session_handover_router)
+app.include_router(hub_session_workers_router)
 app.include_router(hub_session_usage_router)
 app.include_router(hub_computers_router)
 app.include_router(hub_computer_setup_router)
@@ -5158,9 +5287,14 @@ app.include_router(hub_github_router)
 app.include_router(hub_pr_files_router)
 app.include_router(hub_pr_notes_router)
 app.include_router(hub_pr_actions_router)
+app.include_router(hub_pr_stacks_router)
+app.include_router(hub_pr_threads_router)
 app.include_router(hub_deployments_router)
 app.include_router(hub_dev_router)
 app.include_router(hub_repos_router)
+app.include_router(hub_trackers_router)
+app.include_router(hub_github_projects_router)
+app.include_router(hub_mcp_router)
 app.include_router(hub_webhook_router)
 app.include_router(hub_overview_router)
 app.include_router(hub_needs_you_router)

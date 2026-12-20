@@ -132,6 +132,7 @@ final class ShellLinkTests: XCTestCase {
             ("hub://portrait", .settings(.portrait)),
             ("hub://dreams", .settings(.dreams)),
             ("hub://fill", .chat(.fill)),
+            ("hub://tools", .settings(.tools)),
         ]
         for (text, route) in cases {
             XCTAssertEqual(DeepLink(text), .route(route), text)

@@ -346,6 +346,7 @@ under the assistant's tab (§3.1), `hub://places` (Lieux: the last row of Perso 
 its sidebar item on Mac, `/places` on the web),
 `hub://repos` (the followed repositories; `hub://repos/<account>?q=` opens an account's
 repositories to pick from, `hub://repos/add?provider=` a new account),
+`hub://tools` (Connected tools, where the push of a tool's request leads),
 `hub://pair?host=<host>&code=<code>`.
 
 Each one but `pair` is also a universal link, the one the assistant sends:
@@ -975,6 +976,35 @@ review threads by their latest comment, newest first, with "Plus récents d’ab
 anciens d’abord" at the right of its header (kept while the screen is open; the PR's own
 order of comments inside a thread never changes).
 
+**Title, description and reviewers** (with the hub's `dev_pr_manage`, API §7.4; an open PR where the
+server may act). The same menu section gains "Modifier le titre et la description" (`pencil`) and
+"Demander ou retirer des relecteurs" (`person.2`), each a sheet that sends the head commit shown
+(`PullRequestEditSheet`, `PullRequestReviewersSheet`). The description is the PR's own text; when
+the hub gives it as null (too long, or it looks like it holds a key) the sheet says so and leaves
+it alone. Reviewers are GitHub logins (people only, up to 15 on each side, the author refused): the
+ones asked now with a button to stop asking, a field for the ones to ask. A push in between is said
+inline ("rien n’a été fait") and the sheet stops sending until it is opened again. The conversation
+gains a "Relecteurs demandés : …" line. On a failed GitHub run, "Relancer les jobs en échec"
+(`arrow.clockwise`, in the `ellipsis` menu, after a confirmation) re-runs only the failed jobs.
+
+**Fichiers vus, file de fusion, pile de PR, fils résolus après un push** (with the hub's
+`dev_pr_viewed`, `dev_merge_queue`, `dev_pr_stacks` and `dev_thread_resolve`, API §7.4; each on its own
+name, none shown on an older hub). Each file card of a GitHub PR's files gets a "Vu" box at its
+trailing edge (`square` / `checkmark.square.fill`, GitHub's own state for the hub's user, so it follows
+the user to GitHub's page): a tap shows at once and is put back, with the reason, when GitHub or the hub
+says no; it writes only where the server may act on this open PR, at the files' head, and says a
+`head_moved` plainly like every conversation action. In the `…` menu of an open PR, "Ajouter à la file de
+fusion" (`arrow.triangle.merge`) appears only when the PR's base branch has a merge queue (and the PR is
+not a draft), after a confirmation naming the PR, the base and the commit; once queued the state card says
+"Dans la file de fusion, position 2" and the entry becomes "Retirer de la file de fusion". "Pile de PR"
+lists the PRs this one is stacked on and the ones stacked on it, indented by depth, the PR itself marked;
+a row opens the PR when the hub follows it, else GitHub. A merged base, a fork of PRs on one branch, a loop
+of branches or a cut stack is said under the list. Its header's "Ouvrir une PR au-dessus" opens a sheet
+(`PullRequestStackSheet`): a branch of the repository, a title, a description, a draft switch, sent at the
+head shown with its own key; GitHub's refusal shows as it says it. On an unresolved review thread, "Résoudre
+après le prochain push" is a box the user ticks per thread: only those are resolved on GitHub, once, after
+a new head commit, and a thread someone answers meanwhile stays open; the footnote says so.
+
 **Plusieurs points à envoyer** (with the hub's `dev_batch_send`, API §8.5; an open PR with at
 least two things to send). A section above "Fichiers modifiés" lists the PR's failed checks,
 the comments people wrote and its conflict as rows with a tick (`circle` / `checkmark.circle.fill`,
@@ -1336,6 +1366,17 @@ on that column with Back to its session.
   le sous-agent <description>", its state as the value. At most about 260 pt, scrolling past
   that. Nothing for a session without sub-agents (no empty state: nothing the user does fills
   it). The states come from `GET /sessions/{id}` (`agents[].state`, hub-api.md §8.3).
+- **Workers** (#578, only while the hub lists `sessions_workers`, hub-api.md §8.24; the session's
+  own transcript): the same strip again, "Workers", "3 workers · 1 au travail". Tapped, each worker
+  with its `StatusGlyph` (working while it runs or waits for its coordinator, failed when blocked or
+  ended without a report, idle once stopped), its title, its state in words with its agent and
+  branch, "Arrêter" while it works, and its report folded under it, as plain text. "Tout arrêter"
+  with more than one at work. A worker's own transcript starts with "Lancée par <session>". In the
+  list, workers sit under their coordinator whatever their branch, after a line that folds them
+  ("2 workers · 1 au travail"); their state counts in the groups above it. One whose coordinator is
+  not in the list keeps its place and says "Worker de <session>". Réglages › Sessions › Workers has
+  one switch per computer, with why it cannot work there, and the three limits. Nothing for a
+  session without workers: its agent starts them, not the user.
 - **Fixing the PR links by hand** (#441, only while the hub lists `sessions_pr_links_manual`;
   the session's own transcript, not a sub-agent's): the actions menu adds "Lier une PR…" and,
   for each linked PR, "Délier <repo #n>" (also in the PR capsule's context menu and as its
@@ -1532,6 +1573,68 @@ itself (`session_remote.py on`).
   Every row carries its source as a capsule: "projet", "local", "runner Lineup". Footer:
   "Signalés il y a 5 min…", the truncation note, and that the user's own `~/.claude` is not
   listed. None reported yet: "Aucun lancement depuis l'app n'a encore signalé ses droits."
+- **Fichiers** (`sessions_files`, API §8.21; "Fichiers" in the transcript's `…` menu, pushed):
+  a session's folder on its computer. A search field (by name, on the list; on the hub when the
+  folder is listed in part), then the tree in one card, folders first, a chevron to open one,
+  the size at the right of a file. A tap opens the file read-only in a sheet: Markdown drawn
+  (a "Rendu" / "Source" switch), an image, a PDF in PDFKit, other text monospaced and scrolling
+  sideways; a note says when the text was cut or secrets were masked; a binary or too large
+  file is only named. "Mentionner dans le message" (also in a row's context menu) leaves the
+  path for the session's message box, a toast says so; "+" in the toolbar opens "Ajouter un
+  fichier au dossier": a folder of the worktree, a photo or a file, a name; "Ajouter" asks
+  "Ajouter docs/notes.txt (12 Ko) au dossier de la session ?" before anything leaves. Nothing
+  is cached on the device: leaving the screen forgets the tree and the files.
+- **Revenir ici / Bifurquer d'ici** (`sessions_rewind`, API §8.25; a `…` menu at the right of the
+  "Toi · 14:02" line of each prompt, the same two items in its context menu and as VoiceOver
+  actions): off, with the reason in the menu's first line, where the session's agent is not Claude
+  Code ("… ne peut pas encore reprendre avant un message ni bifurquer depuis Lineup") or its runner
+  is older than 1.23. "Revenir ici" opens a sheet: what the rewind does, then the computer's state
+  (busy: "La session travaille : arrête-la d'abord", or open in a terminal). When a copy of the
+  files was kept, a switch "Remettre aussi les fichiers comme avant ce message", **never on at
+  first**; on, it lists each file with "remis" or "supprimé" (the first 300, then "et N autres"),
+  the count as the section's title, and the note that git's ignored files, index, branch and last
+  commit are never touched and that a copy is kept. The button then reads "Revenir ici et remettre
+  les fichiers…", is destructive, and opens a confirmation, "Remettre N fichiers comme avant ce
+  message ?", with "Remettre les fichiers" in red. Once done: "C'est fait", the files put back,
+  the list the undo would change and "Annuler la remise des fichiers…", itself confirmed. The
+  message goes into the composer before what was typed; nothing is sent. "Bifurquer d'ici" opens a
+  sheet: where (same folder, or a new worktree with a branch name checked as the hub checks it) and
+  the first message, the prompt's own text, editable; "Bifurquer" opens the new session. Every
+  refusal of the hub or the runner has its own sentence (`SessionRewind.xcstrings`, `error.*`).
+- **`@`, `/` and saved prompts in the composer** (`sessions_files`, `sessions_slash`,
+  `sessions_saved_prompts`, API §8.26): a list of rows above the field while the word under the
+  caret is an `@…` (files and folders, written for the session's agent, quoted when the path has a
+  space) or, at the very start of the message, a `/…` (Claude Code) or `$…` (Codex) of commands
+  and skills: the name in monospace, where it comes from ("Intégrée", "Ce dossier", "Toi",
+  "Extension"), and the description on one plain line, someone else's text, never markup. A row is
+  at least 44 pt; a tap writes it in the box and nothing is sent. With a hardware keyboard Up and
+  Down move, Return picks (instead of sending while the list is open, Cmd Return still sends) and
+  Escape closes it for that word. VoiceOver reads each row with its origin and description, hears
+  the number of results when the list changes, and the list is one container named "Fichiers et
+  dossiers" or "Commandes et compétences". An email address, a path (`/usr/bin`) or a price (`$5`)
+  never opens it. A bare `@` says in words why there is nothing to list (files off on the computer,
+  runner to update, computer not answering). The toolbar's "Prompts enregistrés" menu lists this
+  repository's prompts, then the ones for all, and "Modifier les prompts…" opens a sheet (one list
+  at a time, a segmented choice when the session has a repository) to add, rename, reorder and
+  delete; "Enregistrer le message comme prompt…" seeds it. Refused in words when a prompt looks
+  like a key or a token (`SessionAids.xcstrings`).
+- **Git** (`sessions_git`, API §8.19; "Git" in the transcript's `…` menu, pushed): a card with
+  the upstream (or "Branche pas encore poussée"), the commit and when the runner read it, and
+  in words what the computer said (a runner to update, one that does not answer, the computer's
+  `git on` switch off, a read that failed). Then "Actions": "Commit…", "Push", "Ouvrir une pull
+  request…" and, only on a branch already pushed and not `main`, `master`, `trunk` or
+  `develop`, "Forcer le push…" in the attention colour; each row says in a line why it is not
+  available. Every action is a sheet that names what will happen ("Commiter sur feat/x : 2
+  fichiers", "Pousser feat/x vers origin/feat/x", "Ouvrir sur acme/importer : feat/x → main"),
+  carries what the screen read (the fingerprint, the head) and goes on its own button only. The
+  commit sheet lists the files and takes the message the user types (4000 characters); a hook
+  that refuses shows its output, monospaced. A force push asks again in a destructive
+  confirmation. The pull request sheet loads the draft, with title, body and base editable and a
+  "Brouillon" switch, and ends on "Ouvrir sur GitHub".
+- **Phase et ligne d'une session** (`sessions_status`, API §8.20): under a row's title, "En
+  revue · Tests verts, il reste la doc" in the context style, with a glyph for the phase
+  (`circle`, `circle.lefthalf.filled`, `eye`, `checkmark.circle`). Text the agent wrote, shown
+  as plain text.
 - **Modifications** (`sessions_changes`, API §8.12; `plus.forwardslash.minus` in the
   transcript's toolbar, pushed): what the session changed in its folder on its computer. A
   card: the branch (monospaced), "Depuis la création du worktree" or "Depuis origin/main",

@@ -454,6 +454,7 @@ extension AttentionItem {
         case .deployment: (.dev(.pipelines), .dev(.deployment(id: itemID)))
         case .terminal: (.sessions(.list), .sessions(.transcript(id: sessionID ?? itemID, message: nil)))
         case .channel: (.settings(.section(.assistant)), nil)
+        case .tool: (.settings(.tools), nil)
         case .unknown: (.today(.inbox), nil)
         }
     }

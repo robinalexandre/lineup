@@ -13,7 +13,7 @@ import { StartFromSourceSheet } from '../sessions/remote/entry';
 import { ConfirmDialog } from './components';
 import { DelegateSheet } from './DelegateSheet';
 import { SessionSheet } from './SessionSheet';
-import { AckSheet, AskHunkSheet, CommentSheet, DeploymentReviewSheet, ParkSheet } from './sheets';
+import { AckSheet, AskHunkSheet, CommentSheet, DeploymentReviewSheet, EditPrSheet, ParkSheet, ReviewersSheet } from './sheets';
 import { useDevActions } from './useDev';
 
 export type DevSheet =
@@ -25,6 +25,8 @@ export type DevSheet =
   | { kind: 'startSession'; source: StartSourceInput }
   | { kind: 'askHunk'; prId: string; hunk: HunkRef }
   | { kind: 'comment'; prId: string; subject: string; body: Omit<CommentBody, 'text'> }
+  | { kind: 'editPr'; prId: string; ref: string; head: string; title: string; description: string | null }
+  | { kind: 'reviewers'; prId: string; ref: string; head: string; reviewers: string[] }
   | { kind: 'deployReview'; deployment: Deployment; state: 'approved' | 'rejected' }
   | {
       kind: 'confirm';
@@ -79,6 +81,23 @@ export function DevUiProvider({ children }: { children: ReactNode }) {
         break;
       case 'comment':
         shown = <CommentSheet prId={sheet.prId} subject={sheet.subject} body={sheet.body} onClose={close} />;
+        break;
+      case 'editPr':
+        shown = (
+          <EditPrSheet
+            prId={sheet.prId}
+            refText={sheet.ref}
+            head={sheet.head}
+            title={sheet.title}
+            description={sheet.description}
+            onClose={close}
+          />
+        );
+        break;
+      case 'reviewers':
+        shown = (
+          <ReviewersSheet prId={sheet.prId} refText={sheet.ref} head={sheet.head} reviewers={sheet.reviewers} onClose={close} />
+        );
         break;
       case 'deployReview':
         shown = <DeploymentReviewSheet deployment={sheet.deployment} state={sheet.state} onClose={close} />;

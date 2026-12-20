@@ -41,7 +41,7 @@ export const FEATURES = [
   'password_fill',
   // Long-term goals and the Activity view (docs/hub-api.md §30): absent from a hub that predates it.
   'goals',
-  // Animal translation, beta (§37): one animal's sounds learned from recordings; absent before.
+  // Animal translation, beta (§40): one animal's sounds learned from recordings; absent before.
   'animal_translation',
   // Projects: plans of dated steps whose validated ones are reminders (§33); absent before.
   'projects',
@@ -60,6 +60,8 @@ export const FEATURES = [
   // A session's changes in its folder, and the user's notes on their lines (§8.12): absent
   // before, and the session screen offers no "Changes".
   'sessions_changes',
+  // A session's files listed and opened read-only, and a file added from a trusted device (§8.21).
+  'sessions_files',
   // A computer's worktrees listed with their size and git state, removed on demand, and the
   // branches its runner kept (§8.13): absent before, and Settings › Sessions lists none.
   'sessions_worktrees',
@@ -85,6 +87,8 @@ export const FEATURES = [
   // Rename, pin, archive, note and delete a session, and its "done means" line (§8.3): absent from a
   // hub that predates it.
   'sessions_manage',
+  // A session's own one-line status and phase, shown on its row (§8.20).
+  'sessions_status',
   // A session's PR news as lines, and the switch that fixes failed checks by itself (§8.14).
   'sessions_ci_watch',
   // Hand a session to another agent and continue one after its limit resets (§8.16).
@@ -101,12 +105,30 @@ export const FEATURES = [
   // A computer's agent programs with their version, sign-in and update, its checks and its
   // connection log (§8.18): absent before, and the computer's page shows none of it.
   'computers_clis',
-  // A session's dev servers, opened at the computer's own address (§8.15): the web app shows none.
+  // A computer's MCP servers and skills, and an off switch for the runs the app starts (§8.23): absent
+  // before, and the computer's page and a session's rights page show none of it.
+  'computers_mcp',
+  // A session's dev servers, opened at the computer's own address and stopped from a trusted device (§8.15).
   'sessions_dev_servers',
+  // Commit, push and open a pull request from a session's folder (§8.19), with texts drafted from the diff.
+  'sessions_git',
   // A session's waiting messages edited, moved and merged, a failed one that pauses the queue, Continue
   // after a cut-off reply and one sub-agent or task stopped (§8.17): absent before, and none of it shows.
   'sessions_queue',
   'sessions_take_over',
+  // An interactive terminal in a session's folder, each computer turning it on itself (§8.22).
+  'sessions_terminal',
+  // A session rewound to one of its messages (its files put back too) and forked from there (§8.25).
+  'sessions_rewind',
+  // The worker sessions a session started, above its transcript and under it in the list (§8.24).
+  'sessions_workers',
+  // Several accounts per agent on a computer, switched for the next runs from a trusted device (§8.27).
+  'computers_accounts',
+  // The agent time, sessions started and pull requests per week, computer and repository (§8.27).
+  'sessions_stats',
+  // A session's commands and skills for the `/` menu, and prompts saved per repository or for all (§8.26).
+  'sessions_slash',
+  'sessions_saved_prompts',
   // The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
   'sessions_last_reply',
   // A push when a run or a terminal session ends, and each device's delivery rules (§11.3).
@@ -123,6 +145,8 @@ export const FEATURES = [
   // The sites a watch's runs reached, in its "…" menu (§26): absent from a hub that predates it,
   // and the watch then offers no Sites visited.
   'watches_visited',
+  // Connected tools: tokens for tools that read Lineup over MCP and the messages they ask to send (§39).
+  'mcp_server',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

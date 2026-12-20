@@ -40,6 +40,9 @@ import { remoteCopy } from './remote/copy';
 import { agentName } from './remote/model';
 import { useRemoteStatus } from './remote/queries';
 import { RemoteDock } from './remote/RemoteDock';
+import { useRewindAccess } from './rewind/access';
+import { ForkDialog } from './rewind/ForkDialog';
+import { RewindDialog } from './rewind/RewindDialog';
 import { Glyph } from './Glyph';
 import { listPath, transcriptPath } from './links';
 import { listHidden } from './listVisibility';
@@ -66,8 +69,12 @@ import { PlanStrip } from './PlanStrip';
 import { AgentsStrip } from './AgentsStrip';
 import { useTaskStopper } from './remote/QueueActions';
 import { CiWatchStrip } from './CiWatchStrip';
+import { DevServersStrip } from './DevServersStrip';
 import { HandoverStrip } from './HandoverStrip';
+import { offersDevServers } from '../../api/devServers';
 import { offersHandover } from '../../api/handover';
+import { offersWorkers } from '../../api/sessionWorkers';
+import { WorkersStrip } from './workers/WorkersStrip';
 import { offersCiWatch } from '../../api/ciWatch';
 import { copyText, useSessionDetail } from './queries';
 import {
@@ -89,6 +96,8 @@ import { useTightestWindow } from './usage/queries';
 import { VirtualList, type RowKey, type VirtualListHandle } from './VirtualList';
 import { changesCopy } from './changes/copy';
 import { offersSessionChanges } from '../../api/sessionChanges';
+import { offersSessionFiles } from '../../api/sessionFiles';
+import { filesCopy } from './files/copy';
 import { turnFiles } from './changes/turnFiles';
 import { TurnFilesCard } from './changes/TurnFilesCard';
 
@@ -218,6 +227,8 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
   const [retentionNote, setRetentionNote] = useState<number | null>(null);
   const [showsInfo, setShowsInfo] = useState(false);
   const [delegating, setDelegating] = useState(false);
+  // The message a rewind or a fork was asked from (§8.25).
+  const [rewinding, setRewinding] = useState<{ kind: 'rewind' | 'fork'; uuid: string; text: string } | null>(null);
   const [linkingPr, setLinkingPr] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [nearEnd, setNearEnd] = useState(true);
@@ -435,10 +446,20 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
     [keys, positions, messages],
   );
 
-  const context: BlockContext = { inAgent: isAgent, needle: findOpen && needle ? needle : undefined, onCopy: onCopyCode };
+  const rewindAccess = useRewindAccess(session, isAgent);
+  const asked = (kind: 'rewind' | 'fork') => (message: Message) => {
+    if (message.uuid) setRewinding({ kind, uuid: message.uuid, text: message.text ?? '' });
+  };
+  const context: BlockContext = {
+    inAgent: isAgent,
+    needle: findOpen && needle ? needle : undefined,
+    onCopy: onCopyCode,
+    ...(rewindAccess ? { rewind: { ...rewindAccess, onRewind: asked('rewind'), onFork: asked('fork') } } : {}),
+  };
 
   // A sub-agent's edits land in the session's folder too; its changes are the session's.
   const showsChanges = !isAgent && offersSessionChanges();
+  const showsFiles = !isAgent && offersSessionFiles();
   const changedByTurn = useMemo(() => (showsChanges ? turnFiles(messages) : null), [showsChanges, messages]);
 
   const toggle = (set: ReadonlySet<number>, index: number) => {
@@ -683,6 +704,17 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
             />
           ) : null}
           <ToolButton icon="search" label={sessionsCopy.find.open} pressed={findOpen} onClick={() => (findOpen ? closeFind() : openFind())} shortcut="Ctrl F" />
+          {showsFiles ? (
+            <Link
+              to={paths.sessionFiles(sessionId)}
+              className="button transcript__changes"
+              aria-label={filesCopy.openLabel}
+              title={filesCopy.openLabel}
+            >
+              <Glyph name="folder" size={14} />
+              <span className="transcript__label">{filesCopy.open}</span>
+            </Link>
+          ) : null}
           {showsChanges ? (
             <Link
               to={paths.sessionChanges(sessionId)}
@@ -810,7 +842,9 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
         <div className="transcript__main">
           {plan ? <PlanStrip plan={plan} /> : null}
           {!isAgent && detail && Array.isArray(detail.agents) ? <AgentsStrip agents={detail.agents} onOpen={openAgent} onStop={stopAgent} /> : null}
+          {!isAgent && offersWorkers() ? <WorkersStrip sessionId={sessionId} /> : null}
           {!isAgent && offersCiWatch() && prs.length > 0 ? <CiWatchStrip sessionId={sessionId} /> : null}
+          {!isAgent && offersDevServers() ? <DevServersStrip sessionId={sessionId} /> : null}
           {!isAgent && offersHandover() ? <HandoverStrip sessionId={sessionId} canHandOff={Boolean(remote)} /> : null}
           <div className="transcript__stage">
             {content}
@@ -855,6 +889,12 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
         ) : null}
       </div>
 
+      {rewinding?.kind === 'rewind' ? (
+        <RewindDialog sessionId={sessionId} messageUuid={rewinding.uuid} messageText={rewinding.text} onClose={() => setRewinding(null)} />
+      ) : null}
+      {rewinding?.kind === 'fork' ? (
+        <ForkDialog sessionId={sessionId} messageUuid={rewinding.uuid} messageText={rewinding.text} onClose={() => setRewinding(null)} />
+      ) : null}
       {delegating ? <DelegateDialog sessionId={sessionId} session={session} onClose={() => setDelegating(false)} /> : null}
       {linkingPr && session ? <PrLinksDialog session={session} onClose={() => setLinkingPr(false)} /> : null}
     </div>

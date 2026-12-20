@@ -185,4 +185,65 @@ struct PullRequestConversationTests {
         #expect(!HubAbout().actsOnPullRequests)
         #expect(HubFeature(rawValue: "dev_pr_actions") == .devPrActions)
     }
+
+    @Test("Managing a PR: the conversation gives title, description and reviewers; a null description is locked")
+    func manageDecoding() throws {
+        let body = #"""
+            {"head": "abc", "state": "open", "can_act": true, "title": "Fix it", "description": "Why.\n\nHow.",
+             "reviewers": ["jane", "", "Ana-Dev"]}
+            """#
+        let talk = try HubJSON.decode(PullRequestConversation.self, from: Data(body.utf8))
+        #expect(talk.title == "Fix it" && talk.description == "Why.\n\nHow.")
+        #expect(talk.reviewers == ["jane", "Ana-Dev"] && !talk.descriptionLocked && talk.managesOpenPR)
+
+        let locked = try HubJSON.decode(
+            PullRequestConversation.self, from: Data(#"{"head": "abc", "state": "open", "title": "T", "description": null}"#.utf8))
+        #expect(locked.descriptionLocked && locked.description == nil && locked.title == "T" && locked.reviewers.isEmpty)
+        // An older hub says nothing of it.
+        let older = try HubJSON.decode(PullRequestConversation.self, from: Data(#"{"head": "abc", "state": "open"}"#.utf8))
+        #expect(older.title == nil && older.reviewers.isEmpty)
+        // Read-only or closed: nothing to change.
+        let closed = try HubJSON.decode(PullRequestConversation.self, from: Data(#"{"head": "abc", "state": "closed", "can_act": true}"#.utf8))
+        #expect(!closed.managesOpenPR)
+    }
+
+    @Test("Reviewers and edit are POSTs at the head shown, one key each, sending only what is set")
+    func manageRoutes() {
+        let reviewers = Routes.Dev.reviewers(pr: "p", PullRequestReviewersRequest(head: "h", add: ["jane"]))
+        #expect(reviewers.routeDescription == "POST /dev/prs/p/reviewers")
+        #expect(json(reviewers.body) == ["head": "h", "add": ["jane"]] && reviewers.idempotencyKey?.isEmpty == false)
+        let both = Routes.Dev.reviewers(pr: "p", PullRequestReviewersRequest(head: "h", add: ["a"], remove: ["b", "c"]))
+        #expect(json(both.body) == ["head": "h", "add": ["a"], "remove": ["b", "c"]])
+        #expect(json(Routes.Dev.reviewers(pr: "p", PullRequestReviewersRequest(head: "h"), idempotencyKey: "k").body) == ["head": "h"])
+        #expect(Routes.Dev.reviewers(pr: "p", PullRequestReviewersRequest(head: "h"), idempotencyKey: "k").idempotencyKey == "k")
+
+        let title = Routes.Dev.edit(pr: "p", PullRequestEditRequest(head: "h", title: "New"))
+        #expect(title.routeDescription == "POST /dev/prs/p/edit")
+        #expect(json(title.body) == ["head": "h", "title": "New"] && title.idempotencyKey?.isEmpty == false)
+        let text = Routes.Dev.edit(pr: "p", PullRequestEditRequest(head: "h", description: ""))
+        #expect(json(text.body) == ["head": "h", "description": ""])
+    }
+
+    @Test("Re-running only the failed jobs sends failed_only; the whole re-run sends no body")
+    func rerunFailed() {
+        let failed = Routes.Dev.rerun(failedJobsOf: "b")
+        #expect(failed.routeDescription == "POST /dev/builds/b/rerun")
+        #expect(json(failed.body) == ["failed_only": true])
+        #expect(Routes.Dev.rerun(build: "b").body == nil)
+    }
+
+    @Test("Reviewer logins typed in a line are split, cleaned of @ and duplicates")
+    func parseLogins() {
+        #expect(PullRequestManageLimits.parse("jane, @ana  bob;Jane\nzed,,") == ["jane", "ana", "bob", "zed"])
+        #expect(PullRequestManageLimits.parse("  ,; ").isEmpty)
+    }
+
+    @Test("dev_pr_manage is a feature on top of the PR actions")
+    func manageFeature() {
+        #expect(HubAbout(features: ["dev", "dev_pr_actions", "dev_pr_manage"]).managesPullRequests)
+        #expect(!HubAbout(features: ["dev", "dev_pr_actions"]).managesPullRequests)
+        #expect(!HubAbout(features: ["dev", "dev_pr_manage"]).managesPullRequests)
+        #expect(!HubAbout().managesPullRequests)
+        #expect(HubFeature(rawValue: "dev_pr_manage") == .devPrManage)
+    }
 }

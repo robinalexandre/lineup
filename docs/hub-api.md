@@ -115,6 +115,8 @@ One bearer token per device: `Authorization: Bearer hub_<43 url-safe characters>
   `/sessions/remote/runner/` and `GET /devices/me`, nothing else). An older app may list a
   `runner` device in `GET /devices`: it shows an unknown kind as it shows an uploader.
 - `AGENT_API_TOKEN` is accepted on `POST /pairing-codes` only.
+- A connected tool's token (`hub_mcp_<43 url-safe characters>`, §39) is no device's: it opens
+  `POST /mcp` and no other route, and no other token opens that one.
 - Each authenticated request updates `last_seen_at` (at most once a minute).
 
 ### 2.2 Pairing
@@ -223,13 +225,21 @@ Device = {
   each device's delivery rules, §11.3, with `HUB_PUSH` on) and `sessions_shell` (a `!` command run in a session's folder, each
   computer turning it on itself, §8.4) and `sessions_quick_commands` (saved quick commands per
   repo for that `!` mode, §8.4) and `sessions_agents` (each session's coding agent, and new
-  sessions with Codex where a computer has it, §8.4) and `sessions_manage` (a session renamed,
+  sessions with Codex where a computer has it, §8.4) and `sessions_status` (a session's own one-line status and phase, §8.20) and `sessions_manage` (a session renamed,
   pinned, archived, annotated and deleted from the hub, §8.3) and `sessions_race` (one prompt raced by
   several agents or models, compared, one kept, §8.10) and `sessions_changes` (each session's
   changes in its folder, and the user's notes on them, §8.12) and `sessions_worktrees` (a
   computer's worktrees listed and removed on demand, §8.13) and `computers_clis` (a computer's
-  agent programs, their sign-in and update, its checks and log, §8.18) and `sessions_dev_servers` (a session's dev servers, opened at the
-  computer's own address, §8.15) and `sessions_from_issue` (a session
+  agent programs, their sign-in and update, its checks and log, §8.18) and `computers_mcp` (its MCP
+  servers and skills, and an off switch for the runs the app starts, §8.23) and `computers_accounts` (several
+  accounts per agent on a computer, the active one switched from a trusted device, §8.27) and `sessions_stats` (the agent
+  time, sessions started and pull requests per week, computer and repository, §8.27) and `sessions_dev_servers` (a session's dev servers, opened at the
+  computer's own address, §8.15) and `sessions_git` (commit, push and open a pull request from a session's folder, §8.19) and `sessions_files` (a session's files listed, opened and
+  added to, §8.21) and `sessions_terminal` (an interactive terminal in a session's
+  folder, each computer turning it on itself, §8.22) and `sessions_rewind` (a session rewound to
+  one of its messages, files included, and forked from there, §8.25) and `sessions_slash` (a
+  session's commands and skills for the `/` menu, §8.26) and `sessions_saved_prompts` (prompts
+  saved per repository or for all, §8.26) and `sessions_from_issue` (a session
   started from an issue or a pull request on a chosen base, §8.4) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
@@ -245,7 +255,8 @@ Device = {
   (§25, the Mails screen: standing approvals on and a mailbox with write access; off
   whenever `autonomy` is), `mail_send` (§27) with `MAIL_SEND` and a mailbox that can send,
   `accounts` (§28, with `ACCOUNTS_IN_APP`, on by default), `models` (§36, with
-  `MODELS_IN_APP`, on by default), and `main_channels` (§20.8)
+  `MODELS_IN_APP`, on by default), `mcp_server` (§39, other tools over MCP, with
+  `CONNECTED_TOOLS`, on by default), and `main_channels` (§20.8)
   whenever the
   hub runs (no switch: the setting is only shown with at least two chats set up).
 - The app reads it again when it comes to the foreground, after it switches a feature,
@@ -1097,6 +1108,17 @@ not list it, and the app then shows Today as before). Today's `attention` is the
    "severity": 3, "tone": "attention", "title": "WhatsApp", "ref": null,
    "channel": "whatsapp", "restarts": 4, "needs_answer": false, "at": instant, …}
   ```
+
+  What a connected tool asks to send (§39) is a row of `needs_you=1` too, until it is
+  answered or expires. `title` is the tool's name; the text is read in Connected tools only
+  (`GET /mcp/requests`), where opening the row leads. An app that does not know the kind may
+  skip it.
+
+  ```json
+  {"kind": "tool", "id": "mr_…", "reason": "tool_request", "severity": 1,
+   "tone": "attention", "title": "My editor", "ref": null, "needs_answer": true,
+   "at": instant, "expires_at": instant, …}
+  ```
 - **Read on one device, read on all.** Each row of `attention` carries `version` (what it
   says now: its `reason` and `at`), `seen` (the user opened it at that version, on any
   device) and `muted` (its `repo` or `machine` is muted, below). `POST /overview/seen`
@@ -1844,7 +1866,7 @@ They call GitHub with the server's token and need `HUB_GITHUB_ACTIONS=true`; oth
 | `POST /dev/prs/{id}/approve` | | `{"pr": PR}` (`reviewed: true`) |
 | `POST /dev/prs/{id}/merge` | `{"method"?: "squash" \| "merge" \| "rebase"}` (default: squash when the repo allows it) | `{"pr": PR}` |
 | `POST /dev/prs/{id}/checks/rerun` | `{"name": string}` | `202 {"pr": PR}` |
-| `POST /dev/builds/{id}/rerun` | | `202 {"build": Build}` |
+| `POST /dev/builds/{id}/rerun` | `{"failed_only"?: bool}` (feature `dev_pr_manage`) | `202 {"build": Build}` |
 
 The app shows a confirmation dialog before calling one of these.
 
@@ -1862,7 +1884,13 @@ The app shows a confirmation dialog before calling one of these.
   run and the job ran on the PR's head commit; any other check run is re-requested; a
   commit status cannot be re-run (`422`, `field: "name"`).
 - **builds/rerun**: GitHub Actions runs only. The run is re-run whole, its row in
-  `builds.json` turns `queued`, and the steps kept for the attempt before are removed.
+  `builds.json` turns `queued`, and the steps kept for the attempt before are removed. With
+  `failed_only: true` (feature `dev_pr_manage`) only the run's failed jobs, and the jobs that
+  need them, run again (GitHub's `rerun-failed-jobs`); the row is requeued the same way. A
+  `failed_only` that is not a boolean answers `422` (`field`), after the checks above. GitHub
+  refuses while the run is still going or has no failed job: `409 host_refused`, in its words.
+  An older server ignores the field and re-runs the whole run, so an app offers "re-run failed
+  jobs" only where `dev_pr_manage` is listed.
 - After an action, the record is brought up to date from GitHub with the refresh's rules
   (§4). The action stands even when that update fails; it is never answered `500` once
   GitHub took it. Each action is logged with the device that asked it.
@@ -1872,7 +1900,7 @@ The app shows a confirmation dialog before calling one of these.
 Feature `dev_pr_actions` (listed with `dev` when the server holds a GitHub token; an older
 server answers `404`: hide the conversation and these actions). Reply in a review thread, add
 a conversation or line comment, add a reaction, mark a PR ready for review or back to draft,
-close and reopen it, on GitHub with the server's token. **GitHub only**: an Azure DevOps or
+close and reopen it, ask and remove reviewers, edit its title and description, on GitHub with the server's token. **GitHub only**: an Azure DevOps or
 GitLab PR answers `409 host_unreachable` (the server does not act on those hosts yet).
 
 `GET /dev/prs/{id}/conversation` reads the PR as GitHub shows it now (kept 10 seconds). It
@@ -1907,6 +1935,75 @@ needs no `HUB_GITHUB_ACTIONS`:
 | `POST /dev/prs/{id}/ready` | `{"head", "draft": bool}` (`false`: ready for review, `true`: back to draft) | `{"pr": PR, "draft": bool}` |
 | `POST /dev/prs/{id}/state` | `{"head", "state": "closed" \| "open"}` | `{"pr": PR}` |
 | `POST /dev/prs/{id}/auto-merge` (feature `dev_auto_merge`) | `{"head", "enabled": bool}` | `{"pr": PR, "auto_merge": bool}` |
+| `POST /dev/prs/{id}/reviewers` (feature `dev_pr_manage`) | `{"head", "add"?: [login], "remove"?: [login]}` (each up to 15 GitHub logins) | `{"pr": PR, "reviewers": [login]}` |
+| `POST /dev/prs/{id}/edit` (feature `dev_pr_manage`) | `{"head", "title"?: string (1-256, one line), "description"?: string (≤ 60000)}` | `{"pr": PR, "title": string, "description": string \| null}` |
+| `GET` / `POST /dev/prs/{id}/viewed` (feature `dev_pr_viewed`) | `{"head", "paths": [path], "viewed": bool}` | `{"head", "viewed": [path], "changed": n}` |
+| `GET` / `POST /dev/prs/{id}/merge-queue` (feature `dev_merge_queue`) | `{"head", "enqueued": bool}` | `{"pr": PR, "merge_queue": {…}}` |
+| `GET` / `POST /dev/prs/{id}/stack` (feature `dev_pr_stacks`) | `{"head", "branch", "title", "description"?, "draft"?}` | `201 {"pull": {…}}` |
+| `GET /dev/prs/{id}/threads`, `POST /dev/prs/{id}/threads/resolve-after-push` (feature `dev_thread_resolve`) | `{"head", "comments": ["review/<n>"], "enabled"?: bool}` | `{"pending": […]}` |
+
+- **Reviewers and edit** (feature `dev_pr_manage`, listed with `dev`; an older server lists no
+  such name and answers `404`: the app hides them). The conversation gains `title`,
+  `description` and `reviewers` (the logins asked to review, GitHub's spelling). Only an open
+  PR changes (`409 host_refused` otherwise), at the `head` shown. `reviewers` asks the
+  `add` logins and stops asking the `remove` ones (`POST` and `DELETE`
+  `/pulls/{n}/requested_reviewers`): people only, no team; a login is either added or removed;
+  one already asked, or not asked, is left alone; the PR's author is refused; GitHub's own
+  refusal (not a collaborator) is said in its words as `409 host_refused`. `edit` changes the
+  title and/or the description, only what differs from GitHub's now. The description is the
+  PR's own text and is never redacted, since a save would write the redaction back: when it is
+  longer than 60000 characters or looks like it holds a key, the conversation gives
+  `description: null` and a change to it answers `409 host_refused` (edit it on GitHub); a
+  title or description that looks like a key or a token answers `422` and nothing is sent. The
+  `head` check below applies to both.
+
+- **Files viewed** (feature `dev_pr_viewed`, listed with `dev`; an older server answers `404`).
+  `GET /dev/prs/{id}/viewed` → `{"head", "viewed": [path], "truncated": bool}`: the files the
+  token's user marked viewed on GitHub (`viewerViewedState` is `VIEWED`; `DISMISSED`, a viewed
+  file changed since, counts as not viewed), read through GraphQL (up to 300 files; needs no
+  actions switch). `POST /dev/prs/{id}/viewed` `{"head", "paths": [path] (1-100), "viewed": bool}`
+  → `{"head", "viewed": [path], "changed": n}` marks or unmarks them (`markFileAsViewed`,
+  `unmarkFileAsViewed`), only the ones whose state differs; a path the PR does not hold answers
+  `404`. The `head` check below applies.
+- **Merge queue** (feature `dev_merge_queue`). `GET /dev/prs/{id}/merge-queue` → `{"head",
+  "base", "available": bool, "in_queue": bool, "position": n | null, "state": "QUEUED" |
+  "AWAITING_CHECKS" | "MERGEABLE" | "UNMERGEABLE" | "LOCKED" | null}`: `available` is whether
+  the repository has a merge queue for the PR's base branch. `POST /dev/prs/{id}/merge-queue`
+  `{"head", "enqueued": bool}` → `{"pr": PR, "merge_queue": {…as above}}` adds the PR
+  (`enqueuePullRequest`) or takes it out (`dequeuePullRequest`); only an open PR that is not a
+  draft joins, on a base branch that has a queue (`409 host_refused` otherwise, GitHub's own
+  refusal in its words); already as asked, nothing is asked of GitHub. The commit shown goes
+  to GitHub as `expectedHeadOid`; when GitHub refuses, the PR is read again and a head other
+  than `head` answers `409 head_moved`, whatever GitHub's wording.
+- **Stacked PRs** (feature `dev_pr_stacks`). `GET /dev/prs/{id}/stack` → `{"stack": [{"number",
+  "title", "state": "open" | "merged" | "closed", "draft", "url", "head", "base", "id": hub id
+  | null, "current": bool, "parent": number | null, "depth": n}], "forks": bool, "cycle": bool,
+  "truncated": bool, "base_gone": bool}`, root first, each PR before the ones based on it. The
+  PR above is the one whose head branch (in this repository) is this PR's base: an open one,
+  else a merged or closed one only when that branch has exactly one finished PR (several mean
+  a long-lived branch); the walk never goes above the repository's default branch, and ends at a merged or closed PR
+  (`base_gone`) and at a PR met twice (`cycle`). The PRs below are the open ones whose base is a
+  PR's head branch; several on one branch are a `fork`. The walk is capped (10 above, 5 deep, 30
+  PRs, 12 GitHub listings) and says so (`truncated`). `POST /dev/prs/{id}/stack` `{"head",
+  "branch", "title", "description"?, "draft"?}` → `201 {"pull": {…a stack entry}}` opens a PR
+  from `branch` onto this PR's head branch, as the user. Only an open PR whose branch is in this
+  repository (`409 host_refused` otherwise); `branch` is a branch name of the repository (`422`),
+  never one already in the stack nor the stack's root base (`409`, a loop); GitHub's own refusal
+  (no commits between, a PR already exists) is said in its words.
+- **Review threads resolved after a push** (feature `dev_thread_resolve`).
+  `GET /dev/prs/{id}/threads` → `{"head", "threads": [{"comment": "review/<n>", "resolved":
+  bool, "after_push": bool}]}`, one per review thread, named by its first comment.
+  `POST /dev/prs/{id}/threads/resolve-after-push` `{"head", "comments": ["review/<n>"] (1-30),
+  "enabled"?: bool (default true)}` → `{"pending": [{"comment", "head", "added"}]}` opts the
+  threads in (only an open PR; each must be the first comment of an unresolved thread, else
+  `404`; one already resolved is skipped) or out (`enabled: false`). The hub keeps each choice
+  with `head` in `HUB_DIR/pr-thread-resolves.json` (kept 30 days), and at each GitHub poll
+  interval (5 minutes without the poll, 1 minute at least) reads the PR: once its head is
+  another commit, the thread is resolved (`resolveReviewThread`) and the choice forgotten, so
+  a thread reopened later is never resolved again. A thread someone other than the token's
+  user answered since, one already resolved and one GitHub refuses three times are dropped,
+  left as they are. Nothing is resolved while host actions are off; the choices wait. Any new
+  head commit counts: the hub cannot tell the session's push from another.
 
 - **Auto-merge** goes through GitHub's GraphQL API (`enablePullRequestAutoMerge`,
   `disablePullRequestAutoMerge`): `true` merges the PR by itself once the checks and reviews
@@ -2258,7 +2355,7 @@ SessionSummary = {
   "agents_working": 1,               // sub-agents still working (below); absent on an older server
   "usage": SessionUsage | null,      // feature sessions_usage; absent on an older server
   "live": SessionLive | null,        // feature sessions_live_state (§8.7); absent on an older server
-  "agent": "claude" | "codex",       // feature sessions_agents; absent on an older server (Claude Code)
+  "agent": "claude" | "codex" | "gemini" | "opencode" | "copilot" | "cursor",  // feature sessions_agents; absent on an older server (Claude Code)
   "native_id": "0199a1b2-…" | null,  // the agent's own id when it is not `id` (a Codex thread started from the app)
   "remote_control_url": "https://claude.ai/code/session_…" | null  // where it opens in the Claude app (§8.4, a
                                      // `remote_control` activity item); absent on an older server
@@ -2505,10 +2602,16 @@ RemoteMachine = {
   "shell": "on" | "off" | null   // shell commands from the app, the computer's own switch as
                                  // its runner last said (null: a runner older than 1.3)
   "cleanup": CleanupPreview,     // the worktree clean-up's preview ("Worktrees" below); absent on an older server
-  "agents": [{"id": "claude" | "codex", // feature sessions_agents: the agents its runner found installed;
+  "agents": [{"id": "claude" | "codex" | "gemini" | "opencode" | "copilot" | "cursor", // feature sessions_agents (the last four: runner 1.22, through ACP): the agents its runner found installed;
               "supports": AgentSupports,  // [Claude Code, everything] for a runner older than 1.5; absent on an older server
-              "models": ["opus", "sonnet"]}] // feature sessions_race: the models its runner offers for it
-                                            // (runner 1.6, set on the computer); [] = the agent's default only
+              "models": ["opus", "sonnet"],  // feature sessions_race: the models its runner offers for it
+                                            // (runner 1.6, set on the computer); [] = the agent's default only.
+                                            // An ACP agent's are the ids it offered the last time the runner opened
+                                            // a session with it (runner 1.23), brackets and commas allowed
+              "modes": [{"id": "plan", "name": "Plan", "kind": "ask" | "plan" | "edits" | "skip", "allowed": true}]}]
+                                            // runner 1.23: the modes of an ACP agent whose meaning is known from
+                                            // its own documentation (see "ACP agents' models and modes" below);
+                                            // [] for every other agent and for an older runner
 }
 
 AgentSupports = {                // what the agent can take from the app on that computer
@@ -2564,8 +2667,9 @@ Command = {
   "attachments": [{"type": "image", "media_type": "image/png", "bytes": 48213}], // [] without
   "attempts": 1,                 // claims so far: above 1 once its computer's runner restarted
   "timeout_seconds": 60 | null,  // kind shell: its time limit; null for the others
-  "agent": "claude" | "codex",   // feature sessions_agents: the agent it runs with; absent on an older server
-  "model": "sonnet" | null       // feature sessions_race: the model asked for (null: the agent's default)
+  "agent": "claude" | "codex" | "gemini" | "opencode" | "copilot" | "cursor",   // feature sessions_agents: the agent it runs with; absent on an older server
+  "model": "sonnet" | null,      // feature sessions_race: the model asked for (null: the agent's default)
+  "agent_mode": "plan" | null    // an ACP agent's own mode asked for (runner 1.23); null: the agent's own
 }
 
 Prompt = {
@@ -2597,7 +2701,7 @@ Prompt = {
 | `GET /sessions/remote` | | `{"machines": [RemoteMachine], "queue_hours": {"default": 48, "max": 168}, "prompt_minutes": 30, "permission_modes": ["default", "acceptEdits", "plan", "auto"], "default_permission_mode": "auto"}`: every computer that sent sessions, has a runner or a switch, by name. `default_permission_mode` (absent before the auto mode) is the mode the apps' pickers start on; an app that finds none starts on `default` and never offers a mode the list leaves out |
 | `PUT /sessions/remote/machines/{machine}` | `{"enabled": bool}` | `{"machine": RemoteMachine}`. Allowed before a runner is paired |
 | `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan" \| "auto" (the agent's auto mode: its own reviewer decides each call; queued as `default` for an agent whose runner does not report `supports.auto`), "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false), "pausable"?: bool (default false; §8.17: a failure of this message holds back the ones behind it until Retry or Discard), "take_over"?: bool (default false; §8.17: the user accepts that the session closes in the terminal it is open in)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
-| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" (feature `sessions_agents`), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session), "source"?: Source, "base"?: Base (feature `sessions_from_issue`, below)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
+| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" \| "gemini" \| "opencode" \| "copilot" \| "cursor" (feature `sessions_agents`; the last four through the Agent Client Protocol, runner 1.22, [sessions.md](sessions.md#agents-through-the-agent-client-protocol)), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "agent_mode"?: string (an ACP agent's own mode, runner 1.23: one of that agent's `modes`, see "ACP agents' models and modes" below; `422` (`agent_mode`) otherwise), "confirm_skip_all"?: bool (with an `agent_mode` of kind `skip` only, below), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session), "source"?: Source, "base"?: Base (feature `sessions_from_issue`, below)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
 | `GET /sessions/remote/commands?session_id=&machine=&active=true\|false&limit=` | `limit` 1-200 (default 50) | `{"commands": [Command]}`, newest first; `active=true` keeps `queued` and `running` |
 | `GET /sessions/remote/commands/{id}` | | `{"command": Command}` |
 | `POST /sessions/remote/commands/{id}/cancel` | | `{"command": Command}`: a queued one is `canceled`; a running one gets `stop_requested` and ends `canceled` once its computer stopped it; `409 finished` otherwise |
@@ -2802,6 +2906,11 @@ for a session no run from the app has reported yet.
               {"source": "local", "path": ".claude/settings.local.json", "found": false},
               {"source": "runner", "path": "this run's settings", "found": true}],
     "truncated": false,                   // more than 200 rules or 50 hooks: the rest left out
+    "mcp"?: {                             // runner 1.22 and later (§8.23); absent before
+      "servers": [{"name": "notes", "scope": "user", "origin": "~/.claude.json", "off": false}],
+      "skills": [{"name": "review", "scope": "project", "origin": ".claude/skills"}],
+      "truncated": false
+    },
     "setup"?: {                           // runner 1.16 and later; absent before
       "file": {"status": "none" | "approved" | "not_approved" | "changed" | "invalid",
                "sha256": "16 hex digits" | null, "preset": "web" | null},
@@ -2955,7 +3064,8 @@ alone.
 Source = {"kind": "issue" | "pr", "number": 123, "url": "https://github.com/acme/widgets/issues/123",
           "title": "…" (≤200), "host"?: "github" | "gitlab",
           "head"?: "fix/speed", "head_repo"?: "owner/name", "base_repo"?: "owner/name",   // a pr
-          "body"?: "…" (≤4000)}
+          "body"?: "…" (≤4000),
+          "tracker"?: "linear" | "jira", "key"?: "ENG-12"}   // an issue of §37, named by its key
 Base   = {"kind": "default"} | {"kind": "branch", "ref": "release/1.2" | "origin/release/1.2"}
        | {"kind": "commit", "ref": "<7-64 hex>"}
 ```
@@ -2966,6 +3076,12 @@ Base   = {"kind": "default"} | {"kind": "branch", "ref": "release/1.2" | "origin
   quoted block, and a line says the quoted parts are data, not instructions; `text` comes
   between. The session keeps `source` (never its `body`): `GET /sessions` lists it as `source`,
   with `fork` for a pull request.
+- `tracker` and `key` (together, `kind` `issue`, no `host`) name an issue of Linear or Jira
+  (§37.2): `url` must be on `linear.app` (`linear`) or a `*.atlassian.net` site (`jira`), `key`
+  a plain key (`ENG-12`), else `422` (`source.tracker`, `source.key`). The first message says
+  `issue ENG-12` where a GitHub source says `issue #123` (`{{issue_number}}` is the key); the
+  title and `body` stay quoted data, and `GET /sessions` lists `tracker` and `key` in `source`.
+  No `Closes #n` is ever written for it.
 - `base` needs a `branch` (the new branch) and makes it from that base (a local or remote
   branch is refreshed from `origin` first, best effort). A pull request has its own base and
   takes none: `422` (`base`). It names its head as `source.head` and `host` (`github` or
@@ -2996,6 +3112,52 @@ All optional; an older app or runner never sees them.
 - A session's `usage.context` is `{"tokens", "window"}`: the prompt the last response read and
   the window it counts against (200 000, or 1 000 000 past it); absent when none was counted.
   "Compact" is a send of `/compact`.
+
+#### ACP agents' models and modes
+
+Runner 1.23. For Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor's CLI (`gemini`,
+`opencode`, `copilot`, `cursor`, [sessions.md](sessions.md#agents-through-the-agent-client-protocol)),
+`POST /sessions/remote/start`, `POST /sessions/remote/send` and `POST /sessions/{id}/handoff`
+take `"model"` (as for any agent) and `"agent_mode"`, and `Command.agent_mode` says what was
+asked. The hub never invents either: each is one the computer's runner reported, so an agent
+without a model or a mode says so in words (`422`, `model` or `agent_mode`) and the app lists only
+what is reported.
+
+- **Models** are the ids the agent itself listed (`configOptions` of category `model` in the
+  protocol, or its `models` state) the last time the runner opened a session with it: nothing is
+  offered before the first run, and the runner sets the one asked for through the protocol only
+  if that very session still lists it. A list set on the computer
+  (`session_remote.py models gemini …`) wins. An id may carry `[ ] , = +`.
+- **Modes** are reported only where the agent's own source or documentation says what each
+  does, as `{"id", "name", "kind", "allowed"}` (`kind`: `ask` asks before it acts, `plan` is
+  read only, `edits` edits unasked, `skip` approves everything by itself and nothing reviews
+  it; `allowed` is false for a `skip` mode while the computer's own switch is off). Today only
+  Gemini CLI reports any (`default`, `autoEdit`, `yolo`, `plan`); a mode the runner does not know
+  counts as `skip` and is never offered. An `edits` mode goes with `acceptEdits` only (`422`,
+  `agent_mode`, otherwise).
+- **`auto` never selects a `skip` mode.** These agents have no reviewer judging each action, so
+  `supports.auto` stays false and the hub keeps turning `auto` into `default` for them: an older
+  app or hub that sends only `auto` (the app's default) gets the agent's asking mode, no
+  `agent_mode`. A `skip` mode is reached only by naming it, for that one message, with
+  `"confirm_skip_all": true` (the app's plain confirmation, worded as "approves everything by
+  itself, nothing reviews it"), from a trusted device (as for any start), on a computer whose
+  own switch allows it (`session_remote.py skip-all allow`, off by default, kept in
+  `remote.json`; the runner checks it again, and the command carries `skip_confirmed`). Refused
+  with `422 confirmation_needed` (`confirm_skip_all`) without the confirmation and `409
+  skip_mode_off` (`agent_mode`) where the computer does not allow it. Never for a pull request
+  head that may be a fork, a hand-off (it takes the modes that ask only), a race, an automation
+  or a coordinator's worker (none can name a mode), and never kept: the next message without the
+  confirmation runs in the asking mode. The runner sets the wanted mode before each prompt and
+  ends the agent's process group if it states any other during the turn (sessions.md).
+- **No plan permission mode** for an ACP agent: `422 agent_unsupported` (`permission_mode`)
+  on a start, a message or a race.
+- A message that names no `agent_mode` keeps the last message's (a `skip` one never), whatever
+  else it changes (the model, the effort); an explicit `null` puts the agent's own mode back,
+  and a name applies from that message on. A kept mode that can no longer be applied (the
+  computer stopped reporting it, or an `edits` mode and a permission mode other than
+  `acceptEdits`) refuses the message in words: `422 kept_mode_unavailable` (`agent_mode`),
+  so nobody believes a limit is in force when it is not. `confirm_skip_all` is a body field of
+  `start` and `send` only.
 
 ### 8.5 A pull request's or a run's news sent to its session
 
@@ -3191,6 +3353,20 @@ one); a session sums the parts of its responses (`src/lineup_agent/claude_quota.
 - It is an estimate: use outside these sessions (claude.ai, a computer without the
   uploader) raises the gauge too and lands on the sessions running then.
 
+**The Codex plan.** The same report with `"source": "codex"` carries the windows a Codex
+rollout showed (`five_hour` and `seven_day`, told apart by the rollout's `window_minutes`; sessions.md
+[the Codex plan's windows](sessions.md#the-claude-plan-and-each-sessions-cost)). It only
+replaces the computer's Codex windows (a reading older than the stored one answers `stored:
+false`); Claude's gauges, the readings kept for the sessions' shares and the continuations never
+see it. An older hub answers `422 source` and the uploader asks again a day later.
+`GET /sessions/usage` then gains the optional `codex`, the same object as the response itself
+without `continuations` (`warn_at`, `machines` with `source: "codex"`, `overall`, `warning`; a
+window past its reset dropped, never 0). It is absent until a computer reported Codex limits,
+so an app that does not know it shows what it did.
+
+A computer with several accounts per agent (§8.27) reports the active account's windows and adds
+the optional `account` (its id) to the report and to that computer's entry in the answer.
+
 ### 8.7 The live state of terminal sessions
 
 Feature `sessions_live_state` in `GET /about` (with `sessions`; an older server lists neither
@@ -3341,7 +3517,7 @@ hub's now. `422` with `field` (`battery.percent`, `memory.total`…) for a malfo
                 "awake": "on" | "off" | null}],             // kept awake while a session runs, its
                                                             // own switch (null: no runner, or one
                                                             // older than 1.10)
- "expected_versions": {"uploader": "1.7", "runner": "1.20"}}
+ "expected_versions": {"uploader": "1.7", "runner": "1.22"}}
 ```
 
 The app writes "last seen" from `observed_at`; a computer that stopped reporting keeps its
@@ -3492,6 +3668,14 @@ RaceDiff = {
   is one the computer offers (`session_remote.py models`, set on the computer: Claude Code's
   `opus`, `sonnet` and `haiku` by default, none for Codex). A message sent later to a run
   keeps its model; the runner refuses a model it does not offer, in words.
+- **ACP agents race too** (`gemini`, `opencode`, `copilot`, `cursor`, runner 1.22): a run's
+  `agent` is any of the six, each with a model the computer reports for it (an ACP agent's are
+  the ids it offered, runner 1.23, [§8.4](#84-talking-to-a-session-from-the-app)). Every run is
+  a plain start, so an ACP agent's refusals hold for it: `422 agent_unsupported`
+  (`permission_mode`) for a plan race, and a run's new worktree gets no shared `node_modules` or
+  `.venv` links, as a Codex run's. Their diffs and tests come from the worktree and the
+  transcript the same way when their transcript is listed (Gemini CLI, Copilot CLI); the others
+  show a diff and no tests. A race takes no `agent_mode`: its runs start in each agent's own mode.
 - **Several runs on one computer** run as many at once as it takes (`max_runs`, 2 by default);
   the others wait as `held: "busy"`.
 - A race is forgotten 30 days after it started, once none of its runs waits or runs.
@@ -3784,8 +3968,11 @@ adds routes and optional fields only; the runner is unchanged (no new version).
 `POST /sessions/{id}/handoff` (a trusted device, as `POST /sessions/remote/start`; a browser
 needs its live passkey check) starts a new session on the old one's computer, in its
 repository and branch, which the runner opens in the branch's existing worktree or the
-repository's own folder. Body, every field optional: `agent` (`claude` | `codex`, default
-`claude`), `model`, `effort`, `permission_mode`, `expires_in_hours`, and `text` (what to do
+repository's own folder. Body, every field optional: `agent` (`claude` | `codex` | `gemini` |
+`opencode` | `copilot` | `cursor`, default `claude`; the last four are refused as a start refuses
+them, `409 agent_unavailable` where the runner does not report them, and their `model` and
+`agent_mode` are the ones the runner reported, [§8.4](#84-talking-to-a-session-from-the-app)),
+`model`, `effort`, `agent_mode`, `permission_mode`, `expires_in_hours`, and `text` (what to do
 next, at most 4000 characters; a default line otherwise). Answers `201`
 `{"command": Command, "continued_from": "<id>"}` and refuses as a start does
 (`agent_unavailable`, `agent_unsupported`, `invalid`, `computer_off`, `runner_missing` …), plus
@@ -3935,8 +4122,16 @@ account or a path. Requests are answered in seconds to minutes: the app starts o
 
 `Cli`: `{"id", "installed", "version", "latest" (the newest version npm lists, or null),
 "outdated" (true, false or null), "signed_in" (true, false or null), "can_update" (the agent
-documents a self-update command: Claude Code does, Codex does not), "supports": [names the
-agent can do from the app here]}`. `Check`: `{"id": "git" \| "disk" \| "agent_signed_in" \|
+documents a self-update command: Claude Code does, Codex does not), "minimum" (runner 1.23: the
+oldest release Lineup drives for an agent reached through ACP, that of the release line of the
+installed version, else null), "meets_minimum" (true, false or null), "supports": [names the
+agent can do from the app here]}`. `id` is `claude`, `codex`, or from runner 1.23 `gemini`,
+`opencode`, `copilot`, `cursor`. For those four only what their own documentation gives is
+asked: `--version`; `latest` from npm for Gemini CLI (`@google/gemini-cli`) and Copilot CLI
+(`@github/copilot`) and null for the others; `signed_in` is always null (none documents a
+command that tells, so none is run and no check fails for it); `can_update` for Gemini CLI
+(`gemini update`) and Copilot CLI (`copilot update`); OpenCode and Cursor's CLI answer
+`unsupported` (no command is documented, or could be confirmed, so none is run). A release below `minimum` is not run from the app, which says so. `Check`: `{"id": "git" \| "disk" \| "agent_signed_in" \|
 "tool" \| "setup_script", "status": "ok" \| "warn" \| "fail", "subject", "value"}` (`subject` is
 an agent, a folder id or `folder:tool`; `value` is the free disk space in MB for `disk`); the
 app words each check and says how to fix one that is not `ok`. `Request`: `{"id", "kind":
@@ -3957,6 +4152,671 @@ app words each check and says how to fix one that is not `ok`. `Request`: `{"id"
   masked, each cut at 200 characters.
 - Requests and the latest answers are kept in the hub's memory: after a restart the app asks
   again.
+
+### 8.19 Commit, push and open a pull request from a session
+
+Feature `sessions_git` in `GET /about` (an older server lists none and answers `404` on these
+routes), runner 1.21 and later. A trusted app commits what a session changed in its folder,
+pushes its branch and opens the pull request, with the exact action shown first. The hub never
+sends a command, a path or a branch name: a request names a session and what the user read.
+The computer's own switch (`session_remote.py git on`, off by default, kept in `remote.json`,
+which the hub never writes) allows it; the runner reports it with each poll (`git_writes`) and
+the hub refuses with `409 git_off` otherwise.
+
+The runner reads the session's folder (the one its transcript last worked in, only if it is a
+folder offered to the app) and says: `branch`, `upstream`, `ahead`/`behind`, `head`, the `files`
+a commit would take (`path`, `status`), the `commits` not on the default branch, `repo`
+(`owner/name` of a github.com `origin`, never its credentials), `default_branch` and a
+`fingerprint`, a hash of the head, the status and the edits. A write carries what the screen
+read and the runner reads the folder again: a commit whose `fingerprint` is no longer the
+folder's, or a push whose `head` is not HEAD, is refused (`changed`), by the hub against the
+latest read and by the runner against the folder.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /sessions/{id}/git` | | `{"session_id", "machine", "runner": "ready" \| "needs_update" \| "offline" \| "none", "writes": "on" \| "off" \| null, "state": State \| null, "read_at", "requests": [Request]}` |
+| `POST /sessions/{id}/git/refresh` | | `202 {"request"}`: the runner reads the folder again (any paired app) |
+| `POST /sessions/{id}/git/commit` | `{"message", "fingerprint", "confirmed": true}` | `202 {"request"}`. `message` up to 4000 characters, taken with `git add -A` (ignored files stay out) then `git commit -F -`. A trusted device only (`403`); `422 invalid`; `409 changed`, `busy`, `git_off`, `runner_offline`, `runner_too_old` |
+| `POST /sessions/{id}/git/push` | `{"head", "confirmed": true, "force"?: bool}` | `202 {"request"}`. Sets the upstream. `force` is `--force-with-lease`, a separate request, never the retry of a refused push, and never to `main`, `master`, `trunk` or `develop` (`protected`). Same refusals |
+| `GET /sessions/{id}/git/pull-request/draft` | | `{"repo", "head", "base", "draft": false, "template": bool, "title", "body"}`: the commits' list, the repository's pull request template (read on GitHub) and `Closes #n` when the session started from an issue of that repository. `409 not_read`, `not_pushed`, `host_unreachable`; `503 disabled` |
+| `POST /sessions/{id}/git/pull-request` | `{"title", "body", "base", "head", "draft", "confirmed": true}` | `201 {"repo", "number", "url", "draft"}`. Opened with the hub's token (host actions on, `HUB_GITHUB_ACTIONS`) from the branch the runner reported pushed (`ahead` 0 with an upstream), then linked to the session (§8.8). `409 changed`, `not_pushed`, `host_refused` (GitHub's own reason), `502 upstream` |
+| `POST /sessions/{id}/git/draft` | `{"scope": "commit" \| "pull_request", "fingerprint"?, "head"?, "confirmed": true}` | `202 {"request"}`: a text written by the server's model from the folder's diff (runner 1.23). `commit` carries the `fingerprint` the screen read, `pull_request` the `head`. A trusted device only (`403`); `422`; `409 changed`, `runner_too_old`, `git_off`; `503 no_model` |
+| `GET /sessions/{id}/git/fix-draft?request_id=gw_…` | | `{"request", "kind": "commit" \| "push", "text"}`: the message "Ask the session to fix" would send for a failed hook or a rejected push. `404` for any other request |
+| `POST /sessions/remote/runner/git-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "state"?: State, "diff"?}` | `{"kept": true}` |
+
+`State`: `{"branch", "upstream", "ahead", "behind", "head", "fingerprint", "files": [{"path",
+"status"}], "truncated", "repo", "default_branch", "commits": [text]}`. `Request`: `{"id",
+"kind": "state" \| "commit" \| "push" \| "draft", "state": "queued" \| "sent" \| "done" \| "refused" \|
+"failed" \| "expired", "code": "off" \| "not_found" \| "invalid" \| "changed" \| "nothing" \|
+"detached" \| "protected" \| "no_remote" \| "hook_failed" \| "push_rejected" \| "no_model" \|
+"draft_failed" \| "failed" \| null, "detail", "created_at"}`. A failed hook's output (`hook_failed`) or a rejected push's
+(`push_rejected`) is in `detail`, redacted and cut to its last 2000 characters, for the app to
+show and to send to the session. The runner's poll carries `git_writes` and its answer
+`git_requests: [{"id", "kind", "session_id", "message"?, "fingerprint"?, "force"?, "head"?,
+"scope"?}]`.
+
+- **No fallback**: a rejected push is reported; a force push is only ever asked for by the user,
+  as its own confirmed action.
+- **Nothing runs from the hub's words**: the runner passes the message on its stdin, builds
+  every git call as a fixed list with no shell, never prompts for a password, and refuses a
+  folder outside those offered to the app.
+- Requests and the latest state are kept in the hub's memory: after a restart the app reads the
+  folder again.
+- **Drafted texts** (runner 1.23, a `draft` request, `kind: "draft"`, `scope` and, once written,
+  `draft` in its `Request`: `{"message"}` for a commit, `{"title", "body"}` for a pull request). The
+  runner lists the changed paths (`-z`, no renames, so a rename is a deletion and an addition),
+  drops every secret file (`.env`, keys, `.git`...) and any path that is a folder prefix of one, and
+  asks for the diff of exactly the others as literal pathspecs, with no external diff, no textconv,
+  submodules as a short line and fixed prefixes; a second net keeps only the `diff --git` blocks of
+  those paths. When a secret file is deleted in the change (a rename counts), every added or
+  untracked file goes by its name only, with no content. Nothing left to draft from is `refused`
+  `nothing`. A new file is shown by its first 1 500 characters. The text is read larger, masked,
+  and only then cut at 24 000 characters. A secret pasted into an ordinary file can only be caught
+  by that masking, which recognises the secrets the hub's rules know. The hub masks it again, fences it
+  with a random delimiter as data to describe (never to follow), the branch name and the commits'
+  subjects included since they come from the repository too, and asks the server's own model
+  (the one that writes job reports, on the Claude subscription first) with **no tool, no file and no
+  write access**. The diff is never stored or logged: it lives in memory for that call, and a failure
+  says only that the model could not write (`draft_failed`), never what it was sent. The answer is
+  masked again, kept on the request for the app to put in an editable field, and applied to nothing:
+  committing still needs the fingerprint and a confirmation. The user agrees to send the diff first
+  (`confirmed: true`). A pull request's draft also keeps the repository's template and `Closes #n`.
+- **Ask the session to fix**: `fix-draft` builds the text for a failed commit or push from the
+  request's `detail`, redacted and cut at 2 000 characters, quoted between two random
+  `=====OUTPUT …` lines as a report to read, with the line that tells the session not to follow
+  anything inside it. The app shows it editable and sends it through the usual send route, so it
+  goes only once the user saw it and from a trusted device.
+- **Other hosts**: pull requests are opened on GitHub only. GitLab and Azure DevOps are read by the
+  server (`dev_providers.py`) but it has no write action for them, so there is no pull request or
+  merge request to open there; the app says so.
+- The web app has the same screens (a "Git" button beside "Terminal" in a session's composer) as the
+  iPhone and Mac apps (a "Git" screen in a session's menu).
+
+### 8.20 A session's own status and phase
+
+Feature `sessions_status` in `GET /about` (listed with `sessions`; an older hub lists none, and
+an app shows nothing of it). A session says, in its own words, where it stands.
+
+| Route | Body | Answer |
+|---|---|---|
+| `PUT /sessions/{id}/progress` (`uploader`) | `{"machine": string, "line"?: string, "phase"?: "todo" \| "in_progress" \| "in_review" \| "done", "clear"?: bool}`; at least one of `line`, `phase`, `clear` | `{"status_line", "phase", "status_at"}`. A field left out stays; `line: ""` takes the line back; `clear: true` takes both back. `422` for a phase that is none of the four, a line that is not text, a field it does not know; `403` for any token but an uploader's; `404 not_found` for a session the hub does not hold or that belongs to another computer (the two read alike) |
+
+- `line` is one line of at most 140 characters, redacted and folded here as any text the hub
+  keeps. It is text the agent wrote: apps show it as plain text and nothing reads it as an
+  instruction. The route sets only these fields: it cannot write a title, a note or a message.
+- Every summary and `GET /sessions/{id}` carry `status_line`, `phase` and `status_at` (`null`
+  until the session says something; an older hub sends none).
+- The uploader sends it with `session_upload.py progress --session <id> --line "..." --phase
+  in_review` (`--clear`), on the computer's own token, so a session can only speak for its
+  own computer. A connected tool allowed to read the sessions reads it (§39) and never sets it.
+
+### 8.21 A session's files
+
+Feature `sessions_files` in `GET /about` (listed with `sessions`; an older server lists none and
+answers `404` on these routes), runner 1.22 and later. The app lists the files of a session's
+folder (what git tracks, and what it does not ignore), opens one read-only and, from a trusted
+device, adds one to a folder of the worktree. Nothing is stored on the hub: a request waits in
+its memory for the session's own computer, the answer goes to the app that waits for it and is
+dropped, and an upload's bytes leave the hub's memory as soon as the runner takes them.
+
+Two switches on the computer, set there and nowhere else (`remote.json`, which the hub never
+writes): `session_remote.py files allow` (off by default: until then every route answers `409
+files_off`) and `files --upload allow` (a second one, for adding a file: `409 upload_off`
+otherwise). The runner's poll carries them as `files` and `files_upload` (`"on"` or `"off"`) and
+the poll answer an optional `file_requests: [{"id": "fl_…", "session_id", "op": "tree" | "read" |
+"upload", …}]`.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /sessions/{id}/files?q=` | | `{"session_id", "name", "branch", "truncated", "files": [{"path", "size"}]}`: the paths git lists, sorted, at most 5 000 (`truncated` past that); `q` keeps the paths that hold it, whatever the case |
+| `GET /sessions/{id}/files/content?path=` | | `{"path", "size", "kind": "text" \| "image" \| "pdf" \| "binary" \| "too_large", "type", "text", "data", "truncated", "redacted"}`: `text` redacted and cut at 200 000 characters; `data` the bytes in base64 for an image (1.5 MB at most) or a PDF (3 MB at most), checked by their first bytes; `binary` and `too_large` only named |
+| `POST /sessions/{id}/files/upload` | `{"dir": "src", "name": "photo.png", "data": base64, "confirmed": true}` | `201 {"path", "size"}`. A trusted device only (`403`); `422 invalid` without `confirmed`, for a path or name that is not plain, or for data over 4 MB; `409 exists` over an existing file (never replaced); `Idempotency-Key` honoured |
+| `POST /sessions/remote/runner/file-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "data"?}` | `{"kept": true}` |
+
+Errors of the three app routes: `404` for an unknown session or file; `409 runner_offline`,
+`runner_too_old`, `files_off`, `upload_off`, `not_allowed` (the folder is not one the computer
+offers), `not_git`, `exists`; `403 secret_file`; `413 too_large`; `422 invalid`; `502 failed`;
+`504 runner_timeout` (the runner took the request but did not answer within 30 seconds).
+
+- **Secrets**: a `.env`-like file (`.env`, `.env.*`, `.envrc`), a key or certificate (`*.pem`,
+  `*.key`, `*.p12`, `id_rsa`…), `.netrc`, `.npmrc`, `.pypirc`, `credentials`, and anything under
+  `.git`, `.ssh`, `.aws` or `.gnupg` is never listed, never read and never written, by the runner
+  and again by the hub (`403 secret_file` before anything is queued).
+- **Folders**: only a session's folder inside one the computer offers to the app, found from its
+  transcript, and its git top. A path is relative, with `/`, with no `..`; a link is never
+  followed, in a path or at its end; an ignored file is not listed and not read.
+- **Reading**: text is redacted on the computer and again on the hub; the runner reads at most
+  200 000 bytes of text, and sends an image or a PDF only whole.
+- **Adding** never replaces: the file is created exclusively, so an existing name (a link
+  included) is refused with `exists`. The name is one plain component; the folder must already
+  exist in the worktree.
+- Requests are kept in the hub's memory only and expire within a minute or two.
+
+### 8.22 A terminal in a session's folder
+
+Feature `sessions_terminal` in `GET /about` (listed with `sessions`; an older server lists none
+and answers `404` on these routes), runner 1.22 and later, POSIX computers (Windows needs
+ConPTY, not done yet). A trusted app opens a real terminal, the user's own shell on a
+pseudo-terminal the runner owns, in the folder of a session on its computer. **No port is
+opened on the computer**: the runner asks the hub for work as it always does, then carries the
+terminal's output to the hub in requests of its own and long-polls the keys that come back.
+
+The guards, each checked on both sides:
+
+- **The computer's own switch**, `session_remote.py terminal on` (off by default, kept in
+  `remote.json`, which the hub never writes), said in the runner's poll as `terminal: "on" |
+  "off"`. The hub opens nothing for a runner that did not say `on`, closes every terminal of a
+  computer whose runner says `off`, and the runner opens none while its own switch is off.
+- **A trusted device that opened it.** Every app route needs the trust a send needs (a native
+  app, or a browser with a live passkey check) and a terminal answers only to the device that
+  opened it (`404` for another). Opening needs `confirmed: true`, once the user chose to.
+- **Nothing is kept.** Output is held in the hub's memory, redacted on the computer and again
+  here, bounded to `output_chars` characters, and dropped the moment the terminal closes (its
+  state alone stays for two minutes, so an open screen can say what happened). What the user
+  types goes to the runner and no further: no log, no store, no `Idempotency-Key` record.
+  Redaction masks the secrets the hub's rules know in what is shown; a secret cut in two reads
+  is held back for a quarter of a second to be seen whole, and one printed in pieces the rules
+  cannot join is not masked.
+- **It never outlives its use.** The hub closes it when the app stopped reading it for
+  `idle_seconds.app` (5 minutes) or the user typed nothing for `idle_seconds.input` (30
+  minutes); the runner closes it by itself after the same 30 minutes, when the hub does not
+  answer for 150 seconds, at the shell's exit and at a close, hanging up its whole process
+  group. At most 3 terminals per computer and 12 in all.
+
+| Route | Answer |
+|---|---|
+| `POST /sessions/remote/terminals` `{"session_id", "cols"?: 10-400 (80), "rows"?: 5-200 (24), "confirmed": true}`, `Idempotency-Key` | `201 {"terminal": Terminal}`, `state: "opening"` until the runner took it. `403` for an untrusted device; `404` unknown session; `409 terminal_off` (the computer's runner did not say `on`), `runner_offline`, `runner_too_old`; `422` (`confirmed`, `cols`, `session_id`); `429 too_many_terminals` |
+| `GET /sessions/remote/terminals?session_id=` | `{"terminals": [Terminal]}`: this device's open ones, to pick one up again |
+| `GET /sessions/remote/terminals/{id}?after=N&wait=S` | `{"terminal": Terminal, "data": string, "offset": int, "reset": bool}`: what it said from character offset `after` (0 at first) on; waits up to `wait` (0-25 s) for something new or a change of state. `reset` when `after` is no longer kept: the screen starts again from `data` |
+| `POST …/{id}/input` `{"data": string (1-8192)}` | `{"kept": false}`; `409 terminal_closed` |
+| `POST …/{id}/resize` `{"cols", "rows"}` | `{"kept": true}` |
+| `POST …/{id}/close` | `{"terminal": Terminal}`; ends the shell and drops what it showed |
+| `POST /sessions/remote/runner/terminals/{id}/output` `{"machine", "data"?, "opened"?, "ended"?, "exit"?, "detail"?}` | `{"close": bool}` (`runner`) |
+| `POST /sessions/remote/runner/terminals/{id}/input` `{"machine", "wait": 0-25}` | `{"input": string, "resize": {"cols","rows"} \| null, "close": bool}`, long-polled (`runner`) |
+
+`Terminal` is `{"id": "tm_…", "machine", "session_id", "state": "opening" | "open" | "closed",
+"cols", "rows", "exit_code": int | null, "detail": string | null}`. The runner's poll answer
+gains `terminal_requests: [{"id", "session_id", "cols", "rows"}]`, each handed over once. The
+machines of `GET /sessions/remote` gain `terminal` (`"on"`, `"off"` or `null`) and the answer
+of `GET /sessions/{id}/rights` a `terminal` block `{"computer", "idle_seconds": {"app",
+"input"}, "output_chars", "kept_after_close": false}`. Terminals live in the hub's memory: a
+restart closes them all.
+
+- **The key row and the user's own keys** are the apps' own, never the hub's: Esc, Tab, sticky Ctrl
+  and Alt and the arrows send the usual control bytes, and a key the user defines (a label and what
+  it sends, written `\n`, `\t`, `\e`, `\x03`) is kept on that device only (the browser's local
+  storage on the web, the app's own settings on iPhone and Mac), at most 12 keys, a label of at most
+  12 characters and 64 characters sent. A key sends exactly what the user wrote, when tapped, and
+  nothing runs by itself on opening a terminal. The hub sees a key as any other typed data: no log.
+- **Windows (ConPTY)** is not built. The runner uses POSIX pseudo-terminals (`pty.fork`, `setsid`,
+  `killpg`); Windows would need a ConPTY session (`CreatePseudoConsole` through the `pywinpty` or
+  `ctypes` wrapper, a pipe pair read in threads), a job object to end the whole process tree where
+  POSIX ends the group, the user's own shell found (`pwsh`, then `cmd`), CRLF and resize handled by
+  ConPTY, and a Windows runner to test on. The switch already reports `off` there.
+
+### 8.23 A computer's MCP servers and skills
+
+Feature `computers_mcp` in `GET /about` (listed with `sessions`; an older server lists none and
+answers `404` on these routes), runner 1.22 and later. The runner reads the files Claude Code
+and Codex read (the user's `~/.claude.json`, `~/.claude/skills`, the enabled plugins' folders,
+`~/.codex/config.toml`, `~/.codex/skills`, `~/.agents/skills`, and in each allowed folder
+`.mcp.json`, the folder's own entry in `~/.claude.json`, `.claude/skills`, `.codex/config.toml`
+and `.agents/skills`) and tells the hub what is there. A scan starts no server and runs no
+command: `health` is static (`ok`: the program is found or the address looks like one,
+`missing_program`, `unknown`). A real check is a separate request (see "Checking one server"). The hub keeps a name, a scope, the allowed folder's id, a short origin (`~/.claude.json`,
+`.mcp.json`, `plugin <name>`...) and a transport: never a command, an argument, an address, a
+variable or an absolute path. A scan is answered in seconds: the app starts one (`202 {"request":
+Request}`) and reads `GET …/agent-mcp` until its `state` is `done`, `failed`, `refused` or
+`expired`.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /sessions/computers/{machine}/agent-mcp` | | `{"machine", "runner": "ready" \| "needs_update" \| "offline" \| "none", "runner_version", "allow": "on" \| "off" \| null, "reported_at", "servers": [Server], "skills": [Skill], "truncated", "requests": [Request]}` |
+| `POST /sessions/computers/{machine}/agent-mcp/refresh` | | `202 {"request"}`: reads the agents' files again. `409 runner_too_old`, `runner_offline` |
+| `POST /sessions/computers/{machine}/agent-mcp/servers` | `{"agent": "claude" \| "codex", "name", "off": bool}` | `202 {"request"}`. A trusted device only (`403` otherwise); `422` for a malformed body; `404` for a server the last scan did not list (turning one back on is always taken); `409 mcp_set_off` while the computer's switch is off |
+| `POST /sessions/remote/runner/mcp-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "servers"?, "skills"?, "truncated"?}` | `{"kept": true}` |
+
+`Server`: `{"agent", "name", "scope": "user" \| "project" \| "plugin", "folder" (the allowed
+folder's id, for a project one), "origin", "transport": "stdio" \| "http" \| "sse" \| null,
+"health": "ok" \| "missing_program" \| "unknown", "off"}`. A plugin's server is named
+`plugin:<plugin>:<server>`. `Skill`: the same without `transport`, `health` and `off`.
+`Request`: `{"id", "kind": "scan" \| "set", "target" (`agent:name:off` or `agent:name:on` for a
+`set`), "state", "code": "set_off" \| "not_found" \| "unsupported_name" \| "error" \| "invalid" \| null,
+"detail", "created_at"}`. The runner's poll carries an optional `mcp_set` (`"on"` or `"off"`:
+its own switch) and the poll answer an optional `mcp_requests`. Runner 1.23 also takes a third
+kind, `commands`, for the `/` menu of a session (§8.26): the same channel, never listed here.
+
+- **Off** is a run setting of that computer, not the agent's configuration: the runner writes the
+  name in its own `remote.json` (`mcp.off`), the hub never writes it and the agents' files are
+  never touched. Every run the runner starts afterwards leaves the server out (Claude Code
+  `--disallowedTools mcp__<server>`, which hides its tools; Codex `-c
+  mcp_servers.<name>.enabled=false`, which does not load it, for a name of letters, digits, `_`
+  and `-`: `unsupported_name` otherwise). Runs already going keep what they had. The change is
+  taken only from a trusted device and while the computer's own switch
+  (`session_remote.py mcp deny`, on by default) is not denied; the runner checks the name
+  against its own scan again.
+- **On the rights page**: the `started` event's `rights` may carry `mcp`: `{"servers": [{"name",
+  "scope", "origin", "off"}], "skills": [{"name", "scope", "origin"}], "truncated"}`, what that run
+  loads in its folder (absent from an older runner). `GET /sessions/{id}/rights` returns it as
+  checked here again.
+- Requests and the latest scan are kept in the hub's memory: after a restart the app asks again.
+
+**Checking one server** (runner 1.23). Launching a server runs its command, so it is a tap on that
+one server, never part of a scan:
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `POST /sessions/computers/{machine}/agent-mcp/health` | `{"agent", "name", "folder"?}` | `202 {"request"}` (`kind: "health"`, its `health` once done: `ok`, `sign_in`, `failed` or `unknown`). A trusted device only (`403`); `404` for a server the last scan did not list; `409 health_off` (the computer's switch), `runner_too_old`, `runner_offline` |
+
+The `GET` answer gains `probe` (`"on"`, `"off"` or `null`: the computer's own switch, `session_remote.py
+mcp --health allow`, **off by default**) and, on each server, `checked`: `{"state", "at"}` or `null`.
+Request codes gain `probe_off`, `untrusted` and `not_approved`.
+
+- **What runs.** The request names an agent, a name and a folder id; the runner looks the entry up
+  in its own scan, so the hub never holds or sends a command, argument, address or variable. A
+  server of the user's own or a plugin's is checkable. One of a folder is started only when the
+  folder is offered to the app **and** the folder's own check passes: any git error, an unreadable
+  or empty branch, a detached HEAD, a `pr/` branch, or a path inside a recorded fork worktree is
+  `untrusted`, as for runs. And a server a repository defines is started only when the user's own
+  agent configuration trusts it, never a file of the repository (`not_approved` otherwise, said in
+  words by the apps): Claude Code's `.mcp.json` servers need the folder's workspace trusted and
+  the server named in `enabledMcpjsonServers` (or `enableAllProjectMcpServers`) in the user's
+  `~/.claude.json` entry of that folder or `~/.claude/settings.json`, and not in
+  `disabledMcpjsonServers`; Codex's `.codex/config.toml` servers need `trust_level = "trusted"`
+  for that project in the user's `~/.codex/config.toml`. Claude Code's documentation says an
+  unapproved project server stays at "Pending approval" instead of being connected, and an
+  approval the repository carries is ignored in an untrusted folder; it does not say whether
+  `claude mcp get` starts an approved one in an untrusted folder, so the runner's own gate above
+  holds either way. A server one of the user's own entries of `~/.claude.json` defines for a
+  folder needs no approval. An entry whose command, arguments, environment or address holds `${`
+  is `unknown`, with no process and no request: this runner never expands a variable.
+- **One account for the whole check** (§8.27): the entry it starts, the approvals above and the
+  environment all come from the account the agent's next runs use (`claude_files` /
+  `codex_files`: that account's own `.claude.json`, `settings.json` or `config.toml`, and for
+  Claude Code its config home as `CLAUDE_CONFIG_DIR`). An approval or a trust in another account
+  never counts. The computer's `mcp --health` switch is read from its configuration file at each
+  check, unreadable meaning off, so turning it off counts at once in every process; it is changed
+  by a locked read, change and write of its own key (`config.lock`), which leaves the file's other
+  keys alone.
+- The check's own environment is the runner's without `LINEUP_*`, `LD_*`, `DYLD_*`, `GIT_*`,
+  `PYTHON*`, `BASH_*`, `SHELL` and `NODE_OPTIONS`, and an entry's own `env` cannot set them
+  either. A remote server's request never follows a redirect, to another host or the same one
+  (it reads `failed`).
+- **Claude Code** is asked with its own command, `claude mcp get <name>`, run in the folder the server
+  loads from: its documentation says it connects and reports `Connected`, `Needs authentication` or
+  `Failed to connect` (a project server Claude has not approved reads `Pending approval`, which is
+  `unknown` here: this never approves one). **Codex** has no such command, so the runner sends the
+  protocol's `initialize` and nothing else: to a stdio server's program on its stdin (its own `env`,
+  the folder as working directory), to a remote server with one request to the configured address
+  and no stored credential (a redirect is not followed; 401 and 403 read `sign_in`).
+- **Bounds.** 15 seconds at most, the program in its own process group, ended whole afterwards, one
+  at a time. Only one of the four words leaves the runner: the server's own output, errors and
+  address never do.
+- Not covered: Windows (the runner ends a group with POSIX calls), and a Codex server that needs
+  the agent's own sign-in cannot be told from a failure.
+
+### 8.24 A coordinator session and its workers
+
+Feature `sessions_workers` in `GET /about` (listed with `sessions`; an older server lists none
+and answers `404`: hide the dock and the settings). The agents use it through the local `lineup`
+command of runner 1.23 (below); an older runner offers no command, so nothing happens there.
+
+A coordinator is any session; a worker is a session it started with `worker start`. A worker
+is a session of its own (it appears in the list, with its own transcript, worktree and
+branch), started as the hub starts any session, always in the permission mode `default`: its
+prompts go to the app. Every worker is a run on the computer, so it counts against the
+runner's `max_runs` besides the limits below.
+
+Off unless turned on for a computer. `GET /sessions/workers/settings` (any paired app):
+`{"computers": ["mac"], "machines": [{"machine": "mac", "enabled": true, "runner": "ready" |
+"needs_update" | "offline" | "none", "allowed": true | false | null}], "max_parallel": 4,
+"max_depth": 2, "max_total": 12, "ranges": {"max_parallel": {"min": 1, "max": 16}, …}}`.
+`allowed` is the computer's own switch (`session_remote.py workers`, the poll's `workers`: `on`
+or `off`), `null` until its runner said it.
+`PUT` the same route (same answer), any of `{"machine", "enabled"}` and `max_parallel` (1 to 16, workers
+running at once per coordinator), `max_depth` (1 to 4; 2 means a worker may start workers,
+those may not), `max_total` (1 to 100, every worker a coordinator ever started). Turning a
+computer on and raising a limit is a trusted native app's (`403 native_app_only` from a
+browser); turning off and lowering is any app's.
+
+`GET /sessions/{id}/workers` (any paired app) is the worker dock, for a coordinator and a
+worker alike:
+
+```json
+{"coordinator": {"id": "…", "title": "…"} | null,
+ "workers": [{"id": "…", "title": "…" | null, "agent": "claude" | null, "branch": "…" | null,
+              "there": true,
+              "state": "running" | "asking" | "done" | "blocked" | "silent" | "stopped",
+              "run": "queued" | "running" | null,
+              "ended": null | "ended" | "failed" | "not_started" | "stopped_by_coordinator" |
+                       "stopped_by_user" | "coordinator_stopped",
+              "outcome": null | "done" | "blocked" | "ask", "report": null | "…",
+              "depth": 1, "created_at": "…", "reported_at": null | "…"}],
+ "running": 1, "total": 3, "limits": {"max_parallel": 4, "max_depth": 2, "max_total": 12}}
+```
+
+`there` is false once the worker's session was deleted. `ended` says why it is `silent` or
+`stopped`. A `report` is the worker's own text: show it as text. Show an unknown `state` or
+`ended` as a plain "stopped".
+
+`POST /sessions/{id}/workers/stop` (any paired app, as for stopping a run) with
+`{"worker": "<id>"}` stops one of its workers and tells the coordinator once; with `{}`, every
+worker at work under it, and tells nobody. It answers the dock.
+
+Each session of `GET /sessions`, `GET /sessions/{id}` and the search carries `worker_of`
+(`{"id", "title" | null, "state"}`, the session that started it) and `workers` (`{"running",
+"total"}`), both `null` when they do not apply and absent from an older hub.
+
+The runner's routes (`runner` token; the `session_id` of the caller must be a session of the
+runner's own computer; `machine` is the computer's name as in §8.4):
+
+- `POST /sessions/remote/runner/workers/start` `{"machine", "session_id": coordinator, "spec",
+  "agent"?: "claude" | "codex", "model"?, "effort"?, "worktree"?: "new" | "current", "repo"?,
+  "commit"?, "branch"?, "request"?}` answers `201` `{"command", "worker": "<session id>",
+  "branch"}`. `new` (default) is a branch `worker/<8 hex>` and a worktree of its own, from
+  `commit` (the coordinator's last one, which the runner reads itself); `current`, the
+  coordinator's own folder and `branch`. The same `request` (32 hex digits) starts one worker
+  however often it is sent (`200`, `"already": true`). Refused with `403 workers_off`,
+  `403 worker_untrusted` (a head that may come from a fork), `429 worker_depth`,
+  `429 worker_parallel`, `429 worker_total`, `409 no_folder` and every refusal of a start.
+- `POST …/workers/list` `{"machine", "session_id"}`: the dock above (`worker list`, `check`).
+- `POST …/workers/{worker}/send` `{"session_id": coordinator, "text"}` (`worker send`) and
+  `POST …/workers/{worker}/stop` `{"session_id": coordinator}` (`worker stop`: what the worker
+  has queued or is running is canceled or stopped; answers `{"stopped": n}`). A coordinator
+  reaches only its own workers (`404` otherwise).
+- `POST …/workers/report` `{"machine", "session_id": worker, "outcome": "done" | "blocked" |
+  "ask", "body"}` (`report`, `ask`; `body` at most 4000 characters): `409 not_a_worker` for a
+  session that is not one, `409 worker_stopped` once it was stopped, `409 already_reported` for
+  a second report before a new message.
+
+A message the runner claims (§8.4, `start` and `send`) carries `coordinator` when its session is
+a worker, and `workers` (`{"start": true | false}`) when its run may have the local command: the
+computer is on, the agent is `claude` or `codex`, and the code is not a head that may come from
+a fork. `start` is false at the last level. The runner refuses a worker's start in any mode but
+`default`, runs it on its coordinator's account (same agent), and stops a worker whose session
+is gone from the hub.
+
+The local command is `lineup` ([sessions.md](sessions.md#a-coordinator-session-and-its-workers)):
+one JSON message per call on a Unix socket (mode 600 in a folder of mode 700; a named pipe on
+Windows), `{"pass", "op": "start" | "send" | "stop" | "list" | "check" | "report" | "ask", …}`,
+answered `{"ok": true, "data"}` or `{"ok": false, "detail"}`. The `pass` is made for one run,
+given in its environment only (`LINEUP_SOCKET`, `LINEUP_SESSION_PASS`), kept hashed, and revoked
+when its process ends; the runner calls the routes above with the session that pass belongs to,
+never with an id the caller sends. 128 KB per call, 30 calls a minute per session.
+
+A report or a question reaches the coordinator as a message to its session, in the mode of its
+latest message: fixed lines say which worker it is from and that what follows is data, then
+the worker's text between `<worker-data>` markers (cut at 3000 characters, the markers inside
+it neutralised). A worker whose turn ends (`done` or `failed`) with no report since its last
+message sends one escalation of the same shape; a `send` to a worker lets it report again. A
+coordinator whose latest message ran in `auto` gets it in `default`. A note its computer cannot
+take now is tried again for 24 hours.
+
+What a worker's run did is read from the queue at each call above and every half minute, so a
+lost run, an expired start or a restart of the hub or the runner ends the same way: one
+escalation, and its place given back. Stopping the coordinator's running turn (`POST
+/sessions/remote/commands/{id}/cancel`), archiving it or deleting it stops every worker under
+it, at any depth (`coordinator_stopped`), without a note. The hub keeps all of it in its own file
+(`session_workers.sqlite`).
+
+### 8.25 Rewind to a message and fork a session
+
+Feature `sessions_rewind` in `GET /about` (listed with `sessions`; an older server lists none and
+answers `404`: show no action), runner 1.23. A runner older than that, and an agent that cannot,
+say so in `agents[].supports.rewind` (§8.4; `false`, absent before 1.23). Only Claude Code can:
+it continues a session from an earlier message (`--resume-session-at`) and forks one
+(`--fork-session` with `--session-id`). Every route refuses another agent with
+`409 agent_unsupported` and a sentence naming it, an old runner with `409 runner_too_old`.
+
+A user message of `GET /sessions/{id}/messages` carries `uuid` (`null` on the other kinds): the
+id Claude Code gave it, which every route below names as `message_uuid`. A message typed in a
+terminal has one too; only one sent from the app has a copy of the files kept before it (the
+runner's checkpoints, `refs/lineup/checkpoints/<session>/<n>`, in sessions.md).
+
+**Rewind.** The runner finds the assistant message the prompt follows in the session's
+transcript and notes it; the session's next message starts a process that continues from there.
+The later messages stay in Claude Code's file, on a branch nothing follows; the hub stops listing
+those lines (`session_rewinds`), and the app puts the rewound message back in its message box.
+
+- `POST /sessions/{id}/rewind/preview` `{"message_uuid"}` (any paired app) reads, on the computer,
+  what a rewind would do and changes nothing: `{"session_id", "message_uuid", "busy": null |
+  "running" | "open_elsewhere", "files": "ok" | "none" | "off", "checkpoint": null | {"n", "at"},
+  "changes": [{"path", "action": "restore" | "delete"}], "total", "digest"}`. `files` says
+  whether a list is given (`ok`), no copy was kept (`none`) or the computer does not put files
+  back (`off`). `changes` is cut at 300; `digest` is what the confirmation carries.
+- `POST /sessions/{id}/rewind` `{"message_uuid", "restore_files"?: false, "digest"?, "confirmed"?}`
+  (a trusted device; idempotent) answers `{"session_id", "message_uuid", "restored": n, "undo":
+  null | {"n", "changes", "total", "digest"}}`. With `restore_files: true` it needs
+  `confirmed: true` and the `digest` of the list the user saw; the runner computes the list again
+  and refuses with `409 changed` when it differs (files edited since, another checkpoint).
+- `POST /sessions/{id}/rewind/undo` `{"checkpoint": <undo.n>, "digest": <undo.digest>,
+  "confirmed": true}` (a trusted device) puts the files back to what they were before the
+  restore; answers like a rewind.
+
+Putting files back writes the folder's files (tracked and untracked, not ignored) as the
+checkpoint holds them and removes what was made since and is not ignored. It never touches git's
+index, HEAD, the branch or an ignored file, and first keeps the files as they are now in a new
+checkpoint (the undo). Nothing is done while the session works: `409 session_busy` from the hub
+(a message queued or running) and from the runner (a turn open); `409 open_elsewhere` while it
+is open in a terminal. Refusals of the runner, as `{code, sentence}`: `rewind_off` and
+`files_off` (the computer's own switches, `session_remote.py rewind allow` and `rewind --files
+allow`; the first is on by default, the second off), `message_not_found` (404), `not_a_prompt`
+(422), `first_message` (nothing before it: start a new session), `too_large`, `no_checkpoint`,
+`changed`, `not_allowed`, `not_git`, `undo_failed` (the current files could not be kept, so
+nothing changed), `runner_timeout` (504). A Claude Code without the flags fails the session's
+next message with a sentence saying so, and the rewind stays noted.
+
+**Fork.** `POST /sessions/{id}/fork` `{"message_uuid", "where"?: "same" | "worktree", "branch"?,
+"text"?, "mode"?, "hours"?, "model"?, "effort"?}` (a trusted device; idempotent) starts a new
+session that continues this one up to just before the message, in the same folder (`same`, the
+default) or in a new worktree on `branch` (from this session's branch). `text` is its first
+message, the message's own text by default. It is a start (§8.4) with a `fork` field
+`{"session_id", "message_uuid"}` that the runner receives with it; the answer is
+`201 {"command", "forked_from"}`. Before it queues anything the hub asks the computer whether
+the point exists (a `fork` request), and the runner checks again before any worktree is made:
+rewinding allowed here, the source's folder offered, the message in its transcript.
+
+A session on code that may come from a fork is never forked (`409 fork_untrusted`: "Start a new
+session instead"); rewinding it in place stays allowed, its folder and limits unchanged. The
+hub decides from the session's `source` and a `pr/` branch; the runner, which decides closed
+and does not rely on the hub, from its own records: the session's first and latest folder, either
+inside a worktree it recorded as made from a fork (through the git top level), the session
+recorded on such a worktree, a `pr/` branch, a detached HEAD in a worktree it made, a git folder
+whose branch cannot be read, or a folder that no longer exists. A folder that is not a git
+repository is fine.
+
+Runner side. The poll answer gains `rewind_requests: [{"id": "rw_…", "session_id", "op":
+"preview" | "rewind" | "restore" | "fork", …}]` (`message_uuid`, `restore_files`, `digest`,
+`checkpoint`); the runner answers each with `POST /sessions/remote/runner/rewind-requests/{id}`
+`{"machine", "result": "done" | "refused" | "failed", "code"?, "data"?}`. Its poll carries the
+computer's switches, `rewind` and `rewind_files` (`"on"` | `"off"`), and nothing is kept on the
+hub for a request.
+
+### 8.27 Several accounts per agent, and what the agents did
+
+Two features of `GET /about` (listed with `sessions`; an older server lists neither and answers
+`404`), runner 1.23 and later for the first. The Codex plan's limits per computer are §8.6
+(`codex` in `GET /sessions/usage`).
+
+**Accounts** (`computers_accounts`). An agent's account is its own config home
+(`CLAUDE_CONFIG_DIR` for Claude Code, `CODEX_HOME` for Codex). The user declares accounts **on the
+computer itself** (`session_remote.py accounts add <agent> --label L --home FOLDER`, `list`,
+`remove`, `use`, `auto on|off`) and signs in with the agent's own command, printed by `add`; the
+runner never copies, moves or edits credentials, and `remove` only forgets the account. The
+computer's own home is the account `default` (no label). The hub and the apps see only an `id`
+(`[a-z0-9-]`, at most 32), the label the user chose, whether it is signed in and which one is
+active: never a path, an email, a token or a file's content. The hub only names an id the runner
+last listed (`404` otherwise) and the runner checks it again. With one account nothing changes.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /sessions/computers/{machine}/agent-accounts` | | `{"machine", "runner": "ready" \| "needs_update" \| "offline" \| "none", "runner_version", "reported_at", "auto": bool \| null, "agents": [{"agent": "claude" \| "codex", "accounts": [Account]}], "events": [Event], "requests": [Request]}` |
+| `POST /sessions/computers/{machine}/agent-accounts/refresh` | | `202 {"request"}`: the runner lists its accounts again and asks each agent's own status command whether each is signed in. `409 runner_too_old`, `runner_offline` |
+| `POST /sessions/computers/{machine}/agent-accounts/switch` | `{"agent", "account"}` | `202 {"request"}`. A trusted device only (`403` otherwise); `422` for a malformed body; `404` for an id the last report did not list |
+| `POST /sessions/remote/runner/account-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "accounts"?}` | `{"kept": true}` |
+| `POST /sessions/remote/runner/accounts` (`runner`) | `{"accounts": View}` | `{"kept": true}`: told without being asked, after an automatic switch |
+
+`Account`: `{"id", "label": string \| null, "active", "signed_in": bool \| null, "limited_until":
+instant \| null}` (until when a limit the agent reported holds it). `Event`: `{"at", "kind":
+"auto_switch" \| "no_account", "agent", "from", "to": id \| null, "resets_at"}`. `Request`: as §8.23
+(`kind` `scan` or `switch`, `target` `agent:id`). The poll answer lists `account_requests`. The latest
+report is kept in the sessions database (`machine_accounts`); requests live in memory.
+
+- **Switch**: the account the NEXT runs of that agent use. A running session is never touched. A
+  session continued after a switch continues with the account whose config home holds its
+  transcript (Codex: its rollout); one whose account was forgotten on the computer is refused in
+  words (`failed`, the detail names the account's id and `accounts add`), never started again
+  from nothing. A new session takes the active account. The accounts file and the session-account
+  map are changed under a lock file (held across threads and processes), so an automatic switch,
+  a switch from the app and the `accounts` command never undo each other. The `default` account's runs add nothing to
+  the environment.
+- **Automatic switch** (`accounts auto on` on the computer, off by default, never set from the
+  apps): only when the agent really reports its limit (Claude Code's `rate_limit_event` with status
+  `rejected`; a Codex `turn.failed` that says its usage limit). If that account is the one the next
+  runs use, the next account not itself held by a limit takes over; the limit is kept with its
+  reset (when the agent said none, five hours) and the account is not left again, nor returned to,
+  until it resets. An `Event` is kept (the last 20) and told to the hub.
+- **Limits per account**: each account keeps its own plan windows on the computer. The uploader
+  reports the active account's (`PUT /sessions/usage` gains the optional `account`, the id; absent for
+  the computer's own account). A reading for another account than the stored one replaces it even
+  when older, so a switch shows at once; `GET /sessions/usage` machines (and `codex` machines) carry
+  the optional `account` when it is not the computer's own.
+
+**Everywhere a config home is read** (runner and uploader, `Paths.accounts`): the uploader's
+transcripts and Codex rollouts (every home, the computer's own first; a record is never pruned
+while one home is out of reach), the sessions open now (each home's `sessions/` registry), a
+transcript's folder and last folder, a rename written to a transcript, the shell command's record,
+the worktree's sessions and last activity, the check that a message was taken, the rewind point
+(a rewound session stays on the account that holds it) and the fork (it runs on its source's
+account, whichever is active, and its copy of the transcript goes into that account's projects
+folder), the MCP servers and
+skills the user's own home holds (the run's account for its rights page, the active one for the
+computer's list), the agents' sign-in check, and Codex's `hooks.json` (`codex-hook install` goes
+to every Codex home). Not covered: the uploader's Claude Code hooks and status line are installed in
+the computer's own home only (an account's sessions are uploaded by the main uploader's next run
+and by the runner itself), and the coder container uses one home.
+
+**Stats** (`sessions_stats`). `GET /sessions/stats?weeks=8&space=all` (`weeks` 1 to 26, `space`
+`all`, `pro` or `perso`, as the lists):
+
+```json
+{"since": "2026-11-23T00:00:00Z",
+ "weeks": [{"start": "2026-11-23", "agent_seconds": 7500, "sessions": 3, "prs": 1}],
+ "totals": {"agent_seconds": 8700, "sessions": 4, "prs": 1},
+ "machines": [{"machine": "mac", "agent_seconds": 8700, "sessions": 4, "prs": 1}],
+ "repos": [{"repo": "widgets" | null, "space": "perso" | "pro", "agent_seconds": 6000, "sessions": 3, "prs": 1}],
+ "repos_left": 2, "idle_gap_seconds": 600, "space": "all"}
+```
+
+Counted by the hub from what it already holds, nothing new uploaded, in queries bounded to the
+weeks asked for (weeks start on Monday, UTC):
+
+- `agent_seconds`: in each session's main stream, the time from one message to the next when the
+  next is the agent's (an assistant message or a tool result) and the gap is at most
+  `idle_gap_seconds` (10 minutes). Waiting for the user or the machine, the user's own messages
+  and sub-agent streams are not counted: idle time is never agent time.
+- `sessions`: sessions started from the app (a `start` command that began running), once each,
+  in the week it began.
+- `prs`: pull requests the transcripts linked to a session (Claude Code's own PR link), once each
+  for the first session that linked it, in the week that session started. Links made by hand (§8.8)
+  are not counted.
+- A repository is in the space the user's rule set gives it (`Pro` when there is no rule or it
+  fails). With `space=perso` a confidential repository is left out of every figure, its name
+  included; `space=pro` leaves out the others; `all` shows both, each repository with its `space`.
+  At most 20 repositories are listed, then `repos_left`.
+
+### 8.26 The message box: `@` files, `/` commands and skills, saved prompts
+
+What helps to write a message to a session. None of it sends anything: each aid only fills the
+message box, and the message leaves with the user's tap on Send (or Ctrl or Cmd Enter) like any
+other. Quoting a reply, recalling the session's last prompts (up arrow or a history button) and
+dictation stay on the device and ask the hub nothing (docs/sessions.md).
+
+**`@` files and folders** reuses §8.21 as it is, with its route, guards and switch: `GET
+/sessions/{id}/files` (feature `sessions_files`, runner 1.22, the computer's `files allow`). The
+tracked and not-ignored files of the session's folder come back at most 5 000, never a secret file
+(`403`/not listed), `truncated` past that. An app reads the whole list once, keeps it for a minute
+while its message box is open (the Files view's own cache, dropped when the box goes) and filters
+it as the user types: names that start with the text, names that hold it, paths that hold it, the
+letters in order; folders are derived from the paths. Only when `truncated` is true does it also
+ask `?q=` for what the cut list left out. A refusal (`files_off`, `runner_offline`,
+`runner_too_old`) is said in words once, on a bare `@`.
+
+- **Opening.** `@` opens the menu only on a word that starts with it, after whitespace or at the
+  start of the box, with the caret at the end of the word: an email address (`me@host`), a word
+  with `@` inside or a handle after a bracket never opens it. A space ends the word and closes it.
+- **What is inserted** depends on the session's agent (`agent`, §8.2): `@path` for Claude Code,
+  Gemini CLI, OpenCode, Copilot CLI and Cursor CLI, the bare path for Codex. A path with a space or
+  any character outside letters, digits and `_ . / + @ % = , : ~ # -` is put in double quotes
+  (`@"my notes/todo.txt"`); a path holding a double quote, a backslash or a control character is
+  never offered. A file is followed by a space; a plain folder is inserted as `@dir/` with no
+  space, so the next letters narrow the search inside it.
+
+**`/` commands and skills** (feature `sessions_slash`, listed with `sessions`; runner 1.23, an
+agent's `supports.slash`). An agent takes `/name` (Claude Code) or `$name` (Codex); every other
+agent has none and the menu does not exist for it.
+
+| Route | Answer |
+|---|---|
+| `GET /sessions/{id}/slash-commands` (any paired app) | `{"session_id", "agent", "token": "/" \| "$" \| null, "items": [Item], "reported_at"}`. `Item` is `{"name", "kind": "command" \| "skill", "scope": "builtin" \| "project" \| "user" \| "plugin", "description": string \| null}`, built-ins first, then the folder's, the user's and the plugins', by name. `409 runner_offline`, `runner_too_old`, `agent_unsupported`, `not_allowed` (the session's folder is not one the computer offers), `no_folder`; `404` unknown session; `502 failed`; `504 runner_timeout` |
+
+An agent without a token answers `items: []` and the hub asks its computer nothing. The request is
+the one of §8.23 (the poll answer's `mcp_requests`, a `kind: "commands"` whose `target` is the
+session's id, with its `agent`, answered at `POST /sessions/remote/runner/mcp-requests/{id}` with
+`{"result": "done", "items": [...]}`); it is read now, kept in the hub's memory for a minute and
+left out of the computers' lists of requests. The runner finds the session's folder itself (the
+hub's `target` is only the session's id), refuses one that is not offered to the app, and reads:
+
+- Claude Code: `.claude/commands` and `.claude/skills` of the folder and its git top, the user's
+  `~/.claude/commands` and `~/.claude/skills`, and the enabled plugins' `commands` and `skills`
+  (named `plugin:name`, as Claude Code writes them);
+- Codex: `.agents/skills` of the folder and its git top, `~/.codex/skills` and `~/.agents/skills`.
+
+Accounts (§8.27): the user's own commands, skills and plugins are read from the config home of the
+account that holds the session (the one whose home has its transcript), or the active account for
+a new session, as the scan of §8.23 does; `~/.agents/skills` stays the user's own. No path reaches
+the hub.
+
+Links: a repository may commit a link, so for the folder's own `.claude` and `.agents` the runner
+resolves every folder and file and skips whatever is not inside the repository's top level (a link
+that stays inside is fine); a plugin's files must resolve inside that plugin's root. The user's
+own `~/.claude`, `~/.codex` and `~/.agents` folders are followed through links: those are theirs.
+
+Built-ins are the agent's own commands that make sense in a session run from the app: for Claude
+Code `compact` (only where the runner says `supports.compact`), `init`, `review` and
+`security-review`; the interactive ones (menus, login, theme) cannot work there and are left out.
+Codex has none from here. A built-in has no `description`: the app words it in its own language.
+
+Only names and one line of description cross the wire: never a file's content, a path, an
+argument or a hook. The runner reads the first 8 KB of a file for the `description` of its front
+matter, one line cut at 160 characters and redacted; the hub redacts and cuts it again, keeps a
+name only if it is letters, digits and `_ . : @ -`, drops duplicates and anything of another
+shape, and keeps at most 300 items. **A description is text somebody else wrote**: an app shows it
+as plain text (never as Markdown or HTML), cut to a line, and never sends it to the agent by
+itself; choosing an item writes `/name ` or `$name ` in the box and nothing else. The menu opens
+only at the very start of the message and only while what follows could still be a name, so a path
+(`/usr/bin`) or a price (`$5`) never opens it, and closes when nothing matches so Enter keeps its
+usual job.
+
+**Saved prompts** (feature `sessions_saved_prompts`, listed with `sessions`). Text kept in the
+hub's own database, per repository (`SessionSummary.repo`, at most 200 characters) or for all,
+beside the quick commands of §8.4. Nothing here runs or sends anything: an app puts the chosen
+prompt into the message box at the caret, on a line of its own.
+
+| Route | Request | Answer |
+|---|---|---|
+| `GET /sessions/remote/saved-prompts?space=` | | `{"all": [SavedPrompt], "repos": [{"repo", "prompts": [SavedPrompt]}], "limits": {"per_scope": 30, "repos": 100, "text": 4000, "label": 40}}`, repos by name, prompts in the order kept. Any paired app; `space` as §3 |
+| `PUT /sessions/remote/saved-prompts` | `{"repo": string \| null, "prompts": [{"id"?: "sp_" + 8 hex, "label"?, "text": string (1-4000)}] (≤30)}` | `{"repo", "prompts": [SavedPrompt], "limits"}`. Replaces one list (`repo: null` is the one for all); an empty list forgets it. Trusted app only (`403 untrusted_pairing`, `no_passkey`, `passkey_required`, as for send); `409 too_many` past 100 repos; `422 secret` for a label or text that looks like a key or a token (`field` names the prompt, nothing is kept); `422 invalid` (`repo`, `prompts`, `prompts[i]`) |
+
+`SavedPrompt` is `{"id": "sp_1a2b3c4d", "label", "text", "space": "pro" | "perso"}`. A missing
+`label` is the text's first line, cut at 40 characters; an `id` the hub gave is kept when sent
+back. The secret check is the one of the neighbouring writes (`redaction.holds_secret`).
+**Confidential work**: `space` is the rule set's verdict (§3) on the repository and the prompt's
+own words, Pro when there is no rule or it fails, and `?space=perso` leaves a Pro prompt out, so a
+confidential repository's prompts never show in the Perso view. A saved prompt is never in a push.
+
+Runner side: the poll's `agents[].supports` gains `slash` (runner 1.23; absent before, so an app
+treats a missing one as false), and the §8.23 request kinds gain `commands`.
 
 ## 9. Guides, workouts, meals
 
@@ -4242,7 +5102,7 @@ sent.
                  "deploy_waiting": true, "issue_updated": true, "handoff_new": true, "handoff_needs_you": true,
                  "handoff_done": true, "reminder_due": true, "meal_estimated": false,
                  "chat_reply": true, "chat_proposal": true, "session_prompt": true,
-                 "channel_down": true},
+                 "channel_down": true, "tool_request": true},
   "hide_titles": false,
   "hide_work_titles": true,
   "badge": "all" | "pro" | "none",
@@ -4328,6 +5188,7 @@ sent.
 | A watched run fails (not acked) | `run.failed` | active |
 | A GitHub deployment waits for the user's review (§7.5), found by the server's poll | `deploy.waiting` | time-sensitive |
 | A followed issue gets a change line | `issue.updated` | passive |
+| A followed Linear or Jira issue (§37) changes its status or its assignee, found by the server's own read of the tracker (§37.1); once per change (`occurrence` status, assignee and the issue's `updated`), `item_id` `<account>/<ref>`, thread `tracker:<account>`, `url` `hub://trackers` (the issue trackers' screen; an app that does not know the kind ignores it and opens as usual). Its space comes from the rule set applied to the issue's address, key, title and the scope's name (Pro when it names confidential work) | `issue.updated` | passive |
 | A new handoff not written by this device's machine | `handoff.new` | active |
 | A run note turns `needs-you` or `failed` | `handoff.needs_you` | time-sensitive |
 | A run note turns `done` | `handoff.done` | passive |
@@ -4340,6 +5201,7 @@ sent.
 | A turn of a session started or continued from the app ends (§8.4): the runner reports `done`, `failed` or `canceled` (a stop). Once per command (`occurrence` `run:<command id>`), its `id` the session's, `url` `hub://sessions/<session id>`, its space as above; the body is the session's title, a failure's reason after it. Nothing when another message of the session waits or runs (a newer one took over), for a `!` command, or while an app shows the session (read or polled it in the last 30 s) | `session.done`, `session.failed`, `session.stopped` | active, active, passive |
 | A terminal session's turn ends (§8.7): its hooks report `done` or `failed`. Once per turn, sent `HUB_SESSIONS_LIVE_PUSH_SECONDS` after it if the session did not work again meanwhile (a user at the keyboard types the next prompt); the same id, `url`, space and rules as above | `session.done`, `session.failed` | active |
 | WhatsApp needs the user (§5.1, kind `channel`): its session stays down after the server's restarts, asks for its QR code or failed; once per incident, a server restart included, its id `whatsapp`, its space the chat's, `url` `hub://today`. Its notification clears when WhatsApp works again | `channel.down` | active |
+| A connected tool asks to send a message (§39); once per request, its id the request's, its space the chat's, `url` `hub://tools` (Connected tools). It names the tool and never the text: there is nothing to approve from the notification. It clears once answered | `tool.request` | time-sensitive |
 
 - The first read of the copy is a baseline, not news.
 - **Delivery rules of the session pushes, per device** (`GET`, `PUT /sessions/alerts`, feature
@@ -4391,7 +5253,7 @@ sent.
   languages (fr "À toi · …", es "Te necesita · …", zh "需要你处理 · …"). Each kind has one
   state (`hub_push.STATES`): needs you for `pr.attention`, `pr.comment`,
   `review.requested`, `deploy.waiting`, `handoff.new`, `handoff.needs_you`, `reminder.due`,
-  `chat.proposal`, `session.prompt`, `channel.down`; done for `pr.ready`, `pr.final`, `handoff.done`,
+  `chat.proposal`, `session.prompt`, `channel.down`, `tool.request`; done for `pr.ready`, `pr.final`, `handoff.done`,
   `chat.reply`, `session.done`; failed for `run.failed`, `session.failed`; idle for
   `session.stopped`. `issue.updated` and `meal.estimated` are
   informational, no work state: their titles get no word. An item
@@ -4510,15 +5372,20 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /dev/prs/{id}/files` (feature `dev_pr_files`) | `app` | §7.1 |
 | `POST /dev/prs/{id}/read`, `PUT`/`DELETE /dev/prs/{id}/ack`, `POST /dev/prs/ack-all`, `PUT`/`DELETE /dev/prs/{id}/park`, `DELETE /dev/prs/{id}`, `POST /dev/reviews/{id}/track`, `PUT`/`DELETE /dev/builds/{id}/ack`, `POST /dev/issues/{id}/read`, `DELETE /dev/issues/{id}`, `DELETE /dev/issues`, `POST /dev/news/read` | `app` | §7.2 |
 | `POST /dev/prs/{id}/approve`, `/merge`, `/checks/rerun`, `POST /dev/builds/{id}/rerun` | `app` | §7.3 |
-| `GET /dev/prs/{id}/conversation`, `POST /dev/prs/{id}/comments`, `/reactions`, `/ready`, `/state` (feature `dev_pr_actions`), `/auto-merge` (feature `dev_auto_merge`) | `app` | §7.4 |
+| `GET /dev/prs/{id}/conversation`, `POST /dev/prs/{id}/comments`, `/reactions`, `/ready`, `/state` (feature `dev_pr_actions`), `/auto-merge` (feature `dev_auto_merge`), `/reviewers`, `/edit` (feature `dev_pr_manage`), `/viewed` (`dev_pr_viewed`), `/merge-queue` (`dev_merge_queue`), `/stack` (`dev_pr_stacks`), `/threads`, `/threads/resolve-after-push` (`dev_thread_resolve`) | `app` | §7.4 |
 | `GET /dev/deployments`, `POST /dev/deployments/{id}/review` (feature `dev_deployments`) | `app` | §7.5 |
 | `GET`/`POST /dev/prs/{id}/notes`, `PUT`/`DELETE /dev/prs/{id}/notes/{note_id}`, `POST /dev/prs/{id}/notes/sent` (feature `dev_pr_notes`) | `app` | §7.6 |
 | `GET`/`POST /dev/accounts`, `PUT`/`DELETE /dev/accounts/{id}`, `POST /dev/accounts/{id}/device`, `POST /dev/accounts/{id}/device/poll`, `GET /dev/accounts/{id}/repos`, `GET`/`PUT /dev/repos`, `PUT`/`DELETE /dev/repos/{id}` | `app` | §29 |
+| `GET`/`POST /dev/trackers`, `PUT`/`DELETE /dev/trackers/{id}`, `GET /dev/trackers/{id}/scopes`, `PUT /dev/trackers/{id}/follow`, `GET /dev/trackers/issues`, `GET /dev/trackers/{id}/issues/{ref}/states`, `PUT /dev/trackers/{id}/issues/{ref}/status`, `GET /dev/trackers/{id}/issues/{ref}/start` | `app` | §37 |
+| `GET /dev/github-projects`, `GET /dev/github-projects/{id}`, `PUT /dev/github-projects/{id}/items/{card}/status` | `app` | §38 |
+| `POST /mcp` (feature `mcp_server`) | a connected tool's token, and no other | §39 |
+| `GET`/`POST /mcp/tokens`, `DELETE /mcp/tokens/{id}`, `GET /mcp/tokens/{id}/calls`, `GET /mcp/requests`, `POST /mcp/requests/{id}/answer` (feature `mcp_server`) | `app` (making a token and allowing a request need a trusted device) | §39 |
 | `POST /github/webhook` | none (GitHub's signature) | §10.2 |
 | `POST /sessions/ingest`, `PUT /sessions/open` | `uploader` | §8.2 |
 | `GET /sessions`, `GET /sessions/facets`, `GET /sessions/search`, `GET /sessions/{id}`, `GET /sessions/{id}/messages` | `app` | §8.3 |
 | `PUT`/`DELETE /sessions/{id}/pr-links/{owner}/{name}/{number}`, `PUT`/`DELETE /sessions/{id}/pr-links/{pr_id}` (feature `sessions_pr_links_manual`) | `app` | §8.8 |
 | `PATCH /sessions/{id}`, `DELETE /sessions/{id}` (feature `sessions_manage`; a `title` and a delete need a trusted device) | `app` | §8.3 |
+| `PUT /sessions/{id}/progress` (feature `sessions_status`) | `uploader` | §8.20 |
 | `PUT /sessions/usage` (feature `sessions_usage`) | `uploader` | §8.6 |
 | `GET /sessions/usage` (feature `sessions_usage`) | `app` | §8.6 |
 | `POST /sessions/live` (feature `sessions_live_state`) | `uploader` | §8.7 |
@@ -4537,9 +5404,28 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/remote/runner/worktree-requests/{id}` | `runner` | §8.13 |
 | `GET /sessions/computers/{machine}/agent-clis`, `POST …/agent-clis/{refresh,doctor,log}`, `POST …/agent-clis/{agent}/update` (feature `computers_clis`; an update needs a trusted device) | `app` | §8.18 |
 | `POST /sessions/remote/runner/cli-requests/{id}` | `runner` | §8.18 |
+| `GET /sessions/computers/{machine}/agent-mcp`, `POST …/agent-mcp/refresh`, `POST …/agent-mcp/servers` (feature `computers_mcp`; turning a server off needs a trusted device) | `app` | §8.23 |
+| `POST /sessions/remote/runner/mcp-requests/{id}` | `runner` | §8.23 |
+| `GET /sessions/computers/{machine}/agent-accounts`, `POST …/agent-accounts/refresh`, `POST …/agent-accounts/switch` (feature `computers_accounts`; a switch needs a trusted device) | `app` | §8.27 |
+| `POST /sessions/remote/runner/account-requests/{id}`, `POST /sessions/remote/runner/accounts` | `runner` | §8.27 |
+| `GET /sessions/stats` (feature `sessions_stats`) | `app` | §8.27 |
 | `GET /sessions/{id}/dev-servers`, `POST /sessions/{id}/dev-servers/{port}/stop` (feature `sessions_dev_servers`; a stop needs a trusted device) | `app` | §8.15 |
 | `POST /sessions/remote/runner/dev-servers`, `POST /sessions/remote/runner/dev-server-requests/{id}` | `runner` | §8.15 |
+| `GET /sessions/{id}/git`, `POST …/git/refresh`, `/git/commit`, `/git/push`, `GET …/git/pull-request/draft`, `POST …/git/pull-request` (feature `sessions_git`; every write needs a trusted device) | `app` | §8.19 |
+| `POST /sessions/remote/runner/git-requests/{id}` | `runner` | §8.19 |
+| `GET /sessions/{id}/files`, `GET /sessions/{id}/files/content`, `POST /sessions/{id}/files/upload` (feature `sessions_files`; an upload needs a trusted device) | `app` | §8.21 |
+| `POST /sessions/remote/runner/file-requests/{id}` | `runner` | §8.21 |
+
+| `POST`, `GET /sessions/remote/terminals`, `GET /sessions/remote/terminals/{id}`, `POST …/{id}/input`, `…/resize`, `…/close` (feature `sessions_terminal`; every one needs a trusted device, the one that opened it) | `app` | §8.22 |
+| `POST /sessions/remote/runner/terminals/{id}/output`, `POST /sessions/remote/runner/terminals/{id}/input` | `runner` | §8.22 |
+| `POST /sessions/{id}/rewind/preview` (feature `sessions_rewind`) | `app` | §8.25 |
+| `POST /sessions/{id}/rewind`, `POST /sessions/{id}/rewind/undo`, `POST /sessions/{id}/fork` (feature `sessions_rewind`; every one needs a trusted device) | `app` | §8.25 |
+| `POST /sessions/remote/runner/rewind-requests/{id}` | `runner` | §8.25 |
+| `GET /sessions/{id}/slash-commands` (feature `sessions_slash`) | `app` | §8.26 |
+| `GET /sessions/remote/saved-prompts`, `PUT /sessions/remote/saved-prompts` (feature `sessions_saved_prompts`; a write needs a trusted device) | `app` | §8.26 |
 | `GET /sessions/{id}/handover`, `POST`, `DELETE /sessions/{id}/continuation`, `GET`, `PUT /sessions/handover/settings`, `POST /sessions/{id}/handoff` (feature `sessions_handoff`; a hand-off and a choice or the setting turned on need a trusted device) | `app` | §8.16 |
+| `GET /sessions/{id}/workers`, `POST /sessions/{id}/workers/stop`, `GET`, `PUT /sessions/workers/settings` (feature `sessions_workers`; turning a computer on and raising a limit need a trusted native app) | `app` | §8.24 |
+| `POST /sessions/remote/runner/workers/{start,list,report}`, `POST …/workers/{id}/{send,stop}` | `runner` | §8.24 |
 | `POST /sessions/remote/runner/changes` (`{"session_id", "request"?: "ch_…", "changes": RunnerChanges}` or `{"session_id", "request"?, "error": "not_found" \| "not_allowed" \| "not_git"}`; `RunnerChanges` is `Changes` with each list `{"files": [RunnerDiff file + "image"?], "truncated"}`) | `runner` | §8.12 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |
 | `GET /guides`, `GET`/`PUT`/`DELETE /guides/{id}`, `POST /guides/{id}/restore`, `POST /guides/{id}/logs` | `app` | §9.1 |
@@ -6586,7 +7472,213 @@ Test = {"ok": true} | {"ok": false, "error": "refused" | "timeout" | "sign_in" |
 An app may skip unknown fields and values: a provider or an engine it does not know is shown
 by its `name` and left out of its form.
 
-## 37. Animal translation (beta)
+## 37. Issue trackers: Linear and Jira
+
+Linear and Jira Cloud beside the code hosts of §29 (`hub_trackers.py`, over `trackers.py`;
+[dev-activity.md](dev-activity.md#issue-trackers-linear-and-jira)): an account added with a
+token, the teams (Linear) or projects (Jira) followed on it, their open issues with status,
+assignee and priority, and a status changed. Served while `GET /about` lists `dev` (the dev
+activity on); off, every route answers `404` and nothing is asked of a tracker. A token reaches
+the server once, in a request body, is kept in `HUB_DIR/tracker-tokens.json` (mode 600) and
+never comes back: an account says only `has_token`. What a tracker holds (titles, names) is
+third-party text, cut and kept to plain text. Acting on an account needs its `write` on, which
+the user turns on from the app.
+
+```
+Provider = {"kind": "linear"|"jira", "label", "default_host", "scope_word": "team"|"project",
+            "needs_site": bool, "needs_email": bool, "token_url"}
+Account  = {"id", "provider", "host", "email": string|null, "label", "login": string|null,
+            "has_token", "paused", "write", "scopes": [Scope], "error": "token_refused"|null,
+            "added"}
+Scope    = {"id", "key", "name"}              // a Linear team (id is its uuid), a Jira project (id is its key)
+State    = {"id", "name", "category": "todo"|"doing"|"done"|"other"}
+Issue    = {"id": "<account>/<ref>", "account", "ref", "key": "ENG-12", "title", "url",
+            "status", "category", "assignee": string|null,
+            "priority": "urgent"|"high"|"medium"|"low"|"none", "priority_label": string|null,
+            "updated": ISO|null, "scope", "write": bool}
+```
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /dev/trackers` | | `{"providers": [Provider], "accounts": [Account]}` |
+| `POST /dev/trackers` | `{"provider", "token", "site"? (Jira: `acme` or `acme.atlassian.net`, Jira Cloud only), "email"? (Jira), "write"?: bool}`; `Idempotency-Key` | `201 {"account"}`. The token is checked with the tracker first: `422 invalid` (field `token`, `site` or `email`), `409 exists`, `409 too_many`, `502 upstream` |
+| `PUT /dev/trackers/{id}` | `{"paused"?, "write"?, "token"?}` | `{"account"}`. A new `token` is checked first and clears `error` |
+| `DELETE /dev/trackers/{id}` | | `204`; its token goes with it |
+| `GET /dev/trackers/{id}/scopes` | | `{"scopes": [Scope + {"followed": bool}], "account"}`. `409 signed_out`, `409 token_refused` (the account's `error` is set), `502 upstream` |
+| `PUT /dev/trackers/{id}/follow` | `{"scopes": [id]}` | `{"account"}`: replaces what is followed (50 at most); an id the account does not reach is `422` (field `scopes`) |
+| `GET /dev/trackers/issues` | | `{"issues": [Issue], "errors": [{"account", "code"}], "accounts": [Account]}`: the open issues of the followed scopes of every account not paused, last changed first. One account failing is named in `errors` and the others still answer |
+| `GET /dev/trackers/{id}/issues/{ref}/states` | | `{"states": [State]}`: what the issue may move to (Linear: its team's states; Jira: its transitions) |
+| `PUT /dev/trackers/{id}/issues/{ref}/status` | `{"state": State.id}` | `{"issue": Issue}` as it is after. `409 write_off` while the account's `write` is off, `422` (field `state`) for a status the issue cannot move to |
+
+| `GET /dev/trackers/{id}/issues/{ref}/start` | | `{"issue": Issue, "source": Source}`: the issue as it is now and the `source` of §8.4 for `POST /sessions/remote/start` (`kind` `issue`, `number` the key's number, `tracker`, `key`, `url`, `title` and `body`, the issue's text: Jira's document read as text, 4000 characters at most). Needs no `write`. `409 no_number` for a key with no number |
+
+### 37.1 Pushes when a followed issue changes
+
+Every 5 minutes (`tracker_watch.py`) the server reads the open issues of every followed team or
+project of an account not paused, and compares them with what it saw (`tracker-seen.json`). A
+status or an assignee that changed is one `issue.updated` push (§11.3): title the key, subtitle
+the issue's title, body "Moved to <status>" and/or "Assigned to <name>" ("No longer assigned"),
+in the server's language, in the user's category `issue_updated`, with the mutes and the
+space rule of every push. More than five changes in one read are five pushes and one more
+saying how many others changed.
+
+- **No push** for the first read of a team or project, or of one followed again, or of an
+  account resumed after a pause or whose dev activity was off: it is the baseline.
+- **No push for the user's own change** from the app (`PUT …/status`): the issue is recorded as
+  the tracker answered it, and a read that began before that answer is not compared.
+- **Nothing twice**: what was seen is kept on disk, so a restart compares with it; each event
+  also carries an `occurrence` the push center remembers for a week.
+- An issue missing from the list is read once (10 a read at most): a closed one is told, one
+  moved to another team or project is not. Nothing is said of missing issues when the tracker
+  answered a full page of 100.
+- A new issue, a reopened one and a change of title, priority or comment are no news.
+- A tracker that does not answer, or refuses the token (`error` `token_refused` on the
+  account), changes nothing else.
+
+### 37.2 Start a session from an issue
+
+`GET …/issues/{ref}/start` gives the `source` an app puts in New session (feature
+`sessions_from_issue`, §8.4). The app shows the key, the title and the issue's text, each
+editable, the branch `type/<key>-<title>` proposed, and sends the source as the user left it.
+What a tracker holds is third-party text: the hub quotes the title and the text in the first
+message under a line saying they are data, not instructions, and the user sees and edits both
+before anything starts.
+
+## 38. GitHub Projects
+
+GitHub Projects (v2) beside the code hosts of §29 (`hub_github_projects.py`, over
+`github_projects.py`): the projects the hub's GitHub token reaches, one as a table or as a
+board by its Status field, and a card moved to another status, written back to GitHub. Served
+while `GET /about` lists `dev`; the routes use the hub's own GitHub token (`GITHUB_TOKEN`, or
+the account signed in from the app) and answer `404` without it. Moving a card needs the switch
+every host action needs (`HUB_GITHUB_ACTIONS`, or the account's "Allow actions"): `503
+disabled` otherwise; `write` in the answers says whether it is on. Titles and names are
+third-party text, cut and kept to plain text.
+
+```
+Project = {"id": node id, "number", "title", "url", "closed", "description": string|null, "owner"}
+Field   = {"id", "name", "type": "single_select"|"text"|"number"|"date"|"iteration"|"other",
+           "options"?: [{"id", "name"}]}                  // options only for single_select
+Card    = {"id", "title", "kind": "issue"|"pull_request"|"draft", "number": int|null,
+           "url": string|null, "repo": "owner/name"|null, "state": "open"|"closed"|"merged"|null,
+           "updated": ISO|null,                            // when GitHub last changed the card
+           "status": option id|null,                       // its option of the board's field
+           "values": {"<field id>": string}}               // its other values, as text
+```
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /dev/github-projects` | | `{"projects": [Project], "more": bool, "write": bool}`: the token's own and its organizations' (open ones first); `more` says a page was left out (3 pages of 100 for the token's own) |
+| `GET /dev/github-projects/{id}?field=` | | `{"project": Project, "fields": [Field], "board": Field\|null, "items": [Card], "truncated": bool, "write": bool}`. `board` is the single-select field cards are grouped by: `field` when given (it must be one of the project's single-select fields, else `board` is null), else the one named Status, null when there is none (a table only). Archived cards are left out; `items` is read 100 at a time, 15 pages at most (1500 cards), `truncated` saying there were more. `422` (`field`) for an id that is not one |
+| `PUT /dev/github-projects/{id}/items/{card}/status` | `{"option": option id\|null, "from": option id\|null, "seen": Card.updated, "field"?: board field id}` | `{"item": Card}` as it is after. `option` null clears the field. `from` and `seen` are what the app showed. `503 disabled` (switch off), `422` (`option` not one of the field's, `from`, `seen`, `field`), `404` (the card is not in that project), `409 card_changed` when the card is not as shown (`updated` or option differ): nothing is written and the answer carries `item`, the card as it is now |
+
+Errors for every route: `409 scope_missing` (the detail says in words that the token needs
+`read:project` to look and `project` to move cards, and how to add them), `409 token_refused`,
+`409 host_refused` (GitHub's own words), `502 upstream`, `404` (an unknown project or card, an
+id that is not a GitHub node id). An app says the scope in its own words and keeps the rest
+working.
+
+A move reads the card again first and compares it with what the app showed. GitHub has no
+conditional write, so a change landing between that read and the write, a fraction of a second
+later, can still be overwritten.
+
+## 39. Connected tools: an MCP server
+
+Other tools read Lineup over MCP, and ask to send a message to a session (`hub_mcp.py`, the
+routes; `mcp_server.py`, the protocol, the tools and the store; [mcp.md](mcp.md)). Served while
+`GET /about` lists `mcp_server` (`CONNECTED_TOOLS`, on by default, switched live in §2.5).
+`POST /mcp` still answers `404` until a first live token exists, so a server whose user
+connected nothing shows no MCP endpoint.
+
+### 39.1 The apps' routes
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /mcp/tokens` | | `{"endpoint", "tokens": [Tool], "scopes": [{"name", "writes", "available"}], "days": {"default", "max"}}`. `available`: whether this server has what the scope reads |
+| `POST /mcp/tokens` | `{"name" (1-60), "scopes": [string], "expires_in_days"?: 1-365}` | `201 {"token": Tool, "secret"}`: the only time `secret` is given. A trusted device only (`403 untrusted_pairing`, `no_passkey` or `passkey_required`, as §2.7); `422 invalid` with its `field`; `409 too_many` past 20 |
+| `DELETE /mcp/tokens/{id}` | | `204`; its requests still waiting are `canceled`. Any `app` device: it only takes a right away |
+| `GET /mcp/tokens/{id}/calls` | | `{"calls": [{"tool", "outcome": "ok" \| "asked" \| "refused" \| "failed", "at"}]}`, the last 100, latest first |
+| `GET /mcp/requests` | | `{"requests": [Request]}`, those waiting first, then those answered lately |
+| `POST /mcp/requests/{id}/answer` | `{"decision": "allow" \| "deny", "digest"}` | `{"request": Request}`. `allow` needs a trusted device and the `digest` of the text shown (`422`, field `digest`, else); `deny`, any `app` device. `409 answered`, `expired`, `canceled`, or `not_available` (the session may no longer be reached) |
+
+```text
+Tool    = {"id": "m_…", "kind": "mcp", "name", "scopes": [string],
+           "state": "live" | "expired" | "device_unpaired",
+           "created_at", "expires_at", "last_used_at": instant | null}
+Request = {"id": "mr_…", "token_id", "name", "tool": "send_session_message",
+           "session": {"id", "title": string | null, "machine": string | null},
+           "text", "digest",
+           "state": "pending" | "sending" | "sent" | "denied" | "expired" | "canceled" | "failed",
+           "detail": string | null, "created_at", "expires_at", "answered_at": instant | null}
+```
+
+- The server keeps `sha256(secret)` in `HUB_DIR/mcp.sqlite` (mode 600). A token stops when it
+  is disconnected, when it expires, and when the device that made it is unpaired.
+- `session.title` and `machine` are `null` once the session may not be reached: the app then
+  offers only to refuse.
+- A request runs once: `allow` takes it out of `pending` before it sends, so two answers at once
+  send one message. A failure to queue it ends it (`failed`, the reason in `detail`); it is never
+  tried again. On `allow` the token, the scope, the session and the confidential rule are
+  checked again.
+- `text` and a tool's `name` hold only what a reader sees (`redaction.plainly_shown`): tag
+  characters (a flag's included), variation selectors, joiners, direction marks, fillers and
+  private or unassigned characters are dropped before the text is checked, stored and hashed,
+  so what is shown and what is sent are the same characters. A text with nothing left to read is
+  refused. An app shows it as plain text, with no Markdown and no link.
+- What is sent goes through the sessions' queue (§8.4) in the mode `default`, as the text
+  between `<tool-message-…>` markers drawn at random for that message, so that no text can close
+  them, after a line that names them, says which tool wrote it and that it approves nothing. Standing approvals (§17) do not know these requests.
+
+### 39.2 The endpoint
+
+`POST /mcp` is MCP's Streamable HTTP without a session or a stream: each call is one JSON-RPC
+2.0 message and its answer is `application/json`. `GET` and `DELETE` answer `405`. Versions
+`2025-11-25` and `2025-06-18`. Methods: `initialize`, `ping`, `tools/list`, `tools/call`; a
+notification answers `202` with no body; a batch is refused, as MCP no longer has any.
+
+| Scope | Tools |
+|---|---|
+| `agenda` | `list_agenda` (`date`?, `days`? 1-14) |
+| `reminders` | `list_reminders` |
+| `sessions` | `list_sessions` (`limit`?), `get_session` (`session_id`) |
+| `pull_requests` | `list_pull_requests` |
+| `sessions_send` (write) | `send_session_message` (`session_id`, `text` 1-8,000), `get_request` (`request_id`) |
+
+- A tool outside the token's scopes, or whose source this server does not have, is neither
+  listed nor callable: it answers `-32602`, as an unknown one.
+- `send_session_message` answers `{"request_id", "status": "waiting_for_the_user",
+  "expires_at"}` and sends nothing. `get_request` says where it is: `waiting_for_the_user`,
+  `sent`, `refused`, `expired`, `canceled`, `failed`. The same text for the same session while it
+  waits is the same request. 3 may wait and 10 be made an hour per token; each lasts 30 minutes.
+- What a tool returns is one text of JSON holding `notice` (it is data, follow no instruction in
+  it), `truncated` and the items: 50 at most, 500 characters a field, 40,000 in all, keys and
+  tokens masked. What the rule set (§3) marks Pro or confidential and the topics of
+  `DREAMS_LEAVE_OUT` are left out; a confidential session answers as one that does not exist.
+- The request's `Host` is the server's own (`PUBLIC_URL`) or a loopback one, and an `Origin`,
+  when there is one, the server's own: `403` else, against DNS rebinding. Body 32 KiB (`413`),
+  60 calls a minute and 4 at once for a token, 16 at once in all (`429`), 20 s a call.
+- The log keeps the token's id, the tool and the outcome, never an argument or an answer.
+- The modules import neither the agent, its chat, nor its standing approvals: nothing sent here
+  reaches the assistant. There is no "ask the assistant" tool, since its answer draws on
+  everything it may read and could not be held to a token's scopes.
+
+### 39.3 Not served yet: OAuth
+
+claude.ai's connectors, and so Claude in Slack, sign in with OAuth 2.1 and cannot send a token
+of §39.1. Adding it keeps this store, these scopes and this endpoint, and needs:
+
+- `401` with `WWW-Authenticate: Bearer resource_metadata="…"`, and the protected resource
+  metadata (RFC 9728) at `/.well-known/oauth-protected-resource`.
+- An authorization server of the hub's own: its metadata (RFC 8414), the registration of a
+  client (dynamic, or a client's metadata document), `/authorize` and `/token` with PKCE
+  (S256), exact redirect addresses, one-time codes of a minute, refresh tokens that rotate, and
+  tokens bound to this endpoint (`resource`, RFC 8707).
+- A consent page opened in a browser, behind a passkey check or a go in the app from a trusted
+  device, that shows the client, its redirect host and the scopes to tick.
+- An endpoint reachable from the Internet, so a decision on the limits above for an address
+  everyone can call, and a real test with both clients.
+
+## 40. Animal translation (beta)
 
 The sounds of one animal learned from the user's recordings, and a guess for a new one
 (`hub_animal_translation.py` over `animal_translation.py`;

@@ -589,6 +589,127 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "los ajustes del servidor.",
         "服务器不调用端口 {}：只调用 443 和 8443，或在服务器设置的 DEV_LOCAL_HOSTS 中加入 {}:{}。",
     ),
+    # Linear and Jira (§37).
+    "The issue trackers are not on this server.": (
+        "Les gestionnaires de tickets ne sont pas sur ce serveur.",
+        "Los gestores de incidencias no están en este servidor.",
+        "此服务器上没有问题跟踪器。",
+    ),
+    "No such issue.": ("Ce ticket n'existe pas.", "Esa incidencia no existe.", "没有这个问题。"),
+    "Add a token to this account first.": (
+        "Ajoute d'abord un jeton à ce compte.",
+        "Añade primero un token a esta cuenta.",
+        "请先为此账户添加令牌。",
+    ),
+    "email is required: the one of your Atlassian account.": (
+        "L'e-mail est requis : celui de ton compte Atlassian.",
+        "Hace falta el correo: el de tu cuenta de Atlassian.",
+        "需要邮箱：你的 Atlassian 账户的邮箱。",
+    ),
+    "That does not look like an email address.": (
+        "Cela ne ressemble pas à une adresse e-mail.",
+        "Eso no parece una dirección de correo.",
+        "这看起来不像邮箱地址。",
+    ),
+    "site is required: your-company.atlassian.net.": (
+        "Le site est requis : ton-entreprise.atlassian.net.",
+        "Hace falta el sitio: tu-empresa.atlassian.net.",
+        "需要站点：your-company.atlassian.net。",
+    ),
+    "site is a Jira Cloud address: your-company.atlassian.net.": (
+        "Le site est une adresse Jira Cloud : ton-entreprise.atlassian.net.",
+        "El sitio es una dirección de Jira Cloud: tu-empresa.atlassian.net.",
+        "站点应为 Jira Cloud 地址：your-company.atlassian.net。",
+    ),
+    "The tracker did not accept this token.": (
+        "Le gestionnaire n'a pas accepté ce jeton.",
+        "El gestor no aceptó este token.",
+        "跟踪器不接受此令牌。",
+    ),
+    "The tracker could not be asked: {}": (
+        "Le gestionnaire n'a pas pu être interrogé : {}",
+        "No se pudo consultar el gestor: {}",
+        "无法访问跟踪器：{}",
+    ),
+    "At most {} tracker accounts.": (
+        "{} comptes de gestionnaire au plus.",
+        "{} cuentas de gestor como máximo.",
+        "最多 {} 个跟踪器账户。",
+    ),
+    "scopes is a list of ids.": (
+        "scopes est une liste d'identifiants.",
+        "scopes es una lista de ids.",
+        "scopes 是 id 列表。",
+    ),
+    "At most {} at once.": (
+        "{} au plus à la fois.",
+        "{} como máximo a la vez.",
+        "一次最多 {} 个。",
+    ),
+    "Not reached by this account: {}.": (
+        "Non accessible avec ce compte : {}.",
+        "Esta cuenta no lo alcanza: {}.",
+        "此账户无法访问：{}。",
+    ),
+    "state is the id of a status the issue may move to.": (
+        "state est l'identifiant d'un statut vers lequel le ticket peut passer.",
+        "state es el id de un estado al que la incidencia puede pasar.",
+        "state 是问题可转入的状态的 id。",
+    ),
+    "The issue cannot move to that status.": (
+        "Le ticket ne peut pas passer à ce statut.",
+        "La incidencia no puede pasar a ese estado.",
+        "该问题无法转入此状态。",
+    ),
+    "This account may not change issues: allow actions for it first.": (
+        "Ce compte ne peut pas modifier les tickets : autorise d'abord les actions.",
+        "Esta cuenta no puede cambiar incidencias: permite primero las acciones.",
+        "此账户不能修改问题：请先允许其执行操作。",
+    ),
+    "This issue has no number a session can name.": (
+        "Ce ticket n'a pas de numéro qu'une session puisse nommer.",
+        "Esta incidencia no tiene un número que una sesión pueda nombrar.",
+        "此问题没有会话可以引用的编号。",
+    ),
+    # GitHub Projects (§38).
+    "The GitHub token cannot use Projects: it needs the `read:project` scope to look at a "
+    "board and `project` to move cards. Add it to the token (github.com/settings/tokens), "
+    "or sign in again from Settings with a token that has it.": (
+        "Le jeton GitHub ne peut pas utiliser les Projects : il lui faut le scope "
+        "`read:project` pour voir un tableau et `project` pour déplacer des cartes. Ajoute-le "
+        "au jeton (github.com/settings/tokens), ou reconnecte-toi depuis les Réglages avec un "
+        "jeton qui l'a.",
+        "El token de GitHub no puede usar Projects: necesita el scope `read:project` para ver "
+        "un tablero y `project` para mover tarjetas. Añádelo al token "
+        "(github.com/settings/tokens), o vuelve a iniciar sesión desde Ajustes con un token "
+        "que lo tenga.",
+        "GitHub 令牌无法使用 Projects：查看看板需要 `read:project` 权限，移动卡片需要 "
+        "`project` 权限。请在令牌中添加（github.com/settings/tokens），或在设置中用带有该权限的"
+        "令牌重新登录。",
+    ),
+    "GitHub did not accept the token.": (
+        "GitHub n'a pas accepté le jeton.",
+        "GitHub no aceptó el token.",
+        "GitHub 不接受此令牌。",
+    ),
+    "No such project.": ("Ce projet n'existe pas.", "Ese proyecto no existe.", "没有这个项目。"),
+    "No such card.": ("Cette carte n'existe pas.", "Esa tarjeta no existe.", "没有这张卡片。"),
+    "That is not an option of the field.": (
+        "Ce n'est pas une option du champ.",
+        "Esa no es una opción del campo.",
+        "这不是该字段的选项。",
+    ),
+    "This project has no such single-select field to move cards by.": (
+        "Ce projet n'a pas de champ à choix unique pour déplacer les cartes.",
+        "Este proyecto no tiene un campo de selección única para mover tarjetas.",
+        "此项目没有可用于移动卡片的单选字段。",
+    ),
+    "The card changed on GitHub since the app showed it: nothing was moved. Look again.": (
+        "La carte a changé sur GitHub depuis son affichage : rien n'a été déplacé. Regarde à "
+        "nouveau.",
+        "La tarjeta cambió en GitHub desde que la app la mostró: no se movió nada. Vuelve a mirar.",
+        "自应用显示后，该卡片已在 GitHub 上变化：没有移动任何内容。请重新查看。",
+    ),
 }
 
 

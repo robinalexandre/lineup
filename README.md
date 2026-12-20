@@ -131,7 +131,7 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-298 features in 18 categories, each in a line here:
+314 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
 - **It remembers, and you see it all** (14): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
@@ -146,13 +146,13 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Food & health** (17): A food journal from a photo, workout programmes and their runner, recipes with timers, Withings weight, sleep, heart and sport, all kept on your server.<br><img src="docs/images/features/health.webp" width="420" alt="Food &amp; health">
 - **Reminders & tasks** (7): Scheduled tasks that stay quiet when there is nothing new, reminders on your phone, in a repository or in Apple Reminders.<br><img src="docs/images/features/tasks.webp" width="420" alt="Reminders &amp; tasks">
 - **Web & browser** (23): Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.<br><img src="docs/images/features/web.webp" width="420" alt="Web &amp; browser">
-- **Work & code** (56): For people who code: your Claude Code sessions followed and driven from your phone (a screenshot marked up with numbered pins, boxes and arrows goes with its notes), pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
+- **Work & code** (71): For people who code: your Claude Code sessions followed and driven from your phone (a screenshot marked up with numbered pins, boxes and arrows goes with its notes), pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
 - **Money** (7): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
-- **Apps & services** (3): Apple Notes and the iCloud login, any service with an MCP server.
+- **Apps & services** (4): Apple Notes and the iCloud login, any service with an MCP server.
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
 - **Self-hosting** (21): A wizard, any model or your Claude subscription, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 298 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 314 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -263,13 +263,14 @@ Each feature adds its own rules on top, described on its page:
 | [Memory on the knowledge map](docs/memory-notes.md#what-it-writes-and-where) | On by default with the knowledge base. A copy of the memory, written only on your server or in a folder a notes repository encrypts, and never pushed to a remote when the notes move there; a line that looks like a key, a token or a password gets no note. Each fact's text goes to the model once, as data, for its subject topics. |
 | [Night dreams](docs/dreams.md#rules) | Off by default. Two model calls without tools; what the journal, notes, events and reminders say is data. A thought or a fact to remember is a proposal told in the briefing, and nothing is written to the memory without your yes. |
 | [Foresight](docs/foresight.md#rules) | Off by default. No tools; guesses are told only once they prove right and never acted on. The portrait is read by requests only after your own clean yes, its text the night's; the score keeps numbers only, so others' words never reach what lasts. |
-| [Coding sessions](docs/sessions.md#what-leaves-a-computer-and-what-the-hub-keeps) | Off by default. Each computer's uploader has its own token, which can send but read nothing, and only for its own machine; it sends prompts, replies and tool names, never tool output, thinking or images, with secrets masked by the same rules on both sides. The sessions are data: no tool of the assistant reads them. Talking to a session from the app is off until a computer is turned on both in the app and on the computer; a separate runner token reads only its computer's queue, which only the app's token fills (never the assistant, a mail or a page); it runs only in the folders allowed there, by default in the agent's own auto mode (Claude Code's classifier or Codex's auto-reviewer decides each call and refuses what looks risky; the modes that skip every check are refused by the hub and the runner, and a run that read others' words starts in `default`), and every prompt the agent still puts to a person waits for your answer in the app. Claude Code sessions also open under its Remote Control in your claude.ai account, unless turned off on the computer (`session_remote.py remote-control off`). A `!` shell command from the app needs a third switch, turned on on the computer itself (never by the hub), a trusted app, and your confirmation of the exact command; it runs in the session's folder with a time limit, its whole process group stopped at the end, and only its output, bounded and with secrets masked, leaves the computer; one that would change dependencies shared with the main checkout asks a second time. A failed check, a review comment, a conflict or your review notes on its diff go to a pull request's session only on your tap, after you read the message, alone or several in one message: others' words (comments, log lines, the code) are quoted in it as data, secrets masked. The one exception is a switch per session, off by default and turned on only from a trusted app: it sends that session its failed checks by itself, in the mode where the agent asks before acting, at most N times (2 by default, enforced by the hub), and stops with a "needs you" push past the cap, on a conflict, or when the PR merges or closes; every automatic send is listed on the session. |
+| [Coding sessions](docs/sessions.md#what-leaves-a-computer-and-what-the-hub-keeps) | Off by default. Each computer's uploader has its own token, which can send but read nothing, and only for its own machine; it sends prompts, replies and tool names, never tool output, thinking or images, with secrets masked by the same rules on both sides. The sessions are data: no tool of the assistant reads them. Talking to a session from the app is off until a computer is turned on both in the app and on the computer; a separate runner token reads only its computer's queue, which only the app's token fills (never the assistant, a mail or a page); it runs only in the folders allowed there, by default in the agent's own auto mode (Claude Code's classifier or Codex's auto-reviewer decides each call and refuses what looks risky; the modes that skip every check are refused by the hub and the runner, and a run that read others' words starts in `default`), and every prompt the agent still puts to a person waits for your answer in the app. Claude Code sessions also open under its Remote Control in your claude.ai account, unless turned off on the computer (`session_remote.py remote-control off`). A `!` shell command from the app needs a third switch, turned on on the computer itself (never by the hub), a trusted app, and your confirmation of the exact command; it runs in the session's folder with a time limit, its whole process group stopped at the end, and only its output, bounded and with secrets masked, leaves the computer; one that would change dependencies shared with the main checkout asks a second time. A terminal from the app is another switch of the computer's own (`terminal on`, off by default, never on Windows), a trusted device that opened it and your confirmation each time: no port is opened on the computer, what is shown is masked before it leaves it, what you type and see is kept nowhere and the terminal closes when you leave, when the shell exits or after 30 minutes without a key. A failed check, a review comment, a conflict or your review notes on its diff go to a pull request's session only on your tap, after you read the message, alone or several in one message: others' words (comments, log lines, the code) are quoted in it as data, secrets masked. The one exception is a switch per session, off by default and turned on only from a trusted app: it sends that session its failed checks by itself, in the mode where the agent asks before acting, at most N times (2 by default, enforced by the hub), and stops with a "needs you" push past the cap, on a conflict, or when the PR merges or closes; every automatic send is listed on the session. |
 | [Dev activity](docs/dev-activity.md#what-it-may-not-do) | Off by default. GitHub's webhook is checked against its signature over the raw body, and an address sending bad ones is held back without delaying signed deliveries. Approving, merging and re-running need their own setting; a merge is refused unless the PR waits for it. Azure DevOps is never called. Third-party text is plain data, and what looks like a key or token is masked in the records and logs it keeps. |
 | [Automations](docs/automations.md#what-may-set-one-up-and-what-may-not) | Off by default, and each automation is created off. Only the app's routes write them; creating, changing and turning one on need a trusted device (the Apple app paired with a trusted code, or a browser after its passkey check), never the assistant, a mail, a page, an issue or a webhook. An event passes only checked facts (a repository, a number, a branch, a login, a check's or a label's name) as data, never an issue's or a PR's text or a webhook's body; a run it starts asks before acting. A precheck command runs on the computer only once its digest was accepted there, with no data of the hub in it. Each webhook has its own HMAC secret, calls are rate-limited, and each automation runs once per event and at most six times an hour. |
 | [Coding jobs](docs/jobs.md#guardrails), [nightly review](docs/review.md) | The coder has none of the agent's secrets and can touch only what its GitHub token can; the agent pairs its session uploader and runner by handing it two single-use pairing codes with the coder's own token (`CODER_AUTO_PAIR=false` to pair by hand). What its sessions say is data, and only your own message is passed to one. The review hands a day of your conversations to the coder, and only to a private repository. |
 | [Claude subscription](docs/subscription.md#what-claude-code-may-do-here) | Claude Code is used as the model only: its own tools are off, the agent's tools and rules apply. |
 | [ChatGPT subscription](docs/chatgpt-subscription.md#what-codex-may-do-here) | Codex is used as the model only: every tool of its own is off, a request to run a command turns it off, the agent's tools and rules apply; the sign-in stays on the server. |
 | [Several models](docs/models.md#keys-and-addresses) | Only a paired app adds, removes or picks a model, which then receives your conversations and memory as the model of `.env` does. A key or a plan's token is sent once and kept on the server (mode 600), never sent back nor logged. A local server's address is called over http(s) on a public or home network address only, never the server's own, link-local or cloud metadata, checked at every connection, its error pages never repeated. The tools and every rule above are the same whatever model answers. |
+| [Connected tools](docs/mcp.md) | A tool's token opens the MCP endpoint only, with the rights you ticked, until it expires or you disconnect it; kept hashed. It reads nothing Pro, confidential or left out. What it sends never reaches the assistant: a message to a session waits for your tap on its exact text, from a device you trust, runs once, and no standing approval covers it. |
 
 What leaves your server, and to whom: [docs/deployment.md](docs/deployment.md#data-that-leaves-the-server).
 
@@ -401,10 +402,17 @@ install made before keeps working after `git pull`:
 The test suite covers the code without the network, against simulated services. What
 was **not run against the real service** yet, collected from the feature pages:
 
+- **Files kept before each message**: tested against real git repositories on Linux only;
+  never on a real session, and nothing in the apps uses them yet.
+- **A session's files**: tested against a fake hub and a temporary git folder; never run
+  with a real session and a phone's photo.
 - **A session's dev servers**: tested against a fake hub and a fake `lsof`; never run with a
-  real dev server on a phone.
+  real dev server on a phone or in a browser.
 - **Continuing a session after its usage limit resets**: tested against a fake hub and
   invented plan readings; no real limit was hit.
+- **A computer's MCP servers and skills**: the places Claude Code and Codex read were written
+  from their documentation and tested against invented files; never run against real installs,
+  and Codex's own files are read only on a runner with Python 3.11 or later.
 - **Telegram**: written from the Bot API's documentation, tested against a fake only.
 - **Another exit when a site is blocked**: tested against fake exits and a fake blocking site
   only ([browser.md](docs/browser.md#when-a-site-is-blocked)).
@@ -421,6 +429,10 @@ was **not run against the real service** yet, collected from the feature pages:
   ([sessions.md](docs/sessions.md#from-the-app)).
 - **Continuing a terminal session from the app**: closing Claude Code in its terminal was run
   against a real one on a Mac only; never on Linux, nor on Windows, where it ends at once
+  ([sessions.md](docs/sessions.md#from-the-app)).
+- **A terminal in a session's folder from the app**: run against a real pseudo-terminal on
+  Linux and stand-ins for the hub; never from a real phone or browser against a real
+  computer, on a Mac, nor on Windows, where it is not offered
   ([sessions.md](docs/sessions.md#from-the-app)).
 - **Adding a computer with one command**: run once on a Mac against a local hub, sending
   only; never with the runner, over HTTPS, nor on Linux or Windows
@@ -439,6 +451,9 @@ was **not run against the real service** yet, collected from the feature pages:
   work following its model or falling back to `.env`'s, ran against stand-ins of the
   providers only; a Claude or ChatGPT plan added from the app was never signed in for real
   ([models.md](docs/models.md)).
+- **Connected tools (MCP)**: run against a server started locally with made-up data, from the
+  official MCP client and plain HTTP only; never from a real Claude Code, another client or a
+  public server ([mcp.md](docs/mcp.md)).
 - **Apple Health**: the server's side (the upload routes, the merge with Withings) ran
   against a simulated app only; the app's HealthKit reads and background delivery were
   never run on a device from this repository ([apple-health.md](docs/apple-health.md)).
@@ -500,6 +515,11 @@ was **not run against the real service** yet, collected from the feature pages:
   its claude.ai session and link; a whole session in auto mode under Remote Control, and
   Codex's auto-reviewer in `codex exec`, ran against stand-ins only
   ([sessions.md](docs/sessions.md#from-the-app)).
+- **Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor's CLI through ACP**: the runner's
+  Agent Client Protocol adapter ran against a stand-in on stdio only, written from the
+  protocol's specification and another client's launch table; none of the four ran for real,
+  and the transcripts of Gemini CLI and Copilot CLI are read from their published source, never
+  from a real session ([sessions.md](docs/sessions.md#agents-through-the-agent-client-protocol)).
 - **Shell commands in a session**: the runner ran them in the tests (a Mac's `sh`, its
   process group stopped at the time limit) against the tests' fake hub, and a real Claude
   Code (2.1.346) resumed a session after the runner wrote a command and its output into the
@@ -513,7 +533,9 @@ was **not run against the real service** yet, collected from the feature pages:
 - **The Claude plan's gauges and each session's cost**: the counts were checked against
   the shape of real Claude Code transcripts and the plan's windows against Claude Code's
   documentation, in the tests only; the status line wrapper never ran as a real status
-  line yet ([sessions.md](docs/sessions.md#the-claude-plan-and-each-sessions-cost)).
+  line yet; the Codex plan's windows were read from fixtures shaped like Codex rollouts,
+  never from a real Codex run
+  ([sessions.md](docs/sessions.md#the-claude-plan-and-each-sessions-cost)).
 - **Computers at a glance**: the probes' parsers ran on the output of macOS, Linux and
   Windows as fixtures, and the whole probe on a Mac only; the Windows calls (ctypes) never
   ran on Windows. The hub, the warnings' push and the apps' screens ran against the test
@@ -530,8 +552,9 @@ was **not run against the real service** yet, collected from the feature pages:
   about a change, the review notes pinned on its diff and sent to its session, its
   conversation and its actions, the several items sent to a session in one message, and the
   deployments waiting for a review were tried against recorded GitHub answers and the apps'
-  mock hubs only; the calls that mark a PR ready or back to draft, or turn its auto-merge on
-  or off, never reached GitHub ([dev-activity.md](docs/dev-activity.md)).
+  mock hubs only; the calls that mark a PR ready or back to draft, turn its auto-merge on
+  or off, ask or remove reviewers, edit its title and description, or re-run a run's failed
+  jobs, never reached GitHub ([dev-activity.md](docs/dev-activity.md)).
 - **Memory on the knowledge map**: ported from a private deployment where it runs against
   GitHub and the kb container; from this repository only against a simulated GitHub and
   model.

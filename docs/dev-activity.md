@@ -138,6 +138,33 @@ GitHub only: Azure DevOps and GitLab PRs show none of these. Verified against re
 GitHub answers only; the GraphQL calls for ready and draft were never run against GitHub
 from here.
 
+**Reviewers, title and description, failed jobs.** On an open GitHub PR the menu also asks
+people to review it (their GitHub logins) and stops asking the ones already asked, and edits
+the PR's title and description. Same rules: the head commit shown goes with it, a push in
+between refuses, GitHub's own refusal is shown as is. The description is edited as GitHub has
+it: when it is too long or looks like it holds a key, it is left alone and edited on GitHub.
+On a failed GitHub Actions run, "Re-run failed jobs" runs again only what failed, where the
+run's "Re-run" runs it all
+([hub-api.md §7.3 and §7.4](hub-api.md#74-a-pull-requests-conversation-and-its-actions-github-only)).
+Verified against recorded GitHub answers only; never run against GitHub from here.
+
+**Files viewed, merge queue, stacked PRs, threads resolved after a push.** In a GitHub PR's
+files, each file has a "Viewed" box that is GitHub's own state (your token's user), so it
+follows you to GitHub's page and back. Where the repository has a merge queue for the PR's
+base branch, the menu adds the PR to it (or takes it out) after a confirmation, as GitHub's
+own button does; elsewhere nothing is offered. A PR shows the stack it is in (the PR its base
+branch belongs to, and the PRs based on its own branch; a merged or closed base, a fork of
+two PRs on one branch and a loop of branches are said, and a long stack is cut), and "Open a
+PR on top" opens a PR whose base is this PR's branch. On a review thread you can opt in to
+"Resolve after the next push": once the PR's head is another commit than the one you saw, the
+hub resolves that thread on GitHub, once, and never one you did not opt in for; a thread
+someone answers meanwhile stays open. The choice is kept in the hub's folder, so it survives a
+restart, and waits while host actions are off. The hub cannot tell that the new commit comes
+from the session: any new head commit counts. All four carry the head commit shown, as above
+([hub-api.md §7.4](hub-api.md#74-a-pull-requests-conversation-and-its-actions-github-only)).
+Verified against a fake GitHub only; the GraphQL calls (viewed, merge queue, review threads)
+were never run against GitHub from here.
+
 **Deployments waiting for you.** A GitHub Actions run deploying to a protected environment
 waits for one of the reviewers the environment names. Lineup lists those runs in the
 repositories you follow for CI, with what they deploy (workflow, branch, commit), and, when
@@ -262,6 +289,44 @@ it (`pc_only`), and its host actions answer `409`. Run pr-watch on a computer th
 your Azure DevOps to keep them current. An Azure DevOps account added in the app with a
 personal access token (Code: Read, Build: Read) is read by the server itself instead,
 when it can reach your organization.
+
+## Issue trackers: Linear and Jira
+
+Beside the code hosts, the app can read the issues of Linear and Jira Cloud. Add an account
+with a token (Linear: a personal API key; Jira: your Atlassian email, your site such as
+`acme.atlassian.net`, and an API token), pick the teams or projects to follow, and their open
+issues come with status, assignee and priority. Moving an issue to another status needs the
+account's "Allow actions", off by default. Tokens stay on the server (`tracker-tokens.json`,
+readable by its user only) and are never sent back to an app; a Jira site is only ever a
+`*.atlassian.net` address, and what a tracker holds is read as plain text. Routes:
+[hub-api.md §37](hub-api.md#37-issue-trackers-linear-and-jira).
+
+- **Pushes.** Every 5 minutes the server compares the open issues of what you follow with what it
+  saw last time. A status that moved or an assignee that changed is one push in your "followed
+  issue updated" category, with your mutes and the confidential-work rule applied like any other
+  push. Never news: the first read of a team or project (and of one followed again, or of an
+  account resumed after a pause), a change you made yourself from the app, and anything already
+  told, even after a restart. An issue that left the list is read once: a closed one is news, one
+  moved elsewhere is not. A burst past five issues becomes five pushes and one summary.
+- **Start a session.** Each issue has "Start a session", on a hub that starts sessions from
+  issues ([sessions.md](sessions.md#starting-from-an-issue-or-a-pull-request)). New session opens
+  with the issue's key and title, a branch named after its key and the issue's text, which you
+  can edit or clear. The first message carries the key and address as facts, the title and the
+  text only as quoted data under a line saying so: an issue asks nothing of the session.
+
+## GitHub Projects
+
+The projects your GitHub token reaches (yours and your organizations') open as a board by their
+Status field, or as a table of every field. A card is moved from a menu on it and the new status
+is written back to GitHub, once host actions are allowed on the server (`HUB_GITHUB_ACTIONS`, or
+the GitHub account's "Allow actions"). The app sends what it showed with the move; if the card
+changed on GitHub since, nothing is written and the card is shown again. GitHub has no
+conditional write, so a change landing in the same instant, between the server's check and its
+write, can still be overwritten. Projects need a token with the `project` scope (`read:project`
+to look only): without it the app says so in words and the rest keeps working. A project longer
+than 1500 cards is cut and says so; a project with no single-select Status field is a table only.
+Routes: [hub-api.md §38](hub-api.md#38-github-projects). Verified against recorded answers only
+(the tests).
 
 ## What it may not do
 

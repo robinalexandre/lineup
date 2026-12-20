@@ -89,8 +89,16 @@ class Writes:
                     pull["draft"] = "convertPullRequestToDraft" in body["query"]
                 return httpx.Response(200, json={"data": {}})
             if request.method == "PATCH" and path == "repos/acme/widgets/pulls/412":
-                pull["state"] = body["state"]
+                pull.update(body)
                 return httpx.Response(200, json=pull)
+            if path == "repos/acme/widgets/pulls/412/requested_reviewers":
+                asked = pull.setdefault("requested_reviewers", [])
+                names = body["reviewers"]
+                if request.method == "POST":
+                    asked.extend({"login": n} for n in names)
+                else:
+                    asked[:] = [u for u in asked if u["login"] not in names]
+                return httpx.Response(201, json=pull)
             if path.endswith("/reactions"):
                 return httpx.Response(201, json={"id": 3, "content": body["content"]})
             posted = {
@@ -357,6 +365,127 @@ async def test_auto_merge_refuses_a_moved_head_a_closed_pr_and_a_malformed_body(
     assert_error(answer, 503, "disabled")
 
 
+async def test_reviewers_are_asked_and_taken_off_at_the_head_shown(routes):
+    body = (await call(routes, "GET", pr("/conversation"))).json()
+    assert body["reviewers"] == [] and body["title"] == "fix(deps): bump foo"
+    answer = await call(
+        routes, "POST", pr("/reviewers"), {"head": HEAD, "add": ["jo", "Sam", "jo"]}
+    )
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["reviewers"] == ["jo", "Sam"] and answer.json()["pr"]["id"] == PR_ID
+    assert routes.writes.calls == [
+        ("POST", "repos/acme/widgets/pulls/412/requested_reviewers", {"reviewers": ["jo", "Sam"]})
+    ]
+    # Already asked: nothing more is asked of GitHub, and the one taken off goes alone.
+    answer = await call(
+        routes, "POST", pr("/reviewers"), {"head": HEAD, "add": ["jo"], "remove": ["sam", "kit"]}
+    )
+    assert answer.json()["reviewers"] == ["jo"]
+    assert routes.writes.calls[1] == (
+        "DELETE",
+        "repos/acme/widgets/pulls/412/requested_reviewers",
+        {"reviewers": ["Sam"]},
+    )
+    assert len(routes.writes.calls) == 2
+    assert (await call(routes, "GET", pr("/conversation"))).json()["reviewers"] == ["jo"]
+
+
+async def test_reviewers_refuse_what_cannot_be_done(routes):
+    other = "d" * 40
+    assert_error(
+        await call(routes, "POST", pr("/reviewers"), {"head": other, "add": ["jo"]}),
+        409,
+        "head_moved",
+    )
+    for body, field in (
+        ({"head": HEAD}, "add"),
+        ({"head": HEAD, "add": "jo"}, "add"),
+        ({"head": HEAD, "add": ["not a login"]}, "add"),
+        ({"head": HEAD, "remove": [3]}, "remove"),
+        ({"head": HEAD, "add": [f"u{i}" for i in range(16)]}, "add"),
+        ({"head": HEAD, "add": ["jo"], "remove": ["JO"]}, "remove"),
+        ({"add": ["jo"]}, "head"),
+    ):
+        assert_error(await call(routes, "POST", pr("/reviewers"), body), 422, "invalid", field)
+    answer = await call(routes, "POST", pr("/reviewers"), {"head": HEAD, "add": ["ANA"]})
+    assert "author" in assert_error(answer, 409, "host_refused")["detail"]
+    routes.w.host.refuse["repos/acme/widgets/pulls/412/requested_reviewers"] = (
+        422,
+        "Reviews may only be requested from collaborators.",
+    )
+    answer = await call(routes, "POST", pr("/reviewers"), {"head": HEAD, "add": ["jo"]})
+    assert "collaborators" in assert_error(answer, 409, "host_refused")["detail"]
+    routes.w.host.pulls[("acme", "widgets", 412)].update(state="closed")
+    answer = await call(routes, "POST", pr("/reviewers"), {"head": HEAD, "add": ["jo"]})
+    assert_error(answer, 409, "host_refused")
+    routes.w.github.actions = False
+    assert_error(
+        await call(routes, "POST", pr("/reviewers"), {"head": HEAD, "add": ["jo"]}),
+        503,
+        "disabled",
+    )
+
+
+async def test_the_title_and_the_description_are_edited_at_the_head_shown(routes):
+    host_pull = routes.w.host.pulls[("acme", "widgets", 412)]
+    host_pull["body"] = "Adds dials."
+    body = (await call(routes, "GET", pr("/conversation"))).json()
+    assert body["description"] == "Adds dials."
+    answer = await call(
+        routes,
+        "POST",
+        pr("/edit"),
+        {"head": HEAD, "title": " feat: knobs ", "description": "Knobs."},
+    )
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["title"] == "feat: knobs" and answer.json()["description"] == "Knobs."
+    assert routes.writes.calls == [
+        ("PATCH", "repos/acme/widgets/pulls/412", {"title": "feat: knobs", "body": "Knobs."})
+    ]
+    assert host_pull["title"] == "feat: knobs"
+    # Only what changes is sent; as asked already, nothing is.
+    await call(
+        routes, "POST", pr("/edit"), {"head": HEAD, "title": "feat: knobs", "description": "More."}
+    )
+    assert routes.writes.calls[1][2] == {"body": "More."}
+    await call(routes, "POST", pr("/edit"), {"head": HEAD, "title": "feat: knobs"})
+    assert len(routes.writes.calls) == 2
+
+
+async def test_an_edit_refuses_what_cannot_be_done(routes):
+    host_pull = routes.w.host.pulls[("acme", "widgets", 412)]
+    assert_error(
+        await call(routes, "POST", pr("/edit"), {"head": "d" * 40, "title": "x"}),
+        409,
+        "head_moved",
+    )
+    for body, field in (
+        ({"head": HEAD}, "title"),
+        ({"head": HEAD, "title": ""}, "title"),
+        ({"head": HEAD, "title": "a\nb"}, "title"),
+        ({"head": HEAD, "title": "x" * 300}, "title"),
+        ({"head": HEAD, "title": 3}, "title"),
+        ({"head": HEAD, "description": 3}, "description"),
+        ({"head": HEAD, "description": f"token {TOKEN}"}, "description"),
+        ({"head": HEAD, "title": f"token {TOKEN}"}, "title"),
+    ):
+        assert_error(await call(routes, "POST", pr("/edit"), body), 422, "invalid", field)
+    # A description holding a key is never shown, so never written back over.
+    host_pull["body"] = f"token {TOKEN}"
+    routes.app.state.hub_pr_conversations._kept.clear()
+    assert (await call(routes, "GET", pr("/conversation"))).json()["description"] is None
+    answer = await call(routes, "POST", pr("/edit"), {"head": HEAD, "description": "New."})
+    assert_error(answer, 409, "host_refused")
+    answer = await call(routes, "POST", pr("/edit"), {"head": HEAD, "title": "fine"})
+    assert answer.status_code == 200, answer.text
+    host_pull.update(state="closed")
+    assert_error(
+        await call(routes, "POST", pr("/edit"), {"head": HEAD, "title": "again"}),
+        409,
+        "host_refused",
+    )
+
+
 async def test_close_then_reopen(routes):
     answer = await call(routes, "POST", pr("/state"), {"head": HEAD, "state": "closed"})
     assert answer.status_code == 200, answer.text
@@ -389,9 +518,12 @@ def test_the_feature_comes_with_the_dev_activity_and_the_main_app_mounts_the_rou
 
     dev = next(f for f in hub_features.FEATURES if f.name == "dev")
     assert "dev_pr_actions" in dev.names and "dev_auto_merge" in dev.names
+    assert "dev_pr_manage" in dev.names
     for method, path in (
         ("GET", "/conversation"),
         ("POST", "/auto-merge"),
+        ("POST", "/reviewers"),
+        ("POST", "/edit"),
         ("POST", "/comments"),
         ("POST", "/reactions"),
         ("POST", "/ready"),

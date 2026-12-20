@@ -1,7 +1,8 @@
 #!/bin/sh
 # Xcode Cloud runs this right after the clone, before it looks for the project and its schemes.
 # Lineup.xcodeproj is never committed (XcodeGen makes it), so it is made here, signed with the
-# team, with the package pins HubKit already commits (Xcode Cloud resolves nothing by itself).
+# team, with the committed package pins of apple/Package.resolved (Xcode Cloud resolves nothing
+# by itself).
 # The workflow's environment variables give the team (LINEUP_TEAM_ID) and the publisher's
 # identity: LINEUP_BUNDLE_ID, LINEUP_APP_GROUP, LINEUP_KEYCHAIN_SERVICE and LINEUP_ID_PREFIX
 # (ARCHITECTURE §0). LINEUP_LINK_HOST, or LINEUP_UNIVERSAL_LINKS=YES for the default host,
@@ -64,4 +65,11 @@ xcodegen generate
 
 pins=Lineup.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
 mkdir -p "$pins"
-cp Packages/HubKit/Package.resolved "$pins/Package.resolved"
+cp Package.resolved "$pins/Package.resolved"
+
+# SwiftTerm generates two of its files with a build plugin, which Xcode runs only once someone
+# approved it in a dialog. Package.resolved pins the exact commit, reviewed before it changes.
+# "Validatation" is how Xcode spells the key.
+if [ -n "${CI_XCODE_CLOUD:-}" ]; then
+  defaults write com.apple.dt.Xcode IDESkipPackagePluginFingerprintValidatation -bool YES
+fi

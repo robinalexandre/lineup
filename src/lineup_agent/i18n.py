@@ -645,6 +645,11 @@ class Strings:
     hub_push_issue_unlabeled: str  # {label}
     hub_push_issue_labeled: str  # {label}
     hub_push_issue_followed: str
+    # A followed Linear or Jira issue changed (issue.updated, tracker_watch.py).
+    hub_push_tracker_status: str  # {status}
+    hub_push_tracker_assigned: str  # {who}
+    hub_push_tracker_unassigned: str
+    hub_push_tracker_more: str  # {n}
     # A day's meal estimates landed (meal.estimated): its title, and its body.
     hub_push_meals_title: str
     hub_push_meals_body: str  # {count}, {protein}
@@ -652,6 +657,10 @@ class Strings:
     # the body by the watchdog's state (stuck, relink, failed).
     hub_push_channel_down_title: str  # {channel}
     hub_push_channel_down: dict[str, str]
+    # A connected tool asks to send something (tool.request, hub_mcp.py): its name, never
+    # what it wrote.
+    hub_push_tool_request_title: str  # {name}
+    hub_push_tool_request_body: str
     # The app's chat (hub_chat.py): the push when actions wait for the user's go there, the
     # line when the user stops a turn, and when a turn failed.
     hub_chat_proposals_one: str
@@ -1769,6 +1778,10 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_issue_unlabeled="Label removed: {label}",
         hub_push_issue_labeled="Labeled {label}",
         hub_push_issue_followed="Now followed",
+        hub_push_tracker_status="Moved to {status}",
+        hub_push_tracker_assigned="Assigned to {who}",
+        hub_push_tracker_unassigned="No longer assigned",
+        hub_push_tracker_more="{n} more issues changed",
         hub_push_meals_title="Meals estimated",
         hub_push_meals_body="{count} estimated · {protein} g protein",
         hub_push_channel_down_title="{channel} stopped answering",
@@ -1777,6 +1790,8 @@ LANGUAGES: dict[str, Strings] = {
             "relink": "Link the phone again: scan the QR code.",
             "failed": "The session failed: link the phone again.",
         },
+        hub_push_tool_request_title="{name} asks to send a message",
+        hub_push_tool_request_body="Read it in Lineup and allow or refuse it.",
         hub_chat_proposals_one="1 action waits for your go",
         hub_chat_proposals_many="{count} actions wait for your go",
         hub_chat_stopped="Stopped: nothing more was done.",
@@ -3014,6 +3029,10 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_issue_unlabeled="Étiquette retirée : {label}",
         hub_push_issue_labeled="Étiquette {label}",
         hub_push_issue_followed="Maintenant suivie",
+        hub_push_tracker_status="Passé à {status}",
+        hub_push_tracker_assigned="Assigné à {who}",
+        hub_push_tracker_unassigned="N’est plus assigné",
+        hub_push_tracker_more="{n} autres tickets ont changé",
         hub_push_meals_title="Repas estimés",
         hub_push_meals_body="{count} repas · {protein} g prot",
         hub_push_channel_down_title="{channel} ne répond plus",
@@ -3022,6 +3041,8 @@ LANGUAGES: dict[str, Strings] = {
             "relink": "Relie à nouveau le téléphone : scanne le QR code.",
             "failed": "La session a échoué : relie à nouveau le téléphone.",
         },
+        hub_push_tool_request_title="{name} demande à envoyer un message",
+        hub_push_tool_request_body="Lis-le dans Lineup, puis accepte ou refuse.",
         hub_chat_proposals_one="1 action attend ton accord",
         hub_chat_proposals_many="{count} actions attendent ton accord",
         hub_chat_stopped="Arrêté : rien de plus n'a été fait.",
@@ -4223,6 +4244,10 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_issue_unlabeled="Etiqueta quitada: {label}",
         hub_push_issue_labeled="Etiquetada {label}",
         hub_push_issue_followed="Ahora la sigues",
+        hub_push_tracker_status="Pasó a {status}",
+        hub_push_tracker_assigned="Asignada a {who}",
+        hub_push_tracker_unassigned="Ya no está asignada",
+        hub_push_tracker_more="Han cambiado {n} incidencias más",
         hub_push_meals_title="Comidas estimadas",
         hub_push_meals_body="{count} estimada(s) · {protein} g de proteínas",
         hub_push_channel_down_title="{channel} ya no responde",
@@ -4231,6 +4256,8 @@ LANGUAGES: dict[str, Strings] = {
             "relink": "Vuelve a vincular el teléfono: escanea el código QR.",
             "failed": "La sesión falló: vuelve a vincular el teléfono.",
         },
+        hub_push_tool_request_title="{name} pide enviar un mensaje",
+        hub_push_tool_request_body="Léelo en Lineup y permítelo o recházalo.",
         hub_chat_proposals_one="1 acción espera tu aprobación",
         hub_chat_proposals_many="{count} acciones esperan tu aprobación",
         hub_chat_stopped="Detenido: no se ha hecho nada más.",
@@ -5340,6 +5367,10 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_issue_unlabeled="已移除标签：{label}",
         hub_push_issue_labeled="已添加标签 {label}",
         hub_push_issue_followed="已关注",
+        hub_push_tracker_status="已改为 {status}",
+        hub_push_tracker_assigned="已分配给 {who}",
+        hub_push_tracker_unassigned="已取消分配",
+        hub_push_tracker_more="另有 {n} 个问题发生了变化",
         hub_push_meals_title="餐食已估算",
         hub_push_meals_body="已估算 {count} 餐 · 蛋白质 {protein} 克",
         hub_push_channel_down_title="{channel} 已停止响应",
@@ -5348,6 +5379,8 @@ LANGUAGES: dict[str, Strings] = {
             "relink": "请重新关联手机：扫描二维码。",
             "failed": "会话失败：请重新关联手机。",
         },
+        hub_push_tool_request_title="{name} 请求发送一条消息",
+        hub_push_tool_request_body="在 Lineup 中阅读后，允许或拒绝。",
         hub_chat_proposals_one="有 1 个操作等你同意",
         hub_chat_proposals_many="有 {count} 个操作等你同意",
         hub_chat_stopped="已停止：没有再做任何事。",

@@ -15,7 +15,8 @@ enum AgentClisCopy {
         switch agent {
         case "claude": "Claude Code"
         case "codex": "Codex"
-        default: agent
+        // Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor CLI (runner 1.23); else the hub's id.
+        default: MachineAgent.name(of: agent)
         }
     }
 
@@ -142,6 +143,10 @@ struct AgentClisSections: View {
             if cli.outdated == true, let latest = cli.latest { facts.append(AgentClisCopy.string("agentclis.latest \(latest)")) }
             if let outdated = cli.outdated {
                 facts.append(AgentClisCopy.string(outdated ? "agentclis.behind" : "agentclis.up_to_date"))
+            }
+            // An ACP agent older than the release Lineup drives is not run from the app (runner 1.23).
+            if cli.meetsMinimum == false, let minimum = cli.minimum {
+                facts.append(AgentClisCopy.string("agentclis.below_minimum \(minimum)"))
             }
             switch cli.signedIn {
             case true?: facts.append(AgentClisCopy.string("agentclis.signed_in"))

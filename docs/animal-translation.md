@@ -11,7 +11,7 @@
 Everything stays on the server: the recordings under `DATA_DIR/animal-translation` (or
 `ANIMAL_TRANSLATION_DIR`), mode 600, and the learning is plain code, no model downloaded
 and nothing sent out. Lineup shows it through the Hub API
-([hub-api.md](hub-api.md#37-animal-translation-beta)). The assistant has no tool for it
+([hub-api.md](hub-api.md#40-animal-translation-beta)). The assistant has no tool for it
 in this version: the screen is the way in.
 
 ## Training

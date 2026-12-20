@@ -23,6 +23,8 @@ struct SessionRemotePanel: View {
     @Environment(HubCapabilities.self) private var capabilities
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
+    @Environment(SessionMentionsStore.self) private var mentions
+    @Environment(SessionRewindStore.self) private var rewinds
     #if os(iOS)
         @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
@@ -59,12 +61,36 @@ struct SessionRemotePanel: View {
     /// with, `""` is the agent's default.
     @State private var modelPick: String?
     @State private var effortPick: String?
+    /// An ACP agent's own mode for the next message; `nil` keeps what the last one used, except a mode
+    /// that approves everything by itself: that one is chosen and confirmed again for each message.
+    @State private var agentModePick = AgentModePick.none
+    /// The confirmation of a mode that approves everything by itself is a value bound to one message
+    /// (`SkipApproval`), never a flag: `pendingApproval` while the dialog asks, `skipApproval` once the
+    /// user said yes, both dropped on a cancel, a change of session or of the draft, and after the send.
+    @State private var confirmsSkip = false
+    @State private var pendingApproval: SkipApproval?
+    @State private var skipApproval: SkipApproval?
     @State private var showsCompact = false
     /// The user agreed, on this device, that a message closes the terminal its session is open in at
     /// the end of the turn there.
     @AppStorage("sessions.takeOver.agreed") private var agreesToTakeOver = false
     @State private var confirmsEnd = false
     @State private var confirmsNow = false
+    /// The composer's aids (#570): dictation, and the last messages sent from this device.
+    @State private var dictation = Dictation()
+    @State private var recalled: [String] = []
+    /// The `@` and `/` menus (#570): where the caret is, the row the keys are on, and the menu the
+    /// user closed with Escape (it stays closed for that word).
+    @State private var selection: TextSelection?
+    @State private var menuActive = 0
+    @State private var dismissedMenu: DismissedMenu?
+    @Environment(SessionAidsStore.self) private var aids
+    @Environment(SessionFilesStore.self) private var fileTrees
+
+    private struct DismissedMenu: Equatable {
+        var kind: ComposerMenus.Kind
+        var start: Int
+    }
 
     private struct ImageMarkup {
         var original: Data
@@ -188,6 +214,32 @@ struct SessionRemotePanel: View {
             draftLoaded = false
             if draft.isEmpty, let saved = await remote.draft(for: session.id) { draft = saved }
             draftLoaded = true
+            applyMentions()
+            applyRewound()
+        }
+        // The message a rewind gave back (§8.25) goes before what was already typed.
+        .onChange(of: rewinds.draft(for: session.id)) { _, text in
+            if text != nil { applyRewound() }
+        }
+        // Files picked with "Mentionner dans le message" in the session's Files view (§8.21).
+        .onChange(of: mentions.paths(for: session.id)) { _, paths in
+            if !paths.isEmpty { applyMentions() }
+        }
+        .task(id: session.id) { recalled = await remote.promptHistory(for: session.id) }
+        .onAppear {
+            dictation.onSpoken = { spoken in draft = ComposerAids.withSpoken(draft, spoken: spoken) }
+        }
+        .onDisappear { dictation.cancel() }
+        .onChange(of: dictation.problem) { _, found in
+            guard let found else { return }
+            problem = SessionsRemoteCopy.dictation(found)
+        }
+        // "Citer dans le message" in the transcript puts the quote here, after what is typed.
+        .onChange(of: remote.quotes[session.id]) { _, text in
+            guard text != nil, let quote = remote.takeQuote(for: session.id) else { return }
+            if shellMode { leaveShell() }
+            draft = ComposerAids.withQuote(draft, selected: quote)
+            composerFocused = true
         }
         .task(id: DraftKey(session: session.id, text: draft)) {
             guard draftLoaded else { return }
@@ -237,7 +289,29 @@ struct SessionRemotePanel: View {
             showsShellOff = false
             modelPick = nil
             effortPick = nil
+            agentModePick = .none
+            dropSkipApproval()
             showsCompact = false
+        }
+        .onChange(of: draft) { _, _ in dropSkipApproval() }
+        // A take-over dialog that closes without sending (a cancel) takes the confirmation with it: a
+        // send consumes it first, so whatever is left a moment later is dropped.
+        .onChange(of: confirmsEnd) { _, open in if !open { Task { @MainActor in dropSkipApproval() } } }
+        .onChange(of: confirmsNow) { _, open in if !open { Task { @MainActor in dropSkipApproval() } } }
+        .confirmationDialog(
+            SessionsRemoteCopy.string("sessions.remote.composer.skip_title"), isPresented: $confirmsSkip,
+            titleVisibility: .visible
+        ) {
+            Button(SessionsRemoteCopy.string("sessions.remote.composer.skip_send"), role: .destructive) {
+                skipApproval = pendingApproval
+                pendingApproval = nil
+                sendDraft()
+            }
+            Button(SessionsRemoteCopy.string("sessions.remote.composer.skip_cancel"), role: .cancel) {
+                dropSkipApproval()
+            }
+        } message: {
+            Text(SessionsRemoteCopy.string("sessions.remote.composer.skip_confirm"))
         }
         .takeOverConfirmation(now: false, machine: session.machine, isPresented: $confirmsEnd) {
             agreesToTakeOver = true
@@ -331,6 +405,21 @@ struct SessionRemotePanel: View {
         }
     }
 
+    /// The paths waiting from the Files view go into the message as inline code; nothing is sent.
+    private func applyMentions() {
+        guard draftLoaded else { return }
+        let paths = mentions.take(session: session.id)
+        guard !paths.isEmpty else { return }
+        draft = SessionMention.apply(paths, to: draft)
+    }
+
+    /// A rewound message comes back into the box, before what is typed there; nothing is sent.
+    private func applyRewound() {
+        guard draftLoaded, let text = rewinds.takeDraft(for: session.id) else { return }
+        draft = draft.isEmpty ? text : text + "\n\n" + draft
+        composerFocused = true
+    }
+
     private func drop(_ message: QueuedSessionMessage) {
         Task { await remote.dropQueued(message) }
     }
@@ -378,8 +467,9 @@ struct SessionRemotePanel: View {
             && RemoteCommand.openInTerminal(session.open, commands: remote.commands(for: session.id), now: HubClock.now)
     }
 
-    /// What a Codex session cannot do from here, said once above the composer.
+    /// What a Codex or an ACP agent's session cannot do from here, said once above the composer.
     private var agentNotes: [String] {
+        if MachineAgent.isACP(agent) { return [SessionsRemoteCopy.string("sessions.remote.agent.acp.limits")] }
         guard agent == MachineAgent.codex else { return [] }
         var notes = [SessionsRemoteCopy.string("sessions.remote.agent.codex.limits")]
         if !agentSupports.prompts { notes.append(SessionsRemoteCopy.string("sessions.remote.agent.codex.no_prompts")) }
@@ -397,6 +487,28 @@ struct SessionRemotePanel: View {
     private var efforts: [String] { machine?.efforts(for: agent) ?? [] }
     private var shownModel: String { modelPick ?? lastRun?.model ?? "" }
     private var shownEffort: String { effortPick ?? lastRun?.effort ?? "" }
+
+    /// The agent's own modes that go with the permission mode picked; the hub refuses the rest.
+    private var agentModes: [AgentMode] { machine?.agentModes(for: agent, permission: mode) ?? [] }
+    /// Where the picker starts: the last message's mode, never one that approves everything by itself.
+    private var rememberedAgentMode: String {
+        let last = lastRun?.agentMode ?? ""
+        return agentModes.contains { $0.id == last && !$0.skipsEverything } ? last : ""
+    }
+    /// What the picker shows: the pick, else the mode the last message kept. Showing it sends nothing.
+    private var shownAgentMode: AgentMode? {
+        switch agentModePick {
+        case .none: agentModes.first { $0.id == rememberedAgentMode }
+        case .standard: nil
+        case .mode(let id): agentModes.first { $0.id == id }
+        }
+    }
+    private var skipping: Bool { shownAgentMode?.skipsEverything == true }
+
+    private func dropSkipApproval() {
+        skipApproval = nil
+        pendingApproval = nil
+    }
 
     private var modelChoice: RemoteChoice { RemoteChoice(picked: shownModel, changed: shownModel != (lastRun?.model ?? "")) }
     private var effortChoice: RemoteChoice { RemoteChoice(picked: shownEffort, changed: shownEffort != (lastRun?.effort ?? "")) }
@@ -438,6 +550,33 @@ struct SessionRemotePanel: View {
             choiceMenu(
                 title: SessionsRemoteCopy.string("sessions.remote.composer.effort"), symbol: "brain", options: efforts,
                 selection: Binding(get: { shownEffort }, set: { effortPick = $0 }), identifier: "SessionComposerEffort")
+        }
+        if !agentModes.isEmpty {
+            let title = SessionsRemoteCopy.string("sessions.remote.composer.agent_mode")
+            let shown = shownAgentMode.map(SessionsRemoteCopy.agentModeLabel)
+                ?? SessionsRemoteCopy.string("sessions.remote.composer.agent_mode.default")
+            Menu {
+                Picker(
+                    title,
+                    selection: Binding(
+                        get: { shownAgentMode?.id ?? "" },
+                        set: { agentModePick = $0.isEmpty ? .standard : .mode($0) })
+                ) {
+                    Text(SessionsRemoteCopy.string("sessions.remote.composer.agent_mode.default")).tag("")
+                    ForEach(agentModes) { Text(verbatim: SessionsRemoteCopy.agentModeLabel($0)).tag($0.id) }
+                }
+            } label: {
+                Label(shown, systemImage: skipping ? "exclamationmark.shield" : "slider.horizontal.3")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.borderless)
+            .fixedSize()
+            .accessibilityLabel(title)
+            .accessibilityValue(shown)
+            .help("\(title): \(shown)")
+            .accessibilityIdentifier("SessionComposerAgentMode")
         }
     }
 
@@ -564,14 +703,109 @@ struct SessionRemotePanel: View {
 
     private func sendNowByKey() { sendDraft(now: true) }
 
+    // MARK: Aids: dictation and the last messages (#570)
+
+    /// The microphone, where the Speech framework takes the app's language: a tap starts and stops
+    /// the dictation, a long press lists the last messages sent from this device to the session.
+    /// Without dictation, the list alone, once there is one.
+    @ViewBuilder
+    private var aidsMenu: some View {
+        if dictation.isSupported {
+            Menu {
+                recalledItems
+            } label: {
+                Label(
+                    SessionsRemoteCopy.string(
+                        dictation.isListening ? "sessions.remote.composer.dictate.stop" : "sessions.remote.composer.dictate"),
+                    systemImage: dictation.isListening ? "mic.fill" : "mic"
+                )
+                .labelStyle(.iconOnly)
+                .foregroundStyle(dictation.isListening ? Color.hub.tint : Color.secondary)
+                .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+            } primaryAction: {
+                Task { await dictation.toggle() }
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.borderless)
+            .fixedSize()
+            .help(SessionsRemoteCopy.string("sessions.remote.composer.dictate.help"))
+            .accessibilityIdentifier("SessionComposerDictate")
+        } else if !recalled.isEmpty {
+            Menu {
+                recalledItems
+            } label: {
+                Label(SessionsRemoteCopy.string("sessions.remote.composer.history"), systemImage: "clock.arrow.circlepath")
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.borderless)
+            .fixedSize()
+            .help(SessionsRemoteCopy.string("sessions.remote.composer.history.help"))
+            .accessibilityIdentifier("SessionComposerHistory")
+        }
+    }
+
+    @ViewBuilder
+    private var recalledItems: some View {
+        Section(SessionsRemoteCopy.string("sessions.remote.composer.history")) {
+            if recalled.isEmpty {
+                Text(SessionsRemoteCopy.string("sessions.remote.composer.history.empty"))
+            } else {
+                ForEach(recalled, id: \.self) { prompt in
+                    Button(Self.preview(of: prompt)) { recall(prompt) }
+                }
+            }
+        }
+    }
+
+    /// The first line of a recalled message, short enough for a menu.
+    static func preview(of prompt: String) -> String {
+        let line = prompt.split(whereSeparator: \.isNewline).first.map(String.init) ?? prompt
+        return line.count > 80 ? String(line.prefix(80)) + "…" : line
+    }
+
+    /// A message to send again: in an empty box it is the box; after what is typed it comes below,
+    /// so nothing typed is lost.
+    private func recall(_ prompt: String) {
+        draft = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? prompt : draft + "\n\n" + prompt
+        composerFocused = true
+    }
+
     private var composerRow: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            menuView
+            composerFieldContainer
+        }
+        .task(id: menuLoadKey) { await loadMenuData() }
+        .task(id: menuNarrowKey) { await narrowFiles() }
+        .onChange(of: menuSignature) { _, _ in menuActive = 0 }
+        .onChange(of: rawMenuTrigger) { _, trigger in
+            if let dismissedMenu, trigger?.kind != dismissedMenu.kind || trigger?.start != dismissedMenu.start { self.dismissedMenu = nil }
+        }
+        .onChange(of: menuOptionCount) { _, count in
+            guard count > 0 else { return }
+            AccessibilityNotification.Announcement(SessionAidsCopy.string("menu.results \(count)")).post()
+        }
+    }
+
+    private var composerFieldContainer: some View {
         composerContainer {
-            TextField(SessionsRemoteCopy.string("sessions.remote.composer.placeholder"), text: $draft, axis: .vertical)
+            TextField(SessionsRemoteCopy.string("sessions.remote.composer.placeholder"), text: $draft, selection: $selection, axis: .vertical)
                 .font(.hub.body)
                 .lineLimit(1...8)
                 .textFieldStyle(.plain)
                 .focused($composerFocused)
-                .onSubmit { sendDraft() }
+                .onSubmit {
+                    // With a menu open, Return picks its row instead of sending.
+                    if !pickMenu() { sendDraft() }
+                }
+                .onKeyPress(.downArrow) { moveMenu(1) }
+                .onKeyPress(.upArrow) { moveMenu(-1) }
+                .onKeyPress(.escape) { closeMenu() }
+                .onKeyPress(keys: [.return], phases: .down) { press in
+                    press.modifiers.isEmpty && pickMenu() ? .handled : .ignored
+                }
                 .onSessionShortcut(.composer) { composerFocused = true }
                 .focusedSceneValue(\.sessionSendNow, offersSendNow ? sendNowByKey : nil)
                 .accessibilityIdentifier("SessionComposer")
@@ -596,6 +830,10 @@ struct SessionRemotePanel: View {
 
             modelEffortMenus
             if takesImages { attachMenu }
+            aidsMenu
+            if capabilities.keepsSavedPrompts {
+                SavedPromptsMenu(repo: savedPromptsRepo, draft: draft, insert: insertSaved)
+            }
             if offersShell { shellToggle }
             contextGauge
 
@@ -662,6 +900,195 @@ struct SessionRemotePanel: View {
 
     private var canSend: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    // MARK: The @ and / menus (#570, hub-api.md §8.26)
+
+    /// What an open menu shows and what each row writes.
+    private struct MenuState {
+        var trigger: ComposerMenus.Trigger
+        var rows: [ComposerSuggestion]
+        var inserts: [String]
+        var notice: String?
+        var title: String
+    }
+
+    /// The caret as a character offset; the end of the box before the field says where it is.
+    private var caretOffset: Int {
+        guard let selection, case .selection(let range) = selection.indices, range.isEmpty, range.upperBound <= draft.endIndex else {
+            return draft.count
+        }
+        return draft.distance(from: draft.startIndex, to: range.upperBound)
+    }
+
+    private var commandSign: Character? {
+        capabilities.readsSlashCommands ? ComposerMenus.commandSign(agent: agent) : nil
+    }
+
+    /// The word under the caret that could open a menu, whether or not the user closed it.
+    private var rawMenuTrigger: ComposerMenus.Trigger? {
+        guard !shellMode, composerFocused, remote.canDrive(session) else { return nil }
+        return ComposerMenus.trigger(in: draft, caret: caretOffset, files: capabilities.readsSessionFiles, command: commandSign)
+    }
+
+    private var menuTrigger: ComposerMenus.Trigger? {
+        guard let trigger = rawMenuTrigger else { return nil }
+        if let dismissedMenu, dismissedMenu.kind == trigger.kind, dismissedMenu.start == trigger.start { return nil }
+        return trigger
+    }
+
+    private var menu: MenuState? {
+        guard let trigger = menuTrigger else { return nil }
+        let rows: [ComposerSuggestion]
+        let inserts: [String]
+        var notice: String?
+        let title: String
+        switch trigger.kind {
+        case .file:
+            title = SessionAidsCopy.string("menu.files.label")
+            let tree = fileTrees.tree(session.id)
+            var paths = tree.value?.files.map(\.path) ?? []
+            if tree.value?.truncated == true, let more = fileTrees.searchResult(session.id).value {
+                let known = Set(paths)
+                paths += more.files.map(\.path).filter { !known.contains($0) }
+            }
+            let hits = ComposerMenus.search(files: paths, folders: ComposerMenus.folders(of: paths), query: trigger.query)
+                .compactMap { hit in ComposerMenus.insertion(agent: agent, hit: hit).map { (hit, $0) } }
+            rows = hits.map { hit, _ in
+                ComposerSuggestion(
+                    id: hit.id, primary: hit.isFolder ? hit.path + "/" : hit.path, secondary: nil,
+                    tag: hit.isFolder ? SessionAidsCopy.string("menu.folder") : nil)
+            }
+            inserts = hits.map(\.1)
+            // Only a bare `@` explains what is wrong: `@alice` is probably not a file.
+            if trigger.query.isEmpty {
+                if let error = tree.error, tree.value == nil {
+                    notice = SessionAidsCopy.filesNotice(error)
+                } else if tree.value == nil {
+                    notice = SessionAidsCopy.string("menu.files.loading")
+                } else if rows.isEmpty {
+                    notice = SessionAidsCopy.string("menu.files.empty")
+                } else if tree.value?.truncated == true {
+                    notice = SessionAidsCopy.string("menu.files.cut")
+                }
+            }
+
+        case .command:
+            title = agent == MachineAgent.codex ? SessionAidsCopy.string("menu.skills.label") : SessionAidsCopy.string("menu.commands.label")
+            let loaded = aids.menu(session.id)
+            let sign = loaded.value?.token?.first ?? commandSign ?? "/"
+            let items = ComposerMenus.filter(loaded.value?.items ?? [], query: trigger.query)
+            rows = items.map {
+                ComposerSuggestion(
+                    id: $0.id, primary: "\(sign)\($0.name)", secondary: SessionAidsCopy.description(of: $0),
+                    tag: SessionAidsCopy.scope($0.scope))
+            }
+            inserts = items.map { ComposerMenus.insertion(sign: sign, item: $0) }
+            if let error = loaded.error, loaded.value == nil {
+                notice = SessionAidsCopy.commandsNotice(error)
+            } else if loaded.value == nil {
+                notice = SessionAidsCopy.string("menu.commands.loading")
+            } else if trigger.query.isEmpty, rows.isEmpty {
+                notice = SessionAidsCopy.string("menu.commands.empty")
+            }
+        }
+        guard !rows.isEmpty || notice != nil else { return nil }
+        return MenuState(trigger: trigger, rows: rows, inserts: inserts, notice: notice, title: title)
+    }
+
+    private var menuOptionCount: Int { menu?.rows.count ?? 0 }
+
+    /// A change of word or of what was typed puts the keys back on the first row.
+    private var menuSignature: String { "\(menuTrigger.map { "\($0.kind)" } ?? ""):\(menuTrigger?.query ?? "")" }
+
+    @ViewBuilder
+    private var menuView: some View {
+        if let menu {
+            ComposerSuggestionsView(
+                title: menu.title, rows: menu.rows, active: min(menuActive, max(menu.rows.count - 1, 0)), notice: menu.notice
+            ) { index in
+                menuActive = index
+                _ = pickMenu()
+            }
+            .transition(.opacity)
+        }
+    }
+
+    /// What loads when a menu opens: the session's files or its commands, once per opening.
+    private struct MenuLoadKey: Hashable {
+        var session: String
+        var kind: ComposerMenus.Kind?
+    }
+
+    private var menuLoadKey: MenuLoadKey { MenuLoadKey(session: session.id, kind: menuTrigger?.kind) }
+
+    private func loadMenuData() async {
+        switch menuLoadKey.kind {
+        case .file:
+            if let at = fileTrees.tree(session.id).fetchedAt, HubClock.now.timeIntervalSince(at) < 60 { return }
+            await fileTrees.load(session: session.id)
+        case .command:
+            await aids.loadMenu(session: session.id)
+        case nil:
+            break
+        }
+    }
+
+    /// A listing the hub cut is searched there too, for what the first part of it left out.
+    private var menuNarrowKey: String {
+        guard menuTrigger?.kind == .file, fileTrees.tree(session.id).value?.truncated == true else { return "" }
+        return menuTrigger?.query ?? ""
+    }
+
+    private func narrowFiles() async {
+        let query = menuNarrowKey
+        guard !query.isEmpty else {
+            fileTrees.clearSearch(session: session.id)
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled else { return }
+        await fileTrees.search(session: session.id, text: query)
+    }
+
+    private func moveMenu(_ step: Int) -> KeyPress.Result {
+        guard let menu, !menu.rows.isEmpty else { return .ignored }
+        menuActive = (min(menuActive, menu.rows.count - 1) + step + menu.rows.count) % menu.rows.count
+        return .handled
+    }
+
+    private func closeMenu() -> KeyPress.Result {
+        guard let trigger = menuTrigger else { return .ignored }
+        dismissedMenu = DismissedMenu(kind: trigger.kind, start: trigger.start)
+        return .handled
+    }
+
+    /// Writes the active row into the box in place of the word that opened the menu. Nothing is sent.
+    @discardableResult
+    private func pickMenu() -> Bool {
+        guard let menu, !menu.rows.isEmpty else { return false }
+        let index = min(menuActive, menu.rows.count - 1)
+        let next = ComposerMenus.replace(menu.trigger, in: draft, with: menu.inserts[index])
+        draft = next.text
+        selection = TextSelection(insertionPoint: draft.index(draft.startIndex, offsetBy: min(next.caret, draft.count)))
+        menuActive = 0
+        composerFocused = true
+        return true
+    }
+
+    /// This session's repository, for its saved prompts.
+    private var savedPromptsRepo: String? {
+        let repo = session.repo?.trimmingCharacters(in: .whitespaces)
+        return repo?.isEmpty == false ? repo : nil
+    }
+
+    /// A saved prompt goes into the box at the caret, on a line of its own. It is never sent.
+    private func insertSaved(_ prompt: String) {
+        let next = ComposerMenus.inserting(prompt, into: draft, caret: caretOffset)
+        draft = next.text
+        selection = TextSelection(insertionPoint: draft.index(draft.startIndex, offsetBy: min(next.caret, draft.count)))
+        composerFocused = true
+        toasts.show(ToastItem(SessionAidsCopy.string("saved.inserted"), symbol: "text.badge.star", duration: 2.5))
     }
 
     // MARK: Shell commands (hub-api.md §8.4)
@@ -1078,6 +1505,27 @@ struct SessionRemotePanel: View {
     private func sendDraft(now: Bool = false, confirmed: Bool = false) {
         let typedText = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend, !typedText.isEmpty else { return }
+        // One decision about the mode (HubKit `AgentModeSend`): nothing picked sends nothing about it, a
+        // picked mode that is gone blocks the send, and a mode that approves everything by itself needs
+        // the confirmation bound to this very text, images, session and permission mode.
+        let agentChoice: RemoteChoice
+        let confirmSkip: Bool
+        switch AgentModeSend.decide(
+            offered: agentModes, pick: agentModePick, approval: skipApproval, sessionID: session.id, text: typedText,
+            attachments: images.map { $0.id.uuidString }, permission: mode)
+        {
+        case .chooseAgain:
+            problem = SessionsRemoteCopy.string("sessions.remote.composer.agent_mode.gone")
+            return
+        case .confirm(_, let approval):
+            pendingApproval = approval
+            skipApproval = nil
+            confirmsSkip = true
+            return
+        case .send(let choice, let confirmed):
+            agentChoice = choice
+            confirmSkip = confirmed
+        }
         if isInTerminal, !confirmed, now || !agreesToTakeOver {
             if now { confirmsNow = true } else { confirmsEnd = true }
             return
@@ -1089,19 +1537,32 @@ struct SessionRemotePanel: View {
             return
         }
         problem = nil
+        dictation.cancel()
         let attachments = takesImages ? images.compactMap { RemoteImage(data: $0.data) } : []
         let message = RemoteSend(
             sessionID: session.id, text: String(text.prefix(20_000)), permissionMode: mode == "default" ? nil : mode,
             attachments: attachments, now: now && (confirmed || offersSendNow),
             model: models.isEmpty ? .unchanged : modelChoice, effort: efforts.isEmpty ? .unchanged : effortChoice,
-            pausable: capabilities.controlsSessionQueue, takeOver: takesOver && (confirmed || agreesToTakeOver))
+            pausable: capabilities.controlsSessionQueue, takeOver: takesOver && (confirmed || agreesToTakeOver),
+            agentMode: agentChoice, confirmSkipAll: confirmSkip)
         let typed = (draft: draft, images: images, markups: markups, key: draftKey)
+        let skipSend = confirmSkip
         draft = ""
         images = []
         markups = [:]
         draftKey = UUID().uuidString.lowercased()
+        // The confirmation was for this message alone: nothing keeps the mode for the next one.
+        dropSkipApproval()
+        if skipSend { agentModePick = .none }
         onSend()
+        if skipSend {
+            sendSkipping(message, typed: typed, label: text)
+            return
+        }
         Task {
+            // Kept on this device for "Derniers messages"; a `!` command never comes through here.
+            await remote.rememberPrompt(typedText, for: session.id)
+            recalled = await remote.promptHistory(for: session.id)
             let outcome = await remote.send(
                 message, key: typed.key, machine: session.machine, label: SessionsRemoteCopy.messageLabel(text))
             switch outcome {
@@ -1116,6 +1577,33 @@ struct SessionRemotePanel: View {
                     images = typed.images
                     markups = typed.markups
                     draftKey = typed.key
+                }
+                problem = SessionsRemoteCopy.message(for: error)
+                if error.sessionRemoteRefusal != nil { await remote.refreshOverview() }
+            }
+        }
+    }
+
+    /// A message in a mode that approves everything by itself is sent at once and never waits in the
+    /// outbox (it must not run later, by surprise). On a lost connection the composer gets its text
+    /// back with the same key, so a retry runs once; after a definite refusal it gets a new one.
+    private func sendSkipping(
+        _ message: RemoteSend,
+        typed: (draft: String, images: [ChatStore.Attachment], markups: [UUID: ImageMarkup], key: String),
+        label: String
+    ) {
+        Task {
+            await remote.rememberPrompt(typed.draft.trimmingCharacters(in: .whitespacesAndNewlines), for: session.id)
+            recalled = await remote.promptHistory(for: session.id)
+            do throws(APIError) {
+                _ = try await remote.sendConfirmed(message, key: typed.key)
+                await remote.refresh(session: session.id)
+            } catch {
+                if draft.isEmpty, images.isEmpty {
+                    draft = typed.draft
+                    images = typed.images
+                    markups = typed.markups
+                    draftKey = error.isConnectivity ? typed.key : UUID().uuidString.lowercased()
                 }
                 problem = SessionsRemoteCopy.message(for: error)
                 if error.sessionRemoteRefusal != nil { await remote.refreshOverview() }

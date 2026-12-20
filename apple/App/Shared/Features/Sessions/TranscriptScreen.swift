@@ -27,6 +27,13 @@ private struct TranscriptContent: View {
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
     @State private var linkingPR = false
+    /// The message a rewind or a fork was asked from (hub-api.md §8.25).
+    @State private var rewinding: RewindRequest?
+    @State private var forking: RewindRequest?
+    /// A terminal in the session's folder (§8.22): the confirmation, the sheet, and why one cannot open.
+    @State private var confirmsTerminal = false
+    @State private var terminalLaunch: TerminalLaunch?
+    @State private var terminalHint: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -92,6 +99,19 @@ private struct TranscriptContent: View {
         }
     }
 
+    /// "Revenir ici" and "Bifurquer d'ici" on the user's messages (hub-api.md §8.25), on the session's
+    /// own transcript only, from a hub that lists `sessions_rewind`. Shown off, with the reason, where
+    /// the session's agent or its computer's runner cannot.
+    private var rewindActions: RewindActions? {
+        guard capabilities.rewindsSessions, !target.isAgent, let session, remote.isAvailable,
+            let machine = remote.machine(session.machine), machine.enabled
+        else { return nil }
+        let agent = capabilities.drivesOtherAgents ? session.codingAgent : MachineAgent.claude
+        let access = RewindAccess.of(agent: agent, supports: machine.supports(agent) ?? .nothing)
+        return RewindActions(
+            access: access, rewind: { rewinding = RewindRequest(message: $0) }, fork: { forking = RewindRequest(message: $0) })
+    }
+
     private var agent: SessionAgent? {
         guard target.isAgent else { return nil }
         return detail?.agents.first { $0.stream == target.stream }
@@ -135,6 +155,9 @@ private struct TranscriptContent: View {
                     if let plan = shownPlan {
                         SessionPlanStrip(plan: plan)
                     }
+                    if !target.isAgent, capabilities.runsSessionWorkers {
+                        SessionWorkersStrip(sessionID: target.sessionID, count: session?.workers)
+                    }
                     if !target.isAgent, capabilities.watchesSessionPullRequests, session?.prs.isEmpty == false {
                         SessionCiWatchStrip(sessionID: target.sessionID)
                     }
@@ -170,6 +193,19 @@ private struct TranscriptContent: View {
                     NavigationStack { LinkPullRequestSheet(session: session) }
                 }
             }
+            .sheet(item: $rewinding) { request in
+                NavigationStack {
+                    SessionRewindSheet(sessionID: target.sessionID, message: request.message) {
+                        Task { await refreshTranscript() }
+                    }
+                }
+            }
+            .sheet(item: $forking) { request in
+                NavigationStack { SessionForkSheet(sessionID: target.sessionID, message: request.message) }
+            }
+            .terminalPresentation(
+                machine: session?.machine ?? "", sessionID: target.sessionID, store: remote, confirms: $confirmsTerminal,
+                launch: $terminalLaunch, hint: $terminalHint)
             .onAppear { pin.pin(scrolledID, at: .now) }
             .task { await load() }
             .onChange(of: scrolledID) { old, id in
@@ -405,6 +441,11 @@ private struct TranscriptContent: View {
         router.open(.sessions(.changes(id: target.sessionID, path: path)))
     }
 
+    /// "Fichiers" (hub-api.md §8.21) and "Git" (§8.19), from the session's own transcript, on a
+    /// hub that serves them.
+    private var showsFiles: Bool { capabilities.readsSessionFiles && !target.isAgent }
+    private var showsGit: Bool { capabilities.runsSessionGit && !target.isAgent }
+
     @ViewBuilder
     private func block(_ message: Message, previous: Message?, edited: [String]? = nil) -> some View {
         let isMatch = model.currentMatch == message.index
@@ -434,7 +475,7 @@ private struct TranscriptContent: View {
     private func messageView(_ message: Message) -> some View {
         switch (message.role, message.kind) {
         case (.user, .prompt), (.user, .command), (.user, .shell):
-            PromptBlock(message: message, inAgent: target.isAgent)
+            PromptBlock(message: message, inAgent: target.isAgent, rewind: rewindActions)
         case (.user, .shellOutput):
             ShellOutputBlock(message: message)
         case (_, .tools):
@@ -481,12 +522,26 @@ private struct TranscriptContent: View {
 
     @ViewBuilder
     private func contextMenu(for message: Message) -> some View {
+        if let rewind = rewindActions, rewind.offers(message) {
+            RewindMenuItems(message: message, actions: rewind)
+        }
         if let text = TranscriptModel.searchableText(of: message), !text.isEmpty {
             Button {
                 SessionsClipboard.copy(SessionsCopy.redactedPlain(text))
                 toasts.show(ToastItem(SessionsCopy.string("sessions.transcript.toast.message_copied"), symbol: "doc.on.doc", duration: 2))
             } label: {
                 Label(SessionsCopy.string("sessions.transcript.action.copy_message"), systemImage: "doc.on.doc")
+            }
+            // "Citer dans le message": the message goes into the composer as a Markdown quote. The
+            // text of a SwiftUI `Text` cannot be read back from a selection, so it is the whole message.
+            if !target.isAgent, let session, remote.canDrive(session) {
+                Button {
+                    remote.quote(SessionsCopy.redactedPlain(text), in: session.id)
+                    toasts.show(ToastItem(SessionsCopy.string("sessions.transcript.toast.quoted"), symbol: "text.quote", duration: 2))
+                } label: {
+                    Label(SessionsCopy.string("sessions.transcript.action.quote"), systemImage: "text.quote")
+                }
+                .accessibilityIdentifier("TranscriptQuote")
             }
         }
     }
@@ -683,6 +738,23 @@ private struct TranscriptContent: View {
         ShareLink(item: shareExport, preview: SharePreview(navigationTitle)) {
             Label(SessionsCopy.string("sessions.transcript.action.share"), systemImage: "square.and.arrow.up")
         }
+        if showsFiles || showsGit {
+            Divider()
+            if showsFiles {
+                Button {
+                    router.open(.sessions(.files(id: target.sessionID)))
+                } label: {
+                    Label(SessionsCopy.string("sessions.files.title"), systemImage: "folder")
+                }
+            }
+            if showsGit {
+                Button {
+                    router.open(.sessions(.git(id: target.sessionID)))
+                } label: {
+                    Label(SessionsCopy.string("sessions.git.title"), systemImage: "arrow.triangle.branch")
+                }
+            }
+        }
         if let prs = session?.prs, !prs.isEmpty {
             Divider()
             ForEach(prs, id: \.self) { pr in
@@ -710,6 +782,15 @@ private struct TranscriptContent: View {
                 }
             }
         }
+        if !target.isAgent, capabilities.opensTerminals, remote.isAvailable, let session {
+            Button {
+                askForTerminal(session)
+            } label: {
+                Label(SessionsCopy.string("sessions.terminal.action"), systemImage: "terminal")
+            }
+            .help(SessionsCopy.string("sessions.terminal.action.help"))
+            .accessibilityIdentifier("SessionTerminal")
+        }
         if !target.isAgent {
             Divider()
             if remote.isAvailable {
@@ -726,6 +807,18 @@ private struct TranscriptContent: View {
             } label: {
                 Label(SessionsCopy.string("sessions.transcript.info"), systemImage: "info.circle")
             }
+        }
+    }
+
+    /// "Terminal": a confirmation first, and only on a computer that took terminals on (its own
+    /// switch, `session_remote.py terminal on`); else the way to turn it on there.
+    private func askForTerminal(_ session: SessionSummary) {
+        if let blocker = remote.machine(session.machine)?.terminalBlocker {
+            terminalHint = SessionsRemoteCopy.terminalBlocked(blocker, machine: session.machine)
+        } else if remote.machine(session.machine) == nil {
+            terminalHint = SessionsRemoteCopy.terminalBlocked(.unsaid, machine: session.machine)
+        } else {
+            confirmsTerminal = true
         }
     }
 

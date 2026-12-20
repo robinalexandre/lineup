@@ -50,6 +50,11 @@ struct StartFromIssueTests {
         #expect(StartBase(kind: .commit, ref: "abc1234").isValid)
         #expect(!StartBase(kind: .commit, ref: "main").isValid)
         #expect(!StartBase(kind: .commit, ref: "ABC1234").isValid)
+        #expect(StartBase(sparse: "docs").isValid)
+        #expect(StartBase(kind: .default, sparse: "web-app_2").isValid)
+        #expect(!StartBase().isValid)
+        #expect(!StartBase(sparse: "Docs").isValid)
+        #expect(!StartBase(sparse: "-docs").isValid)
     }
 
     @Test("A start leaves the new fields out when there are none, and sends them when there are")

@@ -4,9 +4,11 @@ import { isHubError } from '../../../api/errors';
 import { CLAUDE_ONLY } from '../../../api/sessionsRemote';
 import type {
   ActivityItem,
+  AgentMode,
   AgentSupports,
   CodingAgent,
   MachineAgent,
+  PermissionMode,
   PromptQuestion,
   QuickCommand,
   QuickCommandInput,
@@ -19,6 +21,7 @@ import { PasskeyCancelled } from '../../../auth/passkey';
 import { commonCopy, errorMessage } from '../../../shared/copy';
 import { agoAge, parseInstant } from '../../../shared/format';
 import { remoteCopy } from './copy';
+import { terminalCopy } from './terminalCopy';
 
 /** The hub's own code (`remote_off`, `no_passkey`…), which the shared error type may not know. */
 export function serverCode(error: unknown): string | null {
@@ -57,6 +60,12 @@ export function remoteErrorText(error: unknown): string {
       return copy.canceled;
     case 'shell_off':
       return copy.shellOff;
+    case 'terminal_off':
+      return terminalCopy.offHere;
+    case 'terminal_closed':
+      return terminalCopy.closed;
+    case 'too_many_terminals':
+      return terminalCopy.tooMany;
     case 'agent_unavailable':
       return copy.agentUnavailable;
     case 'agent_unsupported':
@@ -238,6 +247,12 @@ export function shellBlocker(machine: RemoteMachine): string | null {
   return machine.shell === 'off' ? remoteCopy.shell.off(machine.machine) : remoteCopy.shell.unknown(machine.machine);
 }
 
+/** Why a terminal cannot open on this computer now, in words; null when it can. */
+export function terminalBlocker(machine: RemoteMachine): string | null {
+  if (machine.terminal === 'on') return null;
+  return machine.terminal === 'off' ? terminalCopy.off(machine.machine) : terminalCopy.unknown(machine.machine);
+}
+
 /** Typing "!" first in an empty box enters shell mode, as in Claude Code; the "!" is not kept. */
 export function entersShell(before: string, after: string): boolean {
   return before === '' && after.startsWith('!');
@@ -315,11 +330,19 @@ export function machineName(machine: RemoteMachine): string {
   return machine.coder ? `${machine.machine} (${remoteCopy.settings.coder})` : machine.machine;
 }
 
+/** The agents the runner drives through the Agent Client Protocol (runner 1.22), as people name them. */
+const ACP_AGENT_NAMES = new Map<string, string>([
+  ['gemini', 'Gemini CLI'],
+  ['opencode', 'OpenCode'],
+  ['copilot', 'GitHub Copilot CLI'],
+  ['cursor', 'Cursor CLI'],
+]);
+
 /** A coding agent's product name; one this app does not know shows as the hub names it. */
 export function agentName(agent: string | null | undefined): string {
   if (!agent || agent === 'claude') return 'Claude Code';
   if (agent === 'codex') return 'Codex';
-  return agent;
+  return ACP_AGENT_NAMES.get(agent) ?? agent;
 }
 
 /** The session's agent: Claude Code on a hub without `sessions_agents` or when it says none. */
@@ -355,24 +378,102 @@ export function openInTerminal(open: boolean, commands: readonly RemoteCommand[]
 }
 
 /** The models and efforts the computer's runner offers for an agent: none for one that says none. */
-export function agentPicks(machine: RemoteMachine | undefined, agent: CodingAgent): { models: string[]; efforts: string[] } {
+export function agentPicks(
+  machine: RemoteMachine | undefined,
+  agent: CodingAgent,
+): { models: string[]; efforts: string[]; modes: AgentMode[] } {
   const found = (machine?.agents ?? []).find((item) => item.id === agent);
-  return { models: found?.models ?? [], efforts: found?.efforts ?? [] };
+  return { models: found?.models ?? [], efforts: found?.efforts ?? [], modes: found?.modes ?? [] };
+}
+
+/**
+ * The agent modes to offer with a permission mode: one that edits unasked only with accept edits, one that
+ * approves everything by itself (`skip`, confirmed on its own) only where the computer allows it, the others
+ * with any. `auto` never stands for a mode that asks nothing. The hub refuses the rest.
+ */
+export function modesFor(modes: readonly AgentMode[], permission: PermissionMode): AgentMode[] {
+  return modes.filter((mode) => {
+    if (mode.kind === 'skip') return mode.allowed;
+    if (mode.kind === 'edits') return permission === 'acceptEdits';
+    return permission !== 'plan' || mode.kind === 'plan';
+  });
+}
+
+/** What the user did with the mode picker: nothing, picked "the agent's own mode", or picked a mode. */
+export type AgentModePick = { kind: 'none' } | { kind: 'standard' } | { kind: 'mode'; id: string };
+
+/**
+ * The confirmation of a mode that approves everything by itself, as a value bound to one message: its
+ * session, text, images, permission mode and the mode. It answers a message only if all of them are still the
+ * same, so it never applies to another text or session; it is dropped on a change of session and after the send.
+ */
+export interface SkipApproval {
+  session: string;
+  mode: string;
+  permission: PermissionMode;
+  text: string;
+  attachments: string[];
+}
+
+export type AgentModeDecision =
+  /** `agent_mode` absent from the body when undefined (nothing picked), null for the agent's own. */
+  | { action: 'send'; agent_mode: string | null | undefined; confirm: boolean }
+  | { action: 'confirm'; mode: AgentMode; approval: SkipApproval }
+  | { action: 'choose-again' };
+
+/**
+ * The composer's one decision about the mode (the twin of HubKit's `AgentModeSend`): no pick sends nothing about
+ * the mode, so a kept plan mode stays the hub's to keep or refuse; only an actual pick of the default sends the
+ * null; a picked mode that is no longer offered blocks the send; and `confirm_skip_all` comes from an approval
+ * bound to this very message, never from a skip mode being picked.
+ */
+export function decideAgentMode(
+  offered: readonly AgentMode[],
+  pick: AgentModePick,
+  approval: SkipApproval | null,
+  message: { session: string; text: string; attachments: string[]; permission: PermissionMode },
+): AgentModeDecision {
+  if (pick.kind === 'none') return { action: 'send', agent_mode: undefined, confirm: false };
+  if (pick.kind === 'standard') return { action: 'send', agent_mode: null, confirm: false };
+  const found = offered.find((mode) => mode.id === pick.id);
+  if (!found) return { action: 'choose-again' };
+  if (found.kind !== 'skip') return { action: 'send', agent_mode: found.id, confirm: false };
+  const bound: SkipApproval = { ...message, mode: found.id };
+  return sameApproval(approval, bound)
+    ? { action: 'send', agent_mode: found.id, confirm: true }
+    : { action: 'confirm', mode: found, approval: bound };
+}
+
+export function sameApproval(a: SkipApproval | null, b: SkipApproval): boolean {
+  return (
+    a !== null &&
+    a.session === b.session &&
+    a.mode === b.mode &&
+    a.permission === b.permission &&
+    a.text === b.text &&
+    a.attachments.length === b.attachments.length &&
+    a.attachments.every((item, index) => item === b.attachments[index])
+  );
+}
+
+/** Whether a mode of this id is one that approves everything by itself: the app asks to confirm it each time. */
+export function skipsEverything(modes: readonly AgentMode[], id: string): boolean {
+  return modes.some((mode) => mode.id === id && mode.kind === 'skip');
 }
 
 /** What a message ran with, as a short line: "sonnet · High"; null when it named nothing. */
-export function pickedLine(command: Pick<RemoteCommand, 'model' | 'effort'>): string | null {
-  const parts = [command.model, command.effort ? (remoteCopy.pick.efforts[command.effort] ?? command.effort) : null];
+export function pickedLine(command: Pick<RemoteCommand, 'model' | 'effort' | 'agent_mode'>): string | null {
+  const parts = [command.model, command.effort ? (remoteCopy.pick.efforts[command.effort] ?? command.effort) : null, command.agent_mode];
   const named = parts.filter((part): part is string => typeof part === 'string' && part !== '');
   return named.length > 0 ? named.join(' · ') : null;
 }
 
 /** The model and effort the session's latest message ran with (empty strings for the default). */
-export function latestPick(commands: readonly RemoteCommand[]): { model: string; effort: string } {
+export function latestPick(commands: readonly RemoteCommand[]): { model: string; effort: string; agentMode: string } {
   const last = [...commands]
     .filter((command) => command.kind === 'send' || command.kind === 'start')
     .sort((a, b) => (parseInstant(b.created_at)?.getTime() ?? 0) - (parseInstant(a.created_at)?.getTime() ?? 0))[0];
-  return { model: last?.model ?? '', effort: last?.effort ?? '' };
+  return { model: last?.model ?? '', effort: last?.effort ?? '', agentMode: last?.agent_mode ?? '' };
 }
 
 /** From this share of the context window the gauge warns and "Compact" is offered. */
@@ -396,6 +497,7 @@ export function startAgents(machine: RemoteMachine | undefined, offered: boolean
 export function agentNotes(agent: CodingAgent, supports: AgentSupports): string[] {
   if (agent === 'claude') return [];
   const copy = remoteCopy.agent;
+  if (ACP_AGENT_NAMES.has(agent)) return [copy.acpLimits];
   return agent === 'codex' ? [copy.codexLimits, ...(supports.prompts ? [] : [copy.codexNoPrompts])] : [];
 }
 

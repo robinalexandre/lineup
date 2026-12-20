@@ -46,6 +46,22 @@ extension Routes.Dev {
         keyed(Endpoint.send(.post, "/dev/prs/\(segment(id))/auto-merge", body: request, creating: true), idempotencyKey)
     }
 
+    /// Ask reviewers (`add`) and stop asking others (`remove`), at the head the app showed
+    /// (feature `dev_pr_manage`). Answers the PR.
+    public static func reviewers(
+        pr id: String, _ request: PullRequestReviewersRequest, idempotencyKey: String? = nil
+    ) -> Endpoint<PRResponse> {
+        keyed(Endpoint.send(.post, "/dev/prs/\(segment(id))/reviewers", body: request, creating: true), idempotencyKey)
+    }
+
+    /// Change the title and/or the description, at the head the app showed (feature
+    /// `dev_pr_manage`). Answers the PR.
+    public static func edit(
+        pr id: String, _ request: PullRequestEditRequest, idempotencyKey: String? = nil
+    ) -> Endpoint<PRResponse> {
+        keyed(Endpoint.send(.post, "/dev/prs/\(segment(id))/edit", body: request, creating: true), idempotencyKey)
+    }
+
     private static func keyed<Response>(_ endpoint: Endpoint<Response>, _ key: String?) -> Endpoint<Response> {
         key.map { endpoint.idempotencyKey($0) } ?? endpoint
     }
@@ -57,6 +73,30 @@ extension HubAbout {
     public var actsOnPullRequests: Bool {
         guard let features else { return false }
         return [HubFeature.devPrActions, .dev].allSatisfy { features.contains($0.rawValue) }
+    }
+
+    /// The hub edits a PR's title and description, asks and removes reviewers, and re-runs a
+    /// run's failed jobs alone: it lists `dev_pr_manage` besides the PR actions.
+    public var managesPullRequests: Bool {
+        guard let features else { return false }
+        return actsOnPullRequests && features.contains(HubFeature.devPrManage.rawValue)
+    }
+
+    /// The hub syncs the files marked viewed with GitHub: it lists `dev_pr_viewed` besides the PR actions.
+    public var marksFilesViewed: Bool { listsWithPullRequestActions(.devPrViewed) }
+
+    /// The hub adds a PR to the merge queue: it lists `dev_merge_queue` besides the PR actions.
+    public var queuesPullRequests: Bool { listsWithPullRequestActions(.devMergeQueue) }
+
+    /// The hub shows a PR's stack and opens a PR on top: it lists `dev_pr_stacks` besides the PR actions.
+    public var stacksPullRequests: Bool { listsWithPullRequestActions(.devPrStacks) }
+
+    /// The hub resolves review threads after a push: it lists `dev_thread_resolve` besides the PR actions.
+    public var resolvesThreadsAfterPush: Bool { listsWithPullRequestActions(.devThreadResolve) }
+
+    private func listsWithPullRequestActions(_ feature: HubFeature) -> Bool {
+        guard let features else { return false }
+        return actsOnPullRequests && features.contains(feature.rawValue)
     }
 
     /// The hub turns GitHub's auto-merge on and off: it lists `dev_auto_merge` besides the PR

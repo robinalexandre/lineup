@@ -27,6 +27,7 @@ extension AttentionReason {
         case .permission: TodayText.string("today.reason.permission")
         case .auth: TodayText.string("today.reason.auth")
         case .input: TodayText.string("today.reason.input")
+        case .toolRequest: TodayText.string("today.reason.tool_request")
         case .running: TodayText.string("today.reason.running")
         case .voted: TodayText.string("today.reason.voted")
         case .ciGreen: TodayText.string("today.reason.ci_green")
@@ -57,6 +58,7 @@ extension AttentionKind {
         case .deployment: TodayText.string("today.kind.deployment")
         case .terminal: TodayText.string("today.kind.terminal")
         case .channel: TodayText.string("today.kind.channel")
+        case .tool: TodayText.string("today.kind.tool")
         case .unknown: TodayText.string("today.kind.unknown")
         }
     }
@@ -65,7 +67,7 @@ extension AttentionKind {
     public var isFeminine: Bool {
         switch self {
         case .pr, .review, .issue, .task, .prompt, .terminal, .channel: true
-        case .build, .reminder, .handoff, .deployment, .unknown: false
+        case .build, .reminder, .handoff, .deployment, .tool, .unknown: false
         }
     }
 }

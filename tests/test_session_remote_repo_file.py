@@ -619,6 +619,34 @@ def test_a_secret_split_across_two_pieces_is_held_back_then_masked():
     sr._KNOWN_SECRETS.clear()
 
 
+def test_a_secret_cut_by_the_length_cap_shows_no_leading_part_even_at_the_end():
+    secret = "tok one " + "Zq9Xw2" * 4
+    sr._KNOWN_SECRETS.clear()
+    sr.note_secrets([secret])
+    assert sr.hold_secret_prefix("said: tok one Zq9Xw2Zq", True, cut=True) == "said: "
+    # Through Activity: masking shortens the text under the cap, so the slot's last
+    # characters (the cap fell in a value) would reach the hub at the final flush.
+    activity = sr.Activity(clock=lambda: 10.0)
+    activity._text("c1", "m:0", (secret + " ") * 150, append=True)
+    activity.final.add(("c1", "m:0"))
+    (item,) = activity.take(force=True)["c1"]
+    assert "tok one" not in item["text"] and "Zq9X" not in item["text"]
+    assert item["text"].endswith("***")
+    sr._KNOWN_SECRETS.clear()
+
+
+def test_a_secret_inside_a_longer_one_does_not_reveal_that_the_longer_one_began():
+    inner = "Zq9Xw2Zq9Xw2"
+    outer = "tok_" + inner + "_tail_Kp3"
+    sr._KNOWN_SECRETS.clear()
+    sr.note_secrets([inner, outer])
+    # The piece ends right after the inner value: masked first, "tok_***" would be sent.
+    assert sr.hold_secret_prefix("said: tok_" + inner, False) == "said: "
+    assert sr.hold_secret_prefix(f"said: {outer} ok", False) == "said: *** ok"
+    assert sr.hold_secret_prefix(f"said: {inner} ok", False) == "said: *** ok"
+    sr._KNOWN_SECRETS.clear()
+
+
 def test_a_big_stderr_is_read_bounded_and_a_cut_value_at_its_start_is_dropped(tmp_path):
     secret = "tok_" + "Zq9Xw2" * 4
     sr._KNOWN_SECRETS.clear()

@@ -19,11 +19,19 @@ public struct AgentCli: Codable, Hashable, Sendable, Identifiable {
     public var signedIn: Bool?
     public var canUpdate: Bool
     public var supports: [String]
+    /// The oldest release Lineup drives for an agent reached through ACP, that of the installed
+    /// version's release line (runner 1.23); `nil` for Claude Code and Codex and from an older runner.
+    public var minimum: String?
+    /// Whether the installed release is at or above `minimum`; `nil` when it cannot be told.
+    public var meetsMinimum: Bool?
 
     public init(
         id: String, installed: Bool = true, version: String? = nil, latest: String? = nil, outdated: Bool? = nil,
-        signedIn: Bool? = nil, canUpdate: Bool = false, supports: [String] = []
+        signedIn: Bool? = nil, canUpdate: Bool = false, supports: [String] = [], minimum: String? = nil,
+        meetsMinimum: Bool? = nil
     ) {
+        self.minimum = minimum
+        self.meetsMinimum = meetsMinimum
         self.id = id
         self.installed = installed
         self.version = version
@@ -35,9 +43,10 @@ public struct AgentCli: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, installed, version, latest, outdated, supports
+        case id, installed, version, latest, outdated, supports, minimum
         case signedIn = "signed_in"
         case canUpdate = "can_update"
+        case meetsMinimum = "meets_minimum"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -50,6 +59,8 @@ public struct AgentCli: Codable, Hashable, Sendable, Identifiable {
         signedIn = try? c.decodeIfPresent(Bool.self, forKey: .signedIn)
         canUpdate = (try? c.decodeIfPresent(Bool.self, forKey: .canUpdate)) ?? false
         supports = c.lossy(String.self, .supports)
+        minimum = try? c.decodeIfPresent(String.self, forKey: .minimum)
+        meetsMinimum = try? c.decodeIfPresent(Bool.self, forKey: .meetsMinimum)
     }
 }
 

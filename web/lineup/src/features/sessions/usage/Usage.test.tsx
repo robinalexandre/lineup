@@ -184,6 +184,55 @@ describe('the plan above Sessions', () => {
   });
 });
 
+describe('the Codex plan beside Claude’s', () => {
+  const codex: PlanUsage = {
+    warn_at: 80,
+    warning: true,
+    machines: [
+      {
+        machine: 'mac',
+        observed_at: at(-0.1),
+        source: 'codex',
+        windows: [
+          { kind: 'five_hour', used_percentage: 92, resets_at: at(1) },
+          { kind: 'seven_day', used_percentage: 40, resets_at: at(60) },
+        ],
+        warning: true,
+      },
+    ],
+    overall: {
+      windows: [
+        { kind: 'five_hour', used_percentage: 92, resets_at: at(1), machine: 'mac' },
+        { kind: 'seven_day', used_percentage: 40, resets_at: at(60), machine: 'mac' },
+      ],
+    },
+  };
+
+  it('shows its own strip under Claude’s, with its gauges and chip', async () => {
+    open('/sessions', { 'GET /hub/v1/sessions/usage': { body: { ...usage, codex } } });
+    const strip = await screen.findByRole('region', { name: 'Codex plan' });
+    const meters = within(strip).getAllByRole('meter');
+    expect(meters[0]).toHaveAccessibleName(/^5-hour window: 92% used, resets at /);
+    expect(meters[1]).toHaveAccessibleName(/^Week: 40% used, resets /);
+    expect(within(strip).getByText('Near limit')).toBeInTheDocument();
+    const claude = screen.getByRole('region', { name: 'Claude plan' });
+    expect(within(claude).getAllByRole('meter')[0]).toHaveAccessibleName(/^Week: 84% used/);
+  });
+
+  it('shows nothing of Codex on a hub that does not report it', async () => {
+    open('/sessions');
+    await screen.findByRole('region', { name: 'Claude plan' });
+    expect(screen.queryByRole('region', { name: 'Codex plan' })).toBeNull();
+  });
+
+  it('reads Codex when only Codex reported', async () => {
+    const onlyCodex = { ...usage, machines: [], overall: null, warning: false, codex };
+    open('/sessions', { 'GET /hub/v1/sessions/usage': { body: onlyCodex } });
+    expect(await screen.findByRole('region', { name: 'Codex plan' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Claude plan' })).toBeNull();
+  });
+});
+
 describe('a session’s share and API equivalent', () => {
   it('labels the dollar figure an API equivalent, never a bill', async () => {
     open(`/session/${SESSION_ID}`);

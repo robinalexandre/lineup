@@ -273,6 +273,9 @@ struct TodayActions {
         case .channel:
             // Nothing to answer here: the row opens Settings, where the chat says what to do.
             return ([openAction(item, primary: true)], [])
+        case .tool:
+            // Never answered from the row: the exact text is read first, in Connected tools (§39).
+            return ([openAction(item, primary: true)], [])
         case .unknown:
             guard TodayMapping.route(for: item) != nil else { return ([], []) }
             return ([openAction(item, primary: true)], [])

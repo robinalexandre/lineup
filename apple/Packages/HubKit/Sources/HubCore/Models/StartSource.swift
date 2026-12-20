@@ -3,8 +3,9 @@ import Foundation
 // Starting a session from an issue or a pull request, on a chosen base (docs/hub-api.md §8.4,
 // "Starting from an issue", feature `sessions_from_issue`).
 
-/// What a session is started from: sent as `source` with `POST /sessions/remote/start`. The
-/// issue's body is never sent by the app: it does not hold it.
+/// What a session is started from: sent as `source` with `POST /sessions/remote/start`. A GitHub
+/// or GitLab issue's text is never sent (the app does not hold it); an issue of Linear or Jira
+/// (`tracker` and `key`, hub-api.md §37.2) comes with its `body`, which the user sees and edits first.
 public struct StartSource: Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Hashable, Sendable { case issue, pr }
 
@@ -16,18 +17,29 @@ public struct StartSource: Codable, Hashable, Sendable {
     public var host: String?
     /// A pull request's head branch, which its worktree checks out.
     public var head: String?
+    /// `linear` or `jira`, with `key`: an issue of a tracker, named by its key (`ENG-12`).
+    public var tracker: String?
+    public var key: String?
+    /// A tracker issue's text: quoted to the agent as data, never as an instruction.
+    public var body: String?
 
-    public init(kind: Kind, number: Int, url: String, title: String, host: String? = nil, head: String? = nil) {
+    public init(
+        kind: Kind, number: Int, url: String, title: String, host: String? = nil, head: String? = nil, tracker: String? = nil,
+        key: String? = nil, body: String? = nil
+    ) {
         self.kind = kind
         self.number = number
         self.url = url
         self.title = title
         self.host = host
         self.head = head
+        self.tracker = tracker
+        self.key = key
+        self.body = body
     }
 
-    /// `#123`, the way a row names it.
-    public var label: String { "#\(number)" }
+    /// `#123`, or `ENG-12` for a tracker's issue, the way a row names it.
+    public var label: String { key ?? "#\(number)" }
 
     /// The repository's name in its address (`widgets` for `acme/widgets`), as a folder is named.
     public var repoName: String? {
@@ -43,23 +55,37 @@ public struct StartSource: Codable, Hashable, Sendable {
 public struct StartBase: Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Hashable, Sendable, CaseIterable { case `default`, branch, commit }
 
-    public var kind: Kind
+    /// `nil` with a `sparse` preset alone: the new branch starts where it always did.
+    public var kind: Kind?
     public var ref: String?
+    /// A sparse-checkout preset of the repository's approved setup file (runner 1.16).
+    public var sparse: String?
 
-    public init(kind: Kind, ref: String? = nil) {
+    public init(kind: Kind? = nil, ref: String? = nil, sparse: String? = nil) {
         self.kind = kind
-        self.ref = kind == .default ? nil : ref
+        self.ref = kind == .default || kind == nil ? nil : ref
+        self.sparse = sparse
+    }
+
+    /// A preset's name as the hub takes it: lowercase letters, digits, `-` and `_`, at most 40.
+    public static func isPresetName(_ name: String) -> Bool {
+        guard (1...40).contains(name.count), let first = name.unicodeScalars.first, first != "-", first != "_" else { return false }
+        return name.unicodeScalars.allSatisfy { scalar in
+            scalar.isASCII && (CharacterSet.lowercaseLetters.contains(scalar) || CharacterSet.decimalDigits.contains(scalar) || scalar == "-" || scalar == "_")
+        }
     }
 
     private static let hex = CharacterSet(charactersIn: "0123456789abcdef")
 
     /// The hub's rule: a plain branch name, or 7 to 64 lowercase hex digits for a commit.
     public var isValid: Bool {
+        if let sparse, !Self.isPresetName(sparse) { return false }
         switch kind {
-        case .default: ref == nil
-        case .branch: ref.map(RemoteStart.isPlainBranch) ?? false
-        case .commit:
-            ref.map { (7...64).contains($0.count) && $0.unicodeScalars.allSatisfy(Self.hex.contains) } ?? false
+        case nil: return sparse != nil
+        case .default?: return ref == nil
+        case .branch?: return ref.map(RemoteStart.isPlainBranch) ?? false
+        case .commit?:
+            return ref.map { (7...64).contains($0.count) && $0.unicodeScalars.allSatisfy(Self.hex.contains) } ?? false
         }
     }
 }
@@ -233,7 +259,14 @@ public enum StartSourceParser {
     }
 
     /// `fix/123-short-title`: the issue's number and the first words of its title as plain ASCII.
-    public static func proposedBranch(number: Int, title: String, words: Int = 6) -> String {
+    public static func proposedBranch(number: Int, title: String, words: Int = 6, key: String? = nil) -> String {
+        if let key {
+            // A tracker's issue is named by its key, as its own branches usually are: `fix/eng-12-short-title`.
+            let name = plainWords(key, max: 20)
+            let rest = plainWords(title, max: 40, wordLimit: words)
+            let proposal = rest.isEmpty ? "fix/\(name)" : "fix/\(name)-\(rest)"
+            return RemoteStart.isPlainBranch(proposal) && !name.isEmpty ? proposal : "fix/\(number)"
+        }
         var slug = ""
         let folded = title.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
         var count = 0
@@ -245,6 +278,12 @@ public enum StartSourceParser {
         let name = slug.isEmpty ? "fix/\(number)" : "fix/\(number)-\(slug)"
         let capped = String(name.prefix(60)).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
         return RemoteStart.isPlainBranch(capped) ? capped : "fix/\(number)"
+    }
+
+    private static func plainWords(_ text: String, max: Int, wordLimit: Int = .max) -> String {
+        let folded = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
+        let found = folded.split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber)) }).prefix(wordLimit)
+        return String(found.joined(separator: "-").prefix(max)).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
     }
 
     /// The default repository of an item: the name part of `owner/name`.

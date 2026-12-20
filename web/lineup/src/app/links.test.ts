@@ -101,6 +101,10 @@ describe('deep links', () => {
       ['repos', paths.repos('github-github.com', 'widgets'), 'hub://repos/github-github.com?q=widgets'],
       ['activity', paths.activity(), 'hub://activity'],
       ['project', paths.project('p0123456789ab'), 'hub://project/p0123456789ab'],
+      // Only the hub writes it (a followed tracker issue's push); the screen's own path is settings/trackers.
+      ['trackers', '/trackers', 'hub://trackers'],
+      // Only the hub writes it (the push of a connected tool's request); the screen's own path is settings/tools.
+      ['tools', '/tools', 'hub://tools'],
     ];
     for (const [, built, link] of cases) expect(built).toBe(webPathOf(link));
     expect(cases.map(([kind]) => kind).sort()).toEqual(Object.keys(DEEP_LINKS).sort());

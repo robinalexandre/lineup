@@ -6,6 +6,7 @@
  */
 
 import type { OutboxRequest } from '../shared/outbox';
+import { readRightsMcp, type RightsMcp } from './agentMcp';
 import type { HubClient } from './client';
 import type { ChangedFile, DiffHunk } from './dev';
 import type { SessionSummary } from './overview';
@@ -34,6 +35,10 @@ export interface AgentSupports {
   stop_task?: boolean;
   /** A session open in a terminal can be closed there and continued from here (runner 1.20); absent before. */
   take_over?: boolean;
+  /** The conversation can continue from before one of its messages, and fork (runner 1.23); absent before. */
+  rewind?: boolean;
+  /** The runner reads the commands and skills of a session's folder for the `/` menu (runner 1.23); absent before. */
+  slash?: boolean;
 }
 
 export interface MachineAgent {
@@ -43,6 +48,43 @@ export interface MachineAgent {
   models?: string[];
   /** The reasoning efforts its runner says it takes (runner 1.14); absent or [] = none offered. */
   efforts?: string[];
+  /** The modes an agent reached through ACP offers and Lineup knows the meaning of (runner 1.23); absent or [] = none. */
+  modes?: AgentMode[];
+}
+
+/**
+ * `ask`: it asks before it acts; `plan`: read only; `edits`: it edits unasked (goes with accept edits);
+ * `skip`: it approves everything by itself and nothing reviews it: never what auto means, only an explicit
+ * choice, confirmed for that one message, on a computer that allowed it (`allowed`).
+ */
+export type AgentModeKind = 'ask' | 'plan' | 'edits' | 'skip';
+
+export interface AgentMode {
+  id: string;
+  name: string;
+  kind: AgentModeKind;
+  /** Always true for a mode that asks; a `skip` one only while the computer's own switch allows it. */
+  allowed: boolean;
+}
+
+const AGENT_MODE_KINDS: readonly string[] = ['ask', 'plan', 'edits', 'skip'];
+
+function agentModes(value: unknown): AgentMode[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const found: AgentMode[] = [];
+  for (const item of value as unknown[]) {
+    if (typeof item !== 'object' || item === null) continue;
+    const mode = item as Record<string, unknown>;
+    if (typeof mode.id !== 'string' || typeof mode.kind !== 'string' || !AGENT_MODE_KINDS.includes(mode.kind)) continue;
+    found.push({
+      id: mode.id,
+      name: typeof mode.name === 'string' && mode.name ? mode.name : mode.id,
+      kind: mode.kind as AgentModeKind,
+      // A runner that does not say allows no mode that asks nothing.
+      allowed: mode.kind !== 'skip' || mode.allowed === true,
+    });
+  }
+  return found;
 }
 
 const EVERYTHING: AgentSupports = {
@@ -77,6 +119,8 @@ export interface RemoteMachine {
   ready: boolean;
   /** Shell commands from the app, the computer's own switch; null from a runner older than 1.3. */
   shell: ComputerSwitch;
+  /** Terminals from the app, the computer's own switch (runner 1.22); null before it says. */
+  terminal: ComputerSwitch;
   /** The hub expects a newer runner than this computer's; false on an older hub. */
   runner_needs_update: boolean;
   /** The worktree clean-up preview; null from a hub or a runner without it. */
@@ -254,6 +298,8 @@ export interface RemoteCommand {
   model?: string | null;
   /** The effort asked for (runner 1.14); null for the agent's default and on an older hub. */
   effort?: string | null;
+  /** The mode an ACP agent was asked to work in (runner 1.23); null for the agent's own and on an older hub. */
+  agent_mode?: string | null;
   /** Feature `sessions_queue` (§8.17): still waiting and not taken, so it can be edited, moved and merged. */
   editable?: boolean;
   /** Its place among the session's waiting messages (1 is taken first). */
@@ -348,6 +394,8 @@ export interface Rights {
   truncated: boolean;
   /** Runner 1.16: the repository's setup file and the variables' names; null from an older runner. */
   setup: RightsSetup | null;
+  /** Runner 1.22: the MCP servers and skills the run loaded (names, never a command); null from an older runner. */
+  mcp: RightsMcp | null;
 }
 
 export type SetupFileStatus = 'none' | 'approved' | 'not_approved' | 'changed' | 'invalid';
@@ -367,6 +415,16 @@ export interface SessionRights {
   rights: Rights | null;
   /** How shell commands from the app run on the session's computer; null on a hub without them. */
   shell: ShellRights | null;
+  /** What a terminal from the app may do there; null on a hub without terminals. */
+  terminal: TerminalRights | null;
+}
+
+export interface TerminalRights {
+  computer: ComputerSwitch;
+  idle_seconds: { app: number; input: number };
+  output_chars: number;
+  /** Always false: nothing a terminal showed or took is kept once it closes. */
+  kept_after_close: boolean;
 }
 
 export interface ShellRights {
@@ -441,10 +499,13 @@ function readAgents(raw: unknown): MachineAgent[] {
           ...(s.repo_setup === undefined ? {} : { repo_setup: bool(s.repo_setup) }),
           ...(s.stop_task === undefined ? {} : { stop_task: bool(s.stop_task) }),
           ...(s.take_over === undefined ? {} : { take_over: bool(s.take_over) }),
+          ...(s.rewind === undefined ? {} : { rewind: bool(s.rewind) }),
+          ...(s.slash === undefined ? {} : { slash: bool(s.slash) }),
         },
         // Absent from a hub or a runner older than races: the agent's default only.
         models: Array.isArray(a.models) ? a.models.filter((model): model is string => typeof model === 'string') : undefined,
         efforts: Array.isArray(a.efforts) ? a.efforts.filter((effort): effort is string => typeof effort === 'string') : undefined,
+        modes: agentModes(a.modes),
       };
     })
     .filter((agent): agent is MachineAgent => agent !== null);
@@ -485,6 +546,7 @@ export function readMachine(raw: unknown): RemoteMachine | null {
     runner_version: str(m.runner_version),
     ready: bool(m.ready),
     shell: switchOf(m.shell),
+    terminal: switchOf(m.terminal),
     runner_needs_update: bool(m.runner_needs_update),
     cleanup: readCleanup(m.cleanup),
     agents: readAgents(m.agents),
@@ -818,6 +880,7 @@ function readRights(raw: unknown): Rights | null {
       .filter((file): file is RightsFile => file !== null),
     truncated: bool(r.truncated),
     setup: readSetup(r.setup),
+    mcp: readRightsMcp(r.mcp),
   };
 }
 
@@ -844,6 +907,19 @@ export function readSessionRights(raw: unknown, sessionId: string): SessionRight
     reported_at: str(s.reported_at),
     rights: readRights(s.rights),
     shell: readShellRights(s.shell),
+    terminal: readTerminalRights(s.terminal),
+  };
+}
+
+function readTerminalRights(raw: unknown): TerminalRights | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const t = obj(raw);
+  const idle = obj(t.idle_seconds);
+  return {
+    computer: switchOf(t.computer),
+    idle_seconds: { app: positive(idle.app) ?? 300, input: positive(idle.input) ?? 1800 },
+    output_chars: positive(t.output_chars) ?? 200_000,
+    kept_after_close: t.kept_after_close === true,
   };
 }
 
@@ -893,6 +969,10 @@ export async function sendToSession(
     model?: string | null;
     /** Likewise one of its `efforts`, or null. Absent keys keep what the session's last message used. */
     effort?: string | null;
+    /** Likewise one of the agent's `modes` (ACP agents, runner 1.23), or null. */
+    agent_mode?: string | null;
+    /** True only with a mode of kind `skip` the user confirmed for this message. */
+    confirm_skip_all?: boolean;
     /** Sent where the hub lists `sessions_queue`: a failure of this message holds the ones behind it (§8.17). */
     pausable?: boolean;
     /** The user accepted that the session closes in the terminal it is open in: at the end of its turn, or at once with `now` (§8.17). */
@@ -945,6 +1025,9 @@ export interface StartSourceInput {
   base_repo?: string;
   /** Quoted to the agent as data, never as an instruction. */
   body?: string;
+  /** An issue of Linear or Jira (docs/hub-api.md §37.2): named by its key, on its own site. */
+  tracker?: 'linear' | 'jira';
+  key?: string;
 }
 
 /** Where the new branch starts (feature `sessions_from_issue`). */
@@ -972,6 +1055,10 @@ export async function startSession(
     /** One of the computer's `models` / `efforts` for that agent; left out for the default. */
     model?: string;
     effort?: string;
+    /** One of the agent's `modes` on that computer (ACP agents); left out for the agent's own. */
+    agent_mode?: string;
+    /** True only with a mode of kind `skip` the user confirmed for this session. */
+    confirm_skip_all?: boolean;
     /** Only to a hub with `sessions_from_issue`. */
     source?: StartSourceInput;
     base?: StartBaseInput;
@@ -1143,4 +1230,103 @@ export async function getActivity(
 
 export async function getRights(client: HubClient, sessionId: string, signal?: AbortSignal): Promise<SessionRights> {
   return readSessionRights(await client.request<unknown>(`/sessions/${enc(sessionId)}/rights`, { signal }), sessionId);
+}
+
+// --- Terminals (docs/hub-api.md §8.22) ---------------------------------------------------
+
+export type TerminalState = 'opening' | 'open' | 'closed';
+
+export interface Terminal {
+  id: string;
+  machine: string;
+  session_id: string;
+  state: TerminalState;
+  cols: number;
+  rows: number;
+  exit_code: number | null;
+  detail: string | null;
+}
+
+/** What a terminal said from an offset on. `reset`: the offset was no longer kept, start again here. */
+export interface TerminalRead {
+  terminal: Terminal;
+  data: string;
+  offset: number;
+  reset: boolean;
+}
+
+export function readTerminal(raw: unknown): Terminal | null {
+  const t = obj(raw);
+  const id = str(t.id);
+  if (!id) return null;
+  return {
+    id,
+    machine: str(t.machine) ?? '',
+    session_id: str(t.session_id) ?? '',
+    state: oneOf(t.state, ['opening', 'open', 'closed'] as const, 'closed'),
+    cols: num(t.cols, 80),
+    rows: num(t.rows, 24),
+    exit_code: typeof t.exit_code === 'number' ? t.exit_code : null,
+    detail: str(t.detail),
+  };
+}
+
+const terminalOf = (raw: unknown): Terminal => {
+  const terminal = readTerminal(obj(raw).terminal);
+  if (!terminal) throw new Error('The hub answered without a terminal.');
+  return terminal;
+};
+
+/** Opens a terminal in the session's folder; only after the user chose to (`confirmed: true`). */
+export async function openTerminal(
+  client: HubClient,
+  body: { session_id: string; cols: number; rows: number; confirmed: true },
+  idempotencyKey: string,
+): Promise<Terminal> {
+  return terminalOf(await client.request<unknown>('/sessions/remote/terminals', { method: 'POST', body, idempotencyKey }));
+}
+
+export async function readTerminalOutput(
+  client: HubClient,
+  id: string,
+  after: number,
+  wait: number,
+  signal?: AbortSignal,
+): Promise<TerminalRead> {
+  const raw = obj(
+    await client.request<unknown>(`/sessions/remote/terminals/${enc(id)}`, {
+      query: { after: String(after), wait: String(wait) },
+      signal,
+      etag: false,
+    }),
+  );
+  const terminal = terminalOf(raw);
+  return { terminal, data: str(raw.data) ?? '', offset: num(raw.offset, after), reset: bool(raw.reset) };
+}
+
+/** Keys the user typed, relayed to the shell and kept nowhere (no idempotency key: a key is a record). */
+export async function typeInTerminal(client: HubClient, id: string, data: string): Promise<void> {
+  await client.request<unknown>(`/sessions/remote/terminals/${enc(id)}/input`, {
+    method: 'POST',
+    body: { data },
+    idempotencyKey: false,
+  });
+}
+
+export async function resizeTerminal(client: HubClient, id: string, cols: number, rows: number): Promise<void> {
+  await client.request<unknown>(`/sessions/remote/terminals/${enc(id)}/resize`, {
+    method: 'POST',
+    body: { cols, rows },
+    idempotencyKey: false,
+  });
+}
+
+export async function closeTerminal(client: HubClient, id: string): Promise<Terminal> {
+  return terminalOf(
+    await client.request<unknown>(`/sessions/remote/terminals/${enc(id)}/close`, {
+      method: 'POST',
+      body: {},
+      idempotencyKey: false,
+    }),
+  );
 }

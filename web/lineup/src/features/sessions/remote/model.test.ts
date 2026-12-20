@@ -3,6 +3,8 @@ import { HubError } from '../../../api/errors';
 import { readActivity, readCommand, readPrompt, readSessionRights, readStatus, startingMode, type PromptQuestion } from '../../../api/sessionsRemote';
 import { inEnglish } from '../../../test/english';
 import {
+  agentPicks,
+  decideAgentMode,
   answersOf,
   base64Of,
   commandStateText,
@@ -11,15 +13,18 @@ import {
   liveView,
   mergeActivity,
   modeLabel,
+  modesFor,
   offersSessionScope,
   plainBranch,
   remoteErrorText,
   sendBlocker,
   shownCommands,
+  skipsEverything,
   sniffImage,
   toggled,
   versionAtLeast,
 } from './model';
+import type { SkipApproval } from './model';
 import { activityPage, commands, permissionPrompt, questionPrompt, remoteStatus, rights, riskyPrompt } from './testFixtures';
 
 beforeEach(() => inEnglish());
@@ -225,5 +230,105 @@ describe('what the screens say', () => {
     expect(plainBranch('feat export')).toBe(false);
     expect(plainBranch('-x')).toBe(false);
     expect(plainBranch('a..b')).toBe(false);
+  });
+});
+
+describe("the composer's one decision about an agent's mode", () => {
+  const offered = [
+    { id: 'default', name: 'Default', kind: 'ask', allowed: true },
+    { id: 'plan', name: 'Plan', kind: 'plan', allowed: true },
+    { id: 'yolo', name: 'YOLO', kind: 'skip', allowed: true },
+  ] as const;
+  const message = { session: 's1', text: 'Fix it', attachments: [] as string[], permission: 'default' as const };
+  const approval = (extra: Partial<SkipApproval> = {}): SkipApproval => ({ ...message, mode: 'yolo', ...extra });
+  const pick = (id: string) => ({ kind: 'mode', id }) as const;
+
+  it('sends nothing about the mode when nothing is picked, so a kept plan mode stays the hub’s', () => {
+    expect(decideAgentMode(offered, { kind: 'none' }, null, message)).toEqual({ action: 'send', agent_mode: undefined, confirm: false });
+    expect(decideAgentMode([], { kind: 'none' }, null, message)).toEqual({ action: 'send', agent_mode: undefined, confirm: false });
+  });
+
+  it('sends the null only for an actual pick of the default', () => {
+    expect(decideAgentMode(offered, { kind: 'standard' }, null, message)).toEqual({ action: 'send', agent_mode: null, confirm: false });
+  });
+
+  it('blocks the send when the picked mode is no longer offered', () => {
+    expect(decideAgentMode([offered[0]], pick('plan'), null, message).action).toBe('choose-again');
+    expect(decideAgentMode([offered[0]], pick('yolo'), approval(), message).action).toBe('choose-again');
+  });
+
+  it('confirms a mode that approves everything only with an approval bound to this very message', () => {
+    expect(decideAgentMode(offered, pick('plan'), null, message)).toEqual({ action: 'send', agent_mode: 'plan', confirm: false });
+    expect(decideAgentMode(offered, pick('yolo'), null, message).action).toBe('confirm');
+    expect(decideAgentMode(offered, pick('yolo'), approval(), message)).toEqual({ action: 'send', agent_mode: 'yolo', confirm: true });
+    // Cancelled (dropped), then another message: asks again. A take-over dialog in between keeps the same.
+    expect(decideAgentMode(offered, pick('yolo'), null, { ...message, text: 'Another' }).action).toBe('confirm');
+    expect(decideAgentMode(offered, pick('yolo'), approval(), message).action).toBe('send');
+  });
+
+  it('never covers another text, other images, another session or another permission mode', () => {
+    const kept = approval({ text: 'Run it', attachments: ['a:1'] });
+    const now = { ...message, text: 'Run it', attachments: ['a:1'] };
+    expect(decideAgentMode(offered, pick('yolo'), kept, now).action).toBe('send');
+    for (const changed of [
+      { ...now, text: 'Run it now' },
+      { ...now, attachments: ['a:1', 'b:2'] },
+      { ...now, attachments: [] },
+      { ...now, session: 's2' },
+      { ...now, permission: 'acceptEdits' as const },
+    ]) {
+      expect(decideAgentMode(offered, pick('yolo'), kept, changed).action).toBe('confirm');
+    }
+  });
+});
+
+describe('the models and modes an ACP agent offers', () => {
+  const gemini = {
+    id: 'gemini',
+    installed: true,
+    supports: { prompts: true },
+    models: ['auto-gemini-3'],
+    modes: [
+      { id: 'default', name: 'Default', kind: 'ask' },
+      { id: 'autoEdit', name: 'Auto edit', kind: 'edits' },
+      { id: 'yolo', name: 'YOLO', kind: 'skip', allowed: true },
+      { id: 'plan', name: 'Plan', kind: 'plan' },
+      { id: 'weird', name: 'Weird', kind: 'everything' },
+      'nonsense',
+    ],
+  };
+
+  it('reads the modes the hub lists and skips what it does not know', () => {
+    const status = readStatus({ ...remoteStatus, machines: [{ ...remoteStatus.machines[0], agents: [gemini] }] });
+    const picks = agentPicks(status.machines[0], 'gemini');
+    expect(picks.models).toEqual(['auto-gemini-3']);
+    expect(picks.modes.map((m) => m.id)).toEqual(['default', 'autoEdit', 'yolo', 'plan']);
+    expect(agentPicks(status.machines[0], 'cursor').modes).toEqual([]);
+  });
+
+  it('offers only the modes that go with the permission mode, as the hub checks them', () => {
+    const status = readStatus({ ...remoteStatus, machines: [{ ...remoteStatus.machines[0], agents: [gemini] }] });
+    const { modes } = agentPicks(status.machines[0], 'gemini');
+    const ids = (permission: Parameters<typeof modesFor>[1]) => modesFor(modes, permission).map((m) => m.id);
+    expect(ids('default')).toEqual(['default', 'yolo', 'plan']);
+    expect(ids('acceptEdits')).toEqual(['default', 'autoEdit', 'yolo', 'plan']);
+    // Auto never stands for a mode that asks nothing: it is no reason to offer or to hide one.
+    expect(ids('auto')).toEqual(ids('default'));
+    expect(ids('plan')).toEqual(['yolo', 'plan']);
+  });
+
+  it('offers a mode that approves everything by itself only where the computer allows it, and says which', () => {
+    const off = { ...gemini, modes: gemini.modes.map((m) => (typeof m === 'object' && m.id === 'yolo' ? { ...m, allowed: false } : m)) };
+    const silent = { ...gemini, modes: [{ id: 'yolo', name: 'YOLO', kind: 'skip' }] };
+    for (const agent of [off, silent]) {
+      const status = readStatus({ ...remoteStatus, machines: [{ ...remoteStatus.machines[0], agents: [agent] }] });
+      const { modes } = agentPicks(status.machines[0], 'gemini');
+      expect(modesFor(modes, 'default').map((m) => m.id)).not.toContain('yolo');
+    }
+    const status = readStatus({ ...remoteStatus, machines: [{ ...remoteStatus.machines[0], agents: [gemini] }] });
+    const { modes } = agentPicks(status.machines[0], 'gemini');
+    expect(skipsEverything(modes, 'yolo')).toBe(true);
+    expect(skipsEverything(modes, 'default')).toBe(false);
+    expect(skipsEverything(modes, 'unknown')).toBe(false);
   });
 });

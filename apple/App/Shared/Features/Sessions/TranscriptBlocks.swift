@@ -10,7 +10,11 @@ import SwiftUI
 struct PromptBlock: View {
     let message: Message
     var inAgent = false
+    /// "Revenir ici" and "Bifurquer d'ici" (hub-api.md §8.25); `nil` where the hub offers none.
+    var rewind: RewindActions?
     private let ages = RelativeAge()
+
+    private var offersRewind: Bool { rewind?.offers(message) == true }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
@@ -19,6 +23,18 @@ struct PromptBlock: View {
                     .imageScale(.small)
                     .accessibilityHidden(true)
                 Text(label)
+                if let rewind, offersRewind {
+                    Spacer(minLength: Spacing.s)
+                    Menu {
+                        RewindMenuItems(message: message, actions: rewind)
+                    } label: {
+                        Image(systemName: "ellipsis.circle").imageScale(.medium).contentShape(.rect)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .accessibilityLabel(SessionRewindCopy.string("rewind.action"))
+                    .accessibilityIdentifier("TranscriptPromptMenu")
+                }
             }
             .font(.hub.meta.weight(.semibold))
             .foregroundStyle(.secondary)
@@ -37,6 +53,7 @@ struct PromptBlock: View {
         .background(.fill.tertiary, in: .rect(cornerRadius: Radius.card, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+        .modifier(RewindAccessibility(message: message, actions: rewind))
     }
 
     private var label: String {

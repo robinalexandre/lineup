@@ -45,6 +45,9 @@
       "month": "2026-12",
       "calls": 0
     },
-    "created": "2026-12-09T08:00:00Z"
+    "created": "2026-12-09T08:00:00Z",
+    "hidden_count": 0,
+    "hidden": [],
+    "visited": []
   }
 }

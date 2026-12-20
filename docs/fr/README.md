@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 20d4ffc028c67583fb823e357fe9aa42256f29a6fc04c58cbe2c081709832692
+source-sha256: 74ee238fb2def408a69af8a48ce7334b9540ae1ac3db268634e3d18a36339941
 ---
 
 # Lineup
@@ -149,7 +149,7 @@ Tout est éteint tant que vous ne l'avez pas configuré, et l'assistant ne conna
 qui est allumé.
 
 <!-- features:start -->
-298 fonctions en 18 catégories, chacune en une ligne ici :
+314 fonctions en 18 catégories, chacune en une ligne ici :
 
 - **Il apprend à vous connaître** (13) : Avec le temps, il apprend comment vous vivez et travaillez, en fait plus avant que vous demandiez et vous demande moins : une pensée chaque matin, des habitudes qu'il vérifie face à ce que vous avez vraiment fait, des idées, de petites tâches qu'il propose de faire seul quand vous dites toujours oui, un portrait de vous que vous lisez puis adoptez ou écartez. Tout reste sur votre ordinateur.<br><img src="../images/features/learns.webp" width="420" alt="Il apprend à vous connaître">
 - **Il se souvient, et vous voyez tout** (14) : Il retient ce que vous lui dites, garde la trace de vos conversations passées et cherche dans vos propres notes avant de dire qu'il ne sait pas. Tout ce qu'il sait tient dans des fichiers que vous pouvez lire et ranger, et dans l'app sous forme de carte.<br><img src="../images/features/memory.webp" width="420" alt="Il se souvient, et vous voyez tout">
@@ -164,13 +164,13 @@ qui est allumé.
 - **Alimentation et santé** (17) : Un journal alimentaire à partir d'une photo, des programmes d'entraînement et leur lecteur, des recettes avec minuteurs, le poids, le sommeil, le cœur et le sport de Withings, le tout gardé sur votre serveur.<br><img src="../images/features/health.webp" width="420" alt="Alimentation et santé">
 - **Rappels et tâches** (7) : Des tâches programmées qui se taisent quand il n'y a rien de neuf, des rappels sur votre téléphone, dans un dépôt ou dans Rappels d'Apple.<br><img src="../images/features/tasks.webp" width="420" alt="Rappels et tâches">
 - **Web et navigateur** (23) : La recherche avec n'importe quel modèle, des pages lues de site en site, les pages hostiles repérées, des enquêtes, et un vrai Chrome pour les sites derrière votre connexion.<br><img src="../images/features/web.webp" width="420" alt="Web et navigateur">
-- **Travail et code** (56) : Pour qui code : vos sessions Claude Code suivies et pilotées depuis le téléphone, les pull requests avec leurs fichiers et leur conversation, des déploiements à approuver, des tâches de code qui finissent en pull request, une veille de sécurité, des passations qui se lancent seules, vos serveurs.<br><img src="../images/features/code.webp" width="420" alt="Travail et code">
+- **Travail et code** (71) : Pour qui code : vos sessions Claude Code suivies et pilotées depuis le téléphone, les pull requests avec leurs fichiers et leur conversation, des déploiements à approuver, des tâches de code qui finissent en pull request, une veille de sécurité, des passations qui se lancent seules, vos serveurs.<br><img src="../images/features/code.webp" width="420" alt="Travail et code">
 - **Argent** (7) : Vos placements, en lecture seule, Qonto et sa paperasse, vos locations, et toute banque ou outil de comptabilité doté d'un serveur MCP.
-- **Apps et services** (3) : Notes d'Apple et la connexion iCloud, tout service doté d'un serveur MCP.
+- **Apps et services** (4) : Notes d'Apple et la connexion iCloud, tout service doté d'un serveur MCP.
 - **Sécurité** (13) : Tenu par le code, quoi qu'on dise au modèle : ce qu'il lit ne peut pas le faire agir, chaque écriture est montrée d'abord, mot pour mot, et serrures, suppressions et monde extérieur attendent votre oui.<br><img src="../images/features/security.webp" width="420" alt="Sécurité">
 - **Auto-hébergement** (21) : Un assistant d'installation, n'importe quel modèle ou votre abonnement Claude, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
 
-**[Les 298 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
+**[Les 314 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
 <!-- features:end -->
 
 L'app native pour iPhone, iPad et Mac est
@@ -291,13 +291,14 @@ Chaque fonction ajoute ses propres règles par-dessus, décrites sur sa page :
 | [La mémoire sur la carte des connaissances](memory-notes.md#ce-quil-écrit-et-où) | Allumé par défaut avec la base de connaissances. Une copie de la mémoire, écrite seulement sur votre serveur ou dans un dossier qu'un dépôt de notes chiffre, et jamais envoyée vers un dépôt distant quand les notes y partent ; une ligne qui ressemble à une clé, un jeton ou un mot de passe ne devient pas une note. Le texte de chaque fait part une fois au modèle, comme des données, pour trouver ses sujets. |
 | [Les pensées de la nuit](dreams.md#règles) | Éteint par défaut. Deux appels au modèle sans outils ; ce que disent le journal, les notes, les événements et les rappels, ce sont des données. Une pensée ou un fait à retenir est une proposition racontée dans le point du matin, et rien n'est écrit dans la mémoire sans votre oui. |
 | [Ce que l'assistant apprend de vous](foresight.md#règles) | Éteint par défaut. Pas d'outils ; les pronostics ne sont dits qu'une fois qu'ils se révèlent justes, et ne font jamais agir. Le portrait n'est lu par les demandes qu'après votre propre oui, donné proprement, et son texte est celui de la nuit ; le score ne garde que des chiffres, si bien que les mots d'autrui n'atteignent jamais ce qui dure. |
-| [Sessions de code](../sessions.md#what-leaves-a-computer-and-what-the-hub-keeps) | Éteint par défaut. L'envoyeur de chaque ordinateur a son propre jeton, qui peut envoyer mais ne lit rien, et seulement pour sa propre machine ; il envoie les prompts, les réponses et les noms d'outils, jamais la sortie des outils, la réflexion ou les images, avec les secrets masqués selon les mêmes règles des deux côtés. Les sessions sont des données : aucun outil de l'assistant ne les lit. Parler à une session depuis l'app reste éteint tant qu'un ordinateur n'est pas activé dans l'app et sur l'ordinateur lui-même ; un jeton d'exécuteur à part ne lit que la file de son ordinateur, que seul le jeton de l'app remplit (jamais l'assistant, un mail ou une page) ; il ne tourne que dans les dossiers autorisés là-bas, et chaque demande de permission attend votre réponse dans l'app. Une commande shell `!` depuis l'app demande un troisième interrupteur, activé sur l'ordinateur lui-même (jamais par le hub), une app de confiance et votre confirmation de la commande exacte ; elle tourne dans le dossier de la session avec une limite de temps, tout son groupe de processus arrêté à la fin, et seule sa sortie, bornée et secrets masqués, quitte l'ordinateur ; une commande qui changerait des dépendances partagées avec le checkout principal demande une seconde fois. Un check en échec, un commentaire de revue, un conflit ou vos notes de revue sur son diff ne partent vers la session d'une pull request que sur votre tap, après lecture du message, seuls ou plusieurs dans un même message : les mots des autres (commentaires, lignes de log, le code) y sont cités comme des données, secrets masqués. Seule exception : un interrupteur par session, désactivé par défaut et activé seulement depuis une app de confiance, qui lui envoie ses checks en échec tout seul, dans le mode où l'agent demande avant d'agir, N fois au plus (2 par défaut, appliqué par le hub), et s'arrête avec une notification « à vous de jouer » au-delà, en cas de conflit ou quand la PR est fusionnée ou fermée ; chaque envoi automatique est listé sur la session. |
+| [Sessions de code](../sessions.md#what-leaves-a-computer-and-what-the-hub-keeps) | Éteint par défaut. L'envoyeur de chaque ordinateur a son propre jeton, qui peut envoyer mais ne lit rien, et seulement pour sa propre machine ; il envoie les prompts, les réponses et les noms d'outils, jamais la sortie des outils, la réflexion ou les images, avec les secrets masqués selon les mêmes règles des deux côtés. Les sessions sont des données : aucun outil de l'assistant ne les lit. Parler à une session depuis l'app reste éteint tant qu'un ordinateur n'est pas activé dans l'app et sur l'ordinateur lui-même ; un jeton d'exécuteur à part ne lit que la file de son ordinateur, que seul le jeton de l'app remplit (jamais l'assistant, un mail ou une page) ; il ne tourne que dans les dossiers autorisés là-bas, et chaque demande de permission attend votre réponse dans l'app. Une commande shell `!` depuis l'app demande un troisième interrupteur, activé sur l'ordinateur lui-même (jamais par le hub), une app de confiance et votre confirmation de la commande exacte ; elle tourne dans le dossier de la session avec une limite de temps, tout son groupe de processus arrêté à la fin, et seule sa sortie, bornée et secrets masqués, quitte l'ordinateur ; une commande qui changerait des dépendances partagées avec le checkout principal demande une seconde fois. Un terminal depuis l'app est un autre interrupteur de l'ordinateur lui-même (`terminal on`, éteint par défaut, jamais sous Windows), un appareil de confiance qui l'a ouvert et votre confirmation à chaque fois : aucun port n'est ouvert sur l'ordinateur, ce qui s'affiche est masqué avant de le quitter, ce que vous tapez et voyez n'est conservé nulle part et le terminal se ferme quand vous quittez, quand le shell se termine ou après 30 minutes sans touche. Un check en échec, un commentaire de revue, un conflit ou vos notes de revue sur son diff ne partent vers la session d'une pull request que sur votre tap, après lecture du message, seuls ou plusieurs dans un même message : les mots des autres (commentaires, lignes de log, le code) y sont cités comme des données, secrets masqués. Seule exception : un interrupteur par session, désactivé par défaut et activé seulement depuis une app de confiance, qui lui envoie ses checks en échec tout seul, dans le mode où l'agent demande avant d'agir, N fois au plus (2 par défaut, appliqué par le hub), et s'arrête avec une notification « à vous de jouer » au-delà, en cas de conflit ou quand la PR est fusionnée ou fermée ; chaque envoi automatique est listé sur la session. |
 | [Activité de dev](../dev-activity.md#what-it-may-not-do) | Éteint par défaut. Le webhook de GitHub est vérifié d'après sa signature sur le corps brut, et une adresse qui en envoie de mauvaises est mise à l'écart sans retarder les envois signés. Approuver, fusionner et relancer demandent leur propre réglage ; une fusion est refusée si la PR ne l'attend pas. Azure DevOps n'est jamais appelé. Le texte des tiers est de la simple donnée, et ce qui ressemble à une clé ou à un jeton est masqué dans les enregistrements et les journaux qu'il garde. |
 | [Automatisations](../automations.md#what-may-set-one-up-and-what-may-not) | Désactivées par défaut, et chaque automatisation est créée désactivée. Seules les routes de l'app les écrivent ; les créer, les changer et les activer demande un appareil de confiance (l'app Apple appairée avec un code de confiance, ou un navigateur après sa vérification par passkey), jamais l'assistant, un mail, une page, une issue ou un webhook. Un événement ne transmet que des faits vérifiés (un dépôt, un numéro, le nom d'un check ou d'un label), comme des données, jamais le texte d'une issue ou d'une PR ni le corps d'un webhook ; une exécution qu'il lance demande avant d'agir. Chaque webhook a son propre secret HMAC, les appels sont limités, et chaque automatisation tourne une fois par événement et au plus six fois par heure. |
 | [Tâches de code](../jobs.md#guardrails), [revue de nuit](../review.md) | Le coder n'a aucun des secrets de l'agent et ne peut toucher que ce que son jeton GitHub permet. Ce que disent ses sessions, ce sont des données, et seul votre propre message est transmis à l'une d'elles. La revue confie une journée de vos conversations au coder, et seulement à un dépôt privé. |
 | [Abonnement Claude](subscription.md#ce-que-claude-code-a-le-droit-de-faire-ici) | Claude Code ne sert que de modèle : ses propres outils sont coupés, les outils et les règles de l'agent s'appliquent. |
 | [Abonnement ChatGPT](chatgpt-subscription.md#ce-que-codex-a-le-droit-de-faire-ici) | Codex ne sert que de modèle : chacun de ses propres outils est coupé, une demande de lancer une commande le coupe, les outils et les règles de l'agent s'appliquent ; la connexion reste sur le serveur. |
 | [Plusieurs modèles](../models.md#keys-and-addresses) | Seule une app appairée ajoute, retire ou choisit un modèle, qui reçoit alors vos conversations et votre mémoire comme le modèle de `.env`. Une clé ou le jeton d'un abonnement est envoyé une fois et gardé sur le serveur (mode 600), jamais renvoyé ni écrit au journal. L'adresse d'un serveur local n'est appelée qu'en http(s) sur une adresse publique ou du réseau de la maison, jamais celle du serveur lui-même, une adresse link-local ou les métadonnées du cloud, vérifiée à chaque connexion, ses pages d'erreur jamais répétées. Les outils et toutes les règles ci-dessus restent les mêmes quel que soit le modèle qui répond. |
+| [Outils connectés](../mcp.md) | Le jeton d'un outil n'ouvre que l'adresse MCP, avec les droits que vous avez cochés, jusqu'à son expiration ou sa déconnexion ; il est gardé haché. L'outil ne lit rien de Pro, de confidentiel ni de ce que vous laissez de côté. Ce qu'il envoie n'arrive jamais à l'assistant : un message à une session attend votre accord sur son texte exact, depuis un appareil de confiance, ne part qu'une fois, et aucun accord permanent ne le couvre. |
 
 Ce qui sort de votre serveur, et vers qui : [docs/deployment.md](../deployment.md#data-that-leaves-the-server).
 
@@ -438,10 +439,16 @@ installation faite avant continue de marcher après `git pull` :
 Les tests couvrent le code sans le réseau, face à des services simulés. Ce qui **n'a pas
 encore été essayé avec le vrai service**, repris des pages des fonctions :
 
+- **Les fichiers gardés avant chaque message** : testés sur de vrais dépôts git, sous Linux
+  seulement ; jamais sur une vraie session, et rien dans les apps ne s'en sert encore.
 - **Les serveurs de dev d'une session** : testés face à un faux hub et à un faux `lsof` ;
-  jamais essayés avec un vrai serveur de dev sur un téléphone.
+  jamais essayés avec un vrai serveur de dev sur un téléphone ni dans un navigateur.
 - **Reprendre une session après la réinitialisation de sa limite d'usage** : testé face à un
   faux hub et à des relevés de forfait inventés ; aucune vraie limite n'a été atteinte.
+- **Les serveurs MCP et les skills d'un ordinateur** : les endroits que lisent Claude Code et
+  Codex sont écrits d'après leur documentation et testés sur des fichiers inventés ; jamais
+  essayés sur de vraies installations, et les fichiers de Codex ne sont lus que par un runner
+  en Python 3.11 ou plus récent.
 - **Telegram** : écrit d'après la documentation de la Bot API, testé seulement face à une
   imitation.
 - **Une autre sortie quand un site bloque** : testé seulement face à des sorties imitées et à
@@ -455,6 +462,11 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
 - **Mise en veille depuis l'app** : les `pmset sleepnow`, `systemctl suspend` et
   `SetSuspendState` de l'exécuteur n'ont été testés qu'avec la commande simulée
   ([sessions.md](../sessions.md#sleep-from-the-app)).
+- **Gemini CLI, OpenCode, GitHub Copilot CLI et la CLI de Cursor par ACP** : l'adaptateur
+  Agent Client Protocol de l'exécuteur n'a tourné que contre une doublure sur stdio, écrit
+  d'après la spécification du protocole et la table de lancement d'un autre client ; aucun
+  des quatre n'a tourné pour de vrai
+  ([sessions.md](../sessions.md#agents-through-the-agent-client-protocol)).
 - **Arrêter un seul sous-agent ou une seule tâche d'une session** : la requête de contrôle
   `stop_task` de Claude Code et les signes de réponse « coupée » de son flux n'ont été testés
   que contre des doublures, jamais sur une vraie exécution
@@ -462,6 +474,10 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
 - **Continuer une session de terminal depuis l'app** : la fermeture de Claude Code dans son
   terminal n'a été essayée avec un vrai que sur un Mac ; jamais sous Linux ni sous Windows, où
   il s'arrête aussitôt ([sessions.md](../sessions.md#from-the-app)).
+- **Un terminal dans le dossier d'une session, depuis l'app** : essayé avec un vrai
+  pseudo-terminal sous Linux et des doublures du hub ; jamais depuis un vrai téléphone ou
+  navigateur contre un vrai ordinateur, ni sur un Mac, ni sous Windows, où il n'est pas
+  proposé ([sessions.md](../sessions.md#from-the-app)).
 - **Ajouter un ordinateur en une commande** : lancé une fois sur un Mac contre un hub local,
   pour l'envoi seulement ; jamais avec l'exécuteur, en HTTPS, ni sous Linux ou Windows
   ([sessions.md](../sessions.md#adding-a-computer)).
@@ -479,6 +495,9 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   travail de fond qui suit son modèle ou se rabat sur celui du `.env`, n'ont tourné que face
   à des doublures des fournisseurs ; un abonnement Claude ou ChatGPT ajouté
   depuis l'app n'a jamais été connecté pour de vrai ([models.md](../models.md)).
+- **Outils connectés (MCP)** : essayés face à un serveur lancé en local avec des données
+  inventées, depuis le client MCP officiel et du simple HTTP ; jamais depuis un vrai Claude
+  Code, un autre client ou un serveur public ([mcp.md](../mcp.md)).
 - **Apple Santé** : le côté serveur (les routes d'envoi, la fusion avec Withings) a tourné
   face à une app simulée seulement ; les lectures HealthKit de l'app et la livraison en
   arrière-plan n'ont jamais tourné sur un appareil depuis ce dépôt
@@ -579,8 +598,9 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   session, sa conversation et ses actions, plusieurs points envoyés à une session en un seul
   message, et les déploiements qui attendent une relecture ont été essayés face à des
   réponses de GitHub enregistrées et aux hubs simulés des apps seulement ; les appels qui
-  passent une PR prête ou en brouillon, ou activent ou coupent son auto-merge, n'ont jamais
-  atteint GitHub ([dev-activity.md](../dev-activity.md)).
+  passent une PR prête ou en brouillon, activent ou coupent son auto-merge, demandent ou
+  retirent des relecteurs, modifient son titre et sa description, ou relancent les jobs en
+  échec d'une exécution, n'ont jamais atteint GitHub ([dev-activity.md](../dev-activity.md)).
 - **La mémoire sur la carte des connaissances** : reprise d'un déploiement privé où elle
   tourne avec GitHub et le conteneur kb ; depuis ce dépôt, seulement face à un GitHub et un
   modèle simulés.

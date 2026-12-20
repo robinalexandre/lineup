@@ -522,6 +522,9 @@ class Settings(BaseSettings):
     # docs/models.md). Kept in DATA_DIR/models.json; the model above stays listed as the
     # server's own and answers while no other is picked. Off: this model alone.
     models_in_app: bool = True
+    # With the hub: other tools may be connected to Lineup over MCP (hub_mcp.py, docs/mcp.md),
+    # each with a token made in the app. No tool is reached before the first token exists.
+    connected_tools: bool = True
 
     # --- Home Assistant (optional: without a token, the home tools are off) ------------
     ha_url: str = "http://homeassistant.local:8123"

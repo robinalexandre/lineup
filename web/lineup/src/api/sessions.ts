@@ -149,6 +149,8 @@ export interface Message {
   duration_ms: number | null;
   /** A `shell_output`'s exit status 0; null on the other kinds, absent on an older hub. */
   ok?: boolean | null;
+  /** A prompt's id for a rewind or a fork (§8.25); null on the other kinds, absent on an older hub. */
+  uuid?: string | null;
 }
 
 export interface MessagesPage {
@@ -239,6 +241,8 @@ export interface MachineUsage {
   /** Running windows, tightest first; empty when every one has reset since. */
   windows: UsageWindow[];
   warning: boolean;
+  /** The account these windows were read for, when it is not the computer's own (runner 1.23). */
+  account?: string;
 }
 
 /** `GET /sessions/usage`. */
@@ -247,6 +251,8 @@ export interface PlanUsage {
   machines: MachineUsage[];
   overall: { windows: UsageWindow[] } | null;
   warning: boolean;
+  /** The Codex plan's windows, the same shape; absent until a computer reported them. */
+  codex?: PlanUsage;
 }
 
 export function getPlanUsage(client: HubClient, signal?: AbortSignal): Promise<PlanUsage> {

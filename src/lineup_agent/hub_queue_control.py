@@ -173,7 +173,7 @@ def merge(queue: Any, ids: list[str], limit: int) -> dict[str, Any]:
     for row in rows.values():
         _editable(row)
     first = next(iter(rows.values()))
-    same = ("session_id", "machine", "permission_mode", "model", "effort", "agent")
+    same = ("session_id", "machine", "permission_mode", "model", "effort", "agent", "agent_mode")
     if any(row[k] != first[k] for row in rows.values() for k in same):
         raise ControlRefused(
             409, "mixed", "These messages differ in session, mode, model or effort: not merged."

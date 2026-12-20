@@ -1,0 +1,53 @@
+.git {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+
+.git__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+}
+
+.git__files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 12rem;
+  overflow: auto;
+}
+
+.git__status {
+  display: inline-block;
+  min-width: 2ch;
+  opacity: 0.7;
+}
+
+.git__output {
+  margin: 0;
+  max-height: 14rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: var(--space-2, 8px);
+  border-radius: var(--radius-s, 6px);
+  background: var(--fill-secondary, rgba(127, 127, 127, 0.12));
+}
+
+.git__confirm,
+.git__failed,
+.git__pr {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  padding: var(--space-3, 12px);
+  border-radius: var(--radius-m, 10px);
+  border: 1px solid var(--separator, rgba(127, 127, 127, 0.3));
+}
+
+.git__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+}

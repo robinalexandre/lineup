@@ -31,8 +31,10 @@ import { SessionsRemoteBar } from './remote/entry';
 import { RightsView } from './remote/RightsView';
 import { TranscriptView } from './TranscriptView';
 import { ChangesView } from './changes/ChangesView';
+import { FilesView } from './files/FilesView';
 import { ComputersStrip } from './computers/ComputersStrip';
 import { PlanUsageStrip } from './usage/PlanUsageStrip';
+import { StatsCard } from './usage/StatsCard';
 import { RacesStrip } from './race/RacesStrip';
 import './sessions.css';
 
@@ -45,7 +47,7 @@ function messageOf(value: string | null): number | null {
   return Number(value);
 }
 
-export function SessionsScreen({ rights = false, changes = false }: { rights?: boolean; changes?: boolean } = {}) {
+export function SessionsScreen({ rights = false, changes = false, files = false }: { rights?: boolean; changes?: boolean; files?: boolean } = {}) {
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
   const now = useNow(60_000);
@@ -132,6 +134,7 @@ export function SessionsScreen({ rights = false, changes = false }: { rights?: b
       <AutomationsLink />
       <RacesStrip />
       <PlanUsageStrip />
+      <StatsCard />
       <ComputersStrip />
       <div className="sessions-field">
         <Icon name="search" size={14} />
@@ -186,6 +189,8 @@ export function SessionsScreen({ rights = false, changes = false }: { rights?: b
     <RightsView key={`${id}/rights`} sessionId={id} />
   ) : id && changes ? (
     <ChangesView key={`${id}/changes`} sessionId={id} file={params.get('file')} />
+  ) : id && files ? (
+    <FilesView key={`${id}/files`} sessionId={id} file={params.get('file')} />
   ) : id ? (
     <TranscriptView key={`${id}/${stream}`} sessionId={id} stream={stream} message={message} keep={params} findSignal={findSignal} />
   ) : (
@@ -194,7 +199,7 @@ export function SessionsScreen({ rights = false, changes = false }: { rights?: b
     </div>
   );
 
-  const focused = hiddenList && Boolean(id) && !rights && !changes;
+  const focused = hiddenList && Boolean(id) && !rights && !changes && !files;
   return (
     <div className={`sessions-focus${focused ? ' is-list-hidden' : ''}`}>
       <ListDetail list={list} detail={detail} hasSelection={Boolean(id)} backTo={listPath(params)} backLabel={sessionsCopy.title} />

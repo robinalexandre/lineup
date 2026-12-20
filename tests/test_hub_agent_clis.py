@@ -70,9 +70,12 @@ def test_a_scan_is_handed_over_once_and_answered_in_yes_and_no(client, app_token
         "outdated",
         "signed_in",
         "can_update",
+        "minimum",
+        "meets_minimum",
         "supports",
     }
     assert second["version"] is None and second["signed_in"] is None
+    assert first["minimum"] is None and first["meets_minimum"] is None
 
 
 def test_the_checks_and_the_log_are_kept_clean(client, app_token, runner):

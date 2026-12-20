@@ -3372,6 +3372,27 @@ _log = logging.getLogger(__name__)
 _EXAMPLE_PASSWORDS = {"password", "passwd", "pass", "pwd", "secret", "changeme", "example"}
 _LOCAL_HOSTS = ("localhost", "127.", "0.0.0.0", "[::1]", "::1", "host.docker.internal")  # noqa: S104
 _HOST = re.compile(r"[A-Za-z0-9.\-]*|\[[0-9A-Fa-f:]*\]")
+# Drawn as nothing though their category says otherwise: the blank braille pattern, the object
+# replacement character, a filler of Khitan script and a notehead with no head.
+_BLANK = frozenset("\u2800\ufffc\U00016fe4\U0001d159")
+_LINE_ENDS = re.compile("\r\n|[\r\x85\u2028\u2029]")
+
+
+def plainly_shown(text: str) -> str:
+    """``text`` with only what a reader sees: no tag character (a flag's included), variation
+    selector, joiner, direction mark, filler or private or unassigned character; every line
+    break a ``\\n``. For a text someone approves on what they read: what may be drawn as nothing
+    goes, though an emoji made of several then shows as its parts."""
+    text = _LINE_ENDS.sub("\n", text)
+    return "".join(ch for ch in text if _plain(ch))
+
+
+def _plain(ch: str) -> bool:
+    if ch in "\n\t":
+        return True
+    if not _shown(ch) or ch in _BLANK:
+        return False
+    return unicodedata.category(ch) not in ("Cc", "Cn", "Co", "Zl", "Zp")
 
 
 def holds_key(text: str) -> bool:

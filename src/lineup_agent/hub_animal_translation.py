@@ -1,4 +1,4 @@
-"""The Hub's animal translation, beta (docs/hub-api.md §37): the recordings of one animal
+"""The Hub's animal translation, beta (docs/hub-api.md §40): the recordings of one animal
 tagged with their context (``AnimalSoundStore``), where the training stands, and the
 guess for a new recording once enough is learned.
 

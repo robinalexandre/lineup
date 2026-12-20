@@ -27,6 +27,10 @@ struct NewSessionSheet: View {
     /// Empty is the agent's default.
     @State private var model = ""
     @State private var effort = ""
+    /// An ACP agent's own mode; empty is its own default. A mode that approves everything by itself is
+    /// confirmed for this start alone (`skipApproval`), never remembered, and dropped by "Create another".
+    @State private var agentMode = ""
+    @State private var skipApproval: SkipApproval?
     @State private var text = ""
     @State private var isStarting = false
     @State private var problem: String?
@@ -41,6 +45,8 @@ struct NewSessionSheet: View {
     @State private var prefillApplied = false
     @State private var baseChoice = BaseChoice.checkout
     @State private var baseRef = ""
+    /// A sparse-checkout preset of the folder's approved setup file; empty is the whole repository.
+    @State private var sparse = ""
     /// "Create another" keeps the sheet open after a start.
     @State private var another = false
     @State private var editingTemplate = false
@@ -80,6 +86,20 @@ struct NewSessionSheet: View {
         case .branch: StartBase(kind: .branch, ref: trimmedBaseRef)
         case .commit: StartBase(kind: .commit, ref: trimmedBaseRef.lowercased())
         }
+    }
+    /// The sparse presets of the chosen folder's approved setup file (runner 1.16); none for an older
+    /// hub or runner, a folder without a file, a pull request, a race or a start with no new branch.
+    private var presets: [String] {
+        guard !racing, !isPullRequest, !effectiveBranch.isEmpty, chosen?.supports(agent).repoSetup == true else { return [] }
+        return chosen?.repos.first { $0.id == repo }?.sparse ?? []
+    }
+    private var shownSparse: String? { presets.contains(sparse) ? sparse : nil }
+    /// The base to send: the one picked, and the preset chosen; a preset alone leaves the branch
+    /// starting where it always did.
+    private var startBase: StartBase? {
+        let picked = offersSource && !isPullRequest ? base : nil
+        guard let shownSparse else { return picked }
+        return StartBase(kind: picked?.kind, ref: picked?.ref, sparse: shownSparse)
     }
     /// A base needs the branch to make from it, a valid ref, and a runner that can start from one.
     private var baseProblem: String? {
@@ -128,7 +148,7 @@ struct NewSessionSheet: View {
             sourceText = picked.url
             if let name = picked.repoName, let match = chosen?.repos.first(where: { $0.id == name }) { repo = match.id }
             if picked.kind == .issue {
-                let proposal = StartSourceParser.proposedBranch(number: picked.number, title: picked.title)
+                let proposal = StartSourceParser.proposedBranch(number: picked.number, title: picked.title, key: picked.key)
                 if branch.isEmpty || branch == proposedBranch { branch = proposal }
                 proposedBranch = proposal
                 if baseChoice == .checkout, runnerTakesBase { baseChoice = .default }
@@ -154,9 +174,22 @@ struct NewSessionSheet: View {
     /// Only the agents the computer's runner found, on a hub that names them.
     private var agents: [MachineAgent] { chosen?.startAgents(offered: capabilities.drivesOtherAgents) ?? MachineAgent.claudeOnly }
 
+    /// The agent's own modes that go with the permission mode picked; the hub refuses the rest.
+    private var agentModes: [AgentMode] { racing ? [] : (chosen?.agentModes(for: agent, permission: mode) ?? []) }
+    private var shownAgentMode: AgentMode? { agentModes.first { $0.id == agentMode } }
+    private var skipping: Bool { shownAgentMode?.skipsEverything == true }
+    /// What a confirmation would be bound to: this computer, folder, mode, permission mode and text. A
+    /// confirmation for anything else (another text, another folder) no longer counts.
+    private var skipBound: SkipApproval? {
+        guard let shown = shownAgentMode, shown.skipsEverything else { return nil }
+        return SkipApproval(
+            sessionID: "start:\(machine)/\(repo)", modeID: shown.id, permission: mode, text: trimmedText, attachments: [])
+    }
+    private var skipConfirmed: Bool { skipBound != nil && skipApproval == skipBound }
+
     private var canStart: Bool {
         guard !isStarting, chosen != nil, !(chosen?.repos.isEmpty ?? true), branchIsValid, !trimmedText.isEmpty || source != nil,
-            baseProblem == nil
+            baseProblem == nil, !skipping || skipConfirmed
         else { return false }
         if source?.kind == .pr, !runnerTakesBase { return false }
         if racing {
@@ -262,6 +295,7 @@ struct NewSessionSheet: View {
                         .foregroundStyle(Color.hub.statusAttentionText)
                 }
                 if offersSource, !isPullRequest { baseRows }
+                if !presets.isEmpty { sparseRows }
                 Picker(SessionsRemoteCopy.string("sessions.remote.composer.mode"), selection: $mode) {
                     ForEach(remote.overview?.permissionModes ?? RemoteOverview.knownModes, id: \.self) { mode in
                         Text(SessionsRemoteCopy.mode(mode)).tag(mode)
@@ -280,6 +314,24 @@ struct NewSessionSheet: View {
                         ForEach(efforts, id: \.self) { Text(verbatim: $0).tag($0) }
                     }
                     .accessibilityIdentifier("NewSessionEffort")
+                }
+                if !agentModes.isEmpty {
+                    Picker(
+                        SessionsRemoteCopy.string("sessions.remote.composer.agent_mode"),
+                        selection: Binding(get: { shownAgentMode?.id ?? "" }, set: { agentMode = $0; skipApproval = nil })
+                    ) {
+                        Text(SessionsRemoteCopy.string("sessions.remote.composer.agent_mode.default")).tag("")
+                        ForEach(agentModes) { item in
+                            Text(verbatim: SessionsRemoteCopy.agentModeLabel(item)).tag(item.id)
+                        }
+                    }
+                    .accessibilityIdentifier("NewSessionAgentMode")
+                }
+                if skipping {
+                    Toggle(
+                        SessionsRemoteCopy.string("sessions.remote.composer.skip_confirm"),
+                        isOn: Binding(get: { skipConfirmed }, set: { skipApproval = $0 ? skipBound : nil }))
+                        .accessibilityIdentifier("NewSessionSkipConfirm")
                 }
                 if forkNote {
                     Text(SessionsRemoteCopy.string("sessions.remote.new.fork.mode"))
@@ -356,6 +408,9 @@ struct NewSessionSheet: View {
                         .font(.hub.footnote)
                         .foregroundStyle(.secondary)
                 }
+                if source.tracker != nil {
+                    trackerText
+                }
                 if source.kind == .issue {
                     Button(SessionsRemoteCopy.string("sessions.remote.template.edit")) { editingTemplate = true }
                         .accessibilityIdentifier("NewSessionTemplate")
@@ -390,6 +445,40 @@ struct NewSessionSheet: View {
         }
     }
 
+    /// An issue of Linear or Jira (hub-api.md §37.2): its title and its text, both editable before the
+    /// start. The hub quotes them in the first message under a line saying they are data, not
+    /// instructions; clearing the text sends none.
+    @ViewBuilder
+    private var trackerText: some View {
+        TextField(
+            SessionsRemoteCopy.string("sessions.remote.new.source.title"),
+            text: Binding(
+                get: { source?.title ?? "" },
+                set: { title in
+                    source?.title = String(title.prefix(200))
+                    if let current = source, branch.isEmpty || branch == proposedBranch {
+                        let proposal = StartSourceParser.proposedBranch(number: current.number, title: current.title, key: current.key)
+                        branch = proposal
+                        proposedBranch = proposal
+                    }
+                })
+        )
+        .accessibilityIdentifier("NewSessionSourceTitle")
+        if source?.body != nil {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text(SessionsRemoteCopy.string("sessions.remote.new.source.body")).font(.hub.footnote).foregroundStyle(.secondary)
+                TextEditor(
+                    text: Binding(
+                        get: { source?.body ?? "" },
+                        set: { source?.body = String($0.prefix(4_000)) })
+                )
+                .frame(minHeight: 120)
+                .accessibilityIdentifier("NewSessionSourceBody")
+                Text(SessionsRemoteCopy.string("sessions.remote.new.source.body.help")).font(.hub.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     /// Where a new branch starts: the folder's checkout (as before), the default branch, a local or
     /// remote branch, or a commit.
     @ViewBuilder
@@ -419,6 +508,19 @@ struct NewSessionSheet: View {
         if let baseProblem {
             Text(baseProblem).font(.hub.footnote).foregroundStyle(Color.hub.statusAttentionText)
         }
+    }
+
+    /// The folder's sparse-checkout presets, offered only when it has some.
+    @ViewBuilder
+    private var sparseRows: some View {
+        Picker(SessionsRemoteCopy.string("sessions.start.sparse"), selection: $sparse) {
+            Text(SessionsRemoteCopy.string("sessions.start.sparse.all")).tag("")
+            ForEach(presets, id: \.self) { Text(verbatim: $0).tag($0) }
+        }
+        .accessibilityIdentifier("NewSessionSparse")
+        Text(SessionsRemoteCopy.string("sessions.start.sparse.help"))
+            .font(.hub.footnote)
+            .foregroundStyle(.secondary)
     }
 
     /// The race: a switch, then 2 to 4 runs of an agent and a model the computer offers, what it
@@ -485,6 +587,8 @@ struct NewSessionSheet: View {
             if chosen?.supports(agent).prompts != true {
                 lines.append(SessionsRemoteCopy.string("sessions.remote.agent.codex.no_prompts"))
             }
+        } else if MachineAgent.isACP(agent) {
+            lines.append(SessionsRemoteCopy.string("sessions.remote.agent.acp.limits"))
         }
         return lines.joined(separator: " ")
     }
@@ -505,6 +609,10 @@ struct NewSessionSheet: View {
         if !agents.contains(where: { $0.id == agent }) { agent = agents.first?.id ?? MachineAgent.claude }
         if !chosen.models(for: agent).contains(model) { model = "" }
         if !chosen.efforts(for: agent).contains(effort) { effort = "" }
+        if !chosen.agentModes(for: agent, permission: mode).contains(where: { $0.id == agentMode }) {
+            agentMode = ""
+            skipApproval = nil
+        }
         for index in raceRuns.indices {
             if !agents.contains(where: { $0.id == raceRuns[index].agent }) { raceRuns[index].agent = agents.first?.id ?? MachineAgent.claude }
             if !chosen.models(for: raceRuns[index].agent).contains(raceRuns[index].model) { raceRuns[index].model = "" }
@@ -524,7 +632,8 @@ struct NewSessionSheet: View {
             machine: machine, repo: repo.isEmpty ? nil : repo,
             branch: fromSource?.kind == .pr || trimmedBranch.isEmpty ? nil : trimmedBranch,
             text: String(trimmedText.prefix(20_000)), permissionMode: mode == "default" ? nil : mode, agent: agent,
-            source: fromSource, base: offersSource && !isPullRequest ? base : nil, model: model, effort: effort)
+            source: fromSource, base: startBase, model: model, effort: effort, agentMode: shownAgentMode?.id,
+            confirmSkipAll: skipConfirmed)
         Task {
             defer { isStarting = false }
             do throws(APIError) {
@@ -540,13 +649,18 @@ struct NewSessionSheet: View {
                 router.open(.sessions(.transcript(id: command.sessionID, message: nil)))
             } catch {
                 problem = SessionsRemoteCopy.message(for: error)
+                // The same key on a lost connection (a retry starts once); a new one after a definite refusal.
+                if !error.isConnectivity { key = UUID().uuidString.lowercased() }
                 if error.sessionRemoteRefusal != nil { await remote.refreshOverview() }
             }
         }
     }
 
     /// "Create another": the source, branch and message go; the computer, folder, mode and base stay.
+    /// A mode that approves everything by itself never stays: it is chosen and confirmed again.
     private func reset() {
+        agentMode = ""
+        skipApproval = nil
         source = nil
         sourceText = ""
         branch = ""

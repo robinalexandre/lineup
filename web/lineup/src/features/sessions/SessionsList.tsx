@@ -4,7 +4,7 @@
  * is empty). Pages load as the end of the list comes into view.
  */
 
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { isHubError } from '../../api/errors';
 import type { SessionSummary } from '../../api/overview';
@@ -40,6 +40,9 @@ import {
 } from './model';
 import { useDebounced, useFacets, useOnVisible, useSessionSearch, useSessionsList } from './queries';
 import { SessionRow } from './SessionRow';
+import { workersCopy } from './workers/copy';
+import { nestWorkers } from './workers/model';
+import './workers/workers.css';
 
 // --- Filters -------------------------------------------------------------------------------
 
@@ -240,7 +243,16 @@ export function SessionsListPane({
   const prompts = usePendingPrompts().data;
   const groups = useMemo(() => {
     const waiting = new Set((prompts ?? []).filter((prompt) => prompt.state === 'pending').map((prompt) => prompt.session_id));
-    return groupByPlace(dedupe(sessions).filter((session) => !session.pinned || filter.archived), (session) => sessionWorkStatus(session, { waitingPrompts: waiting.has(session.id) ? 1 : 0 }));
+    const own = (session: SessionSummary) => sessionWorkStatus(session, { waitingPrompts: waiting.has(session.id) ? 1 : 0 });
+    const { roots, under } = nestWorkers(dedupe(sessions).filter((session) => !session.pinned || filter.archived));
+    const workers = (session: SessionSummary) => under.get(session.id) ?? [];
+    // A group says what its workers need too, wherever they are in it.
+    const tree = groupByPlace(
+      roots,
+      (session) => mostUrgent([own(session), ...workers(session).map((row) => own(row.session))]),
+      (session) => 1 + workers(session).length,
+    );
+    return { tree, workers, own };
   }, [sessions, prompts, filter.archived]);
   const pinned = useMemo(() => (filter.archived ? [] : dedupe(sessions).filter((session) => session.pinned)), [sessions, filter.archived]);
   const sources = list.data?.pages[0]?.data.sources;
@@ -278,7 +290,7 @@ export function SessionsListPane({
             </ul>
           </section>
         ) : null}
-        {groups.map((computer, index) => {
+        {groups.tree.map((computer, index) => {
           const computerFolded = folds.isFolded('computer', computer.machine);
           return (
             <section key={computer.machine} className="place-computer" aria-labelledby={`sessions-computer-${index}`}>
@@ -326,16 +338,40 @@ export function SessionsListPane({
                           </h4>
                           {branchFolded ? null : (
                             <ul className="list-section__rows">
-                              {branch.sessions.map((session) => (
-                                <SessionRow
-                                  key={session.id}
-                                  session={session}
-                                  now={now}
-                                  grouped
-                                  to={transcriptPath(session.id, {}, keep)}
-                                  selected={session.id === selectedId}
-                                />
-                              ))}
+                              {branch.sessions.map((session) => {
+                                const workers = groups.workers(session);
+                                const workersFolded = folds.isFolded('workers', session.id);
+                                return (
+                                  <Fragment key={session.id}>
+                                    <SessionRow session={session} now={now} grouped to={transcriptPath(session.id, {}, keep)} selected={session.id === selectedId} />
+                                    {workers.length > 0 ? (
+                                      <li>
+                                        <div className="place-branch__head session-workers__head">
+                                          <FoldButton folded={workersFolded} onToggle={() => folds.toggle('workers', session.id)}>
+                                            {workersFolded ? <FoldedStatus statuses={workers.map((row) => groups.own(row.session))} /> : null}
+                                            <span>{workersCopy.summary(session.workers?.running ?? 0, workers.length)}</span>
+                                          </FoldButton>
+                                        </div>
+                                        {workersFolded ? null : (
+                                          <ul className="session-workers" aria-label={workersCopy.title}>
+                                            {workers.map((row) => (
+                                              <SessionRow
+                                                key={row.session.id}
+                                                session={row.session}
+                                                now={now}
+                                                grouped
+                                                nested={row.level === 1}
+                                                to={transcriptPath(row.session.id, {}, keep)}
+                                                selected={row.session.id === selectedId}
+                                              />
+                                            ))}
+                                          </ul>
+                                        )}
+                                      </li>
+                                    ) : null}
+                                  </Fragment>
+                                );
+                              })}
                             </ul>
                           )}
                         </div>

@@ -29,6 +29,15 @@ struct MockDatabase: Sendable {
     var sessionsRemote = MockSessionsRemote()
     /// Each session's changes as last read, and the notes on them (§8.12).
     var sessionChanges = MockSessionChanges()
+    /// Each session's files and git folder (§8.19, §8.21).
+    var sessionFolders = MockSessionFolders()
+    /// The sessions rewound to a message, and the undo a restore left (§8.25).
+    var sessionRewinds = MockSessionRewinds()
+    var sessionWorkers = MockSessionWorkers()
+    /// The account each agent's next runs use on the demo's first computer (§8.27).
+    var agentAccounts = MockAgentAccounts()
+    /// The prompts saved per repository or for all (§8.26).
+    var sessionAids = MockSessionAids()
     /// Automations (§34): each with its runs, and the webhooks' secrets.
     var automations = MockAutomations()
     /// "Needs you" (§5.1): the version of each row of "À traiter" opened, by `kind:id`, and the
@@ -108,6 +117,10 @@ struct MockDatabase: Sendable {
     var followedRepos: [FollowedRepo] = []
     var providerRepos: [String: [ProviderRepo]] = [:]
     var signIns: [String: MockSignIn] = [:]
+    /// The one GitHub project the mock serves (§38): its cards move when the app moves them.
+    var githubProject: GithubProjectView = MockDatabase.seedGithubProject()
+    /// The tools connected over MCP and what they ask to send (§39).
+    var connectedTools = MockConnectedTools()
     /// What the assistant learned about the user (§21) and its nights (§22).
     var portrait = PortraitPage()
     var dreams: DreamsPage
@@ -304,6 +317,7 @@ struct MockDatabase: Sendable {
             // One prompt waits in the open session, so "Needs you" has a row of a session (§5.1).
             sessionsRemote.prompts.append(demoPrompt(in: open))
         }
+        connectedTools = .demo(now: clock.now, session: sessions.first(where: \.open))
         // A shell command sent from the app earlier, its output in that session's transcript.
         if let tests = sessions.first(where: { $0.id == "e5f6a7b8-c9d0-4e1f-8a2b-3c4d5e6f7a8b" }) {
             sessionsRemote.seedShell(in: tests, at: clock.now)
@@ -314,6 +328,7 @@ struct MockDatabase: Sendable {
                 sessions[index].machine == "windows" ? "C:\\Users\\demo\\dev\\\(repo)" : "/Users/demo/dev/\(repo)"
         }
         sessions = Self.withLive(sessions, clock: clock)
+        seedWorkers()
         guides = ["guide-workout", "guide-recipe", "guide-steps"].compactMap { load($0, as: GuideResponse.self)?.guide }
         graph = load("kb-graph", as: KBGraphResponse.self)
         noteDetail = load("kb-note", as: KBNoteDetail.self)

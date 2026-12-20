@@ -23,7 +23,8 @@ ROUTE = "/lineup"
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
     "font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; "
-    "object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    "object-src 'none'; frame-src blob:; frame-ancestors 'none'; base-uri 'none'; "
+    "form-action 'none'"
 )
 HEADERS = {
     "Content-Security-Policy": CSP,

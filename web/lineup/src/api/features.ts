@@ -19,6 +19,7 @@ export function hubFeatureName(feature: Feature): string {
     feature === 'sessions_agents' ||
     feature === 'sessions_race' ||
     feature === 'sessions_changes' ||
+    feature === 'sessions_files' ||
     feature === 'sessions_worktrees' ||
     feature === 'sessions_from_issue' ||
     feature === 'sessions_usage' ||
@@ -26,7 +27,12 @@ export function hubFeatureName(feature: Feature): string {
     feature === 'computers_status' ||
     feature === 'computers_clis' ||
     feature === 'sessions_queue' ||
-    feature === 'sessions_take_over'
+    feature === 'sessions_take_over' ||
+    feature === 'sessions_terminal' ||
+    feature === 'sessions_rewind' ||
+    feature === 'sessions_workers' ||
+    feature === 'sessions_slash' ||
+    feature === 'sessions_saved_prompts'
   ) {
     return 'sessions';
   }

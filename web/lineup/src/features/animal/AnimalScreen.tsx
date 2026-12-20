@@ -1,5 +1,5 @@
 /**
- * Animal translation, beta (Perso, docs/hub-api.md §37): where the training stands, the
+ * Animal translation, beta (Perso, docs/hub-api.md §40): where the training stands, the
  * form that imports recordings with their context, the interpretation of a new sound as a
  * guess, and the recordings kept. Every sentence says this is a guess about one animal.
  */

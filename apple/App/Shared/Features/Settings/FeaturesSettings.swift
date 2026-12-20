@@ -110,6 +110,53 @@ struct FeaturesSettings: View {
                     .accessibilityIdentifier("feature.repos")
                 }
             }
+            if model.capabilities.offers(HubFeature.dev), !model.trackers.isAbsent {
+                Section {
+                    NavigationLink {
+                        TrackersScreen()
+                    } label: {
+                        Label {
+                            RowText(TrackersCopy.string("trackers.title"), detail: TrackersCopy.string("trackers.row.detail"))
+                        } icon: {
+                            Image(systemName: "checklist").foregroundStyle(Color.hub.tint)
+                        }
+                    }
+                    .accessibilityIdentifier("feature.trackers")
+                }
+                .task { await model.trackers.probe() }
+            }
+            if model.capabilities.offers(HubFeature.dev), !model.githubProjects.isAbsent {
+                Section {
+                    NavigationLink {
+                        GithubProjectsScreen()
+                    } label: {
+                        Label {
+                            RowText(
+                                GithubProjectsCopy.string("githubProjects.title"),
+                                detail: GithubProjectsCopy.string("githubProjects.row.detail"))
+                        } icon: {
+                            Image(systemName: "rectangle.split.3x1").foregroundStyle(Color.hub.tint)
+                        }
+                    }
+                    .accessibilityIdentifier("feature.githubProjects")
+                }
+                .task { await model.githubProjects.probe() }
+            }
+            if model.capabilities.offers(HubFeature.mcpServer), !model.connectedTools.isAbsent {
+                Section {
+                    NavigationLink(value: SettingsRoute.tools) {
+                        Label {
+                            RowText(
+                                ConnectedToolsCopy.string("connectedTools.title"),
+                                detail: ConnectedToolsCopy.string("connectedTools.row.detail"))
+                        } icon: {
+                            Image(systemName: "powerplug").foregroundStyle(Color.hub.tint)
+                        }
+                    }
+                    .accessibilityIdentifier("feature.tools")
+                }
+                .task { await model.connectedTools.probe() }
+            }
             if let features {
                 FeaturesList(
                     features: features, toConnect: toConnect, assistant: model.capabilities.assistantName,

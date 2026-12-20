@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **What it does** | Your Claude Code sessions (and Codex CLI ones, [Other coding agents](#other-coding-agents)), from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked; Claude's plan on each session, its steps ticking as it works ([Claude's plan](#claudes-plan)); a terminal session's live state (working, needs you, done, failed) within seconds, its waits in Today's "Needs you" ([Live state of terminal sessions](#live-state-of-terminal-sessions)). Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). Each computer's battery, CPU, memory, free disk and uptime, with a warning when the disk is almost full or the battery low while a session runs ([Computers at a glance](#computers-at-a-glance)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)), one prompt raced by several agents and models in their own worktrees, compared side by side and one kept ([Racing agents on one task](#racing-agents-on-one-task)), a session started from an issue or a pull request on a base you choose ([Starting from an issue or a pull request](#starting-from-an-issue-or-a-pull-request)), and, where you allow it on the computer, a `!` shell command run in the session's folder, its output joining the transcript ([Shell commands from the app](#shell-commands-from-the-app)). |
+| **What it does** | Your Claude Code sessions (and Codex CLI ones, and driven from the app Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor's CLI, [Other coding agents](#other-coding-agents)), from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked; Claude's plan on each session, its steps ticking as it works ([Claude's plan](#claudes-plan)); a terminal session's live state (working, needs you, done, failed) within seconds, its waits in Today's "Needs you" ([Live state of terminal sessions](#live-state-of-terminal-sessions)). Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). Each computer's battery, CPU, memory, free disk and uptime, with a warning when the disk is almost full or the battery low while a session runs ([Computers at a glance](#computers-at-a-glance)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)), one prompt raced by several agents and models in their own worktrees, compared side by side and one kept ([Racing agents on one task](#racing-agents-on-one-task)), a session started from an issue or a pull request on a base you choose ([Starting from an issue or a pull request](#starting-from-an-issue-or-a-pull-request)), and, where you allow it on the computer, a `!` shell command run in the session's folder, its output joining the transcript ([Shell commands from the app](#shell-commands-from-the-app)). |
 | **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. On each computer, Python 3.9 or later and the uploader (`clients/session_upload/session_upload.py`) paired with the hub. To talk to sessions from the app: the runner beside it (`session_remote.py`), paired and turned on, and Claude Code on that computer. |
 | **Settings** | `HUB_SESSIONS=true`; whether sessions are Pro is the rule set's kind `session` (`HUB_PRO_KINDS`, or the app's settings). All of them: [settings.md](settings.md#coding-sessions). Talking from the app has no setting: each computer is turned on in the app and on the computer. |
 | **Check it works** | Add a computer from the app ([Adding a computer](#adding-a-computer)), work a minute in Claude Code, then `python3 -I ~/.claude/hooks/session_upload.py status --check`: it names the hub and the last send. The session shows in Lineup's Sessions. For the runner: `python3 -I ~/.claude/hooks/session_remote.py status`, then `run --once` with a message waiting. |
@@ -241,6 +241,17 @@ with the same input, and what it prints is what Claude Code shows. The uploader'
 sends them to the hub when they changed, at most once a minute and every ten minutes while
 they stay the same ([hub-api.md §8.6](hub-api.md#86-the-claude-plans-limits)). A session the
 runner starts from the app reads them from Claude Code's own `rate_limit_event` instead.
+
+**The Codex plan's windows.** A Codex rollout's `token_count` events carry the plan's own
+`rate_limits` (`used_percent`, `window_minutes`, a reset as `resets_at` or `resets_in_seconds`):
+the 5-hour window and the weekly one, told apart by their length. The uploader that reads a
+computer's Codex sessions keeps the newest reading of each in
+`~/.claude/session-upload/codex-rate-limits.json` and sends it with the same `PUT
+/sessions/usage` under the source `codex` ([hub-api.md §8.6](hub-api.md#86-the-claude-plans-limits));
+the app shows it as a second strip, "Codex plan", under Claude's. Only numbers leave the
+computer, nothing is asked of Codex, and Claude's gauges, shares and continuations never
+read these. Not covered yet: several accounts per agent on a computer and switching
+between them, and the stats card (agent time, sessions started, PRs opened).
 
 ```bash
 cp clients/session_upload/statusline.py ~/.claude/hooks/statusline.py
@@ -635,7 +646,9 @@ them):
   `base.sparse` names one; the runner then runs `git sparse-checkout set --cone` with that
   preset's folders in the new worktree, before the copies and links. The hub takes it only
   from a runner that supports `repo_setup` and offers that preset; a preset the approved
-  file does not name, or of a file not approved, is ignored with a line in `remote.log`.
+  file does not name, or of a file not approved, is ignored with a line in `remote.log`. New
+  session offers the folder's presets on the web, iPhone and Mac ("Folders to check out",
+  the whole repository by default), and nothing when the hub, the runner or the folder has none.
 - **Variables from the keychain, `op` or a file, set on this computer only.** `setup <name>
   --env NAME=keychain:SERVICE` (macOS Keychain, or `secret-tool` on Linux), `--env
   NAME=op:op://vault/item/field` (1Password's `op read`) or `--env NAME=file:/path/outside#KEY`
@@ -1003,6 +1016,144 @@ A session started from the app keeps the hub's id; the Codex thread it became is
 computer (`~/.claude/session-upload/codex-sessions.json`) and sent as the session's
 `native_id`, which the resume line uses.
 
+#### Agents through the Agent Client Protocol
+
+[Gemini CLI](https://github.com/google-gemini/gemini-cli), [OpenCode](https://opencode.ai),
+[GitHub Copilot CLI](https://github.com/github/copilot-cli) and Cursor's CLI
+(`cursor-agent`) are driven from the app through the [Agent Client
+Protocol](https://agentclientprotocol.com) (ACP): JSON-RPC on the agent's own stdin and
+stdout. One adapter in the runner speaks it for all four (`AcpRun`); what differs per agent
+is a table (`ACP_QUIRKS` in `session_remote.py`), from how Orca (MIT, stablyai/orca)
+launches each. Each message starts the agent's ACP server, which ends with the turn:
+`initialize`, then `session/new` (or `session/load`, or `session/resume`, for a session the
+runner already opened, the replay of its past never shown), the text as one `session/prompt`,
+the agent's `session/update` notifications as the live activity (tool calls as one line each,
+each reply as it streams, its plan as the plan, its thoughts never), and `session/cancel`
+then the process's end for a stop from the app.
+
+| Agent | Program, as started | Minimum release | Environment | Transcript listed | Modes from the app | Update |
+|---|---|---|---|---|---|---|
+| Gemini CLI | `gemini --acp --approval-mode default` (the flag overrides a saved `defaultApprovalMode` that would approve edits unasked) | 0.68.0 | `NO_BROWSER=true` (signed out, it would open a browser here and wait) | yes: `~/.gemini/tmp/<project>/chats/session-*.jsonl` | `default`, `autoEdit`, `plan`, and `yolo` only as an explicit, confirmed choice on a computer that allows it | `gemini update`, latest from npm `@google/gemini-cli` |
+| OpenCode | `opencode acp` | 1.18.31 (1.x), 2.0.14 (2.x) | `OPENCODE_CLIENT=acp`, `OPENCODE_ENABLE_QUESTION_TOOL=false` (1.x cannot answer ACP questions) | no: its sessions are in a SQLite database (older releases a tree of JSON files), neither read | none offered: its agents `build` and `plan` are its modes, but the default `build` agent edits files and runs commands without a permission request unless the user's own OpenCode configuration asks, so neither counts as asking; its normal mode, set before every prompt, is `build`, and the rights page says what it does unasked | none documented |
+| GitHub Copilot CLI | `copilot --acp` | 1.0.88 | `COPILOT_ALLOW_ALL` and `COPILOT_ASSISTED_APPROVAL` removed (they would widen what asks you, or abort its startup) | yes: `$COPILOT_HOME` or `~/.copilot`, `session-state/<id>/events.jsonl` | its modes `…/session-modes#agent` (normal, asks) and `#plan` (read only), from Orca's public dialect (its own ACP page says nothing of modes); Autopilot is not listed, so it counts as asking nothing and is never accepted. From 1.0.119 a separate `permissions` option (values `off` asks, `auto` assisted, `on` allows everything) is set to `off` before every prompt and watched during the turn like the mode; `auto` and `on` are never offered | `copilot update`, latest from npm `@github/copilot` |
+| Cursor CLI | `cursor-agent --disable-auto-update acp` | 2.0.13 (2.x), 2026.10.21 (calendar builds) | none | no: no documentation of what its CLI keeps on disk | none offered. Its ACP documentation says the modes are `agent` (full tool access), `plan` and `ask` (read only), but the page redirected to an unrelated site when fetched, and neither it nor Orca's Cursor dialect gives the ACP mode ids or says whether `agent` asks before it acts: no normal mode is named, so a run that offers modes is refused in words and one that says nothing runs as before | none: its command could not be confirmed from its documentation, so the app says it cannot be updated from there |
+
+The runner reads `--version` before each run and refuses a release below its line's minimum,
+in words. The program is found on the `PATH` (or named in `remote.json`: `"gemini":
+"/path/to/gemini"`), and the computer reports the agent as installed only when it is; the
+app lists what the runner reports. In a computer's agent programs ([hub-api.md
+§8.18](hub-api.md#818-a-computers-agent-programs)) each of the four shows its version, the
+minimum for its release line and whether it meets it, and, where the table says so, the latest
+release and an update the app may run (with the computer's own `clis allow` switch, as for
+Claude Code). None of them documents a command that says whether it is signed in, so that stays
+unknown and none is run for it.
+
+What these agents do from the app, and what they never do:
+
+- **Every permission request goes to the app.** The agent asks (`session/request_permission`)
+  and the app's yes answers with the agent's own *allow once* option; a no, no answer in time
+  or any failure answers *reject once* (or a cancel when the agent offers none). The runner
+  never picks an "always" option. In `acceptEdits` mode only a request for a file edit is
+  answered by the runner itself, as allowed once; everything else still asks you.
+- **No `plan` and no `auto`,** because ACP has no read-only mode every agent keeps and no
+  reviewer of Lineup's own to trust: Claude Code's and Codex's auto means a reviewer judges each
+  action, and these agents have none. The runner (and the hub, for a start, a message and a
+  race) refuses `plan` in words, and `auto` (the app's default) is turned into `default` for
+  them: an agent started from an older app that sends only `auto` still asks. No flag that skips
+  an agent's approvals is ever passed, and the environment variables that would are removed.
+- **A mode that approves everything by itself is a separate, explicit choice.** Gemini CLI
+  has one (`yolo`): nothing reviews it. It is offered only on a computer that allowed it with its
+  own switch (`session_remote.py skip-all allow`; off by default, kept in `remote.json`, which
+  the hub never writes and the runner reads again from the file where it enforces it: before it
+  starts the agent and before each prompt, an unreadable file meaning off; the file is changed
+  under a lock, key by key, so another writer's older copy never turns it back on), picked for one message from a trusted app after a confirmation that says
+  "approves everything by itself, nothing reviews it", and the runner checks the switch and the
+  confirmation again before it asks the agent for the mode. Never for a pull request head that
+  may be a fork, an automation, a race, a hand-over or a coordinator's worker; never kept for
+  the next message (the next one asks again) and never remembered by the apps as the default. A
+  mode the table does not list counts as one that asks nothing. One rule holds for every
+  agent, whatever the channel. The table names each agent's normal mode, the one it runs in by
+  default, as its own documentation or source gives it: Gemini CLI `default` (it asks), OpenCode
+  `build` (it edits files and runs commands without a permission request unless the user's own
+  OpenCode settings say otherwise, which the session's rights page and the app say). For
+  Copilot CLI `…#agent`. For Cursor's CLI none could be confirmed: it refuses to run, in
+  words, when it offers modes, and runs as before when it says nothing. A second option is
+  guarded the same way: a `permissions` option (category `permissions` or id `allow_all`, Copilot
+  CLI from 1.0.119) is set to `off` before every prompt, its latest statement must be exactly
+  `off`, any other statement during the turn ends the process group, and one that cannot be set
+  ends the run in words; an agent whose table names no such value, and offers one, is refused
+  (`a newer Lineup may be needed`). An older release without it runs as before. Every message the agent sends from the moment its process starts (a replay of the
+  session included) is read for its mode: `modes.currentModeId`, `currentModeId` of a
+  `current_mode_update`, every `mode` option of `configOptions` (in the open answer, in a
+  `config_option_update`, in the answer to a setting); a mode that is present but cannot be read
+  makes it unknown. If the agent ever states or offers a mode, then right before the prompt, and
+  after the model is set, the runner sets the mode it wants explicitly (your confirmed choice,
+  else the agent's normal mode) and goes on only when the agent's latest statement is exactly
+  that mode, else the run ends in words (an agent that does not offer its normal mode is told
+  to need a newer Lineup). If it says nothing until the turn, its first statement is accepted
+  only if it is its normal mode, and becomes the guard. A set_mode answered with nothing counts as the agent
+  accepting the mode. During the turn, any other statement, or an unreadable one, ends the
+  agent's process group at once (a cancel it may ignore is no stop), the sentence saying why is
+  the run's outcome, and any permission or file request it still makes is refused. An agent that
+  never states nor offers a mode works as before. The session's rights page says what the mode
+  lets it do.
+- **Model and mode, only what the agent offers.** After opening its session the runner reads
+  what the agent says it can be set to (the protocol's `configOptions` of category `model` or
+  `mode`, or its `modes` and `models` state) and sets the model asked for with
+  `session/set_config_option` or `session/set_model`, and the mode with `session/set_mode` or
+  `session/set_config_option`, before the prompt, each only if that very session lists it, else
+  the run ends in words and nothing is sent. The models the app offers are the ids the agent
+  listed the last time the runner opened a session with it (none before the first run: the agent
+  is never started only to ask); the modes are the ones above, whose meaning is in the agent's
+  own source (Gemini CLI: `default` asks, `plan` is read only, `autoEdit` edits unasked and so
+  goes with accept-edits, `yolo` is the explicit choice above). An agent with no model or
+  mode to offer says so in words, and the app shows no picker for it. Each message starts the
+  agent again, so the model and the mode are set again with each one.
+- **Nothing offered through the protocol:** no `fs` and no `terminal` capability, so an agent
+  writes and runs only through its own tools, each of which asks. The agent's own settings
+  (a saved allow-all, say) are the agent's: Lineup removes the ones it knows of, not all.
+- **Text only, no effort from the app, no questions, no "always for this session",
+  no `!` shell command, no "send now", no Remote Control, no take over, no Compact,** and no
+  pull request head that may come from a fork or worktree sharing `node_modules` or `.venv`
+  (Lineup cannot guard these agents there), as for Codex.
+- **A session is the agent's own.** The runner keeps the agent's session id, its folder and the
+  commands it sent in `~/.claude/session-upload/acp-sessions.json`, to open the same session for
+  the next message; a command the runner already wrote before it restarted is never sent twice.
+  Where the agent keeps a transcript the uploader can read (Gemini CLI and Copilot CLI, in the
+  table), the session is listed from it as Codex's are, under the id the app gave it, with its
+  prompts, replies and one line per tool call (never its thoughts, tool outputs or settings);
+  the others are listed by what the app started, with their live activity. None has a resume
+  line in the app.
+- **What the uploader reads, and never.** For Gemini CLI, one JSONL file per session in
+  `~/.gemini/tmp/<project>/chats/` (a record per line, a message written again each time it
+  changes, listed once; the project's folder from `<project>/.project_root`); the older
+  single-JSON files and sub-agent files are not read. For Copilot CLI, `events.jsonl` in each
+  `session-state/<session id>/` (events of a sub-agent are its parent's work, and not listed). A
+  line is read once, bounded, and secrets are masked as for Claude's and Codex's, the session's
+  confidentiality and pruning are theirs too. A file or folder that is a link, or resolves
+  outside the agent's own folder, is never opened, and nothing else of that folder is: no
+  `settings.json`, `oauth_creds.json`, `config.json` or credentials, only the files named. One
+  entry per line of the transcript, so a Gemini reply that carries text and several tool calls
+  lists its text, then its calls as the message is written again. OpenCode keeps its sessions in a SQLite database
+  (older releases a tree of JSON files) and nothing documents a stable on-disk format for
+  Cursor's CLI, so neither is listed; the table says so.
+
+Not seen working yet: none of the four ran for real. The protocol was written from the ACP
+specification and Orca's launch table and run against a stand-in on stdio. The transcripts'
+formats are read from Gemini CLI's own source (`chatRecordingService.ts`,
+`chatRecordingTypes.ts`, `projectRegistry.ts`) and the Copilot SDK's published session-events
+schema; the Copilot CLI's own docs name `events.jsonl` and do not describe it.
+
+**Main agent and sub-tasks.** Starting a session with one of these agents from the app, a
+race, a handoff to or from one, and a worker started by a coordinator that names `agent`
+([hub-api.md §8.24](hub-api.md#824-a-coordinator-session-and-its-workers): a worker may be any of
+the six agents, always in the default permission mode) work with them today, as do the session
+screens (live activity, permission prompts, files, git, terminal). What does not: forking or
+rewinding (Claude Code only), a coordinator that is itself one of these agents (the `lineup`
+command a coordinator calls its workers with is not shipped, and would be installed for Claude
+Code and Codex first: #578), and the agents' own sub-agents and background tasks, which are
+theirs and never shown.
+
 ### Racing agents on one task
 
 From "New session", **Race** sends the same prompt to 2 to 4 runs on one computer, each an
@@ -1098,6 +1249,54 @@ its folder, shown as a pull request's files are, before any pull request exists 
 Not seen working yet: on a real computer and a real hub. The runner's reading was run in the
 tests against real git repositories on macOS, the hub against simulated runners, and the apps
 against their mocks.
+### Files kept before each message
+
+Before a message from the app runs, the runner (a folder that is a git work tree) writes the
+folder's files as a commit under a hidden ref, `refs/lineup/checkpoints/<session>/<n>` (issue
+#572, what "Rewind to here" puts back). Tracked and untracked files are kept, ignored ones
+(a `.env`) never. The commit is built on a temporary index file, so the folder's own index,
+HEAD, branch and files stay exactly as they were; its subject names the message and the folder.
+
+- **How long.** A worktree's checkpoints go when the runner removes the worktree; every
+  checkpoint goes after 14 days, checked each time a new one is made.
+- **Off.** `"checkpoints": {"enabled": false}` in `~/.claude/session-upload/remote.json`.
+- **Put back.** "Rewind to here" (below) lists what returning to a checkpoint changes (files
+  written again, files removed since) and applies it without touching the index, HEAD or the
+  branch.
+- **Limits.** A message written into a turn already running is kept as the folder is at that
+  moment. The same holds for every agent the runner drives.
+
+Not seen working yet: on a real computer. Run in the tests against real git repositories.
+
+### Rewind to here and Fork from here
+
+Feature `sessions_rewind` ([hub-api.md §8.25](hub-api.md#825-rewind-to-a-message-and-fork-a-session),
+runner 1.23, Claude Code sessions only). On each message you sent, the transcript offers two
+actions.
+
+- **Rewind to here.** The conversation continues as it was before that message (Claude Code's
+  own `--resume-session-at`; the later messages stay in its file, but the app stops listing
+  them) and the message goes back into the message box, before what you had typed. With "Also
+  put the files back", the app first lists the files that would be written again and those that
+  would be removed (names only), and the computer checks that list once more when you confirm.
+  Before it writes, the runner keeps the files as they are now in a new checkpoint: the dialog
+  then offers "Undo putting the files back". git's index, HEAD, the branch and ignored files are
+  never touched. Nothing happens while the session works or is open in a terminal.
+- **Fork from here.** A new session starts with the conversation as it was before that message
+  (Claude Code's `--fork-session`), in the same folder or in a new worktree on a branch you name;
+  the message is its first one, which you can change. The source session does not change.
+- **Who and where.** A trusted app or a browser with a passkey. The computer allows rewinding
+  and forking by default; putting files back needs `session_remote.py rewind --files allow` there
+  (`rewind deny` turns both off). An agent other than Claude Code, or a runner older than 1.23,
+  shows the actions off with the reason. A session on code that may come from a fork (a pull
+  request head) is never forked: start a new session; rewinding it in place stays possible.
+- **Limits.** A message typed in a terminal can be rewound to, but no copy of the files was
+  kept before it. A new-worktree fork starts from your branch, not from the checkpoint's files.
+  A Claude Code too old for the flags fails the next message with a sentence saying so.
+
+Not seen working yet: with a real Claude Code (the flags were checked in the installed 2.1.353
+with no model call). Run in the tests against real git repositories and a stand-in for Claude.
+
 ### Starting from an issue or a pull request
 
 Feature `sessions_from_issue` ([hub-api.md §8.4](hub-api.md#84-talking-to-a-session-from-the-app),
@@ -1130,6 +1329,10 @@ which opens New session pre-filled; "Create another" keeps the sheet open after 
 - **The link.** The session keeps its source (`source` on the session: kind, number, address,
   title) and the app shows it; the pull request opened on its branch is linked as any other
   (§8.3). A pull request source's own pull request is its `source` address.
+- **An issue of Linear or Jira** ([dev-activity.md](dev-activity.md#issue-trackers-linear-and-jira))
+  starts the same way, named by its key (`ENG-12`) instead of a number after a `#`; its address
+  must be on `linear.app` or a `*.atlassian.net` site. Its text, read from the tracker, is shown
+  in the sheet to edit or clear and goes in the first message only as quoted data.
 - **Older runners.** A base or a pull request needs `start_source` (runner 1.12); an older
   runner's computer refuses the start with a sentence saying to update it, instead of ignoring
   the base. An issue alone needs nothing more than before.
@@ -1165,6 +1368,141 @@ Not verified: a real limit was never hit. The hub reads the limit from the plan 
 uploader reports, and a reading that arrives more than ten minutes after the turn ended is not
 matched to it.
 
+### A coordinator session and its workers
+
+One agent can split a big task. From its session (the coordinator) it starts **workers**:
+sessions of their own on the same computer, each in a new branch and worktree
+(`worker/<id>`, or the coordinator's own folder with `worktree: current`), with the same
+setup and guards as any session. A worker always starts in the mode that asks, so its
+prompts come to the app like any other session's. The coordinator can list its workers, send
+one a message and stop one; the workers appear under their coordinator, with their state and
+last report, in the worker dock (`GET /sessions/{id}/workers`).
+
+A worker ends its work with a **report** (`done` or `blocked`) or asks a **question**. Either
+reaches the coordinator as a message that says which worker it is from and quotes what the
+worker wrote between `<worker-data>` markers, as data: the coordinator is told it is not an
+instruction from you and decides from its own task. A worker whose turn ends without a report
+sends one escalation, so the coordinator never waits on a session that stopped.
+
+It is **off** until you turn it on for a computer, from a trusted Apple app
+(`PUT /sessions/workers/settings`). Limits, adjustable there: 4 workers running at once per
+coordinator, 2 levels (a worker may start workers, those may not), 12 workers in all per
+coordinator. Every worker is a run on the computer, so it also counts against that computer's
+`max_runs` (a worker that does not fit waits as any message does). The computer has its own
+switch too, on by default: `session_remote.py workers deny` refuses it there whatever the app
+says. It needs runner 1.23 or later.
+
+**The `lineup` command.** A session that may have workers, and a worker, gets a `lineup`
+command on its PATH for the length of its run:
+
+```
+lineup worker start --spec '<the whole task>' [--agent claude|codex] [--model NAME]
+                    [--effort LEVEL] [--worktree new|current]
+lineup worker send WORKER --text '…'
+lineup worker stop WORKER
+lineup worker list
+lineup check [WORKER]
+lineup report --outcome done|blocked --body '…'      # from a worker
+lineup ask --body '…'                                # from a worker
+```
+
+A new worker's branch starts from the coordinator's last commit: uncommitted changes are not
+in it, and the command says so. A skill explains it to Claude Code (a plugin given to that run
+with `--plugin-dir`) and to Codex (added after your own `developer_instructions` for that run).
+Both live in the runner's own folder: nothing is written in `~/.claude`, `~/.codex` or the
+repository. Codex gets the command only where Lineup's permission hook is installed
+(`session_remote.py codex-hook install`), never on Windows, and not when your own `developer_instructions`
+come from a place the runner cannot read for sure.
+
+**Who can do what.** The command talks to the runner of the computer, through a socket in the
+runner's private folder (a named pipe on Windows), never to the hub, and never sees the
+runner's token. Each run gets a pass of its own in its process's environment, dead as soon as
+that process ends; the runner reads which session calls from that pass and from nothing else,
+so a session cannot speak for another, nor touch workers that are not its own. Arguments are
+data: no shell reads them on the way, they are limited in size, and a session has 30 calls a
+minute. What this does **not** stop is another program running under your own user account: it
+can read a process's environment, as it can already read the runner's token and your files.
+
+**What a worker may do.** Never more than its coordinator: the same allowed folders, the same
+account when it is the same agent, and it always starts in the mode that asks. The "always
+allow" answers you gave the coordinator stay with it. A session on a pull request whose head
+may come from a fork gets no command, so it has no workers.
+
+**What runs without asking you.** Lineup's permission hook allows one thing by itself: a shell
+command that is exactly one `lineup` call with plain arguments. With a pipe, a redirection, a
+variable, `$(…)` or a second command on the line, you are asked as for any command, and so you
+are before a session in plan mode starts, writes to or stops a worker. No rule for the shell is
+added anywhere, and the session's rights page shows this one.
+
+**When the coordinator stops.** Stopping its running turn from the app, archiving it or deleting
+it stops every worker under it, at any depth; the dock says "Stopped with its coordinator". A
+coordinator that only ended its turn leaves its workers at work: their reports start its next
+turn. A worker you stop yourself is told to the coordinator once. A worker whose run was lost
+(the computer went to sleep, the runner or the hub restarted) counts as stopped without a
+report and is told the same way; a report the coordinator could not be sent is tried again for
+a day.
+
+Tested with stand-ins for Claude Code and Codex and a hub on this computer; not seen yet with a
+real Claude Code or Codex run, nor on Windows.
+
+### Writing to a session: last messages, quotes and dictation
+
+Three aids of the web composer, all on the device: nothing is sent by them, nothing goes
+through the hub, and they need no feature flag beyond the composer itself.
+
+- **Last messages.** Up at the very start of the box brings back the last message you sent
+  from this device to that session, again for an older one, and Down comes back to what you
+  were typing. A button next to the paperclip lists them and fills the box on a tap. The
+  device keeps the last 20 per session (30 sessions, messages up to 4,000 characters) in its
+  own storage, never the `!` commands.
+- **Quote.** Select text in the transcript and "Quote in message" appears next to it: the
+  text goes into the box as a `>` quote after what you typed, with room to answer, cut at
+  2,000 characters.
+- **Dictation.** A microphone button, only where the browser has speech recognition. It
+  adds each finished phrase to the box in the app's language and stops on a second tap or
+  after a send. The browser decides where the voice is processed, which for some browsers is
+  their servers.
+
+The Apple app has the same aids (the last messages from a long press on the microphone,
+"Citer dans le message" on a transcript message, dictation with the Speech framework, on the
+device where the language allows it). The three menus of the next section come on top of them.
+
+### Mentions, commands and saved prompts in the message box
+
+Feature `sessions_files`, `sessions_slash` and `sessions_saved_prompts`
+([hub-api.md §8.26](hub-api.md#826-the-message-box--files--commands-and-skills-saved-prompts)).
+Each one only fills the box; the message leaves with a tap on Send, never before.
+
+- **`@` mentions a file or a folder.** Type `@` at the start of a word and the tracked,
+  not-ignored files and folders of the session's folder are listed, filtered as you type
+  (names that start with it first, then names and paths that hold it, then the letters in
+  order). It reads the same list as the Files view, so it needs that view's switch on the
+  computer (`session_remote.py files allow`) and says so when it is off. The list is read once
+  and kept while the box is open; a repository past 5,000 files is searched on the computer for
+  what the cut list left out. What is written depends on the agent: `@path` for Claude Code,
+  Gemini CLI, OpenCode, Copilot CLI and Cursor CLI, the bare path for Codex, in double quotes
+  when the path has a space or an odd character, and `@dir/` for a folder so the next letters
+  narrow the search inside it. An email address (`me@example.com`) never opens it.
+- **`/` lists the agent's commands and skills.** At the very start of the message, `/` for
+  Claude Code and `$` for Codex list what the session's computer has: the folder's and your own
+  custom commands and skills, the plugins', and the built-in commands that work in a session run
+  from the app (`compact`, `init`, `review`, `security-review`; the interactive ones are left
+  out). Only a name and one line of description are read, never a file's content or a path, and
+  a description is shown as plain text, never sent to the agent by itself. An agent without
+  commands (Gemini CLI, OpenCode, Copilot CLI, Cursor CLI) has no menu. A path such as
+  `/usr/bin` or a price such as `$5` never opens it. It needs runner 1.23.
+- **Saved prompts.** A button next to the history one lists the prompts you saved for this
+  session's repository and for all repositories; a tap puts one into the box at the caret,
+  where you read it and change it. "Edit" creates, edits, reorders and deletes them, and "Save
+  the message as a prompt" keeps what you typed. They are kept on the hub (30 per list,
+  4,000 characters each, 100 repositories), written from a trusted app or a browser with a
+  passkey, refused when they look like a key or a token, and a repository you marked
+  confidential keeps its prompts out of the Perso view.
+
+By keyboard: Up and Down choose, Enter inserts, Escape closes, and Ctrl or Cmd Enter still
+sends; Up at the very start of the box still recalls your last message. A menu is a list box a
+screen reader reads with its count, a tap picks an item, and the box keeps the focus.
+
 ### What the app shows
 
 The iPhone, iPad and Mac app and the web app show the same things, and only while the hub
@@ -1189,6 +1527,46 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   The disk space freed is shown, and a branch the runner made whose commits no remote has stays
   and is listed with "Delete branch". Its own switch on the computer, `session_remote.py manage
   on|off` (on by default), allows manual removal; `cleanup` keeps deciding the automatic one.
+- **MCP servers and skills on a computer's page** (feature `computers_mcp`, runner 1.22,
+  [hub-api.md §8.23](hub-api.md#823-a-computers-mcp-servers-and-skills)): Settings > Devices >
+  the computer lists, per allowed folder, the MCP servers and skills Claude Code and Codex would
+  load (the user's, the folder's and the plugins'), each with its name, the file it comes from
+  and a static health (program found or not). The runner only reads the agents' own files:
+  nothing is started, and a command, an address, a variable or a path never leaves the
+  computer. From a trusted app a server can be turned off for the runs started from the app:
+  the choice is kept in the runner's `remote.json` (`mcp.off`), never in the agent's own
+  configuration, and each later run leaves the server out (`--disallowedTools mcp__<server>`
+  for Claude Code, `-c mcp_servers.<name>.enabled=false` for Codex; the server may still be
+  started by the agent, its tools are not offered). `session_remote.py mcp deny` refuses the
+  change on a computer. A session's rights page ("Droits accordés") lists the servers and skills
+  its latest run loaded and which were left out. What this does not do: no real connection
+  check in a scan (the health is static), no way to turn a skill off, and no Codex files on a
+  runner with Python older than 3.11. "Check" on one server (runner 1.23, a trusted app, and
+  `session_remote.py mcp --health allow` on the computer, off by default) starts it for up to
+  15 seconds: Claude Code through its own `claude mcp get <name>`, Codex by the protocol's
+  `initialize` (or one request, with no credential, to a remote server's own address). It is
+  refused in a folder holding a pull request head from a fork, ends the whole process group,
+  and only "answers", "sign-in needed" or "does not answer" is shown.
+- **Accounts on a computer's page** (feature `computers_accounts`, runner 1.23,
+  [hub-api.md §8.27](hub-api.md#827-several-accounts-per-agent-and-what-the-agents-did)): a computer
+  can hold several accounts per agent, each its own config home (`CLAUDE_CONFIG_DIR`,
+  `CODEX_HOME`). They are declared on the computer (`session_remote.py accounts add claude --label
+  Work --home FOLDER`, which prints the agent's own sign-in command to run there; `remove` only
+  forgets one, `use` picks one, `auto on|off` sets the automatic switch, off by default). Settings >
+  Devices > the computer shows each account with its label, whether it is signed in and which one the
+  next runs use; "Use this one" (a trusted app only) switches from the next run. A running session is
+  never touched, and a session you continue keeps the account that holds its transcript (or is refused
+  in words if that account was forgotten). With the automatic switch on, the next runs move to the
+  next account when the agent itself reports its limit, once per account until the limit resets, and
+  the app shows the event. The app never sees a path, an email or a token. Gauges are kept per account
+  and the plan strip names the account a computer's reading is for. What this does not do: no sign-in
+  from the app (the agent's own command, on the computer), no copy of credentials between homes, and
+  no uploader hooks or status line in an account's home.
+- **Agent activity** (feature `sessions_stats`, [hub-api.md §8.27](hub-api.md#827-several-accounts-per-agent-and-what-the-agents-did)):
+  a card under the plan strip on Sessions counts, per week, per computer and per repository, the
+  agents' time (gaps over 10 minutes are idle and never counted), the sessions started from the app
+  and the pull requests the agents opened, from what the hub already holds. Confidential repositories
+  follow the Pro / Perso scope.
 - **Agents on a computer's page** (feature `computers_clis`, runner 1.15,
   [hub-api.md §8.18](hub-api.md#818-a-computers-agent-programs)): Settings > Devices > the
   computer lists Claude Code and Codex as its runner found them: version, latest published
@@ -1200,6 +1578,25 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   cargo from its marker files) and its setup script, each failing check saying how to fix it;
   "Show the connection log" reads the runner's last lines with paths, addresses and tokens
   masked.
+- **Commit, push and open a pull request** (feature `sessions_git`, runner 1.21,
+  [hub-api.md §8.19](hub-api.md#819-commit-push-and-open-a-pull-request-from-a-session)): a
+  trusted app commits what a session changed in its folder (the files, a message you write,
+  the output of a failing hook), pushes the branch (setting its upstream) and opens the pull
+  request on GitHub with the server's token, drafted from the commits and the repository's
+  template with `Closes #n` when the session started from that repository's issue, and linked
+  to the session at once. Each action is confirmed on its exact text and refused when the
+  folder changed since the screen read it. A force push is a separate action
+  (`--force-with-lease`), never a fallback and never to `main`, `master`, `trunk` or `develop`.
+  It needs `session_remote.py git on` on the computer (off by default), and host actions on the
+  server (`HUB_GITHUB_ACTIONS`) for the pull request. "Draft from the changes" (runner 1.23)
+  has the server's own model write a commit message, or a pull request's title and
+  description, from the diff: after you agreed to send it, with secrets masked and secret
+  files left out, to a model that has no tool and no write access, and what it writes is only
+  a suggestion in a field you edit. When a hook refuses a commit or a push is rejected, its
+  output is shown as plain text and "Ask the session to fix" shows you the message first
+  (the output quoted as data) before sending it to the session. The web, iPhone and Mac apps
+  have the same screen. GitLab and Azure DevOps pull requests are not there: the server reads
+  them but has no write action for them.
 - **A session's dev servers** (feature `sessions_dev_servers`, runner 1.18,
   [hub-api.md §8.15](hub-api.md#815-a-sessions-dev-servers)): above a session's transcript, a
   strip lists the local ports that programs started from the session's folder listen on, with
@@ -1211,9 +1608,34 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   listens on that computer alone (the usual `localhost` default) opens only with `--host
   localhost` on the computer itself; start it on all addresses (for example `--host 0.0.0.0`)
   to open it from another device, and mind that anyone on that network can then reach it.
-  "Stop" (a trusted app only, after a confirmation) ends the one process that listens on that
-  port. Only processes of your own user whose working folder is inside a folder of a session
+  "Stop" (a trusted app only, a browser after its passkey check, after a confirmation) ends the
+  one process that listens on that port. The strip is the same on the web, iPhone and Mac, and
+  a server with no address says why (none set on that computer, or reachable there only). Only processes of your own user whose working folder is inside a folder of a session
   that runner ran since it started are shown; it needs `lsof`.
+- **A session's own status** (feature `sessions_status`,
+  [hub-api.md §8.20](hub-api.md#820-a-sessions-own-status-and-phase)): a session can say in one line
+  (140 characters) where it stands and in which phase (to do, in progress, in review, done),
+  with `session_upload.py progress` on its computer. The line and the phase show on its row
+  on the web. It is the agent's own text, shown as text and acted on by nothing, and only
+  the uploader of the session's own computer can set it. Not an MCP tool yet.
+- **A terminal in a session's folder** (feature `sessions_terminal`, runner 1.22,
+  [hub-api.md §8.22](hub-api.md#822-a-terminal-in-a-sessions-folder)): "Terminal" beside the
+  message box opens your own shell, on a real pseudo-terminal, in the folder of the session on
+  its computer, drawn with xterm.js on the web, with a key row (Esc, Tab, sticky Ctrl and Alt,
+  arrows), keys you define yourself (kept on the device), copy, paste, text size and
+  scrollback. Where `!` runs one command, this is a whole session of them. It needs the
+  computer's own switch, `session_remote.py terminal on` (off by default; POSIX only, Windows
+  needs ConPTY and is not done yet), a trusted app and your confirmation each time. Nothing
+  opens a port on the computer: the runner carries the output to the hub and the keys back
+  in requests it makes itself. Everything shown is redacted before it leaves the computer and
+  again on the hub; what you type goes to the shell and nowhere else, and neither the
+  hub nor the computer keeps anything once the terminal closes. It closes when you close it,
+  when the shell exits, when you leave the screen, after 30 minutes without a key, or when the
+  hub stops answering; its whole process group is hung up. Open it from the device that
+  will use it: another device cannot read or type into it. The rights page says where it
+  stands. The key row and your own keys are on the web, iPhone and Mac (kept on the device,
+  12 at most, each sending only what you wrote when you tap it; opening a terminal runs
+  nothing by itself). Not yet: Windows, which needs ConPTY (see the hub reference).
 - **The queue under your hand** (feature `sessions_queue`, runner 1.19,
   [hub-api.md §8.17](hub-api.md#817-a-sessions-queue-under-the-users-hand)): a message still
   waiting for its computer can be edited, moved up or down and merged with the ones next to it,
@@ -1225,6 +1647,17 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   request. Every one of these takes the bar sending takes: a trusted app, the computer's
   switches on. Not yet run against a real Claude Code: the id of a task is taken from its
   sub-agent's stream, and a task Claude Code does not know is said so.
+- **A session's files** (feature `sessions_files`, runner 1.22,
+  [hub-api.md §8.21](hub-api.md#821-a-sessions-files)): a "Files" view next to "Changes" lists the
+  files of the session's folder (what git tracks or does not ignore, by name, with a search),
+  opens one read-only (Markdown drawn, images and PDFs previewed, text redacted and cut) and
+  inserts its path in the message box with "Mention in message". A photo or a file picked on
+  the device can be added to a folder of the worktree from a trusted app, after a confirmation
+  that shows the exact path, never over an existing file. It needs two switches on the computer,
+  set there and nowhere else: `session_remote.py files allow` (off by default: until then the
+  view says so) and `files --upload allow` for adding. The same rules as a message: only a
+  folder this computer offers to the app, never a `.env`-like or key file (not listed, not read,
+  not written), no link followed, no ignored file, every size capped, nothing stored on the hub.
 - **Under a session's transcript,** when its computer is ready (open or closed: a closed
   session is resumed): a box to write to the session, with its mode (ask before acting,
   accept edits, plan first). A computer asleep or offline still takes the message, which

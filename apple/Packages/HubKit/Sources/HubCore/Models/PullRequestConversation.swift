@@ -191,11 +191,18 @@ public struct PullRequestConversation: Codable, Hashable, Sendable {
     public var truncated: Bool
     public var fetched: Date?
     public var comments: [PullRequestComment]
+    /// The PR's title as GitHub has it now (feature `dev_pr_manage`); nil on an older hub.
+    public var title: String?
+    /// The PR's own text. nil when the hub locks it (longer than 60000 characters, or it looks
+    /// like it holds a key): it is edited on GitHub. Also nil on an older hub.
+    public var description: String?
+    /// The GitHub logins asked to review, in GitHub's spelling; empty on an older hub.
+    public var reviewers: [String]
 
     public init(
         head: String, state: State = .open, draft: Bool = false, autoMerge: Bool = false, author: String? = nil,
         me: String? = nil, canAct: Bool = false, truncated: Bool = false, fetched: Date? = nil,
-        comments: [PullRequestComment] = []
+        comments: [PullRequestComment] = [], title: String? = nil, description: String? = nil, reviewers: [String] = []
     ) {
         self.head = head
         self.state = state
@@ -207,10 +214,13 @@ public struct PullRequestConversation: Codable, Hashable, Sendable {
         self.truncated = truncated
         self.fetched = fetched
         self.comments = comments
+        self.title = title
+        self.description = description
+        self.reviewers = reviewers
     }
 
     enum CodingKeys: String, CodingKey {
-        case head, state, draft, author, me, truncated, fetched, comments
+        case head, state, draft, author, me, truncated, fetched, comments, title, description, reviewers
         case canAct = "can_act"
         case autoMerge = "auto_merge"
     }
@@ -228,6 +238,9 @@ public struct PullRequestConversation: Codable, Hashable, Sendable {
         truncated = (try? values.decodeIfPresent(Bool.self, forKey: .truncated)) ?? false
         fetched = try? values.decodeIfPresent(Date.self, forKey: .fetched)
         comments = ((try? values.decodeIfPresent([Lenient<PullRequestComment>].self, forKey: .comments)) ?? []).compactMap(\.value)
+        title = try? values.decodeIfPresent(String.self, forKey: .title)
+        description = try? values.decodeIfPresent(String.self, forKey: .description)
+        reviewers = ((try? values.decodeIfPresent([String].self, forKey: .reviewers)) ?? []).filter { !$0.isEmpty }
     }
 
     public var threads: [PullRequestThread] { PullRequestThread.group(comments) }
@@ -240,6 +253,61 @@ public struct PullRequestConversation: Codable, Hashable, Sendable {
 
     /// Reopen: a PR closed without being merged.
     public var canReopen: Bool { canAct && state == .closed }
+
+    /// Title, description and reviewers change on an open PR only, where the server may act.
+    public var managesOpenPR: Bool { actsOnOpenPR }
+
+    /// The hub gave no description to edit: it is too long or looks like it holds a key.
+    public var descriptionLocked: Bool { description == nil }
+}
+
+/// What the hub accepts when managing a PR (hub-api.md §7.4): up to 15 logins on each side, a title of 1 to 256 characters, a description up to 60000.
+public enum PullRequestManageLimits {
+    public static let perRequest = 15
+    public static let title = 256
+    public static let description = 60_000
+
+    /// Logins typed in one line (commas, spaces or new lines), without a leading `@`, a duplicate
+    /// (GitHub ignores the case) or an empty one.
+    public static func parse(_ text: String) -> [String] {
+        var seen = Set<String>()
+        var logins: [String] = []
+        let separators = CharacterSet(charactersIn: ",;").union(.whitespacesAndNewlines)
+        for part in text.components(separatedBy: separators) {
+            let login = part.hasPrefix("@") ? String(part.dropFirst()) : part
+            guard !login.isEmpty, seen.insert(login.lowercased()).inserted else { continue }
+            logins.append(login)
+        }
+        return logins
+    }
+}
+
+/// `POST /dev/prs/{id}/reviewers` (feature `dev_pr_manage`): people only, each side up to 15, the
+/// PR's author refused by the hub. A login is either added or removed.
+public struct PullRequestReviewersRequest: Codable, Hashable, Sendable {
+    public var head: String
+    public var add: [String]?
+    public var remove: [String]?
+
+    public init(head: String, add: [String] = [], remove: [String] = []) {
+        self.head = head
+        self.add = add.isEmpty ? nil : add
+        self.remove = remove.isEmpty ? nil : remove
+    }
+}
+
+/// `POST /dev/prs/{id}/edit` (feature `dev_pr_manage`): what differs from GitHub's now. A
+/// `description` is sent only when the conversation gave one (never when the hub locks it).
+public struct PullRequestEditRequest: Codable, Hashable, Sendable {
+    public var head: String
+    public var title: String?
+    public var description: String?
+
+    public init(head: String, title: String? = nil, description: String? = nil) {
+        self.head = head
+        self.title = title
+        self.description = description
+    }
 }
 
 /// Where a new comment goes: the conversation, a reply in a review thread, or a line of the diff.

@@ -35,9 +35,11 @@ struct NotificationSettings: View {
             + (capabilities.offers(HubFeature.sessionsRemote) && !hasSessionRules ? [.sessionPrompt] : [])
     }
 
-    /// The chat's switches only while the hub serves the chat.
+    /// The chat's switches only while the hub serves the chat, the connected tools' only while it
+    /// has them.
     private var everyday: [PushCategory] {
         Self.everydayAll.filter { capabilities.offers(HubFeature.chat) || ($0 != .chatReply && $0 != .chatProposal) }
+            + (capabilities.offers(HubFeature.mcpServer) ? [.toolRequest] : [])
     }
 
     var body: some View {

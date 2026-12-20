@@ -97,6 +97,13 @@ final class HubCapabilities {
             || (about?.features?.contains(HubFeature.sessionsDevServers.rawValue) ?? false) && offers(HubFeature.sessions)
     }
 
+    /// "Terminal" on a session (§8.22): the hub lists `sessions_terminal`. Never in the demo, which
+    /// has no shell to open: it lists no features and would otherwise serve them all.
+    var opensTerminals: Bool {
+        !servesEverything
+            && (about?.features?.contains(HubFeature.sessionsTerminal.rawValue) ?? false) && offers(HubFeature.sessions)
+    }
+
     var linksPullRequestsByHand: Bool {
         servesEverything
             || (about?.features?.contains(HubFeature.sessionsPrLinksManual.rawValue) ?? false) && offers(HubFeature.sessions)
@@ -141,6 +148,47 @@ final class HubCapabilities {
         servesEverything || (about?.readsSessionChanges ?? false) && offers(HubFeature.sessions)
     }
 
+    /// "Fichiers": a session's folder listed, a file opened read-only and added to (hub-api.md
+    /// §8.21): the hub lists `sessions_files`. An older hub shows none of it.
+    var readsSessionFiles: Bool {
+        servesEverything || (about?.readsSessionFiles ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// "Revenir ici" and "Bifurquer d'ici" on a session's messages (hub-api.md §8.25): the hub
+    /// lists `sessions_rewind`. An older hub shows neither.
+    var rewindsSessions: Bool {
+        servesEverything || (about?.rewindsSessions ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// A session's workers, above its transcript and under it in the list (hub-api.md §8.24): the
+    /// hub lists `sessions_workers`. An older hub shows none of it.
+    var runsSessionWorkers: Bool {
+        servesEverything || (about?.runsSessionWorkers ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// The `/` and `$` menu of a session's commands and skills (hub-api.md §8.26): the hub lists
+    /// `sessions_slash`. An older hub shows no such menu.
+    var readsSlashCommands: Bool {
+        servesEverything || (about?.readsSlashCommands ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// Prompts saved per repository or for all (§8.26): the hub lists `sessions_saved_prompts`.
+    var keepsSavedPrompts: Bool {
+        servesEverything || (about?.keepsSavedPrompts ?? false) && offers(HubFeature.sessions) && offers(HubFeature.sessionsRemote)
+    }
+
+    /// "Commit…", "Push" and "Ouvrir une pull request…" from a session's folder (hub-api.md
+    /// §8.19): the hub lists `sessions_git`. An older hub shows none of it.
+    var runsSessionGit: Bool {
+        servesEverything || (about?.runsSessionGit ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// A session's own status line and phase on its row (hub-api.md §8.20): the hub lists
+    /// `sessions_status`. An older hub shows none of it.
+    var showsSessionStatus: Bool {
+        servesEverything || (about?.showsSessionStatus ?? false) && offers(HubFeature.sessions)
+    }
+
     /// A computer's worktrees listed and removed on request (hub-api.md §8.13): the hub lists
     /// `sessions_worktrees`. An older hub shows none of it.
     var managesWorktrees: Bool {
@@ -151,6 +199,24 @@ final class HubCapabilities {
     /// `computers_clis`. An older hub shows none of it.
     var readsAgentClis: Bool {
         servesEverything || (about?.readsAgentClis ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// A computer's MCP servers and skills, and the off switch for the app's runs (hub-api.md
+    /// §8.23): the hub lists `computers_mcp`. An older hub shows none of it.
+    var readsAgentMcp: Bool {
+        servesEverything || (about?.readsAgentMcp ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// A computer's accounts per agent, switched from a trusted device (hub-api.md §8.27): the hub
+    /// lists `computers_accounts`. An older hub shows none of it.
+    var readsAgentAccounts: Bool {
+        servesEverything || (about?.readsAgentAccounts ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// The agents' time, sessions started and pull requests per week (hub-api.md §8.27): the hub
+    /// lists `sessions_stats`. An older hub shows none of it.
+    var readsSessionStats: Bool {
+        servesEverything || (about?.readsSessionStats ?? false) && offers(HubFeature.sessions)
     }
 
     /// A session's queue edited, a failed message retried, a reply continued and a task stopped
@@ -207,6 +273,37 @@ final class HubCapabilities {
         (about?.togglesAutoMerge ?? false) && actsOnPullRequests
     }
 
+    /// Edit a GitHub PR's title and description, ask or remove reviewers, re-run a run's failed
+    /// jobs alone (hub-api.md §7.4, `dev_pr_manage`).
+    var managesPullRequests: Bool {
+        (about?.managesPullRequests ?? false) && actsOnPullRequests
+    }
+
+    /// Files marked viewed, synced with GitHub (hub-api.md §7.4, `dev_pr_viewed`).
+    var marksFilesViewed: Bool {
+        (about?.marksFilesViewed ?? false) && actsOnPullRequests
+    }
+
+    /// Adding a PR to the repository's merge queue (hub-api.md §7.4, `dev_merge_queue`).
+    var queuesPullRequests: Bool {
+        (about?.queuesPullRequests ?? false) && actsOnPullRequests
+    }
+
+    /// The stack a PR is in, and a PR opened on top of it (hub-api.md §7.4, `dev_pr_stacks`).
+    var stacksPullRequests: Bool {
+        (about?.stacksPullRequests ?? false) && actsOnPullRequests
+    }
+
+    /// Review threads resolved once a new commit follows (hub-api.md §7.4, `dev_thread_resolve`).
+    var resolvesThreadsAfterPush: Bool {
+        (about?.resolvesThreadsAfterPush ?? false) && actsOnPullRequests
+    }
+
+    static var markingFilesViewed: Bool { current?.marksFilesViewed ?? false }
+    static var queueingPullRequests: Bool { current?.queuesPullRequests ?? false }
+    static var stackingPullRequests: Bool { current?.stacksPullRequests ?? false }
+    static var resolvingThreadsAfterPush: Bool { current?.resolvesThreadsAfterPush ?? false }
+    static var managingPullRequests: Bool { current?.managesPullRequests ?? false }
     static var batchingSessionMessages: Bool { current?.batchesSessionMessages ?? false }
     static var togglingAutoMerge: Bool { current?.togglesAutoMerge ?? false }
 
@@ -385,6 +482,8 @@ extension Route {
         case .tasks: [.tasks]
         case .sessions(.automations), .sessions(.automation): [.sessions, .automations]
         case .sessions(.changes): [.sessions, .sessionsChanges]
+        case .sessions(.files): [.sessions, .sessionsFiles]
+        case .sessions(.git): [.sessions, .sessionsGit]
         case .sessions: [.sessions]
         case .sport, .runner, .guide: [.guides]
         case .recipes(.addMeal): [.guides, .meals]
@@ -414,6 +513,7 @@ extension SettingsRoute {
         case .mailsHome: [.mailAutomations]
         case .mailSend: [.mailSend]
         case .repos: [.dev]
+        case .tools: [.mcpServer]
         case .section(let section): section.feature.map { [$0] } ?? []
         default: []
         }

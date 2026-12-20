@@ -61,6 +61,28 @@ enum SessionsCopy {
         return ("\(phrase) · \(tool)", status)
     }
 
+    /// "En revue", "En cours"…: the words of a phase a session set (§8.20).
+    static func phase(_ phase: SessionPhase) -> String { named("sessions.phase.\(phase.rawValue)") }
+
+    /// "En revue · Tests verts, il reste la doc": the phase, then the line the session wrote of
+    /// itself, joined as the web row joins them; `nil` when it said neither. A phase this build
+    /// does not know is left out.
+    static func statusLine(of session: SessionSummary) -> String? {
+        let parts = [session.sessionPhase.map { Self.phase($0) }, session.statusText].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// The glyph before the line: the phase's own, else a plain bubble for a line with none.
+    static func phaseSymbol(of session: SessionSummary) -> String {
+        switch session.sessionPhase {
+        case .todo: "circle"
+        case .inProgress: "circle.lefthalf.filled"
+        case .inReview: "eye"
+        case .done: "checkmark.circle"
+        case nil: "text.bubble"
+        }
+    }
+
     static func prLabel(_ pr: SessionPR) -> String { "#\(pr.number)" }
 
     /// "Toi", "Claude", or what a sub-agent's prompt is: the order it was given.
@@ -196,6 +218,16 @@ enum SessionsClipboard {
         #else
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(string, forType: .string)
+        #endif
+    }
+
+    /// What the system clipboard holds as text, for a paste into the terminal.
+    @MainActor
+    static func text() -> String? {
+        #if os(iOS)
+        UIPasteboard.general.string
+        #else
+        NSPasteboard.general.string(forType: .string)
         #endif
     }
 }

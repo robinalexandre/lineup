@@ -21,6 +21,7 @@ import { agentsLine, displayTitle, lastPromptLine, lastReplyLine, liveWaitLine, 
 import { usageCopy } from './usage/copy';
 import { usageLine } from './usage/model';
 import { useTightestWindow } from './usage/queries';
+import { workersCopy } from './workers/copy';
 import './usage/usage.css';
 
 export function SessionRow({
@@ -30,7 +31,10 @@ export function SessionRow({
   selected = false,
   showsLastPrompt = true,
   grouped = false,
+  nested = false,
 }: {
+  /** A worker right under its coordinator: its row does not name it again. */
+  nested?: boolean;
   /** Under the list's computer, repo and branch headers: the context line does not repeat them. */
   grouped?: boolean;
   session: SessionSummary;
@@ -92,11 +96,24 @@ export function SessionRow({
               </span>
             ) : null}
             {waits ? <span className="session-row__live tone-text--pending">{waits}</span> : null}
+            {session.status_line || session.phase ? (
+              <span className="session-row__prompt" title={manageCopy.statusLabel}>
+                {[session.phase ? (manageCopy.phases[session.phase] ?? null) : null, session.status_line]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            ) : null}
             {session.done_means ? <span className="session-row__prompt">{manageCopy.doneMeans(session.done_means)}</span> : null}
             {agents ? (
               <span className="session-row__agents">
                 <Glyph name="branch" size={12} />
                 {agents}
+              </span>
+            ) : null}
+            {session.worker_of && !nested ? (
+              <span className="session-row__agents">
+                <Glyph name="branch" size={12} />
+                {workersCopy.workerOf(session.worker_of.title || workersCopy.untitled)}
               </span>
             ) : null}
             {prompt ? <span className="session-row__prompt">{prompt}</span> : null}
