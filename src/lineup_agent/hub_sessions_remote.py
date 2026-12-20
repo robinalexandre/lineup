@@ -54,6 +54,7 @@ from lineup_agent import (
     hub_session_git,
     hub_session_handover,
     hub_session_prs,
+    hub_session_rewind,
     hub_terminals,
     hub_worktree_manage,
 )
@@ -248,6 +249,8 @@ AGENT_SUPPORTS = (
     "stop_task",
     # Runner 1.20: closes a session open in a terminal, then continues it from the app.
     "take_over",
+    # Runner 1.23: continues from before one of its messages, and forks (§8.25).
+    "rewind",
 )
 # What an older runner never says and so never has.
 LATER_SUPPORTS = (
@@ -258,6 +261,7 @@ LATER_SUPPORTS = (
     "repo_setup",
     "stop_task",
     "take_over",
+    "rewind",
 )
 AGENT_NAMES = {
     "claude": "Claude Code",
@@ -1324,10 +1328,18 @@ class RemoteQueue:
         base: dict[str, str] | None = None,
         source: dict[str, Any] | None = None,
         effort: str | None = None,
+        fork: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         def work() -> dict[str, Any]:
             row = self._ready(machine, runners)
             supports = _agent_ready(row, machine, agent, bool(images))
+            if fork is not None and not supports.get("rewind"):
+                raise Refused(
+                    422,
+                    "agent_unsupported",
+                    f"{AGENT_NAMES.get(agent, agent)} cannot fork a session from Lineup.",
+                    "agent",
+                )
             _model_ready(row, machine, agent, model, "model")
             _effort_ready(row, machine, agent, effort)
             self._offered(row, machine, repo)
@@ -1382,6 +1394,7 @@ class RemoteQueue:
                 pr=pr,
                 source=source,
                 effort=effort,
+                fork=fork,
             )
             if done_means:
                 # The agent reads it with the first message; the session shows it too.
@@ -1516,6 +1529,7 @@ class RemoteQueue:
         pr: dict[str, Any] | None = None,
         source: dict[str, Any] | None = None,
         effort: str | None = None,
+        fork: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         session_id = _session_uuid()
         self._placeholder(session_id, machine, repo, branch, text, agent, source)
@@ -1535,6 +1549,7 @@ class RemoteQueue:
             base=base,
             pr=pr,
             effort=effort,
+            fork=fork,
         )
 
     # --- Racing agents (API §8.10) -----------------------------------------------------
@@ -1815,6 +1830,7 @@ class RemoteQueue:
         effort: str | None = None,
         pausable: bool = False,
         take_over: str | None = None,
+        fork: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         command_id, now = _new_id("rc"), self.now
         if mode == "auto":
@@ -1828,8 +1844,9 @@ class RemoteQueue:
             "INSERT INTO remote_commands (id, machine, kind, session_id, repo, branch, text, "
             "permission_mode, state, created_at, created_by, expires_at, message_uuid, "
             "send_now, attachments, timeout_seconds, agent, model, base, pr, effort, pausable, "
-            "take_over) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "take_over, fork) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+            "?)",
             (
                 command_id,
                 machine,
@@ -1853,6 +1870,7 @@ class RemoteQueue:
                 effort,
                 int(pausable),
                 take_over,
+                json.dumps(fork) if fork else None,
             ),
         )
         for index, (media_type, data) in enumerate(images):
@@ -2748,6 +2766,9 @@ def _runner_command(
         found["base"] = json.loads(row["base"])
     if row["pr"]:
         found["pr"] = json.loads(row["pr"])
+    if row["fork"] and row["kind"] == "start":
+        # A start that continues another session up to one of its messages (runner 1.23).
+        found["fork"] = json.loads(row["fork"])
     if row["precheck"] and row["kind"] == "start":
         # The command the computer's owner accepted or not (runner 1.13).
         found["precheck"] = row["precheck"]
@@ -3292,6 +3313,76 @@ async def hand_off(session_id: str, request: Request, device: AppDevice) -> Resp
     return await idempotent(request, "sessions.handoff", create, body)
 
 
+@router.post("/sessions/{session_id}/fork")
+async def fork_session(session_id: str, request: Request, device: AppDevice) -> Response:
+    """A new session that continues this one up to just before one of its messages (Claude
+    Code's own fork), in the same folder or in a new worktree on a branch of its own (API
+    §8.25). It is a start: a trusted device's, with every check of one. Its first message is the
+    message's own text unless the app sends another."""
+    check_trusted(request, device)
+    body = await read_json(request, SEND_LIMIT)
+    message_uuid = hub_session_rewind.message_uuid_of(body)
+    where = body.get("where", "same")
+    if where not in ("same", "worktree"):
+        raise invalid("where", 'where is "same" (the session\'s folder) or "worktree".')
+    new_branch = _optional(body, "branch")
+    if where == "worktree" and (new_branch is None or not valid_branch(new_branch)):
+        raise invalid("branch", "branch is the new worktree's branch: letters, digits, . _ / -.")
+    if where == "same" and new_branch is not None:
+        raise invalid("branch", "branch is only for a new worktree.")
+    mode, hours = _mode(body), _hours(body)
+    model, effort = _model(body), _effort(body)
+    typed = body.get("text")
+    if typed is not None:
+        typed = _text(body)
+    found = await run_in_threadpool(hub_session_rewind.fork_of, request, session_id, message_uuid)
+    if found is None:
+        raise not_found("No such message in this session.")
+    if found["untrusted"]:
+        raise HubError(*hub_session_rewind.REFUSALS["fork_untrusted"])
+    if not found["repo"]:
+        raise HubError(
+            409, "no_folder", "This session ran in no folder its computer offers to start in."
+        )
+    text = typed if typed is not None else found["text"]
+    if not text.strip():
+        raise invalid("text", "text is the new session's first message: this one has none.")
+    machine = await run_in_threadpool(hub_session_rewind.ready, request, session_id)
+    await hub_session_rewind.ask(
+        request, machine, session_id, "fork", {"message_uuid": message_uuid}
+    )
+    source_branch = found["branch"] if found["branch"] and valid_branch(found["branch"]) else None
+    base = (
+        {"kind": "branch", "ref": source_branch} if where == "worktree" and source_branch else None
+    )
+    branch = new_branch if where == "worktree" else source_branch
+    queue = remote_queue(request)
+
+    async def create() -> tuple[int, Any]:
+        command = await _call(
+            queue.start,
+            found["machine"],
+            found["repo"],
+            branch,
+            text,
+            mode,
+            hours,
+            device.id,
+            _runners(request),
+            None,
+            found["agent"],
+            model,
+            None,
+            base,
+            None,
+            effort,
+            {"session_id": session_id, "message_uuid": message_uuid},
+        )
+        return 201, {"command": command, "forked_from": session_id}
+
+    return await idempotent(request, "sessions.fork", create, body)
+
+
 def _race_runs(body: dict[str, Any]) -> list[tuple[str, str | None]]:
     value = body.get("runs")
     low, high = RACE_RUNS
@@ -3675,6 +3766,11 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
         files = hub_session_files.state_of(request)
         files.noted(machine, body.get("files"), body.get("files_upload"))
         found["file_requests"] = files.for_runner(machine)
+        # The apps' requests to rewind a session to a message, put its files back or check a
+        # fork (hub_session_rewind.py, §8.25).
+        rewinds = hub_session_rewind.state_of(request)
+        rewinds.noted(machine, body.get("rewind"), body.get("rewind_files"))
+        found["rewind_requests"] = rewinds.for_runner(machine)
         # The apps' requests to stop one sub-agent or task of a session (§8.17).
         found["task_stops"] = queue_control.stops_of(request).for_runner(machine)
         # The apps' terminals waiting to open in a session's folder (hub_terminals.py, §8.22).
@@ -3692,6 +3788,7 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
             or found["dev_server_requests"]
             or found["git_requests"]
             or found["file_requests"]
+            or found["rewind_requests"]
             or found["task_stops"]
             or found["terminal_requests"]
         )

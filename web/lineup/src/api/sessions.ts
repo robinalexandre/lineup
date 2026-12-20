@@ -149,6 +149,8 @@ export interface Message {
   duration_ms: number | null;
   /** A `shell_output`'s exit status 0; null on the other kinds, absent on an older hub. */
   ok?: boolean | null;
+  /** A prompt's id for a rewind or a fork (§8.25); null on the other kinds, absent on an older hub. */
+  uuid?: string | null;
 }
 
 export interface MessagesPage {

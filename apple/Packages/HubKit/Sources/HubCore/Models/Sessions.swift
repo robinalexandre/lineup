@@ -1494,12 +1494,16 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     public var durationMS: Int?
     /// A `shell_output`'s exit status was 0; `nil` on the other kinds and from an older hub.
     public var ok: Bool?
+    /// A prompt's id for a rewind or a fork (hub-api.md §8.25); `nil` on the other kinds and from an
+    /// older hub.
+    public var uuid: String?
 
     public init(
         index: Int, ts: Date? = nil, role: MessageRole, kind: MessageKind, text: String? = nil,
         origin: MessageOrigin? = nil, images: Int = 0, tools: [ToolCall]? = nil, agent: MessageAgent? = nil,
-        durationMS: Int? = nil, ok: Bool? = nil
+        durationMS: Int? = nil, ok: Bool? = nil, uuid: String? = nil
     ) {
+        self.uuid = uuid
         self.ok = ok
         self.index = index
         self.ts = ts
@@ -1514,7 +1518,7 @@ public struct Message: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case index, ts, role, kind, text, origin, images, tools, agent, ok
+        case index, ts, role, kind, text, origin, images, tools, agent, ok, uuid
         case durationMS = "duration_ms"
     }
 
@@ -1550,6 +1554,7 @@ extension Message {
         agent = try c.decodeIfPresent(MessageAgent.self, forKey: .agent)
         durationMS = try c.decodeIfPresent(Int.self, forKey: .durationMS)
         ok = (try? c.decodeIfPresent(Bool.self, forKey: .ok)) ?? nil
+        uuid = (try? c.decodeIfPresent(String.self, forKey: .uuid)) ?? nil
     }
 }
 

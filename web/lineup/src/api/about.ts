@@ -116,6 +116,8 @@ export const FEATURES = [
   'sessions_take_over',
   // An interactive terminal in a session's folder, each computer turning it on itself (§8.22).
   'sessions_terminal',
+  // A session rewound to one of its messages (its files put back too) and forked from there (§8.25).
+  'sessions_rewind',
   // The start of Claude's latest reply on each session of the list (§8.3 `last_reply`).
   'sessions_last_reply',
   // A push when a run or a terminal session ends, and each device's delivery rules (§11.3).

@@ -154,6 +154,12 @@ final class HubCapabilities {
         servesEverything || (about?.readsSessionFiles ?? false) && offers(HubFeature.sessions)
     }
 
+    /// "Revenir ici" and "Bifurquer d'ici" on a session's messages (hub-api.md §8.25): the hub
+    /// lists `sessions_rewind`. An older hub shows neither.
+    var rewindsSessions: Bool {
+        servesEverything || (about?.rewindsSessions ?? false) && offers(HubFeature.sessions)
+    }
+
     /// "Commit…", "Push" and "Ouvrir une pull request…" from a session's folder (hub-api.md
     /// §8.19): the hub lists `sessions_git`. An older hub shows none of it.
     var runsSessionGit: Bool {

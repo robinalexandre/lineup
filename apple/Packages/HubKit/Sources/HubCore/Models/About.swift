@@ -133,6 +133,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.sessionsFiles.rawValue) == true
     }
 
+    /// The hub rewinds a session to one of its messages, files included, and forks it from there
+    /// (hub-api.md §8.25): it lists `sessions_rewind`. An older hub shows neither action.
+    public var rewindsSessions: Bool {
+        features?.contains(HubFeature.sessionsRewind.rawValue) == true
+    }
+
     /// The hub commits, pushes and opens a pull request from a session's folder (hub-api.md
     /// §8.19): it lists `sessions_git`. An older hub shows none of it.
     public var runsSessionGit: Bool {
@@ -350,6 +356,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// A session's files listed, opened read-only and added to (§8.21). Only with `sessions`; an
     /// older hub has no route for it. Checked with `HubAbout.readsSessionFiles`.
     case sessionsFiles = "sessions_files"
+    /// A session rewound to one of its messages (its files put back too) and forked from there
+    /// (§8.25). Only with `sessions`; an older hub has no route for it. Checked with
+    /// `HubAbout.rewindsSessions`.
+    case sessionsRewind = "sessions_rewind"
     /// Each computer's battery, CPU, memory, free disk and uptime, with when it was last seen
     /// (§8.9). Only with `sessions`; an older hub has no route for it.
     case computersStatus = "computers_status"

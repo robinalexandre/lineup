@@ -234,7 +234,8 @@ Device = {
   servers and skills, and an off switch for the runs the app starts, §8.23) and `sessions_dev_servers` (a session's dev servers, opened at the
   computer's own address, §8.15) and `sessions_git` (commit, push and open a pull request from a session's folder, §8.19) and `sessions_files` (a session's files listed, opened and
   added to, §8.21) and `sessions_terminal` (an interactive terminal in a session's
-  folder, each computer turning it on itself, §8.22) and `sessions_from_issue` (a session
+  folder, each computer turning it on itself, §8.22) and `sessions_rewind` (a session rewound to
+  one of its messages, files included, and forked from there, §8.25) and `sessions_from_issue` (a session
   started from an issue or a pull request on a chosen base, §8.4) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
@@ -4340,6 +4341,79 @@ Not shipped yet: the local `lineup` command and the bundled skill that call thes
 inside Claude Code and Codex, the worker dock in the apps, and the `auto` mode and sub-agent
 tree this builds on (#560, #561).
 
+### 8.25 Rewind to a message and fork a session
+
+Feature `sessions_rewind` in `GET /about` (listed with `sessions`; an older server lists none and
+answers `404`: show no action), runner 1.23. A runner older than that, and an agent that cannot,
+say so in `agents[].supports.rewind` (§8.4; `false`, absent before 1.23). Only Claude Code can:
+it continues a session from an earlier message (`--resume-session-at`) and forks one
+(`--fork-session` with `--session-id`). Every route refuses another agent with
+`409 agent_unsupported` and a sentence naming it, an old runner with `409 runner_too_old`.
+
+A user message of `GET /sessions/{id}/messages` carries `uuid` (`null` on the other kinds): the
+id Claude Code gave it, which every route below names as `message_uuid`. A message typed in a
+terminal has one too; only one sent from the app has a copy of the files kept before it (the
+runner's checkpoints, `refs/lineup/checkpoints/<session>/<n>`, in sessions.md).
+
+**Rewind.** The runner finds the assistant message the prompt follows in the session's
+transcript and notes it; the session's next message starts a process that continues from there.
+The later messages stay in Claude Code's file, on a branch nothing follows; the hub stops listing
+those lines (`session_rewinds`), and the app puts the rewound message back in its message box.
+
+- `POST /sessions/{id}/rewind/preview` `{"message_uuid"}` (any paired app) reads, on the computer,
+  what a rewind would do and changes nothing: `{"session_id", "message_uuid", "busy": null |
+  "running" | "open_elsewhere", "files": "ok" | "none" | "off", "checkpoint": null | {"n", "at"},
+  "changes": [{"path", "action": "restore" | "delete"}], "total", "digest"}`. `files` says
+  whether a list is given (`ok`), no copy was kept (`none`) or the computer does not put files
+  back (`off`). `changes` is cut at 300; `digest` is what the confirmation carries.
+- `POST /sessions/{id}/rewind` `{"message_uuid", "restore_files"?: false, "digest"?, "confirmed"?}`
+  (a trusted device; idempotent) answers `{"session_id", "message_uuid", "restored": n, "undo":
+  null | {"n", "changes", "total", "digest"}}`. With `restore_files: true` it needs
+  `confirmed: true` and the `digest` of the list the user saw; the runner computes the list again
+  and refuses with `409 changed` when it differs (files edited since, another checkpoint).
+- `POST /sessions/{id}/rewind/undo` `{"checkpoint": <undo.n>, "digest": <undo.digest>,
+  "confirmed": true}` (a trusted device) puts the files back to what they were before the
+  restore; answers like a rewind.
+
+Putting files back writes the folder's files (tracked and untracked, not ignored) as the
+checkpoint holds them and removes what was made since and is not ignored. It never touches git's
+index, HEAD, the branch or an ignored file, and first keeps the files as they are now in a new
+checkpoint (the undo). Nothing is done while the session works: `409 session_busy` from the hub
+(a message queued or running) and from the runner (a turn open); `409 open_elsewhere` while it
+is open in a terminal. Refusals of the runner, as `{code, sentence}`: `rewind_off` and
+`files_off` (the computer's own switches, `session_remote.py rewind allow` and `rewind --files
+allow`; the first is on by default, the second off), `message_not_found` (404), `not_a_prompt`
+(422), `first_message` (nothing before it: start a new session), `too_large`, `no_checkpoint`,
+`changed`, `not_allowed`, `not_git`, `undo_failed` (the current files could not be kept, so
+nothing changed), `runner_timeout` (504). A Claude Code without the flags fails the session's
+next message with a sentence saying so, and the rewind stays noted.
+
+**Fork.** `POST /sessions/{id}/fork` `{"message_uuid", "where"?: "same" | "worktree", "branch"?,
+"text"?, "mode"?, "hours"?, "model"?, "effort"?}` (a trusted device; idempotent) starts a new
+session that continues this one up to just before the message, in the same folder (`same`, the
+default) or in a new worktree on `branch` (from this session's branch). `text` is its first
+message, the message's own text by default. It is a start (§8.4) with a `fork` field
+`{"session_id", "message_uuid"}` that the runner receives with it; the answer is
+`201 {"command", "forked_from"}`. Before it queues anything the hub asks the computer whether
+the point exists (a `fork` request), and the runner checks again before any worktree is made:
+rewinding allowed here, the source's folder offered, the message in its transcript.
+
+A session on code that may come from a fork is never forked (`409 fork_untrusted`: "Start a new
+session instead"); rewinding it in place stays allowed, its folder and limits unchanged. The
+hub decides from the session's `source` and a `pr/` branch; the runner, which decides closed
+and does not rely on the hub, from its own records: the session's first and latest folder, either
+inside a worktree it recorded as made from a fork (through the git top level), the session
+recorded on such a worktree, a `pr/` branch, a detached HEAD in a worktree it made, a git folder
+whose branch cannot be read, or a folder that no longer exists. A folder that is not a git
+repository is fine.
+
+Runner side. The poll answer gains `rewind_requests: [{"id": "rw_…", "session_id", "op":
+"preview" | "rewind" | "restore" | "fork", …}]` (`message_uuid`, `restore_files`, `digest`,
+`checkpoint`); the runner answers each with `POST /sessions/remote/runner/rewind-requests/{id}`
+`{"machine", "result": "done" | "refused" | "failed", "code"?, "data"?}`. Its poll carries the
+computer's switches, `rewind` and `rewind_files` (`"on"` | `"off"`), and nothing is kept on the
+hub for a request.
+
 ## 9. Guides, workouts, meals
 
 The guides' store (`GuideStore`, [guides.md](guides.md)), under device auth, with
@@ -4937,6 +5011,9 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 
 | `POST`, `GET /sessions/remote/terminals`, `GET /sessions/remote/terminals/{id}`, `POST …/{id}/input`, `…/resize`, `…/close` (feature `sessions_terminal`; every one needs a trusted device, the one that opened it) | `app` | §8.22 |
 | `POST /sessions/remote/runner/terminals/{id}/output`, `POST /sessions/remote/runner/terminals/{id}/input` | `runner` | §8.22 |
+| `POST /sessions/{id}/rewind/preview` (feature `sessions_rewind`) | `app` | §8.25 |
+| `POST /sessions/{id}/rewind`, `POST /sessions/{id}/rewind/undo`, `POST /sessions/{id}/fork` (feature `sessions_rewind`; every one needs a trusted device) | `app` | §8.25 |
+| `POST /sessions/remote/runner/rewind-requests/{id}` | `runner` | §8.25 |
 | `GET /sessions/{id}/handover`, `POST`, `DELETE /sessions/{id}/continuation`, `GET`, `PUT /sessions/handover/settings`, `POST /sessions/{id}/handoff` (feature `sessions_handoff`; a hand-off and a choice or the setting turned on need a trusted device) | `app` | §8.16 |
 | `GET /sessions/{id}/workers`, `GET`, `PUT /sessions/workers/settings` (feature `sessions_workers`; turning a computer on and raising a limit need a trusted native app) | `app` | §8.24 |
 | `POST /sessions/remote/runner/workers/{start,list,report}`, `POST …/workers/{id}/{send,stop}` | `runner` | §8.24 |

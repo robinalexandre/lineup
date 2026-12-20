@@ -1573,6 +1573,23 @@ itself (`session_remote.py on`).
   fichier au dossier": a folder of the worktree, a photo or a file, a name; "Ajouter" asks
   "Ajouter docs/notes.txt (12 Ko) au dossier de la session ?" before anything leaves. Nothing
   is cached on the device: leaving the screen forgets the tree and the files.
+- **Revenir ici / Bifurquer d'ici** (`sessions_rewind`, API §8.25; a `…` menu at the right of the
+  "Toi · 14:02" line of each prompt, the same two items in its context menu and as VoiceOver
+  actions): off, with the reason in the menu's first line, where the session's agent is not Claude
+  Code ("… ne peut pas encore reprendre avant un message ni bifurquer depuis Lineup") or its runner
+  is older than 1.23. "Revenir ici" opens a sheet: what the rewind does, then the computer's state
+  (busy: "La session travaille : arrête-la d'abord", or open in a terminal). When a copy of the
+  files was kept, a switch "Remettre aussi les fichiers comme avant ce message", **never on at
+  first**; on, it lists each file with "remis" or "supprimé" (the first 300, then "et N autres"),
+  the count as the section's title, and the note that git's ignored files, index, branch and last
+  commit are never touched and that a copy is kept. The button then reads "Revenir ici et remettre
+  les fichiers…", is destructive, and opens a confirmation, "Remettre N fichiers comme avant ce
+  message ?", with "Remettre les fichiers" in red. Once done: "C'est fait", the files put back,
+  the list the undo would change and "Annuler la remise des fichiers…", itself confirmed. The
+  message goes into the composer before what was typed; nothing is sent. "Bifurquer d'ici" opens a
+  sheet: where (same folder, or a new worktree with a branch name checked as the hub checks it) and
+  the first message, the prompt's own text, editable; "Bifurquer" opens the new session. Every
+  refusal of the hub or the runner has its own sentence (`SessionRewind.xcstrings`, `error.*`).
 - **Git** (`sessions_git`, API §8.19; "Git" in the transcript's `…` menu, pushed): a card with
   the upstream (or "Branche pas encore poussée"), the commit and when the runner read it, and
   in words what the computer said (a runner to update, one that does not answer, the computer's
