@@ -75,6 +75,38 @@ final class SessionsSnapshots: XCTestCase {
         try snapshot(SessionsScreen(), model: offlineModel, named: "sessions-offline")
     }
 
+    /// A coordinator session and its workers (§8.24): under it in the list, in the dock above its
+    /// transcript, a worker's own transcript, and the settings.
+    func testWorkers() async throws {
+        let model = AppModel.preview()
+        await model.sessions.refresh()
+        await model.sessions.refreshFacets()
+        await model.sessions.loadDetail(importer)
+        await prime(.session(importer), in: model.sessions)
+        await model.sessionWorkers.refresh(importer)
+        let worker = try XCTUnwrap(model.sessionWorkers.dock(importer)?.workers.last)
+        await model.sessions.loadDetail(worker.id)
+        await prime(.session(worker.id), in: model.sessions)
+        defer { SessionsLaunch.preset = [:] }
+        SessionsLaunch.preset = ["SessionsWorkers": "1"]
+        await model.sessions.apply(SessionFilter(repo: "widgets"))
+        model.router.showDetail(TranscriptTarget.session(importer).route)
+        try snapshot(SessionsScreen(), model: model, named: "sessions-workers")
+        // Nothing read its dock before: the strip, with nothing to show yet, reads it by itself.
+        XCTAssertNil(model.sessionWorkers.dock(worker.id))
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: 600, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SessionWorkersStrip(sessionID: worker.id, count: nil).lineupEnvironment(model))
+        window.orderFrontRegardless()
+        for _ in 0..<50 where model.sessionWorkers.dock(worker.id) == nil { try await Task.sleep(for: .milliseconds(100)) }
+        window.close()
+        XCTAssertEqual(model.sessionWorkers.dock(worker.id)?.coordinator?.id, importer)
+        model.router.showDetail(TranscriptTarget.session(worker.id).route)
+        try snapshot(SessionsScreen(), model: model, named: "sessions-worker")
+        await model.sessionWorkers.refreshSettings()
+        try snapshot(Form { SessionWorkersSettingsSection() }.formStyle(.grouped), model: model, named: "sessions-workers-settings")
+    }
+
     /// Driving a session from the app (§8.4) on the demo hub, whose "mac" is ready: a message
     /// sent, running and asking a permission under the transcript; the rights page; a new
     /// session; the computers' switches in Réglages.

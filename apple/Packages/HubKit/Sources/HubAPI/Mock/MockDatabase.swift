@@ -33,6 +33,7 @@ struct MockDatabase: Sendable {
     var sessionFolders = MockSessionFolders()
     /// The sessions rewound to a message, and the undo a restore left (§8.25).
     var sessionRewinds = MockSessionRewinds()
+    var sessionWorkers = MockSessionWorkers()
     /// The account each agent's next runs use on the demo's first computer (§8.27).
     var agentAccounts = MockAgentAccounts()
     /// The prompts saved per repository or for all (§8.26).
@@ -327,6 +328,7 @@ struct MockDatabase: Sendable {
                 sessions[index].machine == "windows" ? "C:\\Users\\demo\\dev\\\(repo)" : "/Users/demo/dev/\(repo)"
         }
         sessions = Self.withLive(sessions, clock: clock)
+        seedWorkers()
         guides = ["guide-workout", "guide-recipe", "guide-steps"].compactMap { load($0, as: GuideResponse.self)?.guide }
         graph = load("kb-graph", as: KBGraphResponse.self)
         noteDetail = load("kb-note", as: KBNoteDetail.self)

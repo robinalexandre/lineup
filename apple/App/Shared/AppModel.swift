@@ -77,6 +77,7 @@ final class AppModel {
     let sessionFiles: SessionFilesStore
     let sessionMentions: SessionMentionsStore
     let sessionRewind: SessionRewindStore
+    let sessionWorkers: SessionWorkersStore
     /// The message box's menus: a session's commands and skills, and the saved prompts (§8.26).
     let sessionAids: SessionAidsStore
     let sessionGit: SessionGitStore
@@ -177,6 +178,7 @@ final class AppModel {
         sessionFiles = SessionFilesStore(repository: repository)
         sessionMentions = SessionMentionsStore()
         sessionRewind = SessionRewindStore(repository: repository)
+        sessionWorkers = SessionWorkersStore(repository: repository)
         sessionAids = SessionAidsStore(repository: repository)
         sessionGit = SessionGitStore(repository: repository)
         worktrees = WorktreesStore(repository: repository)
@@ -710,6 +712,7 @@ extension View {
             .environment(model.sessionFiles)
             .environment(model.sessionMentions)
             .environment(model.sessionRewind)
+            .environment(model.sessionWorkers)
             .environment(model.sessionAids)
             .environment(model.sessionGit)
             .environment(model.worktrees)

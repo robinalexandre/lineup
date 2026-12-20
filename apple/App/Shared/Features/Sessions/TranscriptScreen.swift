@@ -155,6 +155,9 @@ private struct TranscriptContent: View {
                     if let plan = shownPlan {
                         SessionPlanStrip(plan: plan)
                     }
+                    if !target.isAgent, capabilities.runsSessionWorkers {
+                        SessionWorkersStrip(sessionID: target.sessionID, count: session?.workers)
+                    }
                     if !target.isAgent, capabilities.watchesSessionPullRequests, session?.prs.isEmpty == false {
                         SessionCiWatchStrip(sessionID: target.sessionID)
                     }

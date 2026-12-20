@@ -230,9 +230,14 @@ function ranked<T extends Ranked>(items: readonly T[]): Ranked {
 /**
  * The list as a tree: each computer, its repos, then one node per worktree and branch with its
  * sessions, newest first. At every level the group holding the most urgent session comes first
- * (needs you or failed, then working, then the rest), ties by latest activity.
+ * (needs you or failed, then working, then the rest), ties by latest activity. `size` counts a
+ * session with those shown under it (its workers).
  */
-export function groupByPlace(sessions: readonly SessionSummary[], status: (session: SessionSummary) => WorkStatus): ComputerNode[] {
+export function groupByPlace(
+  sessions: readonly SessionSummary[],
+  status: (session: SessionSummary) => WorkStatus,
+  size: (session: SessionSummary) => number = () => 1,
+): ComputerNode[] {
   type Branch = BranchNode & Ranked;
   type Repo = { key: string; repo: string | null; branches: Map<string, Branch> };
   const computers = new Map<string, Map<string, Repo>>();
@@ -276,7 +281,7 @@ export function groupByPlace(sessions: readonly SessionSummary[], status: (sessi
       repoNodes.sort(byUrgency);
       return {
         machine,
-        count: repoNodes.reduce((sum, repo) => sum + repo.branches.reduce((n, branch) => n + branch.sessions.length, 0), 0),
+        count: repoNodes.flatMap((repo) => repo.branches.flatMap((branch) => branch.sessions)).reduce((sum, session) => sum + size(session), 0),
         ...ranked(repoNodes),
         repos: repoNodes.map(({ key, repo, branches }) => ({
           key,

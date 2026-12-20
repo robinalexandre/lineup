@@ -30,6 +30,7 @@ export function hubFeatureName(feature: Feature): string {
     feature === 'sessions_take_over' ||
     feature === 'sessions_terminal' ||
     feature === 'sessions_rewind' ||
+    feature === 'sessions_workers' ||
     feature === 'sessions_slash' ||
     feature === 'sessions_saved_prompts'
   ) {

@@ -1388,12 +1388,63 @@ It is **off** until you turn it on for a computer, from a trusted Apple app
 (`PUT /sessions/workers/settings`). Limits, adjustable there: 4 workers running at once per
 coordinator, 2 levels (a worker may start workers, those may not), 12 workers in all per
 coordinator. Every worker is a run on the computer, so it also counts against that computer's
-`max_runs` (a worker that does not fit waits as any message does).
+`max_runs` (a worker that does not fit waits as any message does). The computer has its own
+switch too, on by default: `session_remote.py workers deny` refuses it there whatever the app
+says. It needs runner 1.23 or later.
 
-Done on the hub (hub-api.md §8.24), tried against a fake hub only. Not done yet: the local
-`lineup` command a session runs (`worker start|send|stop|list`, `check`, `report`, `ask`) and
-the bundled skill that teaches Claude Code and Codex to use it, the worker dock in the
-apps, and the `auto` mode and sub-agent tree this was meant to build on (#560, #561).
+**The `lineup` command.** A session that may have workers, and a worker, gets a `lineup`
+command on its PATH for the length of its run:
+
+```
+lineup worker start --spec '<the whole task>' [--agent claude|codex] [--model NAME]
+                    [--effort LEVEL] [--worktree new|current]
+lineup worker send WORKER --text '…'
+lineup worker stop WORKER
+lineup worker list
+lineup check [WORKER]
+lineup report --outcome done|blocked --body '…'      # from a worker
+lineup ask --body '…'                                # from a worker
+```
+
+A new worker's branch starts from the coordinator's last commit: uncommitted changes are not
+in it, and the command says so. A skill explains it to Claude Code (a plugin given to that run
+with `--plugin-dir`) and to Codex (added after your own `developer_instructions` for that run).
+Both live in the runner's own folder: nothing is written in `~/.claude`, `~/.codex` or the
+repository. Codex gets the command only where Lineup's permission hook is installed
+(`session_remote.py codex-hook install`), never on Windows, and not when your own `developer_instructions`
+come from a place the runner cannot read for sure.
+
+**Who can do what.** The command talks to the runner of the computer, through a socket in the
+runner's private folder (a named pipe on Windows), never to the hub, and never sees the
+runner's token. Each run gets a pass of its own in its process's environment, dead as soon as
+that process ends; the runner reads which session calls from that pass and from nothing else,
+so a session cannot speak for another, nor touch workers that are not its own. Arguments are
+data: no shell reads them on the way, they are limited in size, and a session has 30 calls a
+minute. What this does **not** stop is another program running under your own user account: it
+can read a process's environment, as it can already read the runner's token and your files.
+
+**What a worker may do.** Never more than its coordinator: the same allowed folders, the same
+account when it is the same agent, and it always starts in the mode that asks. The "always
+allow" answers you gave the coordinator stay with it. A session on a pull request whose head
+may come from a fork gets no command, so it has no workers.
+
+**What runs without asking you.** Lineup's permission hook allows one thing by itself: a shell
+command that is exactly one `lineup` call with plain arguments. With a pipe, a redirection, a
+variable, `$(…)` or a second command on the line, you are asked as for any command, and so you
+are before a session in plan mode starts, writes to or stops a worker. No rule for the shell is
+added anywhere, and the session's rights page shows this one.
+
+**When the coordinator stops.** Stopping its running turn from the app, archiving it or deleting
+it stops every worker under it, at any depth; the dock says "Stopped with its coordinator". A
+coordinator that only ended its turn leaves its workers at work: their reports start its next
+turn. A worker you stop yourself is told to the coordinator once. A worker whose run was lost
+(the computer went to sleep, the runner or the hub restarted) counts as stopped without a
+report and is told the same way; a report the coordinator could not be sent is tried again for
+a day.
+
+Tested with stand-ins for Claude Code and Codex and a hub on this computer; not seen yet with a
+real Claude Code or Codex run, nor on Windows.
+
 ### Writing to a session: last messages, quotes and dictation
 
 Three aids of the web composer, all on the device: nothing is sent by them, nothing goes

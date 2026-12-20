@@ -11,6 +11,8 @@ struct SessionRow: View {
     var showsLastPrompt = true
     /// Under the list's computer, repository and branch headers: the row does not repeat them.
     var placed = false
+    /// Right under the session that started it: the row does not name it again.
+    var nested = false
     /// The plan window closest to its limit: the row adds the session's share of it when it is
     /// the 5-hour one.
     var tightestWindow: String?
@@ -63,8 +65,28 @@ struct SessionRow: View {
             lastPromptView
             lastReplyView
             agentsView
+            coordinatorView
             usageView
         }
+    }
+
+    /// "Worker de Découper l'import", for a worker shown away from the session that started it.
+    @ViewBuilder
+    private var coordinatorView: some View {
+        if let line = coordinatorLine {
+            Label {
+                Text(verbatim: line).lineLimit(1).truncationMode(.tail)
+            } icon: {
+                Image(systemName: "arrow.turn.down.right")
+            }
+            .font(.hub.rowContext)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var coordinatorLine: String? {
+        guard !nested, let link = session.workerOf, !link.id.isEmpty, HubCapabilities.current?.runsSessionWorkers ?? true else { return nil }
+        return SessionWorkersCopy.string("of \(SessionWorkersCopy.title(link.title))")
     }
 
     private var hasContext: Bool { !SessionsCopy.context(of: session, placed: placed).isEmpty }
@@ -97,6 +119,7 @@ struct SessionRow: View {
             lastPromptView
             lastReplyView
             agentsView
+            coordinatorView
             usageView
             HStack(spacing: Spacing.s) {
                 age(now: now)
@@ -306,6 +329,7 @@ struct SessionRow: View {
         if HubCapabilities.current?.showsSessionStatus ?? true, let line = SessionsCopy.statusLine(of: session) { parts.append(line) }
         if showsLastPrompt, let lastReply { parts.append(SessionsCopy.string("sessions.row.last_reply \(SessionsCopy.redacted(lastReply))")) }
         if session.agents > 0 { parts.append(SessionAgentsStrip.rowLine(count: session.agents, working: session.agentsWorking)) }
+        if let coordinatorLine { parts.append(coordinatorLine) }
         if session.open { parts.append(SessionsCopy.string("sessions.row.open_now")) }
         if let last = session.lastAt ?? session.startedAt { parts.append(ages.spoken(last)) }
         parts += session.prs.map { SessionsCopy.string("sessions.row.pr \($0.number)") }

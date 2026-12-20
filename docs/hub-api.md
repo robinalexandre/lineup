@@ -4458,9 +4458,8 @@ Request codes gain `probe_off`, `untrusted` and `not_approved`.
 ### 8.24 A coordinator session and its workers
 
 Feature `sessions_workers` in `GET /about` (listed with `sessions`; an older server lists none
-and answers `404`: hide the dock and the settings). It adds routes only; the runner needs no
-change to be used from the app, and a local `lineup` command on the computer (below, not yet
-shipped) calls the runner routes with the computer's runner token.
+and answers `404`: hide the dock and the settings). The agents use it through the local `lineup`
+command of runner 1.23 (below); an older runner offers no command, so nothing happens there.
 
 A coordinator is any session; a worker is a session it started with `worker start`. A worker
 is a session of its own (it appears in the list, with its own transcript, worktree and
@@ -4469,8 +4468,12 @@ prompts go to the app. Every worker is a run on the computer, so it counts again
 runner's `max_runs` besides the limits below.
 
 Off unless turned on for a computer. `GET /sessions/workers/settings` (any paired app):
-`{"computers": ["mac"], "max_parallel": 4, "max_depth": 2, "max_total": 12}`.
-`PUT` the same route, any of `{"machine", "enabled"}` and `max_parallel` (1 to 16, workers
+`{"computers": ["mac"], "machines": [{"machine": "mac", "enabled": true, "runner": "ready" |
+"needs_update" | "offline" | "none", "allowed": true | false | null}], "max_parallel": 4,
+"max_depth": 2, "max_total": 12, "ranges": {"max_parallel": {"min": 1, "max": 16}, …}}`.
+`allowed` is the computer's own switch (`session_remote.py workers`, the poll's `workers`: `on`
+or `off`), `null` until its runner said it.
+`PUT` the same route (same answer), any of `{"machine", "enabled"}` and `max_parallel` (1 to 16, workers
 running at once per coordinator), `max_depth` (1 to 4; 2 means a worker may start workers,
 those may not), `max_total` (1 to 100, every worker a coordinator ever started). Turning a
 computer on and raising a limit is a trusted native app's (`403 native_app_only` from a
@@ -4481,22 +4484,41 @@ worker alike:
 
 ```json
 {"coordinator": {"id": "…", "title": "…"} | null,
- "workers": [{"id": "…", "title": "…", "agent": "claude",
-              "state": "running" | "asking" | "done" | "blocked" | "silent",
+ "workers": [{"id": "…", "title": "…" | null, "agent": "claude" | null, "branch": "…" | null,
+              "there": true,
+              "state": "running" | "asking" | "done" | "blocked" | "silent" | "stopped",
+              "run": "queued" | "running" | null,
+              "ended": null | "ended" | "failed" | "not_started" | "stopped_by_coordinator" |
+                       "stopped_by_user" | "coordinator_stopped",
               "outcome": null | "done" | "blocked" | "ask", "report": null | "…",
               "depth": 1, "created_at": "…", "reported_at": null | "…"}],
  "running": 1, "total": 3, "limits": {"max_parallel": 4, "max_depth": 2, "max_total": 12}}
 ```
 
+`there` is false once the worker's session was deleted. `ended` says why it is `silent` or
+`stopped`. A `report` is the worker's own text: show it as text. Show an unknown `state` or
+`ended` as a plain "stopped".
+
+`POST /sessions/{id}/workers/stop` (any paired app, as for stopping a run) with
+`{"worker": "<id>"}` stops one of its workers and tells the coordinator once; with `{}`, every
+worker at work under it, and tells nobody. It answers the dock.
+
+Each session of `GET /sessions`, `GET /sessions/{id}` and the search carries `worker_of`
+(`{"id", "title" | null, "state"}`, the session that started it) and `workers` (`{"running",
+"total"}`), both `null` when they do not apply and absent from an older hub.
+
 The runner's routes (`runner` token; the `session_id` of the caller must be a session of the
 runner's own computer; `machine` is the computer's name as in §8.4):
 
 - `POST /sessions/remote/runner/workers/start` `{"machine", "session_id": coordinator, "spec",
-  "agent"?, "model"?, "effort"?, "worktree"?: "new" | "current"}` answers `201`
-  `{"command", "worker": "<session id>", "branch"}`. `new` (default) is a branch
-  `worker/<8 hex>` and a worktree of its own; `current`, the coordinator's own branch. Refused
-  with `403 workers_off`, `429 worker_depth`, `429 worker_parallel`, `429 worker_total`,
-  `409 no_folder` and every refusal of a start.
+  "agent"?: "claude" | "codex", "model"?, "effort"?, "worktree"?: "new" | "current", "repo"?,
+  "commit"?, "branch"?, "request"?}` answers `201` `{"command", "worker": "<session id>",
+  "branch"}`. `new` (default) is a branch `worker/<8 hex>` and a worktree of its own, from
+  `commit` (the coordinator's last one, which the runner reads itself); `current`, the
+  coordinator's own folder and `branch`. The same `request` (32 hex digits) starts one worker
+  however often it is sent (`200`, `"already": true`). Refused with `403 workers_off`,
+  `403 worker_untrusted` (a head that may come from a fork), `429 worker_depth`,
+  `429 worker_parallel`, `429 worker_total`, `409 no_folder` and every refusal of a start.
 - `POST …/workers/list` `{"machine", "session_id"}`: the dock above (`worker list`, `check`).
 - `POST …/workers/{worker}/send` `{"session_id": coordinator, "text"}` (`worker send`) and
   `POST …/workers/{worker}/stop` `{"session_id": coordinator}` (`worker stop`: what the worker
@@ -4504,18 +4526,38 @@ runner's own computer; `machine` is the computer's name as in §8.4):
   reaches only its own workers (`404` otherwise).
 - `POST …/workers/report` `{"machine", "session_id": worker, "outcome": "done" | "blocked" |
   "ask", "body"}` (`report`, `ask`; `body` at most 4000 characters): `409 not_a_worker` for a
-  session that is not one.
+  session that is not one, `409 worker_stopped` once it was stopped, `409 already_reported` for
+  a second report before a new message.
+
+A message the runner claims (§8.4, `start` and `send`) carries `coordinator` when its session is
+a worker, and `workers` (`{"start": true | false}`) when its run may have the local command: the
+computer is on, the agent is `claude` or `codex`, and the code is not a head that may come from
+a fork. `start` is false at the last level. The runner refuses a worker's start in any mode but
+`default`, runs it on its coordinator's account (same agent), and stops a worker whose session
+is gone from the hub.
+
+The local command is `lineup` ([sessions.md](sessions.md#a-coordinator-session-and-its-workers)):
+one JSON message per call on a Unix socket (mode 600 in a folder of mode 700; a named pipe on
+Windows), `{"pass", "op": "start" | "send" | "stop" | "list" | "check" | "report" | "ask", …}`,
+answered `{"ok": true, "data"}` or `{"ok": false, "detail"}`. The `pass` is made for one run,
+given in its environment only (`LINEUP_SOCKET`, `LINEUP_SESSION_PASS`), kept hashed, and revoked
+when its process ends; the runner calls the routes above with the session that pass belongs to,
+never with an id the caller sends. 128 KB per call, 30 calls a minute per session.
 
 A report or a question reaches the coordinator as a message to its session, in the mode of its
 latest message: fixed lines say which worker it is from and that what follows is data, then
 the worker's text between `<worker-data>` markers (cut at 3000 characters, the markers inside
 it neutralised). A worker whose turn ends (`done` or `failed`) with no report since its last
-message sends one escalation of the same shape; a `send` to a worker lets it report again.
-The hub keeps all of it in its own file (`session_workers.sqlite`).
+message sends one escalation of the same shape; a `send` to a worker lets it report again. A
+coordinator whose latest message ran in `auto` gets it in `default`. A note its computer cannot
+take now is tried again for 24 hours.
 
-Not shipped yet: the local `lineup` command and the bundled skill that call these routes from
-inside Claude Code and Codex, the worker dock in the apps, and the `auto` mode and sub-agent
-tree this builds on (#560, #561).
+What a worker's run did is read from the queue at each call above and every half minute, so a
+lost run, an expired start or a restart of the hub or the runner ends the same way: one
+escalation, and its place given back. Stopping the coordinator's running turn (`POST
+/sessions/remote/commands/{id}/cancel`), archiving it or deleting it stops every worker under
+it, at any depth (`coordinator_stopped`), without a note. The hub keeps all of it in its own file
+(`session_workers.sqlite`).
 
 ### 8.25 Rewind to a message and fork a session
 
@@ -5382,7 +5424,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /sessions/{id}/slash-commands` (feature `sessions_slash`) | `app` | §8.26 |
 | `GET /sessions/remote/saved-prompts`, `PUT /sessions/remote/saved-prompts` (feature `sessions_saved_prompts`; a write needs a trusted device) | `app` | §8.26 |
 | `GET /sessions/{id}/handover`, `POST`, `DELETE /sessions/{id}/continuation`, `GET`, `PUT /sessions/handover/settings`, `POST /sessions/{id}/handoff` (feature `sessions_handoff`; a hand-off and a choice or the setting turned on need a trusted device) | `app` | §8.16 |
-| `GET /sessions/{id}/workers`, `GET`, `PUT /sessions/workers/settings` (feature `sessions_workers`; turning a computer on and raising a limit need a trusted native app) | `app` | §8.24 |
+| `GET /sessions/{id}/workers`, `POST /sessions/{id}/workers/stop`, `GET`, `PUT /sessions/workers/settings` (feature `sessions_workers`; turning a computer on and raising a limit need a trusted native app) | `app` | §8.24 |
 | `POST /sessions/remote/runner/workers/{start,list,report}`, `POST …/workers/{id}/{send,stop}` | `runner` | §8.24 |
 | `POST /sessions/remote/runner/changes` (`{"session_id", "request"?: "ch_…", "changes": RunnerChanges}` or `{"session_id", "request"?, "error": "not_found" \| "not_allowed" \| "not_git"}`; `RunnerChanges` is `Changes` with each list `{"files": [RunnerDiff file + "image"?], "truncated"}`) | `runner` | §8.12 |
 | `POST /sessions/remote/draft` (feature `dev_to_session`) | `app` | §8.5 |

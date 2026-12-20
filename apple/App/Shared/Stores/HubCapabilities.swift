@@ -160,6 +160,12 @@ final class HubCapabilities {
         servesEverything || (about?.rewindsSessions ?? false) && offers(HubFeature.sessions)
     }
 
+    /// A session's workers, above its transcript and under it in the list (hub-api.md §8.24): the
+    /// hub lists `sessions_workers`. An older hub shows none of it.
+    var runsSessionWorkers: Bool {
+        servesEverything || (about?.runsSessionWorkers ?? false) && offers(HubFeature.sessions)
+    }
+
     /// The `/` and `$` menu of a session's commands and skills (hub-api.md §8.26): the hub lists
     /// `sessions_slash`. An older hub shows no such menu.
     var readsSlashCommands: Bool {

@@ -118,6 +118,8 @@ export const FEATURES = [
   'sessions_terminal',
   // A session rewound to one of its messages (its files put back too) and forked from there (§8.25).
   'sessions_rewind',
+  // The worker sessions a session started, above its transcript and under it in the list (§8.24).
+  'sessions_workers',
   // Several accounts per agent on a computer, switched for the next runs from a trusted device (§8.27).
   'computers_accounts',
   // The agent time, sessions started and pull requests per week, computer and repository (§8.27).

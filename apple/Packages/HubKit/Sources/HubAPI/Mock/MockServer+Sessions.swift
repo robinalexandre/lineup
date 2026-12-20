@@ -18,6 +18,9 @@ extension MockServer {
         if parts.count >= 2, parts[1] == "files" { return try sessionFilesRoute(request, parts: parts) }
         if parts.count >= 2, parts[1] == "git" { return try sessionGitRoute(request, parts: parts) }
         if parts.count >= 2, parts[1] == "rewind" || parts[1] == "fork" { return try sessionRewindRoute(request, parts: parts) }
+        if parts == ["workers", "settings"] || (parts.count >= 2 && parts[1] == "workers") {
+            return try sessionWorkersRoute(request, parts: parts)
+        }
         if parts.first == "alerts" { return try sessionAlertsRoute(request, parts: parts) }
         if parts.count >= 3, parts[0] == "computers", parts[2] == "agent-accounts" {
             return try agentAccountsRoute(request, parts: parts)

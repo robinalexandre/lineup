@@ -14,7 +14,9 @@ import { commonCopy } from '../../../shared/copy';
 import { useNow } from '../../../shared/hooks';
 import { useOptimistic } from '../../../shared/optimistic';
 import { useToast } from '../../../shared/toast';
+import { offersWorkers } from '../../../api/sessionWorkers';
 import { AssistantPage, FormSection } from '../../settings/AssistantParts';
+import { WorkersSettings } from '../workers/WorkersSettings';
 import { CleanupPreview } from './CleanupPreview';
 import { remoteCopy } from './copy';
 import { computerLine, machineName, pollLine, remoteErrorText } from './model';
@@ -113,6 +115,7 @@ export function RemoteSettingsScreen() {
         </p>
       ) : null}
       {body}
+      {offersWorkers() ? <WorkersSettings /> : null}
     </AssistantPage>
   );
 }

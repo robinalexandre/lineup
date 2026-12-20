@@ -3604,7 +3604,8 @@ def start_hub(
         features.add("sessions_handoff")
         # A coordinator session starts worker sessions and gets their reports, per computer
         # and capped (hub_session_workers.py).
-        serve_workers(app, settings.hub_path, AutomationSessions(app), check_trusted)
+        workers = serve_workers(app, settings.hub_path, AutomationSessions(app), check_trusted)
+        tasks.append(asyncio.create_task(workers.run()))
         features.add("sessions_workers")
     if {"sessions", "dev"} <= features:
         # A PR's or a run's failure offered to its session (hub_session_drafts.py).

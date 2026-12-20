@@ -425,6 +425,7 @@ struct SessionsList: View {
                                     ForEach(branch.sessions) { session in
                                         SessionLinkRow(session: session, placed: true)
                                             .listRowInsets(SessionsMetrics.treeRowInsets)
+                                        workers(of: session, in: branch)
                                     }
                                 }
                             }
@@ -446,6 +447,24 @@ struct SessionsList: View {
                 SessionsSkeletonRows(count: 2)
                     .id(page.nextCursor)
                     .onAppear { Task { await store.loadMore() } }
+            }
+        }
+    }
+
+    /// The workers a session started, under it whatever their own branch (hub-api.md §8.24).
+    @ViewBuilder
+    private func workers(of session: SessionSummary, in branch: SessionTree.Branch) -> some View {
+        if let workers = branch.workers[session.id] {
+            let isFolded = folds.contains(.workers(session.id))
+            SessionWorkersHeader(
+                session: session, shown: workers.count, status: workers.map { remote.workStatus(of: $0.session) }.min() ?? .idle,
+                isFolded: isFolded
+            ) { fold(.workers(session.id)) }
+            if !isFolded {
+                ForEach(workers) { row in
+                    SessionLinkRow(session: row.session, placed: true, nested: row.level == 1)
+                        .listRowInsets(SessionsMetrics.workerRowInsets(level: row.level))
+                }
             }
         }
     }
@@ -537,6 +556,8 @@ struct SessionLinkRow: View {
     let session: SessionSummary
     var showsLastPrompt = true
     var placed = false
+    /// Right under its coordinator: the row does not name it again.
+    var nested = false
 
     @Environment(\.openURL) private var openURL
     @Environment(SessionsRemoteStore.self) private var remote
@@ -553,13 +574,13 @@ struct SessionLinkRow: View {
         SessionListLink(target: .session(session.id)) {
             SessionRow(
                 session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt, placed: placed,
-                tightestWindow: store.tightestWindow, openPR: open)
+                nested: nested, tightestWindow: store.tightestWindow, openPR: open)
         }
         #else
         SessionListLink(target: .session(session.id)) {
             SessionRow(
                 session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt, placed: placed,
-                tightestWindow: store.tightestWindow)
+                nested: nested, tightestWindow: store.tightestWindow)
         }
         .overlayPreferenceValue(SessionPRBounds.self) { anchors in
             GeometryReader { proxy in
@@ -760,6 +781,12 @@ enum SessionsMetrics {
     static var treeRowInsets: EdgeInsets {
         EdgeInsets(top: 0, leading: Spacing.screenMargin + treeIndent, bottom: 0, trailing: Spacing.screenMargin)
     }
+    /// A worker under its coordinator, one step further per level; deeper ones stay at the third.
+    static func workerRowInsets(level: Int) -> EdgeInsets {
+        var insets = treeRowInsets
+        insets.leading += CGFloat(min(max(level, 1), 3)) * Spacing.l
+        return insets
+    }
     /// A header of the tree on a touch screen: shorter than a 44 pt row, its full width a target.
     static let treeHeaderHeight: CGFloat = 36
     /// `FilterChip`'s padding, which `HubDesign` keeps inside the component.
@@ -813,6 +840,8 @@ enum SessionsLaunch {
     @MainActor static var info: Bool { flag("SessionsInfo") }
     /// `-SessionsAgents 1`: the sub-agents strip starts unfolded.
     @MainActor static var agents: Bool { flag("SessionsAgents") }
+    /// `-SessionsWorkers 1`: the worker dock starts unfolded.
+    @MainActor static var workers: Bool { flag("SessionsWorkers") }
 
     @MainActor static var find: String? {
         if let text = preset["SessionsFind"], !text.isEmpty { return text }

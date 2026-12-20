@@ -5,7 +5,7 @@
 
 import { localValue } from '../../shared/localValue';
 
-export type FoldLevel = 'computer' | 'repo' | 'branch';
+export type FoldLevel = 'computer' | 'repo' | 'branch' | 'workers';
 
 const folded = localValue<readonly string[]>('lineup.sessions.folded', [], (raw) =>
   Array.isArray(raw) ? raw.filter((key): key is string => typeof key === 'string') : null,
