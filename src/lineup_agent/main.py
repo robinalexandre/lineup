@@ -1245,7 +1245,7 @@ def build_registry(
     )
     registry.goals = GoalStore(Path(settings.goals_path)) if settings.goals_enabled else None
     registry.extend(build_goal_tools(registry.goals, registry.goal_sources, settings.language))
-    # One animal's sounds learned from the user's recordings, beta (docs/animal-translation.md):
+    # One animal's sounds learned from the user's recordings, under test (config.UNDOCUMENTED):
     # the hub serves the store (hub_animal_translation.py), the assistant has no tool for it.
     registry.animal_translation = (
         AnimalSoundStore(Path(settings.animal_translation_path))
@@ -3845,12 +3845,6 @@ def live_switches(
             app.state.hub_features.add("goals")
         return (getattr(registry, "goals", None) is not None) == on
 
-    def animal_translation(on: bool) -> bool:
-        if on and app.state.animal_translation is None:
-            serve_animal_translation(app, AnimalSoundStore(Path(settings.animal_translation_path)))
-            app.state.hub_features.add("animal_translation")
-        return (getattr(registry, "animal_translation", None) is not None) == on
-
     def apple_health(on: bool) -> bool:
         if on and app.state.health is None:
             app.state.health = HealthStore(Path(settings.hub_path) / HEALTH_DB)
@@ -3978,7 +3972,6 @@ def live_switches(
         "models": models,
         "meals": meals,
         "goals": goals,
-        "animal_translation": animal_translation,
         "apple_health": apple_health,
         "usage_analytics": usage_analytics,
         "projects": projects,

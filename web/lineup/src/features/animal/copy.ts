@@ -1,4 +1,4 @@
-/** The words of the Animal translation screen, beta (docs/animal-translation.md). */
+/** The words of the Animal translation screen, under test (docs/hub-api.md §40). */
 
 import { localized, pluralEn, pluralEs, pluralFr } from '../../shared/i18n';
 

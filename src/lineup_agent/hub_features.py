@@ -87,6 +87,9 @@ class Feature:
       approvals): off whenever that feature is.
     - ``via``: features the app turns on that bring this one with them (the requests come
       with the chat).
+    - ``hidden``: a feature under test, turned on by its setting in ``.env`` alone and left
+      out of the documentation and the setup: not in ``GET /features`` (nor switched by
+      ``PUT /features/{name}``) until ``.env`` turns it on, never switched from the app.
     - ``not_in_app``: why the app cannot turn it on, in the four languages, when neither a
       switch nor a Configure sheet (feature_settings.CONFIGS) can: what only the server may
       decide, or a container to run next to it.
@@ -108,6 +111,7 @@ class Feature:
     within: str | None = None
     via: tuple[str, ...] = ()
     not_in_app: dict[str, str] | None = None
+    hidden: bool = False
 
     @property
     def set_in(self) -> str:
@@ -521,6 +525,10 @@ FEATURES: tuple[Feature, ...] = (
             "从你的录音中学习宠物的叫声，然后对每个新叫声给出猜测。",
         ),
         paths=("/animal-translation",),
+        # Under test: ANIMAL_TRANSLATION_ENABLED in .env only, the app cannot turn it on.
+        # To offer it again: config.UNDOCUMENTED's TODO.
+        switch=False,
+        hidden=True,
     ),
     Feature(
         "apple_health",
@@ -2353,7 +2361,11 @@ async def list_features(request: Request, me: AppDevice) -> Response:
     held = _held(request)
     language = _language(request)
     seen = await server_bricks.snapshot(request.app)
-    features = [_as_json(request.app, feature, language, seen) for feature in FEATURES]
+    features = [
+        _as_json(request.app, feature, language, seen)
+        for feature in FEATURES
+        if not feature.hidden or held.default(feature)
+    ]
     restart = {
         "available": restart_available(request.app),
         "needed": bool(held.pending) or any(f["restart_needed"] for f in features),
@@ -2433,7 +2445,7 @@ async def switch_feature(name: str, request: Request, me: AppDevice) -> Response
     (``restart_needed``)."""
     held = _held(request)
     feature = BY_NAME.get(name)
-    if feature is None:
+    if feature is None or (feature.hidden and not held.default(feature)):
         raise not_found("No such feature.")
     body = await read_json(request)
     on = body.get("on")

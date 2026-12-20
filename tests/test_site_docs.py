@@ -362,7 +362,8 @@ def test_every_registered_feature_and_tool_module_has_a_line():
     page = features("en")
     lined_hub = {name for f in page.features for name in f.hub}
     lined_tools = {name for f in page.features for name in f.tools}
-    registered = {feature.name for feature in hub_features.FEATURES}
+    # A feature under test (Feature.hidden) has no line until it is offered.
+    registered = {f.name for f in hub_features.FEATURES if not f.hidden}
     assert registered - lined_hub == set(), "add a line with <!-- hub: … --> to docs/features.md"
     assert lined_hub - registered == set()
     existing = {path.stem for path in (PACKAGE / "tools").glob("*.py")}

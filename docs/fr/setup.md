@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: ce65c35b95a6e81fc657d259a480ed4bcc703c0fd8b8fa5e53941f32fc7ff22d
+source-sha256: 9425d33ae77cfbad0477df07cc12921c4b53954b1583c1efddc0ad0b98e97bff
 ---
 
 # L'installation, pas à pas
@@ -510,7 +510,6 @@ comment vérifier que ça marche, et ce qui a été vérifié ou non avec le vra
 | Le site du projet | lineup-agent.tech : la page d'accueil et l'hôte des liens partagés qui ouvre l'app publiée pour n'importe quel hub. Seulement pour qui publie l'app ; un hub ne fait que le nommer (`LINEUP_LINK_HOST`) | un domaine et un Traefik sur un serveur | [site.md](../site.md) |
 | Le relais de push | envoie les push des hubs qui n'ont pas de clé APNs à eux, avec la clé de l'app publiée. Seulement pour qui publie l'app ; un hub ne fait que le nommer (`HUB_PUSH_RELAY_URL`) | la clé APNs de l'app, un domaine et un Traefik sur un serveur | [relay.md](../relay.md) |
 | Guides | des programmes d'entraînement, des recettes et des guides pas à pas que l'assistant écrit, suivis dans Lineup avec des minuteurs ; les séances que vous notez, relues pour faire progresser les suivantes | `GUIDES_ENABLED=true`, le hub (`HUB_ENABLED`) | [guides.md](guides.md) |
-| Traduction animale (bêta) | les cris de votre animal appris de vos propres enregistrements, chacun avec quelques mots de contexte, puis une supposition pour chaque nouveau, dans Lineup | `ANIMAL_TRANSLATION_ENABLED=true`, le hub (`HUB_ENABLED`) ; PyAV ou ffmpeg sur le serveur pour tout sauf le WAV | [animal-translation.md](../animal-translation.md) |
 | Apple Santé | pas, séances, sommeil, fréquence cardiaque, poids et plus depuis votre iPhone ou iPad, type par type selon votre choix, gardés sur votre serveur et fusionnés avec Withings | `APPLE_HEALTH_ENABLED=true`, le hub (`HUB_ENABLED`), Lineup sur un iPhone ou un iPad | [apple-health.md](apple-health.md) |
 | Plusieurs modèles | d'autres modèles ajoutés depuis Lineup (une clé d'API, votre abonnement Claude ou ChatGPT, un serveur local), testés, retirés, et celui qui répond choisi dans les Réglages ou près de la zone de saisie du chat ; les conversations et la mémoire continuent | le hub (`HUB_ENABLED`) ; allumé par défaut, `MODELS_IN_APP=false` pour le couper | [models.md](../models.md) |
 | Outils connectés | d'autres outils (un agent de code, un autre client IA) lisent par MCP ce que vous permettez, chacun avec son jeton, et demandent dans l'app avant d'envoyer un message | le hub (`HUB_ENABLED`) ; allumé par défaut, inactif tant que vous n'avez pas créé de jeton, `CONNECTED_TOOLS=false` pour le couper | [mcp.md](../mcp.md) |

@@ -1,5 +1,5 @@
-"""Animal translation, beta: the audio decoded and described, the classifier, the store and
-the hub's routes (docs/animal-translation.md)."""
+"""Animal translation, under test: the audio decoded and described, the classifier, the store and
+the hub's routes (docs/hub-api.md §40)."""
 
 import base64
 import io
@@ -401,6 +401,22 @@ def test_the_routes_need_the_feature_and_a_device(env, monkeypatch):
         client.headers["Authorization"] = f"Bearer {_pair(client)}"
         assert_error(client.get(f"{BASE}/animal-translation"), 404, "not_found")
         assert "animal_translation" not in client.get(f"{BASE}/about").json()["features"]
+        # Under test: the app neither lists it nor turns it on, .env alone does.
+        names = [f["name"] for f in client.get(f"{BASE}/features").json()["features"]]
+        assert "animal_translation" not in names
+        turn_on = client.put(f"{BASE}/features/animal_translation", json={"on": True})
+        assert_error(turn_on, 404, "not_found")
+        assert_error(client.get(f"{BASE}/animal-translation"), 404, "not_found")
+
+
+def test_on_in_env_the_app_sees_it_but_cannot_switch_it(app):
+    listed = {f["name"]: f for f in app.get(f"{BASE}/features").json()["features"]}
+    row = listed["animal_translation"]
+    assert row["on"] and not row["switchable"] and row["set_in"] == "server"
+    assert row["group"] is None and row["doc"] is None
+    turn_off = app.put(f"{BASE}/features/animal_translation", json={"on": False})
+    assert turn_off.status_code == 400
+    assert app.get(f"{BASE}/animal-translation").status_code == 200
 
 
 def test_the_about_lists_the_feature_when_on(app):

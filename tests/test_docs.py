@@ -5,7 +5,7 @@ between the pages lead somewhere."""
 import re
 from pathlib import Path
 
-from lineup_agent.config import Settings
+from lineup_agent.config import UNDOCUMENTED, Settings
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -33,7 +33,14 @@ START = ["What it does", "What you need", "Settings", "Check it works", "Verifie
 
 
 def settings_names() -> list[str]:
-    return [name.upper() for name in Settings.model_fields]
+    """Every setting but those of a feature under test (config.UNDOCUMENTED)."""
+    return [name.upper() for name in Settings.model_fields if name.upper() not in UNDOCUMENTED]
+
+
+def test_settings_under_test_are_real_and_left_out_of_the_docs():
+    assert UNDOCUMENTED <= {name.upper() for name in Settings.model_fields}
+    documented = (ROOT / ".env.example").read_text() + (DOCS / "settings.md").read_text()
+    assert [name for name in UNDOCUMENTED if name in documented] == []
 
 
 def test_every_setting_is_in_env_example_with_a_comment():
@@ -65,7 +72,7 @@ def test_every_setting_is_in_the_settings_reference():
     compose = "".join(p.read_text() for p in ROOT.glob("compose/*.yml"))
     compose += (ROOT / "docker-compose.yml").read_text()
     table = set(re.findall(r"^\| `([A-Z][A-Z0-9_]+)`", text, flags=re.M))
-    known = {*settings_names(), "COMPOSE_FILE", "ANTHROPIC_API_KEY"}
+    known = {*settings_names(), *UNDOCUMENTED, "COMPOSE_FILE", "ANTHROPIC_API_KEY"}
     stale = [name for name in table if name not in known and f"${{{name}" not in compose]
     assert not stale, f"docs/settings.md names settings nothing reads: {stale}"
 

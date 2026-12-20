@@ -7678,15 +7678,15 @@ of §39.1. Adding it keeps this store, these scopes and this endpoint, and needs
 - An endpoint reachable from the Internet, so a decision on the limits above for an address
   everyone can call, and a real test with both clients.
 
-## 40. Animal translation (beta)
+## 40. Animal translation (under test)
 
 The sounds of one animal learned from the user's recordings, and a guess for a new one
-(`hub_animal_translation.py` over `animal_translation.py`;
-[animal-translation.md](animal-translation.md)).
+(`hub_animal_translation.py` over `animal_translation.py`).
 
 - **Feature detection.** `animal_translation` in `GET /about`'s `features`. An app that does
-  not find it shows nothing of it; with the feature off (`PUT /features/animal_translation`)
-  every route below answers `404`. An older app never calls them.
+  not find it shows nothing of it; off, every route below answers `404`. Under test, it is
+  turned on on the server alone: `GET /features` does not list it while it is off, and
+  the app cannot switch it. An older app never calls them.
 - **Audio** is sent as a base64 data URL in `audio` (`data:audio/mp4;base64,…`, at most 12
   MB decoded), with the file's `name` when there is one; the type of the data URL, else the
   name's extension, says how the file is kept and served back. The server reads WAV itself

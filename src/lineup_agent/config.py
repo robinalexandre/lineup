@@ -423,6 +423,18 @@ class Drive(BaseModel):
     content: bool = True
 
 
+# Settings of a feature under test, read from .env and left out of .env.example and
+# docs/settings.md on purpose until it is offered (tests/test_docs.py skips them).
+#
+# TODO(animal translation): to offer it again once tested, revert the commit that hid it
+# ("hide animal translation from the app, the setup and the docs"): it brings back
+# docs/animal-translation.md and its lines in settings.md, setup.md, features*.md,
+# lineup-web.md and site/src/docs-nav.json, the .env.example block, the setup's item
+# (feature_groups.py, scripts/setup.py, setup_web/strings.json, deploy/setup_drop.py),
+# the app's switch (main.live_switches) and Feature(switch=True) without ``hidden``.
+UNDOCUMENTED = frozenset({"ANIMAL_TRANSLATION_ENABLED", "ANIMAL_TRANSLATION_DIR"})
+
+
 class _EmptyTurnsOff(PydanticBaseSettingsSource):
     """The settings of EMPTY_TURNS_OFF set empty, in the environment or else the .env file,
     which ``env_ignore_empty`` would drop for their default."""
@@ -1167,10 +1179,11 @@ class Settings(BaseSettings):
     # Where they are kept. Empty: DATA_DIR/goals.
     goals_dir: str = ""
 
-    # --- Animal translation, beta (docs/animal-translation.md) ------------------------------
+    # --- Animal translation, under test (UNDOCUMENTED) --------------------------------------
     # The sounds of one animal learned from your own recordings, each with a few words of
     # context, then a guess for each new one, in Lineup. Needs HUB_ENABLED. Off: the routes
-    # answer 404 and the app offers nothing.
+    # answer 404 and the app offers nothing. Set in .env alone: the app cannot turn it on
+    # (hub_features.Feature.hidden), and neither the setup nor the docs offer it yet.
     animal_translation_enabled: bool = False
     # Where the recordings are kept. Empty: DATA_DIR/animal-translation.
     animal_translation_dir: str = ""
