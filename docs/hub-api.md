@@ -7677,3 +7677,55 @@ of §39.1. Adding it keeps this store, these scopes and this endpoint, and needs
   device, that shows the client, its redirect host and the scopes to tick.
 - An endpoint reachable from the Internet, so a decision on the limits above for an address
   everyone can call, and a real test with both clients.
+
+## 40. Animal translation (beta)
+
+The sounds of one animal learned from the user's recordings, and a guess for a new one
+(`hub_animal_translation.py` over `animal_translation.py`;
+[animal-translation.md](animal-translation.md)).
+
+- **Feature detection.** `animal_translation` in `GET /about`'s `features`. An app that does
+  not find it shows nothing of it; with the feature off (`PUT /features/animal_translation`)
+  every route below answers `404`. An older app never calls them.
+- **Audio** is sent as a base64 data URL in `audio` (`data:audio/mp4;base64,…`, at most 12
+  MB decoded), with the file's `name` when there is one; the type of the data URL, else the
+  name's extension, says how the file is kept and served back. The server reads WAV itself
+  and the rest through PyAV or ffmpeg when it has one: `decoders` lists them (`pyav`,
+  `ffmpeg`), empty when only WAV is read. A recording it cannot read, silent or shorter than a
+  sixth of a second answers `422` with `field: "audio"`.
+- **Training** says where it stands: `trained` once at least `min_contexts` contexts have
+  `min_per_context` recordings each, every context with its `count` and what it is `missing`,
+  and `missing_recordings`, the least to add before the first guess. A context's words are
+  matched whatever their case.
+- A **guess** is the likeliest context with its probability as `confidence`, a `level`
+  (`high` from 0.75, `medium` from 0.5, else `low`), `familiar` false when the sound is
+  unlike anything learned (then always `low`), and the `ranking` of every context learned.
+  An app presents it as a supposition, never as a translation.
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /animal-translation` | | `{"beta": true, "animal": "…" \| null, "training": Training, "recordings": [Recording], "decoders": ["pyav", "ffmpeg"]}`, newest recording first |
+| `PUT /animal-translation` | `{"animal": "…" \| null}` | the same; the animal's name, at most 40 characters |
+| `POST /animal-translation/recordings` | `{"context", "audio", "name"?}`; `Idempotency-Key` | `201 {"recording": Recording, "training": Training}`; `422` with its `field`, at most 500 recordings |
+| `PUT /animal-translation/recordings/{id}` | `{"context"}` | `{"recording": Recording, "training": Training}`; `404`, `422` |
+| `DELETE /animal-translation/recordings/{id}` | | `204`; `404` |
+| `GET /animal-translation/recordings/{id}/audio` | | the recording's bytes, with its media type; `404` |
+| `POST /animal-translation/interpret` | `{"audio", "name"?}` | `{"guess": Guess, "seconds": 1.2}`; `409 not_trained` with `training` before the training is complete; `422` |
+
+```json
+Recording = {
+  "id": "a0123456789ab", "context": "before food", "name": "memo.m4a" | null,
+  "kind": "m4a", "media_type": "audio/mp4", "seconds": 1.2, "added_at": "...Z"
+}
+Training = {
+  "trained": false, "recordings": 4, "ready_contexts": 1,
+  "contexts": [{"context": "before food", "count": 3, "missing": 0},
+               {"context": "at the door", "count": 1, "missing": 2}],
+  "min_per_context": 3, "min_contexts": 2, "missing_recordings": 2
+}
+Guess = {
+  "context": "before food", "confidence": 0.72, "level": "medium", "familiar": true,
+  "ranking": [{"context": "before food", "probability": 0.72},
+              {"context": "at the door", "probability": 0.28}]
+}
+```

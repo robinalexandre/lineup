@@ -237,6 +237,15 @@ const PATHS = {
       <path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11" />
     </>
   ),
+  paw: (
+    <>
+      <ellipse cx="12" cy="15.5" rx="4.5" ry="3.5" />
+      <circle cx="6" cy="10.5" r="1.6" />
+      <circle cx="9.5" cy="6.5" r="1.6" />
+      <circle cx="14.5" cy="6.5" r="1.6" />
+      <circle cx="18" cy="10.5" r="1.6" />
+    </>
+  ),
   goals: (
     <>
       <circle cx="12" cy="12" r="8.5" />

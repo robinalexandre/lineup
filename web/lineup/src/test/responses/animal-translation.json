@@ -1,0 +1,55 @@
+{
+  "beta": true,
+  "animal": "Sam",
+  "training": {
+    "trained": false,
+    "recordings": 4,
+    "ready_contexts": 1,
+    "contexts": [
+      { "context": "avant manger", "count": 3, "missing": 0 },
+      { "context": "devant la porte", "count": 1, "missing": 2 }
+    ],
+    "min_per_context": 3,
+    "min_contexts": 2,
+    "missing_recordings": 2
+  },
+  "recordings": [
+    {
+      "id": "a0000000000d1",
+      "context": "devant la porte",
+      "name": "memo 4.m4a",
+      "kind": "m4a",
+      "media_type": "audio/mp4",
+      "seconds": 1.6,
+      "added_at": "2026-11-25T18:02:00Z"
+    },
+    {
+      "id": "a0000000000a3",
+      "context": "avant manger",
+      "name": "memo 3.m4a",
+      "kind": "m4a",
+      "media_type": "audio/mp4",
+      "seconds": 0.9,
+      "added_at": "2026-11-24T07:31:00Z"
+    },
+    {
+      "id": "a0000000000a2",
+      "context": "avant manger",
+      "name": null,
+      "kind": "wav",
+      "media_type": "audio/wav",
+      "seconds": 1.1,
+      "added_at": "2026-11-23T07:30:00Z"
+    },
+    {
+      "id": "a0000000000a1",
+      "context": "avant manger",
+      "name": "memo 1.m4a",
+      "kind": "m4a",
+      "media_type": "audio/mp4",
+      "seconds": 0.8,
+      "added_at": "2026-11-22T07:28:00Z"
+    }
+  ],
+  "decoders": ["pyav"]
+}

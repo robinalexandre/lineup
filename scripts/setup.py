@@ -961,6 +961,14 @@ def ask_goals(p: Prompter, env: dict[str, str]) -> None:
     turn_on(env, "goals")
 
 
+def ask_animal_translation(p: Prompter, env: dict[str, str]) -> None:
+    with_hub(p, env)
+    p.say("  Animal translation (beta): your pet's sounds learned from your own recordings,")
+    p.say("  each with a few words of context, then a guess for each new one in the app")
+    p.say("  (docs/animal-translation.md).")
+    turn_on(env, "animal_translation")
+
+
 def ask_apple_health(p: Prompter, env: dict[str, str]) -> None:
     with_hub(p, env)
     p.say("  Apple Health: steps, workouts, sleep, heart rate and weight the Lineup app reads")
@@ -1761,6 +1769,7 @@ GROUPS = [
     ),
     ("Guides (docs/guides.md)", ["GUIDES_ENABLED"]),
     ("Goals and activity (docs/goals.md)", ["GOALS_ENABLED"]),
+    ("Animal translation, beta (docs/animal-translation.md)", ["ANIMAL_TRANSLATION_ENABLED"]),
     ("Apple Health (docs/apple-health.md)", ["APPLE_HEALTH_ENABLED"]),
     ("Projects (docs/projects.md)", ["PROJECTS_ENABLED"]),
     ("Food journal (docs/meals.md)", ["MEALS_ENABLED"]),
@@ -1935,6 +1944,7 @@ FEATURES = {
     "devices": "home devices the agent drives directly: Hue, a lock, cameras, a TV, a car...",
     "home-assistant": "Home Assistant: the devices it knows, beside the direct ones or instead",
     "sentinel": "the home sentinel: motion while away, batteries, a new device; alerts only",
+    "animal-translation": "your pet's sounds learned from your recordings, beta, in the Lineup app",
     "guides": "workout programmes, recipes and step-by-step guides, in the Lineup app",
     "meals": "the food journal, in the Lineup app",
     "goals": "long-term goals and the week's activity, in the Lineup app",
@@ -1964,7 +1974,7 @@ MENU = [
     ("talk", ["hub", "whatsapp", "telegram", "push", "voice", "briefing"]),
     ("mail_calendar", ["mail", "calendar", "apple"]),
     ("files", ["drives", "documents"]),
-    ("home_car", ["devices", "home-assistant", "sentinel"]),
+    ("home_car", ["devices", "home-assistant", "sentinel", "animal-translation"]),
     ("health_outdoors", ["guides", "meals", "goals", "apple-health", "health", "outdoor"]),
     ("places", ["location", "projects"]),
     (
@@ -1988,6 +1998,7 @@ ASK_ORDER = [
     "devices",
     "home-assistant",
     "sentinel",
+    "animal-translation",
     "health",
     "mail",
     "calendar",
@@ -2177,6 +2188,7 @@ def ask_features(
         "devices": lambda: ask_devices(p, env),
         "home-assistant": lambda: ask_home_assistant(p, env),
         "sentinel": lambda: ask_sentinel(p, env),
+        "animal-translation": lambda: ask_animal_translation(p, env),
         "guides": lambda: ask_guides(p, env),
         "meals": lambda: ask_meals(p, env),
         "goals": lambda: ask_goals(p, env),

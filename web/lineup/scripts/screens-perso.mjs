@@ -148,6 +148,7 @@ export const PERSO_SCREENS = [
   },
   // --- activity
   { name: 'activity', path: '/lineup/activity', narrow: true },
+  { name: 'animal-translation', path: '/lineup/animal-translation', narrow: true },
   { name: 'activity-new', path: '/lineup/activity', click: 'Nouvel objectif' },
   // --- meals
   { name: 'meals', path: '/lineup/meals', narrow: true },

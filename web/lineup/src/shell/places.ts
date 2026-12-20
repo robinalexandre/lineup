@@ -260,6 +260,18 @@ export const PERSO_PLACES: Place[] = [
     matches: (pathname, search, state) => under('/sport', '/workout', '/log', '/activity')(pathname) || guideOf('sport')(pathname, search, state),
   },
   {
+    id: 'animalTranslation',
+    feature: 'animal_translation',
+    get title() {
+      return shellCopy.place.animalTranslation;
+    },
+    icon: 'paw',
+    color: 'var(--domain-meals)',
+    to: paths.animalTranslation(),
+    space: 'perso',
+    matches: under('/animal-translation'),
+  },
+  {
     id: 'meals',
     feature: 'meals',
     get title() {
