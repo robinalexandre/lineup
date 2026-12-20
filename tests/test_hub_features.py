@@ -288,7 +288,8 @@ def test_the_about_lists_what_runs_and_is_on(app):
 
 def test_the_features_say_on_switchable_and_what_is_missing(app):
     state = features(app)
-    assert list(state) == [f.name for f in FEATURES]
+    # A feature under test (Feature.hidden) is listed only once .env turns it on.
+    assert list(state) == [f.name for f in FEATURES if not f.hidden]
     assert state["meals"] == {
         "configure": None,
         "not_in_app": None,
@@ -323,7 +324,7 @@ def test_the_features_say_where_each_is_switched_and_where_it_belongs(app):
     state = features(app)
     assert state["push"]["set_in"] == "device"
     assert state["handoff_signing"]["set_in"] == "server"
-    shown = {f.name for f in FEATURES if not f.switch and not f.per_device}
+    shown = {f.name for f in FEATURES if not f.switch and not f.per_device and not f.hidden}
     # Only what the server alone may turn on; the rest of the setup is switched here.
     assert shown == {"handoff_signing"}
     assert {state[name]["set_in"] for name in shown} == {"server"}
@@ -631,7 +632,8 @@ def test_every_feature_and_every_setup_item_is_turned_on_from_the_app_or_says_wh
         )
 
     for feature in FEATURES:
-        assert from_app(feature) or feature.not_in_app, feature.name
+        # A feature under test (Feature.hidden) is set in .env alone, unannounced.
+        assert from_app(feature) or feature.not_in_app or feature.hidden, feature.name
         if feature.not_in_app:
             assert set(feature.not_in_app) == {"en", "fr", "es", "zh"}, feature.name
         for name in feature.via:
