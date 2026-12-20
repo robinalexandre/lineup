@@ -248,8 +248,11 @@ private struct MachineUsageLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
             HStack(spacing: Spacing.s) {
-                Label(machine.machine, systemImage: SessionsCopy.machineSymbol(machine.machine))
-                    .font(.hub.meta.weight(.medium))
+                Label(
+                    machine.account.map { "\(machine.machine) · \($0)" } ?? machine.machine,
+                    systemImage: SessionsCopy.machineSymbol(machine.machine)
+                )
+                .font(.hub.meta.weight(.medium))
                 Spacer(minLength: 0)
                 if let seen = machine.observedAt {
                     Text(seenText(seen))

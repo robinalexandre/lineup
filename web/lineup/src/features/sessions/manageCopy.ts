@@ -33,7 +33,7 @@ const fr = {
   noteHelp: 'En Markdown, gardée sur le hub et jamais envoyée à l’agent.',
   save: 'Enregistrer',
   cancel: 'Annuler',
-  deleteTitle: 'Supprimer cette session du hub ?',
+  deleteTitle: 'Supprimer cette session du hub ?',
   deleteMessage: 'Seule la copie du hub est supprimée. La transcription sur l’ordinateur n’est pas touchée.',
   deleteConfirm: 'Supprimer',
   writeTitle: 'Nom de la session',

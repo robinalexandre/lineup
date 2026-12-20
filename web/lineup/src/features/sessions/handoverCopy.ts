@@ -17,7 +17,7 @@ const fr = {
   queued: (at: string) => `Reprise automatique après la réinitialisation, vers ${at}`,
   offered: (at: string) => `La limite d’usage se réinitialise vers ${at}. Choisis « Continuer après la réinitialisation » depuis l’app Apple.`,
   sent: 'La session a repris après la réinitialisation.',
-  skipped: 'Reprise abandonnée : tu as écrit à la session entre-temps.',
+  skipped: 'Reprise abandonnée : tu as écrit à la session entre-temps.',
   failed: 'La reprise automatique n’a pas pu partir.',
   cancel: 'Annuler la reprise',
   cancelled: 'Reprise annulée',

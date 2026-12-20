@@ -515,24 +515,31 @@ public struct MachinePlanUsage: Codable, Hashable, Sendable, Identifiable {
     /// `statusline` or `stream` (a session started from Lineup).
     public var source: String?
     public var windows: [PlanWindow]
+    /// The account these windows were read for, when it is not the computer's own (runner 1.23,
+    /// hub-api.md §8.27): an id, never a label the hub does not have.
+    public var account: String?
 
-    public init(machine: String, observedAt: Date? = nil, source: String? = nil, windows: [PlanWindow] = []) {
+    public init(
+        machine: String, observedAt: Date? = nil, source: String? = nil, windows: [PlanWindow] = [], account: String? = nil
+    ) {
         self.machine = machine
         self.observedAt = observedAt
         self.source = source
         self.windows = windows
+        self.account = account
     }
 
     public var id: String { machine }
 
     enum CodingKeys: String, CodingKey {
-        case machine, source, windows
+        case machine, source, windows, account
         case observedAt = "observed_at"
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         machine = try c.decode(String.self, forKey: .machine)
+        account = (try? c.decodeIfPresent(String.self, forKey: .account)) ?? nil
         observedAt = (try? c.decodeIfPresent(Date.self, forKey: .observedAt)) ?? nil
         source = (try? c.decodeIfPresent(String.self, forKey: .source)) ?? nil
         let read = (try? c.decodeIfPresent([Lenient<PlanWindow>].self, forKey: .windows)) ?? []

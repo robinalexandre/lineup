@@ -3772,6 +3772,137 @@ class Paths:
         """The live state last sent per session, and the sends of the last minute."""
         return self.home / "live.json"
 
+    # --- Several accounts per agent (runner 1.23) -----------------------------------------
+    #
+    # An agent's account is its own config home (CLAUDE_CONFIG_DIR, CODEX_HOME). The computer's
+    # own home is the account ``default``; the others are declared on this computer only
+    # (``session_remote.py accounts add``) in ``accounts.json`` beside the runner's files.
+    # With none declared every method below answers for the one home, as before.
+
+    @property
+    def accounts_file(self) -> Path:
+        return self.home / "accounts.json"
+
+    def accounts(self, agent: str) -> list[Account]:
+        """The agent's accounts here, the computer's own first."""
+        own = self.claude if agent == "claude" else self.codex
+        found = [Account(DEFAULT_ACCOUNT, agent, own, None)] if own is not None else []
+        for item in read_accounts(self).get("accounts", {}).get(agent, []):
+            found.append(Account(item["id"], agent, Path(item["home"]), item["label"]))
+        return found
+
+    def account(self, agent: str, account_id: str | None) -> Account | None:
+        """The account of that id, or the active one when none is named."""
+        wanted = account_id or self.active_account(agent)
+        return next((a for a in self.accounts(agent) if a.id == wanted), None)
+
+    def active_account(self, agent: str) -> str:
+        """The account the next runs of ``agent`` use: the one the user switched to, if it is
+        still declared, else the computer's own."""
+        chosen = read_accounts(self).get("active", {}).get(agent)
+        known = {a.id for a in self.accounts(agent)}
+        return chosen if chosen in known else DEFAULT_ACCOUNT
+
+    def project_roots(self) -> list[Path]:
+        return [a.home / "projects" for a in self.accounts("claude")]
+
+    def project_glob(self, pattern: str) -> list[Path]:
+        """``<home>/projects/<pattern>`` over every Claude Code home, the computer's own first."""
+        return [found for root in self.project_roots() for found in root.glob(pattern)]
+
+    def project_folders(self, name: str) -> list[Path]:
+        return [root / name for root in self.project_roots()]
+
+    def registry_glob(self) -> list[Path]:
+        return [f for a in self.accounts("claude") for f in (a.home / "sessions").glob("*.json")]
+
+    def codex_session_roots(self) -> list[tuple[Account, Path]]:
+        return [(a, a.home / "sessions") for a in self.accounts("codex")]
+
+    def account_of_transcript(self, session_id: str) -> str | None:
+        """The Claude Code account whose home holds the session's transcript, if any."""
+        for account in self.accounts("claude"):
+            if any((account.home / "projects").glob(f"*/{session_id}.jsonl")):
+                return account.id
+        return None
+
+    def limits_of(self, agent: str, account_id: str | None = None) -> Path:
+        """Where the plan's windows of an account are kept: the computer's own account in the
+        files it always had, another one in a folder of its own."""
+        account_id = account_id or self.active_account(agent)
+        name = "codex-rate-limits.json" if agent == "codex" else "rate-limits.json"
+        if account_id == DEFAULT_ACCOUNT:
+            return self.codex_limits if agent == "codex" else self.limits
+        return self.home / "accounts" / account_id / name
+
+
+DEFAULT_ACCOUNT = "default"
+ACCOUNT_AGENTS = ("claude", "codex")
+ACCOUNT_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
+MAX_ACCOUNTS = 8
+MAX_ACCOUNT_LABEL = 40
+MAX_ACCOUNT_EVENTS = 20
+
+
+@dataclass(frozen=True)
+class Account:
+    """One config home of an agent: ``default`` is the computer's own."""
+
+    id: str
+    agent: str
+    home: Path
+    label: str | None
+
+
+def read_accounts(paths: Paths) -> dict[str, Any]:
+    """``accounts.json`` as far as it is well formed: ``auto``, ``active`` (agent to account
+    id), ``accounts`` (agent to a list of ``{id, label, home}``), ``limited`` (``agent:id`` to
+    the epoch second the limit that moved us off it resets) and ``events``. Anything else in the
+    file is ignored, never trusted."""
+    data = read_json(paths.accounts_file, {})
+    if not isinstance(data, dict):
+        data = {}
+    declared: dict[str, list[dict[str, str]]] = {}
+    raw = data.get("accounts")
+    for agent in ACCOUNT_AGENTS:
+        items = raw.get(agent) if isinstance(raw, dict) else None
+        found: list[dict[str, str]] = []
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict):
+                continue
+            ident, label, home = item.get("id"), item.get("label"), item.get("home")
+            if (
+                isinstance(ident, str)
+                and ACCOUNT_ID.fullmatch(ident)
+                and ident != DEFAULT_ACCOUNT
+                and all(ident != f["id"] for f in found)
+                and isinstance(label, str)
+                and isinstance(home, str)
+                and os.path.isabs(home)
+            ):
+                found.append({"id": ident, "label": label, "home": home})
+        declared[agent] = found[:MAX_ACCOUNTS]
+    active = data.get("active")
+    limited = data.get("limited")
+    events = data.get("events")
+    return {
+        "auto": data.get("auto") is True,
+        "active": {
+            k: v
+            for k, v in (active.items() if isinstance(active, dict) else [])
+            if k in ACCOUNT_AGENTS and isinstance(v, str)
+        },
+        "accounts": declared,
+        "limited": {
+            k: float(v)
+            for k, v in (limited.items() if isinstance(limited, dict) else [])
+            if isinstance(k, str) and _finite(v)
+        },
+        "events": [e for e in events if isinstance(e, dict)][-MAX_ACCOUNT_EVENTS:]
+        if isinstance(events, list)
+        else [],
+    }
+
 
 def platform_name() -> str:
     if sys.platform == "darwin":
@@ -3980,6 +4111,36 @@ def locked(paths: Paths) -> Iterator[Lock]:
                 paths.lock.unlink()
 
 
+@contextlib.contextmanager
+def file_lock(path: Path, wait: float = 10.0) -> Iterator[None]:
+    """Holds ``path`` as a lock across threads and processes while a small file is read,
+    changed and written back, waiting up to ``wait`` seconds for whoever holds it (OSError when it
+    does not let go). The same pid-file as ``locked``: a lock whose owner is gone, or untouched for
+    two minutes, is set aside. Not reentrant."""
+    private_dir(path.parent)
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            found = _lock_state(path)
+            if found == "stale":
+                _set_aside(path)
+            elif time.monotonic() >= deadline:
+                raise OSError(f"{path.name} is held by another run") from None
+            else:
+                time.sleep(0.01)
+            continue
+        with os.fdopen(fd, "w") as fh:
+            fh.write(str(os.getpid()))
+        break
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            path.unlink()
+
+
 # --- Transcripts -----------------------------------------------------------------------
 
 
@@ -3994,6 +4155,22 @@ class Source:
     kind: str = "claude"
     # The agent's own id for the session, when the hub knows it by another one.
     native_id: str | None = None
+    # The account (config home) it was found in.
+    account: str = "default"
+
+
+def discover_all(paths: Paths) -> list[Source]:
+    """Every Claude Code transcript of every account's home. A session found in two homes is the
+    first one's (the computer's own first): its key is the same."""
+    found: list[Source] = []
+    seen: set[str] = set()
+    for account in paths.accounts("claude"):
+        for source in discover(account.home / "projects"):
+            if source.key not in seen:
+                seen.add(source.key)
+                source.account = account.id
+                found.append(source)
+    return found
 
 
 def discover(projects: Path) -> list[Source]:
@@ -4390,24 +4567,30 @@ def remember_codex_id(paths: Paths, session_id: str, thread_id: str) -> None:
     write_json(paths.codex_ids, dict(list(known.items())[-5000:]))
 
 
+def codex_rollouts_by_account(paths: Paths) -> dict[str, tuple[Path, Path, str]]:
+    """Each thread's rollout, root of its sessions folder and account, by thread id: the newest
+    file when a thread has several (a thread rolled back writes a new one), over every Codex
+    home."""
+    found: dict[str, tuple[float, Path, Path, str]] = {}
+    for account, root in paths.codex_session_roots():
+        if not root.is_dir():
+            continue
+        for path in root.glob("*/*/*/rollout-*.jsonl"):
+            thread = codex_thread_of(path.name)
+            if thread is None:
+                continue
+            try:
+                mtime = path.stat().st_mtime
+            except OSError:
+                continue
+            if thread not in found or mtime > found[thread][0]:
+                found[thread] = (mtime, path, root, account.id)
+    return {thread: (path, root, who) for thread, (_, path, root, who) in found.items()}
+
+
 def codex_rollouts(paths: Paths) -> dict[str, Path]:
-    """Each thread's rollout, by thread id: the newest file when a thread has several (a
-    thread rolled back writes a new one)."""
-    root = paths.codex_sessions
-    found: dict[str, tuple[float, Path]] = {}
-    if root is None or not root.is_dir():
-        return {}
-    for path in root.glob("*/*/*/rollout-*.jsonl"):
-        thread = codex_thread_of(path.name)
-        if thread is None:
-            continue
-        try:
-            mtime = path.stat().st_mtime
-        except OSError:
-            continue
-        if thread not in found or mtime > found[thread][0]:
-            found[thread] = (mtime, path)
-    return {thread: path for thread, (_, path) in found.items()}
+    """Each thread's rollout, by thread id."""
+    return {thread: path for thread, (path, _, _) in codex_rollouts_by_account(paths).items()}
 
 
 def codex_rollout(paths: Paths, thread_id: str) -> Path | None:
@@ -4419,16 +4602,13 @@ def codex_rollout(paths: Paths, thread_id: str) -> Path | None:
 def discover_codex(paths: Paths) -> list[Source]:
     """Codex's threads, each under the id the hub knows it by: the hub's own for a session
     the runner started from the app, else the thread's id."""
-    root = paths.codex_sessions
-    if root is None:
-        return []
     named = {thread: session for session, thread in codex_ids(paths).items()}
     found = []
-    for thread, path in codex_rollouts(paths).items():
+    for thread, (path, root, account) in codex_rollouts_by_account(paths).items():
         key = "codex/" + path.relative_to(root).as_posix()
         session_id = named.get(thread, thread)
         native = thread if session_id != thread else None
-        found.append(Source(path, key, session_id, "main", None, "codex", native))
+        found.append(Source(path, key, session_id, "main", None, "codex", native, account))
     return found
 
 
@@ -5288,8 +5468,14 @@ class Run:
     sent_messages: int = 0
     sent_streams: int = 0
     heartbeat: Callable[[], None] | None = None
-    # What the Codex rollouts sent this run showed of the plan's windows (codex_rate_limits).
-    codex_limits: dict[str, Any] | None = None
+    # What the Codex rollouts sent this run showed of the plan's windows (codex_rate_limits),
+    # per account.
+    codex_limits: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    def note_codex(self, account: str, found: dict[str, Any] | None) -> None:
+        merged = merge_codex_limits(self.codex_limits.get(account), found)
+        if merged:
+            self.codex_limits[account] = merged
 
     def expired(self) -> bool:
         return self.deadline is not None and time.monotonic() >= self.deadline
@@ -5333,7 +5519,7 @@ def sync_stream(
         messages, line, byte, ctx, meta, counts = batch
         reset = bool(record.get("reset"))
         if not messages and not counts and not record.get("sent") and not reset:
-            run.codex_limits = merge_codex_limits(run.codex_limits, counts.limits)
+            run.note_codex(source.account, counts.limits)
             record.update(line=line, byte=byte, ctx=ctx, meta=meta)
             continue
         payload = {
@@ -5394,7 +5580,7 @@ def sync_stream(
         if not _integer(next_line) or next_line < line:
             raise Stop(f"not an ingest answer (next_line {next_line!r}, sent to {line})")
         stored = True
-        run.codex_limits = merge_codex_limits(run.codex_limits, counts.limits)
+        run.note_codex(source.account, counts.limits)
         count = answer.get("stored")
         run.sent_messages += count if _integer(count) else len(messages)
         for done in ("reset", "failures", "failed_at", "stalled"):
@@ -5632,9 +5818,11 @@ def _blame_interrupted(paths: Paths, streams: dict[str, Any], sources: list[Sour
         log(paths, f"upload: {key}: the last run was stopped on it, counted as a failure")
 
 
-def _prune(streams: dict[str, Any], sources: list[Source], projects: Path) -> None:
-    """Drops the records of transcripts Claude Code has deleted (Codex's are its own)."""
-    if not projects.is_dir():
+def _prune(streams: dict[str, Any], sources: list[Source], projects: list[Path]) -> None:
+    """Drops the records of transcripts Claude Code has deleted (Codex's are its own). Nothing
+    goes while one of the homes is out of reach (a disk not mounted): its transcripts would be
+    sent again from the start."""
+    if not all(root.is_dir() for root in projects):
         return
     known = {source.key for source in sources}
     for key in [key for key in streams if key not in known and not key.startswith("codex/")]:
@@ -5717,10 +5905,11 @@ def upload(
         window = since if since is not None else state["since"]
         client = Client(found.url, found.token, _time_left(deadline))
         run = Run(client, found.machine, deadline, heartbeat=lock.touch)
-        claude_sources = discover(paths.projects)
-        _prune(streams, claude_sources, paths.projects)
+        claude_sources = discover_all(paths)
+        _prune(streams, claude_sources, paths.project_roots())
         codex_sources = discover_codex(paths)
-        if paths.codex_sessions is not None and paths.codex_sessions.is_dir():
+        codex_roots = [root for _, root in paths.codex_session_roots()]
+        if codex_roots and all(root.is_dir() for root in codex_roots):
             known = {source.key for source in codex_sources}
             for key in [k for k in streams if k.startswith("codex/") and k not in known]:
                 del streams[key]
@@ -5776,7 +5965,8 @@ def upload(
             "left": len(chosen) - done,
         }
         if error is None and not run.expired():
-            keep_codex_limits(paths, run.codex_limits)
+            for account_id, found_limits in run.codex_limits.items():
+                keep_codex_limits(paths, found_limits, account=account_id)
             send_limits(paths, client, found.machine, state)
             send_limits(paths, client, found.machine, state, codex=True)
             if not run.expired():
@@ -5810,13 +6000,13 @@ def _limit_window(value: Any, now: float) -> dict[str, float] | None:
 
 
 def read_limits(
-    paths: Paths, now: float | None = None, codex: bool = False
+    paths: Paths, now: float | None = None, codex: bool = False, account: str | None = None
 ) -> dict[str, Any] | None:
     """What Claude Code last showed of the plan's windows on this computer (or, with
     `codex`, what Codex's rollouts showed of its own): when, from which output, and the
-    windows still running."""
+    windows still running. Of the active account, unless one is named."""
     now = time.time() if now is None else now
-    seen = read_json(paths.codex_limits if codex else paths.limits, None)
+    seen = read_json(paths.limits_of("codex" if codex else "claude", account), None)
     if not isinstance(seen, dict) or not _finite(seen.get("observed_at")):
         return None
     if not now - 8 * 86400 < seen["observed_at"]:
@@ -5834,9 +6024,12 @@ def read_limits(
     return {"observed_at": min(float(seen["observed_at"]), now), "source": source, **windows}
 
 
-def note_rate_limit(paths: Paths, event: Any, now: float | None = None) -> bool:
+def note_rate_limit(
+    paths: Paths, event: Any, now: float | None = None, account: str | None = None
+) -> bool:
     """A stream-json `rate_limit_event` of a headless run (session_remote.py), kept with
-    the windows the status line showed: the one window it names is replaced."""
+    the windows the status line showed: the one window it names is replaced. ``account`` is
+    the one the run used (the active one when None)."""
     info = event.get("rate_limit_info") if isinstance(event, dict) else None
     if not isinstance(info, dict):
         return False
@@ -5851,14 +6044,17 @@ def note_rate_limit(paths: Paths, event: Any, now: float | None = None) -> bool:
     percent = used * 100 if used <= 1 else used
     resets = resets_at / 1000 if resets_at > 1e11 else resets_at
     now = time.time() if now is None else now
-    kept = read_limits(paths, now) or {}
+    kept = read_limits(paths, now, account=account) or {}
     windows = {name: kept[name] for name in LIMIT_WINDOWS if name in kept}
     windows[kind] = {
         "used_percentage": round(min(max(percent, 0.0), 1000.0), 2),
         "resets_at": resets,
     }
     try:
-        write_json(paths.limits, {"observed_at": now, "source": "stream", **windows})
+        write_json(
+            paths.limits_of("claude", account),
+            {"observed_at": now, "source": "stream", **windows},
+        )
     except OSError:
         return False
     return True
@@ -5928,20 +6124,28 @@ def merge_codex_limits(
     return merged
 
 
-def keep_codex_limits(paths: Paths, found: dict[str, Any] | None, now: float | None = None) -> bool:
+def keep_codex_limits(
+    paths: Paths,
+    found: dict[str, Any] | None,
+    now: float | None = None,
+    account: str | None = None,
+) -> bool:
     """What Codex's rollouts showed this run, joined with what was kept: a window shows
-    the newer of the two readings. Never raises."""
+    the newer of the two readings. Never raises. Of the active account, unless one is named."""
     if not found:
         return False
     now = time.time() if now is None else now
-    kept = read_limits(paths, now, codex=True)
+    kept = read_limits(paths, now, codex=True, account=account)
     if kept:
         kept = {k: v for k, v in kept.items() if k != "source"}
     merged = merge_codex_limits(kept, found)
     if not merged:
         return False
     try:
-        write_json(paths.codex_limits, {**merged, "observed_at": min(merged["observed_at"], now)})
+        write_json(
+            paths.limits_of("codex", account),
+            {**merged, "observed_at": min(merged["observed_at"], now)},
+        )
     except OSError:
         return False
     return True
@@ -5970,15 +6174,21 @@ def send_limits(
         return False
     windows = {name: seen[name] for name in LIMIT_WINDOWS if name in seen}
     digest = json.dumps(windows, sort_keys=True)
-    if last.get("observed_at") == seen["observed_at"] or now - sent_at < LIMITS_MIN_GAP:
-        return False
-    if last.get("digest") == digest and now - sent_at < LIMITS_REFRESH:
-        return False
+    account = paths.active_account("codex" if codex else "claude")
+    # The account that was reported last (absent: the computer's own), so a switch is told at once.
+    switched = last.get("account", DEFAULT_ACCOUNT) != account
+    if not switched:
+        if last.get("observed_at") == seen["observed_at"] or now - sent_at < LIMITS_MIN_GAP:
+            return False
+        if last.get("digest") == digest and now - sent_at < LIMITS_REFRESH:
+            return False
     body: dict[str, Any] = {
         "machine": machine,
         "observed_at": iso(seen["observed_at"]),
         "source": seen["source"],
     }
+    if account != DEFAULT_ACCOUNT:
+        body["account"] = account
     for name, window in windows.items():
         body[name] = {
             "used_percentage": window["used_percentage"],
@@ -5997,6 +6207,8 @@ def send_limits(
         log(paths, f"usage: {error}")
         return False
     state[key] = {"at": now, "observed_at": seen["observed_at"], "digest": digest}
+    if account != DEFAULT_ACCOUNT:
+        state[key]["account"] = account
     return True
 
 
@@ -6473,7 +6685,7 @@ def _alive_on_windows(number: int) -> bool:
 def open_sessions(paths: Paths, hook: dict[str, Any] | None = None) -> list[str]:
     """The sessions running now, from Claude Code's registry (~/.claude/sessions/<pid>.json)."""
     found = set()
-    for record in paths.registry.glob("*.json"):
+    for record in paths.registry_glob():
         data = read_json(record, {})
         if isinstance(data, dict) and data.get("sessionId") and alive(data.get("pid")):
             found.add(str(data["sessionId"]))
@@ -6920,9 +7132,9 @@ def status(paths: Paths, check: bool = False) -> dict[str, Any]:
     config = read_json(paths.config, {})
     config = config if isinstance(config, dict) else {}
     state = load_state(paths)
-    sources = discover(paths.projects)
+    sources = discover_all(paths)
     streams = state["streams"]
-    _prune(streams, sources, paths.projects)
+    _prune(streams, sources, paths.project_roots())
     sources += discover_codex(paths)
     now = time.time()
     since = state.get("since") or now - FIRST_RUN_WINDOW

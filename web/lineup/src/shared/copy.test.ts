@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { LANGUAGES, tablesOf, type Language } from './i18n';
 
-const modules = import.meta.glob('../**/copy.ts', { eager: true }) as Record<string, Record<string, unknown>>;
+const modules = import.meta.glob(['../**/copy.ts', '../**/*Copy.ts'], { eager: true }) as Record<string, Record<string, unknown>>;
 
 function strings(value: unknown, path: string, out: [string, string][]): void {
   if (typeof value === 'string') {

@@ -115,7 +115,7 @@ function MachineRow({ machine, now }: { machine: MachineUsage; now: Date }) {
   const seen = parseInstant(machine.observed_at);
   return (
     <li className="usage-machine">
-      <span className="usage-machine__name t-mono">{machine.machine}</span>
+      <span className="usage-machine__name t-mono">{machine.account ? `${machine.machine} · ${machine.account}` : machine.machine}</span>
       {windows.length > 0 ? (
         <span className="usage-machine__windows">
           {windows.map((window) => (

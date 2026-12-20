@@ -319,6 +319,18 @@ runner 1.22 on an older hub never receives a request. The hub's expected runner 
 and a name from the last scan, the runner reads only the agents' own files, starts nothing, and
 keeps the off list in its own `remote.json`, never in the agents' configuration.
 
+Several accounts per agent on a computer (`computers_accounts`, [hub-api.md §8.27](hub-api.md#827-several-accounts-per-agent-and-what-the-agents-did))
+adds routes, two runner routes, one new field on the poll answer (`account_requests`) and an optional
+`account` (an id) on `PUT /sessions/usage` and on each machine of `GET /sessions/usage`. An app shows the
+accounts only on a hub that lists the feature; an older hub answers `404`, and an older app ignores
+the new fields. A runner older than 1.23 ignores `account_requests`: the hub reports it as
+`runner: "needs_update"` and refuses a request with `409 runner_too_old`. A runner 1.23 on an older hub
+never receives a request, and an older hub ignores the `account` it is sent. The hub's expected runner
+version rises to 1.23. A computer with one account behaves exactly as before. Nothing the hub
+answers can name a path, an email or a token: a request holds an agent and an id the runner declared,
+and the runner checks it again. The agents' stats (`sessions_stats`, `GET /sessions/stats`) add one
+route and nothing to upload.
+
 A computer's agent programs (`computers_clis`, [hub-api.md §8.18](hub-api.md#818-a-computers-agent-programs))
 adds routes, a runner route, two new optional fields on the runner's poll (`cli_update`,
 `cli_auto`: its own switches) and a new optional field on the poll answer (`cli_requests`). An

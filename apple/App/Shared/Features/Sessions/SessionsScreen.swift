@@ -319,6 +319,7 @@ struct SessionsList: View {
         SessionsSelectableList(selection: $selection) {
             filterRow
             PlanUsageRow()
+            SessionStatsRow()
             ComputersRow()
             RacesEntry()
             if let banner { banner.sessionsBannerRow() }

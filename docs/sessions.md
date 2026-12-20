@@ -1371,6 +1371,26 @@ lists `sessions_remote` in `GET /about`; an older hub, or one that answers `404`
   its latest run loaded and which were left out. What this does not do: no real connection
   check (the health is static), no way to turn a skill off, and no Codex files on a runner with
   Python older than 3.11.
+- **Accounts on a computer's page** (feature `computers_accounts`, runner 1.23,
+  [hub-api.md §8.27](hub-api.md#827-several-accounts-per-agent-and-what-the-agents-did)): a computer
+  can hold several accounts per agent, each its own config home (`CLAUDE_CONFIG_DIR`,
+  `CODEX_HOME`). They are declared on the computer (`session_remote.py accounts add claude --label
+  Work --home FOLDER`, which prints the agent's own sign-in command to run there; `remove` only
+  forgets one, `use` picks one, `auto on|off` sets the automatic switch, off by default). Settings >
+  Devices > the computer shows each account with its label, whether it is signed in and which one the
+  next runs use; "Use this one" (a trusted app only) switches from the next run. A running session is
+  never touched, and a session you continue keeps the account that holds its transcript (or is refused
+  in words if that account was forgotten). With the automatic switch on, the next runs move to the
+  next account when the agent itself reports its limit, once per account until the limit resets, and
+  the app shows the event. The app never sees a path, an email or a token. Gauges are kept per account
+  and the plan strip names the account a computer's reading is for. What this does not do: no sign-in
+  from the app (the agent's own command, on the computer), no copy of credentials between homes, and
+  no uploader hooks or status line in an account's home.
+- **Agent activity** (feature `sessions_stats`, [hub-api.md §8.27](hub-api.md#827-several-accounts-per-agent-and-what-the-agents-did)):
+  a card under the plan strip on Sessions counts, per week, per computer and per repository, the
+  agents' time (gaps over 10 minutes are idle and never counted), the sessions started from the app
+  and the pull requests the agents opened, from what the hub already holds. Confidential repositories
+  follow the Pro / Perso scope.
 - **Agents on a computer's page** (feature `computers_clis`, runner 1.15,
   [hub-api.md §8.18](hub-api.md#818-a-computers-agent-programs)): Settings > Devices > the
   computer lists Claude Code and Codex as its runner found them: version, latest published
