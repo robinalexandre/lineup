@@ -77,6 +77,8 @@ final class AppModel {
     let sessionFiles: SessionFilesStore
     let sessionMentions: SessionMentionsStore
     let sessionRewind: SessionRewindStore
+    /// The message box's menus: a session's commands and skills, and the saved prompts (§8.26).
+    let sessionAids: SessionAidsStore
     let sessionGit: SessionGitStore
     let worktrees: WorktreesStore
     /// A computer's agent programs, checks and log (§8.18).
@@ -175,6 +177,7 @@ final class AppModel {
         sessionFiles = SessionFilesStore(repository: repository)
         sessionMentions = SessionMentionsStore()
         sessionRewind = SessionRewindStore(repository: repository)
+        sessionAids = SessionAidsStore(repository: repository)
         sessionGit = SessionGitStore(repository: repository)
         worktrees = WorktreesStore(repository: repository)
         agentClis = AgentClisStore(repository: repository)
@@ -707,6 +710,7 @@ extension View {
             .environment(model.sessionFiles)
             .environment(model.sessionMentions)
             .environment(model.sessionRewind)
+            .environment(model.sessionAids)
             .environment(model.sessionGit)
             .environment(model.worktrees)
             .environment(model.agentClis)

@@ -37,6 +37,8 @@ export interface AgentSupports {
   take_over?: boolean;
   /** The conversation can continue from before one of its messages, and fork (runner 1.23); absent before. */
   rewind?: boolean;
+  /** The runner reads the commands and skills of a session's folder for the `/` menu (runner 1.23); absent before. */
+  slash?: boolean;
 }
 
 export interface MachineAgent {
@@ -459,6 +461,7 @@ function readAgents(raw: unknown): MachineAgent[] {
           ...(s.stop_task === undefined ? {} : { stop_task: bool(s.stop_task) }),
           ...(s.take_over === undefined ? {} : { take_over: bool(s.take_over) }),
           ...(s.rewind === undefined ? {} : { rewind: bool(s.rewind) }),
+          ...(s.slash === undefined ? {} : { slash: bool(s.slash) }),
         },
         // Absent from a hub or a runner older than races: the agent's default only.
         models: Array.isArray(a.models) ? a.models.filter((model): model is string => typeof model === 'string') : undefined,

@@ -19,6 +19,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from lineup_agent import redaction
 from lineup_agent.hub import ROUTE, HubError, invalid, not_found, read_json, require_device, respond
 from lineup_agent.hub_agent_clis import QUEUE_WAIT, _line
 from lineup_agent.hub_computers import is_older
@@ -37,15 +38,25 @@ RunnerDevice = Annotated[Device, Depends(require_device("runner"))]
 
 MCP_RUNNER = "1.22"
 AGENTS = ("claude", "codex")
-KINDS = ("scan", "set")
+KINDS = ("scan", "set", "commands")
+# What the computers screen lists: a "commands" request belongs to a session's menu
+# (hub_composer_aids.py).
+SHOWN_KINDS = ("scan", "set")
 RESULTS = ("done", "failed", "refused")
-CODES = ("set_off", "not_found", "unsupported_name", "error", "invalid")
+CODES = ("set_off", "not_found", "unsupported_name", "error", "invalid", "not_allowed")
 SCOPES = ("user", "project", "plugin")
 TRANSPORTS = ("stdio", "http", "sse")
 HEALTHS = ("ok", "missing_program", "unknown")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@ -]{0,79}")
 ANSWER_WAIT = timedelta(minutes=2)
 KEPT_REQUESTS = 12
+KEPT_SLASH = 100
+# A session's menu of commands and skills: how many, what a name is (no space: it is typed after
+# a "/" or a "$"), the kinds, and the words of a description.
+MAX_SLASH = 300
+SLASH_KINDS = ("command", "skill")
+SLASH_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,79}")
+SLASH_DESCRIPTION = 160
 MAX_SERVERS = 200
 MAX_SKILLS = 300
 _REQUEST_ID = re.compile(r"mc_[0-9a-f]{16}")
@@ -111,6 +122,33 @@ def rights_of(value: Any) -> dict[str, Any] | None:
     }
 
 
+def slash_entries(value: Any) -> list[dict[str, Any]]:
+    """What a runner (1.23) says of a session's commands and skills: a name, a kind, the kind
+    of place it comes from and one line of description, written by whoever made it, so it is
+    redacted and cut here again and is only ever shown, never sent to an agent by itself."""
+    found: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for item in (value if isinstance(value, list) else [])[:MAX_SLASH]:
+        if not isinstance(item, dict) or item.get("kind") not in SLASH_KINDS:
+            continue
+        name = _line(item.get("name"), 80)
+        if not name or not SLASH_NAME.fullmatch(name) or item.get("scope") not in SCOPES:
+            continue
+        if (item["kind"], name) in seen:
+            continue
+        seen.add((item["kind"], name))
+        text = _line(item.get("description"), SLASH_DESCRIPTION)
+        found.append(
+            {
+                "name": name,
+                "kind": item["kind"],
+                "scope": item["scope"],
+                "description": redaction.redact(text) if text else None,
+            }
+        )
+    return found
+
+
 class McpRequests:
     """The apps' requests until their runner answers, each computer's latest scan, and the
     computer's own switch as its last poll said it."""
@@ -119,6 +157,8 @@ class McpRequests:
         self.requests: dict[str, dict[str, Any]] = {}
         self.state: dict[str, dict[str, Any]] = {}
         self.switches: dict[str, str] = {}
+        # A session's commands and skills as its runner last read them (hub_composer_aids.py).
+        self.slash: dict[str, dict[str, Any]] = {}
 
     def noted(self, machine: str, allowed: Any) -> None:
         if allowed in ("on", "off"):
@@ -134,7 +174,9 @@ class McpRequests:
         for key in [k for k, i in self.requests.items() if i["created"] < now - ANSWER_WAIT * 4]:
             del self.requests[key]
 
-    def add(self, machine: str, kind: str, target: str | None) -> dict[str, Any]:
+    def add(
+        self, machine: str, kind: str, target: str | None, agent: str | None = None
+    ) -> dict[str, Any]:
         """A request, or the one for the same thing still waiting."""
         self.expire()
         for item in self.requests.values():
@@ -147,6 +189,7 @@ class McpRequests:
             "machine": machine,
             "kind": kind,
             "target": target,
+            "agent": agent,
             "state": "queued",
             "code": None,
             "detail": None,
@@ -161,7 +204,10 @@ class McpRequests:
         for item in self.requests.values():
             if item["machine"] == machine and item["state"] == "queued":
                 item["state"] = "sent"
-                taken.append({"id": item["id"], "kind": item["kind"], "target": item["target"]})
+                sent = {"id": item["id"], "kind": item["kind"], "target": item["target"]}
+                if item["agent"]:
+                    sent["agent"] = item["agent"]
+                taken.append(sent)
         return taken
 
     def answered(self, machine: str, request_id: str, body: dict[str, Any]) -> None:
@@ -169,6 +215,13 @@ class McpRequests:
         if item is None or item["machine"] != machine or item["state"] not in ("queued", "sent"):
             return
         item.update(state=body["result"], code=body["code"], detail=body["detail"])
+        if item["kind"] == "commands":
+            if body["result"] == "done" and body["items"] is not None:
+                self.slash.pop(item["target"], None)
+                self.slash[item["target"]] = {"at": _now(), "items": body["items"]}
+                while len(self.slash) > KEPT_SLASH:
+                    self.slash.pop(next(iter(self.slash)))
+            return
         if body["servers"] is not None:
             self.state[machine] = {
                 "reported_at": iso(_now()),
@@ -179,7 +232,11 @@ class McpRequests:
 
     def recent(self, machine: str) -> list[dict[str, Any]]:
         self.expire()
-        mine = [i for i in self.requests.values() if i["machine"] == machine]
+        mine = [
+            i
+            for i in self.requests.values()
+            if i["machine"] == machine and i["kind"] in SHOWN_KINDS
+        ]
         mine.sort(key=lambda i: i["created"], reverse=True)
         return [request_json(i) for i in mine[:KEPT_REQUESTS]]
 
@@ -307,6 +364,7 @@ async def runner_answer(request_id: str, request: Request, device: RunnerDevice)
         "servers": entries_of(body["servers"], True, MAX_SERVERS) if "servers" in body else None,
         "skills": entries_of(body.get("skills"), False, MAX_SKILLS),
         "truncated": body.get("truncated") is True,
+        "items": slash_entries(body["items"]) if "items" in body else None,
     }
     requests_of(request).answered(machine, request_id, clean)
     return respond(request, {"kept": True})

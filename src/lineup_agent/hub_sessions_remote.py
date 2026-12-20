@@ -252,6 +252,8 @@ AGENT_SUPPORTS = (
     "take_over",
     # Runner 1.23: continues from before one of its messages, and forks (§8.25).
     "rewind",
+    # Runner 1.23: reads a session's commands and skills for the `/` menu (§8.26).
+    "slash",
 )
 # What an older runner never says and so never has.
 LATER_SUPPORTS = (
@@ -263,6 +265,7 @@ LATER_SUPPORTS = (
     "stop_task",
     "take_over",
     "rewind",
+    "slash",
 )
 AGENT_NAMES = {
     "claude": "Claude Code",

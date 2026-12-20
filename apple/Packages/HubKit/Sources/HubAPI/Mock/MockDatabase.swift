@@ -35,6 +35,8 @@ struct MockDatabase: Sendable {
     var sessionRewinds = MockSessionRewinds()
     /// The account each agent's next runs use on the demo's first computer (§8.27).
     var agentAccounts = MockAgentAccounts()
+    /// The prompts saved per repository or for all (§8.26).
+    var sessionAids = MockSessionAids()
     /// Automations (§34): each with its runs, and the webhooks' secrets.
     var automations = MockAutomations()
     /// "Needs you" (§5.1): the version of each row of "À traiter" opened, by `kind:id`, and the

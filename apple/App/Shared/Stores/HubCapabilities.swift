@@ -160,6 +160,17 @@ final class HubCapabilities {
         servesEverything || (about?.rewindsSessions ?? false) && offers(HubFeature.sessions)
     }
 
+    /// The `/` and `$` menu of a session's commands and skills (hub-api.md §8.26): the hub lists
+    /// `sessions_slash`. An older hub shows no such menu.
+    var readsSlashCommands: Bool {
+        servesEverything || (about?.readsSlashCommands ?? false) && offers(HubFeature.sessions)
+    }
+
+    /// Prompts saved per repository or for all (§8.26): the hub lists `sessions_saved_prompts`.
+    var keepsSavedPrompts: Bool {
+        servesEverything || (about?.keepsSavedPrompts ?? false) && offers(HubFeature.sessions) && offers(HubFeature.sessionsRemote)
+    }
+
     /// "Commit…", "Push" and "Ouvrir une pull request…" from a session's folder (hub-api.md
     /// §8.19): the hub lists `sessions_git`. An older hub shows none of it.
     var runsSessionGit: Bool {

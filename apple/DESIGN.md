@@ -1590,6 +1590,23 @@ itself (`session_remote.py on`).
   sheet: where (same folder, or a new worktree with a branch name checked as the hub checks it) and
   the first message, the prompt's own text, editable; "Bifurquer" opens the new session. Every
   refusal of the hub or the runner has its own sentence (`SessionRewind.xcstrings`, `error.*`).
+- **`@`, `/` and saved prompts in the composer** (`sessions_files`, `sessions_slash`,
+  `sessions_saved_prompts`, API §8.26): a list of rows above the field while the word under the
+  caret is an `@…` (files and folders, written for the session's agent, quoted when the path has a
+  space) or, at the very start of the message, a `/…` (Claude Code) or `$…` (Codex) of commands
+  and skills: the name in monospace, where it comes from ("Intégrée", "Ce dossier", "Toi",
+  "Extension"), and the description on one plain line, someone else's text, never markup. A row is
+  at least 44 pt; a tap writes it in the box and nothing is sent. With a hardware keyboard Up and
+  Down move, Return picks (instead of sending while the list is open, Cmd Return still sends) and
+  Escape closes it for that word. VoiceOver reads each row with its origin and description, hears
+  the number of results when the list changes, and the list is one container named "Fichiers et
+  dossiers" or "Commandes et compétences". An email address, a path (`/usr/bin`) or a price (`$5`)
+  never opens it. A bare `@` says in words why there is nothing to list (files off on the computer,
+  runner to update, computer not answering). The toolbar's "Prompts enregistrés" menu lists this
+  repository's prompts, then the ones for all, and "Modifier les prompts…" opens a sheet (one list
+  at a time, a segmented choice when the session has a repository) to add, rename, reorder and
+  delete; "Enregistrer le message comme prompt…" seeds it. Refused in words when a prompt looks
+  like a key or a token (`SessionAids.xcstrings`).
 - **Git** (`sessions_git`, API §8.19; "Git" in the transcript's `…` menu, pushed): a card with
   the upstream (or "Branche pas encore poussée"), the commit and when the runner read it, and
   in words what the computer said (a runner to update, one that does not answer, the computer's

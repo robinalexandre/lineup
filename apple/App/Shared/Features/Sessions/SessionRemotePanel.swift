@@ -70,6 +70,18 @@ struct SessionRemotePanel: View {
     /// The composer's aids (#570): dictation, and the last messages sent from this device.
     @State private var dictation = Dictation()
     @State private var recalled: [String] = []
+    /// The `@` and `/` menus (#570): where the caret is, the row the keys are on, and the menu the
+    /// user closed with Escape (it stays closed for that word).
+    @State private var selection: TextSelection?
+    @State private var menuActive = 0
+    @State private var dismissedMenu: DismissedMenu?
+    @Environment(SessionAidsStore.self) private var aids
+    @Environment(SessionFilesStore.self) private var fileTrees
+
+    private struct DismissedMenu: Equatable {
+        var kind: ComposerMenus.Kind
+        var start: Int
+    }
 
     private struct ImageMarkup {
         var original: Data
@@ -681,13 +693,39 @@ struct SessionRemotePanel: View {
     }
 
     private var composerRow: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            menuView
+            composerFieldContainer
+        }
+        .task(id: menuLoadKey) { await loadMenuData() }
+        .task(id: menuNarrowKey) { await narrowFiles() }
+        .onChange(of: menuSignature) { _, _ in menuActive = 0 }
+        .onChange(of: rawMenuTrigger) { _, trigger in
+            if let dismissedMenu, trigger?.kind != dismissedMenu.kind || trigger?.start != dismissedMenu.start { self.dismissedMenu = nil }
+        }
+        .onChange(of: menuOptionCount) { _, count in
+            guard count > 0 else { return }
+            AccessibilityNotification.Announcement(SessionAidsCopy.string("menu.results \(count)")).post()
+        }
+    }
+
+    private var composerFieldContainer: some View {
         composerContainer {
-            TextField(SessionsRemoteCopy.string("sessions.remote.composer.placeholder"), text: $draft, axis: .vertical)
+            TextField(SessionsRemoteCopy.string("sessions.remote.composer.placeholder"), text: $draft, selection: $selection, axis: .vertical)
                 .font(.hub.body)
                 .lineLimit(1...8)
                 .textFieldStyle(.plain)
                 .focused($composerFocused)
-                .onSubmit { sendDraft() }
+                .onSubmit {
+                    // With a menu open, Return picks its row instead of sending.
+                    if !pickMenu() { sendDraft() }
+                }
+                .onKeyPress(.downArrow) { moveMenu(1) }
+                .onKeyPress(.upArrow) { moveMenu(-1) }
+                .onKeyPress(.escape) { closeMenu() }
+                .onKeyPress(keys: [.return], phases: .down) { press in
+                    press.modifiers.isEmpty && pickMenu() ? .handled : .ignored
+                }
                 .onSessionShortcut(.composer) { composerFocused = true }
                 .focusedSceneValue(\.sessionSendNow, offersSendNow ? sendNowByKey : nil)
                 .accessibilityIdentifier("SessionComposer")
@@ -713,6 +751,9 @@ struct SessionRemotePanel: View {
             modelEffortMenus
             if takesImages { attachMenu }
             aidsMenu
+            if capabilities.keepsSavedPrompts {
+                SavedPromptsMenu(repo: savedPromptsRepo, draft: draft, insert: insertSaved)
+            }
             if offersShell { shellToggle }
             contextGauge
 
@@ -779,6 +820,195 @@ struct SessionRemotePanel: View {
 
     private var canSend: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    // MARK: The @ and / menus (#570, hub-api.md §8.26)
+
+    /// What an open menu shows and what each row writes.
+    private struct MenuState {
+        var trigger: ComposerMenus.Trigger
+        var rows: [ComposerSuggestion]
+        var inserts: [String]
+        var notice: String?
+        var title: String
+    }
+
+    /// The caret as a character offset; the end of the box before the field says where it is.
+    private var caretOffset: Int {
+        guard let selection, case .selection(let range) = selection.indices, range.isEmpty, range.upperBound <= draft.endIndex else {
+            return draft.count
+        }
+        return draft.distance(from: draft.startIndex, to: range.upperBound)
+    }
+
+    private var commandSign: Character? {
+        capabilities.readsSlashCommands ? ComposerMenus.commandSign(agent: agent) : nil
+    }
+
+    /// The word under the caret that could open a menu, whether or not the user closed it.
+    private var rawMenuTrigger: ComposerMenus.Trigger? {
+        guard !shellMode, composerFocused, remote.canDrive(session) else { return nil }
+        return ComposerMenus.trigger(in: draft, caret: caretOffset, files: capabilities.readsSessionFiles, command: commandSign)
+    }
+
+    private var menuTrigger: ComposerMenus.Trigger? {
+        guard let trigger = rawMenuTrigger else { return nil }
+        if let dismissedMenu, dismissedMenu.kind == trigger.kind, dismissedMenu.start == trigger.start { return nil }
+        return trigger
+    }
+
+    private var menu: MenuState? {
+        guard let trigger = menuTrigger else { return nil }
+        let rows: [ComposerSuggestion]
+        let inserts: [String]
+        var notice: String?
+        let title: String
+        switch trigger.kind {
+        case .file:
+            title = SessionAidsCopy.string("menu.files.label")
+            let tree = fileTrees.tree(session.id)
+            var paths = tree.value?.files.map(\.path) ?? []
+            if tree.value?.truncated == true, let more = fileTrees.searchResult(session.id).value {
+                let known = Set(paths)
+                paths += more.files.map(\.path).filter { !known.contains($0) }
+            }
+            let hits = ComposerMenus.search(files: paths, folders: ComposerMenus.folders(of: paths), query: trigger.query)
+                .compactMap { hit in ComposerMenus.insertion(agent: agent, hit: hit).map { (hit, $0) } }
+            rows = hits.map { hit, _ in
+                ComposerSuggestion(
+                    id: hit.id, primary: hit.isFolder ? hit.path + "/" : hit.path, secondary: nil,
+                    tag: hit.isFolder ? SessionAidsCopy.string("menu.folder") : nil)
+            }
+            inserts = hits.map(\.1)
+            // Only a bare `@` explains what is wrong: `@alice` is probably not a file.
+            if trigger.query.isEmpty {
+                if let error = tree.error, tree.value == nil {
+                    notice = SessionAidsCopy.filesNotice(error)
+                } else if tree.value == nil {
+                    notice = SessionAidsCopy.string("menu.files.loading")
+                } else if rows.isEmpty {
+                    notice = SessionAidsCopy.string("menu.files.empty")
+                } else if tree.value?.truncated == true {
+                    notice = SessionAidsCopy.string("menu.files.cut")
+                }
+            }
+
+        case .command:
+            title = agent == MachineAgent.codex ? SessionAidsCopy.string("menu.skills.label") : SessionAidsCopy.string("menu.commands.label")
+            let loaded = aids.menu(session.id)
+            let sign = loaded.value?.token?.first ?? commandSign ?? "/"
+            let items = ComposerMenus.filter(loaded.value?.items ?? [], query: trigger.query)
+            rows = items.map {
+                ComposerSuggestion(
+                    id: $0.id, primary: "\(sign)\($0.name)", secondary: SessionAidsCopy.description(of: $0),
+                    tag: SessionAidsCopy.scope($0.scope))
+            }
+            inserts = items.map { ComposerMenus.insertion(sign: sign, item: $0) }
+            if let error = loaded.error, loaded.value == nil {
+                notice = SessionAidsCopy.commandsNotice(error)
+            } else if loaded.value == nil {
+                notice = SessionAidsCopy.string("menu.commands.loading")
+            } else if trigger.query.isEmpty, rows.isEmpty {
+                notice = SessionAidsCopy.string("menu.commands.empty")
+            }
+        }
+        guard !rows.isEmpty || notice != nil else { return nil }
+        return MenuState(trigger: trigger, rows: rows, inserts: inserts, notice: notice, title: title)
+    }
+
+    private var menuOptionCount: Int { menu?.rows.count ?? 0 }
+
+    /// A change of word or of what was typed puts the keys back on the first row.
+    private var menuSignature: String { "\(menuTrigger.map { "\($0.kind)" } ?? ""):\(menuTrigger?.query ?? "")" }
+
+    @ViewBuilder
+    private var menuView: some View {
+        if let menu {
+            ComposerSuggestionsView(
+                title: menu.title, rows: menu.rows, active: min(menuActive, max(menu.rows.count - 1, 0)), notice: menu.notice
+            ) { index in
+                menuActive = index
+                _ = pickMenu()
+            }
+            .transition(.opacity)
+        }
+    }
+
+    /// What loads when a menu opens: the session's files or its commands, once per opening.
+    private struct MenuLoadKey: Hashable {
+        var session: String
+        var kind: ComposerMenus.Kind?
+    }
+
+    private var menuLoadKey: MenuLoadKey { MenuLoadKey(session: session.id, kind: menuTrigger?.kind) }
+
+    private func loadMenuData() async {
+        switch menuLoadKey.kind {
+        case .file:
+            if let at = fileTrees.tree(session.id).fetchedAt, HubClock.now.timeIntervalSince(at) < 60 { return }
+            await fileTrees.load(session: session.id)
+        case .command:
+            await aids.loadMenu(session: session.id)
+        case nil:
+            break
+        }
+    }
+
+    /// A listing the hub cut is searched there too, for what the first part of it left out.
+    private var menuNarrowKey: String {
+        guard menuTrigger?.kind == .file, fileTrees.tree(session.id).value?.truncated == true else { return "" }
+        return menuTrigger?.query ?? ""
+    }
+
+    private func narrowFiles() async {
+        let query = menuNarrowKey
+        guard !query.isEmpty else {
+            fileTrees.clearSearch(session: session.id)
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled else { return }
+        await fileTrees.search(session: session.id, text: query)
+    }
+
+    private func moveMenu(_ step: Int) -> KeyPress.Result {
+        guard let menu, !menu.rows.isEmpty else { return .ignored }
+        menuActive = (min(menuActive, menu.rows.count - 1) + step + menu.rows.count) % menu.rows.count
+        return .handled
+    }
+
+    private func closeMenu() -> KeyPress.Result {
+        guard let trigger = menuTrigger else { return .ignored }
+        dismissedMenu = DismissedMenu(kind: trigger.kind, start: trigger.start)
+        return .handled
+    }
+
+    /// Writes the active row into the box in place of the word that opened the menu. Nothing is sent.
+    @discardableResult
+    private func pickMenu() -> Bool {
+        guard let menu, !menu.rows.isEmpty else { return false }
+        let index = min(menuActive, menu.rows.count - 1)
+        let next = ComposerMenus.replace(menu.trigger, in: draft, with: menu.inserts[index])
+        draft = next.text
+        selection = TextSelection(insertionPoint: draft.index(draft.startIndex, offsetBy: min(next.caret, draft.count)))
+        menuActive = 0
+        composerFocused = true
+        return true
+    }
+
+    /// This session's repository, for its saved prompts.
+    private var savedPromptsRepo: String? {
+        let repo = session.repo?.trimmingCharacters(in: .whitespaces)
+        return repo?.isEmpty == false ? repo : nil
+    }
+
+    /// A saved prompt goes into the box at the caret, on a line of its own. It is never sent.
+    private func insertSaved(_ prompt: String) {
+        let next = ComposerMenus.inserting(prompt, into: draft, caret: caretOffset)
+        draft = next.text
+        selection = TextSelection(insertionPoint: draft.index(draft.startIndex, offsetBy: min(next.caret, draft.count)))
+        composerFocused = true
+        toasts.show(ToastItem(SessionAidsCopy.string("saved.inserted"), symbol: "text.badge.star", duration: 2.5))
     }
 
     // MARK: Shell commands (hub-api.md §8.4)

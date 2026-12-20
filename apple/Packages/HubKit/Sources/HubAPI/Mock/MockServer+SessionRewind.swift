@@ -44,6 +44,7 @@ extension MockServer {
     static var demoSupports: AgentSupports {
         var supports = AgentSupports.everything
         supports.rewind = true
+        supports.slash = true
         return supports
     }
 

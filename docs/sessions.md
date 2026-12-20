@@ -1327,10 +1327,45 @@ through the hub, and they need no feature flag beyond the composer itself.
   after a send. The browser decides where the voice is processed, which for some browsers is
   their servers.
 
-Not done yet: `@` to mention a tracked file, `/` for commands and skills, saved prompts per
-repository. The Apple app has the same aids (the last messages from a long press on the
-microphone, "Citer dans le message" on a transcript message, dictation with the Speech
-framework, on the device where the language allows it), written without a compiler at hand.
+The Apple app has the same aids (the last messages from a long press on the microphone,
+"Citer dans le message" on a transcript message, dictation with the Speech framework, on the
+device where the language allows it). The three menus of the next section come on top of them.
+
+### Mentions, commands and saved prompts in the message box
+
+Feature `sessions_files`, `sessions_slash` and `sessions_saved_prompts`
+([hub-api.md §8.26](hub-api.md#826-the-message-box--files--commands-and-skills-saved-prompts)).
+Each one only fills the box; the message leaves with a tap on Send, never before.
+
+- **`@` mentions a file or a folder.** Type `@` at the start of a word and the tracked,
+  not-ignored files and folders of the session's folder are listed, filtered as you type
+  (names that start with it first, then names and paths that hold it, then the letters in
+  order). It reads the same list as the Files view, so it needs that view's switch on the
+  computer (`session_remote.py files allow`) and says so when it is off. The list is read once
+  and kept while the box is open; a repository past 5,000 files is searched on the computer for
+  what the cut list left out. What is written depends on the agent: `@path` for Claude Code,
+  Gemini CLI, OpenCode, Copilot CLI and Cursor CLI, the bare path for Codex, in double quotes
+  when the path has a space or an odd character, and `@dir/` for a folder so the next letters
+  narrow the search inside it. An email address (`me@example.com`) never opens it.
+- **`/` lists the agent's commands and skills.** At the very start of the message, `/` for
+  Claude Code and `$` for Codex list what the session's computer has: the folder's and your own
+  custom commands and skills, the plugins', and the built-in commands that work in a session run
+  from the app (`compact`, `init`, `review`, `security-review`; the interactive ones are left
+  out). Only a name and one line of description are read, never a file's content or a path, and
+  a description is shown as plain text, never sent to the agent by itself. An agent without
+  commands (Gemini CLI, OpenCode, Copilot CLI, Cursor CLI) has no menu. A path such as
+  `/usr/bin` or a price such as `$5` never opens it. It needs runner 1.23.
+- **Saved prompts.** A button next to the history one lists the prompts you saved for this
+  session's repository and for all repositories; a tap puts one into the box at the caret,
+  where you read it and change it. "Edit" creates, edits, reorders and deletes them, and "Save
+  the message as a prompt" keeps what you typed. They are kept on the hub (30 per list,
+  4,000 characters each, 100 repositories), written from a trusted app or a browser with a
+  passkey, refused when they look like a key or a token, and a repository you marked
+  confidential keeps its prompts out of the Perso view.
+
+By keyboard: Up and Down choose, Enter inserts, Escape closes, and Ctrl or Cmd Enter still
+sends; Up at the very start of the box still recalls your last message. A menu is a list box a
+screen reader reads with its count, a tap picks an item, and the box keeps the focus.
 
 ### What the app shows
 

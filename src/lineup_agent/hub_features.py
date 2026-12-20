@@ -667,7 +667,9 @@ FEATURES: tuple[Feature, ...] = (
         # there (hub_session_rewind.py, §8.25);
         # several accounts per agent on a computer, switched from a trusted device
         # (hub_agent_accounts.py, §8.27), and the agent time, sessions started and pull
-        # requests per week, computer and repository (hub_session_stats.py, §8.27).
+        # requests per week, computer and repository (hub_session_stats.py, §8.27);
+        # a session's commands and skills for the `/` menu, and prompts saved per repository or
+        # for all (hub_composer_aids.py, §8.26).
         also=(
             "sessions_remote",
             "sessions_shell",
@@ -704,6 +706,8 @@ FEATURES: tuple[Feature, ...] = (
             "sessions_rewind",
             "computers_accounts",
             "sessions_stats",
+            "sessions_slash",
+            "sessions_saved_prompts",
         ),
     ),
     Feature(

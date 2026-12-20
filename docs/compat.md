@@ -438,6 +438,17 @@ holds, only with its own second switch (`rewind --files allow`, off by default),
 current files kept first, nothing while the session works, and no fork of code that may come
 from a fork.
 
+The message box's menus (`sessions_slash` and `sessions_saved_prompts`,
+[hub-api.md §8.26](hub-api.md#826-the-message-box--files--commands-and-skills-saved-prompts)) add
+one app route for a session's commands and skills, two for saved prompts, a `slash` flag in an
+agent's `supports` and a `commands` kind on the request channel of §8.23, which also gains the
+`not_allowed` code. An older hub lists neither feature and the apps show no `/` menu and no saved
+prompts; a runner older than 1.23 reports no `slash` support and the route answers `409
+runner_too_old`, which the apps say in words. `@` reuses the files routes of §8.21 and needs
+nothing new. An older app ignores the new fields and the two new features. The runner reads
+names and one line of description only, from folders the computer offers to the app, and the hub
+cleans and redacts them again.
+
 Automations (`automations`, [hub-api.md §34](hub-api.md#34-automations)) are new routes only,
 off by default (`HUB_AUTOMATIONS`): an app shows its Automations screen where the name is
 listed, and an older app never calls them. A session an automation starts is an ordinary

@@ -63,6 +63,8 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     /// Runner 1.23: the conversation can continue from before one of its messages, and fork
     /// (hub-api.md §8.25). Claude Code only; `everything` leaves it out, as an older runner does.
     public var rewind: Bool
+    /// Runner 1.23: reads the commands and skills of a session's folder for the `/` menu (§8.26).
+    public var slash: Bool
 
     public static let everything = AgentSupports(
         prompts: true, questions: true, sessionRules: true, images: true, sendNow: true, shell: true,
@@ -72,8 +74,10 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     public init(
         prompts: Bool = false, questions: Bool = false, sessionRules: Bool = false, images: Bool = false,
         sendNow: Bool = false, shell: Bool = false, startSource: Bool = false, compact: Bool = false,
-        stopTask: Bool = false, takeOver: Bool = false, repoSetup: Bool = false, rewind: Bool = false
+        stopTask: Bool = false, takeOver: Bool = false, repoSetup: Bool = false, rewind: Bool = false,
+        slash: Bool = false
     ) {
+        self.slash = slash
         self.rewind = rewind
         self.repoSetup = repoSetup
         self.takeOver = takeOver
@@ -89,7 +93,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case prompts, questions, images, shell, compact, rewind
+        case prompts, questions, images, shell, compact, rewind, slash
         case stopTask = "stop_task"
         case takeOver = "take_over"
         case repoSetup = "repo_setup"
@@ -112,6 +116,7 @@ public struct AgentSupports: Codable, Hashable, Sendable {
         takeOver = (try? c.decodeIfPresent(Bool.self, forKey: .takeOver)) ?? false
         repoSetup = (try? c.decodeIfPresent(Bool.self, forKey: .repoSetup)) ?? false
         rewind = (try? c.decodeIfPresent(Bool.self, forKey: .rewind)) ?? false
+        slash = (try? c.decodeIfPresent(Bool.self, forKey: .slash)) ?? false
     }
 }
 

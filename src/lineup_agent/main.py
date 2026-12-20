@@ -131,6 +131,7 @@ from lineup_agent.hub_cache import router as hub_cache_router
 from lineup_agent.hub_channels import channel_rows, watch_whatsapp
 from lineup_agent.hub_chat import LINEUP, SETTLED, AppChat, open_chat
 from lineup_agent.hub_chat import router as hub_chat_router
+from lineup_agent.hub_composer_aids import router as hub_composer_aids_router
 from lineup_agent.hub_computer_setup import router as hub_computer_setup_router
 from lineup_agent.hub_computers import router as hub_computers_router
 from lineup_agent.hub_connector_sign_in import router as hub_connector_sign_in_router
@@ -3552,6 +3553,8 @@ def start_hub(
             "sessions_rewind",
             "computers_accounts",
             "sessions_stats",
+            "sessions_slash",
+            "sessions_saved_prompts",
         }
         if app.state.hub_push.enabled:
             # Each device's rules for the pushes of sessions (hub_session_live.py).
@@ -5211,6 +5214,7 @@ app.include_router(hub_dev_servers_router)
 app.include_router(hub_session_git_router)
 app.include_router(hub_session_files_router)
 app.include_router(hub_session_rewind_router)
+app.include_router(hub_composer_aids_router)
 app.include_router(hub_terminals_router)
 app.include_router(hub_sessions_remote_router)
 app.include_router(hub_queue_routes_router)

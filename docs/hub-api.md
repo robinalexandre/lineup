@@ -237,7 +237,9 @@ Device = {
   computer's own address, §8.15) and `sessions_git` (commit, push and open a pull request from a session's folder, §8.19) and `sessions_files` (a session's files listed, opened and
   added to, §8.21) and `sessions_terminal` (an interactive terminal in a session's
   folder, each computer turning it on itself, §8.22) and `sessions_rewind` (a session rewound to
-  one of its messages, files included, and forked from there, §8.25) and `sessions_from_issue` (a session
+  one of its messages, files included, and forked from there, §8.25) and `sessions_slash` (a
+  session's commands and skills for the `/` menu, §8.26) and `sessions_saved_prompts` (prompts
+  saved per repository or for all, §8.26) and `sessions_from_issue` (a session
   started from an issue or a pull request on a chosen base, §8.4) with `HUB_SESSIONS`,
   `dev_to_session` (a PR's or a run's failure sent to its session, §8.5) and `dev_batch_send`
   (several of its items in one message, §8.5) with both
@@ -4267,7 +4269,8 @@ folder's id, for a project one), "origin", "transport": "stdio" \| "http" \| "ss
 `Request`: `{"id", "kind": "scan" \| "set", "target" (`agent:name:off` or `agent:name:on` for a
 `set`), "state", "code": "set_off" \| "not_found" \| "unsupported_name" \| "error" \| "invalid" \| null,
 "detail", "created_at"}`. The runner's poll carries an optional `mcp_set` (`"on"` or `"off"`:
-its own switch) and the poll answer an optional `mcp_requests`.
+its own switch) and the poll answer an optional `mcp_requests`. Runner 1.23 also takes a third
+kind, `commands`, for the `/` menu of a session (§8.26): the same channel, never listed here.
 
 - **Off** is a run setting of that computer, not the agent's configuration: the runner writes the
   name in its own `remote.json` (`mcp.off`), the hub never writes it and the agents' files are
@@ -4511,6 +4514,99 @@ weeks asked for (weeks start on Monday, UTC):
   fails). With `space=perso` a confidential repository is left out of every figure, its name
   included; `space=pro` leaves out the others; `all` shows both, each repository with its `space`.
   At most 20 repositories are listed, then `repos_left`.
+
+### 8.26 The message box: `@` files, `/` commands and skills, saved prompts
+
+What helps to write a message to a session. None of it sends anything: each aid only fills the
+message box, and the message leaves with the user's tap on Send (or Ctrl or Cmd Enter) like any
+other. Quoting a reply, recalling the session's last prompts (up arrow or a history button) and
+dictation stay on the device and ask the hub nothing (docs/sessions.md).
+
+**`@` files and folders** reuses §8.21 as it is, with its route, guards and switch: `GET
+/sessions/{id}/files` (feature `sessions_files`, runner 1.22, the computer's `files allow`). The
+tracked and not-ignored files of the session's folder come back at most 5 000, never a secret file
+(`403`/not listed), `truncated` past that. An app reads the whole list once, keeps it for a minute
+while its message box is open (the Files view's own cache, dropped when the box goes) and filters
+it as the user types: names that start with the text, names that hold it, paths that hold it, the
+letters in order; folders are derived from the paths. Only when `truncated` is true does it also
+ask `?q=` for what the cut list left out. A refusal (`files_off`, `runner_offline`,
+`runner_too_old`) is said in words once, on a bare `@`.
+
+- **Opening.** `@` opens the menu only on a word that starts with it, after whitespace or at the
+  start of the box, with the caret at the end of the word: an email address (`me@host`), a word
+  with `@` inside or a handle after a bracket never opens it. A space ends the word and closes it.
+- **What is inserted** depends on the session's agent (`agent`, §8.2): `@path` for Claude Code,
+  Gemini CLI, OpenCode, Copilot CLI and Cursor CLI, the bare path for Codex. A path with a space or
+  any character outside letters, digits and `_ . / + @ % = , : ~ # -` is put in double quotes
+  (`@"my notes/todo.txt"`); a path holding a double quote, a backslash or a control character is
+  never offered. A file is followed by a space; a plain folder is inserted as `@dir/` with no
+  space, so the next letters narrow the search inside it.
+
+**`/` commands and skills** (feature `sessions_slash`, listed with `sessions`; runner 1.23, an
+agent's `supports.slash`). An agent takes `/name` (Claude Code) or `$name` (Codex); every other
+agent has none and the menu does not exist for it.
+
+| Route | Answer |
+|---|---|
+| `GET /sessions/{id}/slash-commands` (any paired app) | `{"session_id", "agent", "token": "/" \| "$" \| null, "items": [Item], "reported_at"}`. `Item` is `{"name", "kind": "command" \| "skill", "scope": "builtin" \| "project" \| "user" \| "plugin", "description": string \| null}`, built-ins first, then the folder's, the user's and the plugins', by name. `409 runner_offline`, `runner_too_old`, `agent_unsupported`, `not_allowed` (the session's folder is not one the computer offers), `no_folder`; `404` unknown session; `502 failed`; `504 runner_timeout` |
+
+An agent without a token answers `items: []` and the hub asks its computer nothing. The request is
+the one of §8.23 (the poll answer's `mcp_requests`, a `kind: "commands"` whose `target` is the
+session's id, with its `agent`, answered at `POST /sessions/remote/runner/mcp-requests/{id}` with
+`{"result": "done", "items": [...]}`); it is read now, kept in the hub's memory for a minute and
+left out of the computers' lists of requests. The runner finds the session's folder itself (the
+hub's `target` is only the session's id), refuses one that is not offered to the app, and reads:
+
+- Claude Code: `.claude/commands` and `.claude/skills` of the folder and its git top, the user's
+  `~/.claude/commands` and `~/.claude/skills`, and the enabled plugins' `commands` and `skills`
+  (named `plugin:name`, as Claude Code writes them);
+- Codex: `.agents/skills` of the folder and its git top, `~/.codex/skills` and `~/.agents/skills`.
+
+Accounts (§8.27): the user's own commands, skills and plugins are read from the config home of the
+account that holds the session (the one whose home has its transcript), or the active account for
+a new session, as the scan of §8.23 does; `~/.agents/skills` stays the user's own. No path reaches
+the hub.
+
+Links: a repository may commit a link, so for the folder's own `.claude` and `.agents` the runner
+resolves every folder and file and skips whatever is not inside the repository's top level (a link
+that stays inside is fine); a plugin's files must resolve inside that plugin's root. The user's
+own `~/.claude`, `~/.codex` and `~/.agents` folders are followed through links: those are theirs.
+
+Built-ins are the agent's own commands that make sense in a session run from the app: for Claude
+Code `compact` (only where the runner says `supports.compact`), `init`, `review` and
+`security-review`; the interactive ones (menus, login, theme) cannot work there and are left out.
+Codex has none from here. A built-in has no `description`: the app words it in its own language.
+
+Only names and one line of description cross the wire: never a file's content, a path, an
+argument or a hook. The runner reads the first 8 KB of a file for the `description` of its front
+matter, one line cut at 160 characters and redacted; the hub redacts and cuts it again, keeps a
+name only if it is letters, digits and `_ . : @ -`, drops duplicates and anything of another
+shape, and keeps at most 300 items. **A description is text somebody else wrote**: an app shows it
+as plain text (never as Markdown or HTML), cut to a line, and never sends it to the agent by
+itself; choosing an item writes `/name ` or `$name ` in the box and nothing else. The menu opens
+only at the very start of the message and only while what follows could still be a name, so a path
+(`/usr/bin`) or a price (`$5`) never opens it, and closes when nothing matches so Enter keeps its
+usual job.
+
+**Saved prompts** (feature `sessions_saved_prompts`, listed with `sessions`). Text kept in the
+hub's own database, per repository (`SessionSummary.repo`, at most 200 characters) or for all,
+beside the quick commands of §8.4. Nothing here runs or sends anything: an app puts the chosen
+prompt into the message box at the caret, on a line of its own.
+
+| Route | Request | Answer |
+|---|---|---|
+| `GET /sessions/remote/saved-prompts?space=` | | `{"all": [SavedPrompt], "repos": [{"repo", "prompts": [SavedPrompt]}], "limits": {"per_scope": 30, "repos": 100, "text": 4000, "label": 40}}`, repos by name, prompts in the order kept. Any paired app; `space` as §3 |
+| `PUT /sessions/remote/saved-prompts` | `{"repo": string \| null, "prompts": [{"id"?: "sp_" + 8 hex, "label"?, "text": string (1-4000)}] (≤30)}` | `{"repo", "prompts": [SavedPrompt], "limits"}`. Replaces one list (`repo: null` is the one for all); an empty list forgets it. Trusted app only (`403 untrusted_pairing`, `no_passkey`, `passkey_required`, as for send); `409 too_many` past 100 repos; `422 secret` for a label or text that looks like a key or a token (`field` names the prompt, nothing is kept); `422 invalid` (`repo`, `prompts`, `prompts[i]`) |
+
+`SavedPrompt` is `{"id": "sp_1a2b3c4d", "label", "text", "space": "pro" | "perso"}`. A missing
+`label` is the text's first line, cut at 40 characters; an `id` the hub gave is kept when sent
+back. The secret check is the one of the neighbouring writes (`redaction.holds_secret`).
+**Confidential work**: `space` is the rule set's verdict (§3) on the repository and the prompt's
+own words, Pro when there is no rule or it fails, and `?space=perso` leaves a Pro prompt out, so a
+confidential repository's prompts never show in the Perso view. A saved prompt is never in a push.
+
+Runner side: the poll's `agents[].supports` gains `slash` (runner 1.23; absent before, so an app
+treats a missing one as false), and the §8.23 request kinds gain `commands`.
 
 ## 9. Guides, workouts, meals
 
@@ -5115,6 +5211,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `POST /sessions/{id}/rewind/preview` (feature `sessions_rewind`) | `app` | §8.25 |
 | `POST /sessions/{id}/rewind`, `POST /sessions/{id}/rewind/undo`, `POST /sessions/{id}/fork` (feature `sessions_rewind`; every one needs a trusted device) | `app` | §8.25 |
 | `POST /sessions/remote/runner/rewind-requests/{id}` | `runner` | §8.25 |
+| `GET /sessions/{id}/slash-commands` (feature `sessions_slash`) | `app` | §8.26 |
+| `GET /sessions/remote/saved-prompts`, `PUT /sessions/remote/saved-prompts` (feature `sessions_saved_prompts`; a write needs a trusted device) | `app` | §8.26 |
 | `GET /sessions/{id}/handover`, `POST`, `DELETE /sessions/{id}/continuation`, `GET`, `PUT /sessions/handover/settings`, `POST /sessions/{id}/handoff` (feature `sessions_handoff`; a hand-off and a choice or the setting turned on need a trusted device) | `app` | §8.16 |
 | `GET /sessions/{id}/workers`, `GET`, `PUT /sessions/workers/settings` (feature `sessions_workers`; turning a computer on and raising a limit need a trusted native app) | `app` | §8.24 |
 | `POST /sessions/remote/runner/workers/{start,list,report}`, `POST …/workers/{id}/{send,stop}` | `runner` | §8.24 |

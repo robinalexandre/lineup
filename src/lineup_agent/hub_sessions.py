@@ -1274,6 +1274,18 @@ _SCHEMA = (
     ALTER TABLE machine_limits ADD COLUMN account TEXT;
     ALTER TABLE machine_codex_limits ADD COLUMN account TEXT;
     """,
+    # Saved prompts per repository, and for all with an empty ``repo`` (hub_composer_aids.py,
+    # API §8.26): text only, inserted into the message box and never sent by itself.
+    """
+    CREATE TABLE saved_prompts (
+        repo TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        id TEXT NOT NULL,
+        label TEXT NOT NULL,
+        text TEXT NOT NULL,
+        PRIMARY KEY (repo, position)
+    );
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word
