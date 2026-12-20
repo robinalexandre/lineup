@@ -4249,6 +4249,9 @@ COMMAND_TAGS = ("command-name", "command-message", "command-args", "bash-input")
 # it may add later is dropped too when it opens as they do (`_wrapper_like`). `[^<>]` keeps
 # each try short of the next tag, so the search stays linear.
 _TAG_NAME = r"([A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)+)"
+# What Lineup itself puts between markers in a message it sends (a connected tool's message, a
+# worker's report): the user has to see it, so only the markers go.
+_LINEUP_MARKERS = re.compile(r"tool-message-[0-9a-f]{16}|worker-data")
 _FRAMING_OPEN = re.compile(rf"<{_TAG_NAME}(?=[\s>/])[^<>]{{0,500}}>")
 _FRAMING_CLOSE = re.compile(rf"</{_TAG_NAME}>")
 _LINE_INDENT = re.compile(r"[^\S\n]*")
@@ -5341,6 +5344,9 @@ def strip_framing(text: str, cut: bool = False) -> str:
             # A command's output may print its own closing tag (`!grep -r bash-stdout`): it
             # ends at the last one, so nothing it printed is taken for typed text.
             last = places[-1] if name in OUTPUT_TAGS else places[after]
+            if _LINEUP_MARKERS.fullmatch(name):
+                parts.append(text[found.end() : last].strip("\n"))
+                typed = True
             pos = last + len(name) + 3
             continue
         if cut or name in OUTPUT_TAGS or (known and not typed):

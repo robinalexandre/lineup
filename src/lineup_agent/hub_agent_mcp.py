@@ -173,9 +173,11 @@ class McpRequests:
         self.slash: dict[str, dict[str, Any]] = {}
         self.checks: dict[str, dict[tuple[str, str, str | None], dict[str, str]]] = {}
 
-    def noted(self, machine: str, allowed: Any) -> None:
+    def noted(self, machine: str, allowed: Any, probe: Any = None) -> None:
         if allowed in ("on", "off"):
             self.switches[machine] = allowed
+        if probe in ("on", "off") and machine in self.state:
+            self.state[machine]["probe"] = probe
 
     def expire(self) -> None:
         now = _now()

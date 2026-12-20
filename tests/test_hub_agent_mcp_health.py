@@ -69,6 +69,13 @@ def test_a_computer_that_does_not_start_servers_is_asked_nothing(client, app_tok
     assert taken(client, runner) == []
 
 
+def test_the_switch_turned_on_at_the_computer_counts_from_its_next_poll(client, app_token, runner):
+    scanned(client, app_token, runner, probe="off")
+    poll(client, runner, version="1.23", mcp_set="on", mcp_probe="on")
+    assert get(client, app_token, ROUTE)["probe"] == "on"
+    assert post(client, app_token, ROUTE + "/health", GOOD).status_code == 202
+
+
 def test_a_runner_that_cannot_check_is_said_in_words(client, app_token, runner):
     scanned(client, app_token, runner)
     poll(client, runner, version="1.22", mcp_set="on")

@@ -3646,6 +3646,17 @@ def stop_task_outcome(stopped: bool, reason: str | None) -> dict[str, Any]:
     return {"result": "refused", "code": code, "detail": reason or "Claude Code refused."}
 
 
+def turn_error(event: dict[str, Any]) -> str | None:
+    """Why a turn failed, from its result: Claude Code could not get an answer (signed out, a
+    limit, the service away). It then says the message was cancelled, as it does for one the
+    user cut, whose result is another kind of error."""
+    if event.get("is_error") is not True or event.get("terminal_reason") != "api_error":
+        return None
+    said = event.get("result")
+    said = su.clean_line(said, 200) if isinstance(said, str) else ""
+    return f"Claude Code: {said}" if said else "Claude Code could not get an answer."
+
+
 def cut_off_after(event: dict[str, Any], previous: str | None) -> str | None:
     """How a turn's reply was cut short, from Claude Code's stream: an assistant message that
     stopped on the output limit, or a result that hit the turn limit. A later message that
@@ -4056,6 +4067,10 @@ def prune_checkpoints(
     return count
 
 
+# Git's mode for another repository's commit kept in a tree.
+GITLINK = "160000"
+
+
 def _checkpoint_changes(folder: str, ref: str) -> list[dict[str, str]] | None:
     """What putting the folder back to ``ref`` changes: the paths to write (``restore``) and
     those to remove (``delete``), the folder's files now against the checkpoint's."""
@@ -4075,7 +4090,7 @@ def _checkpoint_changes(folder: str, ref: str) -> list[dict[str, str]] | None:
             "-r",
             "--no-renames",
             "-z",
-            "--name-status",
+            "--raw",
             now,
             target.stdout.strip(),
         )
@@ -4085,7 +4100,12 @@ def _checkpoint_changes(folder: str, ref: str) -> list[dict[str, str]] | None:
         return None
     parts = diff.stdout.split("\0")
     changes: list[dict[str, str]] = []
-    for status, path in zip(parts[0::2], parts[1::2]):
+    for entry, path in zip(parts[0::2], parts[1::2]):
+        before, after, _, _, status = entry.lstrip(":").split(" ")
+        # Another repository inside the folder (a session's own worktree under
+        # .claude/worktrees, a submodule): never this session's to put back or remove.
+        if GITLINK in (before, after):
+            continue
         if status in ("A", "M", "T"):
             changes.append({"path": path, "action": "restore"})
         elif status == "D":
@@ -4382,6 +4402,10 @@ class Live:
         # A turn runs, whoever started it: a message typed in the Claude app has no delivery
         # here, and the process must not be closed under it.
         self.turn_open = False
+        # A background task or sub-agent of it still runs, by Claude Code's own list.
+        self.background = False
+        # Why the turn under way ended in an error, when it did.
+        self.turn_error: str | None = None
         self.last_event = time.monotonic()
         self.mode_told = False
         # A rewound session's process continues from this assistant message until Claude has
@@ -4426,6 +4450,11 @@ class Live:
     def idle(self) -> bool:
         with self.lock:
             return all(not d.active for d in self.deliveries)
+
+    def gives_way(self) -> bool:
+        """Kept only for a follow-up: no message, no turn and no background task of it runs, so
+        it may end early for a session that waits for a place."""
+        return self.idle() and not (self.turn_open or self.background or self.closing)
 
     def close(self) -> None:
         """Ends the process once it has nothing left: its stdin closed, Claude exits."""
@@ -4561,6 +4590,9 @@ class Live:
                 self.turn_open = True
             elif kind == "result":
                 self.turn_open = False
+                self.turn_error = turn_error(event)
+            elif kind == "system" and event.get("subtype") == "background_tasks_changed":
+                self.background = bool(event.get("tasks"))
             if kind == "user":
                 delivery = self._find(event.get("uuid"))
                 if delivery is not None and not delivery.taken:
@@ -4570,15 +4602,20 @@ class Live:
                 delivery = self._find(event.get("command_uuid"))
                 state = event.get("state")
                 if delivery is not None and delivery.active:
-                    if state == "started" and not delivery.taken:
-                        delivery.taken = changed = True
+                    if state == "started":
+                        self.turn_error = None
+                        if not delivery.taken:
+                            delivery.taken = changed = True
                     elif state == "completed":
                         delivery.taken = True
                         delivery.outcome = ("done", None)
                         changed = True
                     elif state in ("cancelled", "canceled"):
                         delivery.taken = True
-                        delivery.outcome = ("done", "Interrupted by a newer message.")
+                        if self.turn_error is not None and not delivery.interrupted:
+                            delivery.outcome = ("failed", self.turn_error)
+                        else:
+                            delivery.outcome = ("done", "Interrupted by a newer message.")
                         changed = True
             elif kind == "result" and not self.lifecycle:
                 # Without lifecycle events, a turn's end ends the messages it took.
@@ -4589,7 +4626,10 @@ class Live:
                         if delivery.interrupted:
                             delivery.outcome = ("done", "Interrupted by a newer message.")
                         elif failed:
-                            delivery.outcome = ("failed", f"Claude Code ended: {subtype}")
+                            delivery.outcome = (
+                                "failed",
+                                self.turn_error or f"Claude Code ended: {subtype}",
+                            )
                         else:
                             delivery.outcome = ("done", None)
                         changed = True
@@ -12008,6 +12048,8 @@ class Runner:
             # Whether the app may turn an MCP server off for this computer's runs (its own
             # switch, `mcp`, on by default; runner 1.22).
             "mcp_set": "on" if mcp_set_on(self.config) else "off",
+            # Whether it starts a server to check it (`mcp --health`, off by default; runner 1.23).
+            "mcp_probe": "on" if mcp_probe_on(self.files) else "off",
             # Whether it tells the app the ports a session's programs listen on (its own switch,
             # `ports`), and the address the app opens them at (runner 1.18).
             "dev_servers": "on" if ports_on(self.config) else "off",
@@ -12162,13 +12204,19 @@ class Runner:
                     continue
             else:
                 live = None
+                restarted = isinstance(command.get("attempt"), int) and command["attempt"] > 1
+                elsewhere = (command["kind"] == "send" or restarted) and agent.open_elsewhere(
+                    self, command["session_id"]
+                )
+                if elsewhere and not self._may_take_over(command, agent):
+                    # Said before the place it would need: the app offers to close it there.
+                    self.held[command["id"]] = "open_in_terminal"
+                    continue
                 if len(self.lives) >= self.max_runs:
+                    self._make_room()
                     self.held[command["id"]] = "busy"
                     continue
-                restarted = isinstance(command.get("attempt"), int) and command["attempt"] > 1
-                if (command["kind"] == "send" or restarted) and agent.open_elsewhere(
-                    self, command["session_id"]
-                ):
+                if elsewhere:
                     why = self._take_over(command, agent)
                     if why is not None:
                         self.held[command["id"]] = why
@@ -12192,11 +12240,29 @@ class Runner:
             live.start()
         return answer
 
+    def _make_room(self) -> None:
+        """Ends the process idle for longest, kept only for a follow-up, so a session that waits
+        takes its place at the next poll; one at a time."""
+        found = [x for x in self.lives.values() if isinstance(x, Live) and x.thread.is_alive()]
+        if any(live.closing for live in found):
+            return
+        idle = [live for live in found if live.gives_way()]
+        if idle:
+            min(idle, key=lambda live: live.last_event).close()
+
+    @staticmethod
+    def _may_take_over(command: dict[str, Any], agent: Any) -> bool:
+        return (
+            command.get("take_over") in TAKE_OVERS
+            and command["kind"] == "send"
+            and bool(agent.supports["take_over"])
+        )
+
     def _take_over(self, command: dict[str, Any], agent: Any) -> str | None:
         """Closes the session in its terminal when the message may, None once it is free;
         else why the message waits."""
         how, session_id = command.get("take_over"), command["session_id"]
-        if how not in TAKE_OVERS or command["kind"] != "send" or not agent.supports["take_over"]:
+        if not self._may_take_over(command, agent):
             return "open_in_terminal"
         if time.monotonic() < self.take_over_again.get(session_id, 0.0):
             return "terminal_stays"
@@ -12539,6 +12605,7 @@ class Runner:
             self.held[command["id"]] = "busy"
             return
         if len(self.lives) >= self.max_runs:
+            self._make_room()
             self.held[command["id"]] = "busy"
             return
         if open_in_a_terminal(self.paths, session_id, self.own_pids()):

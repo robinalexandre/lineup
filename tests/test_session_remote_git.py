@@ -285,6 +285,8 @@ def test_a_submodule_is_never_expanded_whatever_the_user_configured(worked, pair
     git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(sub), "vendor")
     git(repo, "commit", "-q", "-m", "submodule")
     Path(repo, "vendor", "inside.txt").write_text(f"second {TOKEN}\nSUB-CONTENT\n")
+    git(repo, "-C", "vendor", "config", "user.email", "a@example.com")
+    git(repo, "-C", "vendor", "config", "user.name", "A")
     git(repo, "-C", "vendor", "commit", "-q", "-a", "-m", "two")
     git(repo, "config", "diff.submodule", "diff")
     state = ask(found, "state")["state"]
