@@ -858,3 +858,11 @@
 .remote-composer__dictate.is-on {
   color: var(--red, var(--tint));
 }
+/* The confirmation of a mode that approves everything by itself: plain, beside the pickers. */
+.remote-composer__confirm,
+.field--check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.85em;
+}

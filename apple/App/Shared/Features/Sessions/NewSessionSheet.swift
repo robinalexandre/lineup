@@ -27,6 +27,10 @@ struct NewSessionSheet: View {
     /// Empty is the agent's default.
     @State private var model = ""
     @State private var effort = ""
+    /// An ACP agent's own mode; empty is its own default. A mode that approves everything by itself is
+    /// confirmed for this start alone (`skipApproval`), never remembered, and dropped by "Create another".
+    @State private var agentMode = ""
+    @State private var skipApproval: SkipApproval?
     @State private var text = ""
     @State private var isStarting = false
     @State private var problem: String?
@@ -170,9 +174,22 @@ struct NewSessionSheet: View {
     /// Only the agents the computer's runner found, on a hub that names them.
     private var agents: [MachineAgent] { chosen?.startAgents(offered: capabilities.drivesOtherAgents) ?? MachineAgent.claudeOnly }
 
+    /// The agent's own modes that go with the permission mode picked; the hub refuses the rest.
+    private var agentModes: [AgentMode] { racing ? [] : (chosen?.agentModes(for: agent, permission: mode) ?? []) }
+    private var shownAgentMode: AgentMode? { agentModes.first { $0.id == agentMode } }
+    private var skipping: Bool { shownAgentMode?.skipsEverything == true }
+    /// What a confirmation would be bound to: this computer, folder, mode, permission mode and text. A
+    /// confirmation for anything else (another text, another folder) no longer counts.
+    private var skipBound: SkipApproval? {
+        guard let shown = shownAgentMode, shown.skipsEverything else { return nil }
+        return SkipApproval(
+            sessionID: "start:\(machine)/\(repo)", modeID: shown.id, permission: mode, text: trimmedText, attachments: [])
+    }
+    private var skipConfirmed: Bool { skipBound != nil && skipApproval == skipBound }
+
     private var canStart: Bool {
         guard !isStarting, chosen != nil, !(chosen?.repos.isEmpty ?? true), branchIsValid, !trimmedText.isEmpty || source != nil,
-            baseProblem == nil
+            baseProblem == nil, !skipping || skipConfirmed
         else { return false }
         if source?.kind == .pr, !runnerTakesBase { return false }
         if racing {
@@ -297,6 +314,24 @@ struct NewSessionSheet: View {
                         ForEach(efforts, id: \.self) { Text(verbatim: $0).tag($0) }
                     }
                     .accessibilityIdentifier("NewSessionEffort")
+                }
+                if !agentModes.isEmpty {
+                    Picker(
+                        SessionsRemoteCopy.string("sessions.remote.composer.agent_mode"),
+                        selection: Binding(get: { shownAgentMode?.id ?? "" }, set: { agentMode = $0; skipApproval = nil })
+                    ) {
+                        Text(SessionsRemoteCopy.string("sessions.remote.composer.agent_mode.default")).tag("")
+                        ForEach(agentModes) { item in
+                            Text(verbatim: SessionsRemoteCopy.agentModeLabel(item)).tag(item.id)
+                        }
+                    }
+                    .accessibilityIdentifier("NewSessionAgentMode")
+                }
+                if skipping {
+                    Toggle(
+                        SessionsRemoteCopy.string("sessions.remote.composer.skip_confirm"),
+                        isOn: Binding(get: { skipConfirmed }, set: { skipApproval = $0 ? skipBound : nil }))
+                        .accessibilityIdentifier("NewSessionSkipConfirm")
                 }
                 if forkNote {
                     Text(SessionsRemoteCopy.string("sessions.remote.new.fork.mode"))
@@ -574,6 +609,10 @@ struct NewSessionSheet: View {
         if !agents.contains(where: { $0.id == agent }) { agent = agents.first?.id ?? MachineAgent.claude }
         if !chosen.models(for: agent).contains(model) { model = "" }
         if !chosen.efforts(for: agent).contains(effort) { effort = "" }
+        if !chosen.agentModes(for: agent, permission: mode).contains(where: { $0.id == agentMode }) {
+            agentMode = ""
+            skipApproval = nil
+        }
         for index in raceRuns.indices {
             if !agents.contains(where: { $0.id == raceRuns[index].agent }) { raceRuns[index].agent = agents.first?.id ?? MachineAgent.claude }
             if !chosen.models(for: raceRuns[index].agent).contains(raceRuns[index].model) { raceRuns[index].model = "" }
@@ -593,7 +632,8 @@ struct NewSessionSheet: View {
             machine: machine, repo: repo.isEmpty ? nil : repo,
             branch: fromSource?.kind == .pr || trimmedBranch.isEmpty ? nil : trimmedBranch,
             text: String(trimmedText.prefix(20_000)), permissionMode: mode == "default" ? nil : mode, agent: agent,
-            source: fromSource, base: startBase, model: model, effort: effort)
+            source: fromSource, base: startBase, model: model, effort: effort, agentMode: shownAgentMode?.id,
+            confirmSkipAll: skipConfirmed)
         Task {
             defer { isStarting = false }
             do throws(APIError) {
@@ -609,13 +649,18 @@ struct NewSessionSheet: View {
                 router.open(.sessions(.transcript(id: command.sessionID, message: nil)))
             } catch {
                 problem = SessionsRemoteCopy.message(for: error)
+                // The same key on a lost connection (a retry starts once); a new one after a definite refusal.
+                if !error.isConnectivity { key = UUID().uuidString.lowercased() }
                 if error.sessionRemoteRefusal != nil { await remote.refreshOverview() }
             }
         }
     }
 
     /// "Create another": the source, branch and message go; the computer, folder, mode and base stay.
+    /// A mode that approves everything by itself never stays: it is chosen and confirmed again.
     private func reset() {
+        agentMode = ""
+        skipApproval = nil
         source = nil
         sourceText = ""
         branch = ""

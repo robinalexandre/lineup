@@ -3700,6 +3700,10 @@ class Paths:
     sync: Path
     # Codex CLI's own folder (CODEX_HOME); None reads no Codex session.
     codex: Path | None = None
+    # Gemini CLI's folder (``~/.gemini``) and GitHub Copilot CLI's (COPILOT_HOME, else
+    # ``~/.copilot``); None reads no session of theirs.
+    gemini: Path | None = None
+    copilot: Path | None = None
 
     @classmethod
     def default(cls, env: dict[str, str] | None = None, hook: bool = False) -> Paths:
@@ -3711,7 +3715,9 @@ class Paths:
         home = Path(moved or claude / "session-upload")
         sync = Path(env.get("CLAUDE_SYNC_DIR") or Path.home() / ".claude-sync")
         codex = Path(env.get("CODEX_HOME") or Path.home() / ".codex")
-        return cls(claude=claude, home=home, sync=sync, codex=codex)
+        gemini = Path.home() / ".gemini"
+        copilot = Path(env.get("COPILOT_HOME") or Path.home() / ".copilot")
+        return cls(claude=claude, home=home, sync=sync, codex=codex, gemini=gemini, copilot=copilot)
 
     @property
     def codex_sessions(self) -> Path | None:
@@ -4157,6 +4163,8 @@ class Source:
     native_id: str | None = None
     # The account (config home) it was found in.
     account: str = "default"
+    # The folder the agent's transcript does not name itself (Gemini CLI's project marker).
+    cwd: str | None = None
 
 
 def discover_all(paths: Paths) -> list[Source]:
@@ -4907,8 +4915,366 @@ def count_codex_usage(entry: Any, line: int, meta: dict[str, Any]) -> dict[str, 
     return found
 
 
+# --- Gemini CLI's and GitHub Copilot CLI's transcripts (runner 1.23) ------------------------
+#
+# Only what each agent's own source or documentation gives, read the way Codex's rollouts are:
+# one JSONL file per session, a line at a time, bounded, never a link out of the agent's folder.
+#
+# Gemini CLI (google-gemini/gemini-cli, packages/core/src/services/chatRecordingService.ts and
+# chatRecordingTypes.ts): `<home>/.gemini/tmp/<project>/chats/session-<time>-<id>.jsonl`, one
+# record per line: the session's `{sessionId, projectHash, startTime, kind, ...}` first, then
+# message records `{id, timestamp, type: user | gemini | info | error | warning, content,
+# toolCalls?}` that are written again, whole, each time they change (the same `id`), plus
+# `$set`, `$patch` and `$rewindTo` records (read as nothing). The project's folder is
+# `<project>/.project_root` (a line of text, projectRegistry.ts). The older single-JSON
+# `session-*.json` is not read.
+#
+# GitHub Copilot CLI (github/copilot-sdk, the generated session-events schema; the CLI's own
+# docs.github.com/copilot/reference/copilot-cli-reference/cli-config-dir-reference names the
+# file): `<COPILOT_HOME or ~/.copilot>/session-state/<session id>/events.jsonl`, one event per
+# line, `{id, parentId, timestamp, type, data, agentId?}` (an event with an `agentId` is a
+# sub-agent's); `session.start` carries the context (cwd, branch) and the CLI's version,
+# `user.message` and `assistant.message` the text in `data.content`, `tool.execution_start` and
+# `tool.execution_complete` the tool calls.
+#
+# OpenCode keeps its sessions in a SQLite database (older releases in a tree of JSON files)
+# and Cursor's CLI in a store this runner has no documentation for: neither is read.
+
+TRANSCRIPT_AGENTS = ("gemini", "copilot")
+TRANSCRIPT_PREFIXES = tuple(f"{agent}/" for agent in TRANSCRIPT_AGENTS)
+MAX_SEEN = 3000
+_GEMINI_SESSION = re.compile(r"session-[A-Za-z0-9._-]{1,120}\.jsonl")
+_PROJECT_DIR = re.compile(r"[A-Za-z0-9._-]{1,120}")
+MAX_ROOT_FILE = 4096
+
+
+def _within(root: Path, path: Path) -> bool:
+    """A regular file that is not a link and, once resolved, lies under ``root``: nothing an
+    agent's folder links to is ever read."""
+    try:
+        return (
+            not path.is_symlink()
+            and path.is_file()
+            and path.resolve().is_relative_to(root.resolve())
+        )
+    except OSError:
+        return False
+
+
+def acp_ids(paths: Paths, agent: str) -> dict[str, str]:
+    """The hub's session id for each session of ``agent`` the runner opened through ACP, by the
+    agent's own id (``acp-sessions.json``, written by the runner)."""
+    data = read_json(paths.home / "acp-sessions.json", {})
+    found: dict[str, str] = {}
+    for hub_id, entry in (data if isinstance(data, dict) else {}).items():
+        native = entry.get("acp") if isinstance(entry, dict) else None
+        if (
+            isinstance(hub_id, str)
+            and SESSION_ID.fullmatch(hub_id)
+            and isinstance(native, str)
+            and entry.get("agent") == agent
+        ):
+            found[native] = hub_id
+    return found
+
+
+def _first_line(path: Path) -> Any:
+    try:
+        with path.open("rb") as fh:
+            return parse(fh.readline(SCAN_LIMIT))
+    except OSError:
+        return None
+
+
+def discover_gemini(paths: Paths) -> list[Source]:
+    root = paths.gemini
+    if root is None or not (root / "tmp").is_dir():
+        return []
+    named = acp_ids(paths, "gemini")
+    found = []
+    for chats in sorted((root / "tmp").glob("*/chats")):
+        project = chats.parent
+        if chats.is_symlink() or project.is_symlink() or not _PROJECT_DIR.fullmatch(project.name):
+            continue
+        marker = project / ".project_root"
+        cwd = None
+        if _within(root, marker):
+            with contextlib.suppress(OSError):
+                with marker.open("rb") as fh:
+                    text = fh.read(MAX_ROOT_FILE).decode("utf-8", errors="replace").strip()
+                cwd = text if text and "\n" not in text and os.path.isabs(text) else None
+        for path in sorted(chats.glob("session-*.jsonl")):
+            if not _GEMINI_SESSION.fullmatch(path.name) or not _within(root, path):
+                continue
+            head = _first_line(path)
+            native = head.get("sessionId") if isinstance(head, dict) else None
+            if not isinstance(native, str) or not SESSION_ID.fullmatch(native):
+                continue
+            if isinstance(head, dict) and head.get("kind") == "subagent":
+                continue
+            session_id = named.get(native, native)
+            key = "gemini/" + path.relative_to(root / "tmp").as_posix()
+            found.append(
+                Source(
+                    path,
+                    key,
+                    session_id,
+                    "main",
+                    None,
+                    "gemini",
+                    native if session_id != native else None,
+                    cwd=cwd,
+                )
+            )
+    return found
+
+
+def discover_copilot(paths: Paths) -> list[Source]:
+    root = paths.copilot
+    if root is None or not (root / "session-state").is_dir():
+        return []
+    named = acp_ids(paths, "copilot")
+    found = []
+    for folder in sorted((root / "session-state").iterdir()):
+        if folder.is_symlink() or not SESSION_ID.fullmatch(folder.name):
+            continue
+        path = folder / "events.jsonl"
+        if not _within(root, path):
+            continue
+        session_id = named.get(folder.name, folder.name)
+        key = "copilot/" + folder.name + "/events.jsonl"
+        native = folder.name if session_id != folder.name else None
+        found.append(Source(path, key, session_id, "main", None, "copilot", native))
+    return found
+
+
+def discover_acp_agents(paths: Paths) -> tuple[list[Source], list[str]]:
+    """The sources of the agents above and the key prefixes whose folder is there (a record of
+    a transcript is dropped only when its agent's folder exists and no longer lists it)."""
+    present = [
+        prefix
+        for prefix, root in (("gemini/", paths.gemini), ("copilot/", paths.copilot))
+        if root is not None and root.is_dir()
+    ]
+    return discover_gemini(paths) + discover_copilot(paths), present
+
+
+def _parts_text(content: Any, depth: int = 0) -> str:
+    """The text of a Gemini ``PartListUnion``: a string, a part with ``text``, or a list."""
+    if depth > 3:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, dict):
+        text = content.get("text")
+        return text if isinstance(text, str) else ""
+    if isinstance(content, list):
+        return "\n".join(t for t in (_parts_text(p, depth + 1) for p in content[:50]) if t)
+    return ""
+
+
+def _listed_once(ctx: dict[str, Any], key: str) -> bool:
+    """Whether ``key`` was already listed; marks it when not (bounded, oldest forgotten)."""
+    seen = ctx.get("seen")
+    if not isinstance(seen, list):
+        seen = ctx["seen"] = []
+    if key in seen:
+        return True
+    seen.append(key)
+    del seen[:-MAX_SEEN]
+    return False
+
+
+def _tool_input(arguments: Any, name: str) -> dict[str, Any]:
+    """A tool call's input as the apps' labels read it, from the arguments' own names: a
+    command, a file path, else the tool's name."""
+    args = arguments if isinstance(arguments, dict) else {}
+    command = args.get("command")
+    if isinstance(command, str) and command.strip():
+        return {"command": command}
+    for key in ("file_path", "absolute_path", "path", "filePath"):
+        if isinstance(args.get(key), str) and args[key].strip():
+            return {"file_path": args[key]}
+    return {"description": name}
+
+
+def _prompt_message(
+    text: str, ctx: dict[str, Any], meta: dict[str, Any], origin: str = "human"
+) -> dict[str, Any] | None:
+    if not text.strip():
+        return None
+    if not ctx.get("prompted"):
+        ctx["prompted"] = True
+        meta["scripted_hint"] = False
+        meta["first_prompt"] = clean_line(text, TITLE_LIMIT)
+    meta["last_prompt"] = clean_line(text, MAX_LAST_PROMPT)
+    return {"role": "user", "kind": "prompt", "text": clean(text), "origin": origin}
+
+
+def convert_gemini(
+    entry: Any, line: int, ctx: dict[str, Any], meta: dict[str, Any], sidechain: bool = False
+) -> dict[str, Any] | None:
+    """One Gemini record as at most one message: the session's own facts are folded into
+    meta; a message record is listed once however often it is written again (its text first,
+    then each tool call, then each call's end, one for each line it comes in)."""
+    if not isinstance(entry, dict) or meta.get("gemini_skip"):
+        return None
+    if isinstance(entry.get("sessionId"), str) and isinstance(entry.get("projectHash"), str):
+        if entry.get("kind") == "subagent":
+            meta["gemini_skip"] = True
+        summary = entry.get("summary")
+        if isinstance(summary, str) and summary.strip():
+            meta["ai_title"] = clean_line(summary, TITLE_LIMIT)
+        return None
+    message_id, kind = entry.get("id"), entry.get("type")
+    if not isinstance(message_id, str) or not isinstance(kind, str) or "$patch" in entry:
+        return None
+    stamp = entry.get("timestamp")
+    base = {"line": line, "uuid": None, "ts": stamp if isinstance(stamp, str) else None}
+    if kind == "user":
+        shown = entry.get("displayContent")
+        text = _parts_text(shown if shown else entry.get("content"))
+        if _listed_once(ctx, f"t:{message_id}"):
+            return None
+        found = _prompt_message(text, ctx, meta)
+        return {**base, **found} if found else None
+    if kind != "gemini":
+        return None
+    model = entry.get("model")
+    if isinstance(model, str) and _MODEL_ID.fullmatch(model):
+        meta["model"] = model
+    text = _parts_text(entry.get("content"))
+    if text.strip() and not _listed_once(ctx, f"t:{message_id}"):
+        return {
+            **base,
+            "role": "assistant",
+            "kind": "text",
+            "text": clean(text),
+            "message_id": f"gemini-{message_id}",
+            "block": 0,
+        }
+    calls = entry.get("toolCalls")
+    for call in calls[:50] if isinstance(calls, list) else []:
+        call_id = call.get("id") if isinstance(call, dict) else None
+        if not isinstance(call_id, str) or not call_id:
+            continue
+        name = str(call.get("displayName") or call.get("name") or "tool")
+        if not _listed_once(ctx, f"c:{call_id}"):
+            shown = clean_line(name, 100) or "tool"
+            return {
+                **base,
+                "role": "assistant",
+                "kind": "tool",
+                "tool": {
+                    "id": call_id,
+                    "name": shown,
+                    "label": _label(_tool_input(call.get("args"), shown)),
+                },
+                "message_id": f"gemini-{message_id}",
+                "block": 0,
+            }
+        status = call.get("status")
+        if status in ("success", "error", "cancelled") and not _listed_once(ctx, f"r:{call_id}"):
+            return {
+                **base,
+                "role": "tool",
+                "kind": "result",
+                "tool_use_id": call_id,
+                "ok": status == "success",
+            }
+    return None
+
+
+def convert_copilot(
+    entry: Any, line: int, ctx: dict[str, Any], meta: dict[str, Any], sidechain: bool = False
+) -> dict[str, Any] | None:
+    """One Copilot event as at most one message; the session's facts go into meta. A
+    sub-agent's event (it names an ``agentId``) is part of its parent's work, not listed."""
+    if not isinstance(entry, dict) or not isinstance(entry.get("type"), str):
+        return None
+    data = entry.get("data")
+    data = data if isinstance(data, dict) else {}
+    kind = entry["type"]
+    if kind == "session.start":
+        context = data.get("context")
+        context = context if isinstance(context, dict) else {}
+        for key, name in (("cwd", "cwd"),):
+            if isinstance(context.get(key), str) and context[key]:
+                meta[name] = context[key]
+        branch = context.get("branch")
+        if isinstance(branch, str) and branch:
+            meta["branch"] = branch
+            _fold_branch(branch, meta)
+        if isinstance(data.get("copilotVersion"), str):
+            meta["version"] = data["copilotVersion"]
+        meta["entrypoint"] = "cli"
+        return None
+    if kind == "session.title_changed":
+        title = data.get("title")
+        if isinstance(title, str) and title.strip():
+            meta["ai_title"] = clean_line(title, TITLE_LIMIT)
+        return None
+    if entry.get("agentId") or entry.get("ephemeral") is True:
+        return None
+    stamp = entry.get("timestamp")
+    base = {"line": line, "uuid": None, "ts": stamp if isinstance(stamp, str) else None}
+    content = data.get("content")
+    if kind == "user.message" and isinstance(content, str):
+        origin = "system" if data.get("isAutopilotContinuation") is True else "human"
+        found = _prompt_message(content, ctx, meta, origin)
+        return {**base, **found} if found else None
+    if kind == "assistant.message":
+        model = data.get("model")
+        if isinstance(model, str) and _MODEL_ID.fullmatch(model):
+            meta["model"] = model
+        if isinstance(content, str) and content.strip():
+            return {
+                **base,
+                "role": "assistant",
+                "kind": "text",
+                "text": clean(content),
+                "message_id": f"copilot-{line}",
+                "block": 0,
+            }
+        return None
+    call_id = data.get("toolCallId")
+    if not isinstance(call_id, str) or not call_id:
+        return None
+    if kind == "tool.execution_start":
+        name = clean_line(str(data.get("toolTitle") or data.get("toolName") or "tool"), 100)
+        return {
+            **base,
+            "role": "assistant",
+            "kind": "tool",
+            "tool": {
+                "id": call_id,
+                "name": clean_line(str(data.get("toolName") or "tool"), 100) or "tool",
+                "label": _label(_tool_input(data.get("arguments"), name or "tool")),
+            },
+            "message_id": f"copilot-{line}",
+            "block": 0,
+        }
+    if kind == "tool.execution_complete":
+        return {
+            **base,
+            "role": "tool",
+            "kind": "result",
+            "tool_use_id": call_id,
+            "ok": data.get("success") is True,
+        }
+    return None
+
+
+_CONVERTERS: dict[str, Callable[..., dict[str, Any] | None]] = {
+    "gemini": convert_gemini,
+    "copilot": convert_copilot,
+}
+
+
 def converter(source: Source) -> Callable[..., dict[str, Any] | None]:
     """The adapter that reads the source's lines."""
+    if source.kind in _CONVERTERS:
+        return _CONVERTERS[source.kind]
     return convert_codex if source.kind == "codex" else convert
 
 
@@ -4918,6 +5284,9 @@ def _counts(
     """A line's tokens and edit lines, by the source's adapter."""
     if source.kind == "codex":
         return count_codex_usage(entry, line, meta), None
+    if source.kind in TRANSCRIPT_AGENTS:
+        # Their tokens are not the Claude plan's: listed, never counted.
+        return None, None
     return count_usage(entry, line), count_edit(entry, line)
 
 
@@ -5429,7 +5798,7 @@ def _fresh(source: Source) -> dict[str, Any]:
         "head": None,
         "sent": False,
         "ctx": new_context(),
-        "meta": {},
+        "meta": {"cwd": source.cwd} if source.cwd else {},
     }
 
 
@@ -5825,7 +6194,8 @@ def _prune(streams: dict[str, Any], sources: list[Source], projects: list[Path])
     if not all(root.is_dir() for root in projects):
         return
     known = {source.key for source in sources}
-    for key in [key for key in streams if key not in known and not key.startswith("codex/")]:
+    own = ("codex/", *TRANSCRIPT_PREFIXES)
+    for key in [key for key in streams if key not in known and not key.startswith(own)]:
         del streams[key]
 
 
@@ -5913,7 +6283,16 @@ def upload(
             known = {source.key for source in codex_sources}
             for key in [k for k in streams if k.startswith("codex/") and k not in known]:
                 del streams[key]
-        sources = claude_sources + codex_sources
+        acp_sources, acp_present = discover_acp_agents(paths)
+        listed = {source.key for source in acp_sources}
+        for key in [
+            k
+            for k in streams
+            if k.startswith(tuple(acp_present)) and k.startswith(TRANSCRIPT_PREFIXES)
+            if k not in listed
+        ]:
+            del streams[key]
+        sources = claude_sources + codex_sources + acp_sources
         # Only a run with a budget can be ended by the watchdog.
         guarded = budget is not None
         _blame_interrupted(paths, streams, sources)

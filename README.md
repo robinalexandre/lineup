@@ -517,8 +517,9 @@ was **not run against the real service** yet, collected from the feature pages:
   ([sessions.md](docs/sessions.md#from-the-app)).
 - **Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor's CLI through ACP**: the runner's
   Agent Client Protocol adapter ran against a stand-in on stdio only, written from the
-  protocol's specification and another client's launch table; none of the four ran for real
-  ([sessions.md](docs/sessions.md#agents-through-the-agent-client-protocol)).
+  protocol's specification and another client's launch table; none of the four ran for real,
+  and the transcripts of Gemini CLI and Copilot CLI are read from their published source, never
+  from a real session ([sessions.md](docs/sessions.md#agents-through-the-agent-client-protocol)).
 - **Shell commands in a session**: the runner ran them in the tests (a Mac's `sh`, its
   process group stopped at the time limit) against the tests' fake hub, and a real Claude
   Code (2.1.346) resumed a session after the runner wrote a command and its output into the

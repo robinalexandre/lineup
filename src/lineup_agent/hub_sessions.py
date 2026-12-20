@@ -1286,6 +1286,12 @@ _SCHEMA = (
         PRIMARY KEY (repo, position)
     );
     """,
+    # The mode an ACP agent is asked to work in (hub_sessions_remote.py, API §8.4 "ACP agents"):
+    # one of the modes its runner reported, NULL for the agent's own.
+    """
+    ALTER TABLE remote_commands ADD COLUMN agent_mode TEXT;
+    ALTER TABLE remote_commands ADD COLUMN skip_confirmed INTEGER NOT NULL DEFAULT 0;
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word

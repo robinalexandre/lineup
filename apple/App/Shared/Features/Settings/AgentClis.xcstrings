@@ -1074,6 +1074,35 @@
         }
       }
     },
+    "agentclis.below_minimum %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "older than the %@ Lineup needs: update it"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "anterior a la %@ que Lineup necesita: actualízala"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "plus ancienne que la %@ dont Lineup a besoin, mets-la à jour"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低于 Lineup 需要的 %@，请更新"
+          }
+        }
+      }
+    },
     "agentclis.latest %@" : {
       "extractionState" : "manual",
       "localizations" : {

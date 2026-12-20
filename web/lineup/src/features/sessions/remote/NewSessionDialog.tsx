@@ -41,7 +41,9 @@ import {
   defaultRepo,
   machineName,
   modeLabel,
+  modesFor,
   plainBranch,
+  skipsEverything,
   remoteErrorText,
   sendBlocker,
   startAgents,
@@ -70,6 +72,7 @@ export function NewSessionDialog({
     agentHelp: useId(),
     model: useId(),
     effort: useId(),
+    agentMode: useId(),
     repo: useId(),
     branch: useId(),
     mode: useId(),
@@ -99,11 +102,17 @@ export function NewSessionDialog({
   const [effort, setEffort] = useState('');
   const shownModel = picks.models.includes(model) ? model : '';
   const shownEffort = picks.efforts.includes(effort) ? effort : '';
+  const [agentMode, setAgentMode] = useState('');
   const [repo, setRepo] = useState(defaultRepo(machine));
   const [branch, setBranch] = useState(prefill && prefill.kind === 'issue' ? proposeBranch(prefill.number, prefill.title, prefill.key) : '');
   const [branchTouched, setBranchTouched] = useState(false);
   const modes = status.permission_modes;
   const [mode, setMode] = useState(startingMode(modes, status.default_permission_mode));
+  // The agent's own modes that go with the permission mode picked: the others are never offered.
+  const agentModes = modesFor(picks.modes, mode);
+  const shownAgentMode = agentModes.some((item) => item.id === agentMode) ? agentMode : '';
+  // A mode that approves everything by itself is confirmed for this start alone, never remembered.
+  const [skipOk, setSkipOk] = useState(false);
   const [text, setText] = useState('');
   const [key, setKey] = useState(newIdempotencyKey);
   // What the session starts from (feature sessions_from_issue), and where its branch starts.
@@ -169,7 +178,9 @@ export function NewSessionDialog({
     baseAsked && baseValue ? { ...baseValue, ...(shownSparse ? { sparse: shownSparse } : {}) } : shownSparse ? { sparse: shownSparse } : null;
   const needsRunner = baseAsked || source?.kind === 'pr';
   const runnerOk = !fromOn || race || !needsRunner || agentSupports(machine, agent).start_source === true;
+  const skipping = !race && skipsEverything(picks.modes, shownAgentMode);
   const canStart =
+    (!skipping || skipOk) &&
     Boolean(machine) &&
     agents.length > 0 &&
     Boolean(repo) &&
@@ -230,6 +241,8 @@ export function NewSessionDialog({
             ...(agent !== 'claude' ? { agent } : {}),
             ...(shownModel ? { model: shownModel } : {}),
             ...(shownEffort ? { effort: shownEffort } : {}),
+            ...(shownAgentMode && !race ? { agent_mode: shownAgentMode } : {}),
+            ...(skipping && skipOk ? { confirm_skip_all: true } : {}),
             ...(sourced && source ? { source } : {}),
             ...(startBase ? { base: startBase } : {}),
           },
@@ -243,6 +256,9 @@ export function NewSessionDialog({
         setKey(newIdempotencyKey());
         setText('');
         setSource(null);
+        // Nothing that approves everything is carried over to the next start.
+        setAgentMode('');
+        setSkipOk(false);
         setSourceText('');
         setBranch('');
         setBranchTouched(false);
@@ -371,6 +387,33 @@ export function NewSessionDialog({
                 </option>
               ))}
             </select>
+          </label>
+        ) : null}
+        {!race && agentModes.length > 0 ? (
+          <label className="field" htmlFor={ids.agentMode}>
+            <span className="field__label">{remoteCopy.pick.mode}</span>
+            <select
+              id={ids.agentMode}
+              className="assistant__select"
+              value={shownAgentMode}
+              onChange={(event) => {
+                setAgentMode(event.target.value);
+                setSkipOk(false);
+              }}
+            >
+              <option value="">{remoteCopy.pick.defaultMode}</option>
+              {agentModes.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.kind === 'skip' ? `${item.name} (${remoteCopy.pick.skipTag})` : item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {!race && skipping ? (
+          <label className="field field--check">
+            <input type="checkbox" checked={skipOk} onChange={(event) => setSkipOk(event.target.checked)} />
+            <span>{remoteCopy.pick.skipConfirm}</span>
           </label>
         ) : null}
         <label className="field" htmlFor={ids.repo}>

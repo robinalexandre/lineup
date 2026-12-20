@@ -4680,6 +4680,238 @@
         }
       }
     },
+    "sessions.remote.composer.agent_mode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent mode"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modo del agente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mode de l’agent"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体模式"
+          }
+        }
+      }
+    },
+    "sessions.remote.composer.agent_mode.default" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent’s own mode"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modo propio del agente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mode propre à l’agent"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体自带模式"
+          }
+        }
+      }
+    },
+    "sessions.remote.composer.skip_tag %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (approves everything by itself)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (lo aprueba todo por sí mismo)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (approuve tout par lui-même)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@（自行批准一切）"
+          }
+        }
+      }
+    },
+    "sessions.remote.composer.skip_confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I confirm for this message alone: this mode approves everything by itself and nothing reviews it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmo solo para este mensaje: este modo lo aprueba todo por sí mismo y nada lo revisa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je confirme pour ce seul message : ce mode approuve tout par lui-même et rien ne le relit."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我确认仅用于这一条：该模式会自行批准一切，没有任何东西复核它。"
+          }
+        }
+      }
+    },
+    "sessions.remote.composer.skip_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send in a mode that approves everything?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Enviar en un modo que lo aprueba todo?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer dans un mode qui approuve tout ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要用自行批准一切的模式发送吗？"
+          }
+        }
+      }
+    },
+    "sessions.remote.composer.skip_cancel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuler"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消"
+          }
+        }
+      }
+    },
+    "sessions.remote.composer.agent_mode.gone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The mode you picked is no longer offered here. Choose again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El modo elegido ya no se ofrece aquí. Elige otro."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le mode choisi n’est plus proposé ici. Choisis-en un autre."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你选的模式在这里已不再提供，请重新选择。"
+          }
+        }
+      }
+    },
+    "sessions.remote.composer.skip_send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send, nothing will review it"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar, nada lo revisará"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer, rien ne le relira"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送，不会有任何复核"
+          }
+        }
+      }
+    },
     "sessions.remote.composer.model" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21023,25 +21255,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This agent is driven through ACP: text only, default and “Accept edits” modes (no auto or plan), no shell commands, no “Send now” and no model picked here; each of its requests waits for your approval."
+            "value" : "This agent is driven through ACP: text only, default and “Accept edits” modes (no plan and no auto, since nothing reviews these agents), no shell commands, no “Send now”, with the model and mode the agent offers; each of its requests waits for your approval. What asks depends on the agent’s own configuration (OpenCode’s default agent edits files and runs commands without asking unless its settings say otherwise). Lineup sets the agent’s normal mode before each message and ends the run if the agent changes it. Where that mode could not be confirmed (Cursor’s CLI), a run that offers modes is refused."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Este agente se maneja con ACP: solo texto, modos predeterminado y «Aceptar los cambios» (sin automático ni plan), sin comandos shell, sin «Enviar ahora» y sin elegir modelo aquí; cada petición suya espera tu aprobación."
+            "value" : "Este agente se maneja con ACP: solo texto, modos predeterminado y «Aceptar los cambios» (sin plan ni automático, porque nada revisa a estos agentes), sin comandos shell, sin «Enviar ahora», con el modelo y el modo que el agente ofrece; cada petición suya espera tu aprobación. Lo que pide aprobación depende de la configuración del propio agente (el agente por defecto de OpenCode edita archivos y ejecuta comandos sin preguntar mientras su configuración no diga lo contrario). Lineup fija el modo normal del agente antes de cada mensaje y termina la ejecución si el agente lo cambia. Donde ese modo no se pudo confirmar (la CLI de Cursor), se rechaza una ejecución que ofrece modos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cet agent est piloté par le protocole ACP : texte seul, modes par défaut et « Accepter les modifications » (pas d’automatique ni de plan), sans commande shell, sans « Envoyer maintenant » ni modèle choisi ici ; chacune de ses demandes attend ton accord."
+            "value" : "Cet agent est piloté par le protocole ACP : texte seul, modes par défaut et « Accepter les modifications » (ni plan ni automatique, car rien ne relit ces agents), sans commande shell, sans « Envoyer maintenant » et sans autre modèle ni mode que ceux que l’agent propose ; chacune de ses demandes attend ton accord. Ce qui demande ton accord dépend de la configuration de l’agent lui-même (l’agent par défaut d’OpenCode modifie des fichiers et lance des commandes sans rien demander tant que sa configuration ne dit pas le contraire). Lineup règle le mode normal de l’agent avant chaque message et arrête l’exécution si l’agent en change. Là où ce mode n’a pas pu être confirmé (la CLI de Cursor), une exécution qui propose des modes est refusée."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此智能体通过 ACP 驱动：仅限文本，只支持默认和“接受修改”模式（没有自动或计划模式），不支持 shell 命令、“立即发送”，也不能在这里选模型；它的每个请求都要等你批准。"
+            "value" : "此智能体通过 ACP 驱动：仅限文本，只支持默认和“接受修改”模式（没有计划和自动模式，因为没有任何东西复核这些智能体），不支持 shell 命令和“立即发送”，可选智能体提供的模型和模式；它的每个请求都要等你批准。哪些操作需要批准取决于智能体自身的配置（OpenCode 的默认智能体在其配置没有另行规定时，会不经询问地修改文件和运行命令）。Lineup 会在每条消息前设置智能体的常规模式，智能体一旦改变它就结束这次运行。若无法确认其常规模式（Cursor CLI），提供模式的运行会被拒绝。"
           }
         }
       }
