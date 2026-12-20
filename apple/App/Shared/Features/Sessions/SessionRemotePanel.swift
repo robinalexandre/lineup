@@ -602,14 +602,29 @@ struct SessionRemotePanel: View {
             }
             .buttonStyle(.borderless)
             .disabled(!offersCompact)
+            #if os(iOS)
+            .confirmationDialog(label, isPresented: $showsCompact, titleVisibility: .visible) {
+                Button(SessionsRemoteCopy.string("sessions.remote.composer.compact")) { compact() }
+                Button(CommonCopy.cancel, role: .cancel) {}
+            } message: {
+                Text(SessionsRemoteCopy.string("sessions.remote.composer.compact.hint"))
+            }
+            #endif
             .accessibilityLabel(label)
             .help(label)
             .accessibilityIdentifier("SessionContextGauge")
-            if offersCompact, context.isWarning || showsCompact {
+            #if os(iOS)
+                // No room in a phone's row for a capsule the tap would squeeze: the tap asks instead.
+                let inline = context.isWarning
+            #else
+                let inline = context.isWarning || showsCompact
+            #endif
+            if offersCompact, inline {
                 Button(SessionsRemoteCopy.string("sessions.remote.composer.compact")) { compact() }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
                     .controlSize(.small)
+                    .fixedSize()
                     .accessibilityHint(SessionsRemoteCopy.string("sessions.remote.composer.compact.hint"))
                     .help(SessionsRemoteCopy.string("sessions.remote.composer.compact.hint"))
                     .accessibilityIdentifier("SessionComposerCompact")
@@ -836,9 +851,7 @@ struct SessionRemotePanel: View {
             }
             if offersShell { shellToggle }
             contextGauge
-
-            Spacer(minLength: Spacing.s)
-
+        } trailing: {
             sendNowButton
 
             Button {
@@ -858,8 +871,8 @@ struct SessionRemotePanel: View {
 
     /// The field on its own line at full width, the controls on a toolbar under it, in one rounded
     /// container like the chat composer's.
-    private func composerContainer<Field: View, Toolbar: View>(
-        @ViewBuilder field: () -> Field, @ViewBuilder toolbar: () -> Toolbar
+    private func composerContainer<Field: View, Toolbar: View, Trailing: View>(
+        @ViewBuilder field: () -> Field, @ViewBuilder toolbar: () -> Toolbar, @ViewBuilder trailing: () -> Trailing
     ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: Spacing.xs) {
@@ -872,8 +885,20 @@ struct SessionRemotePanel: View {
             }
             .padding(.leading, Spacing.m)
             .padding(.trailing, Spacing.xs)
-            HStack(spacing: Spacing.xs, content: toolbar)
-                .padding(.horizontal, Spacing.xs)
+            HStack(spacing: Spacing.xs) {
+                #if os(iOS)
+                    // A phone is narrower than every tool together: they scroll, Send stays in place.
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: Spacing.xs, content: toolbar)
+                    }
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                #else
+                    HStack(spacing: Spacing.xs, content: toolbar)
+                    Spacer(minLength: Spacing.s)
+                #endif
+                trailing()
+            }
+            .padding(.horizontal, Spacing.xs)
         }
         .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
@@ -1174,7 +1199,7 @@ struct SessionRemotePanel: View {
                 .buttonStyle(.borderless)
                 .help(SessionsRemoteCopy.string("sessions.remote.shell.back"))
                 .accessibilityIdentifier("SessionShellBack")
-                Spacer(minLength: Spacing.s)
+            } trailing: {
                 Button(action: askToRunShell) {
                     ZStack {
                         Image(systemName: "arrow.up.circle.fill")

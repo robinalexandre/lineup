@@ -150,6 +150,7 @@ struct DeploymentDetailView: View {
         }
         .navigationTitle(deployment.title)
         .toolbar { toolbar(deployment, mayReview: deployment.canApprove && canAct && !isOffline) }
+        .devBarRoom(besideList: paneContext.isDetailPane)
         .refreshable { await store.loadDeployments() }
     }
 

@@ -1363,6 +1363,7 @@ LANGUAGES: dict[str, Strings] = {
             "hunk_code_head": "The change ({lines} lines, secrets masked):",
             "hunk_cut": "The change is longer: only its start is quoted.",
             "notes_head": "Review notes on {ref}{on}.",
+            "notes_title": "Notes on {pr}",
             "notes_ask": "Address each note below on this branch, run the tests and say, note "
             "by note, what you changed or why the code should stay as it is.",
             "notes_fact": "Notes: {count}, on the code at commit {head}.",
@@ -2581,6 +2582,7 @@ LANGUAGES: dict[str, Strings] = {
             "hunk_cut": "La modification est plus longue\N{NARROW NO-BREAK SPACE}: seul son "
             "début est cité.",
             "notes_head": "Notes de revue sur {ref}{on}.",
+            "notes_title": "Notes sur {pr}",
             "notes_ask": "Traite chaque note ci-dessous sur cette branche, lance les tests et "
             "dis, note par note, ce que tu as changé ou pourquoi le code doit rester tel quel.",
             "notes_fact": "Notes\N{NARROW NO-BREAK SPACE}: {count}, sur le code au commit {head}.",
@@ -3804,6 +3806,7 @@ LANGUAGES: dict[str, Strings] = {
             "hunk_code_head": "El cambio ({lines} líneas, secretos ocultos):",
             "hunk_cut": "El cambio es más largo: solo se cita su comienzo.",
             "notes_head": "Notas de revisión en {ref}{on}.",
+            "notes_title": "Notas en {pr}",
             "notes_ask": "Atiende cada nota de abajo en esta rama, ejecuta las pruebas y di, "
             "nota por nota, qué cambiaste o por qué el código debe quedarse como está.",
             "notes_fact": "Notas: {count}, sobre el código en el commit {head}.",
@@ -4963,6 +4966,7 @@ LANGUAGES: dict[str, Strings] = {
             "hunk_code_head": "改动（{lines} 行，密钥已隐藏）：",
             "hunk_cut": "改动更长：只引用了开头部分。",
             "notes_head": "{ref} 的审查备注{on}。",
+            "notes_title": "{pr} 的备注",
             "notes_ask": "在这个分支上逐条处理下面的备注，运行测试，"
             "并逐条说明你改了什么，或者为什么代码应保持原样。",
             "notes_fact": "备注：{count} 条，针对提交 {head} 的代码。",

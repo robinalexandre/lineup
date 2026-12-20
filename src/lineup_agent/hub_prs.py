@@ -229,7 +229,7 @@ def waiting_for(seen: Mapping[str, Any]) -> str:
         return f"the PR into {target} to merge first"
     if ci.startswith("CI running"):
         return "CI"
-    if not approved:
+    if not approved and not seen.get("mergeable"):
         return "a review, then CI queued again" if expired else "a review"
     return "the merge"
 

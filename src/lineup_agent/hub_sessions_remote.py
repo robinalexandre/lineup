@@ -34,6 +34,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import hashlib
 import json
 import logging
 import re
@@ -95,11 +96,13 @@ from lineup_agent.hub_sessions import (
     clean_text,
     session_store,
     shown_plan,
+    source_title,
     stored_plan,
 )
 from lineup_agent.hub_store import Device, iso
 from lineup_agent.i18n import strings
 from lineup_agent.session_plan import read_plan
+from lineup_agent.session_titles import title_text
 
 router = APIRouter(prefix=ROUTE, include_in_schema=False)
 log = logging.getLogger(__name__)
@@ -329,6 +332,9 @@ SOURCE_HOSTS = ("github", "gitlab")
 TRACKER_KINDS = ("linear", "jira")
 _SOURCE_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}")
 MAX_SOURCE_TITLE = 200
+# The titles drafts offered (RemoteQueue.offer_title): how many are kept, and for how long.
+MAX_DRAFT_TITLES = 200
+DRAFT_TITLE_LIFETIME = timedelta(hours=24)
 MAX_SOURCE_BODY = 4_000
 MAX_TEMPLATE = 2_000
 DEFAULT_TEMPLATE = (
@@ -414,6 +420,21 @@ def _source(body: dict[str, Any]) -> dict[str, Any] | None:
             raise invalid("source.body", "body is text.")
         found["body"] = visible(body_text).strip()[:MAX_SOURCE_BODY]
     return found
+
+
+def _fork_by_record(request: Request, url: str) -> bool:
+    """Whether a PR the app did not name the repositories of may come from a fork: only the
+    hub's own record of it, read from GitHub, can say its head is a branch of the base
+    repository itself; without one it stays untrusted."""
+    from lineup_agent import hub_dev, hub_prs
+
+    try:
+        view = hub_dev.dev_view_now(request)
+    except Exception:  # noqa: BLE001 - no dev activity here: the PR stays untrusted
+        return True
+    state = view.status["states"].get(hub_prs.record_name(url))
+    seen = state.seen if state is not None else {}
+    return not (isinstance(seen, dict) and seen.get("fork") is False)
 
 
 def _base(body: dict[str, Any]) -> dict[str, str] | None:
@@ -726,6 +747,20 @@ def _machine_name(value: Any, field: str = "machine") -> str:
     return value
 
 
+def _text_digest(text: str) -> str:
+    return hashlib.sha256(visible(text).strip().encode()).hexdigest()
+
+
+def _start_title(body: dict[str, Any]) -> str | None:
+    """A short title the app gives the session it starts (``title``): one line."""
+    value = body.get("title")
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise invalid("title", f"title is one line of at most {TITLE_LIMIT} characters.")
+    return clean_line(value, TITLE_LIMIT) or None
+
+
 def _optional(body: dict[str, Any], key: str) -> str | None:
     value = body.get(key)
     if value is None or value == "":
@@ -843,6 +878,10 @@ class RemoteQueue:
         # When an app last asked about each session (prompts, commands, activity): a prompt
         # nobody is looking at pushes.
         self.watched: dict[str, datetime] = {}
+        # The short titles of the messages drafts offered lately (hub_session_drafts.py), by
+        # the digest of their text: a start with that very text takes the title, even from an
+        # app that sends none.
+        self.draft_titles: dict[str, tuple[str, datetime]] = {}
         # The sessions' own reads expire the queue first: a start that never ran leaves
         # the list, a message past its time stops marking its session open.
         store.upkeep = self._expire
@@ -850,6 +889,25 @@ class RemoteQueue:
     @property
     def now(self) -> datetime:
         return self.store.now()
+
+    def offer_title(self, text: str, title: str) -> None:
+        """Remembers the title a drafted message gives the session it starts."""
+        now = self.now
+        self.draft_titles = {
+            digest: kept
+            for digest, kept in self.draft_titles.items()
+            if now - kept[1] < DRAFT_TITLE_LIFETIME
+        }
+        while len(self.draft_titles) >= MAX_DRAFT_TITLES:
+            self.draft_titles.pop(next(iter(self.draft_titles)))
+        self.draft_titles[_text_digest(text)] = (title, now)
+
+    def offered_title(self, text: str) -> str | None:
+        """The title a draft offered with this very text, while it is fresh."""
+        kept = self.draft_titles.get(_text_digest(text))
+        if kept is None or self.now - kept[1] >= DRAFT_TITLE_LIFETIME:
+            return None
+        return kept[0]
 
     # --- Upkeep ----------------------------------------------------------------------
 
@@ -1476,9 +1534,10 @@ class RemoteQueue:
         agent_mode: str | None = None,
         skip_confirmed: bool = False,
         session_id: str | None = None,
+        title: str | None = None,
     ) -> dict[str, Any]:
         """``session_id``: the new session's own, picked by the caller that records it first
-        (hub_session_workers.py)."""
+        (hub_session_workers.py). ``title``: a short title the session shows until renamed."""
 
         def work() -> dict[str, Any]:
             row = self._ready(machine, runners)
@@ -1550,6 +1609,7 @@ class RemoteQueue:
                 agent_mode=agent_mode,
                 skip_confirmed=skip_confirmed and agent_mode is not None,
                 session_id=session_id,
+                title=title,
             )
             if done_means:
                 # The agent reads it with the first message; the session shows it too.
@@ -1688,9 +1748,10 @@ class RemoteQueue:
         agent_mode: str | None = None,
         skip_confirmed: bool = False,
         session_id: str | None = None,
+        title: str | None = None,
     ) -> dict[str, Any]:
         session_id = session_id or _session_uuid()
-        self._placeholder(session_id, machine, repo, branch, text, agent, source)
+        self._placeholder(session_id, machine, repo, branch, text, agent, source, title)
         return self._add(
             machine,
             "start",
@@ -1939,6 +2000,7 @@ class RemoteQueue:
         text: str,
         agent: str = CODING_AGENTS[0],
         source: dict[str, Any] | None = None,
+        title: str | None = None,
     ) -> None:
         """The new session listed at once, open, before its computer even runs it; the
         uploader's first batch fills it in (it comes from the same computer). A session
@@ -1946,10 +2008,11 @@ class RemoteQueue:
         stamp = iso(self.now)
         first = clean_line(text, TITLE_LIMIT) or None
         kept = {k: v for k, v in (source or {}).items() if k != "body"}
+        shown = title_text(title) or source_title(kept) or first
         self.store.db.execute(
             "INSERT INTO sessions (id, machine, repo, branch, kind, first_prompt, last_prompt, "
-            "started_at, last_at, created_at, ingested_at, agent, source) "
-            "VALUES (?, ?, ?, ?, 'interactive', ?, ?, ?, ?, ?, ?, ?, ?)",
+            "started_at, last_at, created_at, ingested_at, agent, source, start_title) "
+            "VALUES (?, ?, ?, ?, 'interactive', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 session_id,
                 machine,
@@ -1963,11 +2026,12 @@ class RemoteQueue:
                 stamp,
                 agent,
                 json.dumps(kept) if kept else None,
+                title_text(title) or None,
             ),
         )
-        if first:
+        if shown:
             self.store.db.execute(
-                "INSERT INTO titles_fts (session_id, title) VALUES (?, ?)", (session_id, first)
+                "INSERT INTO titles_fts (session_id, title) VALUES (?, ?)", (session_id, shown)
             )
 
     def _add(
@@ -3416,6 +3480,8 @@ async def start_session(request: Request, device: AppDevice) -> Response:
     if branch is not None and not valid_branch(branch):
         raise invalid("branch", "branch is a plain branch name (letters, digits, . _ / -).")
     source, base = _source(body), _base(body)
+    if source is not None and source.get("kind") == "pr" and source.get("fork"):
+        source["fork"] = _fork_by_record(request, source["url"])
     # From an issue or a pull request the message may be left out: its facts are the message.
     typed = body.get("text")
     text = _text(body) if source is None or typed not in (None, "") else ""
@@ -3428,6 +3494,9 @@ async def start_session(request: Request, device: AppDevice) -> Response:
     done_means = clean_line(done_means, MAX_DONE_MEANS) or None if done_means else None
     images = await run_in_threadpool(_attachments, body)
     queue = remote_queue(request)
+    title = _start_title(body)
+    if title is None and source is None:
+        title = queue.offered_title(text)
 
     async def create() -> tuple[int, Any]:
         command = await _call(
@@ -3450,6 +3519,8 @@ async def start_session(request: Request, device: AppDevice) -> Response:
             None,
             agent_mode,
             skip_confirmed,
+            None,
+            title,
         )
         return 201, {"command": command}
 

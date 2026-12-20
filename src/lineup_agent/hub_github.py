@@ -325,7 +325,7 @@ def waiting_for(seen: dict[str, Any]) -> str:
         return f"the PR into {target} to merge first"
     if ci.startswith("CI running"):
         return "CI"
-    if not approved:
+    if not approved and not seen.get("mergeable"):
         return "a review, then CI queued again" if expired else "a review"
     return "the merge"
 
@@ -482,6 +482,8 @@ def seen_from(
         **who,
         **where,
         "conflicts": pr.get("mergeable_state") == "dirty",
+        # GitHub's "clean": every rule of the target branch is met, the PR can merge now.
+        **({"mergeable": True} if pr.get("mergeable_state") == "clean" else {}),
         "votes": votes,
         "comments": comments,
         "checks": checks,
@@ -786,6 +788,15 @@ def _message(resp: httpx.Response) -> str:
     except ValueError:
         body = None
     message = body.get("message") if isinstance(body, dict) else None
+    # A 422's message is only "Unprocessable Entity": what GitHub refused is in its errors.
+    errors = body.get("errors") if isinstance(body, dict) else None
+    details = [
+        str(e.get("message") if isinstance(e, dict) else e)
+        for e in (errors if isinstance(errors, list) else [])
+        if (e.get("message") if isinstance(e, dict) else e)
+    ]
+    if details:
+        message = "; ".join(details)
     text = " ".join(str(message).split())[:200] if message else ""
     return f"HTTP {resp.status_code}: {text}" if text else f"HTTP {resp.status_code}"
 

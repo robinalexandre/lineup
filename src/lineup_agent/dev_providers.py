@@ -185,6 +185,9 @@ def _is_ip(text: str) -> bool:
     return True
 
 
+NAT64_PREFIX = ipaddress.ip_network("64:ff9b::/96")
+
+
 def address_refused(address: str, local_network: bool) -> str | None:
     """Why the server refuses to call this address, or None. Loopback, link-local (the cloud
     metadata address 169.254.169.254 included), multicast, unspecified and reserved
@@ -196,6 +199,10 @@ def address_refused(address: str, local_network: bool) -> str | None:
         return "not an address"
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
+    elif isinstance(ip, ipaddress.IPv6Address) and ip in NAT64_PREFIX:
+        # An IPv6-only network's NAT64 writes an IPv4 server as 64:ff9b::<its IPv4> (RFC 6052):
+        # the IPv4 address inside is the one reached, and the one judged.
+        ip = ipaddress.IPv4Address(ip.packed[-4:])
     if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified:
         return "a loopback, link-local, multicast or unspecified address"
     if ip.is_reserved:

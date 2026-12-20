@@ -841,10 +841,24 @@ struct TodayInbox: View {
         debug.clearAfterLoad()
         await asked.apply(model: model, overview: overview, router: router, unfold: { _ = unfolded.insert($0) })
         #endif
+        await readWaitingDeployments()
         if reminders.state.value == nil, offers.offers(HubFeature.reminders) { await reminders.refresh() }
         guard model.scope != .pro, offers.offers(HubFeature.meals) else { return }
         let today = LocalDay.today()
         if model.meals.state(day: today).value == nil { await model.meals.refresh(day: today) }
+    }
+
+    /// The hub adds the deployments waiting for the user's review to "À traiter" only from a
+    /// listing read in the last 30 minutes (hub-api.md §5.1), which its poll keeps only while
+    /// pushes are on: Today reads the listing, and the overview again when one was missing.
+    private func readWaitingDeployments() async {
+        let scope = model.scope
+        guard scope != .perso, overview.readsSynced, model.capabilities.reviewsDeployments else { return }
+        await model.dev.loadDeployments()
+        let shown = Set((overview.state.value?.attention ?? []).filter { $0.kind == .deployment }.map(\.itemID))
+        let waiting = (model.dev.deployments.value?.deployments ?? []).filter { $0.canApprove && scope.contains($0.space) }
+        guard model.scope == scope, waiting.contains(where: { !shown.contains($0.id) }) else { return }
+        await overview.refresh(scope: scope)
     }
 
     /// Pull to refresh and ⌘R. The toast only speaks when the hub answered and the reload
@@ -855,6 +869,7 @@ struct TodayInbox: View {
         if model.scope != .perso {
             toasts.show(ToastItem(CommonCopy.refreshedWorkLater, symbol: "checkmark.circle.fill", symbolColor: .hub.statusOk))
         }
+        await readWaitingDeployments()
     }
 
     private func retry() {

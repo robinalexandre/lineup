@@ -85,6 +85,7 @@ struct RunDetailView: View {
     let id: String
 
     @Environment(DevStore.self) private var store
+    @Environment(HubCapabilities.self) private var capabilities
     @Environment(ToastCenter.self) private var toasts
     @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
@@ -112,6 +113,7 @@ struct RunDetailView: View {
         #endif
         .task(id: id) {
             await store.loadRun(id)
+            if let run = store.run(id), waitsForReview(run) { await store.loadDeployments() }
             while !Task.isCancelled, store.runStepsMove(id) {
                 try? await Task.sleep(for: DevStore.liveRunPoll)
                 guard !Task.isCancelled else { return }
@@ -132,6 +134,14 @@ struct RunDetailView: View {
             TimelineView(.periodic(from: .now, by: run.status == .running ? 1 : 60)) { timeline in
                 StateCard(status: run.devStatus, sentence: sentence(run, now: timeline.date), asLastSeen: run.stale) {
                     if run.status == .running { IndeterminateBar() }
+                    if waitsForReview(run), let deployment = store.waitingDeployment(of: run) {
+                        StateLine(
+                            symbol: "checkmark.seal", text: DeploymentCopy.waiting(deployment),
+                            actionTitle: DevCopy.string("dev.action.open")
+                        ) {
+                            router.open(.dev(.deployment(id: deployment.id)))
+                        }
+                    }
                     if isOffline && run.host == .github && !run.status.isRunning {
                         StateLine(symbol: "wifi.slash", text: DevCopy.string("dev.run.rerun_offline"))
                     }
@@ -162,6 +172,7 @@ struct RunDetailView: View {
         }
         .navigationTitle(run.runTitle)
         .toolbar { toolbar(run) }
+        .devBarRoom(besideList: paneContext.isDetailPane)
         .confirmationDialog(DevCopy.string("dev.confirm.rerun_run \(run.runTitle)"), isPresented: $confirmsRerun, titleVisibility: .visible) {
             Button(DevCopy.string("dev.action.rerun")) { rerun(run) }
             Button(CommonCopy.cancel, role: .cancel) {}
@@ -176,6 +187,11 @@ struct RunDetailView: View {
         .sensoryFeedback(.warning, trigger: confirmsRerunFailed) { _, new in new }
         .refreshable { await store.loadRun(run.id) }
         .menuBarActions(\.itemActions, itemActions(run))
+    }
+
+    /// A GitHub run not started yet may be held by a protected environment (hub-api.md §7.5).
+    private func waitsForReview(_ run: Build) -> Bool {
+        capabilities.reviewsDeployments && run.host == .github && run.status.isRunning
     }
 
     private func itemActions(_ run: Build) -> ItemActions {

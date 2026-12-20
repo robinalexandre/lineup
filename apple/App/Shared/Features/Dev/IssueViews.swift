@@ -156,6 +156,7 @@ struct IssueDetailView: View {
             }
         }
         .navigationTitle(issue.ref)
+        .devBarRoom(besideList: paneContext.isDetailPane)
         .toolbar {
             if capabilities.startsFromIssue, let source = StartSource(issue: issue) {
                 ToolbarItem(placement: barPlacement) {

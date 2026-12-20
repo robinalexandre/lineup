@@ -560,6 +560,7 @@ struct SessionLinkRow: View {
     var nested = false
 
     @Environment(\.openURL) private var openURL
+    @Environment(Router.self) private var router
     @Environment(SessionsRemoteStore.self) private var remote
     @Environment(SessionsStore.self) private var store
 
@@ -595,7 +596,7 @@ struct SessionLinkRow: View {
                     }
                     .buttonStyle(.borderless)
                     .position(x: rect.midX, y: rect.midY)
-                    .disabled(anchor.pr.url == nil)
+                    .disabled(!anchor.pr.opens)
                     .accessibilityLabel(SessionsCopy.string("sessions.row.open_pr \(anchor.pr.label)"))
                 }
             }
@@ -604,7 +605,24 @@ struct SessionLinkRow: View {
     }
 
     private func open(_ pr: SessionPR) {
-        if let url = pr.url.flatMap(URL.init(string:)) { openURL(url) }
+        pr.open(router: router, openURL: openURL)
+    }
+}
+
+extension SessionPR {
+    /// It opens somewhere: in the app, or on its host.
+    var opens: Bool { id != nil || webURL != nil }
+
+    private var webURL: URL? { url.flatMap(URL.init(string:)) }
+
+    /// The app's own PR screen when the dev activity follows the PR (`id`, hub-api.md §8.3),
+    /// else its page on the host.
+    @MainActor func open(router: Router, openURL: OpenURLAction) {
+        if let id {
+            router.open(.dev(.pullRequest(id: id)))
+        } else if let webURL {
+            openURL(webURL)
+        }
     }
 }
 
@@ -753,10 +771,9 @@ struct SessionActionsModifier: ViewModifier {
                     deleting = true
                 })
         }
-        for pr in session.prs {
-            guard let url = pr.url.flatMap(URL.init(string:)) else { continue }
+        for pr in session.prs where pr.opens {
             actions.append(ItemAction(SessionsCopy.string("sessions.session.action.open_pr \(SessionsCopy.prLabel(pr))"), symbol: "arrow.triangle.pull") {
-                openURL(url)
+                pr.open(router: router, openURL: openURL)
             })
         }
         return actions

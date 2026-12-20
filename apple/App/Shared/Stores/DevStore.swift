@@ -202,6 +202,15 @@ final class DevStore {
 
     func deployment(_ id: String) -> Deployment? { deployments.value?.deployment(id) }
 
+    /// The deployment a GitHub run waits on, matched by the run's link.
+    func waitingDeployment(of run: Build) -> Deployment? {
+        guard run.host == .github else { return nil }
+        return deployments.value?.deployments.first { deployment in
+            let path = "/actions/runs/\(deployment.run)"
+            return deployment.url == run.url || run.url.hasSuffix(path) || run.url.contains(path + "/")
+        }
+    }
+
     /// Approve or reject at the head shown, never queued. `key` is the sheet's own, so a second
     /// tap sends once. Whatever the answer, the list is read again: a refusal (`head_moved`,
     /// `not_waiting`) means it changed on GitHub.

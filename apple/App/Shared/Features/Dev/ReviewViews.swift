@@ -120,6 +120,7 @@ struct ReviewDetailView: View {
             }
         }
         .navigationTitle(review.ref)
+        .devBarRoom(besideList: paneContext.isDetailPane)
         .toolbar {
             ToolbarItem(placement: barPlacement) {
                 if canApprove {

@@ -78,6 +78,7 @@ struct PullRequestDetailView: View {
         .measuresWidth($width)
         .navigationTitle(pr.ref)
         .toolbar { toolbar(pr) }
+        .devBarRoom(besideList: paneContext.isDetailPane)
         .confirmationDialog(
             confirmation?.title ?? "", isPresented: Binding { confirmation != nil } set: { if !$0 { confirmation = nil } },
             titleVisibility: .visible, presenting: confirmation
@@ -550,7 +551,7 @@ struct PullRequestDetailView: View {
             let host = pr.hostActions && !pr.isWork && !pr.status.isFinal
             if host {
                 Section {
-                    if !pr.reviewed && primary(pr) != .approve {
+                    if !pr.reviewed && pr.auto != .opened && primary(pr) != .approve {
                         Button(DevCopy.string("dev.action.approve"), systemImage: "checkmark.seal") { confirmation = .approve(pr.ref) }
                             .disabled(isOffline)
                     }

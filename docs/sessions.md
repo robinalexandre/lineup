@@ -121,6 +121,13 @@ line and cut at 120 characters. So a `/rename` typed with arrow keys, or a renam
 pasted token, gives way to the AI title, while a rename pasted with its terminal's paste
 markers keeps its words.
 
+A session started from the app with a title of its own keeps it, on the hub, in place of
+steps 2 to 5: one started from an issue or a pull request shows its number and title
+("#123 Export is slow", a Linear or Jira issue its key: "ENG-12 Crash on start"), and one
+started from a pull request's review notes "Notes on #412 fix: …", never the long first
+message the session was sent. Only your rename (in the app, or a readable `/rename`) wins
+over it.
+
 The real-shaped transcripts the rule is tested on are in `tests/fixtures/session_titles/`.
 An older uploader sends only the winning name; the hub then applies the same rule to what it
 has. A session's title in the search index follows the pick of its last upload.
@@ -524,7 +531,8 @@ runs Claude Code headless:
 - a new session: `claude -p --session-id <id the hub chose>` in the folder chosen, or, with
   a branch, in that branch's worktree (`<folder>/.claude/worktrees/lineup-<branch>`, made
   with `git worktree add` when the branch has none; the folder's own checkout is never
-  switched).
+  switched). The session is listed under that folder's name, as every session in a
+  `<folder>/.claude/worktrees/` worktree is, wherever the folder sits.
 
 **Its worktrees go once their work is merged.** The runner keeps a record of the worktrees
 it added (`~/.claude/session-upload/remote-worktrees.json`) and, every ten minutes, removes

@@ -39,6 +39,7 @@ from lineup_agent.hub_notes import pr_link, run_link, safe_line, safe_ref
 from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_sessions import Filters, SessionStore
 from lineup_agent.i18n import strings
+from lineup_agent.session_titles import title_text
 from lineup_agent.tools.assistant_notes import REDACTED
 
 router = APIRouter(prefix=ROUTE, include_in_schema=False)
@@ -99,6 +100,8 @@ class Message:
     # The user's own question, said before what others wrote.
     question: str = ""
     permission_mode: str | None = None
+    # The short title a session started with this message shows: "#12 Fix the importer".
+    title: str | None = None
 
     def text(self, data_head: str) -> str:
         return self.body(data_head, [f"{self.head} {self.ask}"])
@@ -190,7 +193,14 @@ def _pr_base(pr: dict[str, Any], d_words: dict[str, str]) -> Message:
         owner_repo=f"{ref.owner}/{ref.repo}" if ref is not None else None,
         branch=branch,
         pr_url=url,
+        title=_pr_title(pr),
     )
+
+
+def _pr_title(pr: dict[str, Any]) -> str | None:
+    """The pull request as a session's title: its number and its title."""
+    number = f"#{pr['number']}" if pr.get("number") else ""
+    return title_text(" ".join(p for p in (number, title_text(pr.get("title"))) if p)) or None
 
 
 async def _ci(
@@ -466,6 +476,8 @@ async def _notes(request: Request, pr: dict[str, Any], language: str) -> tuple[M
         ref=_ref(pr["repo"], pr["number"], d_words), on=_on(message.branch, words)
     )
     message.ask = words["notes_ask"]
+    if message.title:
+        message.title = title_text(words["notes_title"].format(pr=message.title))
     message.facts.append(words["notes_fact"].format(count=len(taken), head=(head or "")[:12]))
     listed = []
     for number, note in enumerate(taken, 1):
@@ -725,10 +737,15 @@ async def session_draft(request: Request, device: AppDevice) -> Response:
         index = hub_session_prs.index_of(view.watch, view.status["states"])
         await run_in_threadpool(hub_session_prs.enrich, store, [target["session"]], index)
     refusal = positions_refusal(request, device)
+    text = message.text(strings(language).draft_words["data_head"])
+    if message.title:
+        # An app that sends the text as it is to /start gets the title without passing it.
+        queue.offer_title(text, message.title)
     content = {
         "about": {"kind": kind, "id": item_id},
         "topic": topic,
-        "text": message.text(strings(language).draft_words["data_head"]),
+        "text": text,
+        "title": message.title,
         "repo": message.repo,
         "branch": message.branch,
         **target,

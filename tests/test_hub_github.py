@@ -179,7 +179,8 @@ class FakeHost:
             "merged_at": None,
             "base": {"ref": "main"},
             "head": {"ref": source, "sha": "abc"},
-            "mergeable_state": "clean",
+            # A branch whose rules ask a review: "clean" would mean ready to merge as it is.
+            "mergeable_state": "blocked",
             "updated_at": "2026-11-26T09:25:31Z",
         }
 

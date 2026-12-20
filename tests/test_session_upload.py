@@ -911,6 +911,17 @@ def test_unknown_lines_are_skipped(junk):
         ),
         (r"C:\Users\x\dev\widgets", ("widgets", None)),
         (r"C:\Users\x\dev\widgets\.claude\worktrees\feature-wt", ("widgets", "feature-wt")),
+        ("/Users/x/dev/myrepo/.claude/worktrees/x", ("myrepo", "x")),
+        # A runner's worktree of a repo that sits deeper than the first folder under dev.
+        (
+            "/Users/x/dev/lineup-live/root/work/lineup-sandbox/.claude/worktrees/lineup-fix-1-add",
+            ("lineup-sandbox", "lineup-fix-1-add"),
+        ),
+        (
+            r"D:\code\clients\acme\widgets\.claude\worktrees\lineup-fix",
+            ("widgets", "lineup-fix"),
+        ),
+        ("/srv/work/widgets/.claude/worktrees/lineup-main/src", ("widgets", "lineup-main")),
         ("C:/Users/x/dev/widgets", ("widgets", None)),
         ("/c/Users/x/dev/widgets", ("widgets", None)),
         ("/Users/x/dev/app/packages/dev/tool", ("app", None)),

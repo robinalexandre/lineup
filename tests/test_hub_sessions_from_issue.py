@@ -180,6 +180,74 @@ def test_a_title_that_gives_orders_stays_inside_the_quote(client, app_token, run
     assert hsr.QUOTE_NOTICE in lines
 
 
+def upload(client, uploader, session_id, prompt, **titles):
+    body = {
+        "machine": "mac",
+        "session": {
+            "id": session_id,
+            "stream": "main",
+            "cwd": "/Users/x/dev/widgets/.claude/worktrees/lineup-fix-123",
+            "repo": "widgets",
+            "entrypoint": "sdk-cli",
+            "titles": {"custom": None, "ai": None, "agent": None, **titles},
+        },
+        "from_line": 0,
+        "to_line": 1,
+        "messages": [{"line": 1, "role": "user", "kind": "prompt", "text": prompt, "ts": None}],
+    }
+    answer = client.post(f"{BASE}/sessions/ingest", json=body, headers=bearer(uploader))
+    assert answer.status_code == 200, answer.text
+
+
+def shown(client, app_token):
+    session = get(client, app_token, "/sessions")["sessions"][0]
+    return session["title"], session["title_source"]
+
+
+def test_a_session_from_an_issue_is_titled_by_its_number_and_title(
+    client, app_token, runner, uploader, ready
+):
+    command, claimed = started(client, app_token, runner, text="", source=ISSUE)
+    assert shown(client, app_token) == ("#123 Export is slow", "start")
+    # Its first message, the long template, never becomes the title; nor does an AI title.
+    upload(client, uploader, command["session_id"], claimed["text"], ai="Speed up export")
+    assert shown(client, app_token) == ("#123 Export is slow", "start")
+    found = get(client, app_token, "/sessions/search", q="export", **{"in": "titles"})
+    assert [r["session"]["id"] for r in found["results"]] == [command["session_id"]]
+    # The user's /rename wins, then a rename made in an app.
+    upload(client, uploader, command["session_id"], claimed["text"], custom="Export perf")
+    assert shown(client, app_token) == ("Export perf", "custom")
+    renamed = client.patch(
+        f"{BASE}/sessions/{command['session_id']}",
+        json={"title": "Mine"},
+        headers=bearer(app_token),
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert shown(client, app_token) == ("Mine", "custom")
+
+
+@pytest.mark.parametrize(
+    ("source", "title"),
+    [(TRACKED, "ENG-12 Crash on start"), (PR, "#9 Speed up the export")],
+)
+def test_a_tracker_issue_and_a_pull_request_give_their_own_title(
+    client, app_token, runner, ready, source, title
+):
+    started(client, app_token, runner, text="", source=source)
+    assert shown(client, app_token) == (title, "start")
+
+
+def test_a_start_may_name_its_title(client, app_token, runner, ready):
+    started(client, app_token, runner, text="Review notes on widgets #3 …", title="Notes on #3")
+    assert shown(client, app_token) == ("Notes on #3", "start")
+    assert start(client, app_token, title=3).status_code == 422
+
+
+def test_a_start_without_a_title_keeps_its_first_message(client, app_token, runner, ready):
+    started(client, app_token, runner, text="Add a CSV export")
+    assert shown(client, app_token) == ("Add a CSV export", "prompt")
+
+
 def test_a_pull_request_is_checked_out_under_its_own_namespace(client, app_token, runner, ready):
     _, claimed = started(client, app_token, runner, text="", source=PR)
     assert claimed["branch"] == "pr/9/fix/export-speed"
