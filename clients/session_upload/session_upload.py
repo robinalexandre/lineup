@@ -57,7 +57,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.7"
+VERSION = "1.8"
 BUDGET_SECONDS = 5.0
 MAX_TEXT = 20_000
 # How much of one user line is read for framing and command tags; the rest is dropped.
@@ -4210,21 +4210,20 @@ def discover(projects: Path) -> list[Source]:
 
 
 def repo_of(cwd: str, dev_root: str | None = None) -> tuple[str | None, str | None]:
-    """(repo, worktree) from a working directory, Windows paths included."""
+    """(repo, worktree) from a working directory, Windows paths included. A worktree under
+    ``<repo>/.claude/worktrees/`` belongs to the folder that holds ``.claude``, wherever that
+    folder sits."""
     parts = [p for p in re.split(r"[\\/]+", cwd or "") if p]
-    worktree = None
     for i in range(len(parts) - 2):
         if parts[i] == ".claude" and parts[i + 1] == "worktrees":
-            worktree = parts[i + 2]
-            parts = parts[:i]
-            break
+            return (parts[i - 1] if i else None), parts[i + 2]
     roots = {"dev"}
     if dev_root:
         roots.add(Path(dev_root.replace("\\", "/").rstrip("/")).name)
     under = next((i for i, p in enumerate(parts[:-1]) if p in roots), None)
     if under is not None:
-        return parts[under + 1], worktree
-    return (parts[-1] if parts else None), worktree
+        return parts[under + 1], None
+    return (parts[-1] if parts else None), None
 
 
 # Claude Code's own wrappers in user lines: what they hold was not typed by the user.

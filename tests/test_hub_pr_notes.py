@@ -335,6 +335,23 @@ async def test_three_notes_on_two_files_reach_the_session_as_one_message(routes)
     assert all(n["sent_count"] == 1 and n["sent_at"] for n in marked.json()["notes"])
 
 
+async def test_a_session_started_with_the_notes_is_titled_after_the_pr(routes):
+    await ready(routes)
+    await add(routes, 2, 3, text="Rename x and y.")
+    body = (await draft(routes)).json()
+    assert body["session"] is None and body["start"] is not None
+    assert body["title"] == "Notes on #412 fix(deps): bump foo"
+    # The app sends the text as the draft gave it, and no title: the hub knows it.
+    sent = {**body["start"], "text": body["text"]}
+    answer = await call(
+        routes.app, "POST", "/sessions/remote/start", routes.token, sent, **{"Idempotency-Key": "t"}
+    )
+    assert answer.status_code == 201, answer.text
+    listed = (await call(routes.app, "GET", "/sessions", routes.token)).json()["sessions"]
+    assert listed[0]["title"] == "Notes on #412 fix(deps): bump foo"
+    assert listed[0]["title_source"] == "start"
+
+
 async def test_a_resolved_note_no_longer_goes_and_an_unresolved_one_goes_again(routes):
     await ready(routes)
     kept = (await add(routes, 2, 3, text="Rename x and y.")).json()["note"]

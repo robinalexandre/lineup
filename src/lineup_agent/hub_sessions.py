@@ -43,7 +43,7 @@ from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_store import Device, iso
 from lineup_agent.redaction import bounded, holds_secret, redact
 from lineup_agent.session_plan import plan_counts, read_plan
-from lineup_agent.session_titles import pick_title, title_text
+from lineup_agent.session_titles import pick_title, readable_title, title_text
 
 log = logging.getLogger(__name__)
 
@@ -1292,6 +1292,12 @@ _SCHEMA = (
     ALTER TABLE remote_commands ADD COLUMN agent_mode TEXT;
     ALTER TABLE remote_commands ADD COLUMN skip_confirmed INTEGER NOT NULL DEFAULT 0;
     """,
+    # The short title a session started from the app was given with its start (API §8.3):
+    # a review-notes message's "Notes on #3 …"; one from an issue or a pull request reads it
+    # from ``source``.
+    """
+    ALTER TABLE sessions ADD COLUMN start_title TEXT;
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word
@@ -1312,7 +1318,7 @@ _SUMMARY_COLUMNS = (
     "s.agent_title, s.first_prompt, s.last_prompt, s.sent_last_prompt, s.entrypoint, s.version, "
     "s.started_at, s.last_at, s.messages, s.prompts, s.prs, s.agents, s.cwd, s.agent, "
     "s.native_id, s.remote_control_url, s.source, s.hub_title, s.pinned_at, s.archived_at, "
-    "s.done_means, s.status_line, s.phase, s.status_at, "
+    "s.done_means, s.status_line, s.phase, s.status_at, s.start_title, "
     "(s.note IS NOT NULL AND s.note != '') AS has_note"
 )
 
@@ -1373,12 +1379,41 @@ class Ingested:
         }
 
 
-def _title(row: sqlite3.Row) -> tuple[str | None, str | None]:
+def source_title(source: object) -> str:
+    """The short title of a session started from an issue or a pull request: its number (a
+    tracker's key) and its title, as in "#12 Fix the importer"; "" for anything else."""
+    if not isinstance(source, dict):
+        return ""
+    key, number, title = source.get("key"), source.get("number"), source.get("title")
+    ref = key if isinstance(key, str) and key else f"#{number}" if type(number) is int else ""
+    return title_text(" ".join(p for p in (ref, title if isinstance(title, str) else "") if p))
+
+
+def _start_title(row: sqlite3.Row | dict[str, Any]) -> str:
+    """The title a session was started with: the one its start gave, else its source's."""
+    given = title_text(row["start_title"])
+    if given or not row["source"]:
+        return given
+    try:
+        return source_title(json.loads(row["source"]))
+    except ValueError:
+        return ""
+
+
+def _title(row: sqlite3.Row | dict[str, Any]) -> tuple[str | None, str | None]:
     """The session's title and its source, by the rule every uploader runs too; a rename made
-    in an app wins over all of them and counts as the user's own (``custom``)."""
+    in an app wins over all of them and counts as the user's own (``custom``). A session
+    started from the app with a title of its own (an issue's, a pull request's, a review
+    notes message's) shows it after the user's renames, in place of its long first message."""
     renamed = title_text(row["hub_title"])
     if renamed:
         return renamed, "custom"
+    started = _start_title(row)
+    if started:
+        custom = title_text(row["custom_title"])
+        if readable_title(custom):
+            return custom, "custom"
+        return started, "start"
     return pick_title(row["custom_title"], row["ai_title"], row["agent_title"], row["first_prompt"])
 
 
@@ -2099,8 +2134,8 @@ class SessionStore:
             (session_id,),
         ).fetchone()
         current = db.execute(
-            "SELECT started_at, last_at, custom_title, ai_title, agent_title, hub_title "
-            "FROM sessions WHERE id = ?",
+            "SELECT started_at, last_at, custom_title, ai_title, agent_title, hub_title, "
+            "start_title, source FROM sessions WHERE id = ?",
             (session_id,),
         ).fetchone()
         first_prompt = clean_line(first["text"], TITLE_LIMIT) if first else None
@@ -2120,12 +2155,7 @@ class SessionStore:
             ),
         )
         db.execute("DELETE FROM titles_fts WHERE session_id = ?", (session_id,))
-        title = (
-            title_text(current["hub_title"])
-            or pick_title(
-                current["custom_title"], current["ai_title"], current["agent_title"], first_prompt
-            )[0]
-        )
+        title = _title({**dict(current), "first_prompt": first_prompt})[0]
         if title:
             db.execute(
                 "INSERT INTO titles_fts (session_id, title) VALUES (?, ?)", (session_id, title)
@@ -2404,8 +2434,8 @@ class SessionStore:
 
     def _reindex_title(self, session_id: str) -> None:
         current = self._db.execute(
-            "SELECT custom_title, ai_title, agent_title, first_prompt, hub_title FROM sessions "
-            "WHERE id = ?",
+            "SELECT custom_title, ai_title, agent_title, first_prompt, hub_title, start_title, "
+            "source FROM sessions WHERE id = ?",
             (session_id,),
         ).fetchone()
         self._db.execute("DELETE FROM titles_fts WHERE session_id = ?", (session_id,))

@@ -176,6 +176,17 @@ enum DevBar {
 }
 #endif
 
+extension View {
+    /// The floating tab bar covers a bottom bar: a Dev item whose actions are there hides it.
+    func devBarRoom(besideList: Bool) -> some View {
+        #if os(iOS)
+        toolbar(besideList ? .automatic : .hidden, for: .tabBar)
+        #else
+        self
+        #endif
+    }
+}
+
 enum DevPasteboard {
     @MainActor
     static func copy(_ text: String) {

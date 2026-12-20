@@ -158,9 +158,18 @@ def _follow(body: dict[str, Any]) -> list[str] | None:
     return value
 
 
+def _token_refused(exc: Exception) -> bool:
+    """The host itself refused the token; the server's own refusal to call a host is not that."""
+    return (
+        isinstance(exc, ProviderRefused)
+        and not isinstance(exc, ProviderBlocked)
+        and exc.status in (401, 403)
+    )
+
+
 def _host_error(exc: Exception, what: str) -> HubError:
     if isinstance(exc, ProviderRefused):
-        code = "token_refused" if exc.status in (401, 403) else "host_refused"
+        code = "token_refused" if _token_refused(exc) else "host_refused"
         return HubError(409, code, f"{what}: {exc}")
     return HubError(502, "upstream", f"{what}: {exc}")
 
@@ -433,9 +442,12 @@ async def account_repos(ident: str, request: Request, _me: AppDevice) -> Respons
     try:
         found = await provider.repos(query)
     except (ProviderDown, ProviderRefused) as exc:
-        if isinstance(exc, ProviderRefused) and exc.status in (401, 403):
+        if _token_refused(exc):
             store.update_account(ident, error="token_refused")
         raise _host_error(exc, "The repositories could not be listed") from exc
+    if account.get("error") == "token_refused":
+        # The host took the token this time: what it refused before no longer holds.
+        store.update_account(ident, error="")
     rows = []
     for repo in found:
         listed = store.repo(repo_id(ident, repo.path))

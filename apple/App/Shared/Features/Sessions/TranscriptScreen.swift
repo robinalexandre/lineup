@@ -410,7 +410,7 @@ private struct TranscriptContent: View {
         TranscriptHeader(
             session: session, target: target, agent: agent,
             agentTitle: target.agentTitle, agentSpan: target.isAgent ? model.loadedSpan : nil, showsInfo: $showsInfo, back: back,
-            openPR: { pr in if let url = pr.url.flatMap(URL.init(string:)) { openURL(url) } },
+            openPR: { [router, openURL] pr in pr.open(router: router, openURL: openURL) },
             unlinkPR: linksByHand ? { pr in unlink(pr) } : nil)
     }
 
@@ -758,9 +758,9 @@ private struct TranscriptContent: View {
         if let prs = session?.prs, !prs.isEmpty {
             Divider()
             ForEach(prs, id: \.self) { pr in
-                if let url = pr.url.flatMap(URL.init(string:)) {
+                if pr.opens {
                     Button {
-                        openURL(url)
+                        pr.open(router: router, openURL: openURL)
                     } label: {
                         Label(SessionsCopy.string("sessions.session.action.open_pr \(SessionsCopy.prLabel(pr))"), systemImage: "arrow.triangle.pull")
                     }
@@ -1145,7 +1145,7 @@ struct TranscriptHeader: View {
                     Chip(pr.label, symbol: "arrow.triangle.pull", tone: .tint, monospaced: true)
                 }
                 .buttonStyle(.plain)
-                .disabled(pr.url == nil)
+                .disabled(!pr.opens)
                 .accessibilityLabel(
                     pr.manual
                         ? "\(SessionsCopy.string("sessions.row.open_pr \(pr.label)")), \(SessionsCopy.string("sessions.prlinks.manual"))"

@@ -36,7 +36,7 @@ public struct TodayLayout: Hashable, Sendable {
         hasLocalActivity: Bool = false, hasHero: Bool = false, order: TodaySectionOrder = TodaySectionOrder()
     ) {
         let attention = overview.attention.inScope(scope)
-        self.attention = Array(attention.prefix(Self.attentionLimit))
+        self.attention = Self.preview(attention)
         attentionTotal = attention.count
         failures = SourceFailure.allCases.filter { $0.applies(to: scope) && $0.isFailing(in: overview, now: now) }
 
@@ -56,6 +56,17 @@ public struct TodayLayout: Hashable, Sendable {
         if scope != .perso && !overview.recentSessions.inScope(scope).isEmpty { sections.append(.resume) }
         if !overview.ready.inScope(scope).isEmpty { sections.append(.ready) }
         self.sections = order.arrange(sections, in: scope)
+    }
+
+    /// The first rows of "À traiter", in the hub's order, never leaving behind "Tout voir" a row
+    /// that waits for the user's answer (a prompt, a deployment): nothing else makes it leave.
+    static func preview(_ rows: [AttentionItem]) -> [AttentionItem] {
+        guard rows.count > attentionLimit else { return rows }
+        let waits = { (row: AttentionItem) in row.needsAnswer && !row.informational }
+        let answers = rows.filter(waits).prefix(attentionLimit)
+        let kept = Set(answers.map(\.id))
+            .union(rows.filter { !waits($0) }.prefix(attentionLimit - answers.count).map(\.id))
+        return rows.filter { kept.contains($0.id) }
     }
 
     /// Nothing at all to show: the sentence alone says it.

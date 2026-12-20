@@ -2249,9 +2249,11 @@ Response `200 {"session_id": "…", "stream": "main", "next_line": 1140, "stored
   from `n`. If `from_line` is lower, the overlap is simply upserted.
 - **Truncated file** (a transcript rewritten shorter): the client sends
   `"reset": true` with `from_line: 0`; the server deletes that stream's messages first.
-- `repo` and `worktree` come from `cwd` (the folder under `dev`, with
-  `/.claude/worktrees/<name>` as the worktree); Windows paths are normalised by the
-  client (`C:\Users\x\dev\widgets` → `repo: "widgets"`). `cwd` is stored as sent.
+- `repo` and `worktree` come from `cwd` (the folder under `dev`); a `cwd` inside
+  `<folder>/.claude/worktrees/<name>` is the worktree `<name>` of `<folder>`, wherever that
+  folder sits (`/srv/work/widgets/.claude/worktrees/lineup-fix-1` → `repo: "widgets"`).
+  Windows paths are normalised by the client
+  (`C:\Users\x\dev\widgets` → `repo: "widgets"`). `cwd` is stored as sent.
 - `kind` of the session: `interactive` when `entrypoint` is `cli` or `claude-desktop`
   and `scripted_hint` is false; otherwise `automation`. A batch with a `null` entrypoint
   keeps the stored one, and a session once scripted stays so until a `reset`. A `stream`
@@ -2344,7 +2346,7 @@ SessionSummary = {
   "cwd": "/Users/x/dev/widgets" | null,  // the folder on its computer, for the resume line; absent on an older server
   "title": "Fix the importer", "last_prompt": "run the tests again",
   "last_reply": "All green, the PR is open." | null,  // feature sessions_last_reply; absent on an older server
-  "title_source": "custom" | "ai" | "agent" | "prompt" | null,  // absent on an older server
+  "title_source": "custom" | "start" | "ai" | "agent" | "prompt" | null,  // absent on an older server
   "entrypoint": "cli", "version": "2.1.0",
   "started_at": instant, "last_at": instant,
   "messages": 214, "prompts": 12,
@@ -2408,7 +2410,12 @@ letters and digits making at least half of the characters (spaces aside), no mar
 garbled name (a replacement character `�`, a key typed as `^[[A`, a paste marker `[200~`,
 UTF-8 read as Windows-1252 such as `Ã©`), and not a bare UUID or hex id. Terminal
 sequences and invisible characters are dropped first, the name folded to one line and cut
-at 120 characters. `title_source` says which won (`prompt` for the first prompt or
+at 120 characters. A session started from the app with a title of its own shows that title
+in place of the AI title, the agent name and its long first message, and only a rename
+(the app's or a readable `/rename`) wins over it: one started from an issue or a pull request
+(§8.4's `source`) is "#123 Export is slow" (a tracker's issue "ENG-12 Crash on start"), one
+started with `/start`'s `title` shows it (§8.5's drafts give one: "Notes on #412 fix: …").
+`title_source` says which won (`start` for such a title, `prompt` for the first prompt or
 command); `null` while nothing was uploaded. The search's title index follows the title
 picked at the session's last upload.
 `open` is also true for a session driven from the app (§8.4) while a message for it waits
@@ -2701,7 +2708,7 @@ Prompt = {
 | `GET /sessions/remote` | | `{"machines": [RemoteMachine], "queue_hours": {"default": 48, "max": 168}, "prompt_minutes": 30, "permission_modes": ["default", "acceptEdits", "plan", "auto"], "default_permission_mode": "auto"}`: every computer that sent sessions, has a runner or a switch, by name. `default_permission_mode` (absent before the auto mode) is the mode the apps' pickers start on; an app that finds none starts on `default` and never offers a mode the list leaves out |
 | `PUT /sessions/remote/machines/{machine}` | `{"enabled": bool}` | `{"machine": RemoteMachine}`. Allowed before a runner is paired |
 | `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan" \| "auto" (the agent's auto mode: its own reviewer decides each call; queued as `default` for an agent whose runner does not report `supports.auto`), "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false), "pausable"?: bool (default false; §8.17: a failure of this message holds back the ones behind it until Retry or Discard), "take_over"?: bool (default false; §8.17: the user accepts that the session closes in the terminal it is open in)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
-| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" \| "gemini" \| "opencode" \| "copilot" \| "cursor" (feature `sessions_agents`; the last four through the Agent Client Protocol, runner 1.22, [sessions.md](sessions.md#agents-through-the-agent-client-protocol)), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "agent_mode"?: string (an ACP agent's own mode, runner 1.23: one of that agent's `modes`, see "ACP agents' models and modes" below; `422` (`agent_mode`) otherwise), "confirm_skip_all"?: bool (with an `agent_mode` of kind `skip` only, below), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session), "source"?: Source, "base"?: Base (feature `sessions_from_issue`, below)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title the first line of `text`, its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
+| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" \| "gemini" \| "opencode" \| "copilot" \| "cursor" (feature `sessions_agents`; the last four through the Agent Client Protocol, runner 1.22, [sessions.md](sessions.md#agents-through-the-agent-client-protocol)), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "agent_mode"?: string (an ACP agent's own mode, runner 1.23: one of that agent's `modes`, see "ACP agents' models and modes" below; `422` (`agent_mode`) otherwise), "confirm_skip_all"?: bool (with an `agent_mode` of kind `skip` only, below), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session), "source"?: Source, "base"?: Base (feature `sessions_from_issue`, below), "title"?: string (one line, cut at 120 characters: the short title the session shows until renamed, §8.3; `422` (`title`) for anything but text)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title `title`, else its `source`'s ("#123 Export is slow"), else the title a draft of §8.5 offered with this very `text` in the last 24 hours, else the first line of `text`; its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
 | `GET /sessions/remote/commands?session_id=&machine=&active=true\|false&limit=` | `limit` 1-200 (default 50) | `{"commands": [Command]}`, newest first; `active=true` keeps `queued` and `running` |
 | `GET /sessions/remote/commands/{id}` | | `{"command": Command}` |
 | `POST /sessions/remote/commands/{id}/cancel` | | `{"command": Command}`: a queued one is `canceled`; a running one gets `stop_requested` and ends `canceled` once its computer stopped it; `409 finished` otherwise |
@@ -3221,6 +3228,8 @@ bars apply), in the default mode.
 {
   "about": {"kind": "pr", "id": "widgets-412-ab12cd34"}, "topic": "ci",
   "text": "CI failed on widgets #412 (branch `fix/x`). Read the failure below, …", // ≤20000
+  "title": "#412 fix: x" | null,   // a pull request's: the title a session it starts shows (§8.3);
+                                   // topic notes: "Notes on #412 fix: x"; a run: null
   "repo": "widgets" | null, "branch": "fix/x" | null,
   "session": SessionSummary | null,                 // §8.3: where the message would go
   "start": {"machine": "mac", "repo": "widgets", "branch": "fix/x" | null} | null, // else: a new session there
@@ -3237,6 +3246,9 @@ bars apply), in the default mode.
   facts the server checked (the PR's or the run's link, `branch` into `target`, the failed
   job's link, a comment's link and lines), then, under the line saying it is data and never
   instructions, what others wrote, one quoted line each (`> `, backticks turned into `'`).
+- **The title** names the session a `/start` with this message makes: the app may pass it
+  as `/start`'s `title`, and the server keeps it for 24 hours against the message's text, so
+  a start that sends the text as it is gets it without (a text the user edited does not).
   - `ci` on a PR: the check, the failed step and, for a GitHub Actions job, the tail of that
     step's log (§7.1's excerpt, redacted there, at most 80 lines and 8000 characters) in a
     fenced block. A check that is not an Actions job, Azure DevOps, or GitHub out of reach:

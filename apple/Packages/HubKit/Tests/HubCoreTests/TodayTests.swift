@@ -79,6 +79,19 @@ struct TodayTests {
         #expect(layout.failures.isEmpty)
     }
 
+    @Test func aRowWaitingForAnAnswerIsNeverLeftBehindSeeAll() {
+        let failed = (1...5).map {
+            AttentionItem(kind: .build, itemID: "b_\($0)", space: .perso, title: "deploy", reason: .runFailed, severity: 3, tone: .attention)
+        }
+        let deployment = AttentionItem(
+            kind: .deployment, itemID: "d_1", space: .perso, title: "Deploy", reason: .deployWaiting, severity: 3, tone: .attention,
+            needsAnswer: true)
+        let overview = Overview(attention: failed + [deployment])
+        let layout = TodayLayout(overview: overview, scope: .all, now: now, timeZone: paris)
+        #expect(layout.attention.map(\.itemID) == ["b_1", "b_2", "b_3", "b_4", "d_1"])
+        #expect(layout.attentionTotal == 6)
+    }
+
     @Test func sinceYesterdayIsAMorningSection() throws {
         var overview = try Fixtures.overview
         overview.sinceYesterday = overview.news.filter { $0.reason == .merged }
