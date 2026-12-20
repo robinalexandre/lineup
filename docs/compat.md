@@ -317,7 +317,10 @@ hub reports it as `runner: "needs_update"` and refuses a request with `409 runne
 runner 1.22 on an older hub never receives a request. The hub's expected runner version rises to
 1.22. Nothing the hub answers can name a command, an address or a path: a request holds an agent
 and a name from the last scan, the runner reads only the agents' own files, starts nothing, and
-keeps the off list in its own `remote.json`, never in the agents' configuration.
+keeps the off list in its own `remote.json`, never in the agents' configuration. A real check of
+one server (`POST …/agent-mcp/health`, `probe` and `checked` on the computer's MCP answer) needs
+runner 1.23 and its own switch `mcp --health allow` (off by default): an older app ignores the
+new fields, an older runner is refused with `409 runner_too_old`.
 
 Several accounts per agent on a computer (`computers_accounts`, [hub-api.md §8.27](hub-api.md#827-several-accounts-per-agent-and-what-the-agents-did))
 adds routes, two runner routes, one new field on the poll answer (`account_requests`) and an optional
@@ -373,6 +376,9 @@ feature; an older hub answers `404`. A runner older than 1.21 ignores `git_reque
 refuses with `409 runner_too_old`. The hub's expected runner version rises to 1.21. A write
 holds a session id and what the user read (a message, a fingerprint, a head commit), never a
 path, a branch or a command; the computer's own switch `git on` is off by default.
+Drafted texts (`POST …/git/draft`, `GET …/git/fix-draft`, a `draft` request kind and `scope`)
+need runner 1.23: an older runner makes the hub answer `409 runner_too_old` and an app hides
+"Draft from the changes"; a hub without a model answers `503 no_model`.
 A terminal in a session's folder (`sessions_terminal`, [hub-api.md §8.22](hub-api.md#822-a-terminal-in-a-sessions-folder))
 adds routes, two runner routes, one optional field on the runner's poll (`terminal`, its own
 switch), one on the poll answer (`terminal_requests`), a `terminal` field on each computer of

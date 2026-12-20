@@ -80,6 +80,38 @@ struct AgentMcpTests {
             String(decoding: try #require(off.body), as: UTF8.self) == #"{"agent":"claude","name":"plugin:ship:deploy","off":true}"#)
     }
 
+    @Test("A real check names only the server and its folder, and comes back as one word")
+    func checking() throws {
+        let check = Routes.AgentMcpRoutes.check(machine: "my mac", server: McpCheckServer(agent: "claude", name: "tracker", folder: "widgets"))
+        #expect(check.path == "/sessions/computers/my%20mac/agent-mcp/health")
+        let sent = String(decoding: try #require(check.body), as: UTF8.self)
+        #expect(sent.contains(#""folder":"widgets""#) && sent.contains(#""name":"tracker""#) && sent.contains(#""agent":"claude""#))
+        let user = Routes.AgentMcpRoutes.check(machine: "mac", server: McpCheckServer(agent: "codex", name: "search"))
+        let userBody = String(decoding: try #require(user.body), as: UTF8.self)
+        #expect(!userBody.contains("folder"))
+
+        let view = try HubJSON.decode(
+            AgentMcp.self,
+            from: Data(
+                #"""
+                {"machine": "mac", "runner": "ready", "allow": "on", "probe": "on",
+                 "servers": [{"agent": "claude", "name": "db", "scope": "project", "folder": "lineup",
+                              "checked": {"state": "sign_in", "at": "2026-12-19T10:00:00Z"}},
+                             {"agent": "claude", "name": "notes", "checked": {"state": "teapot"}},
+                             {"agent": "claude", "name": "plain"}],
+                 "requests": [{"id": "m_9", "kind": "health", "target": "claude:lineup:db", "state": "done", "health": "sign_in"},
+                              {"id": "m_8", "kind": "health", "target": "claude:-:notes", "state": "refused", "code": "untrusted"}]}
+                """#.utf8))
+        #expect(view.canCheck && view.probe == .on)
+        #expect(view.servers[0].checked?.state == .signIn && view.servers[0].checked?.at != nil)
+        #expect(view.servers[1].checked?.state == .unknown && view.servers[2].checked == nil)
+        let target = McpRequest.checkTarget(agent: "claude", folder: "lineup", name: "db")
+        #expect(view.request("health", target: target)?.health == .signIn)
+        #expect(view.request("health", target: McpRequest.checkTarget(agent: "claude", folder: nil, name: "notes"))?.code == "untrusted")
+        #expect(!AgentMcp(machine: "mac", probe: .off).canCheck && AgentMcp(machine: "mac", probe: nil).canCheck)
+        #expect(!AgentMcp(machine: "mac", runner: .offline).canCheck)
+    }
+
     @Test("A computer that refuses is a 409 mcp_set_off, and a server not listed a 404")
     func refusals() async throws {
         let transport = StubTransport([

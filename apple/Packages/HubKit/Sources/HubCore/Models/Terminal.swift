@@ -230,3 +230,87 @@ public enum TerminalKeys {
         return out
     }
 }
+
+/// A key the user defined for the terminal's key row: a label and what it sends when tapped, written
+/// the way the web app's key editor does (`\n`, `\t`, `\e`, `\r`, `\\` and `\x03`). Kept on this
+/// device only, never sent to the hub; it sends exactly what the user wrote, when tapped, and
+/// nothing runs by itself when a terminal opens.
+public struct TerminalCustomKey: Codable, Hashable, Sendable, Identifiable {
+    public var label: String
+    public var keys: String
+
+    public var id: String { label + "\u{0}" + keys }
+
+    public init(label: String, keys: String) {
+        self.label = label
+        self.keys = keys
+    }
+
+    /// What the key sends: its escapes turned into the characters they stand for.
+    public var data: String { TerminalCustomKeys.parse(keys) }
+}
+
+public enum TerminalCustomKeys {
+    /// The same limits as the web app's key row.
+    public static let maxCount = 12
+    public static let maxLabel = 12
+    public static let maxKeys = 64
+
+    /// A key as the user typed it, or `nil` when the label or the text is empty or too long.
+    public static func make(label: String, keys: String) -> TerminalCustomKey? {
+        let name = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.count <= maxLabel, !keys.isEmpty, keys.count <= maxKeys else { return nil }
+        return TerminalCustomKey(label: name, keys: keys)
+    }
+
+    /// The list a stored text holds, cleaned: bad entries dropped, the limits applied.
+    public static func decode(_ stored: String) -> [TerminalCustomKey] {
+        guard let data = stored.data(using: .utf8), let found = try? JSONDecoder().decode([TerminalCustomKey].self, from: data) else {
+            return []
+        }
+        return Array(found.compactMap { make(label: $0.label, keys: $0.keys) }.prefix(maxCount))
+    }
+
+    public static func encode(_ keys: [TerminalCustomKey]) -> String {
+        guard let data = try? JSONEncoder().encode(Array(keys.prefix(maxCount))) else { return "[]" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// `\n`, `\t`, `\r`, `\e`, `\\` and `\x03` turned into the characters they stand for; any other
+    /// backslash is kept as typed.
+    public static func parse(_ text: String) -> String {
+        var out = ""
+        let characters = Array(text)
+        var index = 0
+        while index < characters.count {
+            let character = characters[index]
+            guard character == "\\", index + 1 < characters.count else {
+                out.append(character)
+                index += 1
+                continue
+            }
+            let next = characters[index + 1]
+            switch next {
+            case "n": out.append("\n")
+            case "t": out.append("\t")
+            case "r": out.append("\r")
+            case "e": out.append("\u{1B}")
+            case "\\": out.append("\\")
+            case "x":
+                if index + 3 < characters.count,
+                    let value = UInt8(String(characters[index + 2...index + 3]), radix: 16)
+                {
+                    out.append(Character(Unicode.Scalar(value)))
+                    index += 4
+                    continue
+                }
+                out.append("\\x")
+            default:
+                out.append("\\")
+                out.append(next)
+            }
+            index += 2
+        }
+        return out
+    }
+}

@@ -95,6 +95,54 @@ struct SessionGitTests {
         #expect(accepted.request.id == "gr_9" && accepted.request.kind == .commit && accepted.request.isPending)
     }
 
+    @Test("A text drafted from the diff goes with what the screen read, and a fix message is read for one failed request")
+    func drafting() throws {
+        let commit = Routes.SessionGit.draftText(session: "s", GitDraftBody(scope: .commit, fingerprint: "fp1"), idempotencyKey: "k-5")
+        #expect(commit.routeDescription == "POST /sessions/s/git/draft" && commit.idempotencyKey == "k-5")
+        #expect(json(commit.body) as NSDictionary == ["scope": "commit", "fingerprint": "fp1", "confirmed": true])
+        let request = Routes.SessionGit.draftText(session: "s", GitDraftBody(scope: .pullRequest, head: "abc"), idempotencyKey: "k-6")
+        #expect(json(request.body) as NSDictionary == ["scope": "pull_request", "head": "abc", "confirmed": true])
+        let fixRoute = Routes.SessionGit.fixDraft(session: "s", request: "gw_1")
+        #expect(fixRoute.routeDescription == "GET /sessions/s/git/fix-draft" && fixRoute.query == [QueryItem("request_id", "gw_1")])
+
+        let answer = try HubJSON.decode(
+            SessionGitAnswer.self,
+            from: Data(
+                #"""
+                {"runner": "ready", "requests": [
+                  {"id": "gw_1", "kind": "draft", "scope": "commit", "state": "done", "draft": {"message": "feat: add a"}},
+                  {"id": "gw_2", "kind": "draft", "scope": "pull_request", "state": "done", "draft": {"title": "T", "body": "B"}},
+                  {"id": "gw_3", "kind": "draft", "scope": "commit", "state": "failed", "code": "draft_failed", "draft": null}]}
+                """#.utf8))
+        #expect(answer.requests.map(\.kind) == [.draft, .draft, .draft])
+        #expect(answer.requests[0].drafted?.message == "feat: add a" && answer.requests[0].scope == "commit")
+        #expect(answer.requests[1].drafted?.title == "T" && answer.requests[1].drafted?.body == "B")
+        #expect(answer.requests[2].drafted == nil && answer.requests[2].isRefused && answer.requests[2].code == "draft_failed")
+        let fix = try HubJSON.decode(GitFixDraft.self, from: Data(#"{"request": "gw_1", "kind": "commit", "text": "Read this"}"#.utf8))
+        #expect(fix.text == "Read this" && fix.kind == "commit")
+    }
+
+    @Test("The mock hub drafts from the diff only for the folder as read, and a hook that refuses can be fixed")
+    func mockDrafting() async throws {
+        let mock = MockHubClient()
+        let session = "3f2a9c1e-7b4d-4c2a-9e51-0a8b6c1d2e3f"
+        let state = try #require(try await mock.send(Routes.SessionGit.state(session: session)).state)
+        await #expect(throws: APIError.self) {
+            try await mock.send(Routes.SessionGit.draftText(session: session, GitDraftBody(scope: .commit, fingerprint: "stale"), idempotencyKey: "d0"))
+        }
+        let drafted = try await mock.send(
+            Routes.SessionGit.draftText(session: session, GitDraftBody(scope: .commit, fingerprint: state.fingerprint), idempotencyKey: "d1"))
+        #expect(drafted.request.kind == .draft && drafted.request.drafted?.message?.hasPrefix("fix(importer)") == true)
+        let hook = try await mock.send(
+            Routes.SessionGit.commit(session: session, GitCommitBody(message: "hook please", fingerprint: state.fingerprint), idempotencyKey: "d2"))
+        #expect(hook.request.state == .failed && hook.request.code == "hook_failed" && hook.request.detail?.contains("lint failed") == true)
+        let fix = try await mock.send(Routes.SessionGit.fixDraft(session: session, request: hook.request.id))
+        #expect(fix.kind == "commit" && fix.text.contains("lint failed") && fix.text.contains("=====OUTPUT"))
+        await #expect(throws: APIError.notFound) {
+            try await mock.send(Routes.SessionGit.fixDraft(session: session, request: drafted.request.id))
+        }
+    }
+
     @Test("The screens need sessions_git; an older hub lists none")
     func gating() {
         #expect(HubAbout(features: ["sessions", "sessions_git"]).runsSessionGit)

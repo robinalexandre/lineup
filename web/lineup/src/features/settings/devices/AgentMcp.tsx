@@ -7,7 +7,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { getAgentMcp, refreshAgentMcp, setMcpServerOff, type AgentMcp, type McpRequest, type McpServer, type McpSkill } from '../../../api/agentMcp';
+import { checkMcpServer, getAgentMcp, refreshAgentMcp, setMcpServerOff, type AgentMcp, type McpRequest, type McpServer, type McpSkill } from '../../../api/agentMcp';
 import { isHubError } from '../../../api/errors';
 import { hub } from '../../../api/hub';
 import { PendingButton } from '../../../design/PendingButton';
@@ -72,7 +72,8 @@ export function AgentMcpPanel({ machine, now }: { machine: string; now: Date }) 
     try {
       await work();
     } catch (error) {
-      setProblem(isHubError(error) && error.body?.code === 'mcp_set_off' ? copy.failures.set_off! : remoteErrorText(error));
+      const code = isHubError(error) ? error.body?.code : undefined;
+      setProblem(code === 'mcp_set_off' ? copy.failures.set_off! : code === 'health_off' ? copy.failures.probe_off! : remoteErrorText(error));
     }
     await reload();
   };
@@ -99,6 +100,7 @@ export function AgentMcpPanel({ machine, now }: { machine: string; now: Date }) 
     data.runner === 'needs_update' ? copy.needsUpdate : null,
     data.runner === 'offline' ? copy.offline : null,
     data.allow === 'off' ? copy.switchOff : null,
+    data.probe === 'off' ? copy.checkOff : null,
     data.truncated ? copy.truncated : null,
   ].filter((line): line is string => line !== null);
   const agents = [...new Set([...data.servers.map((s) => s.agent), ...data.skills.map((s) => s.agent)])].sort();
@@ -128,7 +130,9 @@ export function AgentMcpPanel({ machine, now }: { machine: string; now: Date }) 
           skills={data.skills.filter((s) => s.agent === agent)}
           data={data}
           canSet={canSet}
+          canCheck={canAsk && data.probe !== 'off'}
           onSet={(server, off) => void run(() => trusted(() => setMcpServerOff(hub, machine, server.agent, server.name, off)))}
+          onCheck={(server) => void run(() => trusted(() => checkMcpServer(hub, machine, server)))}
         />
       ))}
     </>
@@ -141,14 +145,18 @@ function AgentGroup({
   skills,
   data,
   canSet,
+  canCheck,
   onSet,
+  onCheck,
 }: {
   agent: string;
   servers: McpServer[];
   skills: McpSkill[];
   data: AgentMcp;
   canSet: boolean;
+  canCheck: boolean;
   onSet: (server: McpServer, off: boolean) => void;
+  onCheck: (server: McpServer) => void;
 }) {
   return (
     <FormSection title={copy.agentTitle(copy.names[agent] ?? agent)}>
@@ -160,6 +168,7 @@ function AgentGroup({
           <p className="assistant-row t-footnote t-secondary">{group.label}</p>
           {group.items.map((server) => {
             const asked = lastOf(data, 'set', targetOf(server, !server.off));
+            const probed = lastOf(data, 'health', `${server.agent}:${server.folder ?? '-'}:${server.name}`);
             return (
               <div key={`${server.scope}:${server.folder ?? ''}:${server.name}`} className="assistant-row">
                 <span className="assistant-row__text">
@@ -170,12 +179,16 @@ function AgentGroup({
                     {[server.transport, copy.health[server.health], server.origin ? copy.origin(server.origin) : null].filter(Boolean).join(' · ')}
                   </span>
                   {server.off ? <span className="t-footnote">{copy.off}</span> : null}
-                  {failureText(asked) ? (
+                  {server.checked ? <span className="t-footnote">{copy.checked[server.checked.state]}</span> : null}
+                  {failureText(asked) || failureText(probed) ? (
                     <span className="t-footnote t-secondary" role="alert">
-                      {failureText(asked)}
+                      {failureText(asked) ?? failureText(probed)}
                     </span>
                   ) : null}
                 </span>
+                <PendingButton pending={waiting(probed)} stage={copy.checking} disabled={!canCheck} onClick={() => onCheck(server)}>
+                  {copy.check}
+                </PendingButton>
                 <PendingButton pending={waiting(asked)} stage={copy.working} disabled={!canSet} onClick={() => onSet(server, !server.off)}>
                   {server.off ? copy.turnOn : copy.turnOff}
                 </PendingButton>

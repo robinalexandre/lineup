@@ -37,13 +37,25 @@ AppDevice = Annotated[Device, Depends(require_device("app"))]
 RunnerDevice = Annotated[Device, Depends(require_device("runner"))]
 
 MCP_RUNNER = "1.22"
+HEALTH_RUNNER = "1.23"
 AGENTS = ("claude", "codex")
-KINDS = ("scan", "set", "commands")
+KINDS = ("scan", "set", "commands", "health")
 # What the computers screen lists: a "commands" request belongs to a session's menu
 # (hub_composer_aids.py).
-SHOWN_KINDS = ("scan", "set")
+SHOWN_KINDS = ("scan", "set", "health")
 RESULTS = ("done", "failed", "refused")
-CODES = ("set_off", "not_found", "unsupported_name", "error", "invalid", "not_allowed")
+CODES = (
+    "set_off",
+    "not_found",
+    "unsupported_name",
+    "error",
+    "invalid",
+    "not_allowed",
+    "probe_off",
+    "untrusted",
+    "not_approved",
+)
+CHECKS = ("ok", "sign_in", "failed", "unknown")
 SCOPES = ("user", "project", "plugin")
 TRANSPORTS = ("stdio", "http", "sse")
 HEALTHS = ("ok", "missing_program", "unknown")
@@ -159,6 +171,7 @@ class McpRequests:
         self.switches: dict[str, str] = {}
         # A session's commands and skills as its runner last read them (hub_composer_aids.py).
         self.slash: dict[str, dict[str, Any]] = {}
+        self.checks: dict[str, dict[tuple[str, str, str | None], dict[str, str]]] = {}
 
     def noted(self, machine: str, allowed: Any) -> None:
         if allowed in ("on", "off"):
@@ -175,7 +188,7 @@ class McpRequests:
             del self.requests[key]
 
     def add(
-        self, machine: str, kind: str, target: str | None, agent: str | None = None
+        self, machine: str, kind: str, target: str | None, agent: str | None = None, **extra: Any
     ) -> dict[str, Any]:
         """A request, or the one for the same thing still waiting."""
         self.expire()
@@ -194,6 +207,7 @@ class McpRequests:
             "code": None,
             "detail": None,
             "created": _now(),
+            **extra,
         }
         return self.requests[request_id]
 
@@ -205,8 +219,9 @@ class McpRequests:
             if item["machine"] == machine and item["state"] == "queued":
                 item["state"] = "sent"
                 sent = {"id": item["id"], "kind": item["kind"], "target": item["target"]}
-                if item["agent"]:
-                    sent["agent"] = item["agent"]
+                for key in ("agent", "name", "folder"):
+                    if item.get(key) or (item["kind"] == "health" and key in item):
+                        sent[key] = item.get(key)
                 taken.append(sent)
         return taken
 
@@ -222,12 +237,19 @@ class McpRequests:
                 while len(self.slash) > KEPT_SLASH:
                     self.slash.pop(next(iter(self.slash)))
             return
+        if item["kind"] == "health" and body["result"] == "done" and body["health"] in CHECKS:
+            item["health"] = body["health"]
+            self.checks.setdefault(machine, {})[(item["agent"], item["name"], item["folder"])] = {
+                "state": body["health"],
+                "at": iso(_now()),
+            }
         if body["servers"] is not None:
             self.state[machine] = {
                 "reported_at": iso(_now()),
                 "servers": body["servers"],
                 "skills": body["skills"],
                 "truncated": body["truncated"],
+                "probe": body["probe"],
             }
 
     def recent(self, machine: str) -> list[dict[str, Any]]:
@@ -242,7 +264,7 @@ class McpRequests:
 
 
 def request_json(item: dict[str, Any]) -> dict[str, Any]:
-    return {
+    found = {
         "id": item["id"],
         "kind": item["kind"],
         "target": item["target"],
@@ -251,6 +273,9 @@ def request_json(item: dict[str, Any]) -> dict[str, Any]:
         "detail": item["detail"],
         "created_at": iso(item["created"]),
     }
+    if item["kind"] == "health":
+        found["health"] = item.get("health")
+    return found
 
 
 def requests_of(request: Request) -> McpRequests:
@@ -280,13 +305,18 @@ def _view(request: Request, machine: str) -> dict[str, Any]:
     state, row = _runner_state(request, machine)
     held = requests_of(request)
     seen = held.state.get(machine, {})
+    checks = held.checks.get(machine, {})
     return {
         "machine": machine,
         "runner": state,
         "runner_version": row["runner_version"],
         "allow": held.switches.get(machine),
+        "probe": seen.get("probe"),
         "reported_at": seen.get("reported_at"),
-        "servers": seen.get("servers", []),
+        "servers": [
+            {**s, "checked": checks.get((s["agent"], s["name"], s["folder"]))}
+            for s in seen.get("servers", [])
+        ],
         "skills": seen.get("skills", []),
         "truncated": seen.get("truncated", False),
         "requests": held.recent(machine),
@@ -344,6 +374,44 @@ async def set_agent_mcp(machine: str, request: Request, device: AppDevice) -> Re
     return respond(request, {"request": request_json(found)}, 202)
 
 
+@router.post("/sessions/computers/{machine}/agent-mcp/health")
+async def check_agent_mcp(machine: str, request: Request, device: AppDevice) -> Response:
+    """Starts one listed server on its computer for a few seconds to check it (``ok``, ``sign_in``
+    or ``failed``), on a trusted device's tap and only when that computer's own switch allows it.
+    The name and folder are the last scan's: the runner looks the entry up itself and the hub
+    never learns the command or address."""
+    body = await read_json(request)
+    agent, name, folder = body.get("agent"), body.get("name"), body.get("folder")
+    if agent not in AGENTS:
+        raise invalid("agent", f"agent is one of {AGENTS}.")
+    if not isinstance(name, str) or not NAME.fullmatch(name):
+        raise invalid("name", "name is a server's name.")
+    if folder is not None and (not isinstance(folder, str) or not NAME.fullmatch(folder)):
+        raise invalid("folder", "folder is the allowed folder's id, or left out.")
+    check_trusted(request, device)
+    held = await run_in_threadpool(_ready, request, machine)
+    _, row = _runner_state(request, machine)
+    if row["runner_version"] and is_older(row["runner_version"], HEALTH_RUNNER):
+        raise HubError(409, "runner_too_old", f"The runner of {machine} is too old to check.")
+    seen = held.state.get(machine, {})
+    if seen.get("probe") == "off":
+        raise HubError(
+            409,
+            "health_off",
+            f"{machine} does not start servers to check them: run `session_remote.py mcp "
+            "--health allow` on it.",
+        )
+    listed = any(
+        s["agent"] == agent and s["name"] == name and s["folder"] == folder
+        for s in seen.get("servers", [])
+    )
+    if not listed:
+        raise not_found("No such server: read the computer's servers first.")
+    target = f"{agent}:{folder or '-'}:{name}"
+    found = held.add(machine, "health", target, agent=agent, name=name, folder=folder)
+    return respond(request, {"request": request_json(found)}, 202)
+
+
 @router.post("/sessions/remote/runner/mcp-requests/{request_id}")
 async def runner_answer(request_id: str, request: Request, device: RunnerDevice) -> Response:
     """The runner's answer to a request: ``done``, ``refused`` or ``failed``, with what it read."""
@@ -365,6 +433,8 @@ async def runner_answer(request_id: str, request: Request, device: RunnerDevice)
         "skills": entries_of(body.get("skills"), False, MAX_SKILLS),
         "truncated": body.get("truncated") is True,
         "items": slash_entries(body["items"]) if "items" in body else None,
+        "probe": body.get("probe") if body.get("probe") in ("on", "off") else None,
+        "health": body.get("health"),
     }
     requests_of(request).answered(machine, request_id, clean)
     return respond(request, {"kept": True})

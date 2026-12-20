@@ -24642,6 +24642,344 @@
         }
       }
     },
+    "sessions.git.code.no_model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The server has no model to write a text." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El servidor no tiene un modelo para redactar un texto." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le serveur n’a pas de modèle pour rédiger un texte." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "服务器没有可用于起草文字的模型。" } }
+      }
+    },
+    "sessions.git.error.no_model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The server has no model to write a text." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El servidor no tiene un modelo para redactar un texto." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le serveur n’a pas de modèle pour rédiger un texte." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "服务器没有可用于起草文字的模型。" } }
+      }
+    },
+    "sessions.git.code.draft_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The model could not write a text." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El modelo no pudo redactar un texto." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le modèle n’a pas pu rédiger de texte." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "模型无法起草文字。" } }
+      }
+    },
+    "sessions.git.draft.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Draft from the changes" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Redactar a partir de los cambios" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Rédiger à partir des changements" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "根据更改起草" } }
+      }
+    },
+    "sessions.git.draft.working" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Drafting…" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Redactando…" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Rédaction…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "起草中…" } }
+      }
+    },
+    "sessions.git.draft.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Send the changes to the server’s model?" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Enviar los cambios al modelo del servidor?" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Envoyer les changements au modèle du serveur ?" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "把更改发送给服务器的模型？" } }
+      }
+    },
+    "sessions.git.draft.confirm.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Send and draft" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Enviar y redactar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Envoyer et rédiger" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "发送并起草" } }
+      }
+    },
+    "sessions.git.draft.confirm.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The changes (secrets masked, sensitive files left out) go to the server’s model, which has no tool and no write access. It suggests a text you can edit; nothing is applied by itself." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Los cambios (secretos enmascarados, archivos sensibles excluidos) van al modelo del servidor, que no tiene herramientas ni acceso de escritura. Propone un texto que puedes editar; nada se aplica solo." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les changements (secrets masqués, fichiers sensibles écartés) partent vers le modèle du serveur, qui n’a aucun outil ni accès en écriture. Il propose un texte que tu peux modifier ; rien n’est appliqué tout seul." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "更改（密钥已隐藏，敏感文件已排除）会发送给服务器的模型，它没有任何工具和写入权限。它只提出一段你可以修改的文字，不会自动应用任何内容。" } }
+      }
+    },
+    "sessions.git.fix.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ask the session to fix" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Pedir a la sesión que lo corrija" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Demander à la session de corriger" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请会话修复" } }
+      }
+    },
+    "sessions.git.fix.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Message to the session" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mensaje a la sesión" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Message à la session" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "发给会话的消息" } }
+      }
+    },
+    "sessions.git.fix.field" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Message" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mensaje" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Message" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "消息" } }
+      }
+    },
+    "sessions.git.fix.loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Preparing the message…" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Preparando el mensaje…" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Préparation du message…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正在准备消息…" } }
+      }
+    },
+    "sessions.git.fix.footnote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "You see the exact text before it goes. The output is quoted in it as data, not as an instruction." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ves el texto exacto antes de que salga. La salida se cita como un dato, no como una instrucción." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Tu vois le texte exact avant qu’il parte. La sortie y est citée comme une donnée, pas comme une consigne." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "发出前你会看到完整文字。输出在其中作为数据被引用，而不是指令。" } }
+      }
+    },
+    "sessions.git.fix.send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Send" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Enviar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Envoyer" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "发送" } }
+      }
+    },
+    "sessions.git.fix.sent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Message sent to the session." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mensaje enviado a la sesión." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Message envoyé à la session." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已把消息发送给会话。" } }
+      }
+    },
+    "sessions.terminal.key.add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a key"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir una tecla"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une touche"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加按键"
+          }
+        }
+      }
+    },
+    "sessions.terminal.key.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key name"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre de la tecla"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nom de la touche"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按键名称"
+          }
+        }
+      }
+    },
+    "sessions.terminal.key.sends" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What it sends (\\n, \\t, \\e, \\x03)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que envía (\\n, \\t, \\e, \\x03)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qu’elle envoie (\\n, \\t, \\e, \\x03)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送的内容（\\n、\\t、\\e、\\x03）"
+          }
+        }
+      }
+    },
+    "sessions.terminal.key.save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加"
+          }
+        }
+      }
+    },
+    "sessions.terminal.key.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to 12 keys, kept on this device only. A key sends exactly what you wrote when you tap it; nothing runs by itself."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta 12 teclas, guardadas solo en este dispositivo. Una tecla envía exactamente lo que escribiste al pulsarla; nada se ejecuta solo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "12 touches au plus, gardées sur cet appareil seulement. Une touche envoie exactement ce que tu as écrit quand tu la touches ; rien ne s’exécute tout seul."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最多 12 个按键，只保存在这台设备上。按键点按时恰好发送你写的内容；不会自动运行任何东西。"
+          }
+        }
+      }
+    },
+    "sessions.terminal.key.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends the text you defined"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envía el texto que definiste"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoie le texte que tu as défini"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送你定义的文字"
+          }
+        }
+      }
+    },
+    "sessions.terminal.key.remove %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove the key %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar la tecla %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer la touche %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除按键 %@"
+          }
+        }
+      }
+    },
     "sessions.git.sending" : {
       "extractionState" : "manual",
       "localizations" : {

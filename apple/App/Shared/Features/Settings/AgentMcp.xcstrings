@@ -320,31 +320,321 @@
         }
       }
     },
+    "agentmcp.check" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifier"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查"
+          }
+        }
+      }
+    },
+    "agentmcp.checking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobando…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérification…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查中…"
+          }
+        }
+      }
+    },
+    "agentmcp.checked.ok" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checked: it answers"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobado: responde"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifié : il répond"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已检查：有响应"
+          }
+        }
+      }
+    },
+    "agentmcp.checked.sign_in" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checked: sign-in needed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobado: requiere iniciar sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifié : connexion requise"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已检查：需要登录"
+          }
+        }
+      }
+    },
+    "agentmcp.checked.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checked: it does not answer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobado: no responde"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifié : il ne répond pas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已检查：没有响应"
+          }
+        }
+      }
+    },
+    "agentmcp.checked.unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checked: state unknown"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobado: estado desconocido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifié : état inconnu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已检查：状态未知"
+          }
+        }
+      }
+    },
+    "agentmcp.failure.probe_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking a server is denied on this computer: run `session_remote.py mcp --health allow` there."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobar un servidor está denegado en este ordenador: ejecuta `session_remote.py mcp --health allow` allí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifier un serveur est refusé sur cet ordinateur : lance `session_remote.py mcp --health allow` là-bas."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此电脑拒绝检查服务器：请在那台电脑上运行 `session_remote.py mcp --health allow`。"
+          }
+        }
+      }
+    },
+    "agentmcp.notice.probe_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking a server starts its program for a few seconds: that is off on this computer, run `session_remote.py mcp --health allow` there."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobar un servidor inicia su programa unos segundos: está apagado en este ordenador, ejecuta `session_remote.py mcp --health allow` allí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifier un serveur démarre son programme quelques secondes : c’est éteint sur cet ordinateur, lance `session_remote.py mcp --health allow` là-bas."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查服务器会启动其程序几秒钟：此电脑上已关闭，请在那台电脑上运行 `session_remote.py mcp --health allow`。"
+          }
+        }
+      }
+    },
+    "agentmcp.failure.untrusted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This folder holds code from a pull request that may come from a fork, or git cannot vouch for it: nothing is started there."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta carpeta contiene código de una pull request que puede venir de un fork, o git no puede responder por ella: no se inicia nada allí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce dossier contient le code d’une pull request qui peut venir d’un fork, ou git ne peut pas répondre de lui : rien n’y est démarré."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个文件夹含有可能来自 fork 的拉取请求代码，或 git 无法担保它：这里不会启动任何东西。"
+          }
+        }
+      }
+    },
+    "agentmcp.failure.not_approved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This server comes from a file of the repository and your own agent has not approved it for this folder: approve it in Claude Code (or trust the project in Codex) first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servidor viene de un archivo del repositorio y tu propio agente no lo ha aprobado para esta carpeta: apruébalo primero en Claude Code (o confía en el proyecto en Codex)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce serveur vient d’un fichier du dépôt et ton propre agent ne l’a pas approuvé pour ce dossier : approuve-le d’abord dans Claude Code (ou fais confiance au projet dans Codex)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个服务器来自仓库里的文件，而你自己的智能体还没有为这个文件夹批准它：请先在 Claude Code 中批准（或在 Codex 中信任该项目）。"
+          }
+        }
+      }
+    },
     "agentmcp.footer" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The runner only reads the files of Claude Code and Codex: nothing is started, and no command, address or variable leaves the computer. Turning a server off applies to the sessions started from the app only and never touches the agent’s configuration."
+            "value" : "The runner only reads the files of Claude Code and Codex: nothing is started until you check a server, and no command, address or variable leaves the computer. Turning a server off applies to the sessions started from the app only and never touches the agent’s configuration."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El runner solo lee los archivos de Claude Code y Codex: no se inicia nada y ningún comando, dirección o variable sale del ordenador. Apagar un servidor solo vale para las sesiones lanzadas desde la app y nunca toca la configuración del agente."
+            "value" : "El runner solo lee los archivos de Claude Code y Codex: no se inicia nada hasta que compruebas un servidor y ningún comando, dirección o variable sale del ordenador. Apagar un servidor solo vale para las sesiones lanzadas desde la app y nunca toca la configuración del agente."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le runner lit seulement les fichiers de Claude Code et de Codex : rien n’est démarré, et aucune commande, adresse ou variable ne quitte l’ordinateur. Éteindre un serveur ne vaut que pour les sessions lancées depuis l’app, sans toucher à la configuration de l’agent."
+            "value" : "Le runner lit seulement les fichiers de Claude Code et de Codex : rien n’est démarré tant que tu ne vérifies pas un serveur, et aucune commande, adresse ou variable ne quitte l’ordinateur. Éteindre un serveur ne vaut que pour les sessions lancées depuis l’app, sans toucher à la configuration de l’agent."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "runner 只读取 Claude Code 和 Codex 的文件：不会启动任何东西，也没有命令、地址或变量离开电脑。关闭服务器只对从应用启动的会话有效，绝不会改动智能体自己的配置。"
+            "value" : "runner 只读取 Claude Code 和 Codex 的文件：在你检查某个服务器之前不会启动任何东西，也没有命令、地址或变量离开电脑。关闭服务器只对从应用启动的会话有效，绝不会改动智能体自己的配置。"
           }
         }
       }

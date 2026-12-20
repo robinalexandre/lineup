@@ -114,6 +114,7 @@ def test_a_scan_is_handed_over_once_and_kept_clean(client, app_token, runner):
         "transport",
         "health",
         "off",
+        "checked",
     }
     assert first["origin"] == "~/.claude.json"
     assert second["transport"] is None and second["health"] == "unknown" and second["off"] is False

@@ -49,14 +49,25 @@ enum AgentMcpCopy {
     static func failure(_ request: McpRequest) -> String? {
         guard request.state.isFailure else { return nil }
         let code = request.state == .expired ? "expired" : (request.code ?? "")
-        let known = ["set_off", "not_found", "unsupported_name", "error", "expired"]
+        let known = ["set_off", "not_found", "unsupported_name", "error", "expired", "probe_off", "untrusted", "not_approved"]
         return named("agentmcp.failure.\(known.contains(code) ? code : "other")")
+    }
+
+    /// The word a real check came back with.
+    static func checked(_ checked: McpChecked) -> String {
+        switch checked {
+        case .ok: string("agentmcp.checked.ok")
+        case .signIn: string("agentmcp.checked.sign_in")
+        case .failed: string("agentmcp.checked.failed")
+        case .unknown: string("agentmcp.checked.unknown")
+        }
     }
 
     /// What a refused change means: the computer's own switch, a server no longer listed, or the
     /// app's usual words (a device that is not trusted, no network...).
     static func message(for error: APIError) -> String {
         if case .server(409, "mcp_set_off"?, _) = error { return named("agentmcp.failure.set_off") }
+        if case .server(409, "health_off"?, _) = error { return named("agentmcp.failure.probe_off") }
         if case .notFound = error { return named("agentmcp.failure.not_found") }
         return SessionsRemoteCopy.message(for: error)
     }
@@ -152,6 +163,7 @@ struct AgentMcpSections: View {
         if view.runner == .needsUpdate { lines.append(AgentMcpCopy.named("agentmcp.notice.needs_update")) }
         if view.runner == .offline { lines.append(AgentMcpCopy.named("agentmcp.notice.offline")) }
         if view.allow == .off { lines.append(AgentMcpCopy.named("agentmcp.notice.switch_off")) }
+        if view.probe == .off { lines.append(AgentMcpCopy.named("agentmcp.notice.probe_off")) }
         if view.truncated { lines.append(AgentMcpCopy.named("agentmcp.truncated")) }
         return lines
     }
@@ -184,13 +196,21 @@ struct AgentMcpSections: View {
     private func row(_ server: McpServer, view: AgentMcp) -> some View {
         let request = view.request("set", target: McpRequest.setTarget(agent: server.agent, name: server.name, off: !server.off))
         let working = request?.state.isWaiting == true
+        let probe = view.request("health", target: McpRequest.checkTarget(agent: server.agent, folder: server.folder, name: server.name))
+        let checking = probe?.state.isWaiting == true
         return VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(server.name).font(.hub.rowTitle)
             Text(AgentMcpCopy.facts(server)).font(.hub.footnote).foregroundStyle(.secondary)
             if server.off {
                 Text(AgentMcpCopy.string("agentmcp.off")).font(.hub.footnote.weight(.semibold))
             }
+            if let checked = server.checked {
+                Text(AgentMcpCopy.checked(checked.state)).font(.hub.footnote.weight(.semibold))
+            }
             if let request, let failed = AgentMcpCopy.failure(request) {
+                Text(failed).font(.hub.footnote).foregroundStyle(Color.hub.statusAttentionText)
+            }
+            if let probe, let failed = AgentMcpCopy.failure(probe) {
                 Text(failed).font(.hub.footnote).foregroundStyle(Color.hub.statusAttentionText)
             }
             if working {
@@ -200,6 +220,18 @@ struct AgentMcpSections: View {
                     asking = Change(server: server, off: !server.off)
                 }
                 .disabled(!view.canSet)
+                .frame(minHeight: 44, alignment: .leading)
+            }
+            if checking {
+                HStack(spacing: Spacing.s) {
+                    ProgressView().controlSize(.small)
+                    Text(AgentMcpCopy.string("agentmcp.checking")).font(.hub.footnote).foregroundStyle(.secondary)
+                }
+            } else {
+                Button(AgentMcpCopy.string("agentmcp.check")) {
+                    run { () async throws(APIError) in try await store.check(machine: machine, server: server) }
+                }
+                .disabled(!view.canCheck)
                 .frame(minHeight: 44, alignment: .leading)
             }
         }

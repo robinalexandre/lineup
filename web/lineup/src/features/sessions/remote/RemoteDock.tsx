@@ -105,6 +105,9 @@ import {
 import { ContinueButton, QueueActions, waitingOf } from './QueueActions';
 import { QuickCommandBar } from './QuickCommands';
 import { ShellConfirmDialog } from './ShellConfirmDialog';
+import { offersSessionGit } from '../../../api/sessionGit';
+import { GitDialog } from '../git/GitDialog';
+import { gitCopy } from '../git/copy';
 import { TerminalDialog } from './TerminalDialog';
 import { terminalCopy } from './terminalCopy';
 import { takeOverAgreed, TakeOverDialog } from './TakeOver';
@@ -433,6 +436,7 @@ function Composer({
   const [shellHint, setShellHint] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalHint, setTerminalHint] = useState(false);
+  const [gitOpen, setGitOpen] = useState(false);
   const history = promptHistory.use()[sessionId] ?? [];
   const [recall, setRecall] = useState<Recall | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -850,6 +854,11 @@ function Composer({
             {terminalCopy.open}
           </button>
         ) : null}
+        {offersSessionGit() && !blocker ? (
+          <button type="button" className="button button--plain remote-composer__terminal" title={gitCopy.openHelp} onClick={() => setGitOpen(true)}>
+            {gitCopy.open}
+          </button>
+        ) : null}
         {takesImages && !inShell ? (
           <>
             <input
@@ -1089,6 +1098,7 @@ function Composer({
       {terminalOpen ? (
         <TerminalDialog sessionId={sessionId} machine={machineName(machine)} onClose={() => setTerminalOpen(false)} />
       ) : null}
+      {gitOpen ? <GitDialog sessionId={sessionId} machine={machineName(machine)} onClose={() => setGitOpen(false)} /> : null}
       {confirming && session ? (
         <ShellConfirmDialog
           command={toConfirm}

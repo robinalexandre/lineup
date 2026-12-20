@@ -108,7 +108,7 @@ export const FEATURES = [
   'computers_mcp',
   // A session's dev servers, opened at the computer's own address and stopped from a trusted device (§8.15).
   'sessions_dev_servers',
-  // Commit, push and open a pull request from a session's folder (§8.19): the web app shows none.
+  // Commit, push and open a pull request from a session's folder (§8.19), with texts drafted from the diff.
   'sessions_git',
   // A session's waiting messages edited, moved and merged, a failed one that pauses the queue, Continue
   // after a cut-off reply and one sub-agent or task stopped (§8.17): absent before, and none of it shows.

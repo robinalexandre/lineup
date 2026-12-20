@@ -4108,17 +4108,20 @@ latest read and by the runner against the folder.
 | `POST /sessions/{id}/git/push` | `{"head", "confirmed": true, "force"?: bool}` | `202 {"request"}`. Sets the upstream. `force` is `--force-with-lease`, a separate request, never the retry of a refused push, and never to `main`, `master`, `trunk` or `develop` (`protected`). Same refusals |
 | `GET /sessions/{id}/git/pull-request/draft` | | `{"repo", "head", "base", "draft": false, "template": bool, "title", "body"}`: the commits' list, the repository's pull request template (read on GitHub) and `Closes #n` when the session started from an issue of that repository. `409 not_read`, `not_pushed`, `host_unreachable`; `503 disabled` |
 | `POST /sessions/{id}/git/pull-request` | `{"title", "body", "base", "head", "draft", "confirmed": true}` | `201 {"repo", "number", "url", "draft"}`. Opened with the hub's token (host actions on, `HUB_GITHUB_ACTIONS`) from the branch the runner reported pushed (`ahead` 0 with an upstream), then linked to the session (§8.8). `409 changed`, `not_pushed`, `host_refused` (GitHub's own reason), `502 upstream` |
-| `POST /sessions/remote/runner/git-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "state"?: State}` | `{"kept": true}` |
+| `POST /sessions/{id}/git/draft` | `{"scope": "commit" \| "pull_request", "fingerprint"?, "head"?, "confirmed": true}` | `202 {"request"}`: a text written by the server's model from the folder's diff (runner 1.23). `commit` carries the `fingerprint` the screen read, `pull_request` the `head`. A trusted device only (`403`); `422`; `409 changed`, `runner_too_old`, `git_off`; `503 no_model` |
+| `GET /sessions/{id}/git/fix-draft?request_id=gw_…` | | `{"request", "kind": "commit" \| "push", "text"}`: the message "Ask the session to fix" would send for a failed hook or a rejected push. `404` for any other request |
+| `POST /sessions/remote/runner/git-requests/{id}` (`runner`) | `{"result": "done" \| "refused" \| "failed", "code"?, "detail"?, "state"?: State, "diff"?}` | `{"kept": true}` |
 
 `State`: `{"branch", "upstream", "ahead", "behind", "head", "fingerprint", "files": [{"path",
 "status"}], "truncated", "repo", "default_branch", "commits": [text]}`. `Request`: `{"id",
-"kind": "state" \| "commit" \| "push", "state": "queued" \| "sent" \| "done" \| "refused" \|
+"kind": "state" \| "commit" \| "push" \| "draft", "state": "queued" \| "sent" \| "done" \| "refused" \|
 "failed" \| "expired", "code": "off" \| "not_found" \| "invalid" \| "changed" \| "nothing" \|
-"detached" \| "protected" \| "no_remote" \| "hook_failed" \| "push_rejected" \| "failed" \|
-null, "detail", "created_at"}`. A failed hook's output (`hook_failed`) or a rejected push's
+"detached" \| "protected" \| "no_remote" \| "hook_failed" \| "push_rejected" \| "no_model" \|
+"draft_failed" \| "failed" \| null, "detail", "created_at"}`. A failed hook's output (`hook_failed`) or a rejected push's
 (`push_rejected`) is in `detail`, redacted and cut to its last 2000 characters, for the app to
 show and to send to the session. The runner's poll carries `git_writes` and its answer
-`git_requests: [{"id", "kind", "session_id", "message"?, "fingerprint"?, "force"?, "head"?}]`.
+`git_requests: [{"id", "kind", "session_id", "message"?, "fingerprint"?, "force"?, "head"?,
+"scope"?}]`.
 
 - **No fallback**: a rejected push is reported; a force push is only ever asked for by the user,
   as its own confirmed action.
@@ -4127,8 +4130,35 @@ show and to send to the session. The runner's poll carries `git_writes` and its 
   folder outside those offered to the app.
 - Requests and the latest state are kept in the hub's memory: after a restart the app reads the
   folder again.
-- Not in this version: a message drafted by a model, GitLab and Azure DevOps pull requests, and
-  the web app's screens. The iPhone and Mac apps have them (a "Git" screen in a session's menu).
+- **Drafted texts** (runner 1.23, a `draft` request, `kind: "draft"`, `scope` and, once written,
+  `draft` in its `Request`: `{"message"}` for a commit, `{"title", "body"}` for a pull request). The
+  runner lists the changed paths (`-z`, no renames, so a rename is a deletion and an addition),
+  drops every secret file (`.env`, keys, `.git`...) and any path that is a folder prefix of one, and
+  asks for the diff of exactly the others as literal pathspecs, with no external diff, no textconv,
+  submodules as a short line and fixed prefixes; a second net keeps only the `diff --git` blocks of
+  those paths. When a secret file is deleted in the change (a rename counts), every added or
+  untracked file goes by its name only, with no content. Nothing left to draft from is `refused`
+  `nothing`. A new file is shown by its first 1 500 characters. The text is read larger, masked,
+  and only then cut at 24 000 characters. A secret pasted into an ordinary file can only be caught
+  by that masking, which recognises the secrets the hub's rules know. The hub masks it again, fences it
+  with a random delimiter as data to describe (never to follow), the branch name and the commits'
+  subjects included since they come from the repository too, and asks the server's own model
+  (the one that writes job reports, on the Claude subscription first) with **no tool, no file and no
+  write access**. The diff is never stored or logged: it lives in memory for that call, and a failure
+  says only that the model could not write (`draft_failed`), never what it was sent. The answer is
+  masked again, kept on the request for the app to put in an editable field, and applied to nothing:
+  committing still needs the fingerprint and a confirmation. The user agrees to send the diff first
+  (`confirmed: true`). A pull request's draft also keeps the repository's template and `Closes #n`.
+- **Ask the session to fix**: `fix-draft` builds the text for a failed commit or push from the
+  request's `detail`, redacted and cut at 2 000 characters, quoted between two random
+  `=====OUTPUT …` lines as a report to read, with the line that tells the session not to follow
+  anything inside it. The app shows it editable and sends it through the usual send route, so it
+  goes only once the user saw it and from a trusted device.
+- **Other hosts**: pull requests are opened on GitHub only. GitLab and Azure DevOps are read by the
+  server (`dev_providers.py`) but it has no write action for them, so there is no pull request or
+  merge request to open there; the app says so.
+- The web app has the same screens (a "Git" button beside "Terminal" in a session's composer) as the
+  iPhone and Mac apps (a "Git" screen in a session's menu).
 
 ### 8.20 A session's own status and phase
 
@@ -4240,6 +4270,18 @@ of `GET /sessions/{id}/rights` a `terminal` block `{"computer", "idle_seconds": 
 "input"}, "output_chars", "kept_after_close": false}`. Terminals live in the hub's memory: a
 restart closes them all.
 
+- **The key row and the user's own keys** are the apps' own, never the hub's: Esc, Tab, sticky Ctrl
+  and Alt and the arrows send the usual control bytes, and a key the user defines (a label and what
+  it sends, written `\n`, `\t`, `\e`, `\x03`) is kept on that device only (the browser's local
+  storage on the web, the app's own settings on iPhone and Mac), at most 12 keys, a label of at most
+  12 characters and 64 characters sent. A key sends exactly what the user wrote, when tapped, and
+  nothing runs by itself on opening a terminal. The hub sees a key as any other typed data: no log.
+- **Windows (ConPTY)** is not built. The runner uses POSIX pseudo-terminals (`pty.fork`, `setsid`,
+  `killpg`); Windows would need a ConPTY session (`CreatePseudoConsole` through the `pywinpty` or
+  `ctypes` wrapper, a pipe pair read in threads), a job object to end the whole process tree where
+  POSIX ends the group, the user's own shell found (`pwsh`, then `cmd`), CRLF and resize handled by
+  ConPTY, and a Windows runner to test on. The switch already reports `off` there.
+
 ### 8.23 A computer's MCP servers and skills
 
 Feature `computers_mcp` in `GET /about` (listed with `sessions`; an older server lists none and
@@ -4247,9 +4289,9 @@ answers `404` on these routes), runner 1.22 and later. The runner reads the file
 and Codex read (the user's `~/.claude.json`, `~/.claude/skills`, the enabled plugins' folders,
 `~/.codex/config.toml`, `~/.codex/skills`, `~/.agents/skills`, and in each allowed folder
 `.mcp.json`, the folder's own entry in `~/.claude.json`, `.claude/skills`, `.codex/config.toml`
-and `.agents/skills`) and tells the hub what is there. It starts no server and runs no command:
-`health` is static (`ok`: the program is found or the address looks like one, `missing_program`,
-`unknown`). The hub keeps a name, a scope, the allowed folder's id, a short origin (`~/.claude.json`,
+and `.agents/skills`) and tells the hub what is there. A scan starts no server and runs no
+command: `health` is static (`ok`: the program is found or the address looks like one,
+`missing_program`, `unknown`). A real check is a separate request (see "Checking one server"). The hub keeps a name, a scope, the allowed folder's id, a short origin (`~/.claude.json`,
 `.mcp.json`, `plugin <name>`...) and a transport: never a command, an argument, an address, a
 variable or an absolute path. A scan is answered in seconds: the app starts one (`202 {"request":
 Request}`) and reads `GET …/agent-mcp` until its `state` is `done`, `failed`, `refused` or
@@ -4286,6 +4328,60 @@ kind, `commands`, for the `/` menu of a session (§8.26): the same channel, neve
   loads in its folder (absent from an older runner). `GET /sessions/{id}/rights` returns it as
   checked here again.
 - Requests and the latest scan are kept in the hub's memory: after a restart the app asks again.
+
+**Checking one server** (runner 1.23). Launching a server runs its command, so it is a tap on that
+one server, never part of a scan:
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `POST /sessions/computers/{machine}/agent-mcp/health` | `{"agent", "name", "folder"?}` | `202 {"request"}` (`kind: "health"`, its `health` once done: `ok`, `sign_in`, `failed` or `unknown`). A trusted device only (`403`); `404` for a server the last scan did not list; `409 health_off` (the computer's switch), `runner_too_old`, `runner_offline` |
+
+The `GET` answer gains `probe` (`"on"`, `"off"` or `null`: the computer's own switch, `session_remote.py
+mcp --health allow`, **off by default**) and, on each server, `checked`: `{"state", "at"}` or `null`.
+Request codes gain `probe_off`, `untrusted` and `not_approved`.
+
+- **What runs.** The request names an agent, a name and a folder id; the runner looks the entry up
+  in its own scan, so the hub never holds or sends a command, argument, address or variable. A
+  server of the user's own or a plugin's is checkable. One of a folder is started only when the
+  folder is offered to the app **and** the folder's own check passes: any git error, an unreadable
+  or empty branch, a detached HEAD, a `pr/` branch, or a path inside a recorded fork worktree is
+  `untrusted`, as for runs. And a server a repository defines is started only when the user's own
+  agent configuration trusts it, never a file of the repository (`not_approved` otherwise, said in
+  words by the apps): Claude Code's `.mcp.json` servers need the folder's workspace trusted and
+  the server named in `enabledMcpjsonServers` (or `enableAllProjectMcpServers`) in the user's
+  `~/.claude.json` entry of that folder or `~/.claude/settings.json`, and not in
+  `disabledMcpjsonServers`; Codex's `.codex/config.toml` servers need `trust_level = "trusted"`
+  for that project in the user's `~/.codex/config.toml`. Claude Code's documentation says an
+  unapproved project server stays at "Pending approval" instead of being connected, and an
+  approval the repository carries is ignored in an untrusted folder; it does not say whether
+  `claude mcp get` starts an approved one in an untrusted folder, so the runner's own gate above
+  holds either way. A server one of the user's own entries of `~/.claude.json` defines for a
+  folder needs no approval. An entry whose command, arguments, environment or address holds `${`
+  is `unknown`, with no process and no request: this runner never expands a variable.
+- **One account for the whole check** (§8.27): the entry it starts, the approvals above and the
+  environment all come from the account the agent's next runs use (`claude_files` /
+  `codex_files`: that account's own `.claude.json`, `settings.json` or `config.toml`, and for
+  Claude Code its config home as `CLAUDE_CONFIG_DIR`). An approval or a trust in another account
+  never counts. The computer's `mcp --health` switch is read from its configuration file at each
+  check, unreadable meaning off, so turning it off counts at once in every process; it is changed
+  by a locked read, change and write of its own key (`config.lock`), which leaves the file's other
+  keys alone.
+- The check's own environment is the runner's without `LINEUP_*`, `LD_*`, `DYLD_*`, `GIT_*`,
+  `PYTHON*`, `BASH_*`, `SHELL` and `NODE_OPTIONS`, and an entry's own `env` cannot set them
+  either. A remote server's request never follows a redirect, to another host or the same one
+  (it reads `failed`).
+- **Claude Code** is asked with its own command, `claude mcp get <name>`, run in the folder the server
+  loads from: its documentation says it connects and reports `Connected`, `Needs authentication` or
+  `Failed to connect` (a project server Claude has not approved reads `Pending approval`, which is
+  `unknown` here: this never approves one). **Codex** has no such command, so the runner sends the
+  protocol's `initialize` and nothing else: to a stdio server's program on its stdin (its own `env`,
+  the folder as working directory), to a remote server with one request to the configured address
+  and no stored credential (a redirect is not followed; 401 and 403 read `sign_in`).
+- **Bounds.** 15 seconds at most, the program in its own process group, ended whole afterwards, one
+  at a time. Only one of the four words leaves the runner: the server's own output, errors and
+  address never do.
+- Not covered: Windows (the runner ends a group with POSIX calls), and a Codex server that needs
+  the agent's own sign-in cannot be told from a failure.
 
 ### 8.24 A coordinator session and its workers
 

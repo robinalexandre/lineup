@@ -9,10 +9,13 @@ import SwiftUI
 struct SessionGitFailure: Equatable {
     var text: String
     var detail: String?
+    /// The request a failed hook or a rejected push belongs to: what "Ask the session to fix" is for.
+    var fixableRequest: String?
 
-    init(text: String, detail: String? = nil) {
+    init(text: String, detail: String? = nil, fixableRequest: String? = nil) {
         self.text = text
         self.detail = detail
+        self.fixableRequest = fixableRequest
     }
 
     /// A request the runner settled without doing it, or did not settle in time.
@@ -22,9 +25,15 @@ struct SessionGitFailure: Equatable {
         } else if request.state == .expired {
             self.init(text: SessionsCopy.string("sessions.git.request.expired"))
         } else {
-            self.init(text: SessionGitCopy.words(for: request), detail: request.detail)
+            let fixable = request.code == "hook_failed" || request.code == "push_rejected"
+            self.init(text: SessionGitCopy.words(for: request), detail: request.detail, fixableRequest: fixable ? request.id : nil)
         }
     }
+}
+
+/// The request a fix message is for, as a sheet item.
+struct GitFixTarget: Identifiable, Equatable {
+    let id: String
 }
 
 /// What the runner said, shown as it said it: monospaced, selectable, scrolling.
@@ -46,6 +55,8 @@ private struct GitOutput: View {
 
 private struct GitFailureView: View {
     let failure: SessionGitFailure
+    /// Opens the message that asks the session to fix a failed hook or a rejected push.
+    var onFix: ((String) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
@@ -55,7 +66,99 @@ private struct GitFailureView: View {
             if let detail = failure.detail {
                 GitOutput(text: detail)
             }
+            if let request = failure.fixableRequest, let onFix {
+                Button(SessionsCopy.string("sessions.git.fix.action"), systemImage: "wrench.and.screwdriver") { onFix(request) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+            }
         }
+    }
+}
+
+/// The message "Ask the session to fix" would send: read from the hub (the output quoted as data),
+/// editable, and sent through the usual send route only when the user taps Send.
+struct SessionGitFixSheet: View {
+    let sessionID: String
+    let machine: String
+    let requestID: String
+
+    @Environment(SessionGitStore.self) private var store
+    @Environment(SessionsRemoteStore.self) private var remote
+    @Environment(ToastCenter.self) private var toasts
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var loaded = false
+    @State private var problem: String?
+    @State private var isSending = false
+
+    var body: some View {
+        Form {
+            Section {
+                if loaded {
+                    TextField(SessionsCopy.string("sessions.git.fix.field"), text: $text, axis: .vertical)
+                        .lineLimit(8...20)
+                        .font(.hub.ref(.footnote))
+                        .disabled(isSending)
+                } else if problem == nil {
+                    HStack(spacing: Spacing.s) {
+                        ProgressView().controlSize(.small)
+                        Text(SessionsCopy.string("sessions.git.fix.loading"))
+                    }
+                }
+            } header: {
+                Text(SessionsCopy.string("sessions.git.fix.field"))
+            } footer: {
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    if let problem { Text(problem).foregroundStyle(Color.hub.statusAttentionText) }
+                    Text(SessionsCopy.string("sessions.git.fix.footnote"))
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(SessionsCopy.string("sessions.git.fix.title"))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(CommonCopy.cancel, systemImage: "xmark") { dismiss() }.devSheetButton().disabled(isSending)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(SessionsCopy.string("sessions.git.fix.send"), systemImage: "paperplane") { Task { await send() } }
+                    .devProminent()
+                    .devSheetButton()
+                    .disabled(!loaded || isSending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .task { await load() }
+        .interactiveDismissDisabled(isSending)
+        #if os(macOS)
+        .frame(minWidth: 480, minHeight: 400)
+        #endif
+    }
+
+    private func load() async {
+        do {
+            text = try await store.fixText(session: sessionID, request: requestID).text
+            loaded = true
+        } catch {
+            guard error != .cancelled else { return }
+            problem = SessionGitCopy.message(error)
+        }
+    }
+
+    private func send() async {
+        isSending = true
+        defer { isSending = false }
+        let message = RemoteSend(sessionID: sessionID, text: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        let outcome = await remote.send(
+            message, key: UUID().uuidString.lowercased(), machine: machine, label: SessionsRemoteCopy.messageLabel(message.text))
+        if case .rolledBack(let error) = outcome, error != .cancelled {
+            problem = SessionsRemoteCopy.message(for: error)
+            return
+        }
+        toasts.show(ToastItem(SessionsCopy.string("sessions.git.fix.sent"), symbol: "paperplane", duration: 3))
+        dismiss()
     }
 }
 
@@ -66,6 +169,8 @@ private struct GitFailureView: View {
 /// A hook that refuses the commit shows its output here.
 struct SessionGitCommitSheet: View {
     let sessionID: String
+    /// The session's computer, for "Ask the session to fix".
+    let machine: String
     /// What the screen read; its fingerprint goes with the write.
     let state: SessionGitState
 
@@ -74,6 +179,9 @@ struct SessionGitCommitSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var message = ""
     @State private var isSending = false
+    @State private var isDrafting = false
+    @State private var confirmsDraft = false
+    @State private var fixing: GitFixTarget?
     @State private var failure: SessionGitFailure?
     /// One key per attempt: a retry after a lost answer commits once.
     @State private var key = UUID().uuidString.lowercased()
@@ -114,7 +222,15 @@ struct SessionGitCommitSheet: View {
                     .font(.hub.ref(.footnote))
                     .multilineTextAlignment(.leading)
                     .typesettingLanguage(.explicit(.init(identifier: "en")))
-                    .disabled(isSending)
+                    .disabled(isSending || isDrafting)
+                Button(SessionsCopy.string("sessions.git.draft.action"), systemImage: "sparkles") { confirmsDraft = true }
+                    .disabled(isSending || isDrafting || !state.canCommit)
+                if isDrafting {
+                    HStack(spacing: Spacing.s) {
+                        ProgressView().controlSize(.small)
+                        Text(SessionsCopy.string("sessions.git.draft.working"))
+                    }
+                }
             } header: {
                 Text(SessionsCopy.string("sessions.git.commit.message"))
             } footer: {
@@ -123,7 +239,7 @@ struct SessionGitCommitSheet: View {
                         Text(SessionsCopy.string("sessions.git.commit.message.too_long \(GitCommitBody.maxMessage)"))
                             .foregroundStyle(Color.hub.statusAttentionText)
                     }
-                    if let failure { GitFailureView(failure: failure) }
+                    if let failure { GitFailureView(failure: failure, onFix: { fixing = GitFixTarget(id: $0) }) }
                     if isSending {
                         HStack(spacing: Spacing.s) {
                             ProgressView().controlSize(.small)
@@ -134,6 +250,17 @@ struct SessionGitCommitSheet: View {
             }
         }
         .formStyle(.grouped)
+        .confirmationDialog(
+            SessionsCopy.string("sessions.git.draft.confirm"), isPresented: $confirmsDraft, titleVisibility: .visible
+        ) {
+            Button(SessionsCopy.string("sessions.git.draft.confirm.action")) { Task { await draft() } }
+            Button(CommonCopy.cancel, role: .cancel) {}
+        } message: {
+            Text(SessionsCopy.string("sessions.git.draft.confirm.detail"))
+        }
+        .sheet(item: $fixing) { target in
+            NavigationStack { SessionGitFixSheet(sessionID: sessionID, machine: machine, requestID: target.id) }
+        }
         .navigationTitle(SessionsCopy.string("sessions.git.commit.title"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -156,6 +283,26 @@ struct SessionGitCommitSheet: View {
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 480)
         #endif
+    }
+
+    /// The server's model writes a message from the diff; it fills the field, nothing more.
+    private func draft() async {
+        isDrafting = true
+        failure = nil
+        defer { isDrafting = false }
+        do {
+            let body = GitDraftBody(scope: .commit, fingerprint: state.fingerprint)
+            let request = try await store.draftText(session: sessionID, body, key: UUID().uuidString.lowercased())
+            if request.state == .done, let written = request.drafted?.message {
+                message = String(written.prefix(GitCommitBody.maxMessage))
+            } else {
+                failure = SessionGitFailure(request)
+            }
+        } catch {
+            guard error != .cancelled else { return }
+            failure = SessionGitFailure(text: SessionGitCopy.message(error))
+            if SessionGitCopy.isMoved(error) { await store.load(session: sessionID) }
+        }
     }
 
     private func send() async {
@@ -188,6 +335,7 @@ struct SessionGitCommitSheet: View {
 /// destructive confirmation, and is never offered for `main`, `master`, `trunk` or `develop`.
 struct SessionGitPushSheet: View {
     let sessionID: String
+    let machine: String
     let state: SessionGitState
     let force: Bool
 
@@ -195,6 +343,7 @@ struct SessionGitPushSheet: View {
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.dismiss) private var dismiss
     @State private var isSending = false
+    @State private var fixing: GitFixTarget?
     @State private var confirmsForce = false
     @State private var failure: SessionGitFailure?
     @State private var key = UUID().uuidString.lowercased()
@@ -228,7 +377,7 @@ struct SessionGitPushSheet: View {
                         Text(SessionsCopy.string("sessions.git.force.protected"))
                             .foregroundStyle(Color.hub.statusAttentionText)
                     }
-                    if let failure { GitFailureView(failure: failure) }
+                    if let failure { GitFailureView(failure: failure, onFix: { fixing = GitFixTarget(id: $0) }) }
                     if isSending {
                         HStack(spacing: Spacing.s) {
                             ProgressView().controlSize(.small)
@@ -239,6 +388,9 @@ struct SessionGitPushSheet: View {
             }
         }
         .formStyle(.grouped)
+        .sheet(item: $fixing) { target in
+            NavigationStack { SessionGitFixSheet(sessionID: sessionID, machine: machine, requestID: target.id) }
+        }
         .navigationTitle(SessionsCopy.string(force ? "sessions.git.force.title" : "sessions.git.push.title"))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -328,6 +480,8 @@ struct SessionGitPullRequestSheet: View {
     @State private var base = ""
     @State private var isDraft = false
     @State private var isSending = false
+    @State private var isDrafting = false
+    @State private var confirmsDraft = false
     @State private var problem: String?
     @State private var key = UUID().uuidString.lowercased()
 
@@ -388,6 +542,14 @@ struct SessionGitPullRequestSheet: View {
             }
         }
         .task { if phase == .loading { await load() } }
+        .confirmationDialog(
+            SessionsCopy.string("sessions.git.draft.confirm"), isPresented: $confirmsDraft, titleVisibility: .visible
+        ) {
+            Button(SessionsCopy.string("sessions.git.draft.confirm.action")) { Task { await draftWithModel() } }
+            Button(CommonCopy.cancel, role: .cancel) {}
+        } message: {
+            Text(SessionsCopy.string("sessions.git.draft.confirm.detail"))
+        }
         .interactiveDismissDisabled(isSending)
         .sensoryFeedback(.error, trigger: problem) { _, new in new != nil }
         #if os(macOS)
@@ -421,6 +583,14 @@ struct SessionGitPullRequestSheet: View {
                     .disabled(isSending)
                 Toggle(SessionsCopy.string("sessions.git.pr.field.draft"), isOn: $isDraft)
                     .disabled(isSending)
+                Button(SessionsCopy.string("sessions.git.draft.action"), systemImage: "sparkles") { confirmsDraft = true }
+                    .disabled(isSending || isDrafting)
+                if isDrafting {
+                    HStack(spacing: Spacing.s) {
+                        ProgressView().controlSize(.small)
+                        Text(SessionsCopy.string("sessions.git.draft.working"))
+                    }
+                }
             }
             Section {
                 TextField(SessionsCopy.string("sessions.git.pr.field.body"), text: $prBody, axis: .vertical)
@@ -476,6 +646,28 @@ struct SessionGitPullRequestSheet: View {
         } catch {
             guard error != .cancelled else { return }
             phase = .failed(SessionGitCopy.message(error))
+        }
+    }
+
+    /// The server's model writes a title and a description from the branch's diff; they fill the
+    /// fields, the template and `Closes #n` kept, and nothing is opened.
+    private func draftWithModel() async {
+        isDrafting = true
+        problem = nil
+        defer { isDrafting = false }
+        do {
+            let request = try await store.draftText(
+                session: sessionID, GitDraftBody(scope: .pullRequest, head: state.head), key: UUID().uuidString.lowercased())
+            if request.state == .done, let written = request.drafted {
+                if let newTitle = written.title { title = newTitle }
+                if let newBody = written.body { prBody = newBody }
+            } else {
+                problem = SessionGitFailure(request).text
+            }
+        } catch {
+            guard error != .cancelled else { return }
+            problem = SessionGitCopy.message(error)
+            if SessionGitCopy.isMoved(error) { await store.load(session: sessionID) }
         }
     }
 

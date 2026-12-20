@@ -18,8 +18,15 @@ struct TerminalSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(ToastCenter.self) private var toasts
     @AppStorage("sessions.terminal.fontSize") private var fontSize = 13.0
+    /// The user's own keys, kept on this device only (never sent to the hub): at most 12.
+    @AppStorage("sessions.terminal.customKeys") private var storedKeys = "[]"
+    @State private var addingKey = false
+    @State private var newLabel = ""
+    @State private var newKeys = ""
 
     private static let sizes: [Double] = [10, 12, 13, 14, 16, 18, 22]
+
+    private var customKeys: [TerminalCustomKey] { TerminalCustomKeys.decode(storedKeys) }
 
     init(launch: TerminalLaunch, store: SessionsRemoteStore) {
         _session = State(initialValue: TerminalSession(sessionID: launch.sessionID, machine: launch.machine, store: store))
@@ -58,6 +65,18 @@ struct TerminalSheet: View {
         }
         .onDisappear { session.close() }
         .interactiveDismissDisabled(session.isLive)
+        .alert(SessionsCopy.string("sessions.terminal.key.add"), isPresented: $addingKey) {
+            TextField(SessionsCopy.string("sessions.terminal.key.label"), text: $newLabel)
+            TextField(SessionsCopy.string("sessions.terminal.key.sends"), text: $newKeys)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+            Button(SessionsCopy.string("sessions.terminal.key.save")) { saveKey() }
+            Button(CommonCopy.cancel, role: .cancel) { newLabel = ""; newKeys = "" }
+        } message: {
+            Text(SessionsCopy.string("sessions.terminal.key.help"))
+        }
     }
 
     // MARK: Parts
@@ -93,6 +112,19 @@ struct TerminalSheet: View {
                 arrow("arrow.down", label: "sessions.terminal.down", keys: TerminalKeys.down)
                 arrow("arrow.up", label: "sessions.terminal.up", keys: TerminalKeys.up)
                 arrow("arrow.right", label: "sessions.terminal.right", keys: TerminalKeys.right)
+                Divider().frame(height: 20)
+                ForEach(customKeys) { custom in
+                    key(custom.label) { session.press(custom.data) }
+                        .contextMenu {
+                            Button(SessionsCopy.string("sessions.terminal.key.remove \(custom.label)"), role: .destructive) { remove(custom) }
+                        }
+                        .accessibilityHint(Text(SessionsCopy.string("sessions.terminal.key.hint")))
+                }
+                if customKeys.count < TerminalCustomKeys.maxCount {
+                    Button(SessionsCopy.string("sessions.terminal.key.add"), systemImage: "plus") { addingKey = true }
+                        .labelStyle(.iconOnly)
+                        .accessibilityLabel(SessionsCopy.string("sessions.terminal.key.add"))
+                }
                 Divider().frame(height: 20)
                 key(SessionsCopy.string("sessions.terminal.copy"), action: copySelection)
                 key(SessionsCopy.string("sessions.terminal.paste"), action: paste)
@@ -142,6 +174,19 @@ struct TerminalSheet: View {
     private func paste() {
         guard let text = SessionsClipboard.text(), !text.isEmpty else { return }
         session.press(text)
+    }
+
+    private func saveKey() {
+        defer {
+            newLabel = ""
+            newKeys = ""
+        }
+        guard customKeys.count < TerminalCustomKeys.maxCount, let made = TerminalCustomKeys.make(label: newLabel, keys: newKeys) else { return }
+        storedKeys = TerminalCustomKeys.encode(customKeys + [made])
+    }
+
+    private func remove(_ custom: TerminalCustomKey) {
+        storedKeys = TerminalCustomKeys.encode(customKeys.filter { $0 != custom })
     }
 
     private func step(_ by: Int) {
