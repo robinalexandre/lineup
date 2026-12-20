@@ -143,7 +143,9 @@ def test_another_sessions_worktree_is_neither_listed_nor_touched(paired, work):
     assert [(c["path"], c["action"]) for c in data["changes"]] == [("made.txt", "delete")]
     # The other session commits after the list was shown: this one's list still holds.
     rewind.git(other, "add", "-A")
-    rewind.git(other, "commit", "-q", "-m", "theirs")
+    rewind.git(
+        other, "-c", "user.name=A", "-c", "user.email=a@example.com", "commit", "-q", "-m", "theirs"
+    )
     done = rewind.ask(
         found, "rewind", message_uuid=rewind.U2, restore_files=True, digest=data["digest"]
     )
