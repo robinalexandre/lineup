@@ -831,7 +831,9 @@ cuts the turn, its sub-agents and its background commands. Either way the sessio
 the app with all it knew; `claude --resume` picks it up in a terminal again. Only a Claude Code
 you started by hand in a terminal is closed, never an editor's, and never by force. Two
 messages to one session go to one process, one turn after the other; a computer runs two
-processes at once by default (`max_runs` in `remote.json`).
+processes at once by default (`max_runs` in `remote.json`). A process stays three minutes for a
+follow-up; one with nothing left to do (no turn, no background task) ends sooner when another
+session waits for its place.
 
 **While the computer is away**, a message waits on the hub, 48 hours by default (the app
 may choose 1 to 168): asleep or offline, the computer gets it when it asks again. Past

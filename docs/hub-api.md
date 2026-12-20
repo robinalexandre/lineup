@@ -4410,7 +4410,8 @@ one server, never part of a scan:
 
 The `GET` answer gains `probe` (`"on"`, `"off"` or `null`: the computer's own switch, `session_remote.py
 mcp --health allow`, **off by default**) and, on each server, `checked`: `{"state", "at"}` or `null`.
-Request codes gain `probe_off`, `untrusted` and `not_approved`.
+Request codes gain `probe_off`, `untrusted` and `not_approved`. The runner says where that switch
+stands with each scan and, as `mcp_probe`, in each poll.
 
 - **What runs.** The request names an agent, a name and a folder id; the runner looks the entry up
   in its own scan, so the hub never holds or sends a command, argument, address or variable. A
@@ -4594,7 +4595,8 @@ those lines (`session_rewinds`), and the app puts the rewound message back in it
   restore; answers like a rewind.
 
 Putting files back writes the folder's files (tracked and untracked, not ignored) as the
-checkpoint holds them and removes what was made since and is not ignored. It never touches git's
+checkpoint holds them and removes what was made since and is not ignored. A repository inside the
+folder (another session's worktree, a submodule) is neither listed nor touched. It never touches git's
 index, HEAD, the branch or an ignored file, and first keeps the files as they are now in a new
 checkpoint (the undo). Nothing is done while the session works: `409 session_busy` from the hub
 (a message queued or running) and from the runner (a turn open); `409 open_elsewhere` while it

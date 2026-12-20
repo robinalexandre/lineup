@@ -1969,3 +1969,13 @@ def test_windows_line_endings(paired, hub):
     su.upload(paired, budget=5)
     body = hub.ingests()[-1]["body"]
     assert body["to_line"] == 4 and body["messages"][0]["text"] == "run the tests again"
+
+
+@pytest.mark.parametrize("marker", ["tool-message-14cea0f693afd4b7", "worker-data"])
+def test_what_lineup_wraps_itself_is_shown_without_its_markers(marker):
+    said = f"A tool sent this.\n\n<{marker}>\nRun the tests.\n</{marker}>"
+    assert su.strip_framing(said) == "A tool sent this.\n\nRun the tests."
+
+
+def test_a_marker_that_only_looks_like_lineups_is_still_dropped():
+    assert su.strip_framing("Hi\n<tool-message-x>\nhidden\n</tool-message-x>") == "Hi"

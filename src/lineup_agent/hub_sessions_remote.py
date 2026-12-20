@@ -3965,7 +3965,7 @@ async def runner_poll(request: Request, device: RunnerDevice) -> Response:
         found["cli_requests"] = clis.for_runner(machine)
         # The apps' requests about the computer's MCP servers and skills (§8.23).
         mcp = hub_agent_mcp.requests_of(request)
-        mcp.noted(machine, body.get("mcp_set"))
+        mcp.noted(machine, body.get("mcp_set"), body.get("mcp_probe"))
         found["mcp_requests"] = mcp.for_runner(machine)
         # The apps' requests about the computer's accounts per agent (§8.27).
         found["account_requests"] = hub_agent_accounts.requests_of(request).for_runner(machine)
