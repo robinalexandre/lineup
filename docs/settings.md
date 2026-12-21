@@ -592,7 +592,7 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `JOBS_OPENAI_API_KEY` *(Compose)* | unset | `JOBS_ENGINE=codex`: an OpenAI API key for Codex, given to the coder only; unset, the ChatGPT sign-in. |
 | `JOBS_GITHUB_TOKEN` | unset | The coder's GitHub token: its scope is what a job can touch. |
 | `JOBS_GIT_NAME`, `JOBS_GIT_EMAIL` | unset | The identity of the coder's commits. |
-| `JOBS_MODEL_SIMPLE`, `JOBS_MODEL_NORMAL`, `JOBS_MODEL_COMPLEX` | `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-1` | `claude_code`: the coder's model by complexity; with `JOBS_ENGINE=codex`, a Claude model means Codex's own default. |
+| `JOBS_MODEL_SIMPLE`, `JOBS_MODEL_NORMAL`, `JOBS_MODEL_COMPLEX` | `claude-sonnet-5-5`, `claude-opus-5-6`, `claude-fable-5-1` | `claude_code`: the coder's model by complexity; with `JOBS_ENGINE=codex`, a Claude model means Codex's own default. |
 | `JOBS_PROGRESS_UPDATES` | `false` | You hear of a job only when it ends or waits for your answer; `true` adds a ⏳ line about each quarter of its estimate. |
 | `CODER_MAX_BUDGET_USD`, `CODER_RC_NAME`, `CODER_SYNC_REPOS` *(Compose)* | `15`, `Home agent code`, `false` | `claude_code`: runaway guard per job; Remote Control's name and whether repositories are kept cloned. |
 | `CODER_AUTO_PAIR` | `true` | `claude_code`: with the hub on and `PUBLIC_URL` in https, the agent pairs the coder's session uploader and runner with the hub, turns the runner on and allows its cloned repositories ([sessions.md](sessions.md)); `false` leaves the pairing to you. |

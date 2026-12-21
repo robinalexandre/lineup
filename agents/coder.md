@@ -6,7 +6,7 @@
 # `ant apply agents/coder.md environments/coder.yaml`.
 name: Lineup coder
 description: Codes a fix, a feature or a pull request on one of the user's repositories, on its own.
-model: {id: claude-opus-5-5, effort: high}
+model: {id: claude-opus-5-6, effort: high}
 tools:
   - type: agent_toolset_20260401
     default_config: {enabled: true, permission_policy: {type: auto}}

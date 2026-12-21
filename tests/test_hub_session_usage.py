@@ -69,6 +69,7 @@ def summary(client, token, session_id=SID) -> dict:
 @pytest.mark.parametrize(
     ("model", "key"),
     [
+        ("claude-opus-5-6", "claude-opus-5-6"),
         ("claude-opus-5-5", "claude-opus-5-5"),
         ("claude-sonnet-4-5-20250929", "claude-sonnet-4-5"),
         ("claude-3-5-sonnet-20241022", "claude-sonnet-3-5"),
@@ -90,6 +91,7 @@ def test_the_cost_counts_each_kind_of_token_at_its_rate():
     tokens.cache_write_1h = 1_000_000
     # Opus 5.5: 4 + 20 + 0.2 + 5 (5-minute writes) + 8 (1-hour writes).
     assert estimate("claude-opus-5-5", tokens) == pytest.approx(37.2)
+    assert estimate("claude-opus-5-6", tokens) == pytest.approx(37.2)
     assert estimate("claude-opus-9-9", tokens) is None
 
 
