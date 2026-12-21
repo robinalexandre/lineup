@@ -10,12 +10,16 @@ struct ChatScreen: View {
     @Environment(AssistantCardStore.self) private var card
     @Environment(HubCapabilities.self) private var capabilities
     @Environment(Router.self) private var router
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @State private var player = VoicePlayer()
     @State private var recorder = VoiceRecorder()
     @State private var dropped: [URL] = []
     @State private var atEnd = true
     @State private var scroll = ScrollPosition(idType: String.self)
     @State private var scrollsByHand = false
+    /// A move to the bottom is asked for and waits for the next run loop turn.
+    @State private var following = false
     /// The `seq` of the last message seen: what comes after it is unread while the reader is up.
     @State private var seen: Int?
 
@@ -55,7 +59,14 @@ struct ChatScreen: View {
             .task { await store.load() }
             .onAppear {
                 store.open()
+                model.notifications.clearChat()
                 Task { await card.refresh(offered: AssistantScreen.offered(by: capabilities)) }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { model.notifications.clearChat() }
+            }
+            .onChange(of: store.arrivals) {
+                if scenePhase == .active { model.notifications.clearChat() }
             }
             .onDisappear {
                 store.close()
@@ -108,15 +119,13 @@ struct ChatScreen: View {
                 }
                 if store.state.working {
                     WorkingRow(state: store.state)
-                        .transition(.opacity)
+                        .transition(.opacity.animation(HubMotion.crossFade))
                 }
             }
             .frame(maxWidth: HubSize.readingWidth)
             .padding(.horizontal, Spacing.screenMargin)
             .padding(.vertical, Spacing.l)
             .frame(maxWidth: .infinity)
-            .animation(HubMotion.spring, value: store.messages.count)
-            .animation(HubMotion.crossFade, value: store.state.working)
         }
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
@@ -130,7 +139,10 @@ struct ChatScreen: View {
             switch new.step(from: old, atEnd: atEnd, byHand: scrollsByHand) {
             case .reached: atEnd = true
             case .left: atEnd = false
-            case .outgrown: scroll.scrollTo(edge: .bottom)
+            case .outgrown: followToEnd()
+            case .overshot:
+                atEnd = true
+                followToEnd()
             case .unchanged: break
             }
         }
@@ -138,7 +150,10 @@ struct ChatScreen: View {
             if end { seen = store.lastSeq }
         }
         .onChange(of: store.lastSeq, initial: true) { _, last in
-            if atEnd { seen = last }
+            if atEnd {
+                seen = last
+                followToEnd()
+            }
         }
         .overlay(alignment: .bottomTrailing) {
             if !atEnd {
@@ -151,6 +166,21 @@ struct ChatScreen: View {
             }
         }
         .animation(HubMotion.spring, value: atEnd)
+    }
+
+    /// Back to the bottom once the lazy stack has laid out what arrived: a scroll asked in the
+    /// middle of that layout lands on rows it has not drawn yet, a blank screen until a drag.
+    /// One request per run loop turn, without animation.
+    private func followToEnd() {
+        guard !following else { return }
+        following = true
+        Task { @MainActor in
+            following = false
+            guard atEnd, !scrollsByHand else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { scroll.scrollTo(edge: .bottom) }
+        }
     }
 
     /// A time line between messages more than 30 minutes apart.

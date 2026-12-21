@@ -685,6 +685,9 @@ State/
 - **Silent push** (`content-available`): `LineupApp` refreshes the resources named in
   `hub.changed`, removes the notifications in `hub.cleared`, then reloads the widget
   timelines.
+- **The chat on screen** (opened, back in the foreground, a message arriving) removes the
+  chat's delivered pushes (`hub.thread` `chat`, or a chat kind or category), and only
+  those, then counts the badge again (`NotificationSweep.chat`).
 - **iOS**: `BGAppRefreshTask` (`$(LINEUP_BUNDLE_ID).refresh`) refreshes the overview
   and reschedules itself. **macOS**: a 5-minute timer while the app or the menu bar
   extra runs, plus `NSBackgroundActivityScheduler`.

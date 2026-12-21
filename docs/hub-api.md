@@ -5164,7 +5164,8 @@ sent.
   `LANGUAGE`.
 - **Without its text.** A relayed push (in the relay's own shape, §11.4), a push about a Pro item, and any push to a device
   with `hide_titles`, carries a generic alert ("Lineup", "Something new for you"),
-  `thread-id` `hub`, a collapse id that hashes the item id, and `hub` holds only `n`. It
+  `thread-id` `hub`, a collapse id that hashes the item id, and `hub` holds only `n` (and
+  `thread` for a chat push, below). It
   sets `mutable-content` unless the device has `hide_titles`, or the item is Pro and the
   device has `hide_work_titles` (the default): the app's notification service extension
   then calls `GET /notifications/{n}` → `{"title", "subtitle", "body", "kind", "id",
@@ -6166,7 +6167,10 @@ has the stream open.
   `chat_proposal`, time-sensitive) when a card arrives, "2 actions wait for your go". The
   title is the assistant's name, `id` the message's, `url` `hub://chat`, `thread-id`
   `chat`. The chat is Perso unless `chat` is in `pro_kinds` (§3): a Pro, relayed or
-  `hide_titles` push carries the generic text of §11.2. Every new message also sends a
+  `hide_titles` push carries the generic text of §11.2. Sent straight to Apple, with its
+  text or without it, a chat push's `hub` also holds `"thread": "chat"`; relayed, its
+  `aps.category` names it. The app removes these from the Notification Center when the
+  chat is open, and only these. Every new message also sends a
   silent refresh naming `chat`.
 - **Limits** per device: 20 messages a minute, 5 turns waiting, 30 approvals or declines
   a minute, 3 streams (`429` with `Retry-After`).

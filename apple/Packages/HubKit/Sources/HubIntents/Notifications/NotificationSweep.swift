@@ -39,14 +39,39 @@ extension PushKind {
 public struct DeliveredNotification: Sendable {
     public var identifier: String
     public var payload: PushPayload?
+    /// The system category (`aps.category`, or the one the service extension set).
+    public var category: String
+    /// The hub's `hub.thread`: `chat` on every push about the conversation (hub-api.md §20.7).
+    public var thread: String?
 
-    public init(identifier: String, userInfo: [AnyHashable: Any]) {
+    public init(identifier: String, userInfo: [AnyHashable: Any], category: String = "") {
         self.identifier = identifier
         payload = PushPayload(userInfo: userInfo)
+        self.category = category
+        thread = (userInfo["hub"] as? [String: Any])?["thread"] as? String
+    }
+
+    /// A push about the conversation: marked by the hub, or of a chat kind (an older hub's, a
+    /// relayed one). A local notification the app posted (a reply that could not go) is not one.
+    public var isChat: Bool {
+        guard !identifier.hasPrefix(NotificationSweep.localPrefix) else { return false }
+        if thread == NotificationSweep.chatThread || payload?.kind.isChat == true { return true }
+        return PushKind(rawValue: category)?.isChat ?? false
     }
 }
 
 public enum NotificationSweep {
+    /// `hub.thread` on the conversation's pushes.
+    public static let chatThread = "chat"
+    /// The identifiers of the notifications the app posts itself about a failed button.
+    public static let localPrefix = "failure:"
+
+    /// The delivered notifications about the conversation, and only those: opening the chat
+    /// has shown what they said.
+    public static func chat(in delivered: [DeliveredNotification]) -> [String] {
+        delivered.filter(\.isChat).map(\.identifier)
+    }
+
     /// The delivered notifications a silent push's `cleared` names (`n_…`).
     public static func cleared(_ notificationIDs: Set<String>, in delivered: [DeliveredNotification]) -> [String] {
         guard !notificationIDs.isEmpty else { return [] }
