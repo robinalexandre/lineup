@@ -5446,7 +5446,7 @@ LANGUAGES: dict[str, Strings] = {
         withings_login_cancelled="Withings 登录已取消。",
         withings_login_done="Withings 已连接，你可以关闭此页面。",
         banking_title="银行账户",
-        banking_consent_expiring="你对 {bank} 的银行访问权限将于 {when} 到期：请在 Lineup 的「设置 › 银行账户」中续期，助手才能继续读取你的账户。",
+        banking_consent_expiring="{bank} 的银行授权将于 {when} 到期：请在 Lineup「设置 › 银行账户」中续期。",
         withings_login_failed="Withings 登录没有成功：请向助手要一个新链接。",
         setup_secrets_hint=(
             "密钥：与其明文放在 .env 中，不如存放在密钥管理器里（docs/secrets.md）。"

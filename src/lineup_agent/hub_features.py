@@ -1178,9 +1178,9 @@ FEATURES: tuple[Feature, ...] = (
             "需要在聚合服务商处创建应用（BANKING_PROVIDER，docs/banking.md）",
         ),
         _about(
-            "Your banks connected with your consent, balances, transactions and burn rate, read only.",
-            "Vos banques connectées avec votre accord, soldes, transactions et burn rate, en lecture seule.",
-            "Tus bancos conectados con tu consentimiento, saldos, transacciones y ritmo de gasto, solo lectura.",
+            "Your banks' balances, transactions and burn rate, read only.",
+            "Soldes, transactions et burn rate de vos banques, en lecture seule.",
+            "Saldos, transacciones y ritmo de gasto de tus bancos, solo lectura.",
             "经你同意连接的银行：余额、交易和月度支出率，只读。",
         ),
         paths=("/banking",),
