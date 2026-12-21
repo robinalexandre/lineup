@@ -468,6 +468,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// (§39). An older hub never has them.
     case mcpServer = "mcp_server"
 
+    /// One animal's sounds learned from the user's recordings (§40), under test: turned on on the
+    /// server alone. An older hub never has it.
+    case animalTranslation = "animal_translation"
+
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).
     public init?(rootPath path: String) {
@@ -494,6 +498,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
         case "/accounts": self = .accounts
         case "/models": self = .models
         case "/mcp/tokens": self = .mcpServer
+        case "/animal-translation": self = .animalTranslation
         case "/goals", "/activity": self = .goals
         case "/health": self = .appleHealth
         case "/projects": self = .projects

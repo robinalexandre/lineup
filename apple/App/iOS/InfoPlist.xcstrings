@@ -239,25 +239,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup uses the microphone to record the voice messages you send to the assistant. The recording goes only to your hub."
+            "value" : "Lineup uses the microphone to record the voice messages you send to the assistant and the sounds you record in the app. The recording goes only to your hub."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup usa el micrófono para grabar los mensajes de voz que envías al asistente. La grabación solo va a tu hub."
+            "value" : "Lineup usa el micrófono para grabar los mensajes de voz que envías al asistente y los sonidos que grabas en la app. La grabación solo va a tu hub."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup utilise le micro pour enregistrer les messages vocaux que tu envoies à l’assistant. L’enregistrement ne va qu’à ton hub."
+            "value" : "Lineup utilise le micro pour enregistrer les messages vocaux que tu envoies à l’assistant et les sons que tu enregistres dans l’app. L’enregistrement ne va qu’à ton hub."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup 使用麦克风录制你发给助手的语音消息。录音只发送到你的 hub。"
+            "value" : "Lineup 使用麦克风录制你发给助手的语音消息和你在应用中录制的声音。录音只发送到你的 hub。"
           }
         }
       }
