@@ -46,4 +46,23 @@ struct ScrollEndTests {
         let halfway = reading(offset: 10_500, length: 12_000)
         #expect(halfway.step(from: start, atEnd: true, byHand: false) == .unchanged)
     }
+
+    @Test("A view left past the end of what it shows goes back to the end")
+    func overshootIsCaught() {
+        // A reply folds a progress line and the working row: 600 pt fewer under the reader.
+        let shrunk = reading(offset: 9_584, length: 9_858)
+        #expect(shrunk.isOvershot)
+        #expect(shrunk.step(from: end, atEnd: true, byHand: false) == .overshot)
+        #expect(shrunk.step(from: end, atEnd: false, byHand: false) == .overshot)
+    }
+
+    @Test("A drag past the end, or a thread shorter than the screen, is not an overshoot")
+    func bounceAndShortThreadsAreNot() {
+        let bounce = reading(offset: 9_700)
+        #expect(bounce.step(from: end, atEnd: true, byHand: true) == .reached)
+        let short = ScrollEnd(offset: -100, length: 400, visibleEnd: 774)
+        #expect(!short.isOvershot)
+        #expect(short.step(from: short, atEnd: true, byHand: false) == .reached)
+        #expect(!end.isOvershot)
+    }
 }
