@@ -70,6 +70,8 @@ export const DEEP_LINKS = {
   trackers: 'trackers',
   /** Connected tools (§39), where the push of a tool that asks to send something leads. */
   tools: 'tools',
+  /** Where the bank's consent page sends the app back (`hub://banking/consent?flow=`): Réglages › Comptes bancaires. */
+  banking: 'banking/:id?',
 } as const;
 
 export type DeepLinkKind = keyof typeof DEEP_LINKS;
