@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -432,16 +433,18 @@ def test_the_newer_reading_of_a_codex_window_wins():
 def test_a_codex_rollout_batch_carries_its_windows_apart_from_its_counts(paths, tmp_path):
     now = time.time()
     reset = int(now + 3600)
+    # Read a minute ago: a reading over 8 days old is no longer kept.
+    read_at = datetime.fromtimestamp(now - 60, UTC)
     path = tmp_path / "rollout-2026-12-13T09-00-00-0198a1b2-0000-7000-8000-000000000001.jsonl"
     lines = [
         codex_count(
-            "2026-12-13T09:00:06.000Z",
+            read_at.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
             15,
             {"primary": {"used_percent": 12, "window_minutes": 300, "resets_at": reset}},
         ),
         # The same totals again, carrying only a newer rate limit: no second count.
         codex_count(
-            "2026-12-13T09:00:07.000Z",
+            (read_at + timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
             15,
             {"primary": {"used_percent": 14, "window_minutes": 300, "resets_at": reset}},
         ),
