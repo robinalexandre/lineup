@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.responses import StreamingResponse
@@ -1532,6 +1533,12 @@ async def answer_choice(choice_id: str, request: Request, me: AppDevice) -> Resp
     return respond(request, {"turn": turn.as_json()}, 202)
 
 
+def _disposition(kind: str, name: str) -> str:
+    """A Content-Disposition any name fits in: an ASCII fallback, the exact name in RFC 5987."""
+    plain = re.sub(r"[^A-Za-z0-9 .()_-]", "_", name)
+    return f"{kind}; filename=\"{plain}\"; filename*=UTF-8''{quote(name, safe='')}"
+
+
 @router.get("/chat/files/{digest}")
 async def get_file(digest: str, request: Request, me: AppDevice) -> Response:
     chat = _chat(request)
@@ -1540,12 +1547,11 @@ async def get_file(digest: str, request: Request, me: AppDevice) -> Response:
         raise not_found("No such file.")
     data, mimetype, name = found
     inline = mimetype.startswith(("image/", "audio/"))
-    safe = re.sub(r"[^\w .()-]", "_", name)
     headers = {
         **HEADERS,
         "Cache-Control": "private, max-age=31536000, immutable",
         "ETag": f'"{digest}"',
-        "Content-Disposition": f'{"inline" if inline else "attachment"}; filename="{safe}"',
+        "Content-Disposition": _disposition("inline" if inline else "attachment", name),
     }
     return Response(data, media_type=mimetype, headers=headers)
 

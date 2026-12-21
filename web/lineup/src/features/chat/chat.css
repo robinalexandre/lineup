@@ -421,6 +421,7 @@
   margin-bottom: var(--space-xs);
 }
 .chat-image {
+  position: relative;
   display: block;
   overflow: hidden;
   border-radius: var(--radius-md);
@@ -457,6 +458,21 @@
 }
 .chat-file__size {
   color: var(--label-secondary);
+}
+.chat-file-wrap {
+  max-width: 100%;
+}
+.chat-file__failed {
+  margin: var(--space-xs) 0 0;
+  color: var(--status-attention-text);
+}
+.chat-image__save {
+  position: absolute;
+  right: var(--space-xs);
+  bottom: var(--space-xs);
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  color: var(--label);
 }
 
 .chat-audio {

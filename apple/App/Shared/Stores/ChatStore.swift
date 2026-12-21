@@ -507,6 +507,15 @@ final class ChatStore {
         try await client.send(Routes.Chat.file(file.sha256))
     }
 
+    /// Where the files opened from the chat are written, emptied at an unpairing.
+    static let savedFiles = FileManager.default.temporaryDirectory.appending(path: "chat-files", directoryHint: .isDirectory)
+
+    /// A file of the chat on disk under its own name, for Quick Look and the share sheet.
+    func savedCopy(of file: ChatFile) async throws -> URL {
+        let data = try await fileData(for: file)
+        return try SavedChatFile.write(data, of: file, in: Self.savedFiles)
+    }
+
     /// After an unpairing: nothing of the conversation stays in memory.
     func forget() {
         close()
@@ -519,5 +528,6 @@ final class ChatStore {
         picked = [:]
         isLoaded = false
         olderCursor = nil
+        try? FileManager.default.removeItem(at: Self.savedFiles)
     }
 }

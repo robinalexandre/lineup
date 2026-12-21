@@ -556,3 +556,61 @@ describe('Discussion', () => {
     expect(screen.getByText(/Écris à Sam/)).toBeInTheDocument();
   });
 });
+
+describe('Files the assistant sent', () => {
+  const sha = 'b'.repeat(64);
+  const sent = message(8, {
+    text: 'Here it is.',
+    files: [{ name: 'Report 2026 v2.pdf', mimetype: 'application/pdf', size: 52_000, sha256: sha }],
+  });
+
+  beforeEach(() => {
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:file'), revokeObjectURL: vi.fn() });
+  });
+
+  it('saves a document on every tap, fetching it once', async () => {
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    const { calls } = open({ [`GET /hub/v1/chat/files/${sha}`]: { body: '%PDF' } }, [sent]);
+    const file = await screen.findByRole('button', { name: /Enregistrer Report 2026 v2\.pdf/ });
+    await userEvent.click(file);
+    await waitFor(() => expect(saved).toEqual(['Report 2026 v2.pdf']));
+    await userEvent.click(file);
+    await waitFor(() => expect(saved).toEqual(['Report 2026 v2.pdf', 'Report 2026 v2.pdf']));
+    expect(calls.filter((c) => c.path === `/hub/v1/chat/files/${sha}`)).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+
+  it('says when a document could not be loaded, and loads it on the next tap', async () => {
+    let down = true;
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    open({ [`GET /hub/v1/chat/files/${sha}`]: () => (down ? { status: 500, body: { detail: 'Boom.' } } : { body: '%PDF' }) }, [
+      sent,
+    ]);
+    const file = await screen.findByRole('button', { name: /Enregistrer Report 2026 v2\.pdf/ });
+    await userEvent.click(file);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Le fichier n’a pas pu être chargé');
+    down = false;
+    await userEvent.click(file);
+    await waitFor(() => expect(saved).toEqual(['Report 2026 v2.pdf']));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
+  it('offers to save a picture', async () => {
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    const picture = message(9, { text: '', files: [{ name: 'chart.png', mimetype: 'image/png', size: 900, sha256: sha }] });
+    open({ [`GET /hub/v1/chat/files/${sha}`]: { body: 'png' } }, [picture]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Enregistrer chart.png' }));
+    await waitFor(() => expect(saved).toEqual(['chart.png']));
+    vi.restoreAllMocks();
+  });
+});
