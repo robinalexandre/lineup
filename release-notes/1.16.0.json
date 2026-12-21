@@ -1,0 +1,37 @@
+{
+  "version": "1.16.0",
+  "notes": {
+    "en": [
+      "Sessions: rewind a session to any message, its files included, or fork it from there.",
+      "Sessions: browse a session's files, open a terminal in its folder, and send its changes to GitHub from the app.",
+      "Sessions: type @ for a file and / for a command or a skill, keep saved prompts, and let a session hand work to worker sessions.",
+      "Sessions: drive Gemini CLI, OpenCode, Copilot CLI and Cursor CLI too, with several accounts per agent.",
+      "Pull requests: change the title, description and reviewers, and re-run only what failed.",
+      "Linear and Jira issues and GitHub Projects boards in the app, and your other tools connected to Lineup over MCP."
+    ],
+    "fr": [
+      "Sessions : reviens à n’importe quel message d’une session, fichiers compris, ou repars de là dans une copie.",
+      "Sessions : parcours les fichiers d’une session, ouvre un terminal dans son dossier, et envoie ses changements sur GitHub depuis l’app.",
+      "Sessions : tape @ pour un fichier et / pour une commande ou une compétence, garde tes messages enregistrés, et laisse une session confier du travail à d’autres.",
+      "Sessions : pilote aussi Gemini CLI, OpenCode, Copilot CLI et Cursor CLI, avec plusieurs comptes par agent.",
+      "Pull requests : change le titre, la description et les relecteurs, et relance seulement ce qui a échoué.",
+      "Les tickets Linear et Jira et les tableaux GitHub Projects dans l’app, et tes autres outils reliés à Lineup par MCP."
+    ],
+    "es": [
+      "Sesiones: vuelve a cualquier mensaje de una sesión, archivos incluidos, o sigue desde ahí en una copia.",
+      "Sesiones: explora los archivos de una sesión, abre un terminal en su carpeta, y envía sus cambios a GitHub desde la app.",
+      "Sesiones: escribe @ para un archivo y / para un comando o una habilidad, guarda tus mensajes, y deja que una sesión reparta trabajo a otras.",
+      "Sesiones: maneja también Gemini CLI, OpenCode, Copilot CLI y Cursor CLI, con varias cuentas por agente.",
+      "Pull requests: cambia el título, la descripción y los revisores, y relanza solo lo que falló.",
+      "Las incidencias de Linear y Jira y los tableros de GitHub Projects en la app, y tus otras herramientas conectadas a Lineup por MCP."
+    ],
+    "zh-Hans": [
+      "会话：可回到会话中的任意一条消息（连同文件），或从那里分叉出新会话。",
+      "会话：浏览会话的文件，在其文件夹中打开终端，并在 App 中提交、推送或创建拉取请求。",
+      "会话：输入 @ 选文件、输入 / 选命令或技能，保存常用提示，并让一个会话把工作分给其他会话。",
+      "会话：也可驱动 Gemini CLI、OpenCode、Copilot CLI 和 Cursor CLI，每个代理可用多个账户。",
+      "拉取请求：修改标题、描述和审阅者，只重跑失败的部分。",
+      "在 App 中查看 Linear 和 Jira 问题以及 GitHub Projects 看板，并通过 MCP 把你的其他工具接入 Lineup。"
+    ]
+  }
+}
