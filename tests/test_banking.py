@@ -34,7 +34,7 @@ from lineup_agent.main import build_banking
 from lineup_agent.tools.banking import build_banking_tools, filter_transactions
 from lineup_agent.tools.base import ToolContext, ToolError, ToolRegistry
 
-TODAY = date.today()
+TODAY = datetime.now(UTC).date()
 
 
 class FakeProvider:
