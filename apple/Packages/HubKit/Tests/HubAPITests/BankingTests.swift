@@ -18,7 +18,7 @@ struct BankingTests {
         #expect(ca.accounts[0].balance?.amount == 2314.27 && ca.accounts[0].balance?.currency == "EUR" && ca.accounts[0].balance?.kind == "booked")
         let bourso = page.connections[1]
         #expect(bourso.expiringSoon && bourso.daysLeft == 5 && bourso.accounts[0].balance == nil)
-        #expect(page.alerts[0].kind == .balanceBelow && page.alerts[0].amount == 500 && page.alerts[0].account == "Compte courant" && page.alerts[0].fired == 1)
+        #expect(page.alerts[0].kind == .balanceBelow && page.alerts[0].amount == 500 && page.alerts[0].currency == "EUR" && page.alerts[0].account == "Compte courant" && page.alerts[0].fired == 1)
         #expect(page.alerts[1].kind == .incomingTransfer && page.alerts[1].amount == nil && page.alerts[1].match == "salaire" && page.alerts[1].lastFired == nil)
     }
 

@@ -4,6 +4,10 @@ import HubDesign
 import Observation
 import SwiftUI
 
+extension String {
+    fileprivate var nonEmpty: String? { isEmpty ? nil : self }
+}
+
 /// What the Bank accounts screen holds: the connections and alerts of the hub's connector
 /// (docs/hub-api.md §41), read once it opens and changed by each tap. The app never sees a
 /// session or a full IBAN; the consent is given on the bank's own page.
@@ -61,7 +65,12 @@ final class BankingModel {
         } catch {
             return error
         }
-        withAnimation { page?.connections.removeAll { $0.id == connection.id } }
+        // The hub drops the alerts bound to its accounts with it.
+        let gone = Set(connection.accounts.map(\.id))
+        withAnimation {
+            page?.connections.removeAll { $0.id == connection.id }
+            page?.alerts.removeAll { $0.accountID.map(gone.contains) ?? false }
+        }
         return nil
     }
 

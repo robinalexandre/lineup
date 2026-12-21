@@ -727,10 +727,18 @@ def build_banking(settings: Settings, http: httpx.AsyncClient) -> Banking | None
         return None
     if not has_extra("cryptography", "banking", "the bank connector"):
         return None
-    provider = banking_provider(settings, http)
-    if provider is None:
+    try:
+        provider = banking_provider(settings, http)
+        if provider is None:
+            return None
+        store = BankStore(Path(settings.data_dir) / "banking.json", key.get_secret_value())
+    except (ValueError, TypeError):
+        # Either key pasted wrong in the Configure sheet must not keep the server from starting.
+        log.error(
+            "The bank connector is off: ENABLE_BANKING_PRIVATE_KEY is not a PEM private key, "
+            "or BANKING_STORE_KEY is not a Fernet key (docs/banking.md)"
+        )
         return None
-    store = BankStore(Path(settings.data_dir) / "banking.json", key.get_secret_value())
     return Banking(
         provider,
         store,
@@ -5082,7 +5090,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if app.state.banking is not None:
 
         async def tell_banking(title: str, text: str) -> None:
-            await tell_user(app, title, text)
+            # A transfer's label is whatever its sender wrote: told as others' words.
+            await tell_from_web(app, title, text)
 
         app.state.banking.tell = tell_banking
     hub_tasks = start_hub(app, settings, http, registry)

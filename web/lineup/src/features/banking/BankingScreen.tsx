@@ -88,7 +88,13 @@ export function BankingScreen() {
     setProblemFor(connection.id, undefined);
     try {
       await removeConnection(hub, connection.id);
-      update((data) => ({ ...data, connections: data.connections.filter((c) => c.id !== connection.id) }));
+      // The hub drops the alerts bound to its accounts with it.
+      const gone = new Set(connection.accounts.map((a) => a.id));
+      update((data) => ({
+        ...data,
+        connections: data.connections.filter((c) => c.id !== connection.id),
+        alerts: data.alerts.filter((a) => a.account_id === null || !gone.has(a.account_id)),
+      }));
       toast.show({ text: copy.removed(connection.bank) });
     } catch (error) {
       setProblemFor(connection.id, bankingErrorText(error));
@@ -321,7 +327,7 @@ function AccountRow({ account, now }: { account: BankAccount; now: Date }) {
 /** "Solde sous 500 € sur Compte courant", "Virement entrant de ACME d’au moins 1 000 €". */
 export function alertSentence(alert: BankAlert, connections: Connection[]): string {
   const account = connections.flatMap((c) => c.accounts).find((a) => a.id === alert.account_id);
-  const currency = account?.currency ?? null;
+  const currency = alert.currency ?? account?.currency ?? null;
   const amount = alert.amount === null ? null : money(alert.amount, currency);
   const where = alert.account ?? account?.name;
   const parts: string[] = [];

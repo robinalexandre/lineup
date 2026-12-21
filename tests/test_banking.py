@@ -8,11 +8,13 @@ import base64
 import json
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
 import respx
 from cryptography.fernet import Fernet
+from pydantic import SecretStr
 
 from lineup_agent.banking import (
     Balance,
@@ -28,6 +30,7 @@ from lineup_agent.banking import (
     read_private_key,
 )
 from lineup_agent.conversations import Conversation
+from lineup_agent.main import build_banking
 from lineup_agent.tools.banking import build_banking_tools, filter_transactions
 from lineup_agent.tools.base import ToolContext, ToolError, ToolRegistry
 
@@ -454,6 +457,103 @@ async def test_what_the_sync_saw_survives_a_restart(banking: Banking, tmp_path: 
     assert "acc-1" not in banking.store.seen
 
 
+async def test_a_renewal_keeps_what_was_kept_under_the_old_account_ids(banking: Banking):
+    provider = banking.provider
+    flow = await banking.start("Crédit Agricole Normandie", "FR", "business")
+    await banking.callback(flow.authorize_url.split("state=")[1], "ok", "")
+    connection_id = flow.connection_id
+    provider.transactions_by_account["acc-1"] = [tx("a", 10, TODAY, "A")]
+    provider.balances_by_account["acc-1"] = 100
+    bound = banking.add_alert("balance_below", 500, "acc-1")
+    banking.add_alert("incoming_transfer", None)
+    assert [e["kind"] for e in await banking.sync()] == ["balance_below"]
+
+    async def finish(code: str) -> Consent:
+        return Consent(
+            f"sess-{code}",
+            datetime.now(UTC) + timedelta(days=90),
+            "authorized",
+            [BankAccount("new-1", "Compte courant", "FR7612345678901234567890123", "EUR")],
+        )
+
+    provider.finish = finish
+    provider.transactions_by_account["new-1"] = [
+        tx("a", 10, TODAY, "A"),
+        tx("b", 20, TODAY, "B"),
+    ]
+    provider.balances_by_account["new-1"] = 100
+    flow = await banking.start("Crédit Agricole Normandie", "FR", renews=connection_id)
+    assert provider.started[2] == "business"
+    await banking.callback(flow.authorize_url.split("state=")[1], "two", "")
+
+    assert banking.alerts()[0].account_id == "new-1"
+    assert banking.connections_json()[0]["accounts"][0]["balance"]["amount"] == 100
+    # Only the movement that arrived meanwhile: neither "a" nor the low balance again.
+    assert [e["amount"] for e in await banking.sync()] == [20]
+
+    shown = banking.alert_json(banking.alerts()[0])
+    assert shown["account"] == "Compte courant" and shown["currency"] == "EUR"
+    await banking.remove(connection_id)
+    assert bound.id not in [a.id for a in banking.alerts()] and len(banking.alerts()) == 1
+
+
+async def test_a_consent_never_asks_for_more_than_the_bank_allows(banking: Banking):
+    banking.consent_days = 180
+
+    async def days(bank: str) -> float:
+        await banking.start(bank, "FR")
+        return (banking.provider.started[3] - datetime.now(UTC)) / timedelta(days=1)
+
+    assert 89.9 < await days("Crédit Agricole Normandie") < 90
+    assert 179.9 < await days("Crédit Agricole Alpes Provence") < 180
+    banking.provider.fail_banks = True
+    assert 179.9 < await days("Crédit Agricole Normandie") <= 180
+
+
+async def test_an_alert_that_cannot_be_told_does_not_stop_the_sync(banking: Banking):
+    await connect(banking)
+    await banking.sync()
+    banking.add_alert("incoming_transfer", None)
+    banking.provider.transactions_by_account["acc-1"] = [tx("a", 10, TODAY, "A")]
+
+    async def broken(title: str, text: str) -> None:
+        raise RuntimeError("no chat")
+
+    banking.tell = broken
+    assert len(await banking.sync()) == 1 and banking.store.seen["acc-1"] == ["a"]
+
+
+def test_a_store_its_key_cannot_read_is_kept_aside(tmp_path: Path):
+    path = tmp_path / "banking.json"
+    BankStore(path, Fernet.generate_key().decode()).save()
+    kept = path.read_bytes()
+    BankStore(path, Fernet.generate_key().decode()).save()
+    assert (tmp_path / "banking.unreadable").read_bytes() == kept
+
+
+def test_a_wrong_key_turns_the_connector_off_instead_of_stopping_the_server(tmp_path: Path):
+    def build(pem: str, store_key: str) -> Banking | None:
+        settings = SimpleNamespace(
+            banking_provider="enable_banking",
+            banking_store_key=SecretStr(store_key),
+            public_url="https://lineup.example.com",
+            enable_banking_app_id="app-1",
+            enable_banking_private_key=SecretStr(pem),
+            enable_banking_url="https://api.example.com",
+            data_dir=str(tmp_path),
+            banking_consent_days=90,
+            banking_sync_minutes=360,
+            language="en",
+            timezone="UTC",
+        )
+        return build_banking(settings, None)
+
+    good = Fernet.generate_key().decode()
+    assert build("not a key", good) is None
+    assert build(PEM, "short") is None
+    assert build(PEM, good) is not None
+
+
 # --- Enable Banking --------------------------------------------------------------------------
 
 
@@ -532,6 +632,7 @@ async def test_enable_banking_signs_requests_and_maps_answers():
                     "accounts": [
                         {
                             "uid": "u1",
+                            "identification_hash": "hash-1",
                             "account_id": {"iban": "FR7612345678901234567890123"},
                             "name": "Sam",
                             "product": "Compte courant",
@@ -544,6 +645,8 @@ async def test_enable_banking_signs_requests_and_maps_answers():
         )
         consent = await eb.finish("code")
         assert consent.session_id == "s1" and consent.accounts[0].iban_tail == "0123"
+        assert consent.accounts[0].name == "Compte courant"
+        assert consent.accounts[0].identification_hash == "hash-1"
 
         respx.get("https://api.example.com/sessions/s1").mock(
             return_value=httpx.Response(
@@ -551,6 +654,19 @@ async def test_enable_banking_signs_requests_and_maps_answers():
             )
         )
         assert (await eb.consent("s1")).status == "expired"
+        respx.get("https://api.example.com/sessions/s2").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "status": "CLOSED",
+                    "access": {"valid_until": "2027-01-01T00:00:00Z"},
+                    "accounts": ["u1"],
+                    "accounts_data": [{"uid": "u1", "identification_hash": "hash-1"}],
+                },
+            )
+        )
+        closed = await eb.consent("s2")
+        assert closed.status == "revoked" and closed.accounts == []
 
         respx.get("https://api.example.com/accounts/u1/balances").mock(
             return_value=httpx.Response(
@@ -611,6 +727,36 @@ async def test_enable_banking_signs_requests_and_maps_answers():
         assert found[0].label == "CARTE CARREFOUR" and found[0].category == "Groceries"
         assert found[1].status == "pending" and found[1].counterparty_iban == "FR76000"
         assert page.calls[1].request.url.params["continuation_key"] == "k2"
+
+        assert page.calls[1].request.url.params["date_from"] == "2026-11-01"
+
+        # No entry_reference: transaction_id changes at each read, the id kept must not.
+        def unreferenced(read: str) -> httpx.Response:
+            coffee = {
+                "transaction_amount": {"currency": "EUR", "amount": "2.50"},
+                "credit_debit_indicator": "DBIT",
+                "status": "BOOK",
+                "booking_date": "2026-12-03",
+                "remittance_information": ["COFFEE"],
+            }
+            return httpx.Response(
+                200,
+                json={
+                    "transactions": [
+                        {**coffee, "transaction_id": f"{read}-1"},
+                        {**coffee, "transaction_id": f"{read}-2"},
+                        {**coffee, "status": "RJCT"},
+                        {**coffee, "status": "SCHD"},
+                    ]
+                },
+            )
+
+        page.side_effect = [unreferenced("first"), unreferenced("second")]
+        first = await eb.transactions("u1", date(2026, 12, 1), date(2026, 12, 21))
+        second = await eb.transactions("u1", date(2026, 12, 1), date(2026, 12, 21))
+        assert [t.status for t in first] == ["booked", "booked", "pending"]
+        assert [t.id for t in first] == [t.id for t in second]
+        assert len({t.id for t in first}) == 3
 
         respx.delete("https://api.example.com/sessions/s1").mock(
             return_value=httpx.Response(

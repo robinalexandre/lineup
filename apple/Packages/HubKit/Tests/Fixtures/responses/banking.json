@@ -19,7 +19,7 @@
      ]}
   ],
   "alerts": [
-    {"id": "ba_0a1b2c3d", "kind": "balance_below", "amount": 500, "account_id": "acct_9f8e7d6c", "account": "Compte courant", "match": null,
+    {"id": "ba_0a1b2c3d", "kind": "balance_below", "amount": 500, "currency": "EUR", "account_id": "acct_9f8e7d6c", "account": "Compte courant", "match": null,
      "created_at": "2026-11-20T18:30:00Z", "muted": false, "fired": 1, "last_fired": "2026-11-24T06:10:00Z"},
     {"id": "ba_4e5f6a7b", "kind": "incoming_transfer", "amount": null, "account_id": null, "account": null, "match": "salaire",
      "created_at": "2026-11-21T08:00:00Z", "muted": false, "fired": 0, "last_fired": null}

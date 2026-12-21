@@ -87,7 +87,7 @@ async def connect_bank(request: Request, me: AppDevice) -> Response:
         flow = await banking.start(
             str(body.get("bank") or ""),
             str(body.get("country") or ""),
-            str(body.get("psu_type") or "personal"),
+            str(body.get("psu_type") or "") or None,
             renews=str(body["renews"]) if body.get("renews") else None,
         )
     except BankingError as exc:

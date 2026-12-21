@@ -4,6 +4,10 @@ import HubCore
 import HubDesign
 import SwiftUI
 
+extension String {
+    fileprivate var nonEmpty: String? { isEmpty ? nil : self }
+}
+
 /// The Bank accounts screen's words (`Banking.xcstrings`).
 enum BankingCopy {
     static func string(_ key: String.LocalizationValue) -> String {
@@ -49,7 +53,7 @@ enum BankingCopy {
     /// An alert as one sentence: what it watches, on which account, for which words.
     static func alert(_ alert: BankAlert) -> String {
         let account = alert.account?.nonEmpty ?? string("banking.alert.any_account")
-        let amount = alert.amount.map { self.amount($0, currency: nil) } ?? ""
+        let amount = alert.amount.map { self.amount($0, currency: alert.currency) } ?? ""
         switch alert.kind {
         case .balanceBelow: return string("banking.alert.balance_below \(amount) \(account)")
         case .balanceAbove: return string("banking.alert.balance_above \(amount) \(account)")

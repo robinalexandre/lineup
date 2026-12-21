@@ -6,7 +6,7 @@
 | **What you need** | An application at an aggregator. Enable Banking is the first provider: it covers most banks in France and Europe, each regional bank (a Crédit Agricole regional bank, a Volksbank) listed under its own name, and is free for your own accounts. A public address for your server (`PUBLIC_URL`), since the bank sends the browser back to it. The `banking` extra (the `cryptography` library). |
 | **Settings** | `BANKING_PROVIDER`, `ENABLE_BANKING_APP_ID`, `ENABLE_BANKING_PRIVATE_KEY`, `ENABLE_BANKING_URL`, `BANKING_STORE_KEY`, `BANKING_CONSENT_DAYS`, `BANKING_SYNC_MINUTES`. |
 | **Check it works** | `list_bank_accounts` is in the startup log's tools and `banking` in `GET /about`'s features; in the app, Settings › Bank accounts lists your country's banks; connect one, then ask "what's on my accounts?". |
-| **Verified** | Written against Enable Banking's published API reference and tested against a simulated provider and recorded answers only: never run against a real bank or a real Enable Banking application yet. The Lineup app's Bank accounts screen (web and Apple) is built on the routes below; the Apple one was not compiled where it was written. |
+| **Verified** | Written against Enable Banking's published API reference and tested against a simulated provider and recorded answers only: never run against a real bank or a real Enable Banking application yet. The Lineup app's Bank accounts screen (web and Apple) is built on the routes below. |
 
 "What's on my accounts?", "how much did I spend last month?", "what did ACME pay me?",
 "tell me when my balance drops under 500": with a bank connected, the agent reads your
@@ -64,7 +64,9 @@ never reaches the app, the model or the log.
 A consent lasts `BANKING_CONSENT_DAYS` (90 by default, 180 at most; a bank may cap it
 lower). Two weeks before it ends, the assistant tells you once, in your main chat or as a
 push, and the screen shows the connection as expiring: "Renew" runs the same sign-in and
-replaces the session. A consent the bank revoked shows as such after a refresh.
+replaces the session; the alerts and what the sync saw follow each account. A consent the
+bank revoked shows as such after a refresh. Disconnecting a bank also removes the alerts
+bound to its accounts.
 
 ## What the agent may and may not do
 

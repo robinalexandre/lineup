@@ -66,10 +66,11 @@ extension MockServer {
 
         case ("POST", "banking/connections/*/refresh"):
             guard let index = db.banking.connections.firstIndex(where: { $0.id == parts[2] }) else { throw .notFound }
+            let now = db.clock.now
             for account in db.banking.connections[index].accounts.indices {
-                db.banking.connections[index].accounts[account].balance?.at = db.clock.now
+                db.banking.connections[index].accounts[account].balance?.at = now
             }
-            db.banking.lastSync = db.clock.now
+            db.banking.lastSync = now
             return .json(BankConnectionResponse(connection: db.banking.connections[index]))
 
         case ("DELETE", "banking/connections/*"):
@@ -110,17 +111,12 @@ extension MockServer {
             return connection
         }
         return BankConnection(
-            id: "bank_\(db.nextHex(8))", provider: db.banking.provider.nonEmpty ?? "enable_banking", bank: bank, country: country,
+            id: "bank_\(db.nextHex(8))", provider: db.banking.provider, bank: bank, country: country,
             status: .authorized, validUntil: validUntil, daysLeft: db.banking.consentDays, expiringSoon: false, createdAt: db.clock.now,
             accounts: [
                 BankAccount(
                     id: "acct_\(db.nextHex(8))", name: "Compte courant", ibanTail: "4567", currency: "EUR", product: "Compte courant", kind: "CACC",
                     balance: BankBalance(amount: 1_240.5, currency: "EUR", kind: "booked", at: db.clock.now))
             ])
-    }
-
-    /// Lower case without accents, as the hub folds a bank's name to search it.
-    private static func fold(_ text: String) -> String {
-        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
     }
 }

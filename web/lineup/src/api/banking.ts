@@ -73,6 +73,8 @@ export interface BankAlert {
   id: string;
   kind: AlertKind | string;
   amount: number | null;
+  /** The one the accounts it watches share, when they do. */
+  currency: string | null;
   account_id: string | null;
   account: string | null;
   match: string | null;
@@ -192,7 +194,8 @@ export function readBankAlert(value: unknown): BankAlert | null {
     id: value.id,
     kind: text(value.kind),
     amount: numberOrNull(value.amount),
-    account_id: textOrNull(value.account_id),
+    currency: textOrNull(value.currency),
+    account_id:textOrNull(value.account_id),
     account: textOrNull(value.account),
     match: textOrNull(value.match),
     created_at: textOrNull(value.created_at),

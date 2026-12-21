@@ -163,6 +163,8 @@ public struct BankAlert: Codable, Hashable, Identifiable, Sendable {
     public var id: String
     public var kind: BankAlertKind
     public var amount: Double?
+    /// The one the accounts it watches share, when they do.
+    public var currency: String?
     public var accountID: String?
     /// The account's name, when the alert watches one.
     public var account: String?
@@ -174,12 +176,13 @@ public struct BankAlert: Codable, Hashable, Identifiable, Sendable {
     public var lastFired: Date?
 
     public init(
-        id: String, kind: BankAlertKind, amount: Double? = nil, accountID: String? = nil, account: String? = nil, match: String? = nil,
-        createdAt: Date? = nil, muted: Bool = false, fired: Int = 0, lastFired: Date? = nil
+        id: String, kind: BankAlertKind, amount: Double? = nil, currency: String? = nil, accountID: String? = nil, account: String? = nil,
+        match: String? = nil, createdAt: Date? = nil, muted: Bool = false, fired: Int = 0, lastFired: Date? = nil
     ) {
         self.id = id
         self.kind = kind
         self.amount = amount
+        self.currency = currency
         self.accountID = accountID
         self.account = account
         self.match = match
@@ -194,6 +197,7 @@ public struct BankAlert: Codable, Hashable, Identifiable, Sendable {
         id = try c.decode(String.self, forKey: .id)
         kind = (try? c.decodeIfPresent(BankAlertKind.self, forKey: .kind)) ?? .unknown
         amount = try? c.decodeIfPresent(Double.self, forKey: .amount)
+        currency = try? c.decodeIfPresent(String.self, forKey: .currency)
         accountID = try? c.decodeIfPresent(String.self, forKey: .accountID)
         account = try? c.decodeIfPresent(String.self, forKey: .account)
         match = try? c.decodeIfPresent(String.self, forKey: .match)
@@ -204,7 +208,7 @@ public struct BankAlert: Codable, Hashable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, amount, account, match, muted, fired
+        case id, kind, amount, currency, account, match, muted, fired
         case accountID = "account_id"
         case createdAt = "created_at"
         case lastFired = "last_fired"
@@ -387,11 +391,13 @@ public struct BankConnectionResponse: Codable, Hashable, Sendable {
 
 /// `POST /banking/connections`: the bank, the kind of customer when it signs in both, and the
 /// connection a renewal replaces.
-public struct BankConnectStart: Codable, Hashable, Sendable {
+public struct BankConnectStart: Codable, Hashable, Identifiable, Sendable {
     public var bank: String
     public var country: String
     public var psuType: String?
     public var renews: String?
+
+    public var id: String { renews ?? "\(country)/\(bank)" }
 
     public init(bank: String, country: String, psuType: String? = nil, renews: String? = nil) {
         self.bank = bank

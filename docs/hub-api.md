@@ -7760,13 +7760,13 @@ connected with their consent, read-only.
 
 | Method + path | Request | Response |
 |---|---|---|
-| `GET /banking` | | `{provider, consent_days, callback_url, connections: [Connection], alerts: [Alert], last_sync}`; an alert is `{id, kind, amount, account_id, account, match, created_at, muted, fired, last_fired}`, set through the agent |
+| `GET /banking` | | `{provider, consent_days, callback_url, connections: [Connection], alerts: [Alert], last_sync}`; an alert is `{id, kind, amount, currency, account_id, account, match, created_at, muted, fired, last_fired}`, set through the agent (`currency` is `null` when the accounts it watches don't share one) |
 | `GET /banking/banks?country=FR&q=` | a two-letter country, words of the name | `{banks: [{name, country, logo, psu_types, max_consent_days, beta}]}` |
-| `POST /banking/connections` | `{bank, country, psu_type?, renews?}` (`psu_type` `personal` or `business`; `renews` a connection id) | `201 {flow: Flow}`; the app opens `flow.authorize_url` |
+| `POST /banking/connections` | `{bank, country, psu_type?, renews?}` (`psu_type` `personal` or `business`; `renews` a connection id, whose `psu_type` is kept when none is given) | `201 {flow: Flow}`; the app opens `flow.authorize_url` |
 | `GET /banking/flows/{id}` | | `{flow: Flow}`: `status` `waiting`, `done` (with `connection`), `declined`, `failed`, `expired` |
 | `DELETE /banking/flows/{id}` | | `204` |
 | `POST /banking/connections/{id}/refresh` | | `{connection: Connection}`, read again at the aggregator |
-| `DELETE /banking/connections/{id}` | | `204`; the session is revoked at the aggregator |
+| `DELETE /banking/connections/{id}` | | `204`; the session is revoked at the aggregator, the alerts bound to its accounts go with it |
 | `DELETE /banking/alerts/{id}` | | `204`; the standing alerts themselves are set through the agent (`set_bank_alert`) |
 
 The bank sends the browser back to `GET /v1/banking/callback?code&state` (no device

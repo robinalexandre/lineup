@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -98,6 +99,8 @@ class BankAccount:
     currency: str = "EUR"
     product: str | None = None
     kind: str | None = None  # CACC, CARD, SVGS... as the bank says it
+    # The same account in every session, where the uid only lives as long as its own.
+    identification_hash: str | None = None
 
     @property
     def iban_tail(self) -> str | None:
@@ -327,14 +330,17 @@ class EnableBanking:
             if not isinstance(item, dict) or not item.get("uid"):
                 continue
             ids = item.get("account_id") if isinstance(item.get("account_id"), dict) else {}
+            # Enable Banking's "name" is the holder's, the same on each of their accounts.
+            name = item.get("details") or item.get("product") or item.get("name") or "Account"
             accounts.append(
                 BankAccount(
                     uid=str(item["uid"]),
-                    name=str(item.get("name") or item.get("product") or "Account"),
+                    name=str(name),
                     iban=str(ids["iban"]) if ids.get("iban") else None,
                     currency=str(item.get("currency") or "EUR"),
                     product=str(item["product"]) if item.get("product") else None,
                     kind=str(item["cash_account_type"]) if item.get("cash_account_type") else None,
+                    identification_hash=str(item.get("identification_hash") or "") or None,
                 )
             )
         return accounts
@@ -353,11 +359,11 @@ class EnableBanking:
         data = await self._call("GET", f"/sessions/{session_id}")
         access = data.get("access") if isinstance(data.get("access"), dict) else {}
         status = str(data.get("status") or "AUTHORIZED").lower()
+        # No accounts: this answer only holds their uids, without a name or an IBAN.
         return Consent(
             session_id=session_id,
             valid_until=_moment(access.get("valid_until")),
-            status="authorized" if status == "authorized" else status,
-            accounts=self._accounts(data.get("accounts_data")),
+            status=status if status in ("authorized", "expired") else "revoked",
         )
 
     async def revoke(self, session_id: str) -> None:
@@ -389,13 +395,27 @@ class EnableBanking:
         for _page in range(50):
             data = await self._call("GET", f"/accounts/{account_uid}/transactions", params=params)
             for item in data.get("transactions") or []:
-                if isinstance(item, dict):
+                if isinstance(item, dict) and item.get("status") not in ("CNCL", "RJCT"):
                     out.append(self._transaction(item, account_uid))
             key = data.get("continuation_key")
             if not key:
                 break
-            params = {"continuation_key": str(key)}
+            params["continuation_key"] = str(key)
+        self._name_unreferenced(out)
         return out
+
+    @staticmethod
+    def _name_unreferenced(found: list[Transaction]) -> None:
+        """An id for the movements whose bank gives no entry_reference (transaction_id changes
+        from one read to the next): what they say, and their rank among identical ones."""
+        ranks: dict[str, int] = {}
+        for t in found:
+            if t.id:
+                continue
+            said = [t.status, str(t.booked), t.amount, t.currency, t.label, t.counterparty]
+            digest = hashlib.sha256(json.dumps(said).encode()).hexdigest()[:16]
+            ranks[digest] = ranks.get(digest, 0) + 1
+            t.id = f"h_{digest}_{ranks[digest]}"
 
     def _transaction(self, item: dict[str, Any], account_uid: str) -> Transaction:
         amount = (
@@ -420,9 +440,7 @@ class EnableBanking:
         )
         category = code.get("description") or code.get("code") or item.get("merchant_category_code")
         return Transaction(
-            id=str(
-                item.get("entry_reference") or item.get("transaction_id") or secrets.token_hex(6)
-            ),
+            id=str(item.get("entry_reference") or ""),
             amount=-value if debit else value,
             currency=str(amount.get("currency") or "EUR"),
             booked=_day(item.get("booking_date") or item.get("value_date")),
@@ -436,7 +454,7 @@ class EnableBanking:
                 else None
             ),
             category=str(category) if category else None,
-            status="pending" if str(item.get("status") or "").upper() == "PDNG" else "booked",
+            status="pending" if item.get("status") in ("PDNG", "HOLD", "SCHD") else "booked",
             account_uid=account_uid,
         )
 
@@ -497,7 +515,12 @@ class BankStore:
         try:
             data = json.loads(self._fernet.decrypt(self._path.read_bytes()))
         except (InvalidToken, ValueError):
-            log.warning("banking.json cannot be read with BANKING_STORE_KEY: starting empty")
+            aside = self._path.with_suffix(".unreadable")
+            self._path.replace(aside)
+            log.warning(
+                "banking.json cannot be read with BANKING_STORE_KEY: kept as %s, starting empty",
+                aside.name,
+            )
             return {}
         return data if isinstance(data, dict) else {}
 
@@ -693,17 +716,31 @@ class Banking:
         for flow_id in old:
             del self.flows[flow_id]
 
+    async def _consent_length(self, bank: str, country: str) -> timedelta:
+        """BANKING_CONSENT_DAYS, or what the bank allows when that is less: the aggregator
+        refuses a consent past the bank's maximum, hence the hour kept under it."""
+        try:
+            banks = await self.provider.banks(country)
+        except ProviderError:
+            banks = []
+        most = next((b.max_consent_days for b in banks if b.name == bank), None)
+        if most is not None and most <= self.consent_days:
+            return timedelta(days=most) - timedelta(hours=1)
+        return timedelta(days=self.consent_days)
+
     async def start(
-        self, bank: str, country: str, psu_type: str = "personal", renews: str | None = None
+        self, bank: str, country: str, psu_type: str | None = None, renews: str | None = None
     ) -> BankFlow:
         self._sweep()
         bank, country = bank.strip()[:200], country.strip().upper()
         if not bank or not re.fullmatch(r"[A-Z]{2}", country):
             raise BankingError(400, "invalid", "bank and country are required.")
+        renewed = self.store.get(renews) if renews else None
+        if renews and renewed is None:
+            raise BankingError(404, "not_found", "No such bank connection.")
+        psu_type = psu_type or (renewed or {}).get("psu_type") or "personal"
         if psu_type not in ("personal", "business"):
             raise BankingError(400, "invalid", "psu_type is personal or business.")
-        if renews and self.store.get(renews) is None:
-            raise BankingError(404, "not_found", "No such bank connection.")
         now = self.clock()
         flow = BankFlow(
             id="bf_" + secrets.token_hex(6),
@@ -714,7 +751,8 @@ class Banking:
             renews=renews,
             psu_type=psu_type,
         )
-        valid_until = datetime.fromtimestamp(now, UTC) + timedelta(days=self.consent_days)
+        length = await self._consent_length(bank, country)
+        valid_until = datetime.fromtimestamp(now, UTC) + length
         try:
             flow.authorize_url = await self.provider.start(
                 bank, country, psu_type, valid_until, flow.state or "", self.callback_url
@@ -753,6 +791,7 @@ class Banking:
             old = connection.get("session_id")
             if old and old != consent.session_id:
                 await self._revoke_quietly(str(old))
+        accounts = self._carry_over(connection.get("accounts") or [], consent.accounts)
         connection.update(
             {
                 "provider": self.provider.name,
@@ -763,13 +802,44 @@ class Banking:
                 "valid_until": consent.valid_until.isoformat(),
                 "status": "authorized",
                 "warned": False,
-                "accounts": [asdict(a) for a in consent.accounts],
+                "accounts": accounts,
             }
         )
         self.store.save()
         flow.connection_id, flow.status = connection["id"], "done"
         log.info("Bank connection %s to %s (%s) granted", connection["id"], flow.bank, flow.country)
         return flow
+
+    def _carry_over(
+        self, before: list[dict[str, Any]], accounts: list[BankAccount]
+    ) -> list[dict[str, Any]]:
+        """A new session gives each account a new uid: what was kept under the old one (the
+        alert rules, the movements seen, the last balance) follows the account."""
+
+        def key(account: dict[str, Any]) -> tuple[Any, Any]:
+            number = account.get("identification_hash") or account.get("iban")
+            return number or account.get("uid"), account.get("currency")
+
+        old = {key(a): a for a in before}
+        out = []
+        for account in (asdict(a) for a in accounts):
+            if known := old.pop(key(account), None):
+                account["balance"] = known.get("balance")
+                self._rename_account(str(known.get("uid") or ""), account["uid"])
+            out.append(account)
+        return out
+
+    def _rename_account(self, old: str, new: str) -> None:
+        if old == new:
+            return
+        if old in self.store.seen:
+            self.store.seen[new] = self.store.seen.pop(old)
+        for rule in self.store.alerts:
+            if rule.get("account_id") == old:
+                rule["account_id"] = new
+            armed = rule.get("armed") or {}
+            if old in armed:
+                armed[new] = armed.pop(old)
 
     def flow(self, flow_id: str) -> BankFlow | None:
         self._sweep()
@@ -794,11 +864,6 @@ class Banking:
             raise BankingError(502, "upstream", str(exc)) from exc
         connection["status"] = consent.status
         connection["valid_until"] = consent.valid_until.isoformat()
-        if consent.accounts:
-            kept = {str(a.get("uid")): a.get("balance") for a in connection.get("accounts") or []}
-            connection["accounts"] = [
-                {**asdict(a), "balance": kept.get(a.uid)} for a in consent.accounts
-            ]
         if consent.status == "authorized":
             for account in connection.get("accounts") or []:
                 await self._read_balance(account)
@@ -827,9 +892,12 @@ class Banking:
             return
         if session := connection.get("session_id"):
             await self._revoke_quietly(str(session))
-        self.store.connections.remove(connection)
-        for account in connection.get("accounts") or []:
-            self.store.seen.pop(str(account.get("uid") or ""), None)
+        # Told apart by id: a second tap may have removed it during the revocation.
+        self.store.connections = [c for c in self.store.connections if c["id"] != connection_id]
+        gone = {str(a.get("uid") or "") for a in connection.get("accounts") or []}
+        for uid in gone:
+            self.store.seen.pop(uid, None)
+        self.store.alerts = [a for a in self.store.alerts if a.get("account_id") not in gone]
         self.store.save()
         log.info("Bank connection %s removed", connection_id)
 
@@ -888,13 +956,16 @@ class Banking:
         return [alert_from(a) for a in self.store.alerts]
 
     def alert_json(self, alert: BankAlert) -> dict[str, Any]:
-        account = next(
-            (a for _c, a in self._accounts() if str(a.get("uid")) == alert.account_id), None
-        )
+        accounts = [a for c in self.store.connections for a in c.get("accounts") or []]
+        account = next((a for a in accounts if str(a.get("uid")) == alert.account_id), None)
+        watched = [account] if account else accounts
+        currencies = {str(a.get("currency")) for a in watched if a.get("currency")}
         return {
             "id": alert.id,
             "kind": alert.kind,
             "amount": alert.amount,
+            # None when the accounts it watches don't share one.
+            "currency": currencies.pop() if len(currencies) == 1 else None,
             "account_id": alert.account_id,
             "account": account.get("name") if account else None,
             "match": alert.match,
@@ -1065,7 +1136,10 @@ class Banking:
         rule["fired"] = int(rule.get("fired") or 0) + 1
         rule["last_fired"] = _iso(self.clock())
         if self.tell is not None:
-            await self.tell(s.banking_title, text)
+            try:
+                await self.tell(s.banking_title, text)
+            except Exception:  # noqa: BLE001 - the sync goes on, and keeps what it saw
+                log.exception("A bank alert could not be told")
         event = {
             "kind": alert.kind,
             "alert_id": alert.id,
