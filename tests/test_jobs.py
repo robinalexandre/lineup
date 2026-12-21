@@ -145,7 +145,7 @@ async def test_a_job_briefs_the_coder_and_reports_when_it_stops(tmp_path):
     assert f"cloned at /work/{job.id}/shop (branch develop)" in started["brief"]
     assert "Sam <sam@example.com>" in started["brief"]
     assert "me/shop" in started["rubric"]
-    assert started["model"] == "claude-opus-5-5" == job.model
+    assert started["model"] == "claude-opus-5-6" == job.model
     # The note it wrote on the way is left out: the user gets its last words, its report.
     said = "Done: https://github.com/me/shop/pull/12 (tests pass)."
     assert reports.items == [(job.id, IDLE, said)]
@@ -153,7 +153,7 @@ async def test_a_job_briefs_the_coder_and_reports_when_it_stops(tmp_path):
     assert kept.status == IDLE and kept.pr_url == "https://github.com/me/shop/pull/12"
     assert kept.stop == REPORT and kept.summary()["stopped_on"] == REPORT
     assert kept.reported_at == "2026-10-23T10:00:00Z" and kept.session_id == f"s-{job.id}"
-    assert kept.model == "claude-opus-5-5" and kept.summary()["model"] == "claude-opus-5-5"
+    assert kept.model == "claude-opus-5-6" and kept.summary()["model"] == "claude-opus-5-6"
     assert jobs.console_url(kept) == f"http://coder/jobs/s-{job.id}"
 
 
@@ -651,7 +651,7 @@ async def test_managed_agents_start_a_session_on_the_repo_with_a_cap_and_an_outc
     sessions = FakeSessions()
     backend = managed(sessions, budget_usd=2.5)
     session = await backend.start(
-        "ab12", "Cache", "The brief.", "The rubric.", "me/shop", "dev", "claude-opus-5-5"
+        "ab12", "Cache", "The brief.", "The rubric.", "me/shop", "dev", "claude-opus-5-6"
     )
     assert session == "sesn_1"
     created = sessions.created[0]
@@ -786,7 +786,7 @@ async def test_jobs_start_only_on_the_users_own_clean_message(tmp_path, ctx):
     assert {started["job"], simple["job"]} == {j.id for j in jobs.list()}
     assert started["console"] == f"http://coder/jobs/s-{started['job']}"
     assert backend.started[0]["title"] == "Cache"
-    assert started["model"] == "claude-opus-5-5" and simple["model"] == "claude-sonnet-5-5"
+    assert started["model"] == "claude-opus-5-6" and simple["model"] == "claude-sonnet-5-5"
 
     listed = await tools.run("list_jobs", {}, ctx)
     assert listed["jobs"][0]["status"] == RUNNING and tools.taints("list_jobs")
@@ -824,7 +824,7 @@ def test_the_agent_and_environment_files_are_valid_create_bodies():
     setup = load_setup_script()
     agent = setup.load_agent()
     assert agent["name"] == "Lineup coder"
-    assert agent["model"] == {"id": "claude-opus-5-5", "effort": "high"}
+    assert agent["model"] == {"id": "claude-opus-5-6", "effort": "high"}
     toolset = agent["tools"][0]
     assert toolset["type"] == "agent_toolset_20260401"
     assert toolset["default_config"]["permission_policy"] == {"type": "auto"}
