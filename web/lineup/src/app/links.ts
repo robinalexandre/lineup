@@ -111,6 +111,8 @@ export const PAGES = {
   /** Sending emails: which mailboxes may send after the user's tap, and the sends. */
   mailSend: 'settings/mail-send',
   accounts: 'settings/accounts',
+  /** The banks connected read-only, their accounts and alerts (§41); the bank's page sends the browser back here with `?flow=`. */
+  banking: 'settings/banking',
   /** The models that may answer, and the one that does (§36). */
   models: 'settings/models',
   features: 'settings/features',
@@ -216,6 +218,7 @@ export const paths = {
   approvals: () => '/settings/approvals',
   mailSend: () => '/settings/mail-send',
   accounts: () => '/settings/accounts',
+  banking: () => '/settings/banking',
   models: () => '/settings/models',
   features: () => '/settings/features',
   usage: () => '/settings/usage',

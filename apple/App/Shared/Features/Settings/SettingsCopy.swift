@@ -18,6 +18,7 @@ enum SettingsCopy {
         case .features: string("settings.section.features")
         case .accounts: string("settings.section.accounts")
         case .models: ModelsCopy.string("models.title")
+        case .banking: BankingCopy.string("banking.title")
         case .notifications: string("settings.section.notifications")
         case .workout: string("settings.section.workout")
         case .meals: string("settings.section.meals")

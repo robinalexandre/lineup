@@ -1,0 +1,20 @@
+{
+  "banks": [
+    {
+      "name": "Crédit Agricole Normandie",
+      "country": "FR",
+      "logo": "https://cdn.example.com/banks/ca-normandie.png",
+      "psu_types": ["personal", "business"],
+      "max_consent_days": 180,
+      "beta": false
+    },
+    {
+      "name": "Crédit Mutuel de Bretagne",
+      "country": "FR",
+      "logo": null,
+      "psu_types": ["personal"],
+      "max_consent_days": 90,
+      "beta": true
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "provider": "enable_banking",
+  "consent_days": 90,
+  "callback_url": "https://assistant.example.com/hub/v1/banking/callback",
+  "connections": [
+    {
+      "id": "bank_1a2b3c4d",
+      "provider": "enable_banking",
+      "bank": "Crédit Agricole Normandie",
+      "country": "FR",
+      "status": "authorized",
+      "valid_until": "2027-03-21T10:00:00Z",
+      "days_left": 90,
+      "expiring_soon": false,
+      "created_at": "2026-12-21T10:00:00Z",
+      "accounts": [
+        {
+          "id": "acct_0a1b2c3d",
+          "name": "Compte courant",
+          "iban_tail": "0123",
+          "currency": "EUR",
+          "product": "Compte de dépôt",
+          "kind": "CACC",
+          "balance": { "amount": 1842.5, "currency": "EUR", "kind": "interim_available", "at": "2026-12-21T14:00:00Z" }
+        },
+        {
+          "id": "acct_4e5f6a7b",
+          "name": "Livret A",
+          "iban_tail": "4567",
+          "currency": "EUR",
+          "product": "Livret A",
+          "kind": "SVGS",
+          "balance": null
+        }
+      ]
+    },
+    {
+      "id": "bank_5e6f7a8b",
+      "provider": "enable_banking",
+      "bank": "Banque Populaire Grand Ouest",
+      "country": "FR",
+      "status": "authorized",
+      "valid_until": "2026-12-25T09:00:00Z",
+      "days_left": 4,
+      "expiring_soon": true,
+      "created_at": "2026-09-26T09:00:00Z",
+      "accounts": [
+        {
+          "id": "acct_8c9d0e1f",
+          "name": "Compte joint",
+          "iban_tail": "8901",
+          "currency": "EUR",
+          "product": "Compte courant",
+          "kind": "CACC",
+          "balance": { "amount": -120.3, "currency": "EUR", "kind": "interim_booked", "at": "2026-12-21T08:00:00Z" }
+        }
+      ]
+    },
+    {
+      "id": "bank_9c0d1e2f",
+      "provider": "enable_banking",
+      "bank": "Sparkasse Musterstadt",
+      "country": "DE",
+      "status": "expired",
+      "valid_until": "2026-12-01T00:00:00Z",
+      "days_left": 0,
+      "expiring_soon": false,
+      "created_at": "2026-09-02T00:00:00Z",
+      "accounts": []
+    }
+  ],
+  "alerts": [
+    {
+      "id": "al_0a1b2c3d",
+      "kind": "balance_below",
+      "amount": 500,
+      "account_id": "acct_0a1b2c3d",
+      "account": "Compte courant",
+      "match": null,
+      "created_at": "2026-12-10T09:00:00Z",
+      "muted": false,
+      "fired": 2,
+      "last_fired": "2026-12-18T06:00:00Z"
+    },
+    {
+      "id": "al_4e5f6a7b",
+      "kind": "incoming_transfer",
+      "amount": 1000,
+      "account_id": null,
+      "account": null,
+      "match": "ACME",
+      "created_at": "2026-12-11T09:00:00Z",
+      "muted": false,
+      "fired": 0,
+      "last_fired": null
+    },
+    {
+      "id": "al_8c9d0e1f",
+      "kind": "expense_above",
+      "amount": 300,
+      "account_id": null,
+      "account": null,
+      "match": null,
+      "created_at": "2026-12-12T09:00:00Z",
+      "muted": true,
+      "fired": 1,
+      "last_fired": "2026-12-15T06:00:00Z"
+    }
+  ],
+  "last_sync": "2026-12-21T14:20:00Z"
+}

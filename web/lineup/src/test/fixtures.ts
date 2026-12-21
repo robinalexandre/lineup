@@ -84,6 +84,10 @@ import accountsAdded from './responses/accounts-added.json';
 import accountsFlowDone from './responses/accounts-flow-done.json';
 import accountsFlowGoogle from './responses/accounts-flow-google.json';
 import accountsFlowMicrosoft from './responses/accounts-flow-microsoft.json';
+import banking from './responses/banking.json';
+import bankingBanks from './responses/banking-banks.json';
+import bankingFlowWaiting from './responses/banking-flow-waiting.json';
+import bankingFlowDone from './responses/banking-flow-done.json';
 import mailActivity from './responses/mail-activity.json';
 import mailActivityEn from './responses/mail-activity-en.json';
 import type { MailActivity, MailRules } from '../api/mailAutomations';
@@ -196,6 +200,11 @@ export const fixtures = {
   accountsFlowDone,
   accountsFlowGoogle,
   accountsFlowMicrosoft,
+  // Bank accounts (§41), raw too: fictional banks, the last four digits of an IBAN only.
+  banking,
+  bankingBanks,
+  bankingFlowWaiting,
+  bankingFlowDone,
   mailActivity: mailActivity as unknown as MailActivity,
   mailActivityEn: mailActivityEn as unknown as MailActivity,
   // Veilles (Perso): written by the hub's own code (watches.py); the hub sends no words

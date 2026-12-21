@@ -157,6 +157,7 @@ public actor MockServer: HubTransport {
         case "usage": return try usageRoute(request, parts: parts)
         case "projects": return try projectsRoute(request, parts: parts)
         case "accounts": return try accountsRoute(request, parts: parts)
+        case "banking": return try bankingRoute(request, parts: parts)
         case "mcp": return try connectedToolsRoute(request, parts: parts)
         case "portrait": return try portraitRoute(request, parts: parts)
         case "dreams": return try dreamsRoute(request, parts: parts)

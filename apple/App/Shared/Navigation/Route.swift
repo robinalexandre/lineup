@@ -350,6 +350,8 @@ enum SettingsRoute: Hashable, Sendable {
         case accounts
         /// The models the assistant may answer with, and the one that does (hub-api.md §36).
         case models
+        /// The banks connected with the user's consent, read-only, and the standing alerts (hub-api.md §41).
+        case banking
         case notifications
         case workout
         case meals

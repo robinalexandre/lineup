@@ -1461,6 +1461,42 @@ extension Routes {
         public static func remove(_ id: String) -> Endpoint<NoContent> { .send(.delete, "/accounts/\(segment(id))") }
     }
 
+    /// The banks connected with the user's consent, read-only (hub-api.md §41). The consent is
+    /// given on the bank's own page; no answer carries a session or a full IBAN.
+    public enum Banking {
+        /// A bank's list or a refresh takes the hub a round trip to the aggregator.
+        private static let upstream = Duration.seconds(60)
+
+        public static func page() -> Endpoint<BankingPage> { .get("/banking") }
+
+        /// `400 invalid` for a country that is not two letters; `502 upstream` when the aggregator
+        /// did not answer.
+        public static func banks(country: String, query: String = "") -> Endpoint<BankList> {
+            .get("/banking/banks", query: [QueryItem("country", country), QueryItem("q", query)], timeout: upstream)
+        }
+
+        /// `201` with the flow to follow; the app opens its `authorize_url`.
+        public static func connect(_ start: BankConnectStart) -> Endpoint<BankFlowResponse> {
+            .send(.post, "/banking/connections", body: start, timeout: upstream)
+        }
+
+        public static func flow(_ id: String) -> Endpoint<BankFlowResponse> { .get("/banking/flows/\(segment(id))") }
+
+        /// The consent is given up. `204`, also when it is gone already.
+        public static func cancelFlow(_ id: String) -> Endpoint<NoContent> { .send(.delete, "/banking/flows/\(segment(id))") }
+
+        /// The accounts and balances read again at the aggregator.
+        public static func refresh(_ id: String) -> Endpoint<BankConnectionResponse> {
+            .send(.post, "/banking/connections/\(segment(id))/refresh", body: [String: String](), timeout: upstream)
+        }
+
+        /// The session is revoked at the aggregator. `204`, also when it is gone already.
+        public static func disconnect(_ id: String) -> Endpoint<NoContent> { .send(.delete, "/banking/connections/\(segment(id))") }
+
+        /// `204`, also when it is gone already.
+        public static func removeAlert(_ id: String) -> Endpoint<NoContent> { .send(.delete, "/banking/alerts/\(segment(id))") }
+    }
+
     /// The models the assistant may answer with, and the one that does (hub-api.md §36). A key
     /// or a token goes to the hub once, in a body; no answer carries one.
     public enum Models {

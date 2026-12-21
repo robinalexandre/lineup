@@ -468,6 +468,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// (§39). An older hub never has them.
     case mcpServer = "mcp_server"
 
+    /// Réglages › Comptes bancaires: the banks connected with the user's consent, read-only, their
+    /// accounts and balances, and the standing alerts (§41). An older hub never has them.
+    case banking
+
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).
     public init?(rootPath path: String) {
@@ -502,6 +506,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
         case "/sessions/computers": self = .computersStatus
         case "/automations": self = .automations
         case "/usage/summary": self = .usageAnalytics
+        case "/banking": self = .banking
         default: return nil
         }
     }
