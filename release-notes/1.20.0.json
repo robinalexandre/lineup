@@ -1,0 +1,29 @@
+{
+  "version": "1.20.0",
+  "notes": {
+    "en": [
+      "Bank accounts in Perso and Pro: the total, then each account. Tap one for its balance and its last 30 days of transactions.",
+      "Pro: your Qonto accounts, with unpaid invoices, overdue ones highlighted, and drafts.",
+      "Connecting a bank: your bank's page now opens on iPhone and iPad.",
+      "Bank setup: it now ends by connecting your bank, in one go."
+    ],
+    "fr": [
+      "Comptes bancaires dans Perso et Pro : le total, puis chaque compte. Touche un compte pour voir son solde et ses 30 derniers jours d’opérations.",
+      "Pro : tes comptes Qonto, avec les factures impayées, les retards mis en avant, et les brouillons.",
+      "Connexion d’une banque : la page de ta banque s’ouvre maintenant sur iPhone et iPad.",
+      "Configuration des banques : elle se termine maintenant par la connexion de ta banque, d’une traite."
+    ],
+    "es": [
+      "Cuentas bancarias en Perso y Pro: el total y luego cada cuenta. Toca una para ver su saldo y sus últimos 30 días de movimientos.",
+      "Pro: tus cuentas Qonto, con las facturas impagadas, las vencidas destacadas, y los borradores.",
+      "Conectar un banco: la página de tu banco ya se abre en iPhone y iPad.",
+      "Configuración de bancos: ahora termina conectando tu banco, de una vez."
+    ],
+    "zh-Hans": [
+      "Perso 和 Pro 中新增银行账户：先看总额，再看每个账户。点按账户可查看余额和最近 30 天的交易。",
+      "Pro：你的 Qonto 账户，以及未付发票（逾期的会突出显示）和草稿。",
+      "连接银行：银行页面现在可以在 iPhone 和 iPad 上打开。",
+      "银行设置：现在会在最后直接连接你的银行，一气呵成。"
+    ]
+  }
+}
