@@ -86,6 +86,104 @@ extension MockServer {
         }
     }
 
+    /// The step-by-step setup (§41.1): keys made once, an application ID checked. The demo's
+    /// aggregator refuses `00000000-0000-0000-0000-000000000000`, and an ID starting with
+    /// `11111111` names a production application not activated yet.
+    func bankingSetupRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
+        switch (request.method, parts.count) {
+        case ("GET", 3):
+            return .json(BankingSetupAnswer(setup: db.bankingSetup))
+
+        case ("POST", 4) where parts[3] == "keys":
+            try bankingSetupAvailable()
+            db.bankingSetup.keySet = true
+            db.bankingSetup.storeKeySet = true
+            db.bankingSetup.certificate = db.bankingSetup.certificate ?? Self.demoCertificate
+            return .json(BankingSetupAnswer(setup: db.bankingSetup))
+
+        case ("PUT", 3):
+            try bankingSetupAvailable()
+            let appID = try request.decode(BankingAppID.self).appID.trimmingCharacters(in: .whitespaces).lowercased()
+            guard appID.wholeMatch(of: /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/) != nil else {
+                throw .invalid(field: "app_id", detail: Self.setupWords("uuid"))
+            }
+            guard db.bankingSetup.keySet else {
+                throw .server(status: 409, code: "no_key", detail: "Make this server's keys first (POST /features/banking/setup/keys).")
+            }
+            if appID == "00000000-0000-0000-0000-000000000000" {
+                throw .server(status: 422, code: "app_rejected", detail: Self.setupWords("rejected"))
+            }
+            db.bankingSetup.appID = appID
+            if db.featureStates["banking"] == nil {
+                db.featureStates["banking"] = FeatureState(
+                    name: "banking", label: "Bank accounts", setting: "FEATURE_BANKING", on: false, isDefaultOn: false, served: false,
+                    switchable: true, restartNeeded: true, group: "money")
+            }
+            let application = BankingApplication(
+                name: "Lineup", environment: "production", active: !appID.hasPrefix("11111111"),
+                redirectOK: db.bankingSetup.redirectURL != nil)
+            return .json(BankingSetupChecked(setup: db.bankingSetup, application: application))
+
+        default:
+            throw .notFound
+        }
+    }
+
+    /// `POST /restart`: the connector runs once its application is kept and the feature is on.
+    func restartBanking() {
+        guard var feature = db.featureStates["banking"], feature.on, db.bankingSetup.appID != nil else { return }
+        feature.restartNeeded = false
+        feature.served = true
+        db.featureStates["banking"] = feature
+        db.bankingSetup.running = true
+    }
+
+    private func bankingSetupAvailable() throws(APIError) {
+        guard db.bankingSetup.available else {
+            throw .server(status: 409, code: "not_available", detail: Self.setupWords("not_available"))
+        }
+    }
+
+    /// The hub's sentences for the setup, in its four languages (hub_banking.py).
+    static func setupWords(_ key: String) -> String {
+        let words: [String: [String: String]] = [
+            "uuid": [
+                "en": "An application ID is a UUID, as Enable Banking shows it.",
+                "fr": "Un identifiant d'application est un UUID, tel qu'Enable Banking l'affiche.",
+                "es": "Un ID de aplicación es un UUID, tal como lo muestra Enable Banking.",
+                "zh": "应用 ID 是一个 UUID，与 Enable Banking 显示的一致。",
+            ],
+            "rejected": [
+                "en": "Enable Banking does not know this application with this server's certificate: "
+                    + "check the ID, and that the certificate uploaded is the one shown here.",
+                "fr": "Enable Banking ne connaît pas cette application avec le certificat de ce serveur : "
+                    + "vérifie l'identifiant, et que le certificat envoyé est bien celui affiché ici.",
+                "es": "Enable Banking no conoce esta aplicación con el certificado de este servidor: "
+                    + "revisa el ID y que el certificado subido sea el que se muestra aquí.",
+                "zh": "Enable Banking 不认识使用此服务器证书的该应用：请检查 ID，并确认上传的证书就是这里显示的证书。",
+            ],
+            "not_available": [
+                "en": "This server's image lacks the banking part.",
+                "fr": "L'image de ce serveur n'a pas la partie bancaire.",
+                "es": "La imagen de este servidor no tiene la parte bancaria.",
+                "zh": "此服务器镜像缺少银行组件。",
+            ],
+        ]
+        return words[key]?[HubLanguage.code] ?? words[key]?["en"] ?? key
+    }
+
+    /// A self-signed certificate's shape; the demo never signs anything with it.
+    static let demoCertificate = """
+        -----BEGIN CERTIFICATE-----
+        MIIBszCCAVmgAwIBAgIUDemoLineupBankingCertificate0wCgYIKoZIzj0EAwIw
+        GjEYMBYGA1UEAwwPTGluZXVwIGJhbmtpbmcwHhcNMjYxMjIxMDAwMDAwWhcNMzYx
+        MjE4MDAwMDAwWjAaMRgwFgYDVQQDDA9MaW5ldXAgYmFua2luZzBZMBMGByqGSM49
+        AgEGCCqGSM49AwEHA0IABGRlbW8gb25seSwgbmV2ZXIgdXNlZCB0byBzaWduIGFu
+        eXRoaW5nLCBqdXN0IHRoZSBzaGFwZSBvZiBhIGNlcnRpZmljYXRlLqNTMFEwHQYD
+        -----END CERTIFICATE-----
+
+        """
+
     /// The banks the demo's aggregator reaches, all fictional names of real-sounding banks.
     static let demoBanks: [Bank] = [
         Bank(name: "Crédit Agricole Normandie", country: "FR", psuTypes: ["personal", "business"], maxConsentDays: 180),

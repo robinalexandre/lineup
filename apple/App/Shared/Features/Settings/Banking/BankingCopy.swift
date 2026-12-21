@@ -83,6 +83,26 @@ enum BankingCopy {
         default: nil
         }
     }
+
+    /// "Production", "Sandbox", or the aggregator's own word.
+    static func environment(_ application: BankingApplication) -> String {
+        switch application.environment {
+        case "production": string("banking.setup.env.production")
+        case "sandbox": string("banking.setup.env.sandbox")
+        default: application.environment
+        }
+    }
+
+    /// What the setup's routes refused (§41.1): the server's own words when it has them in the
+    /// app's language, the app's for the codes it answers in English only.
+    @MainActor static func setupMessage(_ error: APIError) -> String {
+        switch error {
+        case .server(_, "no_key"?, _): string("banking.setup.error.no_key")
+        case .server(_, "bad_key"?, _): string("banking.setup.error.bad_key")
+        case .upstream(let detail): detail.isEmpty ? string("banking.error.upstream") : string("banking.error.upstream.detail \(detail)")
+        default: FeatureConfigureSheet.message(for: error)
+        }
+    }
 }
 
 /// A notice for what the hub refused, or the shared error row with its retry.

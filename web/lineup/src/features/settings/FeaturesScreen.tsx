@@ -15,7 +15,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   addServerPart,
   featuresQuery,
-  restartServer,
   serverPartsQuery,
   switchFeature,
   toConnectQuery,
@@ -52,6 +51,7 @@ import {
   type FeatureKind,
 } from './featureList';
 import { ConfigureSheet } from './ConfigureSheet';
+import { useServerRestart } from './ServerRestart';
 import { HandoffTrustSheet } from './HandoffTrustSheet';
 import { BrowserExitsRow } from './BrowserExitsSheet';
 import { ConfirmDialog } from '../../design/Dialog';
@@ -460,16 +460,7 @@ export function FeaturesScreen() {
   };
 
   const [computers, setComputers] = useState(false);
-  const [confirmRestart, setConfirmRestart] = useState(false);
-  const restart = async () => {
-    setConfirmRestart(false);
-    try {
-      await restartServer(hub);
-      toast.show({ text: copy.restart.started });
-    } catch (error) {
-      toast.show({ text: assistantErrorText(error, copy.restart.failed) });
-    }
-  };
+  const restart = useServerRestart();
   const restartState = list.data?.restart;
 
   // "Add to the server" (§2.9): the row confirmed, then its job followed until it ends.
@@ -538,7 +529,7 @@ export function FeaturesScreen() {
           <Icon name="info" size={14} />
           <span className="t-footnote">{restartState.available ? copy.restart.needed : `${copy.restart.needed} ${copy.restart.manual}`}</span>
           {restartState.available ? (
-            <button type="button" className="button button--plain" onClick={() => setConfirmRestart(true)}>
+            <button type="button" className="button button--plain" onClick={restart.ask}>
               {copy.restart.action}
             </button>
           ) : null}
@@ -585,17 +576,7 @@ export function FeaturesScreen() {
           onCancel={() => setAdding(null)}
         />
       ) : null}
-      {confirmRestart ? (
-        <ConfirmDialog
-          title={copy.restart.confirmTitle}
-          message={copy.restart.confirmMessage}
-          confirm={copy.restart.action}
-          cancel={commonCopy.cancel}
-          destructive={false}
-          onConfirm={() => void restart()}
-          onCancel={() => setConfirmRestart(false)}
-        />
-      ) : null}
+      {restart.dialog}
     </AssistantPage>
   );
 }

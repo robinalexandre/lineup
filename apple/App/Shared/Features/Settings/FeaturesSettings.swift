@@ -67,7 +67,8 @@ struct FeaturesSettings: View {
         .sheet(item: $configuring) { item in
             FeatureConfigureSheet(
                 feature: item.feature, turnOnAfterSave: item.turnOn,
-                openAccounts: { router.open(.settings(.section(.accounts))) }
+                openAccounts: { router.open(.settings(.section(.accounts))) },
+                openBankAccounts: { router.open(.settings(.section(.banking))) }
             ) { after in
                 if let after { replace(with: after) }
                 Task { await load() }
@@ -211,13 +212,7 @@ struct FeaturesSettings: View {
     }
 
     private func restartServer() async {
-        do {
-            _ = try await model.repository.client.send(Routes.Features.restart())
-            model.toasts.show(ToastItem(SettingsCopy.string("settings.configure.restarting"), symbol: "arrow.clockwise"))
-            restart?.needed = false
-        } catch {
-            model.toasts.show(ToastItem(FeatureConfigureSheet.message(for: error), symbol: "exclamationmark.triangle.fill"))
-        }
+        if await FeatureSwitching.restart(model: model) { restart?.needed = false }
     }
 
     /// Asks root's supervisor for the row's part, once confirmed; its job is then followed.
@@ -788,6 +783,19 @@ enum FeatureSwitching {
         let answer = try await model.repository.client.send(Routes.Features.turn(name, on: on))
         await model.capabilities.refresh(using: model.repository.client)
         return answer.feature
+    }
+
+    /// Restarts the server for what waits for its next start, said in a toast either way.
+    @discardableResult @MainActor
+    static func restart(model: AppModel) async -> Bool {
+        do {
+            _ = try await model.repository.client.send(Routes.Features.restart())
+            model.toasts.show(ToastItem(SettingsCopy.string("settings.configure.restarting"), symbol: "arrow.clockwise"))
+            return true
+        } catch {
+            model.toasts.show(ToastItem(FeatureConfigureSheet.message(for: error), symbol: "exclamationmark.triangle.fill"))
+            return false
+        }
     }
 
     static func message(for error: APIError) -> String {

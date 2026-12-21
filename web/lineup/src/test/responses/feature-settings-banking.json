@@ -1,0 +1,50 @@
+{
+  "settings": {
+    "name": "banking",
+    "what": "Une application Enable Banking et les clés de ce serveur.",
+    "configured": false,
+    "available": true,
+    "test": false,
+    "applies": "restart",
+    "one_of": [],
+    "fields": [
+      {
+        "key": "BANKING_SETUP",
+        "kind": "guide",
+        "label": "Configurer pas à pas",
+        "help": "Ce serveur crée les clés ; tu crées seulement l’application chez Enable Banking et colles son identifiant.",
+        "required": false,
+        "from": null,
+        "target": "banking_setup"
+      },
+      {
+        "key": "BANKING_PROVIDER",
+        "kind": "choice",
+        "label": "Agrégateur",
+        "help": null,
+        "required": true,
+        "from": null,
+        "value": null,
+        "choices": [{ "value": "enable_banking", "label": "Enable Banking" }]
+      },
+      {
+        "key": "ENABLE_BANKING_APP_ID",
+        "kind": "text",
+        "label": "Identifiant de l’application",
+        "help": null,
+        "required": true,
+        "from": null,
+        "value": null
+      },
+      {
+        "key": "ENABLE_BANKING_PRIVATE_KEY",
+        "kind": "secret",
+        "label": "Clé privée",
+        "help": null,
+        "required": true,
+        "from": null,
+        "set": false
+      }
+    ]
+  }
+}

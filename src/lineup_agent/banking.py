@@ -183,6 +183,50 @@ def read_private_key(value: str) -> str:
     return text.replace("\\n", "\n")
 
 
+def new_private_key() -> str:
+    """A private key for the aggregator, PEM, made on this server: it never leaves it."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=4096)
+    return key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.TraditionalOpenSSL,
+        serialization.NoEncryption(),
+    ).decode()
+
+
+def certificate_of(private_key_pem: str) -> str:
+    """The self-signed certificate of the key, PEM, that the user uploads when registering
+    the application. The same key always gives the same certificate: fixed dates, a serial
+    drawn from the key, and an RSA signature that is deterministic."""
+    import hashlib
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    key = serialization.load_pem_private_key(private_key_pem.encode(), password=None)
+    if not isinstance(key, rsa.RSAPrivateKey):
+        raise ValueError("not an RSA key")
+    public = key.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Lineup")])
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(int.from_bytes(hashlib.sha256(public).digest()[:16], "big") >> 1)
+        .not_valid_before(datetime(2026, 1, 1, tzinfo=UTC))
+        .not_valid_after(datetime(2046, 1, 1, tzinfo=UTC))
+        .sign(key, hashes.SHA256())
+    )
+    return certificate.public_bytes(serialization.Encoding.PEM).decode()
+
+
 def _float(value: Any) -> float:
     try:
         return float(value)
@@ -280,6 +324,11 @@ class EnableBanking:
             return {}
         data = answer.json()
         return data if isinstance(data, dict) else {}
+
+    async def application(self) -> dict[str, Any]:
+        """The application the key signs for: its name, environment, whether it is active
+        and its redirect URLs. A wrong ID or a certificate of another key is refused."""
+        return await self._call("GET", "/application")
 
     async def banks(self, country: str) -> list[Bank]:
         data = await self._call("GET", "/aspsps", params={"country": country.upper()})

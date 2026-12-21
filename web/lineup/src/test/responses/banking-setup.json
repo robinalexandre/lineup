@@ -1,0 +1,13 @@
+{
+  "setup": {
+    "provider": "enable_banking",
+    "available": true,
+    "console_url": "https://enablebanking.com/cp/applications",
+    "redirect_url": "https://assistant-agent.cloud/v1/banking/callback",
+    "key_set": false,
+    "certificate": null,
+    "store_key_set": false,
+    "app_id": null,
+    "running": false
+  }
+}

@@ -122,7 +122,9 @@ extension MockServer {
     /// `GET /features`, `PUT /features/{name}` (hub-api.md §2.5). Demo mode shows everything:
     /// every feature is on, and a switch answers as the hub would without hiding anything.
     func featuresRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
-        let features = Self.demoFeatures.map { db.featureStates[$0.name] ?? $0 }
+        // A feature the fixture lacks joins once set up in this run (the bank connector's setup).
+        let added = db.featureStates.values.filter { state in !Self.demoFeatures.contains { $0.name == state.name } }
+        let features = Self.demoFeatures.map { db.featureStates[$0.name] ?? $0 } + added.sorted { $0.name < $1.name }
         switch (request.method, parts.count) {
         case ("GET", 1):
             let needed = features.contains { $0.restartNeeded }

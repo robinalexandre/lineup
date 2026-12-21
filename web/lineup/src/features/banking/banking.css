@@ -96,3 +96,49 @@
 .banking__go {
   min-width: 13em;
 }
+/* The step-by-step setup. */
+.banking-setup__step {
+  display: grid;
+  gap: var(--space-s);
+  padding: var(--space-s) var(--space-m);
+}
+.banking-setup__step p {
+  margin: 0;
+}
+.banking-setup__action {
+  justify-self: start;
+}
+.banking-setup__value {
+  display: grid;
+  gap: var(--space-xs);
+}
+.banking-setup__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+}
+.banking-setup__code {
+  margin: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  padding: var(--space-xs);
+  border-radius: 6px;
+  background: var(--fill-quaternary);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.banking-setup__pem {
+  max-height: 10em;
+  overflow: auto;
+  white-space: pre;
+}
+.banking-setup__result {
+  display: grid;
+  gap: var(--space-xxs);
+}
+.banking-setup__warning {
+  color: var(--status-pending-text);
+}
+.banking-setup__ok {
+  color: var(--status-ok-text);
+}

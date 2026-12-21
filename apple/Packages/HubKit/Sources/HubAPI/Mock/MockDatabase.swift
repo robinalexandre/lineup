@@ -113,6 +113,10 @@ struct MockDatabase: Sendable {
     /// (each read counted: the bank answers by the second read).
     var banking = BankingPage()
     var bankFlows: [String: (flow: BankFlow, renews: String?, reads: Int)] = [:]
+    /// The connector's step-by-step setup (§41.1): no keys yet, a public address.
+    var bankingSetup = BankingSetup(
+        consoleURL: URL(string: "https://enablebanking.com/cp/applications"),
+        redirectURL: "https://hub.example.com/v1/banking/callback")
     /// The followed repositories (§29): the providers, the accounts, the repositories followed
     /// (each with its own `paused`, the account's added on the way out), what each account
     /// reaches, and the device sign-ins under way.

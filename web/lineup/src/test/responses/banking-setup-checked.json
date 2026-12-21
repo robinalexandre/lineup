@@ -1,0 +1,19 @@
+{
+  "setup": {
+    "provider": "enable_banking",
+    "available": true,
+    "console_url": "https://enablebanking.com/cp/applications",
+    "redirect_url": "https://assistant-agent.cloud/v1/banking/callback",
+    "key_set": true,
+    "certificate": "-----BEGIN CERTIFICATE-----\nMIIFazCCA1OgAwIBAgIUQ2VydGlmaWNhdGVPZlRoaXNTZXJ2ZXIwDQYJKoZIhvcN\nAQELBQAwGTEXMBUGA1UEAwwObGluZXVwLWJhbmtpbmcwHhcNMjYxMjIxMTAwMDAw\n-----END CERTIFICATE-----\n",
+    "store_key_set": true,
+    "app_id": "1a2b3c4d-5e6f-4a1b-9c2d-3e4f5a6b7c8d",
+    "running": false
+  },
+  "application": {
+    "name": "Lineup",
+    "environment": "production",
+    "active": true,
+    "redirect_ok": true
+  }
+}

@@ -135,12 +135,15 @@ public actor MockServer: HubTransport {
         case "settings", "refresh", "notifications": return try miscRoute(request, parts: parts)
         case "features" where parts.count >= 3 && parts[1] == "connectors" && parts[2] == "sign-in":
             return try connectorSignInRoute(request, parts: parts)
+        case "features" where parts.count >= 3 && parts[1] == "banking" && parts[2] == "setup":
+            return try bankingSetupRoute(request, parts: parts)
         case "features": return try featuresRoute(request, parts: parts)
         case "handoff-trust": return try handoffTrustRoute(request, parts: parts)
         case "browser": return try browserRoute(request, parts: parts)
         case "to-connect": return try toConnectRoute(request, parts: parts)
         case "restart":
             guard request.method == "POST", parts.count == 1 else { throw .notFound }
+            restartBanking()
             return .json(RestartAnswer(), status: 202)
         case "server": return try serverPartsRoute(request, parts: parts)
         case "main-channels": return try mainChannelsRoute(request, parts: parts)

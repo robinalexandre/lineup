@@ -83,4 +83,70 @@ struct BankingTests {
         let after = try await client.send(Routes.Banking.page())
         #expect(after.connections.map(\.bank) == ["Crédit Agricole Normandie", "Qonto"] && after.alerts.map(\.id) == ["ba_4e5f6a7b"])
     }
+
+    @Test("The setup decodes: the certificate to upload, the redirect URL, the application checked")
+    func setup() throws {
+        let setup = try Fixtures.decode(BankingSetupAnswer.self, from: "banking-setup").setup
+        #expect(setup.available && setup.keySet && setup.storeKeySet && setup.hasKeys && !setup.running && setup.appID == nil)
+        #expect(setup.consoleURL?.absoluteString == "https://enablebanking.com/cp/applications")
+        #expect(setup.redirectURL == "https://hub.example.com/v1/banking/callback")
+        #expect(setup.certificate?.hasPrefix("-----BEGIN CERTIFICATE-----") == true)
+        let checked = try Fixtures.decode(BankingSetupChecked.self, from: "banking-setup-checked")
+        #expect(checked.setup.appID == "5f0c6a8e-2b1d-4c3e-9f7a-1b2c3d4e5f60" && checked.setup.redirectURL == nil)
+        #expect(checked.application.name == "Lineup at home" && !checked.application.isSandbox)
+        #expect(!checked.application.active && !checked.application.redirectOK)
+
+        let bare = try HubJSON.decode(BankingSetupChecked.self, from: Data(#"""
+            {"setup": {"key_set": false, "certificate": "", "console_url": null},
+             "application": {"name": null, "environment": null, "active": true, "redirect_ok": true}}
+            """#.utf8))
+        #expect(!bare.setup.hasKeys && bare.setup.certificate == nil && bare.setup.consoleURL == nil && bare.setup.available)
+        #expect(bare.application.name.isEmpty && bare.application.environment.isEmpty && bare.application.active)
+    }
+
+    @Test("Setup routes, in the app's language so the refusals come in it")
+    func setupRoutes() throws {
+        #expect(Routes.Banking.setup().routeDescription == "GET /features/banking/setup")
+        #expect(Routes.Banking.makeKeys().routeDescription == "POST /features/banking/setup/keys")
+        let check = Routes.Banking.checkApplication("5F0C6A8E-2B1D-4C3E-9F7A-1B2C3D4E5F60")
+        #expect(check.routeDescription == "PUT /features/banking/setup")
+        #expect(bodyObject(check.body) as NSDictionary == ["app_id": "5F0C6A8E-2B1D-4C3E-9F7A-1B2C3D4E5F60"] as NSDictionary)
+        #expect(query(check)["lang"] == HubLanguage.code && query(Routes.Banking.setup())["lang"] == HubLanguage.code)
+    }
+
+    @Test("The demo makes the keys, refuses a bad ID, keeps a good one, then runs once on and restarted")
+    func setupMock() async throws {
+        let client = fixedMock()
+        let first = try await client.send(Routes.Banking.setup()).setup
+        #expect(!first.keySet && first.certificate == nil && first.redirectURL != nil && !first.running)
+        await #expect(throws: APIError.self) { try await client.send(Routes.Banking.checkApplication("5f0c6a8e-2b1d-4c3e-9f7a-1b2c3d4e5f60")) }
+        let keys = try await client.send(Routes.Banking.makeKeys()).setup
+        #expect(keys.hasKeys)
+        let again = try await client.send(Routes.Banking.makeKeys()).setup
+        #expect(again.certificate == keys.certificate)
+
+        do {
+            _ = try await client.send(Routes.Banking.checkApplication("not an id"))
+            Issue.record("a bad ID was kept")
+        } catch {
+            guard case .invalid(let field, _) = error else { Issue.record("\(error)"); return }
+            #expect(field == "app_id")
+        }
+        do {
+            _ = try await client.send(Routes.Banking.checkApplication("00000000-0000-0000-0000-000000000000"))
+            Issue.record("a rejected ID was kept")
+        } catch {
+            guard case .server(422, "app_rejected"?, let detail?) = error else { Issue.record("\(error)"); return }
+            #expect(!detail.isEmpty)
+        }
+        let waiting = try await client.send(Routes.Banking.checkApplication("11111111-2b1d-4c3e-9f7a-1b2c3d4e5f60"))
+        #expect(!waiting.application.active && waiting.application.redirectOK)
+        let checked = try await client.send(Routes.Banking.checkApplication(" 5F0C6A8E-2B1D-4C3E-9F7A-1B2C3D4E5F60 "))
+        #expect(checked.application.active && checked.setup.appID == "5f0c6a8e-2b1d-4c3e-9f7a-1b2c3d4e5f60" && !checked.setup.running)
+
+        let on = try await client.send(Routes.Features.turn("banking", on: true)).feature
+        #expect(on.on && on.restartNeeded)
+        _ = try await client.send(Routes.Features.restart())
+        #expect(try await client.send(Routes.Banking.setup()).setup.running)
+    }
 }

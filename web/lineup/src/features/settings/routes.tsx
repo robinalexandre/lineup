@@ -11,6 +11,7 @@ import { MailSendScreen } from './MailSendScreen';
 import { SentinelScreen } from './SentinelScreen';
 import { SettingsScreen } from './SettingsScreen';
 import { UsageScreen } from '../usage/UsageScreen';
+import { BankingSetupScreen } from '../banking/BankingSetupScreen';
 
 export const settingsRoutes: RouteObject[] = [
   { path: PAGES.settings, element: <SettingsScreen /> },
@@ -26,6 +27,8 @@ export const settingsRoutes: RouteObject[] = [
     ),
   },
   { path: PAGES.connectorsCallback, element: <ConnectorCallbackScreen /> },
+  // Not gated on `banking`: it is how the feature gets set up before it is turned on.
+  { path: PAGES.bankingSetup, element: <BankingSetupScreen /> },
   {
     path: PAGES.followUps,
     element: (

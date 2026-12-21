@@ -61,6 +61,7 @@ KINDS = (
     "list",
     "objects",
     "sign_in",
+    "guide",
 )
 TEXT_LIMIT = 500
 SECRET_LIMIT = 4096
@@ -88,7 +89,9 @@ class Field:
     - ``kind``: one of ``KINDS``. ``host`` is a name or an address with no scheme;
       ``list`` a list of ``item`` (text, number or choice); ``objects`` a list of small
       forms (``fields``), each named by ``key_field``; ``sign_in`` no value, a button to the
-      app's screen ``target`` (``accounts``) where that sign-in is made.
+      app's screen ``target`` (``accounts``) where that sign-in is made; ``guide`` no value
+      either, a button to the app's screen ``target`` (``banking_setup``) that sets the
+      sheet's values step by step.
     - ``lan``: an address on the home network (Home Assistant, a Hue bridge): private
       addresses are allowed, and only those or public ones. Every other address the server
       will call must be public.
@@ -134,7 +137,7 @@ class Field:
 
     @property
     def stored(self) -> bool:
-        return self.kind != "sign_in"
+        return self.kind not in ("sign_in", "guide")
 
 
 Values = dict[str, Any]
@@ -492,6 +495,15 @@ SIGN_IN_KEYS = (
     "account",
     "revocation_url",
     "signed_in_at",
+)
+
+
+_GENERATED_HELP = _l(
+    "Made by this server in the step-by-step setup; paste one only to use your own.",
+    "Créée par ce serveur dans la configuration pas à pas ; n'en colle une que pour "
+    "utiliser la tienne.",
+    "La crea este servidor en la configuración paso a paso; pega una solo para usar la tuya.",
+    "由此服务器在分步设置中生成；只有想用自己的时才需粘贴。",
 )
 
 
@@ -891,6 +903,26 @@ CONFIGS: dict[str, Config] = {
     "banking": Config(
         (
             Field(
+                "BANKING_SETUP",
+                "guide",
+                _l(
+                    "Set it up step by step",
+                    "Configurer pas à pas",
+                    "Configurar paso a paso",
+                    "分步设置",
+                ),
+                _l(
+                    "This server makes the keys; you only create the application at Enable "
+                    "Banking and paste its ID.",
+                    "Ce serveur crée les clés ; tu crées seulement l'application chez Enable "
+                    "Banking et colles son identifiant.",
+                    "Este servidor crea las claves; tú solo creas la aplicación en Enable "
+                    "Banking y pegas su ID.",
+                    "此服务器生成密钥；你只需在 Enable Banking 创建应用并粘贴其 ID。",
+                ),
+                target="banking_setup",
+            ),
+            Field(
                 "BANKING_PROVIDER",
                 "choice",
                 _l("Aggregator", "Agrégateur", "Agregador", "聚合服务商"),
@@ -919,11 +951,13 @@ CONFIGS: dict[str, Config] = {
                 "ENABLE_BANKING_PRIVATE_KEY",
                 _l("Private key (PEM)", "Clé privée (PEM)", "Clave privada (PEM)", "私钥（PEM）"),
                 required=True,
+                help=_GENERATED_HELP,
             ),
             _secret(
                 "BANKING_STORE_KEY",
                 _l("Storage key", "Clé de stockage", "Clave de almacenamiento", "存储密钥"),
                 required=True,
+                help=_GENERATED_HELP,
             ),
         ),
         _l(
@@ -2049,6 +2083,8 @@ def configured(
             if requires is not None and not requires(settings):
                 return False
             continue
+        if f.kind == "guide":
+            continue
         if f.required and not is_set(getattr(settings, f.attr)):
             return False
     if config.one_of and not any(is_set(getattr(settings, k.lower())) for k in config.one_of):
@@ -2130,6 +2166,8 @@ def describe(
         elif f.kind == "sign_in":
             item["target"] = f.target
             item["set"] = requires(settings) if requires is not None else False
+        elif f.kind == "guide":
+            item["target"] = f.target
         else:
             item["value"] = _public(value, f)
         if f.placeholder:
