@@ -216,7 +216,9 @@ describe('Bank accounts', () => {
 describe('Bank accounts in Réglages', () => {
   it('is linked on a hub that lists banking', async () => {
     open({}, '/settings');
-    expect(await screen.findByRole('link', { name: /Comptes bancaires/ })).toHaveAttribute('href', '/lineup/settings/banking');
+    // The sidebar's Bank accounts entries share the name; Réglages links to its own page.
+    const links = await screen.findAllByRole('link', { name: /Comptes bancaires/ });
+    expect(links.map((link) => link.getAttribute('href'))).toContain('/lineup/settings/banking');
   });
 
   it('is hidden on a hub without it', async () => {

@@ -39,6 +39,9 @@ nonisolated(unsafe) private let models: [String: any Codable.Type] = [
     "account": AccountResponse.self,
     "accounts-flow": SignInFlowResponse.self,
     "banking": BankingPage.self,
+    "banking-transactions": BankTransactionsPage.self,
+    // Written by hand from the Qonto contract (`GET /qonto`).
+    "qonto": QontoPage.self,
     // Written by hand from §41.1 (hub_banking.py).
     "banking-setup": BankingSetupAnswer.self,
     "banking-setup-checked": BankingSetupChecked.self,
@@ -376,6 +379,12 @@ private let nullable: [String: Set<String>] = [
     "services": ["mail", "calendar", "contacts"],
     "oauth": ["app"],
     "flow": ["expires_at", "authorize_url", "user_code", "verification_uri", "account", "error"],
+    // The bank accounts (§41) and the Qonto view.
+    "connections": ["psu_type"],
+    "transactions": ["date", "counterparty"],
+    "organisations": ["error"],
+    "unpaid_invoices": ["number", "client", "amount", "issued_on", "due_on"],
+    "draft_invoices": ["number", "client", "amount", "issued_on", "due_on"],
 ]
 
 private func withNulls(_ value: JSONValue, under parent: String? = nil) -> JSONValue {

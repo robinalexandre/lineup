@@ -105,6 +105,8 @@ describe('deep links', () => {
       ['trackers', '/trackers', 'hub://trackers'],
       // Only the hub writes it (the push of a connected tool's request); the screen's own path is settings/tools.
       ['tools', '/tools', 'hub://tools'],
+      // Only the bank's consent page leads there, back to the app; the screen's own path is settings/banking.
+      ['banking', '/banking/consent?flow=bf_1', 'hub://banking/consent?flow=bf_1'],
     ];
     for (const [, built, link] of cases) expect(built).toBe(webPathOf(link));
     expect(cases.map(([kind]) => kind).sort()).toEqual(Object.keys(DEEP_LINKS).sort());

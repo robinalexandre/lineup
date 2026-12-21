@@ -49,13 +49,17 @@ enum Place: String, Hashable, Sendable, CaseIterable {
     /// The accounts and repositories the dev activity follows: the last row of the Pro hub on
     /// iPhone, the last item of the Pro group on Mac, only on a hub that has them (API level 4).
     case repos
+    /// Comptes bancaires (hub-api.md §41): the personal banks in Perso; the business banks and
+    /// Qonto in Pro, where the entry leaves when there are neither. One screen for both.
+    case persoBanking
+    case proBanking
     /// Mac sidebar foot, only while a timer runs.
     case timers
 
-    static let proHub: [Place] = [.pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .proProjects, .knowledge, .repos]
-    static let persoHub: [Place] = [.sport, .meals, .recipes, .guides, .persoReminders, .persoProjects, .tasks, .knowledge, .animalTranslation, .watches, .mails, .places]
-    static let proSidebar: [Place] = [.pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .proProjects, .repos]
-    static let persoSidebar: [Place] = [.sport, .meals, .recipes, .guides, .persoReminders, .persoProjects, .tasks, .animalTranslation, .watches, .mails]
+    static let proHub: [Place] = [.pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .proProjects, .proBanking, .knowledge, .repos]
+    static let persoHub: [Place] = [.sport, .meals, .recipes, .guides, .persoReminders, .persoProjects, .tasks, .persoBanking, .knowledge, .animalTranslation, .watches, .mails, .places]
+    static let proSidebar: [Place] = [.pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .proProjects, .proBanking, .repos]
+    static let persoSidebar: [Place] = [.sport, .meals, .recipes, .guides, .persoReminders, .persoProjects, .tasks, .persoBanking, .animalTranslation, .watches, .mails]
 
     static func hub(_ space: Space) -> [Place] { space == .pro ? proHub : persoHub }
 
@@ -91,6 +95,7 @@ enum Place: String, Hashable, Sendable, CaseIterable {
         case .watches: "binoculars"
         case .animalTranslation: "pawprint"
         case .repos: "folder.badge.gearshape"
+        case .persoBanking, .proBanking: "building.columns"
         case .timers: "timer"
         }
     }
@@ -114,8 +119,8 @@ enum Place: String, Hashable, Sendable, CaseIterable {
     var space: Space? {
         switch self {
         case .today, .chat, .knowledge, .assistant, .places, .mails, .timers: nil
-        case .pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .repos, .proProjects: .pro
-        case .sport, .meals, .activity, .recipes, .guides, .persoReminders, .tasks, .watches, .animalTranslation, .persoProjects: .perso
+        case .pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .repos, .proProjects, .proBanking: .pro
+        case .sport, .meals, .activity, .recipes, .guides, .persoReminders, .tasks, .watches, .animalTranslation, .persoProjects, .persoBanking: .perso
         }
     }
 
@@ -152,6 +157,8 @@ enum Place: String, Hashable, Sendable, CaseIterable {
         case .watches: .watches(.list)
         case .animalTranslation: .animalTranslation
         case .repos: .dev(.repos(nil))
+        case .persoBanking: .banking(.accounts(space: .perso))
+        case .proBanking: .banking(.accounts(space: .pro))
         case .timers: .timers(.board)
         }
     }
@@ -185,6 +192,7 @@ enum Place: String, Hashable, Sendable, CaseIterable {
         case .activity: .sport
         case .projects(.list(let space)), .projects(.plan(_, let space)): space == .pro ? .proProjects : .persoProjects
         case .knowledge: .knowledge
+        case .banking(let route): route.space == .pro ? .proBanking : .persoBanking
         case .settings(.assistantHome), .settings(.followUps), .settings(.sentinel), .settings(.approvals),
             .settings(.portrait), .settings(.portraitFacts), .settings(.portraitGuesses), .settings(.dreams), .settings(.assistantCard),
             .settings(.mailSend):

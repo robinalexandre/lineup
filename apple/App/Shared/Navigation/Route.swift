@@ -26,6 +26,8 @@ enum Route: Hashable, Sendable {
     case watches(WatchesRoute)
     /// Traduction animale, under test (hub-api.md §40): no `hub://` link, as on the web.
     case animalTranslation
+    /// Comptes bancaires: a space's banks (hub-api.md §41), and Qonto in Pro.
+    case banking(BankingRoute)
     case knowledge(KnowledgeRoute)
     case search(SearchRoute)
     case onboarding(OnboardingRoute)
@@ -55,7 +57,7 @@ enum Route: Hashable, Sendable {
         case .recipes(let route): route.presentation
         case .timers: .sheet
         case .meals(let route): route.presentation
-        case .watches, .activity, .animalTranslation, .projects: .push
+        case .watches, .activity, .animalTranslation, .projects, .banking: .push
         case .knowledge(let route): route.presentation
         case .search: .push
         case .onboarding: .cover
@@ -309,6 +311,19 @@ enum ProjectsRoute: Hashable, Sendable {
     case list(space: Space)
     /// One plan's steps; `space` is the list it was opened from.
     case plan(id: String, space: Space)
+}
+
+enum BankingRoute: Hashable, Sendable {
+    /// A space's totals and accounts; Pro adds Qonto.
+    case accounts(space: Space)
+    /// One account's balance and recent movements; `space` is the list it was opened from.
+    case account(id: String, space: Space)
+
+    var space: Space {
+        switch self {
+        case .accounts(let space), .account(_, let space): space
+        }
+    }
 }
 
 enum WatchesRoute: Hashable, Sendable {

@@ -70,6 +70,8 @@ export const DEEP_LINKS = {
   trackers: 'trackers',
   /** Connected tools (§39), where the push of a tool that asks to send something leads. */
   tools: 'tools',
+  /** Where the bank's consent page sends the app back (`hub://banking/consent?flow=`): Réglages › Comptes bancaires. */
+  banking: 'banking/:id?',
 } as const;
 
 export type DeepLinkKind = keyof typeof DEEP_LINKS;
@@ -96,6 +98,9 @@ export const PAGES = {
   sport: 'sport',
   /** Projects of a space (§33). */
   projects: 'projects',
+  /** A space's bank accounts (§41), and Qonto in Pro; one account's recent movements. */
+  bankAccounts: 'banks/:space',
+  bankAccount: 'banks/:space/:id',
   recipes: 'recipes',
   guides: 'guides',
   tasks: 'tasks',
@@ -204,6 +209,8 @@ export const paths = {
   animalTranslation: () => '/animal-translation',
   projects: (space: 'pro' | 'perso') => withQuery('/projects', { space }),
   project: (id: string) => `/project/${enc(id)}`,
+  bankAccounts: (space: 'pro' | 'perso') => `/banks/${space}`,
+  bankAccount: (space: 'pro' | 'perso', id: string) => `/banks/${space}/${enc(id)}`,
   guides: () => '/guides',
   tasks: () => '/tasks',
   mails: () => '/mails',

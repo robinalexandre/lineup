@@ -1,0 +1,21 @@
+{
+  "organisations": [
+    {"name": "studio", "label": "Studio Robin", "error": null,
+     "accounts": [
+       {"id": "qa_main", "name": "Compte principal", "iban_tail": "2718", "balance": 12480.35, "currency": "EUR"},
+       {"id": "qa_tax", "name": "Provision TVA", "iban_tail": "1618", "balance": 3200.0, "currency": "EUR"}
+     ],
+     "unpaid_invoices": [
+       {"id": "qi_1", "number": "F-2026-041", "client": "Atelier Nord", "amount": 1800.0, "currency": "EUR", "status": "unpaid",
+        "issued_on": "2026-10-20", "due_on": "2026-11-19", "overdue": true},
+       {"id": "qi_2", "number": "F-2026-045", "client": "Maison Delorme", "amount": 960.0, "currency": "EUR", "status": "unpaid",
+        "issued_on": "2026-11-15", "due_on": "2026-12-15", "overdue": false}
+     ],
+     "draft_invoices": [
+       {"id": "qi_3", "number": null, "client": "Café Lumière", "amount": 420.0, "currency": "EUR", "status": "draft",
+        "issued_on": null, "due_on": null, "overdue": false}
+     ]},
+    {"name": "holding", "label": "", "error": "Qonto did not answer.", "accounts": [], "unpaid_invoices": [], "draft_invoices": []}
+  ],
+  "read_at": "2026-11-26T14:05:00Z"
+}

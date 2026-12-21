@@ -39,12 +39,15 @@ public struct BankBalance: Codable, Hashable, Sendable {
     /// `booked`, `available`, or the bank's own code.
     public var kind: String
     public var at: Date?
+    /// When the hub read it; `nil` from an older hub.
+    public var readAt: Date?
 
-    public init(amount: Double, currency: String, kind: String = "booked", at: Date? = nil) {
+    public init(amount: Double, currency: String, kind: String = "booked", at: Date? = nil, readAt: Date? = nil) {
         self.amount = amount
         self.currency = currency
         self.kind = kind
         self.at = at
+        self.readAt = readAt
     }
 
     public init(from decoder: any Decoder) throws {
@@ -53,10 +56,12 @@ public struct BankBalance: Codable, Hashable, Sendable {
         currency = (try? c.decodeIfPresent(String.self, forKey: .currency)) ?? ""
         kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? "booked"
         at = try? c.decodeIfPresent(Date.self, forKey: .at)
+        readAt = try? c.decodeIfPresent(Date.self, forKey: .readAt)
     }
 
     enum CodingKeys: String, CodingKey {
         case amount, currency, kind, at
+        case readAt = "read_at"
     }
 }
 
@@ -108,6 +113,8 @@ public struct BankConnection: Codable, Hashable, Identifiable, Sendable {
     public var provider: String?
     public var bank: String
     public var country: String
+    /// `personal`, `business`, or `nil` for a connection made before the hub kept it.
+    public var psuType: String?
     public var status: BankConsentStatus
     public var validUntil: Date?
     /// Days before the consent ends; `0` once it is not authorized any more.
@@ -117,13 +124,14 @@ public struct BankConnection: Codable, Hashable, Identifiable, Sendable {
     public var accounts: [BankAccount]
 
     public init(
-        id: String, provider: String? = nil, bank: String, country: String, status: BankConsentStatus = .authorized,
+        id: String, provider: String? = nil, bank: String, country: String, psuType: String? = nil, status: BankConsentStatus = .authorized,
         validUntil: Date? = nil, daysLeft: Int = 0, expiringSoon: Bool = false, createdAt: Date? = nil, accounts: [BankAccount] = []
     ) {
         self.id = id
         self.provider = provider
         self.bank = bank
         self.country = country
+        self.psuType = psuType
         self.status = status
         self.validUntil = validUntil
         self.daysLeft = daysLeft
@@ -138,6 +146,7 @@ public struct BankConnection: Codable, Hashable, Identifiable, Sendable {
         provider = try? c.decodeIfPresent(String.self, forKey: .provider)
         bank = (try? c.decodeIfPresent(String.self, forKey: .bank)) ?? ""
         country = (try? c.decodeIfPresent(String.self, forKey: .country)) ?? ""
+        psuType = try? c.decodeIfPresent(String.self, forKey: .psuType)
         status = (try? c.decodeIfPresent(BankConsentStatus.self, forKey: .status)) ?? .unknown
         validUntil = try? c.decodeIfPresent(Date.self, forKey: .validUntil)
         daysLeft = (try? c.decodeIfPresent(Int.self, forKey: .daysLeft)) ?? 0
@@ -149,8 +158,12 @@ public struct BankConnection: Codable, Hashable, Identifiable, Sendable {
     /// The consent still lets the hub read.
     public var isAuthorized: Bool { status == .authorized }
 
+    /// The hub that lists it: Pro for a business consent, Perso for the rest.
+    public var space: Space { psuType == "business" ? .pro : .perso }
+
     enum CodingKeys: String, CodingKey {
         case id, provider, bank, country, status, accounts
+        case psuType = "psu_type"
         case validUntil = "valid_until"
         case daysLeft = "days_left"
         case expiringSoon = "expiring_soon"

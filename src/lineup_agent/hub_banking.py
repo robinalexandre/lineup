@@ -28,6 +28,7 @@ from lineup_agent.banking import (
     BankingError,
     EnableBanking,
     ProviderError,
+    _iso,
     certificate_of,
     new_private_key,
     read_private_key,
@@ -51,7 +52,9 @@ router = APIRouter(prefix=ROUTE, include_in_schema=False)
 _CONNECTION_ID = re.compile(r"\Abank_[0-9a-f]{8}\Z")
 _FLOW_ID = re.compile(r"\Abf_[0-9a-f]{12}\Z")
 _ALERT_ID = re.compile(r"\Aba_[0-9a-f]{8}\Z")
+_ACCOUNT_ID = re.compile(r"\A[A-Za-z0-9._:-]{1,128}\Z")
 MAX_BANKS = 300
+MAX_DAYS = 90
 
 
 def _banking(request: Request) -> Banking:
@@ -160,6 +163,30 @@ async def remove_connection(connection_id: str, request: Request, me: AppDevice)
         await banking.remove(connection_id)
         log.info("Bank connection %s removed by %s", connection_id, me.id)
     return no_content()
+
+
+@router.get("/banking/accounts/{account_id}/transactions")
+async def read_transactions(
+    account_id: str, request: Request, _me: AppDevice, days: int = 30
+) -> Response:
+    """One account's recent movements, read at the bank now; labels are shown as plain text."""
+    banking = _banking(request)
+    if not 1 <= days <= MAX_DAYS:
+        raise invalid("days", f"days is 1 to {MAX_DAYS}.")
+    if not _ACCOUNT_ID.fullmatch(account_id):
+        raise not_found("No such bank account.")
+    try:
+        transactions = await banking.account_transactions(account_id, days)
+    except BankingError as exc:
+        raise _error(exc) from None
+    return respond(
+        request,
+        {
+            "account_id": account_id,
+            "transactions": transactions,
+            "read_at": _iso(banking.clock()),
+        },
+    )
 
 
 @router.delete("/banking/alerts/{alert_id}")

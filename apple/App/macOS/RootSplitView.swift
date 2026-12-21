@@ -255,7 +255,7 @@ struct ShellSidebar: View {
     /// and any place leaves when the hub does not serve it.
     private func isShown(_ place: Place) -> Bool {
         guard model.capabilities.offers(place) else { return false }
-        return place.space != .perso || !model.summary(of: place).isHidden
+        return (place.space != .perso && place != .proBanking) || !model.summary(of: place).isHidden
     }
 
     private func row(_ place: Place) -> some View {

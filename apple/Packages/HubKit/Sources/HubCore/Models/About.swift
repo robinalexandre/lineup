@@ -472,6 +472,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// accounts and balances, and the standing alerts (§41). An older hub never has them.
     case banking
 
+    /// The Pro hub's Qonto part: each organisation's accounts, unpaid invoices and drafts, read-only
+    /// (`GET /qonto`). Listed when the hub has a Qonto connector.
+    case qonto
+
     /// One animal's sounds learned from the user's recordings (§40), under test: turned on on the
     /// server alone. An older hub never has it.
     case animalTranslation = "animal_translation"
@@ -512,6 +516,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
         case "/automations": self = .automations
         case "/usage/summary": self = .usageAnalytics
         case "/banking": self = .banking
+        case "/qonto": self = .qonto
         default: return nil
         }
     }

@@ -11,9 +11,11 @@ struct BankingTests {
     func page() throws {
         let page = try Fixtures.decode(BankingPage.self, from: "banking")
         #expect(page.provider == "enable_banking" && page.consentDays == 90 && page.lastSync != nil)
-        #expect(page.connections.count == 2 && page.alerts.count == 2)
+        #expect(page.connections.count == 3 && page.alerts.count == 2)
+        #expect(page.connections.map(\.space) == [.perso, .perso, .pro] && page.connections.map(\.psuType) == ["personal", nil, "business"])
         let ca = page.connections[0]
         #expect(ca.bank == "Crédit Agricole Normandie" && ca.status == .authorized && ca.daysLeft == 89 && !ca.expiringSoon && ca.isAuthorized)
+        #expect(ca.accounts[0].balance?.readAt != nil)
         #expect(ca.accounts.map(\.ibanTail) == ["0123", "0456"])
         #expect(ca.accounts[0].balance?.amount == 2314.27 && ca.accounts[0].balance?.currency == "EUR" && ca.accounts[0].balance?.kind == "booked")
         let bourso = page.connections[1]
@@ -78,7 +80,7 @@ struct BankingTests {
     func mock() async throws {
         let client = fixedMock()
         let page = try await client.send(Routes.Banking.page())
-        #expect(page.connections.count == 2 && page.alerts.count == 2)
+        #expect(page.connections.count == 3 && page.alerts.count == 2)
         let banks = try await client.send(Routes.Banking.banks(country: "fr", query: "credit")).banks
         #expect(banks.map(\.name) == ["Crédit Agricole Normandie"] && banks[0].asksCustomerKind)
         let flow = try await client.send(Routes.Banking.connect(BankConnectStart(bank: "Qonto", country: "FR", psuType: "business"))).flow
@@ -87,12 +89,52 @@ struct BankingTests {
         #expect(first.status == .waiting)
         let second = try await client.send(Routes.Banking.flow(flow.id)).flow
         #expect(second.status == .done && second.connection?.bank == "Qonto" && second.connection?.accounts.first?.ibanTail == "4567")
+        #expect(second.connection?.space == .pro)
         let refreshed = try await client.send(Routes.Banking.refresh("bank_1a2b3c4d")).connection
         #expect(refreshed.accounts.first?.balance?.at != nil)
         _ = try await client.send(Routes.Banking.disconnect("bank_5e6f7a8b"))
         _ = try await client.send(Routes.Banking.removeAlert("ba_0a1b2c3d"))
         let after = try await client.send(Routes.Banking.page())
-        #expect(after.connections.map(\.bank) == ["Crédit Agricole Normandie", "Qonto"] && after.alerts.map(\.id) == ["ba_4e5f6a7b"])
+        #expect(after.connections.map(\.bank) == ["Crédit Agricole Normandie", "Société Générale", "Qonto"] && after.alerts.map(\.id) == ["ba_4e5f6a7b"])
+    }
+
+    @Test("An account's movements decode, newest first, signed by direction, the pending ones marked")
+    func transactions() throws {
+        let page = try Fixtures.decode(BankTransactionsPage.self, from: "banking-transactions")
+        #expect(page.accountID == "acct_9f8e7d6c" && page.readAt != nil && page.transactions.count == 5)
+        let first = page.transactions[0]
+        #expect(first.status == .pending && first.direction == .out && first.signedAmount == -9.99 && first.counterparty == nil)
+        #expect(page.transactions[1].direction == .in && page.transactions[1].signedAmount == 2450 && page.transactions[1].date == "2026-11-25")
+
+        let odd = try HubJSON.decode(BankTransactionsPage.self, from: Data(#"""
+            {"account_id": "a", "transactions": [{"id": "t", "direction": "sideways", "status": "held", "amount": "x"}, {"no": "id"}]}
+            """#.utf8))
+        #expect(odd.transactions.count == 1 && odd.transactions[0].direction == .out && odd.transactions[0].status == .booked && odd.transactions[0].amount == 0)
+        let route = Routes.Banking.transactions(accountID: "acct_1", days: 30)
+        #expect(route.routeDescription == "GET /banking/accounts/acct_1/transactions" && query(route)["days"] == "30")
+    }
+
+    @Test("Qonto decodes: organisations with accounts, unpaid invoices and drafts, an organisation that failed")
+    func qonto() throws {
+        let page = try Fixtures.decode(QontoPage.self, from: "qonto")
+        #expect(page.organisations.count == 2 && page.readAt != nil)
+        let studio = page.organisations[0]
+        #expect(studio.title == "Studio Robin" && studio.error == nil && studio.accounts.map(\.ibanTail) == ["2718", "1618"])
+        #expect(studio.unpaidInvoices.map(\.overdue) == [true, false] && studio.unpaidInvoices[0].dueOn == "2026-11-19")
+        #expect(studio.draftInvoices.count == 1 && studio.draftInvoices[0].number == nil)
+        #expect(page.organisations[1].title == "holding" && page.organisations[1].error != nil)
+        #expect(Routes.Qonto.page().routeDescription == "GET /qonto" && HubFeature(rootPath: "/qonto") == .qonto)
+    }
+
+    @Test("The demo reads an account's movements and Qonto; an unknown account is not found")
+    func activityMock() async throws {
+        let client = fixedMock()
+        let movements = try await client.send(Routes.Banking.transactions(accountID: "acct_7a6b5c4d"))
+        #expect(movements.accountID == "acct_7a6b5c4d" && movements.transactions.count == 5)
+        await #expect(throws: APIError.self) { try await client.send(Routes.Banking.transactions(accountID: "nope")) }
+        await #expect(throws: APIError.self) { try await client.send(Routes.Banking.transactions(accountID: "acct_7a6b5c4d", days: 91)) }
+        let qonto = try await client.send(Routes.Qonto.page())
+        #expect(qonto.organisations.first?.unpaidInvoices.count == 2)
     }
 
     @Test("The setup decodes: the certificate to upload, the redirect URL, the application checked")

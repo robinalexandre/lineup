@@ -149,6 +149,8 @@ export const FEATURES = [
   'mcp_server',
   // Réglages › Comptes bancaires (§41): the read-only bank connector; absent when not configured.
   'banking',
+  // The Pro hub's Qonto part: each organisation's accounts, unpaid invoices and drafts (`GET /qonto`).
+  'qonto',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

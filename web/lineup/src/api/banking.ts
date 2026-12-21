@@ -33,6 +33,8 @@ export interface Balance {
   currency: string | null;
   kind: string | null;
   at: string | null;
+  /** When the hub read it; null from an older hub. */
+  read_at: string | null;
 }
 
 export interface BankAccount {
@@ -50,6 +52,8 @@ export interface Connection {
   provider: string;
   bank: string;
   country: string;
+  /** Null for a connection made before the hub kept it: listed with the personal ones. */
+  psu_type: PsuType | null;
   status: ConnectionStatus;
   valid_until: string | null;
   days_left: number;
@@ -136,7 +140,13 @@ function readBalance(value: unknown): Balance | null {
   if (!isObject(value)) return null;
   const amount = numberOrNull(value.amount);
   if (amount === null) return null;
-  return { amount, currency: textOrNull(value.currency), kind: textOrNull(value.kind), at: textOrNull(value.at) };
+  return {
+    amount,
+    currency: textOrNull(value.currency),
+    kind: textOrNull(value.kind),
+    at: textOrNull(value.at),
+    read_at: textOrNull(value.read_at),
+  };
 }
 
 export function readBankAccount(value: unknown): BankAccount | null {
@@ -161,6 +171,7 @@ export function readConnection(value: unknown): Connection | null {
     provider: text(value.provider),
     bank: text(value.bank, value.id),
     country: countryCode(value.country) ?? '',
+    psu_type: value.psu_type === 'personal' || value.psu_type === 'business' ? value.psu_type : null,
     status: text(value.status, 'authorized'),
     valid_until: textOrNull(value.valid_until),
     days_left: daysLeft === null ? 0 : Math.max(Math.floor(daysLeft), 0),
@@ -292,6 +303,70 @@ export function removeConnection(client: HubClient, id: string) {
 
 export function removeAlert(client: HubClient, id: string) {
   return client.request<void>(alertPath(id), { method: 'DELETE' });
+}
+
+// --- The hubs' Bank accounts ----------------------------------------------------------------
+
+export type Space = 'pro' | 'perso';
+
+/** The hub that lists a connection: Pro for a business consent, Perso for the rest. */
+export const spaceOf = (connection: Connection): Space => (connection.psu_type === 'business' ? 'pro' : 'perso');
+
+export interface BankTransaction {
+  id: string;
+  /** `YYYY-MM-DD`; null for a pending one without a date. */
+  date: string | null;
+  /** Positive: `direction` says which way it went. */
+  amount: number;
+  currency: string | null;
+  direction: 'in' | 'out';
+  status: 'booked' | 'pending';
+  /** Other people's words: rendered as text only. */
+  label: string;
+  counterparty: string | null;
+}
+
+export interface BankTransactions {
+  account_id: string;
+  transactions: BankTransaction[];
+  read_at: string | null;
+}
+
+export function readBankTransaction(value: unknown): BankTransaction | null {
+  if (!isObject(value) || typeof value.id !== 'string' || !value.id) return null;
+  return {
+    id: value.id,
+    date: textOrNull(value.date),
+    amount: Math.abs(numberOrNull(value.amount) ?? 0),
+    currency: textOrNull(value.currency),
+    direction: oneOf(value.direction, ['in', 'out'] as const, 'out'),
+    status: oneOf(value.status, ['booked', 'pending'] as const, 'booked'),
+    label: text(value.label),
+    counterparty: textOrNull(value.counterparty),
+  };
+}
+
+export function readBankTransactions(value: unknown): BankTransactions {
+  const raw = isObject(value) ? value : {};
+  return {
+    account_id: text(raw.account_id),
+    transactions: list(raw.transactions)
+      .map(readBankTransaction)
+      .filter((t): t is BankTransaction => t !== null),
+    read_at: textOrNull(raw.read_at),
+  };
+}
+
+/** One account's movements of the last `days`, read at the bank when asked. */
+export function bankTransactionsQuery(client: HubClient, accountId: string, days = 30) {
+  return queryOptions({
+    queryKey: ['banking', 'transactions', accountId, days] as const,
+    queryFn: async () =>
+      readBankTransactions(
+        await client.request<unknown>(`/banking/accounts/${encodeURIComponent(accountId)}/transactions`, { query: { days: String(days) } }),
+      ),
+    staleTime: 60_000,
+  });
 }
 
 // --- The browser ---------------------------------------------------------------------------
