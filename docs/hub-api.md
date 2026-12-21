@@ -7753,6 +7753,8 @@ connected with their consent, read-only.
   it shows no Bank accounts screen; with the feature off every route below answers `404`.
 - **Never in an answer:** the aggregator's session, a full IBAN (only `iban_tail`, its last
   four digits), the private key. The callback's query string stays out of the access log.
+- An account's `balance` is the last one a sync or a refresh read (`null` before the first):
+  the list itself never asks the bank, so a screen costs the bank nothing.
 - Errors: `400 invalid` (a bad country code, bank or `psu_type`), `404 not_found`,
   `502 upstream` (the aggregator refused or did not answer, its message in `detail`).
 
@@ -7765,6 +7767,7 @@ connected with their consent, read-only.
 | `DELETE /banking/flows/{id}` | | `204` |
 | `POST /banking/connections/{id}/refresh` | | `{connection: Connection}`, read again at the aggregator |
 | `DELETE /banking/connections/{id}` | | `204`; the session is revoked at the aggregator |
+| `DELETE /banking/alerts/{id}` | | `204`; the standing alerts themselves are set through the agent (`set_bank_alert`) |
 
 The bank sends the browser back to `GET /v1/banking/callback?code&state` (no device
 token: the flow's single-use `state` is what lets the code in), which answers `303` to
@@ -7775,6 +7778,8 @@ token: the flow's single-use `state` is what lets the code in), which answers `3
  "country": "FR", "status": "authorized", "valid_until": "2027-03-21T10:00:00Z",
  "days_left": 90, "expiring_soon": false, "created_at": "2026-12-21T10:00:00Z",
  "accounts": [{"id": "uid", "name": "Compte courant", "iban_tail": "0123",
-               "currency": "EUR", "product": "Compte courant", "kind": "CACC"}]}
+               "currency": "EUR", "product": "Compte courant", "kind": "CACC",
+               "balance": {"amount": 1234.56, "currency": "EUR", "kind": "booked",
+                           "at": "2026-12-21"}}]}
 ```
 

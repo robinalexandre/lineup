@@ -236,6 +236,7 @@ async def test_refresh_reads_the_consent_and_marks_a_lost_one(banking: Banking):
     consent.valid_until = datetime.now(UTC) + timedelta(days=5)
     shown = banking.connection_json(await banking.refresh(connection_id))
     assert shown["expiring_soon"] and shown["days_left"] in (4, 5)
+    assert shown["accounts"][0]["balance"]["amount"] == 1234.56
     del banking.provider.sessions["sess-ok"]
     assert banking.connection_json(await banking.refresh(connection_id))["status"] == "revoked"
     with pytest.raises(BankingError):
@@ -401,8 +402,10 @@ async def test_the_sync_tells_each_catch_once(banking: Banking):
 
     banking.listeners.append(heard)
 
-    # The first sync learns what is there and tells nothing of it.
+    # The first sync learns what is there and tells nothing of it, and keeps each balance.
     assert await banking.sync() == [] and banking.told == [] and banking.store.last_sync
+    shown = banking.connections_json()[0]["accounts"][0]["balance"]
+    assert shown["amount"] == 800 and shown["kind"] == "booked"
     provider.transactions_by_account["acc-1"] += [
         tx("pay", 2500, TODAY, "VIREMENT SALAIRE ACME", counterparty="ACME SA"),
         tx("small", 200, TODAY, "VIREMENT ACME"),

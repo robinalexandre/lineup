@@ -6,7 +6,7 @@
 | **What you need** | An application at an aggregator. Enable Banking is the first provider: it covers most banks in France and Europe, each regional bank (a Crédit Agricole regional bank, a Volksbank) listed under its own name, and is free for your own accounts. A public address for your server (`PUBLIC_URL`), since the bank sends the browser back to it. The `banking` extra (the `cryptography` library). |
 | **Settings** | `BANKING_PROVIDER`, `ENABLE_BANKING_APP_ID`, `ENABLE_BANKING_PRIVATE_KEY`, `ENABLE_BANKING_URL`, `BANKING_STORE_KEY`, `BANKING_CONSENT_DAYS`, `BANKING_SYNC_MINUTES`. |
 | **Check it works** | `list_bank_accounts` is in the startup log's tools and `banking` in `GET /about`'s features; in the app, Settings › Bank accounts lists your country's banks; connect one, then ask "what's on my accounts?". |
-| **Verified** | Written against Enable Banking's published API reference and tested against a simulated provider and recorded answers only: never run against a real bank or a real Enable Banking application yet. The Lineup app's Bank accounts screen is not built yet: the routes below are ready for it. |
+| **Verified** | Written against Enable Banking's published API reference and tested against a simulated provider and recorded answers only: never run against a real bank or a real Enable Banking application yet. The Lineup app's Bank accounts screen (web and Apple) is built on the routes below; the Apple one was not compiled where it was written. |
 
 "What's on my accounts?", "how much did I spend last month?", "what did ACME pay me?",
 "tell me when my balance drops under 500": with a bank connected, the agent reads your
@@ -106,5 +106,6 @@ automation started by a bank event is not built: `Banking.listeners` is where it
 `GET /hub/v1/banking` (the provider, the connections and their accounts, the alerts, the
 last sync), `GET /hub/v1/banking/banks`, `POST /hub/v1/banking/connections` (`bank`,
 `country`, `psu_type`, `renews` for a renewal), `GET`/`DELETE /hub/v1/banking/flows/{id}`,
-`POST /hub/v1/banking/connections/{id}/refresh`, `DELETE /hub/v1/banking/connections/{id}`
-(revokes the session at the aggregator too). [docs/hub-api.md §41](hub-api.md#41-bank-accounts).
+`POST /hub/v1/banking/connections/{id}/refresh` (the consent and the balances read again),
+`DELETE /hub/v1/banking/connections/{id}` (revokes the session at the aggregator too),
+`DELETE /hub/v1/banking/alerts/{id}`. Each account carries the last balance a sync read. [docs/hub-api.md §41](hub-api.md#41-bank-accounts).

@@ -23,6 +23,7 @@ router = APIRouter(prefix=ROUTE, include_in_schema=False)
 
 _CONNECTION_ID = re.compile(r"\Abank_[0-9a-f]{8}\Z")
 _FLOW_ID = re.compile(r"\Abf_[0-9a-f]{12}\Z")
+_ALERT_ID = re.compile(r"\Aba_[0-9a-f]{8}\Z")
 MAX_BANKS = 300
 
 
@@ -130,4 +131,13 @@ async def remove_connection(connection_id: str, request: Request, me: AppDevice)
     if _CONNECTION_ID.fullmatch(connection_id):
         await banking.remove(connection_id)
         log.info("Bank connection %s removed by %s", connection_id, me.id)
+    return no_content()
+
+
+@router.delete("/banking/alerts/{alert_id}")
+async def remove_alert(alert_id: str, request: Request, me: AppDevice) -> Response:
+    """A standing alert removed from the app; they are set through the agent."""
+    banking = _banking(request)
+    if _ALERT_ID.fullmatch(alert_id) and banking.remove_alert(alert_id):
+        log.info("Bank alert %s removed by %s", alert_id, me.id)
     return no_content()

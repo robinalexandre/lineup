@@ -625,6 +625,8 @@ class Banking:
             "currency": account.get("currency"),
             "product": account.get("product"),
             "kind": account.get("kind"),
+            # The last balance a sync or a refresh read, or None before the first.
+            "balance": account.get("balance"),
         }
 
     def connection_json(self, connection: dict[str, Any]) -> dict[str, Any]:
@@ -793,9 +795,25 @@ class Banking:
         connection["status"] = consent.status
         connection["valid_until"] = consent.valid_until.isoformat()
         if consent.accounts:
-            connection["accounts"] = [asdict(a) for a in consent.accounts]
+            kept = {str(a.get("uid")): a.get("balance") for a in connection.get("accounts") or []}
+            connection["accounts"] = [
+                {**asdict(a), "balance": kept.get(a.uid)} for a in consent.accounts
+            ]
+        if consent.status == "authorized":
+            for account in connection.get("accounts") or []:
+                await self._read_balance(account)
         self.store.save()
         return connection
+
+    async def _read_balance(self, account: dict[str, Any]) -> Balance | None:
+        """The account's balance, read at the aggregator and kept with the account."""
+        try:
+            balance = self._balance(await self.provider.balances(str(account.get("uid") or "")))
+        except ProviderError as exc:
+            log.warning("A bank account's balance could not be read: %s", exc)
+            return None
+        account["balance"] = asdict(balance) if balance else None
+        return balance
 
     async def _revoke_quietly(self, session_id: str) -> None:
         try:
@@ -958,8 +976,8 @@ class Banking:
                 "account_id": uid,
                 "currency": str(account.get("currency") or "EUR"),
             }
+            balance = await self._read_balance(account)
             try:
-                balance = self._balance(await self.provider.balances(uid))
                 movements = await self.provider.transactions(
                     uid, today - timedelta(days=SYNC_DAYS), today
                 )
