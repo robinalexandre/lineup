@@ -112,7 +112,11 @@ struct MockDatabase: Sendable {
     /// The Bank accounts screen (§41): the connections and alerts, and the consents it follows
     /// (each read counted: the bank answers by the second read).
     var banking = BankingPage()
-    var bankFlows: [String: (flow: BankFlow, renews: String?, reads: Int)] = [:]
+    var bankFlows: [String: (flow: BankFlow, renews: String?, reads: Int, psuType: String?)] = [:]
+    /// The movements every demo account answers with, dated as the fixture is.
+    var bankTransactions: [BankTransaction] = []
+    /// The Pro hub's Qonto part (`GET /qonto`).
+    var qonto = QontoPage()
     /// The connector's step-by-step setup (§41.1): no keys yet, a public address.
     var bankingSetup = BankingSetup(
         consoleURL: URL(string: "https://enablebanking.com/cp/applications"),
@@ -257,6 +261,8 @@ struct MockDatabase: Sendable {
         mailSend.activity = load("mail-send-activity", as: MailSendActivity.self) ?? MailSendActivity()
         accounts = load("accounts", as: AccountsPage.self) ?? AccountsPage()
         banking = load("banking", as: BankingPage.self) ?? BankingPage()
+        bankTransactions = load("banking-transactions", as: BankTransactionsPage.self)?.transactions ?? []
+        qonto = load("qonto", as: QontoPage.self) ?? QontoPage()
         let accountsPage = load("dev-accounts", as: DevAccountsPage.self)
         repoProviders = accountsPage?.providers ?? []
         repoAccounts = accountsPage?.accounts ?? []
@@ -300,6 +306,7 @@ struct MockDatabase: Sendable {
             accounts.accounts = []
             banking.connections = []
             banking.alerts = []
+            qonto.organisations = []
             repoAccounts = []
             followedRepos = []
             return

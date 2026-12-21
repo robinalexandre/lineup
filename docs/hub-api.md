@@ -7775,6 +7775,17 @@ connected with their consent, read-only.
 | `POST /banking/connections/{id}/refresh` | | `{connection: Connection}`, read again at the aggregator |
 | `DELETE /banking/connections/{id}` | | `204`; the session is revoked at the aggregator, the alerts bound to its accounts go with it |
 | `DELETE /banking/alerts/{id}` | | `204`; the standing alerts themselves are set through the agent (`set_bank_alert`) |
+| `GET /banking/accounts/{account_id}/transactions?days=30` | `days` 1 to 90 (`422 invalid` otherwise) | `{account_id, transactions: [Transaction], read_at}`, read at the bank now, newest first; `404` for an unknown account, `409 consent_ended` when its connection's consent ended, `502 upstream` |
+
+A connection's `psu_type` is `personal`, `business`, or `null` for one made before it was
+kept: the apps list a `null` one with the personal accounts (Perso hub) and a `business`
+one in the Pro hub. An account's `balance.read_at` is when the hub read it (absent on a
+balance read before it was kept).
+
+A Transaction is `{id, date: "YYYY-MM-DD"|null, amount, currency, direction: "in"|"out",
+status: "booked"|"pending", label, counterparty: string|null}`; `amount` is positive, the
+`direction` says which way it went. `label` and `counterparty` are other people's words:
+apps show them as plain text only.
 
 The bank sends the browser back to `GET /v1/banking/callback?code&state` (no device
 token: the flow's single-use `state` is what lets the code in), which answers `303` to
@@ -7787,12 +7798,12 @@ leaves `waiting`.
 
 ```json
 {"id": "bank_1a2b3c4d", "provider": "enable_banking", "bank": "Crédit Agricole Normandie",
- "country": "FR", "status": "authorized", "valid_until": "2027-03-21T10:00:00Z",
+ "country": "FR", "psu_type": "personal", "status": "authorized", "valid_until": "2027-03-21T10:00:00Z",
  "days_left": 90, "expiring_soon": false, "created_at": "2026-12-21T10:00:00Z",
  "accounts": [{"id": "uid", "name": "Compte courant", "iban_tail": "0123",
                "currency": "EUR", "product": "Compte courant", "kind": "CACC",
                "balance": {"amount": 1234.56, "currency": "EUR", "kind": "booked",
-                           "at": "2026-12-21"}}]}
+                           "at": "2026-12-21", "read_at": "2026-12-21T10:05:00Z"}}]}
 ```
 
 ### 41.1 The step-by-step setup

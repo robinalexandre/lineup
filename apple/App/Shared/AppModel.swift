@@ -95,6 +95,8 @@ final class AppModel {
     let connectedTools: ConnectedToolsStore
     /// One animal's sounds and the guesses made of new ones (§40).
     let animalTranslation: AnimalTranslationStore
+    /// The banks of each space and Qonto, for the hubs' Comptes bancaires entries (§41).
+    let bankHub: BankHubStore
     /// A PR linked to a session, or unlinked, by hand (§8.8).
     let prLinks: PrLinksStore
     /// Rename, pin, archive, note and delete a session (§8.3).
@@ -192,6 +194,7 @@ final class AppModel {
         githubProjects = GithubProjectsStore(repository: repository)
         connectedTools = ConnectedToolsStore(repository: repository)
         animalTranslation = AnimalTranslationStore(repository: repository)
+        bankHub = BankHubStore(repository: repository)
         guides = GuidesStore(repository: repository)
         logs = LogsStore(repository: repository)
         meals = MealsStore(repository: repository)

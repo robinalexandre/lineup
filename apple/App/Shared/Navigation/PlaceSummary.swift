@@ -177,6 +177,9 @@ extension AppModel {
         case .assistant, .places, .mails, .watches, .animalTranslation, .activity, .repos, .proProjects, .persoProjects:
             return PlaceSummary(line: .about)
 
+        case .persoBanking, .proBanking:
+            return bankHub.summary(of: place == .proBanking ? .pro : .perso, unpaired: pairing.needsPairing)
+
         case .chat:
             // What waits for the user's go, in the app's thread and the other chats.
             let pending = chat.overview?.threads.reduce(0) { $0 + $1.pending } ?? chat.overview?.thread.pending ?? 0
@@ -233,6 +236,7 @@ extension AppModel {
                 if due(sessions.state.fetchedAt, .sessions) { group.addTask { await self.sessions.refresh() } }
                 if !capabilities.isTurnedOff(.sessionsRemote) { group.addTask { await self.sessionsRemote.refreshPending() } }
             }
+            if due(bankHub.fetchedAt) { group.addTask { await self.bankHub.refresh(space: space, capabilities: self.capabilities) } }
             if space != .pro {
                 if due(guides.state.fetchedAt, .guides) { group.addTask { await self.guides.refresh() } }
                 if due(tasks.state.fetchedAt, .tasks) { group.addTask { await self.tasks.refresh() } }

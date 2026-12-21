@@ -6,10 +6,27 @@ import HubCore
 /// answers the connection as it is, a disconnect and an alert removed.
 extension MockServer {
     func bankingRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
-        let words: Set<String> = ["banking", "banks", "connections", "flows", "refresh", "alerts"]
+        let words: Set<String> = ["banking", "banks", "connections", "flows", "refresh", "alerts", "accounts", "transactions"]
         switch (request.method, Self.shape(parts, words: words)) {
         case ("GET", "banking"):
             return .json(db.banking)
+
+        case ("GET", "banking/accounts/*/transactions"):
+            let days = Int(request.value("days") ?? "30") ?? 0
+            guard (1...90).contains(days) else { throw .invalid(field: "days", detail: "days is 1 to 90.") }
+            guard let connection = db.banking.connections.first(where: { $0.accounts.contains { $0.id == parts[2] } }) else {
+                throw .notFound
+            }
+            guard connection.isAuthorized else {
+                throw .server(status: 409, code: "consent_ended", detail: "This bank's consent has ended: renew it.")
+            }
+            let currency = connection.accounts.first { $0.id == parts[2] }?.currency ?? "EUR"
+            let transactions = db.bankTransactions.map { transaction in
+                var copy = transaction
+                copy.currency = currency
+                return copy
+            }
+            return .json(BankTransactionsPage(accountID: parts[2], transactions: transactions, readAt: db.clock.now))
 
         case ("GET", "banking/banks"):
             let country = (request.value("country") ?? "").uppercased()
@@ -39,14 +56,14 @@ extension MockServer {
             let flow = BankFlow(
                 id: id, bank: bank, country: country, status: .waiting, expiresAt: db.clock.now.addingTimeInterval(10 * 60),
                 authorizeURL: URL(string: "https://consent.example.com/authorize?state=\(id)"))
-            db.bankFlows[id] = (flow, start.renews, 0)
+            db.bankFlows[id] = (flow, start.renews, 0, start.psuType)
             return .json(BankFlowResponse(flow: flow), status: 201)
 
         case ("GET", "banking/flows/*"):
             guard var entry = db.bankFlows[parts[2]] else { throw .notFound }
             entry.reads += 1
             if entry.flow.status == .waiting, entry.reads >= 2 {
-                let connection = demoConnection(bank: entry.flow.bank, country: entry.flow.country, renews: entry.renews)
+                let connection = demoConnection(bank: entry.flow.bank, country: entry.flow.country, renews: entry.renews, psuType: entry.psuType)
                 if let index = db.banking.connections.firstIndex(where: { $0.id == connection.id }) {
                     db.banking.connections[index] = connection
                 } else {
@@ -84,6 +101,12 @@ extension MockServer {
         default:
             throw .notFound
         }
+    }
+
+    /// `GET /qonto`: the demo's organisations as the fixture has them.
+    func qontoRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
+        guard request.method == "GET", parts == ["qonto"] else { throw .notFound }
+        return .json(db.qonto)
     }
 
     /// The step-by-step setup (§41.1): keys made once, an application ID checked. The demo's
@@ -199,7 +222,7 @@ extension MockServer {
 
     /// The connection a consent gives: a renewal keeps the connection's id and accounts, with a
     /// new consent; a new bank gets one current account.
-    private func demoConnection(bank: String, country: String, renews: String?) -> BankConnection {
+    private func demoConnection(bank: String, country: String, renews: String?, psuType: String?) -> BankConnection {
         let validUntil = db.clock.now.addingTimeInterval(TimeInterval(db.banking.consentDays) * 86_400)
         if let renews, var connection = db.banking.connections.first(where: { $0.id == renews }) {
             connection.status = .authorized
@@ -209,7 +232,7 @@ extension MockServer {
             return connection
         }
         return BankConnection(
-            id: "bank_\(db.nextHex(8))", provider: db.banking.provider, bank: bank, country: country,
+            id: "bank_\(db.nextHex(8))", provider: db.banking.provider, bank: bank, country: country, psuType: psuType ?? "personal",
             status: .authorized, validUntil: validUntil, daysLeft: db.banking.consentDays, expiringSoon: false, createdAt: db.clock.now,
             accounts: [
                 BankAccount(

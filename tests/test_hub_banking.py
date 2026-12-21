@@ -5,17 +5,18 @@ the feature. No network: the provider is the simulated one of test_banking."""
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
 from cryptography.fernet import Fernet
 from fastapi import FastAPI
-from test_banking import FakeProvider
+from test_banking import FakeProvider, tx
 from test_hub_autonomy import _pair
 
 from lineup_agent import main
-from lineup_agent.banking import CALLBACK_PATH, Banking, BankStore
+from lineup_agent.banking import CALLBACK_PATH, Banking, BankStore, ProviderError
 from lineup_agent.hub import install
 from lineup_agent.hub_banking import router
 from lineup_agent.hub_store import HubStore
@@ -135,6 +136,62 @@ async def test_a_consent_started_by_the_app_goes_back_to_the_app(hub):
         state = other.json()["flow"]["authorize_url"].split("state=")[1]
         back = await bare.get(CALLBACK_PATH, params={"state": state, "code": "ok"})
         assert back.headers["Location"].startswith("/lineup/settings/banking?flow=")
+
+
+async def test_an_account_lists_its_recent_movements_newest_first(hub):
+    http, app = hub
+    banking = app.state.banking
+    started = await http.post(
+        f"{BASE}/banking/connections",
+        json={"bank": "Qonto", "country": "FR", "psu_type": "business"},
+    )
+    state = started.json()["flow"]["authorize_url"].split("state=")[1]
+    await banking.callback(state, "ok", "")
+    connection = (await http.get(f"{BASE}/banking")).json()["connections"][0]
+    assert connection["psu_type"] == "business"
+    today = datetime.now(UTC).date()
+    banking.provider.transactions_by_account["acc-1"] = [
+        tx("t1", -42.5, today - timedelta(days=3), "CB CARREFOUR", counterparty="Carrefour"),
+        tx("t2", 1500, today - timedelta(days=1), "VIR SALAIRE"),
+        tx("t3", -9.99, today, "NETFLIX", status="pending"),
+        tx("old", -1, today - timedelta(days=60), "Too old"),
+    ]
+
+    answer = await http.get(f"{BASE}/banking/accounts/acc-1/transactions", params={"days": 30})
+    assert answer.status_code == 200
+    body = answer.json()
+    assert body["account_id"] == "acc-1" and body["read_at"]
+    assert [t["id"] for t in body["transactions"]] == ["t3", "t2", "t1"]
+    first, second = body["transactions"][0], body["transactions"][1]
+    assert first["status"] == "pending" and first["direction"] == "out"
+    assert first["amount"] == 9.99
+    assert second["direction"] == "in" and second["counterparty"] is None
+    assert body["transactions"][2]["counterparty"] == "Carrefour"
+    assert "FR76" not in json.dumps(body) and "sess-ok" not in json.dumps(body)
+
+    longer = await http.get(f"{BASE}/banking/accounts/acc-1/transactions", params={"days": 90})
+    assert "old" in [t["id"] for t in longer.json()["transactions"]]
+    for days in (0, 91):
+        bad = await http.get(f"{BASE}/banking/accounts/acc-1/transactions", params={"days": days})
+        assert bad.status_code == 422 and bad.json()["code"] == "invalid"
+    unknown = await http.get(f"{BASE}/banking/accounts/nope/transactions")
+    assert unknown.status_code == 404
+
+    async def down(*_args):
+        raise ProviderError("ASPSP_ERROR")
+
+    banking.provider.transactions = down
+    failed = await http.get(f"{BASE}/banking/accounts/acc-1/transactions")
+    assert failed.status_code == 502 and failed.json()["code"] == "upstream"
+
+
+async def test_a_connection_made_before_psu_type_was_kept_has_none(hub):
+    _http, app = hub
+    banking = app.state.banking
+    banking.store.connections.append(
+        {"id": "bank_00000001", "bank": "Old", "valid_until": "2099-01-01T00:00:00+00:00"}
+    )
+    assert banking.connections_json()[0]["psu_type"] is None
 
 
 async def test_without_the_feature_every_route_is_not_found(hub):

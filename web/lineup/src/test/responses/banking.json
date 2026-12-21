@@ -8,6 +8,7 @@
       "provider": "enable_banking",
       "bank": "Crédit Agricole Normandie",
       "country": "FR",
+      "psu_type": "personal",
       "status": "authorized",
       "valid_until": "2027-03-21T10:00:00Z",
       "days_left": 90,
@@ -21,7 +22,7 @@
           "currency": "EUR",
           "product": "Compte de dépôt",
           "kind": "CACC",
-          "balance": { "amount": 1842.5, "currency": "EUR", "kind": "interim_available", "at": "2026-12-21T14:00:00Z" }
+          "balance": { "amount": 1842.5, "currency": "EUR", "kind": "interim_available", "at": "2026-12-21T14:00:00Z", "read_at": "2026-12-21T14:20:00Z" }
         },
         {
           "id": "acct_4e5f6a7b",
@@ -39,6 +40,7 @@
       "provider": "enable_banking",
       "bank": "Banque Populaire Grand Ouest",
       "country": "FR",
+      "psu_type": "business",
       "status": "authorized",
       "valid_until": "2026-12-25T09:00:00Z",
       "days_left": 4,

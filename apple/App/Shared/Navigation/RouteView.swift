@@ -52,6 +52,7 @@ struct RouteView: View {
         case .activity: ActivityRootView()
         case .animalTranslation: AnimalTranslationScreen()
         case .projects(let route): ProjectsRootView(route: route)
+        case .banking(let route): BankingRootView(route: route)
         case .knowledge(let route): KnowledgeRootView(route: route)
         case .search(let route): SearchRootView(route: route)
         case .onboarding(let route): OnboardingRootView(route: route)
@@ -72,6 +73,7 @@ extension Route {
             case .dev, .handoffs, .sessions: .pro
             case .projects(.list(let space)), .projects(.plan(_, let space)): space
             case .hub(let space): space
+            case .banking(let route): route.space
             case .reminders(.list(let space)), .reminders(.new(let space)): space
             case .reminders(.detail(let id)), .reminders(.edit(let id)), .reminders(.sendToAssistant(let id)): reminderSpace(id)
             default: nil

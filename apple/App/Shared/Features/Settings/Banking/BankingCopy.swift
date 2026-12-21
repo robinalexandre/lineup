@@ -20,6 +20,17 @@ enum BankingCopy {
 
     static func day(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated).year().locale(.hub)) }
 
+    /// "+2 450,00 €" for money in, "−62,40 €" for money out.
+    static func signed(_ value: Double, currency: String?) -> String {
+        value.formatted(.currency(code: currency?.nonEmpty ?? "EUR").sign(strategy: .always()).locale(.hub))
+    }
+
+    /// A bank's or Qonto's `YYYY-MM-DD`, as the app says a day; `nil` for anything else.
+    static func day(iso: String) -> String? {
+        guard let day = LocalDay(iso) else { return nil }
+        return day.noon(in: .current).formatted(.dateTime.day().month(.abbreviated).locale(.hub))
+    }
+
     /// "Consentement jusqu'au 24 févr. 2027", "Expire dans 5 j · 2 déc. 2026", "Consentement expiré"…
     static func consent(_ connection: BankConnection) -> String {
         let until = connection.validUntil.map(day) ?? ""

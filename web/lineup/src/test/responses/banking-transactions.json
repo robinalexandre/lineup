@@ -1,0 +1,11 @@
+{
+  "account_id": "acct_9f8e7d6c",
+  "transactions": [
+    {"id": "tx_5", "date": "2026-11-26", "amount": 9.99, "currency": "EUR", "direction": "out", "status": "pending", "label": "NETFLIX.COM", "counterparty": null},
+    {"id": "tx_4", "date": "2026-11-25", "amount": 2450.0, "currency": "EUR", "direction": "in", "status": "booked", "label": "VIR SEPA SALAIRE NOVEMBRE", "counterparty": "Acme SAS"},
+    {"id": "tx_3", "date": "2026-11-23", "amount": 62.4, "currency": "EUR", "direction": "out", "status": "booked", "label": "CB CARREFOUR MARKET 22/11", "counterparty": "Carrefour Market"},
+    {"id": "tx_2", "date": "2026-11-18", "amount": 850.0, "currency": "EUR", "direction": "out", "status": "booked", "label": "PRLV LOYER DECEMBRE", "counterparty": "SCI Les Tilleuls"},
+    {"id": "tx_1", "date": "2026-11-04", "amount": 35.0, "currency": "EUR", "direction": "in", "status": "booked", "label": "VIR REMBOURSEMENT RESTO", "counterparty": "Camille"}
+  ],
+  "read_at": "2026-11-26T14:05:00Z"
+}

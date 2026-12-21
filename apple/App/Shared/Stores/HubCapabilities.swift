@@ -464,6 +464,9 @@ extension Place {
         case .mails: [.mailAutomations]
         case .animalTranslation: [.animalTranslation]
         case .watches: [.watches]
+        case .persoBanking: [.banking]
+        // Either is enough: the business banks, or Qonto alone.
+        case .proBanking: [.banking, .qonto]
         }
     }
 }
@@ -497,6 +500,9 @@ extension Route {
         case .projects: [.projects]
         case .animalTranslation: [.animalTranslation]
         case .watches: [.watches]
+        // Pro's screen stands on the banks or on Qonto alone: it shows what the hub serves.
+        case .banking(.accounts(space: .pro)): []
+        case .banking: [.banking]
         case .knowledge: [.knowledge]
         case .settings(let route): route.features
         case .chat: [.chat]

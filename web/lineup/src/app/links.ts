@@ -96,6 +96,9 @@ export const PAGES = {
   sport: 'sport',
   /** Projects of a space (§33). */
   projects: 'projects',
+  /** A space's bank accounts (§41), and Qonto in Pro; one account's recent movements. */
+  bankAccounts: 'banks/:space',
+  bankAccount: 'banks/:space/:id',
   recipes: 'recipes',
   guides: 'guides',
   tasks: 'tasks',
@@ -204,6 +207,8 @@ export const paths = {
   animalTranslation: () => '/animal-translation',
   projects: (space: 'pro' | 'perso') => withQuery('/projects', { space }),
   project: (id: string) => `/project/${enc(id)}`,
+  bankAccounts: (space: 'pro' | 'perso') => `/banks/${space}`,
+  bankAccount: (space: 'pro' | 'perso', id: string) => `/banks/${space}/${enc(id)}`,
   guides: () => '/guides',
   tasks: () => '/tasks',
   mails: () => '/mails',

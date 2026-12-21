@@ -717,6 +717,8 @@ class Banking:
             "provider": connection.get("provider"),
             "bank": connection.get("bank"),
             "country": connection.get("country"),
+            # personal, business, or None for a connection made before it was kept.
+            "psu_type": connection.get("psu_type") or None,
             "status": status,
             "valid_until": valid_until.isoformat(timespec="seconds").replace("+00:00", "Z"),
             "days_left": max(days_left, 0) if status == "authorized" else 0,
@@ -936,7 +938,7 @@ class Banking:
         except ProviderError as exc:
             log.warning("A bank account's balance could not be read: %s", exc)
             return None
-        account["balance"] = asdict(balance) if balance else None
+        account["balance"] = {**asdict(balance), "read_at": _iso(self.clock())} if balance else None
         return balance
 
     async def _revoke_quietly(self, session_id: str) -> None:
@@ -1008,6 +1010,43 @@ class Banking:
                 log.warning("Transactions of a bank account could not be read: %s", exc)
         found.sort(key=lambda t: (t.booked or date.min, t.id))
         return found
+
+    async def account_transactions(self, account_id: str, days: int) -> list[dict[str, Any]]:
+        """One account's movements of the last ``days``, read at the bank now, newest first."""
+        connection, account = next(
+            (
+                (c, a)
+                for c in self.store.connections
+                for a in c.get("accounts") or []
+                if str(a.get("uid")) == account_id
+            ),
+            (None, None),
+        )
+        if connection is None or account is None:
+            raise BankingError(404, "not_found", "No such bank account.")
+        if self.connection_json(connection)["status"] != "authorized":
+            raise BankingError(409, "consent_ended", "This bank's consent has ended: renew it.")
+        today = datetime.now(UTC).date()
+        try:
+            found = await self.provider.transactions(
+                account_id, today - timedelta(days=days), today
+            )
+        except ProviderError as exc:
+            raise BankingError(502, "upstream", str(exc)) from exc
+        found.sort(key=lambda t: (t.booked or date.max, t.id), reverse=True)
+        return [
+            {
+                "id": t.id,
+                "date": t.booked.isoformat() if t.booked else None,
+                "amount": abs(t.amount),
+                "currency": t.currency,
+                "direction": "in" if t.amount > 0 else "out",
+                "status": "pending" if t.status == "pending" else "booked",
+                "label": t.label[:200],
+                "counterparty": t.counterparty,
+            }
+            for t in found
+        ]
 
     # --- The alert rules ---------------------------------------------------------------------
 

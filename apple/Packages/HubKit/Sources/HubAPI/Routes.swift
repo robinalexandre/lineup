@@ -1496,6 +1496,12 @@ extension Routes {
         /// `204`, also when it is gone already.
         public static func removeAlert(_ id: String) -> Endpoint<NoContent> { .send(.delete, "/banking/alerts/\(segment(id))") }
 
+        /// One account's movements of the last `days` (1 to 90), read at the bank now. `404` for an
+        /// unknown account, `409 consent_ended`, `502 upstream`.
+        public static func transactions(accountID: String, days: Int = 30) -> Endpoint<BankTransactionsPage> {
+            .get("/banking/accounts/\(segment(accountID))/transactions", query: [QueryItem("days", String(days))], timeout: upstream)
+        }
+
         // The step-by-step setup (§41.1): it answers with the feature off, from an app device.
 
         public static func setup() -> Endpoint<BankingSetupAnswer> {
@@ -1513,6 +1519,11 @@ extension Routes {
         public static func checkApplication(_ appID: String) -> Endpoint<BankingSetupChecked> {
             .send(.put, "/features/banking/setup", body: BankingAppID(appID: appID), query: [QueryItem("lang", HubLanguage.code)], timeout: upstream)
         }
+    }
+
+    /// The Qonto organisations' accounts, unpaid invoices and drafts, read-only (feature `qonto`).
+    public enum Qonto {
+        public static func page() -> Endpoint<QontoPage> { .get("/qonto", timeout: .seconds(60)) }
     }
 
     /// The models the assistant may answer with, and the one that does (hub-api.md §36). A key

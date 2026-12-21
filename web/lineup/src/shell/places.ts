@@ -241,6 +241,19 @@ export const PRO_PLACES: Place[] = [
     space: 'pro',
     matches: projectsOf('pro'),
   },
+  {
+    id: 'proBanking',
+    // The business banks, or Qonto alone.
+    anyOf: ['banking', 'qonto'],
+    get title() {
+      return shellCopy.place.proBanking;
+    },
+    icon: 'bank',
+    color: 'var(--tint)',
+    to: paths.bankAccounts('pro'),
+    space: 'pro',
+    matches: under('/banks/pro'),
+  },
 ];
 
 export const PERSO_PLACES: Place[] = [
@@ -294,6 +307,18 @@ export const PERSO_PLACES: Place[] = [
     to: paths.projects('perso'),
     space: 'perso',
     matches: projectsOf('perso'),
+  },
+  {
+    id: 'persoBanking',
+    feature: 'banking',
+    get title() {
+      return shellCopy.place.persoBanking;
+    },
+    icon: 'bank',
+    color: 'var(--tint)',
+    to: paths.bankAccounts('perso'),
+    space: 'perso',
+    matches: under('/banks/perso'),
   },
   {
     id: 'recipes',
