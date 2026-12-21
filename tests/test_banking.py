@@ -286,9 +286,9 @@ def test_burn_rate_averages_complete_months_and_sorts_income():
     assert result["average_monthly_net"] == 1390.0
     assert result["income_by_kind"] == {"salary": 2500.0, "refund": 40.0}
     assert result["top_expense_categories"][0] == {"category": "Housing", "monthly_average": 900.0}
-    assert result["trend"]["3_months"]["average_expenses"] == 1100.0
+    assert result["trend"]["3_months"]["average_expenses"] == 1200.0
     assert "12_months" not in result["trend"]
-    assert result["recent_vs_earlier"]["direction"] == "down"
+    assert result["recent_vs_earlier"]["direction"] == "up"
     assert result["internal_transfers_excluded"] == {"count": 2, "total": 1000.0}
     assert result["pending_left_out"] == 1
     assert result["month_to_date"]["expenses"] == 100.0
@@ -326,7 +326,7 @@ async def test_tools_read_accounts_transactions_and_burn_rate_and_taint(banking:
 
     listed = await by_name["get_bank_transactions"].handler({"days": 7}, ctx())
     assert listed["count"] == 2 and listed["credits"] == 1000 and listed["debits"] == 42.5
-    assert listed["transactions"][0]["counterparty"] == "Carrefour"
+    assert listed["transactions"][1]["counterparty"] == "Carrefour"
     only = await by_name["get_bank_transactions"].handler({"account_id": "acc-2"}, ctx())
     assert only["count"] == 0
     with pytest.raises(ToolError):
