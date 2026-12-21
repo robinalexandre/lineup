@@ -267,7 +267,8 @@ final class ShellLinkTests: XCTestCase {
     func testTheIPhoneBarNeverHoldsMoreThanItsFiveTabs() {
         let assistant = Set([HubFeature.chat] + Place.assistant.features)
         let pro = Set(Place.hub(.pro).flatMap(\.features))
-        let perso = Set(Place.hub(.perso).flatMap(\.features))
+        // Animal translation shows only where /about lists it (HubCapabilities.offers(_: Place)).
+        let perso = Set(Place.hub(.perso).flatMap(\.features)).subtracting([.animalTranslation])
         let features = Array(assistant.union(pro).union(perso)).sorted { $0.rawValue < $1.rawValue }
         var combinations: [Set<HubFeature>] = [[], Set(features)]
         for (index, first) in features.enumerated() {
