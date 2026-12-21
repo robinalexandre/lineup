@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 74ee238fb2def408a69af8a48ce7334b9540ae1ac3db268634e3d18a36339941
+source-sha256: 7e147350dc5d2adaf56ee2b26ad2569a6d596669f72a4fbede1c01278c10beb7
 ---
 
 # Lineup
@@ -274,6 +274,7 @@ Chaque fonction ajoute ses propres règles par-dessus, décrites sur sa page :
 | [Ajouter une partie au serveur](install.md#ajouter-une-partie-depuis-lapp) | Un conteneur ou une partie de l'image ne s'ajoute que sur le geste d'une app appairée, confirmé après qu'elle a dit ce qu'il faut télécharger. Le superviseur de root, une unité de l'hôte (aucun conteneur n'a le socket Docker), le prend sur un socket que seul le conteneur de l'agent atteint, signé avec une clé créée à l'installation, dans une liste fermée de six parties ; six par jour, jamais pendant une mise à jour, annulé si l'agent ne répond plus ensuite. Aucun outil du modèle ne peut en demander une. |
 | [Hébergement](../hosting.md#what-the-agent-may-and-may-not-do) | Une liste fixe de chemins d'API. Un redémarrage demande une demande claire de votre part ; un déploiement attend toujours, montré en entier. Aucune suppression. |
 | [Placements](investments.md#ce-que-lagent-peut-faire-et-ne-peut-pas-faire) | En lecture seule dans le code : seuls les abonnements de lecture et les GET passent ; les ordres, les retraits et les plans d'épargne sont refusés avant de partir. Le numéro de téléphone et le code PIN ne sont jamais ni journalisés ni écrits ; la session n'est gardée que chiffrée. Après une lecture, aucun nouveau site ne s'ouvre et une recherche attend ; lire les transactions rend la demande non sûre. |
+| [Comptes bancaires](../../banking.md#ce-que-lagent-peut-faire-et-ne-peut-pas-faire) | En lecture seule par construction : seules les informations de compte sont demandées à l'agrégateur, aucun chemin du code ne peut lancer un paiement. Les sessions sont gardées chiffrées et jamais montrées ; aucun IBAN complet ne sort du serveur. Chaque lecture marque la requête : les libellés sont les mots d'autrui, rien de lu n'est mémorisé. |
 | [Analyses de startups](startup-reviews.md#ce-que-lassistant-peut-faire-et-ne-pas-faire) | Les documents du dossier vont à une analyse à part qui ne contient rien de vous et n'a aucun outil qui écrit ; sa lecture web n'ouvre que des adresses déjà présentes. Refusée après un contenu privé ou des pages d'un autre site connecté ; seuls les fichiers que vous avez envoyés et les téléchargements de la plateforme dans la même demande y entrent. L'avis arrive dans la discussion comme les mots des autres. |
 | [Apps d'Apple](apple.md) | L'agent garde une session, jamais le mot de passe ; une connexion refaite depuis la discussion prend le mot de passe sur une page à usage unique de l'agent lui-même, jamais dans la discussion, et jamais depuis une tâche programmée. Après une lecture de Localiser, aucun nouveau site ne s'ouvre et une recherche attend, pour qu'une position ne puisse pas sortir. |
 | [Navigateur à distance](../browser.md#guards) | Vous tapez vos mots de passe vous-même, dans une page que vous seul atteignez. Les clics, la saisie et les envois de fichier ne s'exécutent que dans une demande qui n'a rien lu d'autre que ce même site, et un envoi ne prend qu'un fichier gardé de cette conversation, par son nom, jamais un chemin : le fichier joint ou nommé en entier dans votre message part tout de suite sur un site que vous avez nommé ou un onglet déjà ouvert, tout autre cas attend votre accord, qui montre le fichier et le site et est revérifié à l'exécution. Chrome ne peut pas joindre les adresses privées. |
@@ -637,6 +638,8 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   d'autres modèles ou d'autres marchés, et aucune autre marque n'existe encore. Quitter la
   voiture (`/v1/car-left`) a tourné dans un déploiement privé avec une Audi et un iPhone ;
   depuis ce dépôt, seulement face à une voiture simulée.
+- **Comptes bancaires (Enable Banking)** : écrit d'après la référence publiée de l'API et testé
+  face à un fournisseur simulé seulement ; jamais lancé face à une vraie banque.
 - **Placements (Trade Republic)** : repris d'un déploiement privé ; depuis ce dépôt, il a
   tourné seulement face à des réponses simulées, jamais avec un vrai compte.
 - **Qonto et Rentila** : repris d'un déploiement privé où ils tournent face aux vrais

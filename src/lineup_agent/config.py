@@ -1286,7 +1286,7 @@ class Settings(BaseSettings):
 
     # --- Bank accounts, read-only (docs/banking.md) ---------------------------------------
     # A PSD2 account-information aggregator reads the user's own accounts: balances,
-    # transactions, burn rate; never a payment. Empty: no bank tools, no Bank accounts screen.
+    # transactions, alerts the user sets; never a payment. Empty: no bank tools, no screen.
     banking_provider: Literal["", "enable_banking"] = ""
     # Enable Banking (https://enablebanking.com/cp): the application's id and the RSA private
     # key it was registered with (the PEM with its line breaks as \n, or a file's path).
@@ -1297,6 +1297,9 @@ class Settings(BaseSettings):
     banking_store_key: SecretStr | None = None
     # How long a consent asked of the bank lasts, in days (1 to 180; a bank may cap it).
     banking_consent_days: int = 90
+    # How often every account is read in the background for the alert rules, in minutes
+    # (many banks allow four unattended reads a day).
+    banking_sync_minutes: int = 360
     # --- Investments, read-only: Trade Republic first (docs/investments.md) -------------
     # Through pytr (the "investments" extra) and Trade Republic's private web API:
     # unofficial, it may break at any update. The login's phone number (international,

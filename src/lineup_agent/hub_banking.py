@@ -47,6 +47,8 @@ async def read_banking(request: Request, _me: AppDevice) -> Response:
             "consent_days": banking.consent_days,
             "callback_url": banking.callback_url,
             "connections": banking.connections_json(),
+            "alerts": [banking.alert_json(a) for a in banking.alerts()],
+            "last_sync": banking.store.last_sync,
         },
     )
 

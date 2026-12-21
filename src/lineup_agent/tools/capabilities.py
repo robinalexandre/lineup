@@ -131,6 +131,7 @@ MODULE_DOMAINS = {module: key for key, modules in DOMAINS.items() for module in 
 # i18n.Strings.capability_watchers.
 WATCHERS = (
     "activity_alerts",
+    "bank_alerts",
     "departure",
     "pet_alerts",
     "tasks",

@@ -736,6 +736,7 @@ def build_banking(settings: Settings, http: httpx.AsyncClient) -> Banking | None
         store,
         settings.public_url,
         consent_days=settings.banking_consent_days,
+        sync_minutes=settings.banking_sync_minutes,
         language=settings.language,
         timezone=settings.timezone,
     )
@@ -1051,7 +1052,8 @@ def build_registry(
     registry.banking = build_banking(settings, http)
     if registry.banking is not None:
         registry.jobs.append(registry.banking.watch)
-        registry.extend(build_banking_tools(registry.banking, settings.timezone))
+        registry.watching["bank_alerts"] = True
+        registry.extend(build_banking_tools(registry.banking, settings.timezone, settings.language))
     if settings.github_token:
         token = settings.github_token.get_secret_value()
         github = GitHub(http, token)

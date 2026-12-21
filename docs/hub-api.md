@@ -7758,7 +7758,7 @@ connected with their consent, read-only.
 
 | Method + path | Request | Response |
 |---|---|---|
-| `GET /banking` | | `{provider, consent_days, callback_url, connections: [Connection]}` |
+| `GET /banking` | | `{provider, consent_days, callback_url, connections: [Connection], alerts: [Alert], last_sync}`; an alert is `{id, kind, amount, account_id, account, match, created_at, muted, fired, last_fired}`, set through the agent |
 | `GET /banking/banks?country=FR&q=` | a two-letter country, words of the name | `{banks: [{name, country, logo, psu_types, max_consent_days, beta}]}` |
 | `POST /banking/connections` | `{bank, country, psu_type?, renews?}` (`psu_type` `personal` or `business`; `renews` a connection id) | `201 {flow: Flow}`; the app opens `flow.authorize_url` |
 | `GET /banking/flows/{id}` | | `{flow: Flow}`: `status` `waiting`, `done` (with `connection`), `declined`, `failed`, `expired` |

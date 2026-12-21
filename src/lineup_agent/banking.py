@@ -10,7 +10,13 @@ to it (``Banking.start`` gives the bank's page), and come back on CALLBACK_PATH 
 code the code exchanges for a session (``Banking.callback``). Sessions, one per bank,
 are kept encrypted (``BankStore``, a Fernet key) and never leave the server: the app and
 the model see each bank's name, its accounts with the IBAN's last four digits, and when
-the consent ends. ``Banking.watch`` tells the user before a consent runs out.
+the consent ends.
+
+``Banking.watch`` runs by itself: a sync of every account at BANKING_SYNC_MINUTES
+(``Banking.sync``), which evaluates the alert rules the user set through the agent
+(``BankAlert``: a balance under or over an amount, an incoming transfer, an expense over
+an amount) and tells them in the chat, each transaction counted once and a balance rule
+once per crossing; and a word before a consent runs out (``check_consents``).
 
 Transaction labels are written by others (the merchant, the bank): the tools that return
 them taint the request (tools/banking.py), and nothing here is remembered.
@@ -26,7 +32,7 @@ import os
 import re
 import secrets
 import time
-from collections import defaultdict
+import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -47,24 +53,12 @@ FLOW_SECONDS = 900
 MIN_CONSENT_DAYS, MAX_CONSENT_DAYS = 1, 180
 # The user is told this many days before a consent ends, once.
 EXPIRY_WARNING_DAYS = 14
-WATCH_INTERVAL = 6 * 3600
-# Two movements of the same amount, opposite ways, between the user's own accounts within
-# this many days are one internal transfer.
-TRANSFER_WINDOW_DAYS = 3
-_INCOME_KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    (
-        "salary",
-        re.compile(r"\b(salaire|salary|salario|paie|paye|payroll|wages|gehalt|lohn)\b", re.I),
-    ),
-    (
-        "refund",
-        re.compile(
-            r"\b(rembourse?ment|remb\.?|refund|reimbursement|cpam|ameli|mutuelle|erstattung)\b",
-            re.I,
-        ),
-    ),
-    ("rent", re.compile(r"\b(loyer|rent|alquiler|miete)\b", re.I)),
-)
+# A sync reads this many days back, so a movement booked late is still seen once.
+SYNC_DAYS = 7
+MAX_SEEN = 3000
+ALERT_KINDS = ("balance_below", "balance_above", "incoming_transfer", "expense_above")
+MAX_ALERTS = 50
+MAX_LABEL_CHARS = 80
 
 
 class ProviderError(Exception):
@@ -207,6 +201,17 @@ def _moment(value: Any) -> datetime:
     except ValueError:
         return datetime.now(UTC)
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _iso(moment: float) -> str:
+    return datetime.fromtimestamp(moment, UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def fold(text: str) -> str:
+    """Text as it is compared: lower case, no accents."""
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c)
+    )
 
 
 class EnableBanking:
@@ -422,9 +427,9 @@ class EnableBanking:
             currency=str(amount.get("currency") or "EUR"),
             booked=_day(item.get("booking_date") or item.get("value_date")),
             label=label.strip(),
-            counterparty=str(other.get("name"))
-            if isinstance(other, dict) and other.get("name")
-            else None,
+            counterparty=(
+                str(other.get("name")) if isinstance(other, dict) and other.get("name") else None
+            ),
             counterparty_iban=(
                 str(other_account.get("iban"))
                 if isinstance(other_account, dict) and other_account.get("iban")
@@ -456,8 +461,8 @@ def build_provider(settings: Any, http: httpx.AsyncClient) -> BankProvider | Non
 
 
 class BankStore:
-    """The connections and their sessions, encrypted with BANKING_STORE_KEY on the data
-    volume (mode 600)."""
+    """The connections with their sessions, the alert rules and what each sync saw,
+    encrypted with BANKING_STORE_KEY on the data volume (mode 600)."""
 
     def __init__(self, path: Path, key: str) -> None:
         from cryptography.fernet import Fernet
@@ -469,31 +474,52 @@ class BankStore:
             raise ValueError(
                 "BANKING_STORE_KEY is not a Fernet key (44 base64 characters)."
             ) from exc
-        self.connections: list[dict[str, Any]] = self._load()
+        data = self._load()
+        self.connections: list[dict[str, Any]] = [
+            c for c in data.get("connections") or [] if isinstance(c, dict)
+        ]
+        self.alerts: list[dict[str, Any]] = [
+            a for a in data.get("alerts") or [] if isinstance(a, dict)
+        ]
+        # Per account, the ids of the transactions a sync already saw: each is told once.
+        self.seen: dict[str, list[str]] = {
+            str(k): [str(i) for i in v]
+            for k, v in (data.get("seen") or {}).items()
+            if isinstance(v, list)
+        }
+        self.last_sync: str | None = data.get("last_sync") or None
 
-    def _load(self) -> list[dict[str, Any]]:
+    def _load(self) -> dict[str, Any]:
         if not self._path.exists():
-            return []
+            return {}
         from cryptography.fernet import InvalidToken
 
         try:
             data = json.loads(self._fernet.decrypt(self._path.read_bytes()))
         except (InvalidToken, ValueError):
             log.warning("banking.json cannot be read with BANKING_STORE_KEY: starting empty")
-            return []
-        found = data.get("connections") if isinstance(data, dict) else None
-        return [c for c in found or [] if isinstance(c, dict)]
+            return {}
+        return data if isinstance(data, dict) else {}
 
     def save(self) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self._path.with_suffix(".tmp")
+        data = {
+            "connections": self.connections,
+            "alerts": self.alerts,
+            "seen": self.seen,
+            "last_sync": self.last_sync,
+        }
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "wb") as f:
-            f.write(self._fernet.encrypt(json.dumps({"connections": self.connections}).encode()))
+            f.write(self._fernet.encrypt(json.dumps(data).encode()))
         tmp.replace(self._path)
 
     def get(self, connection_id: str) -> dict[str, Any] | None:
         return next((c for c in self.connections if c.get("id") == connection_id), None)
+
+    def alert(self, alert_id: str) -> dict[str, Any] | None:
+        return next((a for a in self.alerts if a.get("id") == alert_id), None)
 
 
 # --- A consent in progress -----------------------------------------------------------------
@@ -514,8 +540,46 @@ class BankFlow:
     error: str | None = None
 
 
-def _iso(moment: float) -> str:
-    return datetime.fromtimestamp(moment, UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+# --- Alert rules ---------------------------------------------------------------------------
+
+
+@dataclass
+class BankAlert:
+    """A rule the user set through the agent, evaluated by the code at each sync."""
+
+    id: str
+    kind: str  # one of ALERT_KINDS
+    amount: float | None = None  # the threshold, or the minimum of an incoming transfer
+    account_id: str | None = None  # one account's uid, or None for every account
+    match: str | None = None  # words looked for in the label and the counterparty
+    created_at: str = ""
+    muted: bool = False
+    # Balance rules: per account, whether the rule is armed (the balance is on the quiet
+    # side of the amount), so a crossing is told once.
+    armed: dict[str, bool] = field(default_factory=dict)
+    fired: int = 0
+    last_fired: str | None = None
+
+    def matches(self, transaction: Transaction) -> bool:
+        if not self.match:
+            return True
+        text = fold(f"{transaction.label} {transaction.counterparty or ''}")
+        return all(word in text for word in fold(self.match).split())
+
+
+def alert_from(data: dict[str, Any]) -> BankAlert:
+    return BankAlert(
+        id=str(data.get("id") or ""),
+        kind=str(data.get("kind") or ""),
+        amount=float(data["amount"]) if data.get("amount") is not None else None,
+        account_id=str(data["account_id"]) if data.get("account_id") else None,
+        match=str(data["match"]) if data.get("match") else None,
+        created_at=str(data.get("created_at") or ""),
+        muted=bool(data.get("muted")),
+        armed={str(k): bool(v) for k, v in (data.get("armed") or {}).items()},
+        fired=int(data.get("fired") or 0),
+        last_fired=str(data["last_fired"]) if data.get("last_fired") else None,
+    )
 
 
 class Banking:
@@ -529,6 +593,7 @@ class Banking:
         public_url: str,
         *,
         consent_days: int = 90,
+        sync_minutes: int = 360,
         language: str = "en",
         timezone: str = "UTC",
         tell: Callable[[str, str], Awaitable[None]] | None = None,
@@ -538,11 +603,15 @@ class Banking:
         self.store = store
         self.callback_url = public_url.rstrip("/") + CALLBACK_PATH
         self.consent_days = min(max(consent_days, MIN_CONSENT_DAYS), MAX_CONSENT_DAYS)
+        self.sync_minutes = max(sync_minutes, 15)
         self.language = language
         self.timezone = timezone
         self.tell = tell
         self.clock = clock
         self.flows: dict[str, BankFlow] = {}
+        # Told of each alert sent (kind, the rule, the account, the words): a later feature
+        # (an automation started by a bank event) plugs in here.
+        self.listeners: list[Callable[[dict[str, Any]], Awaitable[None]]] = []
 
     # --- What the app and the model read -----------------------------------------------------
 
@@ -601,9 +670,9 @@ class Banking:
             banks = await self.provider.banks(country.upper())
         except ProviderError as exc:
             raise BankingError(502, "upstream", str(exc)) from exc
-        if words := [w for w in _fold(query).split() if w]:
-            banks = [b for b in banks if all(w in _fold(b.name) for w in words)]
-        return sorted(banks, key=lambda b: _fold(b.name))
+        if words := [w for w in fold(query).split() if w]:
+            banks = [b for b in banks if all(w in fold(b.name) for w in words)]
+        return sorted(banks, key=lambda b: fold(b.name))
 
     # --- The consent -------------------------------------------------------------------------
 
@@ -641,6 +710,7 @@ class Banking:
             expires_at=now + FLOW_SECONDS,
             state=secrets.token_urlsafe(24),
             renews=renews,
+            psu_type=psu_type,
         )
         valid_until = datetime.fromtimestamp(now, UTC) + timedelta(days=self.consent_days)
         try:
@@ -649,7 +719,6 @@ class Banking:
             )
         except ProviderError as exc:
             raise BankingError(502, "upstream", str(exc)) from exc
-        flow.psu_type = psu_type
         self.flows[flow.id] = flow
         return flow
 
@@ -741,6 +810,8 @@ class Banking:
         if session := connection.get("session_id"):
             await self._revoke_quietly(str(session))
         self.store.connections.remove(connection)
+        for account in connection.get("accounts") or []:
+            self.store.seen.pop(str(account.get("uid") or ""), None)
         self.store.save()
         log.info("Bank connection %s removed", connection_id)
 
@@ -751,13 +822,12 @@ class Banking:
             c for c in self.store.connections if self.connection_json(c)["status"] == "authorized"
         ]
 
-    def own_ibans(self) -> set[str]:
-        return {
-            str(a["iban"]).replace(" ", "").upper()
-            for c in self.store.connections
-            for a in c.get("accounts") or []
-            if a.get("iban")
-        }
+    def _accounts(self) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """Every account of an authorized connection, with its connection."""
+        return [(c, a) for c in self._usable() for a in c.get("accounts") or []]
+
+    def account_known(self, account_id: str) -> bool:
+        return any(str(a.get("uid")) == account_id for _c, a in self._accounts())
 
     async def accounts_with_balances(self) -> list[dict[str, Any]]:
         out = []
@@ -783,22 +853,221 @@ class Banking:
         self, since: date, until: date, account_id: str | None = None
     ) -> list[Transaction]:
         found: list[Transaction] = []
-        for connection in self._usable():
-            for account in connection.get("accounts") or []:
-                uid = str(account.get("uid") or "")
-                if account_id and uid != account_id:
-                    continue
-                try:
-                    found.extend(await self.provider.transactions(uid, since, until))
-                except ProviderError as exc:
-                    log.warning("Transactions of a bank account could not be read: %s", exc)
+        for _connection, account in self._accounts():
+            uid = str(account.get("uid") or "")
+            if account_id and uid != account_id:
+                continue
+            try:
+                found.extend(await self.provider.transactions(uid, since, until))
+            except ProviderError as exc:
+                log.warning("Transactions of a bank account could not be read: %s", exc)
         found.sort(key=lambda t: (t.booked or date.min, t.id))
         return found
+
+    # --- The alert rules ---------------------------------------------------------------------
+
+    def alerts(self) -> list[BankAlert]:
+        return [alert_from(a) for a in self.store.alerts]
+
+    def alert_json(self, alert: BankAlert) -> dict[str, Any]:
+        account = next(
+            (a for _c, a in self._accounts() if str(a.get("uid")) == alert.account_id), None
+        )
+        return {
+            "id": alert.id,
+            "kind": alert.kind,
+            "amount": alert.amount,
+            "account_id": alert.account_id,
+            "account": account.get("name") if account else None,
+            "match": alert.match,
+            "created_at": alert.created_at,
+            "muted": alert.muted,
+            "fired": alert.fired,
+            "last_fired": alert.last_fired,
+        }
+
+    def add_alert(
+        self,
+        kind: str,
+        amount: float | None,
+        account_id: str | None = None,
+        match: str | None = None,
+    ) -> BankAlert:
+        """A rule as the agent sets it for the user; what could never run is refused here."""
+        if kind not in ALERT_KINDS:
+            raise ValueError(f"kind is one of {', '.join(ALERT_KINDS)}.")
+        if kind != "incoming_transfer" and (amount is None or amount <= 0):
+            raise ValueError("amount is required for this kind of alert, and above 0.")
+        if amount is not None and amount <= 0:
+            raise ValueError("amount must be above 0.")
+        if account_id and not self.account_known(account_id):
+            raise ValueError("No such account: account_id comes from list_bank_accounts.")
+        if kind.startswith("balance") and match:
+            raise ValueError("A balance alert has no words to match.")
+        if len(self.store.alerts) >= MAX_ALERTS:
+            raise ValueError(f"At most {MAX_ALERTS} bank alerts.")
+        alert = BankAlert(
+            id="ba_" + secrets.token_hex(4),
+            kind=kind,
+            amount=round(float(amount), 2) if amount is not None else None,
+            account_id=account_id or None,
+            match=(match or "").strip()[:MAX_LABEL_CHARS] or None,
+            created_at=_iso(self.clock()),
+        )
+        self.store.alerts.append(asdict(alert))
+        self.store.save()
+        return alert
+
+    def remove_alert(self, alert_id: str) -> bool:
+        found = self.store.alert(alert_id)
+        if found is None:
+            return False
+        self.store.alerts.remove(found)
+        self.store.save()
+        return True
+
+    def mute_alert(self, alert_id: str, muted: bool) -> bool:
+        found = self.store.alert(alert_id)
+        if found is None:
+            return False
+        found["muted"] = muted
+        self.store.save()
+        return True
+
+    # --- The sync ----------------------------------------------------------------------------
+
+    @staticmethod
+    def _balance(balances: list[Balance]) -> Balance | None:
+        for kind in ("booked", "available"):
+            for b in balances:
+                if b.kind == kind:
+                    return b
+        return balances[0] if balances else None
+
+    async def sync(self) -> list[dict[str, Any]]:
+        """Reads every account once, tells the user of what their rules catch, and
+        remembers what it saw so nothing is told twice."""
+        told: list[dict[str, Any]] = []
+        today = datetime.now(UTC).date()
+        rules = [a for a in self.store.alerts if not a.get("muted")]
+        for connection, account in self._accounts():
+            uid = str(account.get("uid") or "")
+            where = {
+                "bank": str(connection.get("bank") or ""),
+                "account": str(account.get("name") or ""),
+                "account_id": uid,
+                "currency": str(account.get("currency") or "EUR"),
+            }
+            try:
+                balance = self._balance(await self.provider.balances(uid))
+                movements = await self.provider.transactions(
+                    uid, today - timedelta(days=SYNC_DAYS), today
+                )
+            except ProviderError as exc:
+                log.warning("Bank sync of an account failed: %s", exc)
+                continue
+            first = uid not in self.store.seen
+            seen = set(self.store.seen.get(uid, []))
+            new = [t for t in movements if t.status == "booked" and t.id not in seen]
+            for rule in rules:
+                if rule.get("account_id") and rule["account_id"] != uid:
+                    continue
+                alert = alert_from(rule)
+                if alert.kind.startswith("balance"):
+                    if balance is not None:
+                        told += await self._balance_rule(rule, alert, balance, where)
+                elif not first:
+                    for t in new:
+                        if self._catches(alert, t):
+                            told.append(await self._fire(rule, alert, where, transaction=t))
+            kept = list(self.store.seen.get(uid, [])) + [t.id for t in new]
+            self.store.seen[uid] = kept[-MAX_SEEN:]
+        self.store.last_sync = _iso(self.clock())
+        self.store.save()
+        return told
+
+    @staticmethod
+    def _catches(alert: BankAlert, t: Transaction) -> bool:
+        if alert.kind == "incoming_transfer":
+            return (
+                t.amount > 0
+                and (alert.amount is None or t.amount >= alert.amount)
+                and alert.matches(t)
+            )
+        if alert.kind == "expense_above":
+            return t.amount < 0 and -t.amount >= (alert.amount or 0) and alert.matches(t)
+        return False
+
+    async def _balance_rule(
+        self, rule: dict[str, Any], alert: BankAlert, balance: Balance, where: dict[str, str]
+    ) -> list[dict[str, Any]]:
+        uid = where["account_id"]
+        below = alert.kind == "balance_below"
+        crossed = (
+            balance.amount < (alert.amount or 0) if below else balance.amount > (alert.amount or 0)
+        )
+        armed = alert.armed.get(uid, True)
+        rule.setdefault("armed", {})[uid] = not crossed
+        if crossed and armed:
+            return [await self._fire(rule, alert, where, balance=balance)]
+        return []
+
+    async def _fire(
+        self,
+        rule: dict[str, Any],
+        alert: BankAlert,
+        where: dict[str, str],
+        *,
+        transaction: Transaction | None = None,
+        balance: Balance | None = None,
+    ) -> dict[str, Any]:
+        s = strings(self.language)
+        money = f"{{:,.2f}} {where['currency']}".format
+        if transaction is not None:
+            who = transaction.counterparty or ""
+            label = transaction.label[:MAX_LABEL_CHARS]
+            text = (
+                s.bank_alert_incoming if alert.kind == "incoming_transfer" else s.bank_alert_expense
+            ).format(
+                account=where["account"],
+                bank=where["bank"],
+                amount=money(abs(transaction.amount)),
+                who=who or label or "?",
+                label=f" ({label})" if who and label else "",
+            )
+        else:
+            text = (
+                s.bank_alert_below if alert.kind == "balance_below" else s.bank_alert_above
+            ).format(
+                account=where["account"],
+                bank=where["bank"],
+                balance=money(balance.amount if balance else 0),
+                amount=money(alert.amount or 0),
+            )
+        rule["fired"] = int(rule.get("fired") or 0) + 1
+        rule["last_fired"] = _iso(self.clock())
+        if self.tell is not None:
+            await self.tell(s.banking_title, text)
+        event = {
+            "kind": alert.kind,
+            "alert_id": alert.id,
+            **where,
+            "amount": abs(transaction.amount)
+            if transaction
+            else (balance.amount if balance else None),
+            "text": text,
+        }
+        for listener in self.listeners:
+            try:
+                await listener(event)
+            except Exception:  # noqa: BLE001 - one listener must not stop the others
+                log.exception("A bank alert listener failed")
+        return event
 
     # --- The watch ---------------------------------------------------------------------------
 
     async def check_consents(self) -> list[str]:
-        """Tells the user, once per consent, that a bank's access ends soon or ended."""
+        """Tells the user, once per consent, that a bank's access ends soon."""
         told = []
         s = strings(self.language)
         for connection in self.store.connections:
@@ -823,162 +1092,7 @@ class Banking:
         while True:
             try:
                 await self.check_consents()
+                await self.sync()
             except Exception:  # noqa: BLE001 - the watch must not die on one failure
-                log.exception("Bank consents check failed")
-            await asyncio.sleep(WATCH_INTERVAL)
-
-
-def _fold(text: str) -> str:
-    import unicodedata
-
-    return "".join(
-        c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c)
-    )
-
-
-# --- Burn rate -----------------------------------------------------------------------------
-
-
-def income_kind(transaction: Transaction) -> str:
-    text = f"{transaction.label} {transaction.counterparty or ''} {transaction.category or ''}"
-    for kind, pattern in _INCOME_KINDS:
-        if pattern.search(text):
-            return kind
-    return "other"
-
-
-def internal_transfers(transactions: list[Transaction], own_ibans: set[str]) -> set[str]:
-    """The ids of the movements between the user's own accounts: a counterparty IBAN of
-    theirs, or a debit and a credit of the same amount on two accounts within a few days."""
-    internal = {
-        t.id
-        for t in transactions
-        if t.counterparty_iban and t.counterparty_iban.replace(" ", "").upper() in own_ibans
-    }
-    credits = [t for t in transactions if t.amount > 0 and t.id not in internal and t.booked]
-    for debit in transactions:
-        if debit.amount >= 0 or not debit.booked:
-            continue
-        for credit in credits:
-            if (
-                credit.id not in internal
-                and credit.account_uid != debit.account_uid
-                and abs(credit.amount + debit.amount) < 0.005
-                and credit.currency == debit.currency
-                and abs((credit.booked - debit.booked).days) <= TRANSFER_WINDOW_DAYS  # type: ignore[operator]
-            ):
-                internal.update((debit.id, credit.id))
-                break
-    return internal
-
-
-def _month(day: date) -> str:
-    return f"{day.year:04d}-{day.month:02d}"
-
-
-def _months_before(today: date, count: int) -> list[str]:
-    first = today.replace(day=1)
-    out = []
-    for _ in range(count):
-        first = (first - timedelta(days=1)).replace(day=1)
-        out.append(_month(first))
-    return list(reversed(out))
-
-
-def _avg(values: list[float]) -> float:
-    return round(sum(values) / len(values), 2) if values else 0.0
-
-
-def burn_rate(
-    transactions: list[Transaction], own_ibans: set[str], months: int, today: date
-) -> dict[str, Any]:
-    """Average spending and income per month over the last complete months, the net, how
-    it moves over 3, 6 and 12 months, internal transfers left out."""
-    months = min(max(months, 1), 12)
-    internal = internal_transfers(transactions, own_ibans)
-    booked = [t for t in transactions if t.status == "booked" and t.booked and t.id not in internal]
-    wanted = _months_before(today, months)
-    by_month: dict[str, dict[str, Any]] = {
-        m: {"month": m, "income": 0.0, "expenses": 0.0, "income_by_kind": defaultdict(float)}
-        for m in wanted
-    }
-    categories: defaultdict[str, float] = defaultdict(float)
-    current = {"month": _month(today), "income": 0.0, "expenses": 0.0}
-    currency = next((t.currency for t in booked), "EUR")
-    for t in booked:
-        month = _month(t.booked)  # type: ignore[arg-type]
-        if month == current["month"]:
-            current["income" if t.amount > 0 else "expenses"] += abs(t.amount)
-            continue
-        if month not in by_month:
-            continue
-        if t.amount > 0:
-            by_month[month]["income"] += t.amount
-            by_month[month]["income_by_kind"][income_kind(t)] += t.amount
-        else:
-            by_month[month]["expenses"] += -t.amount
-            categories[t.category or "uncategorized"] += -t.amount
-    rows = []
-    for m in wanted:
-        row = by_month[m]
-        rows.append(
-            {
-                "month": m,
-                "income": round(row["income"], 2),
-                "expenses": round(row["expenses"], 2),
-                "net": round(row["income"] - row["expenses"], 2),
-                "income_by_kind": {
-                    k: round(v, 2) for k, v in sorted(row["income_by_kind"].items())
-                },
-            }
-        )
-    income_kinds: defaultdict[str, list[float]] = defaultdict(list)
-    for row in rows:
-        for kind in ("salary", "refund", "rent", "other"):
-            income_kinds[kind].append(row["income_by_kind"].get(kind, 0.0))
-
-    def over(count: int) -> dict[str, Any] | None:
-        last = rows[-count:]
-        if len(last) < count:
-            return None
-        return {
-            "average_expenses": _avg([r["expenses"] for r in last]),
-            "average_income": _avg([r["income"] for r in last]),
-            "average_net": _avg([r["net"] for r in last]),
-        }
-
-    recent, earlier = rows[-3:], rows[-6:-3]
-    direction = None
-    if len(recent) == 3 and len(earlier) == 3 and sum(r["expenses"] for r in earlier):
-        change = (
-            _avg([r["expenses"] for r in recent]) / _avg([r["expenses"] for r in earlier]) - 1
-        ) * 100
-        direction = {
-            "expenses_change_percent": round(change, 1),
-            "direction": "up" if change > 5 else "down" if change < -5 else "flat",
-        }
-    excluded = [t for t in transactions if t.id in internal]
-    return {
-        "currency": currency,
-        "months": months,
-        "period": {"from": wanted[0], "to": wanted[-1]},
-        "average_monthly_expenses": _avg([r["expenses"] for r in rows]),
-        "average_monthly_income": _avg([r["income"] for r in rows]),
-        "average_monthly_net": _avg([r["net"] for r in rows]),
-        "income_by_kind": {k: _avg(v) for k, v in income_kinds.items() if any(v)},
-        "top_expense_categories": [
-            {"category": k, "monthly_average": round(v / months, 2)}
-            for k, v in sorted(categories.items(), key=lambda kv: -kv[1])[:6]
-        ],
-        "trend": {f"{n}_months": over(n) for n in (3, 6, 12) if n <= months},
-        "recent_vs_earlier": direction,
-        "by_month": rows,
-        "month_to_date": {
-            k: (round(v, 2) if isinstance(v, float) else v) for k, v in current.items()
-        },
-        "internal_transfers_excluded": {
-            "count": len(excluded),
-            "total": round(sum(abs(t.amount) for t in excluded if t.amount < 0), 2),
-        },
-        "pending_left_out": sum(1 for t in transactions if t.status == "pending"),
-    }
+                log.exception("Bank sync failed")
+            await asyncio.sleep(self.sync_minutes * 60)

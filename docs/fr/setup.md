@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: 9425d33ae77cfbad0477df07cc12921c4b53954b1583c1efddc0ad0b98e97bff
+source-sha256: 74aebadad07985c4f3976fbe1459464e7d81ea6dd88fc494fc27c2b5fad5bee9
 ---
 
 # L'installation, pas à pas
@@ -531,6 +531,7 @@ comment vérifier que ça marche, et ce qui a été vérifié ou non avec le vra
 | Qonto | un ou plusieurs comptes pro Qonto lus, et leur paperasse (justificatifs, factures clients) sur votre oui ; jamais un paiement | le serveur MCP de Qonto, connecté une fois par organisation | [qonto.md](../qonto.md) |
 | Vos serveurs | état, mesures, sauvegardes, projets Docker ; un redémarrage ou un instantané sur votre oui | un jeton d'API chez Hostinger ou Hetzner Cloud (les autres : un connecteur) | [hosting.md](../hosting.md) |
 | Placements | votre portefeuille, les plus-values, l'historique de sa valeur et les transactions, en lecture seule ; Trade Republic d'abord | un compte Trade Republic, l'extra `investments` (une API non officielle) | [investments.md](investments.md) |
+| Comptes bancaires | vos propres comptes bancaires, en lecture seule, via un agrégateur DSP2 : soldes, transactions, alertes dites dans la discussion ; jamais un paiement | une application Enable Banking (gratuite pour vos propres comptes), `PUBLIC_URL`, l'extra `banking` | [banking.md](../banking.md) |
 | Analyses de startups | les documents d'un dossier vérifiés sur le web, un avis et un mémo PDF ; des dossiers comparés et un budget réparti | `STARTUP_REVIEWS_ENABLED`, l'abonnement Claude ou l'API d'Anthropic | [startup-reviews.md](startup-reviews.md) |
 
 ### Apps d'Apple

@@ -933,6 +933,7 @@ CONFIGS: dict[str, Config] = {
             "一个 Enable Banking 应用和此服务器的公网地址。",
         ),
         extra="banking",
+        module="cryptography",
     ),
     "workouts": Config(
         (

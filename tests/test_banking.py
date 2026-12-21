@@ -1,8 +1,10 @@
 """The read-only bank connector: a simulated provider, the consent flow, the encrypted
-store, the burn rate, the tools' taint and the app's routes. No network."""
+store, the reads and their filters, the alert rules and the sync, the Enable Banking
+client against recorded answers. No network."""
 
 from __future__ import annotations
 
+import base64
 import json
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -13,6 +15,7 @@ import respx
 from cryptography.fernet import Fernet
 
 from lineup_agent.banking import (
+    Balance,
     Bank,
     BankAccount,
     Banking,
@@ -22,15 +25,13 @@ from lineup_agent.banking import (
     EnableBanking,
     ProviderError,
     Transaction,
-    burn_rate,
-    internal_transfers,
     read_private_key,
 )
 from lineup_agent.conversations import Conversation
-from lineup_agent.tools.banking import build_banking_tools
+from lineup_agent.tools.banking import build_banking_tools, filter_transactions
 from lineup_agent.tools.base import ToolContext, ToolError, ToolRegistry
 
-TODAY = date(2026, 12, 21)
+TODAY = date.today()
 
 
 class FakeProvider:
@@ -42,7 +43,9 @@ class FakeProvider:
         self.sessions: dict[str, Consent] = {}
         self.revoked: list[str] = []
         self.transactions_by_account: dict[str, list[Transaction]] = {}
+        self.balances_by_account: dict[str, float] = {}
         self.fail_banks = False
+        self.reads = 0
 
     async def banks(self, country: str) -> list[Bank]:
         if self.fail_banks:
@@ -80,12 +83,13 @@ class FakeProvider:
     async def revoke(self, session_id: str) -> None:
         self.revoked.append(session_id)
 
-    async def balances(self, account_uid: str):
-        from lineup_agent.banking import Balance
-
-        return [Balance(1234.56, "EUR", "booked", "2026-12-21")]
+    async def balances(self, account_uid: str) -> list[Balance]:
+        self.reads += 1
+        amount = self.balances_by_account.get(account_uid, 1234.56)
+        return [Balance(amount + 10, "EUR", "available"), Balance(amount, "EUR", "booked")]
 
     async def transactions(self, account_uid: str, since: date, until: date):
+        self.reads += 1
         return [
             t
             for t in self.transactions_by_account.get(account_uid, [])
@@ -105,18 +109,24 @@ def banking(tmp_path: Path):
         told.append((title, text))
 
     provider = FakeProvider()
-    store = BankStore(tmp_path / "banking.json", Fernet.generate_key().decode())
+    key = Fernet.generate_key().decode()
+    store = BankStore(tmp_path / "banking.json", key)
     runtime = Banking(provider, store, "https://lineup.example.com", consent_days=90, tell=tell)
     runtime.told = told  # type: ignore[attr-defined]
+    runtime.key = key  # type: ignore[attr-defined]
     return runtime
 
 
-async def connect(banking: Banking, bank="Crédit Agricole Normandie") -> str:
+async def connect(banking: Banking, bank="Crédit Agricole Normandie", code="ok") -> str:
     flow = await banking.start(bank, "fr")
     state = flow.authorize_url.split("state=")[1]
-    done = await banking.callback(state, "ok", "")
+    done = await banking.callback(state, code, "")
     assert done is not None and done.status == "done"
     return done.connection_id
+
+
+def ctx() -> ToolContext:
+    return ToolContext(Conversation(id="c"))
 
 
 # --- The consent -------------------------------------------------------------------------------
@@ -153,19 +163,27 @@ async def test_a_consent_is_started_finished_and_kept_encrypted(banking: Banking
     shown = banking.flow_json(flow)
     assert shown["authorize_url"] is None
     connection = shown["connection"]
-    assert (
-        connection["bank"] == "Crédit Agricole Normandie" and connection["status"] == "authorized"
-    )
+    assert connection["bank"] == "Crédit Agricole Normandie"
+    assert connection["status"] == "authorized"
     assert [a["iban_tail"] for a in connection["accounts"]] == ["0123", "0987"]
     assert "session_id" not in json.dumps(shown) and "FR76" not in json.dumps(shown)
     # Used once: the same state does nothing more.
     assert await banking.callback(state, "ok", "") is None
 
-    raw = (tmp_path / "banking.json").read_bytes()
+    path = tmp_path / "banking.json"
+    raw = path.read_bytes()
     assert b"sess-ok" not in raw and b"FR76" not in raw
-    assert oct((tmp_path / "banking.json").stat().st_mode)[-3:] == "600"
-    again = BankStore(tmp_path / "banking.json", Fernet.generate_key().decode())
-    assert again.connections == []  # another key reads nothing, and does not crash
+    assert oct(path.stat().st_mode)[-3:] == "600"
+    # The same key reads it back; another key reads nothing and does not crash.
+    same = BankStore(path, banking_key(banking))
+    assert [c["id"] for c in same.connections] == [connection["id"]]
+    assert BankStore(path, Fernet.generate_key().decode()).connections == []
+    with pytest.raises(ValueError):
+        BankStore(path, "short")
+
+
+def banking_key(banking: Banking) -> str:
+    return banking.key  # type: ignore[attr-defined]
 
 
 async def test_a_declined_or_failed_consent_is_told(banking: Banking):
@@ -200,7 +218,6 @@ async def test_renewing_replaces_the_session_and_removing_revokes_it(banking: Ba
     connection_id = await connect(banking)
     flow = await banking.start("Crédit Agricole Normandie", "FR", renews=connection_id)
     state = flow.authorize_url.split("state=")[1]
-    banking.provider.finish_code = "two"
     done = await banking.callback(state, "two", "")
     assert done.connection_id == connection_id and len(banking.store.connections) == 1
     assert banking.store.get(connection_id)["session_id"] == "sess-two"
@@ -233,95 +250,70 @@ async def test_the_user_is_told_once_before_a_consent_ends(banking: Banking):
     ).isoformat()
     assert await banking.check_consents() == [connection_id]
     assert await banking.check_consents() == []
-    title, text = banking.told[0]
+    _title, text = banking.told[0]
     assert "Crédit Agricole Normandie" in text and "sess-ok" not in text
 
 
-# --- The burn rate ---------------------------------------------------------------------------
+# --- The reads ---------------------------------------------------------------------------------
 
 
-def month_tx(months_ago: int, day: int, amount: float, label: str, id_: str, **kw) -> Transaction:
-    first = TODAY.replace(day=1)
-    for _ in range(months_ago):
-        first = (first - timedelta(days=1)).replace(day=1)
-    return tx(id_, amount, first.replace(day=day), label, **kw)
-
-
-def test_internal_transfers_are_matched_by_iban_or_by_pair():
-    own = {"FR7698765432109876543210987"}
+def test_transactions_are_filtered_by_direction_amount_and_words():
     moves = [
-        tx(
-            "a",
-            -500,
-            date(2026, 11, 3),
-            "VIR LIVRET",
-            counterparty_iban="FR76 9876 5432 1098 7654 3210 987",
-        ),
-        tx("b", 500, date(2026, 11, 3), "VIR", account="acc-2"),
-        tx("c", -200, date(2026, 11, 10), "VIREMENT"),
-        tx("d", 200, date(2026, 11, 12), "VIREMENT", account="acc-2"),
-        tx("e", -200, date(2026, 11, 20), "CARREFOUR"),
-        tx("f", 200, date(2026, 11, 29), "REMBOURSEMENT", account="acc-2"),
+        tx("1", -42.5, TODAY, "CARTE CARREFOUR", counterparty="Carrefour"),
+        tx("2", 2500, TODAY, "VIREMENT SALAIRE ACME"),
+        tx("3", -900, TODAY, "LOYER", category="Housing"),
+        tx("4", 40, TODAY, "CPAM REMBOURSEMENT"),
     ]
-    assert internal_transfers(moves, own) == {"a", "b", "c", "d"}
+    assert [t.id for t in filter_transactions(moves, {"direction": "in"})] == ["2", "4"]
+    assert [t.id for t in filter_transactions(moves, {"direction": "out", "min_amount": 100})] == [
+        "3"
+    ]
+    assert [t.id for t in filter_transactions(moves, {"max_amount": 50})] == ["1", "4"]
+    assert [t.id for t in filter_transactions(moves, {"query": "carrefour carte"})] == ["1"]
+    assert [t.id for t in filter_transactions(moves, {"query": "housing"})] == ["3"]
+    with pytest.raises(ToolError):
+        filter_transactions(moves, {"direction": "sideways"})
+    with pytest.raises(ToolError):
+        filter_transactions(moves, {"min_amount": "lots"})
 
 
-def test_burn_rate_averages_complete_months_and_sorts_income():
-    moves = []
-    for m in range(1, 7):
-        moves += [
-            month_tx(m, 2, 2500, "VIREMENT SALAIRE ACME", f"s{m}"),
-            month_tx(m, 5, -900, "LOYER", f"r{m}", category="Housing"),
-            month_tx(m, 8, -300 if m <= 3 else -200, "CARREFOUR", f"c{m}", category="Groceries"),
-            month_tx(m, 9, 40, "CPAM REMBOURSEMENT", f"h{m}"),
-        ]
-    moves.append(month_tx(1, 15, -50, "PENDING", "p", status="pending"))
-    moves.append(month_tx(0, 2, -100, "THIS MONTH", "now"))
-    moves.append(month_tx(1, 20, -1000, "VIR LIVRET", "t1"))
-    moves.append(month_tx(1, 21, 1000, "VIR", "t2", account="acc-2"))
-    result = burn_rate(moves, set(), 6, TODAY)
-    assert result["months"] == 6 and result["period"] == {"from": "2026-06", "to": "2026-11"}
-    assert result["average_monthly_income"] == 2540.0
-    assert result["average_monthly_expenses"] == 1150.0
-    assert result["average_monthly_net"] == 1390.0
-    assert result["income_by_kind"] == {"salary": 2500.0, "refund": 40.0}
-    assert result["top_expense_categories"][0] == {"category": "Housing", "monthly_average": 900.0}
-    assert result["trend"]["3_months"]["average_expenses"] == 1200.0
-    assert "12_months" not in result["trend"]
-    assert result["recent_vs_earlier"]["direction"] == "up"
-    assert result["internal_transfers_excluded"] == {"count": 2, "total": 1000.0}
-    assert result["pending_left_out"] == 1
-    assert result["month_to_date"]["expenses"] == 100.0
-    assert len(result["by_month"]) == 6 and result["by_month"][-1]["month"] == "2026-11"
-
-
-# --- The tools -------------------------------------------------------------------------------
-
-
-def ctx() -> ToolContext:
-    return ToolContext(Conversation(id="c"))
-
-
-async def test_tools_read_accounts_transactions_and_burn_rate_and_taint(banking: Banking):
+async def test_tools_read_accounts_and_transactions_and_taint(banking: Banking):
     assert build_banking_tools(None, "UTC") == []
-    tools = build_banking_tools(banking, "Europe/Paris")
+    tools = build_banking_tools(banking, "Europe/Paris", "fr")
     by_name = {t.name: t for t in tools}
-    assert set(by_name) == {"list_bank_accounts", "get_bank_transactions", "get_burn_rate"}
-    assert all(t.taints and not t.needs_clean_turn for t in tools)
+    assert set(by_name) == {
+        "list_bank_accounts",
+        "get_bank_transactions",
+        "set_bank_alert",
+        "list_bank_alerts",
+        "remove_bank_alert",
+    }
+    registry = ToolRegistry(tools)
+    assert registry.taints("list_bank_accounts") and registry.taints("get_bank_transactions")
+    assert not by_name["list_bank_accounts"].needs_clean_turn
+    assert (
+        by_name["set_bank_alert"].needs_clean_turn
+        and by_name["remove_bank_alert"].needs_user_request
+    )
 
     empty = await by_name["list_bank_accounts"].handler({}, ctx())
     assert empty["accounts"] == [] and "connects one" in empty["note"]
     with pytest.raises(ToolError):
-        await by_name["get_burn_rate"].handler({"months": 6}, ctx())
+        await by_name["get_bank_transactions"].handler({}, ctx())
 
     await connect(banking)
     banking.provider.transactions_by_account["acc-1"] = [
-        tx("1", -42.5, date.today() - timedelta(days=2), "CARREFOUR", counterparty="Carrefour"),
-        tx("2", 1000, date.today() - timedelta(days=3), "SALAIRE", category="Income"),
+        tx("1", -42.5, TODAY - timedelta(days=2), "CARREFOUR", counterparty="Carrefour"),
+        tx("2", 1000, TODAY - timedelta(days=3), "SALAIRE", category="Income"),
     ]
     accounts = await by_name["list_bank_accounts"].handler({}, ctx())
     assert accounts["banks"][0]["status"] == "authorized"
-    assert accounts["accounts"][0]["balances"][0]["amount"] == 1234.56
+    assert accounts["accounts"][0]["balances"][1] == {
+        "amount": 1234.56,
+        "currency": "EUR",
+        "kind": "booked",
+        "at": None,
+    }
     assert "FR76" not in json.dumps(accounts)
 
     listed = await by_name["get_bank_transactions"].handler({"days": 7}, ctx())
@@ -329,21 +321,134 @@ async def test_tools_read_accounts_transactions_and_burn_rate_and_taint(banking:
     assert listed["transactions"][1]["counterparty"] == "Carrefour"
     only = await by_name["get_bank_transactions"].handler({"account_id": "acc-2"}, ctx())
     assert only["count"] == 0
+    one = await by_name["get_bank_transactions"].handler({"days": 7, "limit": 1}, ctx())
+    assert [t["id"] for t in one["transactions"]] == ["1"] and "Only the last 1" in one["note"]
+    with pytest.raises(ToolError):
+        await by_name["get_bank_transactions"].handler({"account_id": "acc-9"}, ctx())
     with pytest.raises(ToolError):
         await by_name["get_bank_transactions"].handler({"date_from": "yesterday"}, ctx())
     with pytest.raises(ToolError):
         await by_name["get_bank_transactions"].handler(
             {"date_from": "2026-12-01", "date_to": "2026-01-01"}, ctx()
         )
-    with pytest.raises(ToolError):
-        await by_name["get_burn_rate"].handler({"months": 4}, ctx())
-    rate = await by_name["get_burn_rate"].handler({"months": 3}, ctx())
-    assert rate["months"] == 3 and "note" in rate
 
-    registry = ToolRegistry(tools)
+
+# --- The alert rules and the sync --------------------------------------------------------------
+
+
+async def test_alert_rules_are_set_listed_and_removed_through_the_tools(banking: Banking):
+    await connect(banking)
+    tools = {t.name: t for t in build_banking_tools(banking, "UTC")}
+    set_alert, remove = tools["set_bank_alert"], tools["remove_bank_alert"]
+    made = await set_alert.handler(
+        {"kind": "balance_below", "amount": 500, "account_id": "acc-1"}, ctx()
+    )
+    assert made["alert"]["kind"] == "balance_below" and made["alert"]["account"] == "Compte courant"
+    made2 = await set_alert.handler({"kind": "incoming_transfer", "match": "ACME"}, ctx())
+    assert made2["alert"]["amount"] is None and made2["alert"]["match"] == "ACME"
+    listed = await tools["list_bank_alerts"].handler({}, ctx())
+    assert [a["id"] for a in listed["alerts"]] == [made["alert"]["id"], made2["alert"]["id"]]
+    assert await set_alert.describe({"kind": "expense_above", "amount": 100}) is not None
+
+    for bad in (
+        {"kind": "teleport", "amount": 1},
+        {"kind": "expense_above"},
+        {"kind": "balance_above", "amount": -3},
+        {"kind": "balance_below", "amount": 10, "account_id": "acc-9"},
+        {"kind": "balance_below", "amount": 10, "match": "words"},
+    ):
+        with pytest.raises(ToolError):
+            set_alert.vet(bad, ctx()) if bad[
+                "kind"
+            ] != "balance_below" or "match" not in bad else None
+            await set_alert.handler(bad, ctx())
+
+    with pytest.raises(ToolError):
+        remove.vet({"alert_id": "ba_nothing"}, ctx())
+    assert await remove.handler({"alert_id": made2["alert"]["id"]}, ctx()) == {
+        "removed": made2["alert"]["id"]
+    }
+    with pytest.raises(ToolError):
+        await remove.handler({"alert_id": made2["alert"]["id"]}, ctx())
+    assert len(banking.alerts()) == 1
+
+
+async def test_a_write_waits_for_the_user_after_a_read(banking: Banking):
+    await connect(banking)
+    registry = ToolRegistry(build_banking_tools(banking, "UTC"))
     context = ctx()
-    await registry.run("list_bank_accounts", {}, context)
-    assert context.tainted
+    context.tainted = True
+    answer = await registry.run("set_bank_alert", {"kind": "balance_below", "amount": 100}, context)
+    assert answer["status"] == "waiting_for_the_user"
+    assert banking.alerts() == [] and len(context.conversation.proposals) == 1
+
+
+async def test_the_sync_tells_each_catch_once(banking: Banking):
+    await connect(banking)
+    provider = banking.provider
+    provider.balances_by_account["acc-1"] = 800
+    provider.transactions_by_account["acc-1"] = [
+        tx("old", -20, TODAY - timedelta(days=1), "OLD CARD"),
+    ]
+    banking.add_alert("balance_below", 500, "acc-1")
+    banking.add_alert("incoming_transfer", 1000, None, "acme")
+    banking.add_alert("incoming_transfer", None, None, "cpam")
+    banking.add_alert("expense_above", 300)
+    events: list[dict] = []
+
+    async def heard(event: dict) -> None:
+        events.append(event)
+
+    banking.listeners.append(heard)
+
+    # The first sync learns what is there and tells nothing of it.
+    assert await banking.sync() == [] and banking.told == [] and banking.store.last_sync
+    provider.transactions_by_account["acc-1"] += [
+        tx("pay", 2500, TODAY, "VIREMENT SALAIRE ACME", counterparty="ACME SA"),
+        tx("small", 200, TODAY, "VIREMENT ACME"),
+        tx("refund", 35.2, TODAY, "CPAM REMBOURSEMENT"),
+        tx("tv", -699, TODAY, "CARTE DARTY", counterparty="Darty"),
+        tx("pending", -900, TODAY, "CARTE", status="pending"),
+    ]
+    provider.balances_by_account["acc-1"] = 420
+    told = await banking.sync()
+    assert [e["kind"] for e in told] == [
+        "balance_below",
+        "incoming_transfer",
+        "incoming_transfer",
+        "expense_above",
+    ]
+    texts = [text for _title, text in banking.told]
+    assert "420.00 EUR" in texts[0] and "500.00 EUR" in texts[0]
+    assert "2,500.00 EUR" in texts[1] and "ACME SA" in texts[1]
+    assert "35.20 EUR" in texts[2] and "699.00 EUR" in texts[3] and "Darty" in texts[3]
+    assert len(events) == 4 and events[0]["account"] == "Compte courant"
+    # Nothing twice: the same movements and the same low balance stay quiet.
+    assert await banking.sync() == []
+    # The balance back over the amount re-arms the rule; under again, it is told again.
+    provider.balances_by_account["acc-1"] = 600
+    assert await banking.sync() == []
+    provider.balances_by_account["acc-1"] = 100
+    assert [e["kind"] for e in await banking.sync()] == ["balance_below"]
+    rule = banking.alerts()[0]
+    assert rule.fired == 2 and rule.last_fired
+    # A muted rule stays quiet; a failing account does not stop the others.
+    banking.mute_alert(rule.id, True)
+    provider.balances_by_account["acc-1"] = 50
+    provider.transactions_by_account["acc-1"].append(tx("tv2", -800, TODAY, "CARTE FNAC"))
+    assert [e["kind"] for e in await banking.sync()] == ["expense_above"]
+    assert "FR76" not in json.dumps(banking.told) and "sess-ok" not in json.dumps(banking.told)
+
+
+async def test_what_the_sync_saw_survives_a_restart(banking: Banking, tmp_path: Path):
+    await connect(banking)
+    banking.provider.transactions_by_account["acc-1"] = [tx("a", 10, TODAY, "A")]
+    banking.add_alert("incoming_transfer", None)
+    await banking.sync()
+    again = BankStore(tmp_path / "banking.json", banking_key(banking))
+    assert again.seen["acc-1"] == ["a"] and len(again.alerts) == 1 and again.last_sync
+    await banking.remove(banking.store.connections[0]["id"])
+    assert "acc-1" not in banking.store.seen
 
 
 # --- Enable Banking --------------------------------------------------------------------------
@@ -367,21 +472,17 @@ def test_the_private_key_is_read_from_a_value_or_a_file(tmp_path: Path):
     assert read_private_key(str(path)) == PEM
 
 
+def _b64json(part: str) -> dict:
+    return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+
+
 @respx.mock
 async def test_enable_banking_signs_requests_and_maps_answers():
     async with httpx.AsyncClient() as http:
         eb = EnableBanking(http, "app-1", PEM, "https://api.example.com")
-        token = eb.token(1_700_000_000)
-        header, claims, signature = token.split(".")
-        import base64
-
-        pad = lambda s: s + "=" * (-len(s) % 4)  # noqa: E731
-        assert json.loads(base64.urlsafe_b64decode(pad(header))) == {
-            "typ": "JWT",
-            "alg": "RS256",
-            "kid": "app-1",
-        }
-        body = json.loads(base64.urlsafe_b64decode(pad(claims)))
+        header, claims, _signature = eb.token(1_700_000_000).split(".")
+        assert _b64json(header) == {"typ": "JWT", "alg": "RS256", "kid": "app-1"}
+        body = _b64json(claims)
         assert body["iss"] == "enablebanking.com" and body["exp"] - body["iat"] == 3600
 
         aspsps = respx.get("https://api.example.com/aspsps").mock(

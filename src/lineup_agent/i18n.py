@@ -691,6 +691,13 @@ class Strings:
     # The bank connector (banking.py): a consent about to end, told once.
     banking_title: str
     banking_consent_expiring: str
+    # The bank alerts (Banking.sync): the write's label and each kind's message.
+    bank_alert_label: str
+    bank_alert_remove: str
+    bank_alert_below: str
+    bank_alert_above: str
+    bank_alert_incoming: str
+    bank_alert_expense: str
     withings_login_failed: str
     # The wizard's last line (scripts/setup.py): where to keep the secrets out of .env.
     setup_secrets_hint: str
@@ -1520,7 +1527,7 @@ LANGUAGES: dict[str, Strings] = {
                 "Investments (Trade Republic)",
                 "portfolio, positions, history, transactions; read-only",
             ),
-            "banking": ("Bank accounts", "balances, transactions and burn rate; read-only"),
+            "banking": ("Bank accounts", "balances, transactions and standing alerts; read-only"),
             "startups": (
                 "Startup reviews",
                 "a deal's documents checked on the web, a verdict and a PDF memo; deals compared",
@@ -1565,6 +1572,10 @@ LANGUAGES: dict[str, Strings] = {
             ),
         },
         capability_watchers={
+            "bank_alerts": (
+                "Bank alerts",
+                "a word when a balance crosses an amount, money comes in or a big expense goes out",
+            ),
             "activity_alerts": (
                 "Activity alerts",
                 "a message when a good window is coming for an activity",
@@ -1833,7 +1844,16 @@ LANGUAGES: dict[str, Strings] = {
         withings_login_cancelled="Withings login cancelled.",
         withings_login_done="Withings is connected, you can close this page.",
         banking_title="Bank accounts",
-        banking_consent_expiring="Your bank access to {bank} ends {when}: renew it in Lineup, Settings › Bank accounts, so the assistant can keep reading your accounts.",
+        banking_consent_expiring=(
+            "Your bank access to {bank} ends {when}: renew it in Lineup, Settings › Bank "
+            "accounts, so the assistant can keep reading your accounts."
+        ),
+        bank_alert_label="Bank alert",
+        bank_alert_remove="Remove a bank alert",
+        bank_alert_below="{account} ({bank}): the balance is {balance}, under {amount}.",
+        bank_alert_above="{account} ({bank}): the balance is {balance}, over {amount}.",
+        bank_alert_incoming="{account} ({bank}): {amount} received from {who}{label}.",
+        bank_alert_expense="{account} ({bank}): {amount} spent at {who}{label}.",
         withings_login_failed=(
             "The Withings login did not go through: ask the assistant for a new link."
         ),
@@ -2771,7 +2791,7 @@ LANGUAGES: dict[str, Strings] = {
                 "Placements (Trade Republic)",
                 "portefeuille, positions, historique, transactions ; en lecture seule",
             ),
-            "banking": ("Bank accounts", "balances, transactions and burn rate; read-only"),
+            "banking": ("Bank accounts", "balances, transactions and standing alerts; read-only"),
             "startups": (
                 "Analyses de startups",
                 "les documents d'un dossier vérifiés sur le web, un avis et un mémo PDF ; "
@@ -2817,6 +2837,10 @@ LANGUAGES: dict[str, Strings] = {
             ),
         },
         capability_watchers={
+            "bank_alerts": (
+                "Alertes bancaires",
+                "un mot quand un solde franchit un montant, un virement arrive ou on dépense gros",
+            ),
             "activity_alerts": (
                 "Alertes d'activité",
                 "un message quand un bon créneau arrive pour une activité",
@@ -3092,7 +3116,16 @@ LANGUAGES: dict[str, Strings] = {
         withings_login_cancelled="Connexion Withings annulée.",
         withings_login_done="Withings est connecté, tu peux fermer cette page.",
         banking_title="Comptes bancaires",
-        banking_consent_expiring="Ton accès bancaire à {bank} prend fin {when} : renouvelle-le dans Lineup, Réglages › Comptes bancaires, pour que l'assistant continue à lire tes comptes.",
+        banking_consent_expiring=(
+            "Ton accès bancaire à {bank} prend fin {when} : renouvelle-le dans Lineup, Réglages › "
+            "Comptes bancaires, pour que l'assistant continue à lire tes comptes."
+        ),
+        bank_alert_label="Alerte bancaire",
+        bank_alert_remove="Supprimer une alerte bancaire",
+        bank_alert_below="{account} ({bank}) : le solde est de {balance}, sous {amount}.",
+        bank_alert_above="{account} ({bank}) : le solde est de {balance}, au-dessus de {amount}.",
+        bank_alert_incoming="{account} ({bank}) : {amount} reçus de {who}{label}.",
+        bank_alert_expense="{account} ({bank}) : {amount} dépensés chez {who}{label}.",
         withings_login_failed=(
             "La connexion Withings n'a pas abouti : redemande un lien à l'assistant."
         ),
@@ -3995,7 +4028,7 @@ LANGUAGES: dict[str, Strings] = {
                 "Inversiones (Trade Republic)",
                 "cartera, posiciones, historial, transacciones; solo lectura",
             ),
-            "banking": ("Bank accounts", "balances, transactions and burn rate; read-only"),
+            "banking": ("Bank accounts", "balances, transactions and standing alerts; read-only"),
             "startups": (
                 "Análisis de startups",
                 "los documentos de una operación verificados en la web, un veredicto y un "
@@ -4041,6 +4074,10 @@ LANGUAGES: dict[str, Strings] = {
             ),
         },
         capability_watchers={
+            "bank_alerts": (
+                "Alertas bancarias",
+                "un aviso cuando un saldo cruza un importe, llega dinero o hay un gasto grande",
+            ),
             "activity_alerts": (
                 "Alertas de actividad",
                 "un mensaje cuando se acerca un buen momento para una actividad",
@@ -4315,7 +4352,16 @@ LANGUAGES: dict[str, Strings] = {
         withings_login_cancelled="Conexión con Withings cancelada.",
         withings_login_done="Withings está conectado, puedes cerrar esta página.",
         banking_title="Cuentas bancarias",
-        banking_consent_expiring="Tu acceso bancario a {bank} termina {when}: renuévalo en Lineup, Ajustes › Cuentas bancarias, para que el asistente siga leyendo tus cuentas.",
+        banking_consent_expiring=(
+            "Tu acceso bancario a {bank} termina {when}: renuévalo en Lineup, Ajustes › "
+            "Cuentas bancarias, para que el asistente siga leyendo tus cuentas."
+        ),
+        bank_alert_label="Alerta bancaria",
+        bank_alert_remove="Quitar una alerta bancaria",
+        bank_alert_below="{account} ({bank}): el saldo es {balance}, por debajo de {amount}.",
+        bank_alert_above="{account} ({bank}): el saldo es {balance}, por encima de {amount}.",
+        bank_alert_incoming="{account} ({bank}): {amount} recibidos de {who}{label}.",
+        bank_alert_expense="{account} ({bank}): {amount} gastados en {who}{label}.",
         withings_login_failed=(
             "La conexión con Withings no ha funcionado: pide un enlace nuevo al asistente."
         ),
@@ -5136,7 +5182,7 @@ LANGUAGES: dict[str, Strings] = {
                 "投资（Trade Republic）",
                 "投资组合、持仓、历史、交易；只读",
             ),
-            "banking": ("Bank accounts", "balances, transactions and burn rate; read-only"),
+            "banking": ("Bank accounts", "balances, transactions and standing alerts; read-only"),
             "startups": (
                 "初创公司分析",
                 "在网上核实项目文件，给出结论和 PDF 备忘录；比较多个项目",
@@ -5179,6 +5225,10 @@ LANGUAGES: dict[str, Strings] = {
             ),
         },
         capability_watchers={
+            "bank_alerts": (
+                "银行提醒",
+                "当余额越过你设定的金额、收到转账或支出超过阈值时，在聊天中提醒",
+            ),
             "activity_alerts": (
                 "活动提醒",
                 "某项活动有好时段即将到来时发消息给你",
@@ -5446,7 +5496,13 @@ LANGUAGES: dict[str, Strings] = {
         withings_login_cancelled="Withings 登录已取消。",
         withings_login_done="Withings 已连接，你可以关闭此页面。",
         banking_title="银行账户",
-        banking_consent_expiring="{bank} 的银行授权将于 {when} 到期：请在 Lineup「设置 › 银行账户」中续期。",
+        banking_consent_expiring="{bank} 的授权 {when} 到期，请在 Lineup 中续期。",
+        bank_alert_label="银行提醒",
+        bank_alert_remove="删除银行提醒",
+        bank_alert_below="{account}（{bank}）：余额为 {balance}，低于 {amount}。",
+        bank_alert_above="{account}（{bank}）：余额为 {balance}，高于 {amount}。",
+        bank_alert_incoming="{account}（{bank}）：收到来自 {who} 的 {amount}{label}。",
+        bank_alert_expense="{account}（{bank}）：在 {who} 消费 {amount}{label}。",
         withings_login_failed="Withings 登录没有成功：请向助手要一个新链接。",
         setup_secrets_hint=(
             "密钥：与其明文放在 .env 中，不如存放在密钥管理器里（docs/secrets.md）。"
