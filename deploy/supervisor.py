@@ -116,7 +116,7 @@ FULL_VARIANT_MB = 300
 PUBLISHED_EXTRAS = {"documents", "subscription", "browser"}
 FULL_EXTRAS = {
     *PUBLISHED_EXTRAS,
-    *("voice", "video", "icloud", "browser", "devices", "curation", "investments"),
+    *("voice", "video", "icloud", "browser", "devices", "curation", "investments", "banking"),
     *("petkit", "android-tv", "apple", "bitwarden", "onepassword"),
 }
 # The order of compose/'s files in COMPOSE_FILE (scripts/setup.py, COMPOSE_ORDER).
