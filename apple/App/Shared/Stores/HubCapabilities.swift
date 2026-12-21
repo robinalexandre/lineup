@@ -51,6 +51,8 @@ final class HubCapabilities {
     /// Whether a place has something to show on this hub.
     func offers(_ place: Place) -> Bool {
         if place == .repos { return followsRepositories }
+        // Under test (hub-api.md §40): only where the hub lists it, so never in the demo either.
+        if place == .animalTranslation { return about?.features?.contains(HubFeature.animalTranslation.rawValue) == true }
         return place.features.isEmpty || place.features.contains(where: offers)
     }
 
@@ -460,6 +462,7 @@ extension Place {
         case .assistant: [.portrait, .dreams, .followups, .sentinel, .autonomy, .mailSend]
         case .places: [.location]
         case .mails: [.mailAutomations]
+        case .animalTranslation: [.animalTranslation]
         case .watches: [.watches]
         }
     }
@@ -492,6 +495,7 @@ extension Route {
         case .meals: [.meals]
         case .activity: [.goals]
         case .projects: [.projects]
+        case .animalTranslation: [.animalTranslation]
         case .watches: [.watches]
         case .knowledge: [.knowledge]
         case .settings(let route): route.features

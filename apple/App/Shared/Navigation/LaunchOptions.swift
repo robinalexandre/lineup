@@ -82,6 +82,8 @@ struct LaunchOptions: Equatable {
                 if options.link == nil { options.link = .route(Place.mails.route()) }
             } else if raw.lowercased() == "watches" {
                 if options.link == nil { options.link = .route(Place.watches.route()) }
+            } else if raw.lowercased() == "animal" {
+                if options.link == nil { options.link = .route(Place.animalTranslation.route()) }
             } else if raw.lowercased() == "repos" {
                 if options.link == nil { options.link = .route(Place.repos.route()) }
             } else {

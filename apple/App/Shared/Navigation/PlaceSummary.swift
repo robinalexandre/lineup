@@ -174,7 +174,7 @@ extension AppModel {
                     line: .text(today > 0 ? ShellCopy.text("shell.summary.tasks \(today)") : ShellCopy.string("shell.summary.tasks.none")))
             }
 
-        case .assistant, .places, .mails, .watches, .activity, .repos, .proProjects, .persoProjects:
+        case .assistant, .places, .mails, .watches, .animalTranslation, .activity, .repos, .proProjects, .persoProjects:
             return PlaceSummary(line: .about)
 
         case .chat:
