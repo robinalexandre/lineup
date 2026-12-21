@@ -7820,3 +7820,41 @@ store_key_set, app_id, running}`:
 The screen then turns the feature on (`PUT /features/banking {"on": true}`) and restarts
 the server (`POST /restart`, §2.8), as the sheet does.
 
+## 42. Qonto business accounts
+
+`hub_qonto.py` over the Qonto connectors of `MCP_SERVERS` ([docs/qonto.md](qonto.md)):
+each Qonto organisation with its accounts, its unpaid client invoices and its drafts,
+read-only.
+
+- **Feature detection:** `qonto` in `GET /about`'s `features`, listed while at least one
+  Qonto connector runs. Without one the route answers `404`.
+- **What it asks Qonto:** `list_bank_accounts` and `list_client_invoices` (`filter_status`
+  `["unpaid", "draft"]`, 100 at most, by due date), per organisation, side by side. The
+  answer is kept 60 seconds, so a screen refreshed often does not ask Qonto each time.
+- **One organisation failing** gives its `error` (a short sentence, never Qonto's own
+  text or a token) with empty lists; the others still answer.
+- **Never in an answer:** a full IBAN (only `iban_tail`, its last four digits) or a token.
+  Client names, account names and labels are others' text: show them as plain strings.
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /qonto` | | `{organisations: [Organisation], read_at}` |
+
+`Organisation` is `{name, label, error, accounts: [{id, name, iban_tail, balance, currency}],
+unpaid_invoices: [Invoice], draft_invoices: [Invoice]}`: `name` is the connector's short
+name, `label` its label; `balance` is a number or `null` when the sign-in may not read it.
+`Invoice` is `{id, number, client, amount, currency, status, issued_on, due_on, overdue}`:
+`number` is `null` on a draft, `amount` the total with VAT, dates `YYYY-MM-DD` or `null`,
+`overdue` true for an unpaid invoice whose due date has passed.
+
+```json
+{"organisations": [{"name": "shop", "label": "Jo's shop", "error": null,
+  "accounts": [{"id": "acc-1", "name": "Main", "iban_tail": "0189", "balance": 1234.56,
+                "currency": "EUR"}],
+  "unpaid_invoices": [{"id": "i1", "number": "F-001", "client": "Sam Studio",
+                       "amount": 6600.0, "currency": "EUR", "status": "unpaid",
+                       "issued_on": "2026-10-31", "due_on": "2026-11-30", "overdue": true}],
+  "draft_invoices": []}],
+ "read_at": "2026-12-22T10:00:00+00:00"}
+```
+
