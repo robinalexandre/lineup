@@ -3663,8 +3663,9 @@ def start_hub(
             "goals",
             "projects",
             "animal_translation",
+            "banking",
         )
-        if getattr(app.state, name) is not None
+        if getattr(app.state, name, None) is not None
     }
     if app.state.watches is not None:
         features.add("watches_hide")
