@@ -1163,6 +1163,31 @@ FEATURES: tuple[Feature, ...] = (
         off={"withings_client_id": None},
     ),
     Feature(
+        "banking",
+        "BANKING_PROVIDER",
+        {
+            "en": "Bank accounts (read-only)",
+            "fr": "Comptes bancaires (lecture seule)",
+            "es": "Cuentas bancarias (solo lectura)",
+            "zh": "银行账户（只读）",
+        },
+        _wizard(
+            "Needs an aggregator's application (BANKING_PROVIDER, docs/banking.md)",
+            "Il faut une application chez un agrégateur (BANKING_PROVIDER, docs/banking.md)",
+            "Necesita una aplicación en un agregador (BANKING_PROVIDER, docs/banking.md)",
+            "需要在聚合服务商处创建应用（BANKING_PROVIDER，docs/banking.md）",
+        ),
+        _about(
+            "Your banks' balances, transactions and alerts, read only.",
+            "Soldes, transactions et alertes de vos banques, en lecture seule.",
+            "Saldos, transacciones y alertas de tus bancos, solo lectura.",
+            "经你同意连接的银行：余额、交易和提醒，只读。",
+        ),
+        paths=("/banking",),
+        runs=lambda s: bool(s.banking_provider),
+        off={"banking_provider": ""},
+    ),
+    Feature(
         "investments",
         "TRADE_REPUBLIC_PHONE",
         {

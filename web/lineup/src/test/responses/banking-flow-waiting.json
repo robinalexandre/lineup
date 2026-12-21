@@ -1,0 +1,12 @@
+{
+  "flow": {
+    "id": "bf_0123456789ab",
+    "bank": "Crédit Agricole Normandie",
+    "country": "FR",
+    "status": "waiting",
+    "expires_at": "2026-12-21T14:50:00Z",
+    "authorize_url": "https://consent.bank.example.com/authorize?state=0123456789ab",
+    "connection": null,
+    "error": null
+  }
+}

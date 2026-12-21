@@ -11,6 +11,7 @@ import { Icon } from '../../design/Icon';
 import { offers } from '../../shared/assistant';
 import { LANGUAGES, LANGUAGE_NAMES, browserLanguage, hubLanguage, languageChoice, supported, useLanguage } from '../../shared/i18n';
 import { accountsCopy } from '../accounts/copy';
+import { bankingCopy } from '../banking/copy';
 import { modelsCopy } from '../models/copy';
 import { PasskeysSection } from '../passkeys/PasskeysSection';
 import { FollowedReposSettingsLink } from '../repos/entry';
@@ -85,6 +86,18 @@ export function SettingsScreen() {
             <Link to={paths.accounts()} className="settings__link">
               <span className="t-headline">{accountsCopy.title}</span>
               <span className="t-subheadline t-secondary">{accountsCopy.linkFooter}</span>
+              <Icon name="chevronRight" size={14} />
+            </Link>
+          </nav>
+        </div>
+      ) : null}
+      {offers('banking') ? (
+        <div className="settings__group">
+          <h2 className="t-section-header">{bankingCopy.title}</h2>
+          <nav className="settings__links" aria-label={bankingCopy.title}>
+            <Link to={paths.banking()} className="settings__link">
+              <span className="t-headline">{bankingCopy.title}</span>
+              <span className="t-subheadline t-secondary">{bankingCopy.linkFooter}</span>
               <Icon name="chevronRight" size={14} />
             </Link>
           </nav>

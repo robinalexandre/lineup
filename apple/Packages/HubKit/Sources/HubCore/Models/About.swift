@@ -468,6 +468,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// (§39). An older hub never has them.
     case mcpServer = "mcp_server"
 
+    /// Réglages › Comptes bancaires: the banks connected with the user's consent, read-only, their
+    /// accounts and balances, and the standing alerts (§41). An older hub never has them.
+    case banking
+
     /// One animal's sounds learned from the user's recordings (§40), under test: turned on on the
     /// server alone. An older hub never has it.
     case animalTranslation = "animal_translation"
@@ -507,6 +511,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
         case "/sessions/computers": self = .computersStatus
         case "/automations": self = .automations
         case "/usage/summary": self = .usageAnalytics
+        case "/banking": self = .banking
         default: return nil
         }
     }

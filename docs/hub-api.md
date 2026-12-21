@@ -7747,3 +7747,43 @@ Guess = {
               {"context": "at the door", "probability": 0.28}]
 }
 ```
+
+## 41. Bank accounts
+
+`hub_banking.py` over `banking.py` ([docs/banking.md](banking.md)): the user's banks
+connected with their consent, read-only.
+
+- **Feature detection:** `banking` in `GET /about`'s `features`. An app that does not find
+  it shows no Bank accounts screen; with the feature off every route below answers `404`.
+- **Never in an answer:** the aggregator's session, a full IBAN (only `iban_tail`, its last
+  four digits), the private key. The callback's query string stays out of the access log.
+- An account's `balance` is the last one a sync or a refresh read (`null` before the first):
+  the list itself never asks the bank, so a screen costs the bank nothing.
+- Errors: `400 invalid` (a bad country code, bank or `psu_type`), `404 not_found`,
+  `502 upstream` (the aggregator refused or did not answer, its message in `detail`).
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /banking` | | `{provider, consent_days, callback_url, connections: [Connection], alerts: [Alert], last_sync}`; an alert is `{id, kind, amount, currency, account_id, account, match, created_at, muted, fired, last_fired}`, set through the agent (`currency` is `null` when the accounts it watches don't share one) |
+| `GET /banking/banks?country=FR&q=` | a two-letter country, words of the name | `{banks: [{name, country, logo, psu_types, max_consent_days, beta}]}` |
+| `POST /banking/connections` | `{bank, country, psu_type?, renews?}` (`psu_type` `personal` or `business`; `renews` a connection id, whose `psu_type` is kept when none is given) | `201 {flow: Flow}`; the app opens `flow.authorize_url` |
+| `GET /banking/flows/{id}` | | `{flow: Flow}`: `status` `waiting`, `done` (with `connection`), `declined`, `failed`, `expired` |
+| `DELETE /banking/flows/{id}` | | `204` |
+| `POST /banking/connections/{id}/refresh` | | `{connection: Connection}`, read again at the aggregator |
+| `DELETE /banking/connections/{id}` | | `204`; the session is revoked at the aggregator, the alerts bound to its accounts go with it |
+| `DELETE /banking/alerts/{id}` | | `204`; the standing alerts themselves are set through the agent (`set_bank_alert`) |
+
+The bank sends the browser back to `GET /v1/banking/callback?code&state` (no device
+token: the flow's single-use `state` is what lets the code in), which answers `303` to
+`/lineup/settings/banking?flow=<id>`.
+
+```json
+{"id": "bank_1a2b3c4d", "provider": "enable_banking", "bank": "Crédit Agricole Normandie",
+ "country": "FR", "status": "authorized", "valid_until": "2027-03-21T10:00:00Z",
+ "days_left": 90, "expiring_soon": false, "created_at": "2026-12-21T10:00:00Z",
+ "accounts": [{"id": "uid", "name": "Compte courant", "iban_tail": "0123",
+               "currency": "EUR", "product": "Compte courant", "kind": "CACC",
+               "balance": {"amount": 1234.56, "currency": "EUR", "kind": "booked",
+                           "at": "2026-12-21"}}]}
+```
+

@@ -89,6 +89,9 @@ icloud = ["pyicloud==2026.10.1"]
 # Investments at Trade Republic, read-only (docs/investments.md), through pytr and Trade
 # Republic's private web API (unofficial; tools/trade_republic.py keeps it read-only):
 # pinned, as Trade Republic changes that API without notice and each release follows.
+# Bank accounts, read-only, through a PSD2 aggregator (docs/banking.md): the requests to
+# Enable Banking are signed with the application's RSA key, the sessions kept encrypted.
+banking = ["cryptography>=42"]
 investments = ["pytr==0.4.10"]
 # Drives the remote browser (compose/browser.yml, docs/browser.md) over Chrome's control
 # port; no browser is downloaded. Patchright is Playwright with the automation leaks

@@ -3,6 +3,7 @@ from lineup_agent.tools.assistant_reminders import (
     ReminderRepo,
     build_assistant_reminder_tools,
 )
+from lineup_agent.tools.banking import build_banking_tools
 from lineup_agent.tools.base import Tool, ToolContext, ToolError, ToolRegistry
 from lineup_agent.tools.browser import RemoteBrowser, build_browser_tools
 from lineup_agent.tools.browser_runs import BrowserRuns, build_browser_run_tools
@@ -175,6 +176,7 @@ __all__ = [
     "build_procedure_tools",
     "build_proposal_tools",
     "Qonto",
+    "build_banking_tools",
     "build_qonto_tools",
     "build_reminder_tools",
     "build_search_engine",

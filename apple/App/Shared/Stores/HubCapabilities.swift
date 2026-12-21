@@ -535,6 +535,7 @@ extension SettingsRoute.Section {
         case .sessions: .sessions
         case .accounts: .accounts
         case .models: .models
+        case .banking: .banking
         default: nil
         }
     }

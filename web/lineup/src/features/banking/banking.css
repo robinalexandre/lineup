@@ -1,0 +1,98 @@
+.banking__skeleton {
+  display: grid;
+  gap: var(--space-s);
+  max-width: 420px;
+}
+.banking__empty {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-l) 0;
+}
+.banking__connection {
+  display: grid;
+  gap: var(--space-m);
+  padding-top: var(--space-l);
+  border-top: 1px solid var(--separator);
+}
+.banking__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-m);
+}
+.banking__status--authorized {
+  color: var(--status-ok-text);
+}
+.banking__status--expired,
+.banking__status--revoked {
+  color: var(--status-attention-text);
+}
+.banking__renew-hint {
+  margin: 0;
+  color: var(--status-pending-text);
+}
+.banking__actions {
+  justify-content: flex-end;
+}
+.banking__connect {
+  justify-self: start;
+}
+.banking__balance {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-xxs);
+  text-align: right;
+}
+.banking__amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.banking__banks {
+  display: grid;
+}
+.banking__bank {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.banking__bank:hover,
+.banking__bank:focus-visible {
+  background: var(--fill-selected);
+  outline: none;
+}
+.banking__bank--chosen {
+  cursor: default;
+}
+.banking__bank--chosen:hover {
+  background: transparent;
+}
+.banking__bank-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-width: 0;
+}
+.banking__logo {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: contain;
+  background: var(--fill-quaternary);
+}
+.banking__types {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-m);
+}
+.banking__types label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+/* The widest label is reserved so the button keeps its width while it works (DESIGN §20.8). */
+.banking__go {
+  min-width: 13em;
+}

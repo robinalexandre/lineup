@@ -30,6 +30,7 @@ import { toolsRoutes } from '../features/tools/routes';
 import { searchRoutes } from '../features/search/routes';
 import { sessionsRoutes } from '../features/sessions/routes';
 import { accountsRoutes } from '../features/accounts/routes';
+import { bankingRoutes } from '../features/banking/routes';
 import { modelsRoutes } from '../features/models/routes';
 import { settingsRoutes } from '../features/settings/routes';
 import { sportRoutes } from '../features/sport/routes';
@@ -92,6 +93,7 @@ export const shellRoutes: RouteObject[] = [
   ...timersRoutes,
   ...searchRoutes,
   ...gated('accounts', accountsRoutes),
+  ...gated('banking', bankingRoutes),
   ...gated('models', modelsRoutes),
   ...settingsRoutes,
   ...reposRoutes,

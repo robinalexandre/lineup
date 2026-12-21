@@ -888,6 +888,53 @@ CONFIGS: dict[str, Config] = {
             "开启记忆，保存在此服务器上。",
         ),
     ),
+    "banking": Config(
+        (
+            Field(
+                "BANKING_PROVIDER",
+                "choice",
+                _l("Aggregator", "Agrégateur", "Agregador", "聚合服务商"),
+                _l(
+                    "The PSD2 aggregator that reads your accounts (docs/banking.md).",
+                    "L'agrégateur DSP2 qui lit tes comptes (docs/banking.md).",
+                    "El agregador PSD2 que lee tus cuentas (docs/banking.md).",
+                    "读取你账户的 PSD2 聚合服务商（docs/banking.md）。",
+                ),
+                required=True,
+                choices=("enable_banking",),
+            ),
+            Field(
+                "ENABLE_BANKING_APP_ID",
+                "text",
+                _l("Application ID", "Identifiant d'application", "ID de aplicación", "应用 ID"),
+                _l(
+                    "From your application at enablebanking.com/cp.",
+                    "De ton application sur enablebanking.com/cp.",
+                    "De tu aplicación en enablebanking.com/cp.",
+                    "来自你在 enablebanking.com/cp 上的应用。",
+                ),
+                required=True,
+            ),
+            _secret(
+                "ENABLE_BANKING_PRIVATE_KEY",
+                _l("Private key (PEM)", "Clé privée (PEM)", "Clave privada (PEM)", "私钥（PEM）"),
+                required=True,
+            ),
+            _secret(
+                "BANKING_STORE_KEY",
+                _l("Storage key", "Clé de stockage", "Clave de almacenamiento", "存储密钥"),
+                required=True,
+            ),
+        ),
+        _l(
+            "An Enable Banking application and a public address for this server.",
+            "Une application Enable Banking et une adresse publique pour ce serveur.",
+            "Una aplicación de Enable Banking y una dirección pública para este servidor.",
+            "一个 Enable Banking 应用和此服务器的公网地址。",
+        ),
+        extra="banking",
+        module="cryptography",
+    ),
     "workouts": Config(
         (
             Field(

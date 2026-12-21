@@ -38,6 +38,7 @@ nonisolated(unsafe) private let models: [String: any Codable.Type] = [
     "accounts": AccountsPage.self,
     "account": AccountResponse.self,
     "accounts-flow": SignInFlowResponse.self,
+    "banking": BankingPage.self,
     "mail-automations-rules": MailRulesPage.self,
     "mail-automations-activity": MailActivityPage.self,
     "mail-automations-rule": MailRuleResponse.self,

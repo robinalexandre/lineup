@@ -147,6 +147,8 @@ export const FEATURES = [
   'watches_visited',
   // Connected tools: tokens for tools that read Lineup over MCP and the messages they ask to send (§39).
   'mcp_server',
+  // Réglages › Comptes bancaires (§41): the read-only bank connector; absent when not configured.
+  'banking',
 ] as const;
 
 export type Feature = (typeof FEATURES)[number];

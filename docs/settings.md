@@ -331,6 +331,7 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `startup-memos.json` | With `STARTUP_REVIEWS_ENABLED`: the latest memo of each startup reviewed (fifty at most), for `compare_startups`. |
 | `car.json` | The car's renewed login. |
 | `trade-republic.session` | With `TRADE_REPUBLIC_SESSION_KEY`: the Trade Republic session, encrypted with that key. |
+| `banking.json` | With `BANKING_PROVIDER`: the bank connections and their sessions, the alert rules and what each sync saw, encrypted with `BANKING_STORE_KEY`. |
 | `withings.json` | Withings' current refresh token (it rotates on each use), and the `.env` one it descends from. |
 | `hub/` | The hub (unless `HUB_DIR`): `hub.sqlite` (paired devices, token hashes, push registrations, the last week's notification texts), `settings.json` (the rule set), `features.json` (the features turned off or on in the app, which win over their settings), `main-channels.json` (the main chats chosen in the app, which win over `MAIN_CHANNELS`), `cache.json` (the copy of the notes repository), `push-relay.json` (the relay's secret); with `HUB_SIGNING`, `handoff-key` (the hub's private signing key); with `LOCATION_ENABLED`, `location.json` (the last position and zone crossings), `places.json` (the places and the wind and surf spots added in the app), `location-history.sqlite` (the positions of the days kept) and `location-settings.json` (how many days); with `HUB_SESSIONS`, `sessions.sqlite` (the coding sessions); with `HUB_AUTOMATIONS`, `automations.json` (the automations, their webhook secrets, their last 20 runs and the event ids handled in 30 days); with `HUB_CHAT`, `chat.sqlite` and `chat-files/` (the app's chat as it shows it); `mcp.sqlite` (the connected tools: their tokens' hashes, rights, last calls and what they asked to send). |
 | `guides/` | The guides (unless `GUIDES_DIR`): `guides.json`, `logs.json` (the sessions logged), `trash.json` (guides deleted in the last 30 days), `images/`. |
@@ -521,6 +522,12 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `TRADE_REPUBLIC_PHONE`, `TRADE_REPUBLIC_PIN` | unset | Your investments at Trade Republic, read-only (`investments` extra): the login's phone number (international) and PIN. |
 | `TRADE_REPUBLIC_SESSION_KEY` | unset | A Fernet key that keeps the session, encrypted, across restarts; unset, each restart needs a new login. |
 | `TRADE_REPUBLIC_WAF` | `off` | `awswaf` when Trade Republic's firewall blocks the login (HTTP 405). |
+| `BANKING_PROVIDER` | unset | Your own bank accounts, read-only, through a PSD2 aggregator ([banking.md](banking.md)): `enable_banking`. Empty: off. |
+| `ENABLE_BANKING_APP_ID`, `ENABLE_BANKING_PRIVATE_KEY` | unset | The Enable Banking application's id and the RSA private key it was registered with (the PEM with `\n` for its line breaks, or a file's path). |
+| `ENABLE_BANKING_URL` | `https://api.enablebanking.com` | Enable Banking's API. |
+| `BANKING_STORE_KEY` | unset | A Fernet key that keeps the bank sessions encrypted in `DATA_DIR/banking.json`; required. |
+| `BANKING_CONSENT_DAYS` | `90` | How long a consent asked of the bank lasts (1 to 180 days). |
+| `BANKING_SYNC_MINUTES` | `360` | How often every account is read in the background for the alert rules (many banks allow four unattended reads a day). |
 | `STARTUP_REVIEWS_ENABLED` | `false` | Startup reviews ([startup-reviews.md](startup-reviews.md)): a deal's documents checked on the web, a verdict and a PDF memo; needs the `documents` extra and the Claude subscription or Anthropic's API. |
 | `STARTUP_REVIEW_MODEL` | `SUBSCRIPTION_MODEL`, else `LLM_MODEL` | The analyst's model. |
 | `STARTUP_REVIEW_PLATFORM`, `STARTUP_REVIEW_SITES` | unset | The club or platform you invest through, and its sites: only their pages, among the sites you are logged into, and their downloads go with a review, besides the files you send. |
