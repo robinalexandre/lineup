@@ -106,12 +106,13 @@ public actor MockServer: HubTransport {
         return response
     }
 
-    /// `read_json`'s limit: every JSON body but a meal's (which carries its photo).
+    /// `read_json`'s limit: every JSON body but those that carry a file (a photo, a recording).
     static let bodyLimit = 32 * 1024
+    static let fileRoutes: Set<String> = ["meals", "chat", "animal-translation"]
 
     private func route(_ request: MockRequest, ifMatch: String?) throws(APIError) -> MockResponse {
         let parts = request.segments
-        if parts.first != "meals", parts.first != "chat", (request.body?.count ?? 0) > Self.bodyLimit { throw .tooLarge }
+        if !Self.fileRoutes.contains(parts.first ?? ""), (request.body?.count ?? 0) > Self.bodyLimit { throw .tooLarge }
         switch parts.first {
         case "overview": return try overviewRoute(request)
         case "needs-you": return try needsYouRoute(request, parts: parts)
@@ -159,6 +160,7 @@ public actor MockServer: HubTransport {
         case "accounts": return try accountsRoute(request, parts: parts)
         case "banking": return try bankingRoute(request, parts: parts)
         case "mcp": return try connectedToolsRoute(request, parts: parts)
+        case "animal-translation": return try animalTranslationRoute(request, parts: parts)
         case "portrait": return try portraitRoute(request, parts: parts)
         case "dreams": return try dreamsRoute(request, parts: parts)
         case "chat": return try chatRoute(request, parts: Array(parts.dropFirst()))

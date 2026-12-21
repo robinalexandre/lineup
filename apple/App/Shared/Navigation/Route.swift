@@ -24,6 +24,8 @@ enum Route: Hashable, Sendable {
     case projects(ProjectsRoute)
     /// Veilles: searches and prices followed across sites (hub-api.md §26).
     case watches(WatchesRoute)
+    /// Traduction animale, under test (hub-api.md §40): no `hub://` link, as on the web.
+    case animalTranslation
     case knowledge(KnowledgeRoute)
     case search(SearchRoute)
     case onboarding(OnboardingRoute)
@@ -53,7 +55,7 @@ enum Route: Hashable, Sendable {
         case .recipes(let route): route.presentation
         case .timers: .sheet
         case .meals(let route): route.presentation
-        case .watches, .activity, .projects: .push
+        case .watches, .activity, .animalTranslation, .projects: .push
         case .knowledge(let route): route.presentation
         case .search: .push
         case .onboarding: .cover

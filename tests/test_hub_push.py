@@ -18,6 +18,7 @@ from lineup_agent.hub_apns import ApnsResult, Push
 from lineup_agent.hub_cache import CachedFile, Change
 from lineup_agent.hub_push import (
     CATEGORIES,
+    CHAT_THREAD,
     HIDDEN_THREAD,
     LEVELS,
     STATES,
@@ -312,6 +313,20 @@ def test_a_pro_item_never_carries_its_text_and_is_fetched_only_when_allowed():
     assert shown["aps"]["mutable-content"] == 1 and shown["hub"] == {"n": "n_1"}
     quiet = alert_payload(EVENT, "n_1", Prefs.of({"hide_titles": True}), None, EN, relayed=True)
     assert "mutable-content" not in quiet["aps"]
+
+
+def test_a_chat_push_names_its_thread_with_its_text_or_without_it():
+    reply = Event("chat.reply", "m1", "perso", "Nova", "Done", thread="chat", url="hub://chat")
+    shown = alert_payload(reply, "n_1", Prefs.of({}), None, EN)
+    assert shown["hub"]["thread"] == CHAT_THREAD and shown["aps"]["thread-id"] == "chat"
+    hidden = alert_payload(reply, "n_1", Prefs.of({"hide_titles": True}), None, EN)
+    assert hidden["hub"] == {"n": "n_1", "thread": CHAT_THREAD}
+    assert "Done" not in json.dumps(hidden)
+    work = Event(**{**reply.__dict__, "kind": "chat.proposal", "space": "pro"})
+    assert alert_payload(work, "n_1", Prefs.of({}), None, EN)["hub"]["thread"] == CHAT_THREAD
+    relayed = alert_payload(reply, "n_1", Prefs.of({}), None, EN, relayed=True)
+    assert relayed["aps"]["category"] == "chat.reply" and "hub" not in relayed
+    assert "thread" not in alert_payload(EVENT, "n_1", Prefs.of({}), None, EN)["hub"]
 
 
 def test_a_long_item_id_is_hashed_in_its_collapse_id():

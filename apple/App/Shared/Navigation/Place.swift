@@ -43,6 +43,9 @@ enum Place: String, Hashable, Sendable, CaseIterable {
     /// Veilles: searches and prices followed across sites (hub-api.md §26); a row of the Perso hub
     /// on iPhone, above Mails, and an item of the Perso group on Mac.
     case watches
+    /// One animal's sounds learned from the user's recordings (hub-api.md §40, under test): a row
+    /// of the Perso hub on iPhone and an item of the Perso group on Mac, only where the hub lists it.
+    case animalTranslation
     /// The accounts and repositories the dev activity follows: the last row of the Pro hub on
     /// iPhone, the last item of the Pro group on Mac, only on a hub that has them (API level 4).
     case repos
@@ -50,9 +53,9 @@ enum Place: String, Hashable, Sendable, CaseIterable {
     case timers
 
     static let proHub: [Place] = [.pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .proProjects, .knowledge, .repos]
-    static let persoHub: [Place] = [.sport, .meals, .recipes, .guides, .persoReminders, .persoProjects, .tasks, .knowledge, .watches, .mails, .places]
+    static let persoHub: [Place] = [.sport, .meals, .recipes, .guides, .persoReminders, .persoProjects, .tasks, .knowledge, .animalTranslation, .watches, .mails, .places]
     static let proSidebar: [Place] = [.pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .proProjects, .repos]
-    static let persoSidebar: [Place] = [.sport, .meals, .recipes, .guides, .persoReminders, .persoProjects, .tasks, .watches, .mails]
+    static let persoSidebar: [Place] = [.sport, .meals, .recipes, .guides, .persoReminders, .persoProjects, .tasks, .animalTranslation, .watches, .mails]
 
     static func hub(_ space: Space) -> [Place] { space == .pro ? proHub : persoHub }
 
@@ -86,6 +89,7 @@ enum Place: String, Hashable, Sendable, CaseIterable {
         case .places: "mappin.and.ellipse"
         case .mails: "envelope"
         case .watches: "binoculars"
+        case .animalTranslation: "pawprint"
         case .repos: "folder.badge.gearshape"
         case .timers: "timer"
         }
@@ -111,7 +115,7 @@ enum Place: String, Hashable, Sendable, CaseIterable {
         switch self {
         case .today, .chat, .knowledge, .assistant, .places, .mails, .timers: nil
         case .pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .repos, .proProjects: .pro
-        case .sport, .meals, .activity, .recipes, .guides, .persoReminders, .tasks, .watches, .persoProjects: .perso
+        case .sport, .meals, .activity, .recipes, .guides, .persoReminders, .tasks, .watches, .animalTranslation, .persoProjects: .perso
         }
     }
 
@@ -146,6 +150,7 @@ enum Place: String, Hashable, Sendable, CaseIterable {
         case .places: .settings(.placesHome)
         case .mails: .settings(.mailsHome)
         case .watches: .watches(.list)
+        case .animalTranslation: .animalTranslation
         case .repos: .dev(.repos(nil))
         case .timers: .timers(.board)
         }
@@ -187,6 +192,7 @@ enum Place: String, Hashable, Sendable, CaseIterable {
         case .settings(.placesHome), .settings(.places): .places
         case .settings(.mailsHome): .mails
         case .watches: .watches
+        case .animalTranslation: .animalTranslation
         case .settings(.repos): .repos
         case .chat: .chat
         case .search, .onboarding, .settings: nil

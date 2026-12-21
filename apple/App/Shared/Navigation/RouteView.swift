@@ -50,6 +50,7 @@ struct RouteView: View {
         case .meals(let route): MealsRootView(route: route)
         case .watches(let route): WatchesRootView(route: route)
         case .activity: ActivityRootView()
+        case .animalTranslation: AnimalTranslationScreen()
         case .projects(let route): ProjectsRootView(route: route)
         case .knowledge(let route): KnowledgeRootView(route: route)
         case .search(let route): SearchRootView(route: route)

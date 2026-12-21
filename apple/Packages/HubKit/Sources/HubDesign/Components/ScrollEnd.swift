@@ -8,6 +8,9 @@ public struct ScrollEnd: Equatable, Sendable {
         case left
         /// The content or the keyboard grew under a reader at the end, who stays there.
         case outgrown
+        /// The view shows past the end of the content (it shrank, or a scroll landed on rows
+        /// not drawn yet): a blank screen, which a move back to the end fills.
+        case overshot
         case unchanged
     }
 
@@ -34,7 +37,12 @@ public struct ScrollEnd: Equatable, Sendable {
 
     public var isReached: Bool { length - visibleEnd <= Self.tolerance }
 
+    /// Scrolled into the content and showing more than `tolerance` past its end. A thread
+    /// shorter than the screen never is: its offset stays at the top.
+    public var isOvershot: Bool { offset > 0 && visibleEnd - length > Self.tolerance }
+
     public func step(from old: ScrollEnd, atEnd: Bool, byHand: Bool) -> Step {
+        if isOvershot, !byHand { return .overshot }
         if isReached { return .reached }
         guard atEnd else { return .unchanged }
         if byHand || offset < old.offset - 0.5 { return .left }

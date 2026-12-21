@@ -281,6 +281,28 @@ struct NotificationSweepTests {
         let shown: Set<URL> = [URL(string: "hub://pr/widgets-412")!]
         #expect(NotificationSweep.opening(shown, in: delivered) == ["a", "d"])
     }
+
+    /// Opening the chat clears its pushes, with their text or without it, straight or relayed,
+    /// and nothing else: reminders, work items, timers and the app's own failure notices stay.
+    @Test func openingTheChatRemovesItsPushesOnly() {
+        let chat = [
+            DeliveredNotification(
+                identifier: "reply", userInfo: ["hub": ["n": "n_4", "kind": "chat.reply", "id": "m_1", "space": "perso", "url": "hub://chat", "thread": "chat"]],
+                category: "chat.reply"),
+            DeliveredNotification(identifier: "withheld", userInfo: ["hub": ["n": "n_5", "thread": "chat"]]),
+            DeliveredNotification(identifier: "older-hub", userInfo: ["hub": ["n": "n_6", "kind": "chat.proposal", "id": "m_2", "space": "perso"]]),
+            DeliveredNotification(identifier: "relayed", userInfo: ["aps": ["category": "chat.reply"], "ref": "n_7", "relay_hub": "rh_1"], category: "chat.reply"),
+        ]
+        let others = delivered + [
+            DeliveredNotification(identifier: "hidden-work", userInfo: ["hub": ["n": "n_8"]]),
+            DeliveredNotification(identifier: "timer", userInfo: ["timer": "pasta"], category: "timer.done"),
+            DeliveredNotification(identifier: "channel", userInfo: ["hub": ["n": "n_9", "kind": "channel.down", "id": "whatsapp", "space": "perso"]], category: "channel.down"),
+            DeliveredNotification(
+                identifier: "\(NotificationSweep.localPrefix)r_1", userInfo: ["hub": ["n": "n_4", "kind": "chat.reply", "space": "perso"]], category: "chat.reply"),
+        ]
+        #expect(NotificationSweep.chat(in: chat + others) == ["reply", "withheld", "older-hub", "relayed"])
+        #expect(NotificationSweep.chat(in: others).isEmpty)
+    }
 }
 
 @Suite("Notification actions against the mock")
