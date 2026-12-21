@@ -73,7 +73,7 @@ CHATGPT_HELP = "ChatGPT, on your ChatGPT plan through Codex: no API bill, slower
 PUBLISHED_EXTRAS = {"documents", "subscription", "browser"}
 FULL_EXTRAS = {
     *PUBLISHED_EXTRAS,
-    *("voice", "video", "icloud", "browser", "devices", "curation", "investments"),
+    *("voice", "video", "icloud", "browser", "devices", "curation", "investments", "banking"),
     # The password vaults the remote browser's logins may come from (vaults.py).
     *("bitwarden", "onepassword"),
     # Parts of "devices", which the image has whole.
