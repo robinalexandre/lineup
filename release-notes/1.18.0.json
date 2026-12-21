@@ -1,0 +1,25 @@
+{
+  "version": "1.18.0",
+  "notes": {
+    "en": [
+      "Bank accounts: connect your banks in Settings, read-only, and see their balances on iPhone, Mac and the web app. No payment is ever possible.",
+      "Bank accounts: ask the assistant what is on your accounts, what you spent last month or who paid you.",
+      "Bank accounts: ask to be told when a balance drops too low, a transfer arrives or a large expense goes out."
+    ],
+    "fr": [
+      "Comptes bancaires : connecte tes banques dans les Réglages, en lecture seule, et vois leurs soldes sur iPhone, Mac et l’app web. Aucun paiement possible.",
+      "Comptes bancaires : demande à l’assistant ce qu’il y a sur tes comptes, tes dépenses du mois dernier ou qui t’a payé.",
+      "Comptes bancaires : demande à être prévenu quand un solde passe trop bas, qu’un virement arrive ou qu’une grosse dépense part."
+    ],
+    "es": [
+      "Cuentas bancarias: conecta tus bancos en Ajustes, solo lectura, y ve sus saldos en iPhone, Mac y la app web. Nunca permite hacer pagos.",
+      "Cuentas bancarias: pregunta al asistente qué hay en tus cuentas, cuánto gastaste el mes pasado o quién te ha pagado.",
+      "Cuentas bancarias: pide un aviso cuando un saldo baje demasiado, llegue una transferencia o salga un gasto grande."
+    ],
+    "zh-Hans": [
+      "银行账户：在“设置”中以只读方式连接你的银行，在 iPhone、Mac 和网页应用中查看余额。绝不会进行任何付款。",
+      "银行账户：可以问助手账户里有多少钱、上个月花了多少，或者谁给你付过款。",
+      "银行账户：可以让助手在余额过低、收到转账或出现大额支出时提醒你。"
+    ]
+  }
+}
