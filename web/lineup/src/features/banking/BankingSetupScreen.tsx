@@ -32,6 +32,7 @@ import { AssistantPage, AssistantProblem, FormSection, assistantErrorText } from
 import { featuresCopy } from '../settings/copy';
 import { featureErrorText } from '../settings/FeaturesScreen';
 import { useServerRestart } from '../settings/ServerRestart';
+import { ConnectBankDialog } from './ConnectBankDialog';
 import { bankingSetupCopy as copy } from './setupCopy';
 import './banking.css';
 
@@ -143,9 +144,25 @@ export function BankingSetupScreen() {
               />
             )}
           />
+          {data.running && !restarting ? <ConnectStep /> : null}
         </>
       ) : null}
     </AssistantPage>
+  );
+}
+
+/** The console's own linking only activated the application: Lineup's consent is asked here,
+ *  once, on the bank's page, which comes back to Bank accounts. */
+function ConnectStep() {
+  const [connecting, setConnecting] = useState(false);
+  return (
+    <Step title={copy.step5.title} testId="banking-setup-connect">
+      <p className="t-subheadline">{copy.step5.body}</p>
+      <button type="button" className="button button--primary banking-setup__action" onClick={() => setConnecting(true)}>
+        {copy.step5.connect}
+      </button>
+      {connecting ? <ConnectBankDialog consentDays={null} onClose={() => setConnecting(false)} /> : null}
+    </Step>
   );
 }
 
@@ -329,7 +346,7 @@ function TurnOnStep({
     body = (
       <>
         <p className="t-subheadline banking-setup__ok">{copy.step4.running}</p>
-        <Link className="button button--primary banking-setup__action" to={paths.banking()}>
+        <Link className="button banking-setup__action" to={paths.banking()}>
           {copy.step4.open}
         </Link>
       </>

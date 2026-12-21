@@ -49,6 +49,9 @@ log = logging.getLogger(__name__)
 
 CALLBACK_PATH = "/v1/banking/callback"
 WEB_RETURN_PATH = "/lineup/settings/banking"
+# The native app's own URL scheme: its sign-in sheet closes when the browser lands here.
+APP_RETURN_URL = "hub://banking/consent"
+RETURN_TARGETS = ("app",)
 PROVIDERS = ("enable_banking",)
 FLOW_SECONDS = 900
 MIN_CONSENT_DAYS, MAX_CONSENT_DAYS = 1, 180
@@ -610,6 +613,7 @@ class BankFlow:
     renews: str | None = None
     psu_type: str = "personal"
     error: str | None = None
+    return_to: str | None = None  # "app": the callback sends the browser to APP_RETURN_URL
 
 
 # --- Alert rules ---------------------------------------------------------------------------
@@ -778,7 +782,12 @@ class Banking:
         return timedelta(days=self.consent_days)
 
     async def start(
-        self, bank: str, country: str, psu_type: str | None = None, renews: str | None = None
+        self,
+        bank: str,
+        country: str,
+        psu_type: str | None = None,
+        renews: str | None = None,
+        return_to: str | None = None,
     ) -> BankFlow:
         self._sweep()
         bank, country = bank.strip()[:200], country.strip().upper()
@@ -799,6 +808,7 @@ class Banking:
             state=secrets.token_urlsafe(24),
             renews=renews,
             psu_type=psu_type,
+            return_to=return_to if return_to in RETURN_TARGETS else None,
         )
         length = await self._consent_length(bank, country)
         valid_until = datetime.fromtimestamp(now, UTC) + length

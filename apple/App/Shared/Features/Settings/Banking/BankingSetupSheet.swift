@@ -12,7 +12,8 @@ struct BankingSetupSheet: View {
     /// The sheet's `guide` field that opens this screen.
     static let target = "banking_setup"
 
-    /// Called once the connector runs: the caller opens the Bank accounts screen.
+    /// Called once a bank is connected from the last step, or on Open Bank accounts: the caller
+    /// opens the Bank accounts screen.
     let finished: () -> Void
 
     @Environment(AppModel.self) private var model
@@ -28,6 +29,8 @@ struct BankingSetupSheet: View {
     @State private var turnError: APIError?
     @State private var exporting = false
     @State private var certificateFile: URL?
+    @State private var connecting: BankConnectStart?
+    @State private var connectModel: BankingModel?
 
     enum Phase: Equatable {
         case idle
@@ -67,6 +70,14 @@ struct BankingSetupSheet: View {
             isPresented: $exporting, document: CertificateDocument(text: setup?.certificate ?? ""),
             contentType: CertificateDocument.type, defaultFilename: CertificateDocument.filename
         ) { _ in }
+        .sheet(item: $connecting) { start in
+            if let connectModel {
+                BankConnectSheet(banking: connectModel, start: start) { _ in
+                    connecting = nil
+                    open()
+                }
+            }
+        }
         .task { await load() }
         .task(id: phase) {
             guard phase == .waiting else { return }
@@ -87,6 +98,24 @@ struct BankingSetupSheet: View {
         applicationStep(setup)
         appIDStep(setup)
         turnOnStep(setup)
+        if setup.running, phase == .idle { connectStep() }
+    }
+
+    /// The console's own linking only activated the application: the consent Lineup reads with
+    /// is asked here, once, on the bank's page.
+    private func connectStep() -> some View {
+        Section {
+            Text(BankingCopy.string("banking.setup.step5.text"))
+                .font(.hub.rowContext)
+                .foregroundStyle(.secondary)
+            Button(BankingCopy.string("banking.setup.connect"), systemImage: "link") {
+                if connectModel == nil { connectModel = BankingModel(client: model.repository.client) }
+                connecting = BankConnectStart(bank: "", country: "")
+            }
+            .accessibilityIdentifier("banking-setup.connect")
+        } header: {
+            Text(BankingCopy.string("banking.setup.step5"))
+        }
     }
 
     private func accountStep(_ setup: BankingSetup) -> some View {
@@ -311,7 +340,8 @@ struct BankingSetupSheet: View {
             show(found)
             if found.running {
                 await model.capabilities.refresh(using: client)
-                open()
+                application = nil
+                phase = .idle
                 return
             }
         }

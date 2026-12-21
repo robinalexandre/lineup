@@ -7769,7 +7769,7 @@ connected with their consent, read-only.
 |---|---|---|
 | `GET /banking` | | `{provider, consent_days, callback_url, connections: [Connection], alerts: [Alert], last_sync}`; an alert is `{id, kind, amount, currency, account_id, account, match, created_at, muted, fired, last_fired}`, set through the agent (`currency` is `null` when the accounts it watches don't share one) |
 | `GET /banking/banks?country=FR&q=` | a two-letter country, words of the name | `{banks: [{name, country, logo, psu_types, max_consent_days, beta}]}` |
-| `POST /banking/connections` | `{bank, country, psu_type?, renews?}` (`psu_type` `personal` or `business`; `renews` a connection id, whose `psu_type` is kept when none is given) | `201 {flow: Flow}`; the app opens `flow.authorize_url` |
+| `POST /banking/connections` | `{bank, country, psu_type?, renews?, return_to?}` (`psu_type` `personal` or `business`; `renews` a connection id, whose `psu_type` is kept when none is given; `return_to` `app` from the native app, any other value is ignored) | `201 {flow: Flow}`; the app opens `flow.authorize_url` |
 | `GET /banking/flows/{id}` | | `{flow: Flow}`: `status` `waiting`, `done` (with `connection`), `declined`, `failed`, `expired` |
 | `DELETE /banking/flows/{id}` | | `204` |
 | `POST /banking/connections/{id}/refresh` | | `{connection: Connection}`, read again at the aggregator |
@@ -7778,7 +7778,12 @@ connected with their consent, read-only.
 
 The bank sends the browser back to `GET /v1/banking/callback?code&state` (no device
 token: the flow's single-use `state` is what lets the code in), which answers `303` to
-`/lineup/settings/banking?flow=<id>`.
+`/lineup/settings/banking?flow=<id>`. For a flow started with `return_to: "app"` it answers
+`303` to `hub://banking/consent?flow=<id>` instead, declined and failed consents too: the
+app's own URL scheme closes its sign-in sheet (`ASWebAuthenticationSession` with a custom
+scheme, since a self-hosted server is never one of the app's associated domains). An older
+server ignores `return_to`, so the app also ends its wait when `GET /banking/flows/{id}`
+leaves `waiting`.
 
 ```json
 {"id": "bank_1a2b3c4d", "provider": "enable_banking", "bank": "Crédit Agricole Normandie",

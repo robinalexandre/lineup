@@ -1167,25 +1167,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No bank connected."
+            "value": "No bank connected yet. Linking accounts in the Enable Banking console only activated the application: Lineup needs its own consent from your bank once, valid 90 days."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ningún banco conectado."
+            "value": "Aún no hay ningún banco conectado. Vincular cuentas en la consola de Enable Banking solo activó la aplicación: Lineup necesita su propio consentimiento de tu banco una vez, válido 90 días."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune banque connectée."
+            "value": "Aucune banque connectée pour l’instant. Lier des comptes dans la console Enable Banking a seulement activé l’application : Lineup a besoin de son propre consentement de ta banque, une fois, valable 90 jours."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "尚未连接银行。"
+            "value": "尚未连接银行。在 Enable Banking 控制台中关联账户只是激活了应用：Lineup 需要你的银行单独授权一次，有效期 90 天。"
           }
         }
       }
@@ -1505,6 +1505,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开银行页面"
+          }
+        }
+      }
+    },
+    "banking.flow.open_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The bank’s page could not open. Try again, or connect the bank from the web app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo abrir la página del banco. Vuelve a intentarlo o conecta el banco desde la app web."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La page de la banque n’a pas pu s’ouvrir. Réessaie, ou connecte la banque depuis l’app web."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开银行页面。请重试，或在网页应用中连接银行。"
           }
         }
       }
@@ -2085,6 +2114,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "已找到应用：%1$@（%2$@）"
+          }
+        }
+      }
+    },
+    "banking.setup.connect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect my bank"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar mi banco"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecter ma banque"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接我的银行"
           }
         }
       }
@@ -2839,6 +2897,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务器会重启几秒钟以启动银行连接器。"
+          }
+        }
+      }
+    },
+    "banking.setup.step5": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last step: connect your bank"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Último paso: conecta tu banco"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dernière étape : connecte ta banque"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最后一步：连接你的银行"
+          }
+        }
+      }
+    },
+    "banking.setup.step5.text": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linking accounts in the Enable Banking console only activated the application. Lineup needs its own consent from your bank, once, valid 90 days."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vincular cuentas en la consola de Enable Banking solo activó la aplicación. Lineup necesita su propio consentimiento de tu banco, una vez, válido 90 días."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lier des comptes dans la console Enable Banking a seulement activé l’application. Lineup a besoin de son propre consentement de ta banque, une fois, valable 90 jours."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Enable Banking 控制台中关联账户只是激活了应用。Lineup 需要你的银行单独授权一次，有效期 90 天。"
           }
         }
       }
