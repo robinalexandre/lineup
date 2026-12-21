@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **What it does** | Reads your own bank accounts, read-only, through a PSD2 account-information aggregator: each bank's accounts and balances, and the transactions of a period filtered by account, direction, amount and words, from which the assistant works out your spending, income and trends itself. Standing alerts you set in the chat (a balance under or over an amount, an incoming transfer, an expense over an amount) are checked by the code at each background sync and told once in the chat. Several banks, several accounts. Never a payment, a transfer or any change: only account information (AIS) is ever asked of the aggregator. |
-| **What you need** | An application at an aggregator. Enable Banking is the first provider: it covers most banks in France and Europe, each regional bank (a Crédit Agricole regional bank, a Volksbank) listed under its own name, and is free for your own accounts. A public address for your server (`PUBLIC_URL`), since the bank sends the browser back to it. The `banking` extra (the `cryptography` library). |
+| **What you need** | An application at an aggregator. Enable Banking is the first provider: it covers most banks in France and Europe, each regional bank (a Crédit Agricole regional bank, a Volksbank) listed under its own name, and is free for your own accounts. The app's step-by-step setup makes the keys and walks you through registering it. A public address for your server (`PUBLIC_URL`), since the bank sends the browser back to it. The `banking` extra (the `cryptography` library). |
 | **Settings** | `BANKING_PROVIDER`, `ENABLE_BANKING_APP_ID`, `ENABLE_BANKING_PRIVATE_KEY`, `ENABLE_BANKING_URL`, `BANKING_STORE_KEY`, `BANKING_CONSENT_DAYS`, `BANKING_SYNC_MINUTES`. |
 | **Check it works** | `list_bank_accounts` is in the startup log's tools and `banking` in `GET /about`'s features; in the app, Settings › Bank accounts lists your country's banks; connect one, then ask "what's on my accounts?". |
 | **Verified** | Written against Enable Banking's published API reference and tested against a simulated provider and recorded answers only: never run against a real bank or a real Enable Banking application yet. The Lineup app's Bank accounts screen (web and Apple) is built on the routes below. |
@@ -24,6 +24,31 @@ feature is off. Enable Banking (`enable_banking`) is the first. Another aggregat
 `banking.PROVIDERS` and built by `banking.build_provider`; nothing else changes.
 
 ## Enable Banking: the developer account
+
+### From the app (step by step)
+
+Settings › Features › Bank accounts › Configure › "Set it up step by step". The server
+makes its own private key (RSA 4096, kept with the sheet's secrets, never served) and the
+storage key, and the screen walks you through what is left:
+
+1. Sign in at [enablebanking.com/cp](https://enablebanking.com/cp) (a link by email).
+2. Register an application: **Production** for your real accounts (a **Sandbox**
+   application only sees test banks), a name, the redirect URL the screen shows (with a
+   copy button), and the certificate the screen gives (download or copy): choose to upload
+   it rather than "generate in the browser". A production application also asks for a
+   description, a data-protection email, a privacy page and terms: yours, as the owner of
+   the server.
+3. Paste the application's ID: the server asks Enable Banking for that application,
+   signed with its key, and keeps the ID only when it answers. It says whether the
+   redirect URL is registered and whether the application is active yet.
+4. A production application starts inactive: in the control panel, "Activate by linking
+   accounts" runs a real sign-in at your bank and the application then works for the
+   accounts you linked, free. Check again, then "Turn on": the server restarts with the
+   connector.
+
+The routes behind it are in [docs/hub-api.md §41.1](hub-api.md).
+
+### By hand
 
 1. Sign in at [enablebanking.com/cp](https://enablebanking.com/cp) (a link by email) and
    register an application: **Production** for your real accounts (a **Sandbox**

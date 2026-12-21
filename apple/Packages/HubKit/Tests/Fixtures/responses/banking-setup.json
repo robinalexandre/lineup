@@ -1,0 +1,13 @@
+{
+  "setup": {
+    "provider": "enable_banking",
+    "available": true,
+    "console_url": "https://enablebanking.com/cp/applications",
+    "redirect_url": "https://hub.example.com/v1/banking/callback",
+    "key_set": true,
+    "certificate": "-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUDemoLineupBankingCertificate0wCgYIKoZIzj0EAwIw\n-----END CERTIFICATE-----\n",
+    "store_key_set": true,
+    "app_id": null,
+    "running": false
+  }
+}

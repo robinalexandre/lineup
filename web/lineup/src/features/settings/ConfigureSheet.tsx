@@ -20,7 +20,7 @@ import {
 } from '../../api/features';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
-import { PAGES } from '../../app/links';
+import { PAGES, paths } from '../../app/links';
 import { ConfirmDialog, Dialog, FieldProblem } from '../../design/Dialog';
 import { commonCopy } from '../../shared/copy';
 import { disconnectConnector, signedInOf } from '../../api/connectors';
@@ -30,6 +30,9 @@ import { SignInForm, SignedInLine, useSignInNews } from './ConnectorSignIn';
 import { featuresCopy } from './copy';
 
 type Edits = Record<string, unknown>;
+
+/** The app's screens a `guide` field may open, by the hub's `target`. */
+const GUIDE_SCREENS: Record<string, string> = { banking_setup: paths.bankingSetup() };
 type Problem = { field?: string | undefined; text: string };
 
 function copy() {
@@ -40,7 +43,7 @@ function copy() {
 export function changesOf(sheet: FeatureSheet, edits: Edits, removed: Set<string>): { values: Edits; remove: string[] } {
   const values: Edits = {};
   for (const field of sheet.fields) {
-    if (!(field.key in edits) || removed.has(field.key)) continue;
+    if (!(field.key in edits) || removed.has(field.key) || field.kind === 'guide') continue;
     const value = edits[field.key];
     if (field.kind === 'secret' && (value === '' || value === undefined)) continue;
     if (field.kind === 'objects' && Array.isArray(value)) {
@@ -71,7 +74,7 @@ export function localProblem(sheet: FeatureSheet, edits: Edits, removed: Set<str
         return { field: field.key, text: copy().range(minimum ?? number, maximum ?? number) };
       }
     }
-    if (!field.required || field.kind === 'sign_in' || field.kind === 'toggle') continue;
+    if (!field.required || field.kind === 'sign_in' || field.kind === 'guide' || field.kind === 'toggle') continue;
     const empty = value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
     if (empty && (edited || removed.has(field.key))) return { field: field.key, text: copy().required };
   }
@@ -427,6 +430,25 @@ function SettingRow({
           <Help field={field} id={helpId} />
         </div>
       );
+    case 'guide': {
+      const to = GUIDE_SCREENS[field.target ?? ''];
+      // A screen this app does not have: nothing, as for a kind it does not know.
+      if (!to) return null;
+      return (
+        <div className="field configure-field" data-testid={`setting-${field.key}`}>
+          <span className="field__label">{field.label}</span>
+          <Help field={field} id={helpId} />
+          <button
+            type="button"
+            className="button button--primary configure-guide"
+            aria-describedby={field.help ? helpId : undefined}
+            onClick={() => navigate(to, { state: { back: { to: paths.features(), label: featuresCopy.title } } })}
+          >
+            {copy().openGuide}
+          </button>
+        </div>
+      );
+    }
     case 'toggle':
       return (
         <div className="field configure-field" data-testid={`setting-${field.key}`}>

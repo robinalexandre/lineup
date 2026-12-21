@@ -69,6 +69,23 @@ struct FeatureSettingsTests {
         #expect(sheet.fields[0].kind == .unknown && sheet.fields[1].maximum == 9 && sheet.applies == .restart)
     }
 
+    @Test("A guide has no value: it opens its screen and is never required nor sent")
+    func guide() throws {
+        let json = #"""
+            {"settings": {"name": "banking", "what": "w", "fields": [
+              {"key": "BANKING_SETUP", "kind": "guide", "label": "Set it up step by step", "help": "h",
+               "required": false, "from": null, "target": "banking_setup"},
+              {"key": "ENABLE_BANKING_APP_ID", "kind": "text", "label": "Application ID", "required": true, "value": "x"}
+            ]}}
+            """#
+        let sheet = try HubJSON.decode(FeatureSheetAnswer.self, from: Data(json.utf8)).settings
+        #expect(sheet.fields[0].kind == .guide && sheet.fields[0].target == "banking_setup" && sheet.fields[0].value == nil)
+        var draft = SheetDraft(sheet: sheet)
+        #expect(draft.problems.isEmpty && !draft.hasChanges)
+        draft.set("ENABLE_BANKING_APP_ID", .string("y"))
+        #expect(draft.change.values.keys.sorted() == ["ENABLE_BANKING_APP_ID"])
+    }
+
     @Test("The draft sends only what changed; a secret is never read back, nor sent when left as it is")
     func draft() throws {
         let ha = try Fixtures.decode(FeatureSheetAnswer.self, from: "feature-settings-home-assistant").settings

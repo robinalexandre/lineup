@@ -113,6 +113,8 @@ export const PAGES = {
   accounts: 'settings/accounts',
   /** The banks connected read-only, their accounts and alerts (§41); the bank's page sends the browser back here with `?flow=`. */
   banking: 'settings/banking',
+  /** The bank connector set up step by step (§41.1); open with the feature still off. */
+  bankingSetup: 'settings/banking/setup',
   /** The models that may answer, and the one that does (§36). */
   models: 'settings/models',
   features: 'settings/features',
@@ -219,6 +221,7 @@ export const paths = {
   mailSend: () => '/settings/mail-send',
   accounts: () => '/settings/accounts',
   banking: () => '/settings/banking',
+  bankingSetup: () => '/settings/banking/setup',
   models: () => '/settings/models',
   features: () => '/settings/features',
   usage: () => '/settings/usage',

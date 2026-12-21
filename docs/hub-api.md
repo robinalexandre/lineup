@@ -559,7 +559,10 @@ Sheet = {
   `item`: `text`, `number` or `choice`), `objects` (a list of small forms: `fields`, each
   item named by `key_field`; a secret in an item reads `{"set": bool}`), `sign_in` (no
   value: a button to the app's screen `target`, `accounts`, where that sign-in is made;
-  `set` says whether it is). `url` and `host` say `lan`: on the home network.
+  `set` says whether it is), `guide` (no value: a button to the app's screen `target`,
+  `banking_setup`, that sets the sheet's other values step by step, §41.1; an app that
+  does not know the kind shows nothing for it). `url` and `host` say `lan`: on the home
+  network.
 - **Values**: `value` is the setting as the server runs it, `.env` or the sheet; `from`
   says which (`app`, `server`, or `null` when unset). A `secret` never has a `value`, only
   `set`: no answer, log or error ever holds a secret. `label`, `help`, `what` and the
@@ -7786,4 +7789,34 @@ token: the flow's single-use `state` is what lets the code in), which answers `3
                "balance": {"amount": 1234.56, "currency": "EUR", "kind": "booked",
                            "at": "2026-12-21"}}]}
 ```
+
+### 41.1 The step-by-step setup
+
+The `banking` sheet's first field is a `guide` to the screen `banking_setup`. These routes
+answer with the feature off (they sit under `/features`, as the sheet does); only an `app`
+device calls them. The private key is made on the server and never served.
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /features/banking/setup` | | `{setup: Setup}` |
+| `POST /features/banking/setup/keys` | | `{setup: Setup}`: makes what is missing of `ENABLE_BANKING_PRIVATE_KEY` (RSA 4096) and `BANKING_STORE_KEY`, sets `BANKING_PROVIDER`; a key already set is kept |
+| `PUT /features/banking/setup` | `{app_id}` (a UUID) | `{setup: Setup, application: {name, environment, active, redirect_ok}}`; the ID is kept only once Enable Banking answers for it, signed with this server's key |
+
+`Setup` is `{provider, available, console_url, redirect_url, key_set, certificate,
+store_key_set, app_id, running}`:
+
+- `certificate`: the PEM self-signed certificate of the server's key (`null` before
+  `keys`), the one to upload when registering the application; always the same for one key.
+- `redirect_url`: what to add to the application's redirect URLs (`null` without
+  `PUBLIC_URL`). `redirect_ok` says whether the application lists it.
+- `available`: false without the `banking` extra (then `keys` and `PUT` answer `409
+  not_available`). `running`: the connector runs now.
+- `environment` is `production` or `sandbox`; `active` false means a production
+  application still waits for "Activate by linking accounts" in the console.
+- Errors of `PUT`: `422 invalid` (field `app_id`), `409 no_key`, `409 bad_key` (a key
+  pasted by hand that is no PEM RSA key), `422 app_rejected` (Enable Banking does not know
+  that ID with this certificate; `words` in the four languages), `502 upstream`, `429`.
+
+The screen then turns the feature on (`PUT /features/banking {"on": true}`) and restarts
+the server (`POST /restart`, §2.8), as the sheet does.
 

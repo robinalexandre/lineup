@@ -412,6 +412,146 @@ public struct BankConnectStart: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+// MARK: The step-by-step setup (§41.1)
+
+/// Where the bank connector's setup stands on the server: its keys (made there, the private one
+/// never served), the certificate to upload at the aggregator, the application kept.
+public struct BankingSetup: Codable, Hashable, Sendable {
+    public var provider: String
+    /// False without the server's `banking` extra: keys and the check answer `409 not_available`.
+    public var available: Bool
+    /// The aggregator's console, where the account and the application are made.
+    public var consoleURL: URL?
+    /// What to add to the application's redirect URLs; `nil` without `PUBLIC_URL` on the server.
+    public var redirectURL: String?
+    public var keySet: Bool
+    /// The PEM self-signed certificate of the server's key, `nil` before the keys are made.
+    public var certificate: String?
+    public var storeKeySet: Bool
+    public var appID: String?
+    /// The connector runs now.
+    public var running: Bool
+
+    public init(
+        provider: String = "enable_banking", available: Bool = true, consoleURL: URL? = nil, redirectURL: String? = nil,
+        keySet: Bool = false, certificate: String? = nil, storeKeySet: Bool = false, appID: String? = nil, running: Bool = false
+    ) {
+        self.provider = provider
+        self.available = available
+        self.consoleURL = consoleURL
+        self.redirectURL = redirectURL
+        self.keySet = keySet
+        self.certificate = certificate
+        self.storeKeySet = storeKeySet
+        self.appID = appID
+        self.running = running
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        provider = (try? c.decodeIfPresent(String.self, forKey: .provider)) ?? ""
+        available = (try? c.decodeIfPresent(Bool.self, forKey: .available)) ?? true
+        consoleURL = url(try? c.decodeIfPresent(String.self, forKey: .consoleURL))
+        redirectURL = (try? c.decodeIfPresent(String.self, forKey: .redirectURL)).flatMap { $0?.isEmpty == false ? $0 : nil }
+        keySet = (try? c.decodeIfPresent(Bool.self, forKey: .keySet)) ?? false
+        certificate = (try? c.decodeIfPresent(String.self, forKey: .certificate)).flatMap { $0?.isEmpty == false ? $0 : nil }
+        storeKeySet = (try? c.decodeIfPresent(Bool.self, forKey: .storeKeySet)) ?? false
+        appID = (try? c.decodeIfPresent(String.self, forKey: .appID)).flatMap { $0?.isEmpty == false ? $0 : nil }
+        running = (try? c.decodeIfPresent(Bool.self, forKey: .running)) ?? false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(provider, forKey: .provider)
+        try c.encode(available, forKey: .available)
+        try c.encode(consoleURL?.absoluteString, forKey: .consoleURL)
+        try c.encode(redirectURL, forKey: .redirectURL)
+        try c.encode(keySet, forKey: .keySet)
+        try c.encode(certificate, forKey: .certificate)
+        try c.encode(storeKeySet, forKey: .storeKeySet)
+        try c.encode(appID, forKey: .appID)
+        try c.encode(running, forKey: .running)
+    }
+
+    /// Both keys are there: the certificate can be uploaded.
+    public var hasKeys: Bool { keySet && storeKeySet && certificate != nil }
+
+    enum CodingKeys: String, CodingKey {
+        case provider, available, certificate, running
+        case consoleURL = "console_url"
+        case redirectURL = "redirect_url"
+        case keySet = "key_set"
+        case storeKeySet = "store_key_set"
+        case appID = "app_id"
+    }
+}
+
+/// The application the aggregator knows for the ID pasted, signed with the server's key.
+public struct BankingApplication: Codable, Hashable, Sendable {
+    public var name: String
+    /// `production` or `sandbox`.
+    public var environment: String
+    /// False: a production application still waits for "Activate by linking accounts".
+    public var active: Bool
+    /// The application lists the server's redirect URL.
+    public var redirectOK: Bool
+
+    public init(name: String, environment: String = "production", active: Bool = true, redirectOK: Bool = true) {
+        self.name = name
+        self.environment = environment
+        self.active = active
+        self.redirectOK = redirectOK
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        environment = (try? c.decodeIfPresent(String.self, forKey: .environment)) ?? ""
+        active = (try? c.decodeIfPresent(Bool.self, forKey: .active)) ?? false
+        redirectOK = (try? c.decodeIfPresent(Bool.self, forKey: .redirectOK)) ?? false
+    }
+
+    public var isSandbox: Bool { environment == "sandbox" }
+
+    enum CodingKeys: String, CodingKey {
+        case name, environment, active
+        case redirectOK = "redirect_ok"
+    }
+}
+
+/// `GET /features/banking/setup`, `POST /features/banking/setup/keys`.
+public struct BankingSetupAnswer: Codable, Hashable, Sendable {
+    public var setup: BankingSetup
+
+    public init(setup: BankingSetup) {
+        self.setup = setup
+    }
+}
+
+/// `PUT /features/banking/setup`: the setup with the ID kept, and the application it names.
+public struct BankingSetupChecked: Codable, Hashable, Sendable {
+    public var setup: BankingSetup
+    public var application: BankingApplication
+
+    public init(setup: BankingSetup, application: BankingApplication) {
+        self.setup = setup
+        self.application = application
+    }
+}
+
+/// The body of `PUT /features/banking/setup`.
+public struct BankingAppID: Codable, Hashable, Sendable {
+    public var appID: String
+
+    public init(appID: String) {
+        self.appID = appID
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case appID = "app_id"
+    }
+}
+
 private func url(_ text: String??) -> URL? {
     guard let text, let text, !text.isEmpty else { return nil }
     return URL(string: text)

@@ -1495,6 +1495,24 @@ extension Routes {
 
         /// `204`, also when it is gone already.
         public static func removeAlert(_ id: String) -> Endpoint<NoContent> { .send(.delete, "/banking/alerts/\(segment(id))") }
+
+        // The step-by-step setup (§41.1): it answers with the feature off, from an app device.
+
+        public static func setup() -> Endpoint<BankingSetupAnswer> {
+            .get("/features/banking/setup", query: [QueryItem("lang", HubLanguage.code)])
+        }
+
+        /// Makes what is missing of the server's keys; a key already set is kept. `409 not_available`
+        /// without the server's banking part.
+        public static func makeKeys() -> Endpoint<BankingSetupAnswer> {
+            .send(.post, "/features/banking/setup/keys", body: [String: String](), query: [QueryItem("lang", HubLanguage.code)], timeout: upstream)
+        }
+
+        /// The application ID, kept once the aggregator answers for it. `422 invalid` (`app_id`),
+        /// `409 no_key` / `bad_key` / `not_available`, `422 app_rejected`, `502 upstream`, `429`.
+        public static func checkApplication(_ appID: String) -> Endpoint<BankingSetupChecked> {
+            .send(.put, "/features/banking/setup", body: BankingAppID(appID: appID), query: [QueryItem("lang", HubLanguage.code)], timeout: upstream)
+        }
     }
 
     /// The models the assistant may answer with, and the one that does (hub-api.md §36). A key

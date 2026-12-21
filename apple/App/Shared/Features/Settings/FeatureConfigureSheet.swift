@@ -12,6 +12,8 @@ struct FeatureConfigureSheet: View {
     /// Opened from the row's switch: saved, the feature is turned on too.
     let turnOnAfterSave: Bool
     let openAccounts: () -> Void
+    /// A guide finished with the connector running: the screen it serves (Bank accounts).
+    var openBankAccounts: () -> Void = {}
     let done: (FeatureState?) -> Void
 
     @Environment(AppModel.self) private var model
@@ -25,6 +27,7 @@ struct FeatureConfigureSheet: View {
     @State private var testing = false
     @State private var tested: FeatureTestResult?
     @State private var signingIn = false
+    @State private var settingUpBanking = false
     @State private var disconnecting: Disconnecting?
 
     /// A connector to disconnect, asked first.
@@ -49,7 +52,8 @@ struct FeatureConfigureSheet: View {
                 if let draft {
                     FeatureSheetForm(
                         draft: binding(draft), showProblems: showProblems, serverError: serverError,
-                        replacing: $replacing, openAccounts: { dismiss(); openAccounts() })
+                        replacing: $replacing, openAccounts: { dismiss(); openAccounts() },
+                        openGuide: { target in if target == BankingSetupSheet.target { settingUpBanking = true } })
                     if draft.sheet.test { testSection(draft) }
                     if let general = generalError {
                         Section { Label(general, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.hub.statusAttentionText) }
@@ -72,6 +76,14 @@ struct FeatureConfigureSheet: View {
                     serverError = nil
                     model.toasts.show(ToastItem(
                         SettingsCopy.string("settings.connectors.signed_in \(completed.signIn.name)"), symbol: "checkmark.circle.fill"))
+                }
+            }
+            // The guide set the sheet's values on the server: read again unless something is typed.
+            .sheet(isPresented: $settingUpBanking, onDismiss: { if draft?.hasChanges != true { Task { await load() } } }) {
+                BankingSetupSheet {
+                    done(nil)
+                    dismiss()
+                    openBankAccounts()
                 }
             }
             .confirmationDialog(
@@ -232,6 +244,7 @@ struct FeatureSheetForm: View {
     var serverError: APIError?
     @Binding var replacing: Set<String>
     var openAccounts: () -> Void = {}
+    var openGuide: (String) -> Void = { _ in }
 
     var body: some View {
         Section {
@@ -244,7 +257,7 @@ struct FeatureSheetForm: View {
         ForEach(draft.sheet.fields) { field in
             Section {
                 SheetFieldView(
-                    field: field, draft: $draft, replacing: $replacing, openAccounts: openAccounts)
+                    field: field, draft: $draft, replacing: $replacing, openAccounts: openAccounts, openGuide: openGuide)
             } header: {
                 // An iOS form shows a text field's value, not its name.
                 #if os(iOS)
@@ -290,6 +303,7 @@ private struct SheetFieldView: View {
     @Binding var draft: SheetDraft
     @Binding var replacing: Set<String>
     let openAccounts: () -> Void
+    let openGuide: (String) -> Void
 
     var body: some View {
         switch field.kind {
@@ -317,6 +331,14 @@ private struct SheetFieldView: View {
                         .buttonStyle(.borderless)
                         .accessibilityIdentifier("configure.sign_in.\(field.key)")
                 }
+            }
+        case .guide:
+            // A screen this build does not have shows nothing, as an unknown kind would.
+            if field.target == BankingSetupSheet.target, let target = field.target {
+                Button { openGuide(target) } label: {
+                    Label(field.label, systemImage: "list.number")
+                }
+                .accessibilityIdentifier("configure.guide.\(field.key)")
             }
         case .unknown:
             LabeledContent(field.label) {

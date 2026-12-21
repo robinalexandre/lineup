@@ -39,6 +39,9 @@ nonisolated(unsafe) private let models: [String: any Codable.Type] = [
     "account": AccountResponse.self,
     "accounts-flow": SignInFlowResponse.self,
     "banking": BankingPage.self,
+    // Written by hand from §41.1 (hub_banking.py).
+    "banking-setup": BankingSetupAnswer.self,
+    "banking-setup-checked": BankingSetupChecked.self,
     "mail-automations-rules": MailRulesPage.self,
     "mail-automations-activity": MailActivityPage.self,
     "mail-automations-rule": MailRuleResponse.self,

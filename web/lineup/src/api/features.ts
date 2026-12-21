@@ -160,7 +160,7 @@ export interface FeatureList {
   restart?: { available: boolean; needed: boolean };
 }
 
-export type SettingKind = 'text' | 'url' | 'number' | 'choice' | 'toggle' | 'secret' | 'host' | 'list' | 'objects' | 'sign_in';
+export type SettingKind = 'text' | 'url' | 'number' | 'choice' | 'toggle' | 'secret' | 'host' | 'list' | 'objects' | 'sign_in' | 'guide';
 
 export interface SettingChoice {
   value: string;
@@ -197,7 +197,7 @@ export interface SettingField {
   item?: 'text' | 'number' | 'choice';
   fields?: SettingSubField[];
   key_field?: string;
-  /** A sign-in made on another screen of the app (`accounts`). */
+  /** The app's screen a `sign_in` (`accounts`) or a `guide` (`banking_setup`) opens. */
   target?: string;
   /** `objects` (API level 7): its items may be signed in from the app (§2.10, the connectors). */
   sign_in?: boolean;
