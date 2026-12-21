@@ -1,0 +1,25 @@
+{
+  "version": "1.17.0",
+  "notes": {
+    "en": [
+      "Browser: a long task on a site you are logged into (a year of invoices) runs alone in its own tab, then sends its report and files to the chat.",
+      "Browser: the assistant can also read a site's own data and documents directly, with your session on that site only.",
+      "Chat: open the files the assistant sends, then share them or save them to Files, on iPhone, Mac and the web app."
+    ],
+    "fr": [
+      "Navigateur : une longue tâche sur un site où tu es connecté (un an de factures) tourne seule dans son onglet, puis t’envoie son bilan et ses fichiers.",
+      "Navigateur : l’assistant peut aussi lire directement les données et documents d’un site, avec ta session sur ce site seulement.",
+      "Discussion : ouvre les fichiers que l’assistant t’envoie, puis partage-les ou enregistre-les dans Fichiers, sur iPhone, Mac et l’app web."
+    ],
+    "es": [
+      "Navegador: una tarea larga en un sitio con tu sesión (un año de facturas) se hace sola en su pestaña y te envía su informe y archivos al chat.",
+      "Navegador: el asistente también puede leer directamente los datos y documentos de un sitio, con tu sesión solo en ese sitio.",
+      "Chat: abre los archivos que te envía el asistente, compártelos o guárdalos en Archivos, en iPhone, Mac y la app web."
+    ],
+    "zh-Hans": [
+      "浏览器：在已登录网站上的长任务（一整年的发票、很长的列表）会在专属标签页中独立运行，完成后把报告和文件发到聊天中。",
+      "浏览器：助手也可以直接读取网站自己的数据和文档，只使用你在该网站上的会话。",
+      "聊天：在 iPhone、Mac 和网页应用中打开助手发来的文件，并可共享或存储到“文件”。"
+    ]
+  }
+}
