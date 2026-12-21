@@ -236,6 +236,9 @@ class ToolContext:
         self.taps_only = False
         # The country a browsing tool's pages of this request are seen from, "" at home.
         self.abroad = ""
+        # The remote browser's tab this request works in alone (a browser run's,
+        # tools/browser_runs.py), or None for the shared tab.
+        self.own_tab: Any = None
         # The task running is allowed to start coding jobs by itself (JobGrant), or None.
         self.job_grant: JobGrant | None = None
         # What the request's tools left open, closed when it ends (finish).

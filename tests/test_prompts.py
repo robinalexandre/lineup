@@ -109,6 +109,8 @@ ALL_TOOLS = {
     "icloud_login",
     "browser_open",
     "browser_upload",
+    "browser_fetch",
+    "browser_run",
     "browser_sign_in",
     "web_search",
     "list_saved_files",

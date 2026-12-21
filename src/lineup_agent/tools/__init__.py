@@ -5,6 +5,7 @@ from lineup_agent.tools.assistant_reminders import (
 )
 from lineup_agent.tools.base import Tool, ToolContext, ToolError, ToolRegistry
 from lineup_agent.tools.browser import RemoteBrowser, build_browser_tools
+from lineup_agent.tools.browser_runs import BrowserRuns, build_browser_run_tools
 from lineup_agent.tools.calendar import (
     CalDavCalendar,
     build_calendar_tools,
@@ -137,6 +138,8 @@ __all__ = [
     "WebPages",
     "build_assistant_reminder_tools",
     "build_browser_tools",
+    "BrowserRuns",
+    "build_browser_run_tools",
     "build_calendar_tools",
     "build_code_tools",
     "build_document_tools",

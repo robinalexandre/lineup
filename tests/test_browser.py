@@ -2293,3 +2293,133 @@ async def test_a_site_reached_at_home_needs_the_home_connection(browser, ctx):
     # Other sites open as before.
     await tools(browser)["browser_open"].handler({"url": "https://www.booking.com/"}, ctx)
     assert browser.fake.url == "https://www.booking.com/"
+
+
+ACCOUNT = "https://espace-client.telecom.example/account"
+
+
+def answers(browser, **answer):
+    """The tab's own fetch (browser_fetch) answers this; the page's scripts run as before."""
+    page = browser.fake
+    original = page.evaluate
+    page.fetched = []
+
+    async def evaluate(script, arg=None):
+        if script == browser_module._FETCH_JS:
+            page.fetched.append(arg["url"])
+            return {"status": 200, "url": arg["url"], "type": "application/json", **answer}
+        return await original(script, arg)
+
+    page.evaluate = evaluate
+    return page
+
+
+async def test_a_direct_request_goes_from_the_tab_on_its_own_site_only(browser, ctx):
+    browser.add_site(ACCOUNT)
+    browser_tools = tools(browser)
+    page = answers(browser, data=base64.b64encode(b'{"invoices": [3]}').decode())
+    with pytest.raises(ToolError, match="Open a page of the site with browser_open first"):
+        await browser_tools["browser_fetch"].handler({"url": ACCOUNT + "/api"}, ctx)
+    await browser_tools["browser_open"].handler({"url": ACCOUNT, "reload": True}, ctx)
+
+    got = await browser_tools["browser_fetch"].handler(
+        {"url": "https://api.telecom.example/v1/invoices"}, ctx
+    )
+    assert got == {"status": 200, "type": "application/json", "body": '{"invoices": [3]}'}
+    assert page.fetched == ["https://api.telecom.example/v1/invoices"]
+    assert ctx.page_hosts >= {"espace-client.telecom.example", "api.telecom.example"}
+    # Never another site: the session's cookies go nowhere else.
+    with pytest.raises(ToolError, match="only reaches the open tab's own site"):
+        await browser_tools["browser_fetch"].handler({"url": "https://energy.example/api"}, ctx)
+    with pytest.raises(ToolError, match="full address"):
+        await browser_tools["browser_fetch"].handler({"url": "/api/invoices"}, ctx)
+    assert len(page.fetched) == 1
+
+
+async def test_a_direct_requests_file_is_kept_and_its_errors_and_redirects_are_told(browser, ctx):
+    browser.add_site(ACCOUNT)
+    browser_tools = tools(browser)
+    page = answers(browser)
+    await browser_tools["browser_open"].handler({"url": ACCOUNT, "reload": True}, ctx)
+    fetch = browser_tools["browser_fetch"].handler
+    pdf = base64.b64encode(b"%PDF-1.7 march").decode()
+    original = page.evaluate
+
+    async def evaluate(script, arg=None):
+        answer = await original(script, arg)
+        if script != browser_module._FETCH_JS:
+            return answer
+        if arg["url"].endswith("/3"):
+            return {**answer, "type": "application/pdf", "data": pdf}
+        if arg["url"].endswith("/gone"):
+            return {**answer, "status": 404, "data": base64.b64encode(b"not found").decode()}
+        if arg["url"].endswith("/big"):
+            return {"status": 200, "url": arg["url"], "type": "application/pdf", "size": 10**9}
+        return {**answer, "url": "https://partner.example/login", "data": ""}
+
+    page.evaluate = evaluate
+    kept = await fetch(
+        {"url": ACCOUNT + "/invoice/3", "file_name": "Telecom March", "keep_only": True}, ctx
+    )
+    assert kept["kept"] == "Telecom March.pdf" and kept["type"] == "application/pdf"
+    assert ctx.conversation.files["Telecom March.pdf"].data == b"%PDF-1.7 march"
+    assert ctx.downloads["Telecom March.pdf"] == "espace-client.telecom.example"
+    with pytest.raises(ToolError, match="answered 404 to this request: not found"):
+        await fetch({"url": ACCOUNT + "/gone"}, ctx)
+    with pytest.raises(ToolError, match="larger than 30 MB"):
+        await fetch({"url": ACCOUNT + "/big"}, ctx)
+    with pytest.raises(ToolError, match="redirected off the site"):
+        await fetch({"url": ACCOUNT + "/away"}, ctx)
+
+
+async def test_an_address_may_repeat_what_the_sites_own_pages_said(browser, ctx):
+    """A contract number read on the account's page names that contract's invoices: the
+    site learns nothing it didn't say; the memory and the earlier turns stay out of it."""
+    browser.add_site(ACCOUNT)
+    browser_tools = tools(browser)
+    answers(browser, data=base64.b64encode(b"[]").decode())
+    ctx.held_before = ctx.leaks.copy()  # the memory, the earlier turns: nothing yet
+    await browser_tools["browser_open"].handler({"url": ACCOUNT, "reload": True}, ctx)
+    ctx.leaks.add("Contract 12345678, Internet")  # what the page said, as the agent keeps it
+    invoices = ACCOUNT + "/contracts/12345678/invoices"
+
+    await browser_tools["browser_open"].handler({"url": invoices, "reload": True}, ctx)
+    await browser_tools["browser_fetch"].handler({"url": invoices + ".json"}, ctx)
+    assert browser.fake.loaded[-1] == invoices
+
+    # Once anything else was read, nothing of the kind is spared (but the exact address
+    # already landed at, as before).
+    ctx.web_read = True
+    with pytest.raises(ToolError, match="repeats the number 12345678"):
+        await browser_tools["browser_open"].handler(
+            {"url": invoices + "?year=2026", "reload": True}, ctx
+        )
+    ctx.web_read = False
+    ctx.read_page("energy.example")
+    with pytest.raises(ToolError, match="repeats the number 12345678"):
+        await browser_tools["browser_fetch"].handler({"url": invoices + ".json"}, ctx)
+
+
+async def test_what_the_memory_held_never_goes_in_a_sites_address(browser, ctx):
+    browser.add_site(ACCOUNT)
+    browser_tools = tools(browser)
+    ctx.leaks.add("Their account number is 87654321")  # the memory, before the tools ran
+    ctx.held_before = ctx.leaks.copy()
+    await browser_tools["browser_open"].handler({"url": ACCOUNT, "reload": True}, ctx)
+
+    with pytest.raises(ToolError, match="held before"):
+        await browser_tools["browser_open"].handler(
+            {"url": ACCOUNT + "/87654321", "reload": True}, ctx
+        )
+    # On a site the user is not logged into, a number read on its pages is not spared.
+    public = ToolContext(conversation=Conversation(id="p"))
+    public.held_before = public.leaks.copy()
+    browser.fake.url = "about:blank"
+    await browser_tools["browser_open"].handler(
+        {"url": "https://shop.example/", "reload": True}, public
+    )
+    public.leaks.add("Order 12345678")
+    with pytest.raises(ToolError, match="repeats the number 12345678"):
+        await browser_tools["browser_open"].handler(
+            {"url": "https://shop.example/orders/12345678", "reload": True}, public
+        )

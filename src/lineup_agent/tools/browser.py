@@ -591,6 +591,26 @@ CHANGED = (
     "The page changed since its snapshot (element {number}): take a new snapshot with "
     "browser_open (the tab is taken as it is) before acting on it."
 )
+# A GET the tab makes itself, with its cookies, as the page's own scripts would (a site's
+# JSON API, a document's link): the answer comes back whole, base64, up to max bytes.
+_FETCH_JS = """async ({url, max}) => {
+  const response = await fetch(url, {
+    method: 'GET', credentials: 'include', redirect: 'follow',
+    headers: {'Accept': 'application/json, text/plain, */*'},
+  });
+  const type = response.headers.get('content-type') || '';
+  const buffer = await response.arrayBuffer();
+  if (buffer.byteLength > max) {
+    return {status: response.status, url: response.url, type, size: buffer.byteLength};
+  }
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return {status: response.status, url: response.url, type, data: btoa(binary)};
+}"""
+TEXT_TYPES = ("application/json", "text/", "application/xml", "application/javascript")
 
 
 class Pinned:
@@ -773,6 +793,9 @@ class RemoteBrowser:
         self._browser: Any = None
         self._cdp_session: Any = None
         self._current: Any = None
+        # The tabs browser runs work in (tools/browser_runs.py): never taken over, never
+        # counted among the user's own tabs.
+        self._run_pages: list[Any] = []
         # The request that last opened a page: at a request's first browser_open, a tab of
         # the site left open (by the user, or an earlier request) is taken as it is.
         self._driver: weakref.ReferenceType[ToolContext] | None = None
@@ -838,7 +861,23 @@ class RemoteBrowser:
         return context.pages[0] if context.pages else await context.new_page()
 
     async def open_pages(self) -> list[Any]:
-        return list((await self._context()).pages)
+        """The shared window's tabs, the browser runs' own left out."""
+        return [p for p in (await self._context()).pages if p not in self._run_pages]
+
+    async def new_tab(self) -> Page:
+        """A tab of the shared window for a browser run alone: the user's sessions, but
+        neither page() nor tab_of() ever hands it to another request."""
+        page = await (await self._context()).new_page()
+        self._run_pages.append(page)
+        return page
+
+    async def close_tab(self, page: Any) -> None:
+        if page in self._run_pages:
+            self._run_pages.remove(page)
+        try:
+            await page.close()
+        except Exception as exc:  # noqa: BLE001 - Chrome may have closed it already
+            log.info("A run's tab didn't close: %s", exc)
 
     async def tab_of(self, host: str) -> Page | None:
         """A tab of the shared window already on host's site (the user may have opened it,
@@ -900,8 +939,12 @@ class RemoteBrowser:
         return self._browser.contexts[0]
 
     async def tab(self, ctx: ToolContext) -> Page:
-        """The page this request works in: its window abroad while it browses there, else
-        the shared tab."""
+        """The page this request works in: its own tab (a browser run's), its window
+        abroad while it browses there, else the shared tab."""
+        if ctx.own_tab is not None:
+            if ctx.own_tab.is_closed():
+                raise ToolError("This run's tab was closed: nothing more can be done in it.")
+            return ctx.own_tab
         if not ctx.abroad:
             return await self.page()
         abroad = self._abroad
@@ -1553,6 +1596,33 @@ def already_landed(ctx: ToolContext, url: str) -> bool:
     return not ctx.private_read and url in ctx.landed_urls
 
 
+def reads_one_account(browser: RemoteBrowser, ctx: ToolContext, host: str) -> bool:
+    """Whether host is on a site the user logged into and that site's pages are all this
+    request read: nothing private, no search, no other site, nothing hostile."""
+    if not ctx.page_hosts or not is_trusted(host, browser.site_domains()):
+        return False
+    if ctx.private_read or ctx.web_read or ctx.hostile_read:
+        return False
+    site = browser.site_of(host)
+    return all(browser.site_of(h) == site for h in ctx.page_hosts)
+
+
+def keep_address_in(browser: RemoteBrowser, ctx: ToolContext, url: str) -> None:
+    """An address the model wrote may not repeat what the request holds (ToolContext.
+    keep_in), with one more exception than the exact address already landed at: on a site
+    the user logged into whose pages are all this request read, it may repeat what those
+    pages said (a contract number read on the account's page names that contract's
+    invoices), since the site learns nothing it didn't say itself. The memory and the
+    earlier turns stay out of it (keep_earlier_out), and nothing is spared once anything
+    else was read."""
+    if already_landed(ctx, url):
+        return
+    if reads_one_account(browser, ctx, _host_of(url)):
+        ctx.keep_earlier_out(url, "address")
+    else:
+        ctx.keep_in(url, "address")
+
+
 def _load(path: Path, default: Any) -> Any:
     try:
         return json.loads(path.read_text())
@@ -1912,7 +1982,7 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             # The user asks for the site again after its login link: it is theirs now.
             browser.pending -= {p for p in browser.pending if is_trusted(host, [p])}
             browser.add_site(url)
-        if not args.get("country") and not args.get("reload"):
+        if ctx.own_tab is None and not args.get("country") and not args.get("reload"):
             async with browser.lock:
                 open_tab = await browser.tab_of(host)
                 # A tab left open on the site is taken as it is at the request's first
@@ -1922,8 +1992,7 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                 ):
                     browser.drive(ctx)
                     return await take_over(open_tab, ctx, own)
-        if not already_landed(ctx, url):
-            ctx.keep_in(url, "address")
+        keep_address_in(browser, ctx, url)
         await check_public(url)
         name = str(args.get("file_name") or "") or urlsplit(url).path.rsplit("/", 1)[-1]
         country = country_name(args["country"]) if args.get("country") else ""
@@ -1939,11 +2008,11 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
         async with browser.lock:
             browser.bind(ctx, url)
             browser.allowed(url, ctx.tainted)
-            if not country:
+            if not country and ctx.own_tab is None:
                 browser.drive(ctx)
             abroad = await browser.go_abroad(ctx, country) if country else None
             ctx.abroad = country
-            page = abroad.page if abroad else await browser.page()
+            page = abroad.page if abroad else await browser.tab(ctx)
             if abroad is None:
                 await through_vpn(host, VPN_HOLD_SECONDS, seen_from)
             session = (
@@ -2363,6 +2432,72 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             ctx.downloads[file.filename] = host
             return file
 
+    async def browser_fetch(args: dict[str, Any], ctx: ToolContext) -> Any:
+        """A GET made by the open tab with its session: a site's own JSON API or a
+        document's address, instead of a chain of clicks. Only on the tab's own site, so
+        the session's cookies go nowhere else; a redirect that leaves it is dropped."""
+        url = str(args.get("url") or "").strip()
+        if not url.startswith(("http://", "https://")):
+            raise ToolError("Give the full address to fetch (https://...).")
+        async with browser.lock:
+            page = await browser.tab(ctx)
+            _check_loaded(page)
+            tab_host = _host_of(page.url)
+            if not page.url.startswith("http") or tab_host not in ctx.page_hosts:
+                raise ToolError("Open a page of the site with browser_open first, in this request.")
+            host = _host_of(url)
+            if browser.site_of(host) != browser.site_of(tab_host) and not _same_site(
+                host, tab_host
+            ):
+                raise ToolError(
+                    f"browser_fetch only reaches the open tab's own site ({tab_host}): the "
+                    "session's cookies go nowhere else. Open the other site with browser_open."
+                )
+            keep_address_in(browser, ctx, url)
+            await check_public(url)
+            browser.bind(ctx, url)
+            browser.allowed(url, ctx.tainted)
+            if await login_refusal(page):
+                raise ToolError(LOGIN_IN_PROGRESS)
+            read(ctx, url)
+            try:
+                async with paced(host):
+                    answer = await page.evaluate(_FETCH_JS, {"url": url, "max": MAX_DOWNLOAD_BYTES})
+            except ToolError:
+                raise
+            except Exception as exc:
+                raise ToolError(f"The request failed: {exc}") from exc
+            if not isinstance(answer, dict):
+                raise ToolError("The request gave no answer.")
+            landed = str(answer.get("url") or url)
+            if not _same_site(_host_of(landed), tab_host):
+                raise ToolError(
+                    f"The address redirected off the site ({_host_of(landed)}): its answer "
+                    "was dropped."
+                )
+            read(ctx, landed)
+            status = int(answer.get("status") or 0)
+            if "data" not in answer:
+                raise ToolError(
+                    f"The answer is larger than 30 MB ({answer.get('size', '?')} bytes)."
+                )
+            data = base64.b64decode(answer["data"])
+            mimetype = str(answer.get("type") or "").split(";")[0].strip().lower()
+            if status >= 400:
+                said = data[:300].decode(errors="replace")
+                raise ToolError(f"The site answered {status} to this request: {said}")
+            if mimetype.startswith(TEXT_TYPES) and not args.get("file_name"):
+                return {
+                    "status": status,
+                    "type": mimetype,
+                    "body": data.decode("utf-8", errors="replace")[:MAX_TEXT_CHARS],
+                }
+            sniffed = _sniff(data)
+            if sniffed == "application/octet-stream" and mimetype:
+                sniffed = mimetype
+            name = _file_name(str(args.get("file_name") or "document"), sniffed)
+            return _handed(ctx, Attachment(name, sniffed, data, "web"), args, _host_of(landed))
+
     async def read_blocked(url: str, ctx: ToolContext, wall: Wall) -> Any | None:
         """A page whose wall turned the plain reader away, opened here with the exits'
         fallback (docs/browser.md, "When a site is blocked"), or None when it may not be: the
@@ -2585,6 +2720,31 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                 },
             },
             handler=browser_screenshot,
+            reads_pages=True,
+        ),
+        Tool(
+            name="browser_fetch",
+            description=(
+                "A direct GET request made by the open tab, with the user's session on its "
+                "site: a site's own JSON API (the addresses its pages call, seen in their "
+                "links or known for that site) or a document's address, instead of a chain "
+                "of clicks; much faster for many invoices or pages. Only on the same site as "
+                "the page open in this request; the address may hold an identifier (a "
+                "contract or customer number) read on that site's pages in this request. A "
+                "JSON or text answer comes back as text; a file (PDF, image, Office) is kept "
+                "under file_name (keep_only to keep it without reading it). GET only: it "
+                "never changes, orders or pays anything."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string"},
+                    "file_name": {"type": "string"},
+                    "keep_only": keep_only_schema,
+                },
+                "required": ["url"],
+            },
+            handler=browser_fetch,
             reads_pages=True,
         ),
     ]
