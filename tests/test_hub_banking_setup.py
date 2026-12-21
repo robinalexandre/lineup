@@ -8,6 +8,7 @@ import json
 import httpx
 import pytest
 from cryptography import x509
+from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import serialization
 from fastapi.testclient import TestClient
 
@@ -163,3 +164,18 @@ def test_a_key_set_in_env_is_kept(app, monkeypatch):
         made = client.post(f"{BASE}/features/banking/setup/keys").json()["setup"]
     assert made["certificate"] == certificate_of(pem)
     assert "ENABLE_BANKING_PRIVATE_KEY" not in AppSettings(get_settings().hub_path).keys()
+
+
+def test_a_running_connector_is_listed_for_the_app(app, monkeypatch):
+    """The app shows the Bank accounts screen only when GET /about lists ``banking``."""
+    assert "banking" not in test_hub_features.about(app)
+    monkeypatch.setenv("BANKING_PROVIDER", "enable_banking")
+    monkeypatch.setenv("ENABLE_BANKING_APP_ID", APP_ID)
+    monkeypatch.setenv("ENABLE_BANKING_PRIVATE_KEY", new_private_key().replace("\n", "\\n"))
+    monkeypatch.setenv("BANKING_STORE_KEY", Fernet.generate_key().decode())
+    get_settings.cache_clear()
+    with TestClient(main.app) as fresh:
+        client = test_hub_features._app(fresh)
+        assert fresh.app.state.banking is not None
+        assert "banking" in test_hub_features.about(client)
+        assert client.get(f"{BASE}/banking").status_code == 200
