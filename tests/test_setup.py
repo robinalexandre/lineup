@@ -1083,7 +1083,7 @@ def test_claude_on_a_subscription_with_or_without_an_api_key(tmp_path):
     assert (env["LLM_PROVIDER"], env["ENGINE"]) == ("anthropic", "subscription")
     assert env["CLAUDE_CODE_OAUTH_TOKEN"] == "oat-secret" and env["LLM_API_KEY"] == "sk-secret"
     assert env["SUBSCRIPTION_DISPLAYS"] == "chat,notification"
-    assert env["LLM_MODEL"] == "claude-sonnet-5-5"
+    assert env["LLM_MODEL"] == "claude-sonnet-5-6"
     # The image is built with Claude Code in it.
     assert env["EXTRAS"] == "documents,subscription"
     assert "oat-secret" not in output and "sk-secret" not in output

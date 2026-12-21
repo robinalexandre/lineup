@@ -32,7 +32,7 @@ struct ModelsTests {
         let json = Data(
             #"""
             {"active": "mdl_1a2b3c4d",
-             "models": [{"id": "server", "label": "Anthropic (Claude) claude-sonnet-5-5", "provider": "anthropic",
+             "models": [{"id": "server", "label": "Anthropic (Claude) claude-sonnet-5-6", "provider": "anthropic",
                          "source": "server", "off": true},
                         {"id": "mdl_1a2b3c4d", "label": "Work", "provider": "openai", "source": "app"},
                         {"id": "mdl_2b3c4d5e", "label": "Home", "provider": "ollama", "source": "app"}]}
@@ -53,8 +53,8 @@ struct ModelsTests {
              "providers": [{"id": "openai", "name": "OpenAI", "engines": ["api", "chatgpt-subscription", "later"],
                             "needs_key": true, "local": false, "default_url": null, "model_required": true, "default_model": null},
                            {"id": "new"}],
-             "models": [{"id": "server", "label": "Anthropic (Claude) claude-sonnet-5-5", "provider": "anthropic",
-                         "provider_name": "Anthropic (Claude)", "engine": "api", "model": "claude-sonnet-5-5", "base_url": null,
+             "models": [{"id": "server", "label": "Anthropic (Claude) claude-sonnet-5-6", "provider": "anthropic",
+                         "provider_name": "Anthropic (Claude)", "engine": "api", "model": "claude-sonnet-5-6", "base_url": null,
                          "source": "server", "active": false, "has_api_key": true, "signed_in": null, "removable": false},
                         {"nope": 1},
                         {"id": "mdl_1a2b3c4d", "label": "ChatGPT", "provider": "openai", "provider_name": "OpenAI",

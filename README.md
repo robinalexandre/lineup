@@ -289,7 +289,7 @@ Environment variables, usually in `.env`. The wizard writes the common ones,
 | `AGENT_API_TOKEN` | required | Bearer token every client sends. |
 | `LLM_PROVIDER` | `anthropic` | `anthropic`, `openai`, `mistral`, `gemini`, `groq`, `openrouter`, `ollama`, `lmstudio`, `openai-compatible`. |
 | `LLM_API_KEY` | required, except local servers and a subscription | The provider's key. |
-| `LLM_MODEL` | `claude-sonnet-5-5` with Anthropic, else required | It must support tool calling. |
+| `LLM_MODEL` | `claude-sonnet-5-6` with Anthropic, else required | It must support tool calling. |
 | `LLM_BASE_URL` | the provider's | An OpenAI-compatible server's address. |
 | `ENGINE`, `CLAUDE_CODE_OAUTH_TOKEN` | `api`, unset | `subscription`: Claude answers on your Claude plan ([docs/subscription.md](docs/subscription.md)); `chatgpt-subscription`: ChatGPT on your ChatGPT plan through Codex ([docs/chatgpt-subscription.md](docs/chatgpt-subscription.md)). |
 | `ASSISTANT_NAME`, `USER_NAME` | `Assistant`, unset | What it calls itself, and you. |

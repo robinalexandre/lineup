@@ -81,7 +81,7 @@ goes to `.env`'s model.
 Turned off (`MODELS_IN_APP=false`, or the Models switch in the app's Features list), the
 server's own model, the one of `.env`, answers from the next message on, at once, whatever
 was picked; the Features list names it on the Models row ("When off, the server's model
-answers: Anthropic (Claude) claude-sonnet-5-5."). The models added and the one picked stay
+answers: Anthropic (Claude) claude-sonnet-5-6."). The models added and the one picked stay
 in `models.json`: turned on again, the model picked answers again.
 
 ## Keys and addresses

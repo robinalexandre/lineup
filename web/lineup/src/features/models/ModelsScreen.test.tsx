@@ -9,14 +9,14 @@ import { mockFetch, renderApp, signIn, type MockRoutes } from '../../test/render
 const KEY = 'sk-test-0123456789';
 
 const PROVIDERS = [
-  { id: 'anthropic', name: 'Anthropic (Claude)', engines: ['api'], needs_key: true, local: false, default_url: null, model_required: false, default_model: 'claude-sonnet-5-5' },
+  { id: 'anthropic', name: 'Anthropic (Claude)', engines: ['api'], needs_key: true, local: false, default_url: null, model_required: false, default_model: 'claude-sonnet-5-6' },
   { id: 'openai', name: 'OpenAI', engines: ['api', 'chatgpt-subscription'], needs_key: true, local: false, default_url: null, model_required: true, default_model: null },
   { id: 'ollama', name: 'Ollama', engines: ['api'], needs_key: false, local: true, default_url: 'http://localhost:11434/v1', model_required: true, default_model: null },
 ];
 
 const SERVER = {
-  id: 'server', label: 'Anthropic (Claude) claude-sonnet-5-5', provider: 'anthropic', provider_name: 'Anthropic (Claude)',
-  engine: 'api', model: 'claude-sonnet-5-5', base_url: null, source: 'server', active: true, has_api_key: true, signed_in: null, removable: false,
+  id: 'server', label: 'Anthropic (Claude) claude-sonnet-5-6', provider: 'anthropic', provider_name: 'Anthropic (Claude)',
+  engine: 'api', model: 'claude-sonnet-5-6', base_url: null, source: 'server', active: true, has_api_key: true, signed_in: null, removable: false,
 };
 const LOCAL = {
   id: 'mdl_1a2b3c4d', label: 'Maison', provider: 'ollama', provider_name: 'Ollama', engine: 'api', model: 'llama3.1:8b',

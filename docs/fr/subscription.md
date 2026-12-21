@@ -1,6 +1,6 @@
 ---
 source: docs/subscription.md
-source-sha256: d5b4743dc4e76a33901351a82dae2dadf2d557662cf3c497ea2cd37dab8013d3
+source-sha256: 582263e3fccd6d46168b3516df2907f4c29aa0aab3c4500df472e8be9f01ead4
 ---
 
 # Claude avec votre abonnement Claude
@@ -79,7 +79,7 @@ d'autres personnes. Avec un abonnement ChatGPT à la place :
    de démarrer et dit la même chose.
 
 Le journal de démarrage dit qui répond à quoi, par exemple
-`engine: Claude subscription (claude-sonnet-5-5) for chat, the API (claude-sonnet-5-5) for the rest`.
+`engine: Claude subscription (claude-sonnet-5-6) for chat, the API (claude-sonnet-5-6) for the rest`.
 
 ## Claude Code, téléchargé au premier démarrage
 

@@ -54,7 +54,7 @@ Two kinds of settings share `.env`:
 |---|---|---|
 | `LLM_PROVIDER` | `anthropic` | `anthropic`, `openai`, `mistral`, `gemini`, `groq`, `openrouter`, `ollama`, `lmstudio` or `openai-compatible`. |
 | `LLM_API_KEY` | required, except local servers and a subscription | The provider's key (`ANTHROPIC_API_KEY` also accepted). |
-| `LLM_MODEL` | `claude-sonnet-5-5` with Anthropic, else required | The model that answers; it must support tool calling (`ANTHROPIC_MODEL` also accepted). |
+| `LLM_MODEL` | `claude-sonnet-5-6` with Anthropic, else required | The model that answers; it must support tool calling (`ANTHROPIC_MODEL` also accepted). |
 | `LLM_BASE_URL` | the provider's | The server's address, usually ending in `/v1`; required for `openai-compatible`. |
 | `MAX_TOKENS`, `MAX_TOOL_ITERATIONS` | `1024`, `8` | Length of a spoken reply, and how many rounds of tools one request may take. |
 | `MAX_CHAT_TOKENS`, `MAX_CHAT_TOOL_ITERATIONS` | `4096`, `30` | The same for a reply read in a chat (`"display": "chat"`). |
@@ -592,14 +592,14 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `JOBS_OPENAI_API_KEY` *(Compose)* | unset | `JOBS_ENGINE=codex`: an OpenAI API key for Codex, given to the coder only; unset, the ChatGPT sign-in. |
 | `JOBS_GITHUB_TOKEN` | unset | The coder's GitHub token: its scope is what a job can touch. |
 | `JOBS_GIT_NAME`, `JOBS_GIT_EMAIL` | unset | The identity of the coder's commits. |
-| `JOBS_MODEL_SIMPLE`, `JOBS_MODEL_NORMAL`, `JOBS_MODEL_COMPLEX` | `claude-sonnet-5-5`, `claude-opus-5-6`, `claude-fable-5-1` | `claude_code`: the coder's model by complexity; with `JOBS_ENGINE=codex`, a Claude model means Codex's own default. |
+| `JOBS_MODEL_SIMPLE`, `JOBS_MODEL_NORMAL`, `JOBS_MODEL_COMPLEX` | `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-fable-5-2` | `claude_code`: the coder's model by complexity; with `JOBS_ENGINE=codex`, a Claude model means Codex's own default. |
 | `JOBS_PROGRESS_UPDATES` | `false` | You hear of a job only when it ends or waits for your answer; `true` adds a ⏳ line about each quarter of its estimate. |
 | `CODER_MAX_BUDGET_USD`, `CODER_RC_NAME`, `CODER_SYNC_REPOS` *(Compose)* | `15`, `Home agent code`, `false` | `claude_code`: runaway guard per job; Remote Control's name and whether repositories are kept cloned. |
 | `CODER_AUTO_PAIR` | `true` | `claude_code`: with the hub on and `PUBLIC_URL` in https, the agent pairs the coder's session uploader and runner with the hub, turns the runner on and allows its cloned repositories ([sessions.md](sessions.md)); `false` leaves the pairing to you. |
 | `CODER_SESSIONS_WATCH`, `CODER_SESSIONS_POLL_SECONDS` | `true`, `60` | `claude_code`: news of every Claude Code session of the coder (one finished, one asks something), and how often they are looked at. |
 | `CODER_JOBS_REMOTE_CONTROL`, `CODER_MAX_TURNS` *(Compose)* | `false`, `6` | `claude_code`: each job also shown in the Claude app (needs Remote Control's full login); how many turns run at once, the next ones waiting. |
 | `CODER_IDLE_HOURS`, `CODER_CACHE_MAX_GB`, `CODER_RETENTION_DAYS` *(Compose)* | `48`, `5`, `7` | `claude_code`: the coder's disk cleanup: a job or clone idle this long loses what it can rebuild, the package caches past this size are emptied, the clones' pushed worktrees and branches go after this many days. |
-| `CODER_RELAY_MODEL` *(Compose)* | `claude-sonnet-5-5` | `claude_code`: the model of the short turn that passes your answer to a session. |
+| `CODER_RELAY_MODEL` *(Compose)* | `claude-sonnet-5-6` | `claude_code`: the model of the short turn that passes your answer to a session. |
 | `JOBS_AGENT_ID`, `JOBS_ENVIRONMENT_ID`, `JOBS_VAULT_ID` | unset | `managed`: written by `scripts/jobs_setup.py`. |
 | `JOBS_BUDGET_USD`, `JOBS_MAX_ITERATIONS`, `JOBS_WORKSPACE` | `10`, `5`, `default` | `managed`: the spend cap per job, the grader's rounds, the Anthropic workspace. |
 | `REVIEW_REPO` | unset | Your own private copy of this repository, `owner/repo`. Unset: no review. |

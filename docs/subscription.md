@@ -68,7 +68,7 @@ ChatGPT plan instead: [chatgpt-subscription.md](chatgpt-subscription.md).
    the API and logs what to install; without a key it refuses to start and says the same.
 
 The startup log says who answers what, e.g.
-`engine: Claude subscription (claude-sonnet-5-5) for chat, the API (claude-sonnet-5-5) for the rest`.
+`engine: Claude subscription (claude-sonnet-5-6) for chat, the API (claude-sonnet-5-6) for the rest`.
 
 ## Claude Code, downloaded at the first start
 

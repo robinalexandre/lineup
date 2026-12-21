@@ -1485,9 +1485,9 @@ class Settings(BaseSettings):
     # claude_code: the coder's model, chosen by the agent per job from the request's
     # complexity. managed: the model in agents/coder.md applies. With JOBS_ENGINE=codex a
     # Claude model left here means Codex's own default for the plan.
-    jobs_model_simple: str = "claude-sonnet-5-5"
+    jobs_model_simple: str = "claude-sonnet-5-6"
     jobs_model_normal: str = "claude-opus-5-6"
-    jobs_model_complex: str = "claude-fable-5-1"
+    jobs_model_complex: str = "claude-fable-5-2"
     # A job's progress lines while it runs; off, only its report when it ends and its
     # questions when it waits for the user.
     jobs_progress_updates: bool = False

@@ -263,6 +263,7 @@ class Agent:
             names = ", ".join(f.filename for f in files)
             user_message["content"] = [*(b for f in files for b in file_blocks(f)), _text(text)]
             remembered = {"role": "user", "content": f"{text}\n\n[Files sent and read: {names}]"}
+        drop_thinking(conv.messages)
         start = len(conv.messages)
         conv.messages.append(user_message)
         # A file can be written by anyone (an invoice, a letter): treat it like an email.
@@ -654,6 +655,19 @@ def _tool_trace(messages: list[dict[str, Any]]) -> str:
     if not calls:
         return ""
     return f"\n\n[Tools used: {'; '.join(calls)}]"[:MAX_TRACE_CHARS]
+
+
+def drop_thinking(messages: list[dict[str, Any]]) -> None:
+    """Take the reasoning out of the finished turns. Claude refuses a thinking block sent
+    back once anything before it changed, and between two turns the system prompt, the tools
+    and the older turns do; inside a turn nothing does, and the blocks stay."""
+    for index, message in enumerate(messages):
+        content = message["content"]
+        if message["role"] != "assistant" or isinstance(content, str):
+            continue
+        kept = [b for b in content if b.get("type") not in ("thinking", "redacted_thinking")]
+        if len(kept) != len(content):
+            messages[index] = {**message, "content": kept or [_text("(no answer)")]}
 
 
 def compact_old_turns(messages: list[dict[str, Any]]) -> None:

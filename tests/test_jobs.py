@@ -319,8 +319,8 @@ async def test_the_complexity_picks_the_model(tmp_path):
     simple = await jobs.start("Typo", "Fix the typo.", "me/shop", complexity="simple")
     complex_ = await jobs.start("Rework", "Redo the cache.", "me/shop", complexity="complex")
     await jobs.aclose()
-    assert simple.model == "claude-sonnet-5-5" and complex_.model == "claude-test-big"
-    assert [s["model"] for s in backend.started] == ["claude-sonnet-5-5", "claude-test-big"]
+    assert simple.model == "claude-sonnet-5-6" and complex_.model == "claude-test-big"
+    assert [s["model"] for s in backend.started] == ["claude-sonnet-5-6", "claude-test-big"]
     with pytest.raises(ToolError, match="complexity must be one of"):
         await jobs.start("x", "y", "me/shop", complexity="huge")
     assert len(backend.started) == 2
@@ -786,7 +786,7 @@ async def test_jobs_start_only_on_the_users_own_clean_message(tmp_path, ctx):
     assert {started["job"], simple["job"]} == {j.id for j in jobs.list()}
     assert started["console"] == f"http://coder/jobs/s-{started['job']}"
     assert backend.started[0]["title"] == "Cache"
-    assert started["model"] == "claude-opus-5-6" and simple["model"] == "claude-sonnet-5-5"
+    assert started["model"] == "claude-opus-5-6" and simple["model"] == "claude-sonnet-5-6"
 
     listed = await tools.run("list_jobs", {}, ctx)
     assert listed["jobs"][0]["status"] == RUNNING and tools.taints("list_jobs")

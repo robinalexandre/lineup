@@ -46,7 +46,7 @@ body:
     attributes:
       label: Model
       description: LLM_PROVIDER, the model, and ENGINE if it is subscription.
-      placeholder: anthropic, claude-sonnet-5-5, ENGINE=api
+      placeholder: anthropic, claude-sonnet-5-6, ENGINE=api
   - type: input
     id: feature
     attributes:

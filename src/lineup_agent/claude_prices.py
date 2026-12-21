@@ -47,6 +47,7 @@ _FABLE_5 = Price(_rates(10, 50, 1, 12.5, 20))
 _OPUS_5_5 = Price(_rates(4, 20, 0.2, 5, 8))
 _OPUS_5 = Price(_rates(5, 25, 0.5, 6.25, 10))
 _OPUS_4_1 = Price(_rates(15, 75, 1.5, 18.75, 30))
+_SONNET_5_5 = Price(_rates(2, 10, 0.1, 2.5, 4))
 _SONNET_4 = Price(_rates(3, 15, 0.3, 3.75, 6), _rates(6, 22.5, 0.6, 7.5, 12), 200_000)
 _SONNET_3 = Price(_rates(3, 15, 0.3, 3.75, 6))
 
@@ -60,7 +61,8 @@ PRICES: dict[str, Price] = {
     "claude-opus-5-6": _OPUS_5_5,
     "claude-opus-5-5": _OPUS_5_5,
     "claude-opus-5": _OPUS_5,
-    "claude-sonnet-5-5": Price(_rates(2, 10, 0.1, 2.5, 4)),
+    "claude-sonnet-5-6": _SONNET_5_5,
+    "claude-sonnet-5-5": _SONNET_5_5,
     "claude-sonnet-5": Price(_rates(2, 10, 0.2, 2.5, 4)),
     "claude-opus-4-8": _OPUS_5,
     "claude-opus-4-7": _OPUS_5,

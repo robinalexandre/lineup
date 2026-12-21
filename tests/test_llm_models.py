@@ -478,16 +478,16 @@ def test_models_on_in_the_app_opens_the_list_when_the_server_started_without_it(
 def test_the_features_list_names_the_model_that_answers_once_models_is_off(tmp_path):
     from lineup_agent.hub_features import BY_NAME, _description
 
-    settings = env(tmp_path, llm_api_key=ENV_KEY, llm_model="claude-sonnet-5-5")
+    settings = env(tmp_path, llm_api_key=ENV_KEY, llm_model="claude-sonnet-5-6")
     app = FastAPI()
     app.state.feature_notes = {"models": lambda language: llm_models.off_note(settings, language)}
     english = _description(app, BY_NAME["models"], "en")
     assert english.endswith(
-        "When off, the server's model answers: Anthropic (Claude) claude-sonnet-5-5."
+        "When off, the server's model answers: Anthropic (Claude) claude-sonnet-5-6."
     )
-    assert " : Anthropic (Claude) claude-sonnet-5-5." in _description(app, BY_NAME["models"], "fr")
+    assert " : Anthropic (Claude) claude-sonnet-5-6." in _description(app, BY_NAME["models"], "fr")
     for language in ("es", "zh"):
-        assert "claude-sonnet-5-5" in _description(app, BY_NAME["models"], language)
+        assert "claude-sonnet-5-6" in _description(app, BY_NAME["models"], language)
     assert _description(app, BY_NAME["meals"], "en") == BY_NAME["meals"].about["en"]
 
 

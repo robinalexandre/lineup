@@ -104,6 +104,30 @@ async def test_requests_mark_the_tools_the_prompt_and_the_history_for_the_cache(
     assert "cache_control" not in str(conv.messages)
 
 
+async def test_reasoning_stays_within_its_turn_and_leaves_with_it():
+    """Claude refuses a thinking block whose earlier context changed, as it does between
+    two turns (the system prompt, the older turns); inside a turn it needs them."""
+    first = {"type": "thinking", "thinking": "Check the clock.", "signature": "s1"}
+    second = {"type": "thinking", "thinking": "It is late.", "signature": "s2"}
+    call = tool_response(("t1", "get_current_datetime", {}))
+    call.content.insert(0, first)
+    answer = text_response("Late.")
+    answer.content.insert(0, second)
+    fake = FakeLLM([call, answer, text_response("Yes.")])
+    agent = make_agent(fake, ToolRegistry(build_general_tools(TZ)))
+    conv = Conversation(id="c")
+
+    await agent.ask(conv, "What time is it?")
+    assert fake.requests[1]["messages"][1]["content"][0] == first
+
+    await agent.ask(conv, "Are you sure?")
+    sent = fake.requests[2]["messages"]
+    assert "thinking" not in str(sent)
+    assert [m["role"] for m in sent] == ["user", "assistant", "user", "assistant", "user"]
+    assert sent[1]["content"][0]["type"] == "tool_use"
+    assert sent[3]["content"] == [{"type": "text", "text": "Late."}]
+
+
 async def test_tool_loop_turns_on_light(ha, policy, ha_mock):
     route = ha_mock.post("/api/services/light/turn_on").respond(json=[])
     fake = FakeLLM(
