@@ -128,6 +128,7 @@ READ_ONLY = {
     "web_search",
     "open_web_page",
     "browser_open",
+    "browser_fetch",
     "browser_screenshot",
     # Shown to the user alone.
     "send_saved_file",

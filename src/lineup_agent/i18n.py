@@ -738,6 +738,11 @@ class Strings:
     startup_comparison_head: str  # {names}
     startup_failed: str  # {name}
     startup_comparison_failed: str  # {name}
+    # Browser runs (tools/browser_runs.py, main.report_browser_run).
+    browser_run_title: str
+    browser_run_head: str  # {site} {count}
+    browser_run_stopped_head: str  # {site}
+    browser_run_failed_head: str  # {site}
     startup_failure_reasons: dict[str, str]  # tools.startups.FAILURES
     startup_memo_title: str  # {name}
     startup_comparison_title: str  # {names}
@@ -1901,6 +1906,10 @@ LANGUAGES: dict[str, Strings] = {
         startup_comparison_head="⚖️ Comparison: {names}",
         startup_failed="❌ The review of {name} failed",
         startup_comparison_failed="❌ The comparison of {name} failed",
+        browser_run_title="Browser run",
+        browser_run_head="🧭 Done on {site}: {count} file(s) kept",
+        browser_run_stopped_head="⏸ Stopped on {site} before the end (out of steps or time)",
+        browser_run_failed_head="❌ The run on {site} failed",
         startup_failure_reasons={
             "declined": "the model declined to review this startup",
             "no_memo": "the analysis ended without a memo",
@@ -3145,6 +3154,10 @@ LANGUAGES: dict[str, Strings] = {
         startup_comparison_head="⚖️ Comparaison : {names}",
         startup_failed="❌ L'analyse de {name} a échoué",
         startup_comparison_failed="❌ La comparaison de {name} a échoué",
+        browser_run_title="Navigation en arrière-plan",
+        browser_run_head="🧭 Terminé sur {site} : {count} fichier(s) gardé(s)",
+        browser_run_stopped_head="⏸ Arrêté sur {site} avant la fin (plus d'étapes ou de temps)",
+        browser_run_failed_head="❌ La navigation sur {site} a échoué",
         startup_failure_reasons={
             "declined": "le modèle a refusé d'analyser cette startup",
             "no_memo": "l'analyse s'est terminée sans mémo",
@@ -4370,6 +4383,10 @@ LANGUAGES: dict[str, Strings] = {
         startup_comparison_head="⚖️ Comparación: {names}",
         startup_failed="❌ El análisis de {name} ha fallado",
         startup_comparison_failed="❌ La comparación de {name} ha fallado",
+        browser_run_title="Navegación en segundo plano",
+        browser_run_head="🧭 Terminado en {site}: {count} archivo(s) guardado(s)",
+        browser_run_stopped_head="⏸ Detenido en {site} antes del final (sin pasos o tiempo)",
+        browser_run_failed_head="❌ La navegación en {site} ha fallado",
         startup_failure_reasons={
             "declined": "el modelo se negó a analizar esta startup",
             "no_memo": "el análisis terminó sin memorando",
@@ -5493,6 +5510,10 @@ LANGUAGES: dict[str, Strings] = {
         startup_comparison_head="⚖️ 比较：{names}",
         startup_failed="❌ {name} 的分析失败了",
         startup_comparison_failed="❌ {name} 的比较失败了",
+        browser_run_title="后台浏览",
+        browser_run_head="🧭 {site} 上的任务已完成：保存了 {count} 个文件",
+        browser_run_stopped_head="⏸ {site} 上的任务提前停止（步骤或时间用完）",
+        browser_run_failed_head="❌ {site} 上的浏览失败",
         startup_failure_reasons={
             "declined": "模型拒绝分析这家初创公司",
             "no_memo": "分析结束时没有备忘录",

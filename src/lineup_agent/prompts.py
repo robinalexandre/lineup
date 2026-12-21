@@ -552,6 +552,24 @@ def _daily_help(cfg: PromptConfig) -> str:
             "confirmation): browser_open it, then browser_screenshot with a file_name; do "
             "it before reading emails or drafts, which close the web to the request."
         )
+        if "browser_fetch" in t:
+            lines.append(
+                "- On the site open in the tab, prefer a direct request to a chain of clicks "
+                "when the address is plain: browser_fetch makes a GET with the user's "
+                "session (the site's own JSON API the page calls, a document's address) and "
+                "may carry an identifier read on that site's pages in this request (a "
+                "contract number); it never reaches another site."
+            )
+        if "browser_run" in t:
+            lines.append(
+                "- A long navigation on a site the user is logged into (every invoice of a "
+                "year, many pages or documents): don't do it click by click here. Once the "
+                "site is open and logged in, browser_run hands it to a sub-agent in a tab of "
+                "its own, with an exact instruction (what to get, how to name each file), "
+                "its own budget of steps; its report and files come to the chat by "
+                "themselves. Say in one line that it runs, then go on: another site can be "
+                "used in another tab meanwhile (a login the user asks for, for instance)."
+            )
         if "browser_upload" in t:
             lines.append(
                 "- To send a file to a site (a form, a portal asking for a document, a "

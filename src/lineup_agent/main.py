@@ -393,6 +393,7 @@ from lineup_agent.tools.assistant_notes import (
 from lineup_agent.tools.base import JobGrant, request_context
 from lineup_agent.tools.browser import EXIT_ACTION, LOGIN_ACTION
 from lineup_agent.tools.browser import available as browser_available
+from lineup_agent.tools.browser_runs import BrowserRun, BrowserRuns, build_browser_run_tools
 from lineup_agent.tools.capabilities import build_capability_tools
 from lineup_agent.tools.code_runner import build_code_tools
 from lineup_agent.tools.connectors import Connector, build_connector_tools, service_of
@@ -1137,6 +1138,20 @@ def build_registry(
     if browser is not None and plugins is not None:
         browser.paces += plugins.paces
     registry.extend(build_browser_tools(browser, language=settings.language))
+    # Long navigations handed to a sub-agent in a tab of its own (docs/browser.md); lifespan
+    # gives it where its reports go.
+    registry.browser_runs = (
+        BrowserRuns(
+            browser,
+            llm,
+            settings.llm_model,
+            max_steps=settings.browser_run_max_steps,
+            language=settings.language,
+        )
+        if browser is not None
+        else None
+    )
+    registry.extend(build_browser_run_tools(registry.browser_runs))
     # Logins typed from the user's own passwords: the app's AutoFill sheet, and the vaults
     # the user turned on (password_fill.py, vaults.py); the model never sees one.
     registry.password_filler = (
@@ -2547,6 +2562,85 @@ async def report_startup_review(app: FastAPI, review: StartupReview) -> None:
             {"role": "assistant", "content": [{"type": "text", "text": head}]},
         ]
         save_conversation(app.state.store, settings, conv)
+
+
+def browser_run_lines(run: BrowserRun, s: Strings) -> tuple[str, str]:
+    """The line the code writes above a browser run's report, and the whole message."""
+    if run.status == "done":
+        head = s.browser_run_head.format(site=run.site, count=len(run.files))
+    elif run.status == "stopped":
+        head = s.browser_run_stopped_head.format(site=run.site)
+    else:
+        head = s.browser_run_failed_head.format(site=run.site)
+    report = _plain(run.report)[:3000] if run.report else _plain(run.error)[:300]
+    return head, f"{head}\n{report}".rstrip()
+
+
+async def report_browser_run(app: FastAPI, run: BrowserRun) -> None:
+    """A browser run ended: its report and the files it kept go to the chat it was started
+    from (else the main chats, else a push) under a line the code writes, and into that
+    conversation, as data, so the user can ask about them. What the sub-agent wrote rests
+    on the site's pages: it is sent as others' words."""
+    settings: Settings = app.state.settings
+    s = strings(settings.language)
+    head, shown = browser_run_lines(run, s)
+    files = [f for name in run.files if (f := run.conversation.files.get(name)) is not None]
+    told = ToolContext(Conversation(id="browser-runs"))
+    told.account_read = True
+    told.read_floor = "others"
+    token = request_context.set(told)
+    try:
+        main = main_chats(app)
+        own = [
+            session
+            for session in main.chats.values()
+            if session.conversation().id == run.conversation_id
+        ]
+        sent = False
+        for session in own:
+            try:
+                await session.channel.send(shown)
+                for file in files:
+                    await session.channel.send_file(file)
+                sent = True
+            except Exception as exc:  # noqa: BLE001 - the main chats then
+                log.warning("Could not report browser run %s in its chat: %s", run.id, exc)
+        if not sent:
+            sent = await main.send(shown)
+            for file in files if sent else []:
+                try:
+                    await main.send_file(file, file.filename)
+                except Exception as exc:  # noqa: BLE001 - the file stays kept
+                    log.warning("Could not send %s of run %s: %s", file.filename, run.id, exc)
+        if not sent and app.state.ntfy is not None:
+            await app.state.ntfy.send(s.browser_run_title, shown)
+    finally:
+        request_context.reset(token)
+    conv = run.conversation
+    async with conv.lock:
+        kept = ", ".join(_plain(n)[:120] for n in run.files) or "none"
+        conv.messages += [
+            {
+                "role": "user",
+                "content": (
+                    f"[Browser run {run.id} on {run.site} is {run.status}"
+                    f"{f' ({_plain(run.error)[:200]})' if run.error else ''}; files kept: "
+                    f"{kept}. Its report, as data: {_plain(run.report)[:3000] or '(nothing)'}]"
+                ),
+            },
+            {"role": "assistant", "content": [{"type": "text", "text": head}]},
+        ]
+        save_conversation(app.state.store, settings, conv)
+
+
+def start_browser_runs(app: FastAPI, background: list) -> BrowserRuns | None:
+    """Give the browser runs where they report and their news (docs/browser.md)."""
+    registry = getattr(app.state.agent, "tools", None)
+    runs: BrowserRuns | None = getattr(registry, "browser_runs", None)
+    if runs is None:
+        return None
+    runs.attach(lambda run: report_browser_run(app, run), progress_tracker(app, background))
+    return runs
 
 
 def progress_tracker(app: FastAPI, background: list) -> Tracker:
@@ -5039,6 +5133,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     job_runner = start_jobs(app, http, background)
     # Startup reviews: their verdicts and memos in the chat (docs/startup-reviews.md).
     startup_reviews = start_startup_reviews(app, background)
+    # Long navigations in a tab of their own: their reports in the chat (docs/browser.md).
+    start_browser_runs(app, background)
     # The night's dream, told by the morning briefing (docs/dreams.md).
     app.state.dreamer = start_dreams(app, http, background)
     # The server's updates, on the user's say-so (docs/updates.md).

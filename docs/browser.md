@@ -6,7 +6,7 @@
 | **What you need** | Docker, some 700 MB of memory, and a way to reach the browser's page: Caddy or Traefik on your own domain (behind a login page), or Tailscale. A VPN subscription for the other-country part; a Linux machine at home on your tailnet, or a proxy you run at home, for the home connection. |
 | **Settings** | `BROWSER_PUBLIC_URL`, `BROWSER_GATE`, `BROWSER_DOMAIN`, the `AUTH_` settings, `VPN_SERVICE_PROVIDER`, `BROWSER_VPN_SITES`, `BROWSER_HOME_SITES`, `BROWSER_PASSWORD_FILL`, the `BITWARDEN_` and `ONEPASSWORD_` settings; the wizard's `browser` item. All of them: [settings.md](settings.md#remote-browser). |
 | **Check it works** | `scripts/browser-check.sh` says Chrome answers the agent, and where the home sites go out; `browser_open` is in the startup log's tools (the log says why not otherwise); ask it to open a page that needs JavaScript, then to log you into a site. |
-| **Verified** | Run against the real service: the agent's code (Google Chrome stable driven through Patchright, the human-paced clicks and typing, the tab take-over, the robot-check handling, sites through the VPN and through a Tailscale exit node at home, the relay, profile and home scripts), behind Traefik on the host network, in an earlier setup. Here: the Compose files merged with `docker compose config`, the filtering proxy's files parsed by the real Squid image; none was started ([below](#if-it-doesnt-start)). A proxy of your own at home (`BROWSER_HOME_PROXY`) was never run. Uploads (`browser_upload`) were run against real headless Google Chrome over its control port on a local test page (a visible field, a hidden one behind a button, a drop zone): a PDF and a PNG arrived byte for byte; never against a real site's form or through the container's proxy. Filling logins was tested against a stand-in page and recorded vault answers (a Bitwarden vault encrypted here the way Bitwarden encrypts one, 1Password's SDK replaced by a fake): never against real Chrome, a real Bitwarden or Vaultwarden server or a real 1Password account; nor the session restore policy against the Chrome image. |
+| **Verified** | Run against the real service: the agent's code (Google Chrome stable driven through Patchright, the human-paced clicks and typing, the tab take-over, the robot-check handling, sites through the VPN and through a Tailscale exit node at home, the relay, profile and home scripts), behind Traefik on the host network, in an earlier setup. Here: the Compose files merged with `docker compose config`, the filtering proxy's files parsed by the real Squid image; none was started ([below](#if-it-doesnt-start)). A proxy of your own at home (`BROWSER_HOME_PROXY`) was never run. Uploads (`browser_upload`) were run against real headless Google Chrome over its control port on a local test page (a visible field, a hidden one behind a button, a drop zone): a PDF and a PNG arrived byte for byte; never against a real site's form or through the container's proxy. Filling logins was tested against a stand-in page and recorded vault answers (a Bitwarden vault encrypted here the way Bitwarden encrypts one, 1Password's SDK replaced by a fake): never against real Chrome, a real Bitwarden or Vaultwarden server or a real 1Password account; nor the session restore policy against the Chrome image. Browser runs (a sub-agent in a tab of its own) and `browser_fetch` were tested against a fake browser and a scripted model only. |
 
 Optional, Docker only. A real Chrome runs next to the agent. You log into a site in it from
 a link (your password never goes through the agent), the session stays in Chrome's profile,
@@ -80,6 +80,49 @@ start, and see "If it doesn't start" at the end.
   price, a confirmation), which can then be attached to a draft.
 - A page that timed out comes back saying not to guess the site's other addresses, and
   Chrome's own error page, left in the tab by a page that didn't open, is never acted on.
+- `browser_fetch` makes a direct GET request from the open tab, with your session on its
+  site: the site's own JSON API (the addresses its pages call) or a document's address,
+  instead of a chain of clicks, which is much faster for a year of invoices. It only
+  reaches the tab's own site, so the session's cookies go nowhere else; an answer that
+  redirects off the site is dropped. A JSON or text answer comes back as text, a file (PDF,
+  image, Office) is kept under the name asked for. GET only: nothing is changed, ordered or
+  paid through it.
+- `browser_run` hands a long navigation to a sub-agent in a tab of its own
+  ([below](#long-tasks-in-a-tab-of-their-own)).
+
+## Long tasks in a tab of their own
+
+Downloading every invoice of a year, or walking through a long list page by page, takes
+dozens of clicks. Done in the conversation itself they eat the request's rounds of tools
+("too many steps for one request", then "continue") and keep the shared tab busy, so a
+login you left open on another site meanwhile expires. So once a site is open and logged
+in, the agent hands such a task to a **browser run**: a sub-agent that works in a tab
+opened for it alone in the same Chrome, with your session on that site, and an exact
+instruction (what to get, how to name each file: `Orange Internet <Month>.pdf`).
+
+- It has a budget of steps of its own (`BROWSER_RUN_MAX_STEPS`, 60 rounds of tools by
+  default, and an hour at most), apart from the request's.
+- Its tab is its own: neither the conversation nor another run takes it over, and it never
+  touches the shared tab. Up to three runs at once, one per site. Meanwhile the
+  conversation goes on in the shared tab: you can log into another site, or ask something
+  else.
+- Its tools are the browser's reading ones only (`browser_open`, `browser_click`,
+  `browser_type`, `browser_screenshot`, `browser_fetch`) through the same rules as the
+  agent's; it has no login link, no upload, and its brief says to read and download only,
+  never to submit anything that changes, orders, pays or sends. A site that asks to log in
+  again ends the run with a report saying so.
+- It stays on its site: an address of another site is refused before it goes out, and a
+  page that leaves the site is emptied. What pages show is data to it, as to the agent; a
+  page whose text speaks to an assistant ends its actions.
+- The files it downloads are kept with the conversation under the names asked for, and
+  when it ends its report comes to the chat by itself, with the files, under a line the
+  code writes: no step in between. The report is others' words for the agent (what the
+  site's pages said), so a write asked right after it still waits for your go. The chat
+  hears where it stands now and then, as it does for coding jobs.
+- The agent starts one only on your own request, in a request that read nothing but that
+  site, like a click; a scheduled task can't.
+
+Tested against a fake browser and a scripted model only, never against a real site.
 
 ## From a phone
 
@@ -334,7 +377,12 @@ still blocks the browser after you passed its check, it is judging the address: 
   redirected the tab, a shop's page with your store's number in it) opens again, since it
   tells that site nothing it doesn't have. Only that very text is spared (a fragment or a
   parameter added is checked), never an address a page's script moved the tab to, and
-  nothing once the request read private content.
+  nothing once the request read private content. A second exception, on a site you logged
+  into whose pages are all the request read: an address of that site may repeat what those
+  pages said (a contract number read on your account's page names that contract's
+  invoices, for `browser_open` and `browser_fetch`), since the site learns nothing it
+  didn't say itself; the memory and the earlier turns stay out of it, and nothing is spared
+  once anything else (an email, a search, another site) was read.
 - **The list of your sites** widens that, so a site joins it only on your own request: you
   ask for the login, you approve a plan that names the site, or you ask for the site again
   after its login link. A site you logged into by yourself in the browser's page joins when
