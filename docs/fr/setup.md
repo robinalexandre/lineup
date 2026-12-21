@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: 74aebadad07985c4f3976fbe1459464e7d81ea6dd88fc494fc27c2b5fad5bee9
+source-sha256: d39821d059e1f62fb4ce16814df4d85290c5c24c48cabb3c06ea5dccaa868c64
 ---
 
 # L'installation, pas à pas
@@ -150,7 +150,7 @@ ainsi que l'agent lit un agenda ou allume une lumière.
 
 | Choix | `.env` | Notes |
 |---|---|---|
-| Claude, clé d'API | `LLM_PROVIDER=anthropic`, `LLM_API_KEY=` (console.anthropic.com) | Par défaut. `LLM_MODEL` vaut `claude-sonnet-5-5` par défaut. |
+| Claude, clé d'API | `LLM_PROVIDER=anthropic`, `LLM_API_KEY=` (console.anthropic.com) | Par défaut. `LLM_MODEL` vaut `claude-sonnet-5-6` par défaut. |
 | Claude, votre abonnement Claude | `LLM_PROVIDER=anthropic`, `ENGINE=subscription`, `CLAUDE_CODE_OAUTH_TOKEN=`, `EXTRAS=documents,subscription` | Pas de facture d'API ; quelques secondes de plus par réponse. Voir plus bas. |
 | OpenAI | `LLM_PROVIDER=openai`, `LLM_API_KEY=`, `LLM_MODEL=` | |
 | OpenAI, votre abonnement ChatGPT | `LLM_PROVIDER=openai`, `ENGINE=chatgpt-subscription` | Pas de facture d'API ; quelques secondes de plus par réponse ; vous vous connectez depuis la discussion. [chatgpt-subscription.md](chatgpt-subscription.md). |

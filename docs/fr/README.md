@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 7e147350dc5d2adaf56ee2b26ad2569a6d596669f72a4fbede1c01278c10beb7
+source-sha256: 7e37bc0b29ec54336276de65b2bd088cc9590a217aeb1093967252b555f9258a
 ---
 
 # Lineup
@@ -317,7 +317,7 @@ plus courantes, [.env.example](../../.env.example) les liste toutes avec un comm
 | `AGENT_API_TOKEN` | obligatoire | Le jeton d'accès qu'envoie chaque client. |
 | `LLM_PROVIDER` | `anthropic` | `anthropic`, `openai`, `mistral`, `gemini`, `groq`, `openrouter`, `ollama`, `lmstudio`, `openai-compatible`. |
 | `LLM_API_KEY` | obligatoire, sauf serveurs locaux et abonnement | La clé du fournisseur. |
-| `LLM_MODEL` | `claude-sonnet-5-5` avec Anthropic, sinon obligatoire | Il doit savoir appeler des outils. |
+| `LLM_MODEL` | `claude-sonnet-5-6` avec Anthropic, sinon obligatoire | Il doit savoir appeler des outils. |
 | `LLM_BASE_URL` | celle du fournisseur | L'adresse d'un serveur compatible OpenAI. |
 | `ENGINE`, `CLAUDE_CODE_OAUTH_TOKEN` | `api`, vide | `subscription` : Claude répond sur votre forfait Claude ([docs/subscription.md](subscription.md)) ; `chatgpt-subscription` : ChatGPT sur votre forfait ChatGPT par Codex ([docs/chatgpt-subscription.md](chatgpt-subscription.md)). |
 | `ASSISTANT_NAME`, `USER_NAME` | `Assistant`, vide | Comment il s'appelle, et comment il vous appelle. |

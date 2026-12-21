@@ -29,7 +29,7 @@ ENV = {
     "AGENT_API_TOKEN": AGENT_TOKEN,
     "LLM_PROVIDER": "anthropic",
     "LLM_API_KEY": API_KEY,
-    "LLM_MODEL": "claude-sonnet-5-5",
+    "LLM_MODEL": "claude-sonnet-5-6",
     "ENGINE": "subscription",
     "CLAUDE_CODE_OAUTH_TOKEN": OAUTH,
     "TELEGRAM_BOT_TOKEN": BOT,
@@ -115,7 +115,7 @@ def test_no_secret_token_or_mail_content_is_in_it():
 def test_it_still_says_how_it_runs():
     text = make()
     assert "LLM_PROVIDER = anthropic" in text
-    assert "LLM_MODEL = claude-sonnet-5-5" in text
+    assert "LLM_MODEL = claude-sonnet-5-6" in text
     assert "LLM_API_KEY = (set)" in text and "USER_NAME = (set)" in text
     assert "HUB_ENABLED = true" in text
     assert "tools: get_weather, web_search, read_mail" in text

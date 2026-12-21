@@ -78,7 +78,7 @@ def test_a_job_clones_the_repo_runs_a_turn_and_keeps_its_events(client, monkeypa
             "brief": "Fix it.",
             "repo": "me/shop",
             "branch": "dev",
-            "model": "claude-sonnet-5-5",
+            "model": "claude-sonnet-5-6",
         },
         headers=AUTH,
     )
@@ -90,10 +90,10 @@ def test_a_job_clones_the_repo_runs_a_turn_and_keeps_its_events(client, monkeypa
             "prompt": "Fix it.",
             "cwd": str(tmp_path / "ab12" / "shop"),
             "resume": "",
-            "model": "claude-sonnet-5-5",
+            "model": "claude-sonnet-5-6",
         }
     ]
-    assert data["model"] == "claude-sonnet-5-5"
+    assert data["model"] == "claude-sonnet-5-6"
     assert (tmp_path / "ab12" / "shop" / "CLONED").read_text() == "me/shop@dev"
     assert [(e["n"], e["kind"], e["text"], e["status"]) for e in data["events"]] == [
         (1, "tool", "Bash", ""),
@@ -104,7 +104,7 @@ def test_a_job_clones_the_repo_runs_a_turn_and_keeps_its_events(client, monkeypa
     assert client.get("/jobs/ab12/events?after=2", headers=AUTH).json()["events"][0]["n"] == 3
     saved = json.loads((tmp_path / "jobs" / "ab12.json").read_text())
     assert saved["session_id"] == "sess-1" and saved["status"] == "idle"
-    assert saved["model"] == "claude-sonnet-5-5"
+    assert saved["model"] == "claude-sonnet-5-6"
     assert (
         client.post(
             "/jobs", json={"id": "ab12", "title": "x", "brief": "y"}, headers=AUTH

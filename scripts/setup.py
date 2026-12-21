@@ -487,7 +487,7 @@ def ask_model(p: Prompter, env: dict[str, str], *, docker: bool) -> None:
     if key := p.secret("API key" + (" (if the server wants one)" if provider in KEYLESS else "")):
         env["LLM_API_KEY"] = key
     if provider == "anthropic":
-        env["LLM_MODEL"] = p.ask("Model", "claude-sonnet-5-5")
+        env["LLM_MODEL"] = p.ask("Model", "claude-sonnet-5-6")
         return
     p.say("  Pick a model that supports tool calling (function calling).")
     while not (model := p.ask("Model name, as the provider spells it")):
@@ -516,7 +516,7 @@ def ask_subscription(p: Prompter, env: dict[str, str]) -> None:
         displays = p.choose("The subscription answers (the API the rest)", DISPLAYS, ["chat"])
         if displays != ["chat"]:
             env["SUBSCRIPTION_DISPLAYS"] = ",".join(displays)
-    env["LLM_MODEL"] = p.ask("Model", "claude-sonnet-5-5")
+    env["LLM_MODEL"] = p.ask("Model", "claude-sonnet-5-6")
     # The Agent SDK; Claude Code itself is fetched at the agent's first start (engine_cli.py).
     add_extra(env, "subscription")
 

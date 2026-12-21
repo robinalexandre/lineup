@@ -68,7 +68,7 @@ Time zone (IANA name) [Etc/UTC]: Europe/Paris
   ...
 Provider (number or name) [anthropic]:
 API key (hidden, empty to skip): (a placeholder)
-Model [claude-sonnet-5-5]:
+Model [claude-sonnet-5-6]:
 
 # 3. The home: where you live (weather, travel time, local search results)
 Nearest town or city (empty to skip): Lyon
@@ -95,7 +95,7 @@ Wrote .env (readable by you only):
   AGENT_API_TOKEN = (set)
   LLM_PROVIDER = anthropic
   LLM_API_KEY = (set)
-  LLM_MODEL = claude-sonnet-5-5
+  LLM_MODEL = claude-sonnet-5-6
   ...
 
 Next steps:
@@ -119,7 +119,7 @@ $ scripts/dc ps
 agent Up 2 seconds (health: starting)
 $ scripts/dc logs agent | grep tools:
 ... tools: get_current_datetime, create_reminder, get_weather, get_travel_time, web_search, ...
-... on: model (anthropic, claude-sonnet-5-5), web search (native), web pages, memory (local), journal (365 days), documents
+... on: model (anthropic, claude-sonnet-5-6), web search (native), web pages, memory (local), journal (365 days), documents
 ... off: Claude subscription, investigations, remote browser, calendar, mail, drives, ...
 $ TOKEN=$(grep '^AGENT_API_TOKEN=' .env | cut -d= -f2)
 $ curl -s localhost:8000/health/ha -H "Authorization: Bearer $TOKEN"

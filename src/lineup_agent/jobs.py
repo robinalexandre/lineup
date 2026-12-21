@@ -58,7 +58,7 @@ log = logging.getLogger(__name__)
 RUNNING, IDLE, DONE, FAILED, STOPPED = "running", "idle", "done", "failed", "stopped"
 OPEN = frozenset({RUNNING, IDLE})
 SIMPLE, NORMAL, COMPLEX = "simple", "normal", "complex"
-MODELS = {SIMPLE: "claude-sonnet-5-5", NORMAL: "claude-opus-5-6", COMPLEX: "claude-fable-5-1"}
+MODELS = {SIMPLE: "claude-sonnet-5-6", NORMAL: "claude-opus-5-6", COMPLEX: "claude-fable-5-2"}
 # Until the tracker has timed some: how long a job runs before its first report.
 JOB_SECONDS = {SIMPLE: 10 * 60, NORMAL: 25 * 60, COMPLEX: 45 * 60, "follow_up": 10 * 60}
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")

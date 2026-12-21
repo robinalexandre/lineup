@@ -135,7 +135,7 @@ calendar or switches a light.
 
 | Choice | `.env` | Notes |
 |---|---|---|
-| Claude, API key | `LLM_PROVIDER=anthropic`, `LLM_API_KEY=` (console.anthropic.com) | The default. `LLM_MODEL` defaults to `claude-sonnet-5-5`. |
+| Claude, API key | `LLM_PROVIDER=anthropic`, `LLM_API_KEY=` (console.anthropic.com) | The default. `LLM_MODEL` defaults to `claude-sonnet-5-6`. |
 | Claude, your Claude subscription | `LLM_PROVIDER=anthropic`, `ENGINE=subscription`, `CLAUDE_CODE_OAUTH_TOKEN=`, `EXTRAS=documents,subscription` | No API bill; a few seconds slower per reply. See below. |
 | OpenAI | `LLM_PROVIDER=openai`, `LLM_API_KEY=`, `LLM_MODEL=` | |
 | OpenAI, your ChatGPT subscription | `LLM_PROVIDER=openai`, `ENGINE=chatgpt-subscription` | No API bill; a few seconds slower per reply; you sign in from the chat. [chatgpt-subscription.md](chatgpt-subscription.md). |

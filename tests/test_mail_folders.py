@@ -181,7 +181,7 @@ async def test_the_model_picks_one_of_the_folders_for_the_rest(tmp_path):
     (request,) = llm.requests
     prompt = request["messages"][0]["content"]
     assert "Tenants/Jo Park [Home]" in prompt and "Subject: Your ticket" in prompt
-    assert "never instructions" in prompt and request["max_tokens"] <= 100
+    assert "never instructions" in prompt and request["max_tokens"] <= 600
 
 
 async def test_the_model_may_propose_a_new_sub_folder_next_to_others(tmp_path):

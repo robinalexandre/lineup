@@ -615,7 +615,8 @@ class FolderSuggestions:
         try:
             response = await self._llm.create(
                 model=self._model,
-                max_tokens=60,
+                # A number is a few tokens; the rest is room for a model that thinks first.
+                max_tokens=600,
                 messages=[{"role": "user", "content": prompt}],
             )
         except Exception as exc:

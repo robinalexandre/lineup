@@ -89,7 +89,7 @@ BACKGROUND_DENIED = (
 )
 # The relay: a short Claude Code turn that hands the user's message to another session of
 # this container through cross-session messaging (SendMessage, to the session's inbox).
-RELAY_MODEL = os.environ.get("CODER_RELAY_MODEL", "claude-sonnet-5-5")
+RELAY_MODEL = os.environ.get("CODER_RELAY_MODEL", "claude-sonnet-5-6")
 RELAY_TOOLS = ["SendMessage", "ToolSearch"]
 RELAY_SECONDS = 120
 RELAY_PROMPT = """Your only job: deliver a message to another Claude Code session, unchanged.

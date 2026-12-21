@@ -480,7 +480,7 @@ def test_the_answers_write_the_env_the_terminal_wizard_writes(page):
         "COMPOSE_FILE": "docker-compose.yml:compose/deploy.yml",
         "LLM_PROVIDER": "anthropic",
         "LLM_API_KEY": API_KEY,
-        "LLM_MODEL": "claude-sonnet-5-5",
+        "LLM_MODEL": "claude-sonnet-5-6",
         "ASSISTANT_NAME": "Jo",
         "USER_NAME": "Sam",
         "LANGUAGE": "fr",

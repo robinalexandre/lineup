@@ -12,7 +12,7 @@ const KEY_PAGES = {
   groq: 'https://console.groq.com/keys',
   openrouter: 'https://openrouter.ai/keys',
 };
-const DEFAULT_MODEL = { anthropic: 'claude-sonnet-5-5', 'claude-subscription': 'claude-sonnet-5-5' };
+const DEFAULT_MODEL = { anthropic: 'claude-sonnet-5-6', 'claude-subscription': 'claude-sonnet-5-6' };
 const STEPS = ['you', 'model', 'home', 'features', 'pair'];
 
 let words = {};

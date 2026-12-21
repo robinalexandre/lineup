@@ -172,15 +172,15 @@ struct MockDatabase: Sendable {
         providers: [
             ModelProvider(
                 id: "anthropic", name: "Anthropic (Claude)", engines: [.api, .claudePlan], modelRequired: false,
-                defaultModel: "claude-sonnet-5-5"),
+                defaultModel: "claude-sonnet-5-6"),
             ModelProvider(id: "openai", name: "OpenAI", engines: [.api, .chatGPTPlan]),
             ModelProvider(id: "mistral", name: "Mistral"),
             ModelProvider(id: "ollama", name: "Ollama", needsKey: false, local: true, defaultURL: "http://localhost:11434/v1"),
         ],
         models: [
             AssistantModel(
-                id: "server", label: "Anthropic (Claude) claude-sonnet-5-5", provider: "anthropic",
-                providerName: "Anthropic (Claude)", model: "claude-sonnet-5-5", source: "server", active: true, hasAPIKey: true,
+                id: "server", label: "Anthropic (Claude) claude-sonnet-5-6", provider: "anthropic",
+                providerName: "Anthropic (Claude)", model: "claude-sonnet-5-6", source: "server", active: true, hasAPIKey: true,
                 removable: false),
             AssistantModel(
                 id: "mdl_0a1b2c3d", label: "Maison", provider: "ollama", providerName: "Ollama", model: "llama3.1:8b",

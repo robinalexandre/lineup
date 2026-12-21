@@ -7433,7 +7433,7 @@ memory and every feature stay as they are.
   model of `.env` answers from the next turn, turned off or not; turned on again, the model
   picked answers again. The Models row of `GET /features` names that model in its
   `description` ("When off, the server's model answers: Anthropic (Claude)
-  claude-sonnet-5-5.").
+  claude-sonnet-5-6.").
 - **The server's address.** `base_url` of `server` is `.env`'s `LLM_BASE_URL` without a login,
   a query or a fragment: scheme, host, port and path only.
 - **Secrets go one way.** `api_key` and `token` are sent once, in a request body, and kept on
@@ -7469,7 +7469,7 @@ Provider = {
   "local": false,                             // takes a base_url
   "default_url": "http://localhost:11434/v1" | null, // a hint, for a local one
   "model_required": true,                     // false for anthropic (its default below)
-  "default_model": "claude-sonnet-5-5" | null
+  "default_model": "claude-sonnet-5-6" | null
 }
 Model = {
   "id": "server" | "mdl_1a2b3c4d",

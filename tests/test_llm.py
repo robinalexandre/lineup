@@ -187,7 +187,7 @@ def provider_env(monkeypatch, **env):
 
 def test_settings_per_provider(monkeypatch):
     settings = provider_env(monkeypatch, LLM_API_KEY="sk-test")
-    assert (settings.llm_provider, settings.llm_model) == ("anthropic", "claude-sonnet-5-5")
+    assert (settings.llm_provider, settings.llm_model) == ("anthropic", "claude-sonnet-5-6")
     settings = provider_env(monkeypatch, LLM_PROVIDER="Ollama", LLM_MODEL="some-local-model")
     assert settings.llm_provider == "ollama" and settings.llm_api_key is None
     with pytest.raises(ValueError, match="needs LLM_API_KEY"):
