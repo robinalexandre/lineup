@@ -241,7 +241,7 @@ private struct BankRow: View {
 
 // MARK: The consent
 
-/// The bank's consent page, opened in `ASWebAuthenticationSession` on the hub's own callback,
+/// The bank's consent page, opened in `ASWebAuthenticationSession` on the app's `hub://` scheme,
 /// and the hub read every three seconds until the consent is given, refused or run out. Closing
 /// the page leaves the flow waiting: the bank may still answer, and Annuler gives it up.
 struct BankConsentView: View {
@@ -253,7 +253,7 @@ struct BankConsentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
-    @State private var opening = false
+    @State private var session: Task<Void, Never>?
     @State private var opened = false
     @State private var error: APIError?
     @State private var failure: String?
@@ -270,8 +270,8 @@ struct BankConsentView: View {
                             .foregroundStyle(.secondary)
                     }
                     if opened, flow.authorizeURL != nil {
-                        Button(BankingCopy.string("banking.flow.open"), systemImage: "safari") { Task { await open() } }
-                            .disabled(opening)
+                        Button(BankingCopy.string("banking.flow.open"), systemImage: "safari") { open() }
+                            .disabled(session != nil)
                     }
                     Button(CommonCopy.cancel, role: .cancel) { Task { await cancel() } }
                 case .done:
@@ -298,8 +298,9 @@ struct BankConsentView: View {
         #endif
         .navigationBarBackButtonHidden(flow.status == .waiting)
         .task(id: flow.id) {
-            await open()
+            open()
             await follow()
+            session?.cancel()
         }
     }
 
@@ -309,31 +310,48 @@ struct BankConsentView: View {
         return BankingCopy.string("banking.flow.waiting.until \(time)")
     }
 
-    /// The bank's page. The session ends on the hub's callback, whose `flow` must be this one's;
-    /// closed by the user, the flow keeps waiting here.
-    private func open() async {
-        guard flow.status == .waiting, !opening, let page = flow.authorizeURL else { return }
-        opening = true
-        defer { opening = false; opened = true }
+    /// The bank's page, beside the reading of the flow: the hub sends the browser back to
+    /// `hub://banking/consent`, which ends the session; an older hub sends it to its web path
+    /// instead, so `follow()` cancels the session (closing the page) once the flow is no longer
+    /// waiting. Closed by the user, the flow keeps waiting here.
+    private func open() {
+        guard flow.status == .waiting, session == nil, let page = flow.authorizeURL else { return }
         failure = nil
         // The demo's bank gives its consent by itself: its page is not opened.
-        if model.mode.isMock { return }
-        guard page.scheme == "https", let host = model.pairing.host.flatMap(BankConsent.callbackHost(pairedHost:)) else {
+        if model.mode.isMock {
+            opened = true
+            return
+        }
+        guard page.scheme == "https" else {
             failure = BankingCopy.string("banking.flow.no_callback")
             return
         }
+        session = Task { await authenticate(page) }
+    }
+
+    private func authenticate(_ page: URL) async {
+        defer {
+            session = nil
+            opened = true
+        }
         do {
             let callback = try await webAuthenticationSession.authenticate(
-                using: page, callback: .https(host: host, path: BankConsent.callbackPath), preferredBrowserSession: .ephemeral,
+                using: page, callback: .customScheme(BankConsent.appScheme), preferredBrowserSession: .ephemeral,
                 additionalHeaderFields: [:])
-            let returned = try BankConsent.flowID(from: callback, host: host)
-            if returned != flow.id { failure = BankingCopy.string("banking.flow.wrong_flow") }
-            await read()
+            if try BankConsent.flowID(fromApp: callback) != flow.id {
+                withAnimation { failure = BankingCopy.string("banking.flow.wrong_flow") }
+            }
         } catch is BankConsent.CallbackError {
             withAnimation { failure = BankingCopy.string("banking.flow.wrong_flow") }
-        } catch {
+        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             // Closed by the user: the bank may still answer, the hub is read on.
+        } catch {
+            // Cancelled because the flow ended is no failure; anything else is shown.
+            if !Task.isCancelled, !(error is CancellationError), flow.status == .waiting {
+                withAnimation { failure = BankingCopy.string("banking.flow.open_failed") }
+            }
         }
+        await read()
     }
 
     private func follow() async {
@@ -360,6 +378,7 @@ struct BankConsentView: View {
     }
 
     private func cancel() async {
+        session?.cancel()
         let id = flow.id
         _ = try? await banking.client.send(Routes.Banking.cancelFlow(id))
         flow.status = .declined

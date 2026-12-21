@@ -49,6 +49,7 @@ from lineup_agent.apple_health import AppleHealthWorkouts, HealthStore
 from lineup_agent.automations import FILE as AUTOMATIONS_FILE
 from lineup_agent.automations import AutomationRunner, AutomationStore, Jobs
 from lineup_agent.autonomy import Autonomy
+from lineup_agent.banking import APP_RETURN_URL as BANKING_APP_RETURN_URL
 from lineup_agent.banking import CALLBACK_PATH as BANKING_CALLBACK_PATH
 from lineup_agent.banking import WEB_RETURN_PATH as BANKING_RETURN_PATH
 from lineup_agent.banking import Banking, BankStore
@@ -5677,15 +5678,17 @@ async def banking_callback(
 ) -> Response:
     """Where the bank sends the browser back after a consent (hub_banking.py): only a
     waiting flow's single-use state lets the code in. Then on to the app's Bank accounts
-    screen, which reads how the flow ended."""
+    screen, which reads how the flow ended; a flow the native app started goes back to the
+    app's own URL scheme, which closes its sign-in sheet."""
     banking: Banking | None = getattr(request.app.state, "banking", None)
     flow = await banking.callback(state, code, error) if banking and state else None
     if flow is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
+    back = BANKING_APP_RETURN_URL if flow.return_to == "app" else BANKING_RETURN_PATH
     return Response(
         status_code=status.HTTP_303_SEE_OTHER,
         headers={
-            "Location": f"{BANKING_RETURN_PATH}?flow={flow.id}",
+            "Location": f"{back}?flow={flow.id}",
             "Cache-Control": "no-store",
             "Referrer-Policy": "no-referrer",
         },

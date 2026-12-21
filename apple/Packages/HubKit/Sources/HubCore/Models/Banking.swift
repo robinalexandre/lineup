@@ -390,25 +390,29 @@ public struct BankConnectionResponse: Codable, Hashable, Sendable {
 // MARK: Requests
 
 /// `POST /banking/connections`: the bank, the kind of customer when it signs in both, and the
-/// connection a renewal replaces.
+/// connection a renewal replaces. `returnTo` `app` has the hub send the browser back to
+/// `hub://banking/consent` (an older hub ignores it and sends it to its web path).
 public struct BankConnectStart: Codable, Hashable, Identifiable, Sendable {
     public var bank: String
     public var country: String
     public var psuType: String?
     public var renews: String?
+    public var returnTo: String?
 
     public var id: String { renews ?? "\(country)/\(bank)" }
 
-    public init(bank: String, country: String, psuType: String? = nil, renews: String? = nil) {
+    public init(bank: String, country: String, psuType: String? = nil, renews: String? = nil, returnTo: String? = "app") {
         self.bank = bank
         self.country = country
         self.psuType = psuType
         self.renews = renews
+        self.returnTo = returnTo
     }
 
     enum CodingKeys: String, CodingKey {
         case bank, country, renews
         case psuType = "psu_type"
+        case returnTo = "return_to"
     }
 }
 

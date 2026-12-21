@@ -116,6 +116,7 @@ async def connect_bank(request: Request, me: AppDevice) -> Response:
             str(body.get("country") or ""),
             str(body.get("psu_type") or "") or None,
             renews=str(body["renews"]) if body.get("renews") else None,
+            return_to=str(body["return_to"]) if body.get("return_to") else None,
         )
     except BankingError as exc:
         raise _error(exc) from None

@@ -110,6 +110,33 @@ async def test_the_screen_connects_lists_refreshes_and_removes(hub):
     assert app.state.banking.provider.revoked == ["sess-ok"]
 
 
+async def test_a_consent_started_by_the_app_goes_back_to_the_app(hub):
+    http, app = hub
+    bare = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://hub")
+    async with bare:
+        for params in ({"code": "ok"}, {"error": "access_denied"}):
+            started = await http.post(
+                f"{BASE}/banking/connections",
+                json={"bank": "Crédit Agricole Normandie", "country": "FR", "return_to": "app"},
+            )
+            flow = started.json()["flow"]
+            state = flow["authorize_url"].split("state=")[1]
+            back = await bare.get(CALLBACK_PATH, params={"state": state, **params})
+            assert back.status_code == 303
+            assert back.headers["Location"] == f"hub://banking/consent?flow={flow['id']}"
+        declined = (await http.get(f"{BASE}/banking/flows/{flow['id']}")).json()["flow"]
+        assert declined["status"] == "declined"
+
+        # Anything but "app" is ignored: the web path, as an old server would answer.
+        other = await http.post(
+            f"{BASE}/banking/connections",
+            json={"bank": "Boursorama", "country": "FR", "return_to": "elsewhere"},
+        )
+        state = other.json()["flow"]["authorize_url"].split("state=")[1]
+        back = await bare.get(CALLBACK_PATH, params={"state": state, "code": "ok"})
+        assert back.headers["Location"].startswith("/lineup/settings/banking?flow=")
+
+
 async def test_without_the_feature_every_route_is_not_found(hub):
     http, app = hub
     app.state.banking = None

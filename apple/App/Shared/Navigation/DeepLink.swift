@@ -97,6 +97,11 @@ enum DeepLink: Hashable, Sendable {
         case "tools" where segments.isEmpty:
             self = .route(.settings(.tools))
             return
+        case "banking" where segments.isEmpty || segments == ["consent"]:
+            // `hub://banking/consent` is where the hub sends a bank's consent back: the sign-in
+            // sheet catches it, and outside one it just opens Bank accounts, which reads the flows.
+            self = .route(.settings(.section(.banking)))
+            return
         case "repos" where segments.isEmpty:
             self = .route(.dev(.repos(nil)))
             return

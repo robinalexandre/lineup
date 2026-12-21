@@ -191,5 +191,11 @@ describe('the bank setup, step by step', () => {
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path.startsWith('/hub/v1/restart'))).toBe(true));
     const link = await screen.findByRole('link', { name: 'Ouvrir Comptes bancaires' }, { timeout: 6000 });
     expect(link).toHaveAttribute('href', '/lineup/settings/banking');
+
+    // The last step says the console only activated the application, and connects a bank here.
+    const last = await screen.findByTestId('banking-setup-connect');
+    expect(within(last).getByText(/a seulement activé l’application/)).toBeInTheDocument();
+    await userEvent.click(within(last).getByRole('button', { name: 'Connecter ma banque' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
   }, 10_000);
 });

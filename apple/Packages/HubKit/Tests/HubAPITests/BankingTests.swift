@@ -44,7 +44,9 @@ struct BankingTests {
         #expect(banks.routeDescription == "GET /banking/banks" && query(banks)["country"] == "FR" && query(banks)["q"] == "crédit")
         let connect = Routes.Banking.connect(BankConnectStart(bank: "Qonto", country: "FR", psuType: "business", renews: "bank_1"))
         #expect(connect.routeDescription == "POST /banking/connections")
-        #expect(bodyObject(connect.body) as NSDictionary == ["bank": "Qonto", "country": "FR", "psu_type": "business", "renews": "bank_1"] as NSDictionary)
+        #expect(
+            bodyObject(connect.body) as NSDictionary
+                == ["bank": "Qonto", "country": "FR", "psu_type": "business", "renews": "bank_1", "return_to": "app"] as NSDictionary)
         #expect(Routes.Banking.flow("bf_1").routeDescription == "GET /banking/flows/bf_1")
         #expect(Routes.Banking.cancelFlow("bf_1").routeDescription == "DELETE /banking/flows/bf_1")
         #expect(Routes.Banking.refresh("bank_1").routeDescription == "POST /banking/connections/bank_1/refresh")
@@ -60,6 +62,15 @@ struct BankingTests {
         }
         #expect(throws: BankConsent.CallbackError.noFlow) {
             try BankConsent.flowID(from: URL(string: "https://hub.example.com/lineup/settings/banking")!, host: "hub.example.com")
+        }
+
+        #expect(BankConsent.appScheme == "hub")
+        #expect(try BankConsent.flowID(fromApp: URL(string: "hub://banking/consent?flow=bf_12")!) == "bf_12")
+        #expect(throws: BankConsent.CallbackError.wrongAddress) {
+            try BankConsent.flowID(fromApp: URL(string: "hub://pr/consent?flow=bf_12")!)
+        }
+        #expect(throws: BankConsent.CallbackError.noFlow) {
+            try BankConsent.flowID(fromApp: URL(string: "hub://banking/consent")!)
         }
     }
 

@@ -56,6 +56,11 @@ const fr = {
     running: 'Le connecteur bancaire tourne.',
     open: 'Ouvrir Comptes bancaires',
   },
+  step5: {
+    title: `Dernière étape${NNBSP}: connecte ta banque`,
+    body: 'Lier des comptes dans la console Enable Banking a seulement activé l’application. Lineup a besoin de son propre consentement de ta banque, une fois, valable 90 jours.',
+    connect: 'Connecter ma banque',
+  },
   error: {
     invalid: 'Un identifiant d’application ressemble à 1a2b3c4d-5e6f-… : copie-le depuis la console.',
     noKey: 'Les clés du serveur manquent : recharge la page.',
@@ -115,6 +120,11 @@ const en: typeof fr = {
     waiting: 'The server is restarting…',
     running: 'The bank connector is running.',
     open: 'Open Bank accounts',
+  },
+  step5: {
+    title: 'Last step: connect your bank',
+    body: 'Linking accounts in the Enable Banking console only activated the application. Lineup needs its own consent from your bank, once, valid 90 days.',
+    connect: 'Connect my bank',
   },
   error: {
     invalid: 'An application ID looks like 1a2b3c4d-5e6f-…: copy it from the console.',
@@ -176,6 +186,11 @@ const es: typeof fr = {
     running: 'El conector bancario está en marcha.',
     open: 'Abrir Cuentas bancarias',
   },
+  step5: {
+    title: 'Último paso: conecta tu banco',
+    body: 'Vincular cuentas en la consola de Enable Banking solo activó la aplicación. Lineup necesita su propio consentimiento de tu banco, una vez, válido 90 días.',
+    connect: 'Conectar mi banco',
+  },
   error: {
     invalid: 'Un ID de aplicación se parece a 1a2b3c4d-5e6f-…: cópialo desde la consola.',
     noKey: 'Faltan las claves del servidor: recarga la página.',
@@ -234,6 +249,11 @@ const zh: typeof fr = {
     waiting: '服务器正在重启…',
     running: '银行连接器正在运行。',
     open: '打开“银行账户”',
+  },
+  step5: {
+    title: '最后一步：连接你的银行',
+    body: '在 Enable Banking 控制台中关联账户只是激活了应用。Lineup 需要你的银行单独授权一次，有效期 90 天。',
+    connect: '连接我的银行',
   },
   error: {
     invalid: '应用 ID 形如 1a2b3c4d-5e6f-…：请从控制台复制。',
