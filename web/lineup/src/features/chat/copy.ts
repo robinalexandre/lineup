@@ -102,6 +102,10 @@ const fr = {
     pause: 'Pause',
     tooShort: 'Trop court : maintiens un peu plus longtemps.',
   },
+  files: {
+    save: (name: string) => `Enregistrer ${name}`,
+    failed: 'Le fichier n’a pas pu être chargé. Touche pour réessayer.',
+  },
   card: {
     title: (count: number) =>
       count === 0
@@ -299,6 +303,10 @@ const en: typeof fr = {
     pause: 'Pause',
     tooShort: 'Too short: hold a little longer.',
   },
+  files: {
+    save: (name: string) => `Save ${name}`,
+    failed: 'The file could not be loaded. Tap to try again.',
+  },
   card: {
     title: (count: number) =>
       count === 0
@@ -495,6 +503,10 @@ const es: typeof fr = {
     pause: 'Pausa',
     tooShort: 'Demasiado corto: mantén pulsado un poco más.',
   },
+  files: {
+    save: (name: string) => `Guardar ${name}`,
+    failed: 'No se ha podido cargar el archivo. Toca para volver a intentarlo.',
+  },
   card: {
     title: (count: number) =>
       count === 0
@@ -690,6 +702,10 @@ const zh: typeof fr = {
     play: '播放',
     pause: '暂停',
     tooShort: '太短了：多按住一会儿。',
+  },
+  files: {
+    save: (name: string) => `保存 ${name}`,
+    failed: '无法加载文件。点按重试。',
   },
   card: {
     title: (count: number) => (count === 0 ? '建议的操作' : `${count} 个操作等你同意`),

@@ -5923,7 +5923,7 @@ route answers `404 not_found` while it is off.
 | `POST /chat/proposals/approve` | `{"thread": "lineup", "items": [{"number": 3, "rev": "…"}]}`, `Idempotency-Key`. An item with an `email` card also carries `"email": "<the card's digest>"`, sent only by an app that drew that card (§27) | `200 {"outcome": Outcome}`. `409 card_unseen` when an email item lacks its card's digest (an older app, or a card it could not draw): nothing runs |
 | `POST /chat/proposals/decline` | the same | `200 {"outcome": Outcome}` |
 | `POST /chat/choices/{id}` | `{"selected": [string]}` | `202 {"turn": Turn}` |
-| `GET /chat/files/{sha256}` | | The file, `Cache-Control: private, max-age=31536000, immutable` |
+| `GET /chat/files/{sha256}` | | The file, `Cache-Control: private, max-age=31536000, immutable`; `Content-Disposition` (`inline` for pictures and audio, `attachment` otherwise) gives its name as `filename` (ASCII, other characters as `_`) and exactly as `filename*` (RFC 5987, UTF-8) |
 
 ```json
 Thread = {"id": "lineup", "label": "Lineup", "working": false, "turn": "t_…" | null,

@@ -2270,6 +2270,36 @@
         }
       }
     },
+    "chat.file.failed" : {
+      "comment" : "A document of the chat could not be loaded; under its chip.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The file could not be loaded. Tap to try again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se ha podido cargar el archivo. Toca para volver a intentarlo." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le fichier n’a pas pu être chargé. Touche pour réessayer." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "无法加载文件。点按重试。" } }
+      }
+    },
+    "chat.file.open.hint" : {
+      "comment" : "A document of the chat, the VoiceOver hint of its chip.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Opens the file to read, share or save it to Files" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abre el archivo para leerlo, compartirlo o guardarlo en Archivos" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvre le fichier pour le lire, le partager ou l’enregistrer dans Fichiers" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "打开文件以阅读、共享或存储到“文件”" } }
+      }
+    },
+    "chat.file.share" : {
+      "comment" : "A picture of the chat opened full size: the button to share or save it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Share" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Compartir" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Partager" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "共享" } }
+      }
+    },
     "chat.reply" : {
       "comment" : "Swipe action and context-menu item on a message: reply to it.",
       "extractionState" : "manual",

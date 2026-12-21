@@ -1,5 +1,6 @@
 import HubCore
 import HubDesign
+import QuickLook
 import SwiftUI
 
 /// One message of the thread, drawn by its kind (API §20.2).
@@ -344,8 +345,7 @@ struct FileGrid: View {
                 if file.isAudio {
                     VoiceNoteView(file: file, isUser: false)
                 } else {
-                    Chip(file.name, symbol: Self.symbol(for: file.mimetype))
-                        .accessibilityLabel("\(file.name), \(ChatCopy.fileSize(file.size))")
+                    ChatDocument(file: file)
                 }
             }
         }
@@ -362,10 +362,58 @@ struct FileGrid: View {
     }
 }
 
-/// A picture of the chat, opened full size on tap.
+/// A document of the chat, opened in Quick Look on tap: its Share button saves it to Files or
+/// sends it on.
+private struct ChatDocument: View {
+    let file: ChatFile
+    @Environment(ChatStore.self) private var store
+    @State private var preview: URL?
+    @State private var isLoading = false
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: Spacing.xxs) {
+            Button {
+                Task { await open() }
+            } label: {
+                HStack(spacing: Spacing.xs) {
+                    Chip(file.name, symbol: FileGrid.symbol(for: file.mimetype))
+                    if isLoading { ProgressView().controlSize(.small) }
+                }
+                .frame(minHeight: HubSize.touchTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isLoading)
+            .accessibilityLabel("\(file.name), \(ChatCopy.fileSize(file.size))")
+            .accessibilityHint(ChatCopy.string("chat.file.open.hint"))
+            if failed {
+                Text(ChatCopy.string("chat.file.failed"))
+                    .font(.hub.meta)
+                    .foregroundStyle(Color.hub.statusAttentionText)
+            }
+        }
+        .quickLookPreview($preview)
+    }
+
+    private func open() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            preview = try await store.savedCopy(of: file)
+            failed = false
+        } catch {
+            failed = true
+        }
+    }
+}
+
+/// A picture of the chat, opened full size on tap, with a Share button to save it.
 private struct ChatPicture: View {
     let file: ChatFile
+    @Environment(ChatStore.self) private var store
     @State private var isOpen = false
+    @State private var saved: URL?
 
     var body: some View {
         Button {
@@ -386,7 +434,15 @@ private struct ChatPicture: View {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(CommonCopy.done) { isOpen = false }
                         }
+                        if let saved {
+                            ToolbarItem(placement: .primaryAction) {
+                                ShareLink(item: saved) {
+                                    Label(ChatCopy.string("chat.file.share"), systemImage: "square.and.arrow.up")
+                                }
+                            }
+                        }
                     }
+                    .task(id: file.sha256) { saved = try? await store.savedCopy(of: file) }
             }
             #if os(macOS)
                 .frame(minWidth: 520, minHeight: 520)

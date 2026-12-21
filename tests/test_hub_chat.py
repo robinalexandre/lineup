@@ -6,6 +6,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import ANY
+from urllib.parse import unquote
 
 import httpx
 import pytest
@@ -17,7 +18,7 @@ from lineup_agent import hub_chat
 from lineup_agent.agent import Agent
 from lineup_agent.chat import VOICE_NOTE
 from lineup_agent.chat_session import RESUME_TAG, ChatSession
-from lineup_agent.conversations import Conversation, ConversationStore
+from lineup_agent.conversations import Attachment, Conversation, ConversationStore
 from lineup_agent.hub import RateLimiter, install
 from lineup_agent.hub_chat import AppChat, AppSession, ChatLog, proposal_rev, sse
 from lineup_agent.hub_space import SpaceSettings
@@ -633,6 +634,29 @@ async def test_a_file_reaches_the_model_and_taints_the_turn(rig):
     got = await rig.get(f"/chat/files/{sent['sha256']}")
     assert got.status_code == 200 and got.content == b"invoice text"
     assert got.headers["content-disposition"].startswith("attachment")
+
+
+@pytest.mark.parametrize(
+    ("name", "mimetype", "kind", "plain"),
+    [
+        ("Report 2026 v2.pdf", "application/pdf", "attachment", "Report 2026 v2.pdf"),
+        ("Bilan d'œuvre € 東京.pdf", "application/pdf", "attachment", "Bilan d__uvre _ __.pdf"),
+        ("chart.png", "image/png", "inline", "chart.png"),
+    ],
+)
+async def test_a_file_the_assistant_sent_downloads_under_its_own_name(
+    rig, name, mimetype, kind, plain
+):
+    await rig.chat.send_file(Attachment(name, mimetype, b"%PDF-1.7 data"))
+    (message,) = await rig.messages()
+    (file,) = message["files"]
+    got = await rig.get(f"/chat/files/{file['sha256']}")
+    assert got.status_code == 200 and got.content == b"%PDF-1.7 data"
+    assert got.headers["content-type"].startswith(mimetype)
+    disposition = got.headers["content-disposition"]
+    assert disposition.startswith(f'{kind}; filename="{plain}"; ')
+    encoded = disposition.split("filename*=UTF-8''", 1)[1]
+    assert unquote(encoded) == file["name"]
 
 
 async def test_a_running_turn_is_cancelled_and_what_it_parked_dropped(rig):

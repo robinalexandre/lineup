@@ -9,10 +9,11 @@ import { Markdown } from '../handoffs/Markdown';
 import { clockOf, size } from './chatModel';
 import { chatCopy } from './copy';
 import { ProposalCard } from './ProposalCard';
+import { saveFile } from './saveFile';
 
-/** A file of the thread, fetched with the token like any call, as an object URL. */
-function useFileUrl(file: ChatFile | null): string | null {
-  const [url, setUrl] = useState<string | null>(null);
+/** A file of the thread, fetched with the token like any call, kept as a blob and its object URL. */
+function useFileBlob(file: ChatFile | null): { blob: Blob; url: string } | null {
+  const [loaded, setLoaded] = useState<{ blob: Blob; url: string } | null>(null);
   useEffect(() => {
     if (!file) return;
     let made: string | null = null;
@@ -21,7 +22,7 @@ function useFileUrl(file: ChatFile | null): string | null {
       .then((blob) => {
         if (!live) return;
         made = URL.createObjectURL(blob);
-        setUrl(made);
+        setLoaded({ blob, url: made });
       })
       .catch(() => undefined);
     return () => {
@@ -29,36 +30,75 @@ function useFileUrl(file: ChatFile | null): string | null {
       if (made) URL.revokeObjectURL(made);
     };
   }, [file]);
-  return url;
+  return loaded;
+}
+
+function useFileUrl(file: ChatFile | null): string | null {
+  return useFileBlob(file)?.url ?? null;
 }
 
 function ImageFile({ file }: { file: ChatFile }) {
-  const url = useFileUrl(file);
+  const loaded = useFileBlob(file);
   return (
-    <a className="chat-image" href={url ?? undefined} target="_blank" rel="noopener noreferrer" aria-label={file.name}>
-      {url ? <img src={url} alt={file.name} loading="lazy" /> : <span className="chat-image__placeholder" />}
-    </a>
+    <div className="chat-image">
+      <a href={loaded?.url} target="_blank" rel="noopener noreferrer" aria-label={file.name}>
+        {loaded ? <img src={loaded.url} alt={file.name} loading="lazy" /> : <span className="chat-image__placeholder" />}
+      </a>
+      {loaded ? (
+        <button
+          type="button"
+          className="chat-image__save button button--icon"
+          aria-label={chatCopy.files.save(file.name)}
+          title={chatCopy.files.save(file.name)}
+          onClick={() => void saveFile(loaded.blob, file.name)}
+        >
+          <Icon name="download" size={14} />
+        </button>
+      ) : null}
+    </div>
   );
 }
 
+/** A document of the thread: a tap shares or downloads it, as many times as wanted. */
 function DocumentFile({ file }: { file: ChatFile }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const kept = useRef<Blob | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const open = async () => {
-    if (url) return;
-    const blob = await chatFile(hub, file.sha256);
-    const made = URL.createObjectURL(blob);
-    setUrl(made);
-    const link = document.createElement('a');
-    link.href = made;
-    link.download = file.name;
-    link.click();
+    if (busy) return;
+    setFailed(false);
+    if (!kept.current) {
+      setBusy(true);
+      try {
+        kept.current = await chatFile(hub, file.sha256);
+      } catch {
+        setFailed(true);
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+    await saveFile(kept.current, file.name);
   };
   return (
-    <button type="button" className="chat-file" onClick={() => void open()}>
-      <Icon name="paperclip" size={14} />
-      <span className="chat-file__name">{file.name}</span>
-      <span className="chat-file__size t-caption">{size(file.size)}</span>
-    </button>
+    <div className="chat-file-wrap">
+      <button
+        type="button"
+        className="chat-file"
+        onClick={() => void open()}
+        aria-busy={busy}
+        aria-label={`${chatCopy.files.save(file.name)}, ${size(file.size)}`}
+      >
+        <Icon name={busy ? 'running' : 'download'} size={14} />
+        <span className="chat-file__name">{file.name}</span>
+        <span className="chat-file__size t-caption">{size(file.size)}</span>
+      </button>
+      {failed ? (
+        <p className="chat-file__failed t-footnote" role="alert">
+          {chatCopy.files.failed}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
