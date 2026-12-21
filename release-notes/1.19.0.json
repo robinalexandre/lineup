@@ -1,0 +1,25 @@
+{
+  "version": "1.19.0",
+  "notes": {
+    "en": [
+      "Bank accounts: set it up step by step in Settings. Your server makes its keys; you just create the app at Enable Banking and paste its ID.",
+      "Bank accounts: the setup checks the application with Enable Banking and tells you what is still missing, then turns the feature on for you.",
+      "Bank accounts: the certificate and the redirect address to register come ready to copy or download, on iPhone, Mac and the web app."
+    ],
+    "fr": [
+      "Comptes bancaires : configure-les pas à pas dans les Réglages. Ton serveur crée ses clés ; tu crées juste l’app chez Enable Banking et colles son identifiant.",
+      "Comptes bancaires : la configuration vérifie l’application auprès d’Enable Banking, te dit ce qui manque encore, puis active la fonctionnalité pour toi.",
+      "Comptes bancaires : le certificat et l’adresse de retour à enregistrer sont prêts à copier ou télécharger, sur iPhone, Mac et l’app web."
+    ],
+    "es": [
+      "Cuentas bancarias: configura la conexión paso a paso en Ajustes. Tu servidor crea sus claves; tú solo creas la aplicación en Enable Banking y pegas su ID.",
+      "Cuentas bancarias: la configuración comprueba la aplicación con Enable Banking, te dice lo que aún falta y luego activa la función por ti.",
+      "Cuentas bancarias: el certificado y la dirección de retorno que hay que registrar están listos para copiar o descargar, en iPhone, Mac y la app web."
+    ],
+    "zh-Hans": [
+      "银行账户：在“设置”中分步设置连接。你的服务器会自行生成密钥；你只需在 Enable Banking 创建应用并粘贴其 ID。",
+      "银行账户：设置过程会向 Enable Banking 核对应用，告诉你还缺什么，然后为你开启该功能。",
+      "银行账户：需要登记的证书和回调地址可直接复制或下载，适用于 iPhone、Mac 和网页应用。"
+    ]
+  }
+}
