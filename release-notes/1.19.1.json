@@ -1,0 +1,25 @@
+{
+  "version": "1.19.1",
+  "notes": {
+    "en": [
+      "Bank accounts: once set up, the Bank accounts screen opens instead of saying the feature is turned off.",
+      "Bank accounts: your connected banks and their balances show on iPhone, Mac and the web app right after the setup.",
+      "Bank accounts: nothing to redo, your setup and your keys are kept."
+    ],
+    "fr": [
+      "Comptes bancaires : une fois configurés, l’écran Comptes bancaires s’ouvre au lieu de dire que la fonctionnalité est coupée.",
+      "Comptes bancaires : tes banques connectées et leurs soldes s’affichent sur iPhone, Mac et l’app web juste après la configuration.",
+      "Comptes bancaires : rien à refaire, ta configuration et tes clés sont gardées."
+    ],
+    "es": [
+      "Cuentas bancarias: una vez configuradas, la pantalla Cuentas bancarias se abre en lugar de decir que la función está desactivada.",
+      "Cuentas bancarias: tus bancos conectados y sus saldos aparecen en iPhone, Mac y la app web justo después de configurarlas.",
+      "Cuentas bancarias: no hay que rehacer nada, se conservan tu configuración y tus claves."
+    ],
+    "zh-Hans": [
+      "银行账户：设置完成后，会直接打开“银行账户”页面，不再提示该功能已关闭。",
+      "银行账户：设置后即可在 iPhone、Mac 和网页应用中看到已连接的银行及其余额。",
+      "银行账户：无需重新设置，你的配置和密钥都会保留。"
+    ]
+  }
+}
