@@ -171,6 +171,9 @@ ENVIRONMENTS = ("sandbox", "production")
 MODES = ("off", "direct", "relay")
 # The thread every push without its text is grouped in.
 HIDDEN_THREAD = "hub"
+# The conversation's pushes carry ``hub.thread`` set to this, with their text or without it,
+# so the app can clear them from the Notification Center once the chat is open.
+CHAT_THREAD = "chat"
 # A reminder's moment: a day, or a day and a time.
 MOMENT = re.compile(r"\A\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?\Z")
 _HHMM = re.compile(r"\A([01]\d|2[0-3]):[0-5]\d\Z")
@@ -1319,6 +1322,8 @@ def alert_payload(
         hub.update({"kind": event.kind, "space": event.space, "id": event.item_id})
         if event.url:
             hub["url"] = event.url
+    if event.family == "chat":
+        hub["thread"] = CHAT_THREAD
     return {"aps": aps, "hub": hub}
 
 

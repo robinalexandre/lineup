@@ -225,13 +225,23 @@ final class Notifications {
         removeDelivered { NotificationSweep.opening(links, in: $0) }
     }
 
+    /// The chat is on screen: its pushes leave the Notification Center, the others stay, and
+    /// the badge is counted again.
+    func clearChat() {
+        removeDelivered { NotificationSweep.chat(in: $0) }
+    }
+
     private func removeDelivered(_ pick: @escaping @Sendable ([DeliveredNotification]) -> [String]) {
         Task {
             let delivered = await center.deliveredNotifications().map {
-                DeliveredNotification(identifier: $0.request.identifier, userInfo: $0.request.content.userInfo)
+                DeliveredNotification(
+                    identifier: $0.request.identifier, userInfo: $0.request.content.userInfo,
+                    category: $0.request.content.categoryIdentifier)
             }
             let ids = pick(delivered)
-            if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+            guard !ids.isEmpty else { return }
+            center.removeDeliveredNotifications(withIdentifiers: ids)
+            await updateBadge()
         }
     }
 
@@ -326,7 +336,7 @@ final class Notifications {
             .merging(payload.openURL.map { ["url": $0.absoluteString] } ?? [:]) { $1 }
             .merging(payload.id.map { ["id": $0] } ?? [:]) { $1 }]
         content.filterCriteria = payload.space.rawValue
-        try? await center.add(UNNotificationRequest(identifier: "failure:\(response.requestID)", content: content, trigger: nil))
+        try? await center.add(UNNotificationRequest(identifier: "\(NotificationSweep.localPrefix)\(response.requestID)", content: content, trigger: nil))
     }
 
     /// Opens the item in the app (DESIGN §2.2: outside the scope, the scope widens); on the Mac

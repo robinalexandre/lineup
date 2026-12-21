@@ -10,6 +10,8 @@ struct ChatScreen: View {
     @Environment(AssistantCardStore.self) private var card
     @Environment(HubCapabilities.self) private var capabilities
     @Environment(Router.self) private var router
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @State private var player = VoicePlayer()
     @State private var recorder = VoiceRecorder()
     @State private var dropped: [URL] = []
@@ -57,7 +59,14 @@ struct ChatScreen: View {
             .task { await store.load() }
             .onAppear {
                 store.open()
+                model.notifications.clearChat()
                 Task { await card.refresh(offered: AssistantScreen.offered(by: capabilities)) }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { model.notifications.clearChat() }
+            }
+            .onChange(of: store.arrivals) {
+                if scenePhase == .active { model.notifications.clearChat() }
             }
             .onDisappear {
                 store.close()
