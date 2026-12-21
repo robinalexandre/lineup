@@ -21,6 +21,10 @@ MCP_SERVERS=[{"name":"shop","label":"Jo's shop","url":"https://mcp.qonto.com/mcp
 `shop_read`, `shop_attach_file`, `shop_finalize_invoice`... and `holding_read`,
 `holding_invoice_pdf`, the second one read-only.
 
+The app shows each organisation too (`GET /hub/v1/qonto`, [hub-api.md §42](hub-api.md)):
+its accounts with their balances, its unpaid client invoices (overdue ones marked) and its
+drafts, read only and kept a minute between two reads.
+
 ## Signing in
 
 Sign in from the app, or run once on a computer with a browser:

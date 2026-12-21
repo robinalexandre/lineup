@@ -201,6 +201,8 @@ from lineup_agent.hub_projects import router as hub_projects_router
 from lineup_agent.hub_projects import step_reminders
 from lineup_agent.hub_push import PushCenter
 from lineup_agent.hub_push import router as hub_push_router
+from lineup_agent.hub_qonto import build_board as qonto_board
+from lineup_agent.hub_qonto import router as hub_qonto_router
 from lineup_agent.hub_queue_routes import router as hub_queue_routes_router
 from lineup_agent.hub_relay import build_relay
 from lineup_agent.hub_repos import open_followed
@@ -3664,6 +3666,7 @@ def start_hub(
             "projects",
             "animal_translation",
             "banking",
+            "qonto",
         )
         if getattr(app.state, name, None) is not None
     }
@@ -5095,6 +5098,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await tell_from_web(app, title, text)
 
         app.state.banking.tell = tell_banking
+    # The Qonto screen (hub_qonto.py), over the Qonto connectors of MCP_SERVERS.
+    app.state.qonto = qonto_board(getattr(registry, "connectors", None))
     hub_tasks = start_hub(app, settings, http, registry)
     if app.state.hub is not None and app.state.supervisor is not None:
         app.state.hub_features.add("server_bricks")
@@ -5388,6 +5393,7 @@ app.include_router(hub_mail_automations_router)
 app.include_router(hub_mail_send_router)
 app.include_router(hub_accounts_router)
 app.include_router(hub_banking_router)
+app.include_router(hub_qonto_router)
 app.include_router(hub_models_router)
 app.include_router(hub_portrait_router)
 app.include_router(hub_dreams_router)
