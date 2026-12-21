@@ -1284,6 +1284,19 @@ class Settings(BaseSettings):
     hosting_provider: Literal["", "hostinger", "hetzner"] = ""
     hosting_api_token: SecretStr | None = None
 
+    # --- Bank accounts, read-only (docs/banking.md) ---------------------------------------
+    # A PSD2 account-information aggregator reads the user's own accounts: balances,
+    # transactions, burn rate; never a payment. Empty: no bank tools, no Bank accounts screen.
+    banking_provider: Literal["", "enable_banking"] = ""
+    # Enable Banking (https://enablebanking.com/cp): the application's id and the RSA private
+    # key it was registered with (the PEM with its line breaks as \n, or a file's path).
+    enable_banking_app_id: str | None = None
+    enable_banking_private_key: SecretStr | None = None
+    enable_banking_url: str = "https://api.enablebanking.com"
+    # A Fernet key that keeps the bank sessions encrypted in DATA_DIR/banking.json.
+    banking_store_key: SecretStr | None = None
+    # How long a consent asked of the bank lasts, in days (1 to 180; a bank may cap it).
+    banking_consent_days: int = 90
     # --- Investments, read-only: Trade Republic first (docs/investments.md) -------------
     # Through pytr (the "investments" extra) and Trade Republic's private web API:
     # unofficial, it may break at any update. The login's phone number (international,

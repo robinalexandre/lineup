@@ -695,6 +695,19 @@ GROUPS: tuple[Group, ...] = (
         _l("Money", "Argent", "Dinero", "财务"),
         (
             Item(
+                "banking",
+                _l(
+                    "Bank accounts (read-only)",
+                    "Comptes bancaires (lecture seule)",
+                    "Cuentas bancarias (solo lectura)",
+                    "银行账户（只读）",
+                ),
+                hub=("banking",),
+                connect=("BANKING_PROVIDER",),
+                wizard="banking",
+                doc="banking.md",
+            ),
+            Item(
                 "investments",
                 _l(
                     "Investments (Trade Republic)",

@@ -49,6 +49,10 @@ from lineup_agent.apple_health import AppleHealthWorkouts, HealthStore
 from lineup_agent.automations import FILE as AUTOMATIONS_FILE
 from lineup_agent.automations import AutomationRunner, AutomationStore, Jobs
 from lineup_agent.autonomy import Autonomy
+from lineup_agent.banking import CALLBACK_PATH as BANKING_CALLBACK_PATH
+from lineup_agent.banking import WEB_RETURN_PATH as BANKING_RETURN_PATH
+from lineup_agent.banking import Banking, BankStore
+from lineup_agent.banking import build_provider as banking_provider
 from lineup_agent.browser_door import BrowserDoor
 from lineup_agent.browser_door import hub_router as hub_browser_door_router
 from lineup_agent.browser_door import router as browser_door_router
@@ -127,6 +131,7 @@ from lineup_agent.hub_assistant import open_assistant
 from lineup_agent.hub_assistant import router as hub_assistant_router
 from lineup_agent.hub_automations import router as hub_automations_router
 from lineup_agent.hub_autonomy import router as hub_autonomy_router
+from lineup_agent.hub_banking import router as hub_banking_router
 from lineup_agent.hub_browser_exits import router as hub_browser_exits_router
 from lineup_agent.hub_cache import HubCache
 from lineup_agent.hub_cache import router as hub_cache_router
@@ -390,6 +395,7 @@ from lineup_agent.tools.assistant_notes import (
     RepoFolder,
     build_assistant_note_tools,
 )
+from lineup_agent.tools.banking import build_banking_tools
 from lineup_agent.tools.base import JobGrant, request_context
 from lineup_agent.tools.browser import EXIT_ACTION, LOGIN_ACTION
 from lineup_agent.tools.browser import available as browser_available
@@ -521,7 +527,12 @@ class _NoLoginQuery(logging.Filter):
     iCloud one-time link's state, the Withings login's code and state, a connector's code
     and state on the web app's callback page."""
 
-    PATHS = (ICloudLogin.PAGE_PATH, WithingsLogin.CALLBACK_PATH, WEB_CALLBACK)
+    PATHS = (
+        ICloudLogin.PAGE_PATH,
+        WithingsLogin.CALLBACK_PATH,
+        WEB_CALLBACK,
+        BANKING_CALLBACK_PATH,
+    )
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
@@ -705,6 +716,28 @@ def place_namer(settings: Settings, http: httpx.AsyncClient) -> PlaceNamer | Non
         nominatim_url=settings.nominatim_url,
         language=settings.language,
         user_agent=settings.nominatim_user_agent,
+    )
+
+
+def build_banking(settings: Settings, http: httpx.AsyncClient) -> Banking | None:
+    """The bank connector (docs/banking.md): a provider named with its keys, the store's key
+    and a public address for the bank to send the browser back to."""
+    key = settings.banking_store_key
+    if not settings.banking_provider or key is None or not settings.public_url:
+        return None
+    if not has_extra("cryptography", "banking", "the bank connector"):
+        return None
+    provider = banking_provider(settings, http)
+    if provider is None:
+        return None
+    store = BankStore(Path(settings.data_dir) / "banking.json", key.get_secret_value())
+    return Banking(
+        provider,
+        store,
+        settings.public_url,
+        consent_days=settings.banking_consent_days,
+        language=settings.language,
+        timezone=settings.timezone,
     )
 
 
@@ -1015,6 +1048,10 @@ def build_registry(
     # (live_settings, live_switches).
     registry.extend_group("hosting", hosting_tools(settings, http))
     registry.extend(build_trade_republic_tools(trade_republic(settings), settings.timezone))
+    registry.banking = build_banking(settings, http)
+    if registry.banking is not None:
+        registry.jobs.append(registry.banking.watch)
+        registry.extend(build_banking_tools(registry.banking, settings.timezone))
     if settings.github_token:
         token = settings.github_token.get_secret_value()
         github = GitHub(http, token)
@@ -5038,6 +5075,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     registry = getattr(app.state.agent, "tools", None)
     # The Withings login from a link (withings_callback), when WITHINGS_LOGIN_LINK is on.
     app.state.withings_login = getattr(registry, "withings_login", None)
+    # The bank connector (hub_banking.py, banking_callback); its consent warnings go to the user.
+    app.state.banking = getattr(registry, "banking", None)
+    if app.state.banking is not None:
+
+        async def tell_banking(title: str, text: str) -> None:
+            await tell_user(app, title, text)
+
+        app.state.banking.tell = tell_banking
     hub_tasks = start_hub(app, settings, http, registry)
     if app.state.hub is not None and app.state.supervisor is not None:
         app.state.hub_features.add("server_bricks")
@@ -5330,6 +5375,7 @@ app.include_router(hub_mail_router)
 app.include_router(hub_mail_automations_router)
 app.include_router(hub_mail_send_router)
 app.include_router(hub_accounts_router)
+app.include_router(hub_banking_router)
 app.include_router(hub_models_router)
 app.include_router(hub_portrait_router)
 app.include_router(hub_dreams_router)
@@ -5604,6 +5650,27 @@ async def withings_callback(
         status_code=code_status,
         media_type="text/plain; charset=utf-8",
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
+
+
+@app.get(BANKING_CALLBACK_PATH, include_in_schema=False)
+async def banking_callback(
+    request: Request, state: str = "", code: str = "", error: str = ""
+) -> Response:
+    """Where the bank sends the browser back after a consent (hub_banking.py): only a
+    waiting flow's single-use state lets the code in. Then on to the app's Bank accounts
+    screen, which reads how the flow ended."""
+    banking: Banking | None = getattr(request.app.state, "banking", None)
+    flow = await banking.callback(state, code, error) if banking and state else None
+    if flow is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return Response(
+        status_code=status.HTTP_303_SEE_OTHER,
+        headers={
+            "Location": f"{BANKING_RETURN_PATH}?flow={flow.id}",
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+        },
     )
 
 

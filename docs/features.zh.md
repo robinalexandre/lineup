@@ -378,6 +378,7 @@ iPhone、iPad 和 Mac 版已上架 App Store，网页版也可以用：「今天
 你的投资（只读）、Qonto 及其文书工作、你的出租房产，以及任何提供 MCP 服务器的银行或记账工具。
 
 - **投资**: 持仓、收益、现金、资产历史和交易记录；绝不下单或转账。 _可选: 一个 Trade Republic 账户（非官方 API）._ [了解更多](investments.md) <!-- tools: trade_republic; hub: investments -->
+- **银行账户（只读）**：通过 PSD2 聚合服务商（首先是 Enable Banking：欧洲任何银行，地区性银行各自以本名列出）连接你的银行和账户，在应用中发起、由你在银行授权、到期前续期；余额、带分类的交易，以及你的月度支出率：支出、收入、净额和趋势，排除你自己账户间的转账。绝不涉及付款。 _可选： 一个 Enable Banking 应用和服务器的公网地址。_ [了解更多](banking.md) <!-- tools: banking; hub: banking -->
 - **在聊天里连接**: 说“连接 Trade Republic”，在它的 App 里或用验证码确认；会话加密保存。 _可选: 一个 Trade Republic 账户._ [了解更多](investments.md#connecting) <!-- tools: trade_republic -->
 - **初创公司评估**: 由一个独立的分析程序在网上核查一笔投资机会的路演材料和资料室，然后在聊天里给出结论和一份 PDF 备忘录；还能比较多个机会并分配预算。 _可选: 在设置中打开._ [了解更多](startup-reviews.md) <!-- tools: startups; hub: startup_reviews -->
 - **银行或记账工具**: 任何为 AI 助手提供连接器的服务，可以随意读取，只有你同意才会修改。 _可选: 该服务的连接器（一个 MCP 服务器）._ [了解更多](connectors.md) <!-- tools: connectors; hub: connectors -->

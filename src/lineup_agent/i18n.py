@@ -688,6 +688,9 @@ class Strings:
     # (main.withings_callback).
     withings_login_cancelled: str
     withings_login_done: str
+    # The bank connector (banking.py): a consent about to end, told once.
+    banking_title: str
+    banking_consent_expiring: str
     withings_login_failed: str
     # The wizard's last line (scripts/setup.py): where to keep the secrets out of .env.
     setup_secrets_hint: str
@@ -1517,6 +1520,7 @@ LANGUAGES: dict[str, Strings] = {
                 "Investments (Trade Republic)",
                 "portfolio, positions, history, transactions; read-only",
             ),
+            "banking": ("Bank accounts", "balances, transactions and burn rate; read-only"),
             "startups": (
                 "Startup reviews",
                 "a deal's documents checked on the web, a verdict and a PDF memo; deals compared",
@@ -1828,6 +1832,8 @@ LANGUAGES: dict[str, Strings] = {
         meal_recipe_whole="{portions}, the whole recipe's quantities",
         withings_login_cancelled="Withings login cancelled.",
         withings_login_done="Withings is connected, you can close this page.",
+        banking_title="Bank accounts",
+        banking_consent_expiring="Your bank access to {bank} ends {when}: renew it in Lineup, Settings › Bank accounts, so the assistant can keep reading your accounts.",
         withings_login_failed=(
             "The Withings login did not go through: ask the assistant for a new link."
         ),
@@ -2765,6 +2771,7 @@ LANGUAGES: dict[str, Strings] = {
                 "Placements (Trade Republic)",
                 "portefeuille, positions, historique, transactions ; en lecture seule",
             ),
+            "banking": ("Bank accounts", "balances, transactions and burn rate; read-only"),
             "startups": (
                 "Analyses de startups",
                 "les documents d'un dossier vérifiés sur le web, un avis et un mémo PDF ; "
@@ -3084,6 +3091,8 @@ LANGUAGES: dict[str, Strings] = {
         meal_recipe_whole="{portions}, quantités de la recette entière",
         withings_login_cancelled="Connexion Withings annulée.",
         withings_login_done="Withings est connecté, tu peux fermer cette page.",
+        banking_title="Comptes bancaires",
+        banking_consent_expiring="Ton accès bancaire à {bank} prend fin {when} : renouvelle-le dans Lineup, Réglages › Comptes bancaires, pour que l'assistant continue à lire tes comptes.",
         withings_login_failed=(
             "La connexion Withings n'a pas abouti : redemande un lien à l'assistant."
         ),
@@ -3986,6 +3995,7 @@ LANGUAGES: dict[str, Strings] = {
                 "Inversiones (Trade Republic)",
                 "cartera, posiciones, historial, transacciones; solo lectura",
             ),
+            "banking": ("Bank accounts", "balances, transactions and burn rate; read-only"),
             "startups": (
                 "Análisis de startups",
                 "los documentos de una operación verificados en la web, un veredicto y un "
@@ -4304,6 +4314,8 @@ LANGUAGES: dict[str, Strings] = {
         meal_recipe_whole="{portions}, las cantidades de toda la receta",
         withings_login_cancelled="Conexión con Withings cancelada.",
         withings_login_done="Withings está conectado, puedes cerrar esta página.",
+        banking_title="Cuentas bancarias",
+        banking_consent_expiring="Tu acceso bancario a {bank} termina {when}: renuévalo en Lineup, Ajustes › Cuentas bancarias, para que el asistente siga leyendo tus cuentas.",
         withings_login_failed=(
             "La conexión con Withings no ha funcionado: pide un enlace nuevo al asistente."
         ),
@@ -5124,6 +5136,7 @@ LANGUAGES: dict[str, Strings] = {
                 "投资（Trade Republic）",
                 "投资组合、持仓、历史、交易；只读",
             ),
+            "banking": ("Bank accounts", "balances, transactions and burn rate; read-only"),
             "startups": (
                 "初创公司分析",
                 "在网上核实项目文件，给出结论和 PDF 备忘录；比较多个项目",
@@ -5432,6 +5445,8 @@ LANGUAGES: dict[str, Strings] = {
         meal_recipe_whole="{portions}，即整份食谱的用量",
         withings_login_cancelled="Withings 登录已取消。",
         withings_login_done="Withings 已连接，你可以关闭此页面。",
+        banking_title="银行账户",
+        banking_consent_expiring="你对 {bank} 的银行访问权限将于 {when} 到期：请在 Lineup 的「设置 › 银行账户」中续期，助手才能继续读取你的账户。",
         withings_login_failed="Withings 登录没有成功：请向助手要一个新链接。",
         setup_secrets_hint=(
             "密钥：与其明文放在 .env 中，不如存放在密钥管理器里（docs/secrets.md）。"

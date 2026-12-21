@@ -131,7 +131,7 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-314 features in 18 categories, each in a line here:
+315 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
 - **It remembers, and you see it all** (14): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
@@ -147,12 +147,12 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Reminders & tasks** (7): Scheduled tasks that stay quiet when there is nothing new, reminders on your phone, in a repository or in Apple Reminders.<br><img src="docs/images/features/tasks.webp" width="420" alt="Reminders &amp; tasks">
 - **Web & browser** (24): Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.<br><img src="docs/images/features/web.webp" width="420" alt="Web &amp; browser">
 - **Work & code** (71): For people who code: your Claude Code sessions followed and driven from your phone (a screenshot marked up with numbered pins, boxes and arrows goes with its notes), pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
-- **Money** (7): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
+- **Money** (8): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
 - **Apps & services** (4): Apple Notes and the iCloud login, any service with an MCP server.
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
 - **Self-hosting** (21): A wizard, any model or your Claude subscription, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 314 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 315 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -246,6 +246,7 @@ Each feature adds its own rules on top, described on its page:
 | [Adding a part to the server](docs/install.md#adding-a-part-from-the-app) | A container or a part of the image is added only on a paired app's tap, confirmed after it says what it downloads. Root's supervisor, a unit of the host (no container gets the Docker socket), takes it on a socket only the agent's container reaches, signed with a key made at install, from a closed list of six parts; six a day, never during an update, rolled back when the agent does not answer after. No tool of the model can ask for one. |
 | [Hosting](docs/hosting.md#what-the-agent-may-and-may-not-do) | A fixed list of API paths. A restart needs your own clear request; a deployment always waits, shown whole. No deleting. |
 | [Investments](docs/investments.md#what-the-agent-may-and-may-not-do) | Read-only in the code: only the read subscriptions and GETs pass, orders, payouts and savings plans are refused before they leave. The phone number and PIN are never logged nor written; the session is kept only encrypted. After a read no new site opens and a search waits; transactions taint. |
+| [Bank accounts](docs/banking.md#what-the-agent-may-and-may-not-do) | Read-only by construction: only account information is ever asked of the aggregator, no code path can start a payment. Sessions are kept encrypted and never shown; no full IBAN leaves the server. Every read taints: labels are others' words, nothing read is remembered. |
 | [Startup reviews](docs/startup-reviews.md#what-the-agent-may-and-may-not-do) | The deal's documents go to a separate analyst run that holds nothing of yours and has no tool that writes; its web fetch opens only addresses already in the run. Refused after private content or pages of another logged-in site; only the files you sent and the platform's downloads of the same request go in. The verdict reaches the chat as others' words. |
 | [Apple apps](docs/apple.md) | The agent keeps a session, never the password; a login redone from the chat takes the password on a one-time page of the agent's own, never in the chat, and never from a scheduled task. After a Find My read no new site opens and a search waits, so a position can't leave. |
 | [Remote browser](docs/browser.md#guards) | You type your passwords yourself, in a page only you reach. Clicks, typing and uploads only run in a request that read nothing but that same site, and an upload takes only a file this conversation kept, by name, never a path: the file you attached or named in full in your message goes at once on a site you named or a tab already open, any other case waits for your go, which shows the file and the site and is checked again when it runs. Chrome can't reach private addresses. |
@@ -587,6 +588,8 @@ was **not run against the real service** yet, collected from the feature pages:
 - **The car**: run on one Audi and one account; nothing was run against other models or
   markets, and no other make exists yet. Leaving the car (`/v1/car-left`) ran in a private
   deployment with one Audi and an iPhone; from this repository only against a simulated car.
+- **Bank accounts (Enable Banking)**: written against the published API reference and tested
+  against a simulated provider only; never run against a real bank yet.
 - **Investments (Trade Republic)**: ported from a private deployment; from this repository
   it ran only against simulated answers, never against a real account.
 - **Qonto and Rentila**: ported from a private deployment where they run against the real

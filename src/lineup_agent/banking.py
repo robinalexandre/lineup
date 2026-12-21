@@ -1,0 +1,984 @@
+"""Bank accounts, read-only, through a PSD2 account-information aggregator (docs/banking.md).
+
+One :class:`BankProvider` speaks to one aggregator (Enable Banking first); the rest of the
+code never sees a bank's own API. Only account information (AIS) is reached: no payment,
+no transfer, nothing that could move money exists here, and the provider's session is
+asked for balances and transactions only.
+
+The consent is the user's: they pick their bank in the app (``Banking.banks``), are sent
+to it (``Banking.start`` gives the bank's page), and come back on CALLBACK_PATH with a
+code the code exchanges for a session (``Banking.callback``). Sessions, one per bank,
+are kept encrypted (``BankStore``, a Fernet key) and never leave the server: the app and
+the model see each bank's name, its accounts with the IBAN's last four digits, and when
+the consent ends. ``Banking.watch`` tells the user before a consent runs out.
+
+Transaction labels are written by others (the merchant, the bank): the tools that return
+them taint the request (tools/banking.py), and nothing here is remembered.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import logging
+import os
+import re
+import secrets
+import time
+from collections import defaultdict
+from collections.abc import Awaitable, Callable
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any, Protocol
+
+import httpx
+
+from lineup_agent.i18n import strings
+from lineup_agent.when import say_when
+
+log = logging.getLogger(__name__)
+
+CALLBACK_PATH = "/v1/banking/callback"
+WEB_RETURN_PATH = "/lineup/settings/banking"
+PROVIDERS = ("enable_banking",)
+FLOW_SECONDS = 900
+MIN_CONSENT_DAYS, MAX_CONSENT_DAYS = 1, 180
+# The user is told this many days before a consent ends, once.
+EXPIRY_WARNING_DAYS = 14
+WATCH_INTERVAL = 6 * 3600
+# Two movements of the same amount, opposite ways, between the user's own accounts within
+# this many days are one internal transfer.
+TRANSFER_WINDOW_DAYS = 3
+_INCOME_KINDS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "salary",
+        re.compile(r"\b(salaire|salary|salario|paie|paye|payroll|wages|gehalt|lohn)\b", re.I),
+    ),
+    (
+        "refund",
+        re.compile(
+            r"\b(rembourse?ment|remb\.?|refund|reimbursement|cpam|ameli|mutuelle|erstattung)\b",
+            re.I,
+        ),
+    ),
+    ("rent", re.compile(r"\b(loyer|rent|alquiler|miete)\b", re.I)),
+)
+
+
+class ProviderError(Exception):
+    """What the aggregator refused or couldn't do, in words safe to show: never a token."""
+
+    def __init__(self, detail: str, status: int = 502) -> None:
+        super().__init__(detail)
+        self.status = status
+
+
+class BankingError(Exception):
+    """A refusal of the app's routes (hub_banking.py), with its HTTP status and code."""
+
+    def __init__(self, status: int, code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.status, self.code, self.detail = status, code, detail
+
+
+# --- What a provider gives -----------------------------------------------------------------
+
+
+@dataclass
+class Bank:
+    name: str
+    country: str
+    logo: str | None = None
+    psu_types: list[str] = field(default_factory=list)
+    max_consent_days: int = 90
+    beta: bool = False
+
+
+@dataclass
+class BankAccount:
+    uid: str
+    name: str
+    iban: str | None = None
+    currency: str = "EUR"
+    product: str | None = None
+    kind: str | None = None  # CACC, CARD, SVGS... as the bank says it
+
+    @property
+    def iban_tail(self) -> str | None:
+        return self.iban[-4:] if self.iban and len(self.iban) >= 4 else None
+
+
+@dataclass
+class Balance:
+    amount: float
+    currency: str
+    kind: str  # booked, available, or the bank's own code
+    at: str | None = None
+
+
+@dataclass
+class Transaction:
+    id: str
+    amount: float  # signed: a debit is negative
+    currency: str
+    booked: date | None
+    label: str
+    counterparty: str | None = None
+    counterparty_iban: str | None = None
+    category: str | None = None
+    status: str = "booked"  # booked or pending
+    account_uid: str = ""
+
+
+@dataclass
+class Consent:
+    session_id: str
+    valid_until: datetime
+    status: str  # authorized, expired, revoked
+    accounts: list[BankAccount] = field(default_factory=list)
+
+
+class BankProvider(Protocol):
+    """One aggregator. Every method may raise ProviderError; none moves money."""
+
+    name: str
+
+    async def banks(self, country: str) -> list[Bank]: ...
+
+    async def start(
+        self,
+        bank: str,
+        country: str,
+        psu_type: str,
+        valid_until: datetime,
+        state: str,
+        redirect: str,
+    ) -> str: ...
+
+    async def finish(self, code: str) -> Consent: ...
+
+    async def consent(self, session_id: str) -> Consent: ...
+
+    async def revoke(self, session_id: str) -> None: ...
+
+    async def balances(self, account_uid: str) -> list[Balance]: ...
+
+    async def transactions(
+        self, account_uid: str, since: date, until: date
+    ) -> list[Transaction]: ...
+
+
+# --- Enable Banking ------------------------------------------------------------------------
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def read_private_key(value: str) -> str:
+    """The PEM of ENABLE_BANKING_PRIVATE_KEY: the key itself (line breaks may be written
+    as ``\\n``, as Doppler or a one-line .env needs) or the path of a file holding it."""
+    text = value.strip()
+    if "-----BEGIN" not in text and os.path.isfile(text):
+        text = Path(text).read_text().strip()
+    return text.replace("\\n", "\n")
+
+
+def _float(value: Any) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _day(value: Any) -> date | None:
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+def _moment(value: Any) -> datetime:
+    text = str(value or "").replace("Z", "+00:00")
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return datetime.now(UTC)
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+class EnableBanking:
+    """Enable Banking's API (https://enablebanking.com/docs/api/reference/): every request
+    signed with the application's RSA key as a short-lived JWT."""
+
+    name = "enable_banking"
+    BALANCE_KINDS = {"CLBD": "booked", "XPCD": "available", "ITAV": "available", "ITBD": "booked"}
+
+    def __init__(
+        self,
+        http: httpx.AsyncClient,
+        app_id: str,
+        private_key_pem: str,
+        base_url: str = "https://api.enablebanking.com",
+    ) -> None:
+        self._http = http
+        self._app_id = app_id
+        self._base = base_url.rstrip("/")
+        from cryptography.hazmat.primitives import serialization
+
+        self._key = serialization.load_pem_private_key(private_key_pem.encode(), password=None)
+
+    def token(self, now: float | None = None) -> str:
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+
+        now = int(now if now is not None else time.time())
+        header = {"typ": "JWT", "alg": "RS256", "kid": self._app_id}
+        claims = {
+            "iss": "enablebanking.com",
+            "aud": "api.enablebanking.com",
+            "iat": now,
+            "exp": now + 3600,
+        }
+        signing = f"{_b64url(json.dumps(header).encode())}.{_b64url(json.dumps(claims).encode())}"
+        signature = self._key.sign(signing.encode(), padding.PKCS1v15(), hashes.SHA256())
+        return f"{signing}.{_b64url(signature)}"
+
+    async def _call(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        headers = {"Authorization": f"Bearer {self.token()}", "Accept": "application/json"}
+        try:
+            answer = await self._http.request(
+                method, self._base + path, headers=headers, timeout=45, **kwargs
+            )
+        except httpx.HTTPError as exc:
+            raise ProviderError(
+                f"The bank aggregator did not answer ({type(exc).__name__})."
+            ) from exc
+        if answer.status_code >= 400:
+            # Enable Banking's errors carry a code and a message, never a secret of ours.
+            detail = ""
+            try:
+                body = answer.json()
+                detail = str(body.get("message") or body.get("error") or "")[:200]
+            except ValueError:
+                pass
+            raise ProviderError(
+                f"The bank aggregator refused ({answer.status_code}): {detail or 'no detail'}.",
+                answer.status_code,
+            )
+        if answer.status_code == 204 or not answer.content:
+            return {}
+        data = answer.json()
+        return data if isinstance(data, dict) else {}
+
+    async def banks(self, country: str) -> list[Bank]:
+        data = await self._call("GET", "/aspsps", params={"country": country.upper()})
+        banks = []
+        for item in data.get("aspsps") or []:
+            if not isinstance(item, dict) or not item.get("name"):
+                continue
+            seconds = item.get("maximum_consent_validity")
+            banks.append(
+                Bank(
+                    name=str(item["name"]),
+                    country=str(item.get("country") or country).upper(),
+                    logo=str(item["logo"]) if item.get("logo") else None,
+                    psu_types=[str(t) for t in item.get("psu_types") or []],
+                    max_consent_days=max(1, int(seconds) // 86400) if seconds else 90,
+                    beta=bool(item.get("beta")),
+                )
+            )
+        return banks
+
+    async def start(
+        self,
+        bank: str,
+        country: str,
+        psu_type: str,
+        valid_until: datetime,
+        state: str,
+        redirect: str,
+    ) -> str:
+        body = {
+            "access": {
+                "valid_until": valid_until.astimezone(UTC).isoformat().replace("+00:00", "Z")
+            },
+            "aspsp": {"name": bank, "country": country.upper()},
+            "state": state,
+            "redirect_url": redirect,
+            "psu_type": psu_type,
+        }
+        data = await self._call("POST", "/auth", json=body)
+        url = str(data.get("url") or "")
+        if not url.startswith("https://"):
+            raise ProviderError("The bank aggregator gave no page to send the user to.")
+        return url
+
+    def _accounts(self, items: Any) -> list[BankAccount]:
+        accounts = []
+        for item in items or []:
+            if not isinstance(item, dict) or not item.get("uid"):
+                continue
+            ids = item.get("account_id") if isinstance(item.get("account_id"), dict) else {}
+            accounts.append(
+                BankAccount(
+                    uid=str(item["uid"]),
+                    name=str(item.get("name") or item.get("product") or "Account"),
+                    iban=str(ids["iban"]) if ids.get("iban") else None,
+                    currency=str(item.get("currency") or "EUR"),
+                    product=str(item["product"]) if item.get("product") else None,
+                    kind=str(item["cash_account_type"]) if item.get("cash_account_type") else None,
+                )
+            )
+        return accounts
+
+    async def finish(self, code: str) -> Consent:
+        data = await self._call("POST", "/sessions", json={"code": code})
+        access = data.get("access") if isinstance(data.get("access"), dict) else {}
+        return Consent(
+            session_id=str(data.get("session_id") or ""),
+            valid_until=_moment(access.get("valid_until")),
+            status="authorized",
+            accounts=self._accounts(data.get("accounts")),
+        )
+
+    async def consent(self, session_id: str) -> Consent:
+        data = await self._call("GET", f"/sessions/{session_id}")
+        access = data.get("access") if isinstance(data.get("access"), dict) else {}
+        status = str(data.get("status") or "AUTHORIZED").lower()
+        return Consent(
+            session_id=session_id,
+            valid_until=_moment(access.get("valid_until")),
+            status="authorized" if status == "authorized" else status,
+            accounts=self._accounts(data.get("accounts_data")),
+        )
+
+    async def revoke(self, session_id: str) -> None:
+        await self._call("DELETE", f"/sessions/{session_id}")
+
+    async def balances(self, account_uid: str) -> list[Balance]:
+        data = await self._call("GET", f"/accounts/{account_uid}/balances")
+        out = []
+        for item in data.get("balances") or []:
+            if not isinstance(item, dict):
+                continue
+            amount = (
+                item.get("balance_amount") if isinstance(item.get("balance_amount"), dict) else {}
+            )
+            code = str(item.get("balance_type") or "")
+            out.append(
+                Balance(
+                    amount=_float(amount.get("amount")),
+                    currency=str(amount.get("currency") or "EUR"),
+                    kind=self.BALANCE_KINDS.get(code, code.lower() or "other"),
+                    at=str(item["reference_date"]) if item.get("reference_date") else None,
+                )
+            )
+        return out
+
+    async def transactions(self, account_uid: str, since: date, until: date) -> list[Transaction]:
+        out: list[Transaction] = []
+        params: dict[str, str] = {"date_from": since.isoformat(), "date_to": until.isoformat()}
+        for _page in range(50):
+            data = await self._call("GET", f"/accounts/{account_uid}/transactions", params=params)
+            for item in data.get("transactions") or []:
+                if isinstance(item, dict):
+                    out.append(self._transaction(item, account_uid))
+            key = data.get("continuation_key")
+            if not key:
+                break
+            params = {"continuation_key": str(key)}
+        return out
+
+    def _transaction(self, item: dict[str, Any], account_uid: str) -> Transaction:
+        amount = (
+            item.get("transaction_amount")
+            if isinstance(item.get("transaction_amount"), dict)
+            else {}
+        )
+        value = abs(_float(amount.get("amount")))
+        debit = str(item.get("credit_debit_indicator") or "").upper() == "DBIT"
+        other = item.get("creditor" if debit else "debtor")
+        other_account = item.get("creditor_account" if debit else "debtor_account")
+        remittance = item.get("remittance_information")
+        label = (
+            " ".join(str(r) for r in remittance)
+            if isinstance(remittance, list)
+            else str(remittance or "")
+        )
+        code = (
+            item.get("bank_transaction_code")
+            if isinstance(item.get("bank_transaction_code"), dict)
+            else {}
+        )
+        category = code.get("description") or code.get("code") or item.get("merchant_category_code")
+        return Transaction(
+            id=str(
+                item.get("entry_reference") or item.get("transaction_id") or secrets.token_hex(6)
+            ),
+            amount=-value if debit else value,
+            currency=str(amount.get("currency") or "EUR"),
+            booked=_day(item.get("booking_date") or item.get("value_date")),
+            label=label.strip(),
+            counterparty=str(other.get("name"))
+            if isinstance(other, dict) and other.get("name")
+            else None,
+            counterparty_iban=(
+                str(other_account.get("iban"))
+                if isinstance(other_account, dict) and other_account.get("iban")
+                else None
+            ),
+            category=str(category) if category else None,
+            status="pending" if str(item.get("status") or "").upper() == "PDNG" else "booked",
+            account_uid=account_uid,
+        )
+
+
+def build_provider(settings: Any, http: httpx.AsyncClient) -> BankProvider | None:
+    """The provider BANKING_PROVIDER names, or None while its keys are missing."""
+    name = (settings.banking_provider or "").strip().lower()
+    if name == "enable_banking":
+        key = settings.enable_banking_private_key
+        if not settings.enable_banking_app_id or key is None:
+            return None
+        return EnableBanking(
+            http,
+            settings.enable_banking_app_id,
+            read_private_key(key.get_secret_value()),
+            settings.enable_banking_url,
+        )
+    return None
+
+
+# --- What is kept --------------------------------------------------------------------------
+
+
+class BankStore:
+    """The connections and their sessions, encrypted with BANKING_STORE_KEY on the data
+    volume (mode 600)."""
+
+    def __init__(self, path: Path, key: str) -> None:
+        from cryptography.fernet import Fernet
+
+        self._path = path
+        try:
+            self._fernet = Fernet(key.encode())
+        except ValueError as exc:
+            raise ValueError(
+                "BANKING_STORE_KEY is not a Fernet key (44 base64 characters)."
+            ) from exc
+        self.connections: list[dict[str, Any]] = self._load()
+
+    def _load(self) -> list[dict[str, Any]]:
+        if not self._path.exists():
+            return []
+        from cryptography.fernet import InvalidToken
+
+        try:
+            data = json.loads(self._fernet.decrypt(self._path.read_bytes()))
+        except (InvalidToken, ValueError):
+            log.warning("banking.json cannot be read with BANKING_STORE_KEY: starting empty")
+            return []
+        found = data.get("connections") if isinstance(data, dict) else None
+        return [c for c in found or [] if isinstance(c, dict)]
+
+    def save(self) -> None:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self._path.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(self._fernet.encrypt(json.dumps({"connections": self.connections}).encode()))
+        tmp.replace(self._path)
+
+    def get(self, connection_id: str) -> dict[str, Any] | None:
+        return next((c for c in self.connections if c.get("id") == connection_id), None)
+
+
+# --- A consent in progress -----------------------------------------------------------------
+
+
+@dataclass
+class BankFlow:
+    id: str
+    bank: str
+    country: str
+    expires_at: float
+    state: str | None
+    status: str = "waiting"  # waiting, done, declined, failed, expired
+    authorize_url: str | None = None
+    connection_id: str | None = None
+    renews: str | None = None
+    psu_type: str = "personal"
+    error: str | None = None
+
+
+def _iso(moment: float) -> str:
+    return datetime.fromtimestamp(moment, UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+class Banking:
+    """The bank connections as the server uses them: the app's routes (hub_banking.py)
+    and the agent's tools (tools/banking.py) both go through here."""
+
+    def __init__(
+        self,
+        provider: BankProvider,
+        store: BankStore,
+        public_url: str,
+        *,
+        consent_days: int = 90,
+        language: str = "en",
+        timezone: str = "UTC",
+        tell: Callable[[str, str], Awaitable[None]] | None = None,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self.provider = provider
+        self.store = store
+        self.callback_url = public_url.rstrip("/") + CALLBACK_PATH
+        self.consent_days = min(max(consent_days, MIN_CONSENT_DAYS), MAX_CONSENT_DAYS)
+        self.language = language
+        self.timezone = timezone
+        self.tell = tell
+        self.clock = clock
+        self.flows: dict[str, BankFlow] = {}
+
+    # --- What the app and the model read -----------------------------------------------------
+
+    @staticmethod
+    def account_json(account: dict[str, Any]) -> dict[str, Any]:
+        iban = str(account.get("iban") or "")
+        return {
+            "id": account.get("uid"),
+            "name": account.get("name"),
+            "iban_tail": iban[-4:] if len(iban) >= 4 else None,
+            "currency": account.get("currency"),
+            "product": account.get("product"),
+            "kind": account.get("kind"),
+        }
+
+    def connection_json(self, connection: dict[str, Any]) -> dict[str, Any]:
+        """A connection without its session: the app and the model see this and no more."""
+        valid_until = _moment(connection.get("valid_until"))
+        days_left = int((valid_until - datetime.now(UTC)).total_seconds() // 86400)
+        status = connection.get("status") or "authorized"
+        if status == "authorized" and days_left < 0:
+            status = "expired"
+        return {
+            "id": connection["id"],
+            "provider": connection.get("provider"),
+            "bank": connection.get("bank"),
+            "country": connection.get("country"),
+            "status": status,
+            "valid_until": valid_until.isoformat(timespec="seconds").replace("+00:00", "Z"),
+            "days_left": max(days_left, 0) if status == "authorized" else 0,
+            "expiring_soon": status == "authorized" and days_left <= EXPIRY_WARNING_DAYS,
+            "created_at": connection.get("created_at"),
+            "accounts": [self.account_json(a) for a in connection.get("accounts") or []],
+        }
+
+    def connections_json(self) -> list[dict[str, Any]]:
+        return [self.connection_json(c) for c in self.store.connections]
+
+    def flow_json(self, flow: BankFlow) -> dict[str, Any]:
+        connection = self.store.get(flow.connection_id) if flow.connection_id else None
+        return {
+            "id": flow.id,
+            "bank": flow.bank,
+            "country": flow.country,
+            "status": flow.status,
+            "expires_at": _iso(flow.expires_at),
+            "authorize_url": flow.authorize_url if flow.status == "waiting" else None,
+            "connection": self.connection_json(connection) if connection else None,
+            "error": flow.error,
+        }
+
+    async def banks(self, country: str, query: str = "") -> list[Bank]:
+        if not re.fullmatch(r"[A-Za-z]{2}", country or ""):
+            raise BankingError(400, "invalid", "country must be a two-letter code.")
+        try:
+            banks = await self.provider.banks(country.upper())
+        except ProviderError as exc:
+            raise BankingError(502, "upstream", str(exc)) from exc
+        if words := [w for w in _fold(query).split() if w]:
+            banks = [b for b in banks if all(w in _fold(b.name) for w in words)]
+        return sorted(banks, key=lambda b: _fold(b.name))
+
+    # --- The consent -------------------------------------------------------------------------
+
+    def _sweep(self) -> None:
+        now = self.clock()
+        for flow in self.flows.values():
+            if flow.status == "waiting" and flow.expires_at <= now:
+                flow.status, flow.error, flow.state = (
+                    "expired",
+                    "The sign-in ran out of time.",
+                    None,
+                )
+        old = [
+            i for i, f in self.flows.items() if f.status != "waiting" and f.expires_at + 3600 < now
+        ]
+        for flow_id in old:
+            del self.flows[flow_id]
+
+    async def start(
+        self, bank: str, country: str, psu_type: str = "personal", renews: str | None = None
+    ) -> BankFlow:
+        self._sweep()
+        bank, country = bank.strip()[:200], country.strip().upper()
+        if not bank or not re.fullmatch(r"[A-Z]{2}", country):
+            raise BankingError(400, "invalid", "bank and country are required.")
+        if psu_type not in ("personal", "business"):
+            raise BankingError(400, "invalid", "psu_type is personal or business.")
+        if renews and self.store.get(renews) is None:
+            raise BankingError(404, "not_found", "No such bank connection.")
+        now = self.clock()
+        flow = BankFlow(
+            id="bf_" + secrets.token_hex(6),
+            bank=bank,
+            country=country,
+            expires_at=now + FLOW_SECONDS,
+            state=secrets.token_urlsafe(24),
+            renews=renews,
+        )
+        valid_until = datetime.fromtimestamp(now, UTC) + timedelta(days=self.consent_days)
+        try:
+            flow.authorize_url = await self.provider.start(
+                bank, country, psu_type, valid_until, flow.state or "", self.callback_url
+            )
+        except ProviderError as exc:
+            raise BankingError(502, "upstream", str(exc)) from exc
+        flow.psu_type = psu_type
+        self.flows[flow.id] = flow
+        return flow
+
+    async def callback(self, state: str, code: str, error: str) -> BankFlow | None:
+        """Where the bank sends the browser back: only a waiting flow's state lets a code in."""
+        self._sweep()
+        flow = next(
+            (f for f in self.flows.values() if f.state and secrets.compare_digest(f.state, state)),
+            None,
+        )
+        if flow is None or flow.status != "waiting":
+            return None
+        flow.state = None
+        if error or not code:
+            flow.status, flow.error = "declined", "The bank did not grant access."
+            return flow
+        try:
+            consent = await self.provider.finish(code)
+        except ProviderError as exc:
+            flow.status, flow.error = "failed", str(exc)
+            return flow
+        if not consent.session_id:
+            flow.status, flow.error = "failed", "The bank aggregator gave no session."
+            return flow
+        connection = self.store.get(flow.renews) if flow.renews else None
+        if connection is None:
+            connection = {"id": "bank_" + secrets.token_hex(4), "created_at": _iso(self.clock())}
+            self.store.connections.append(connection)
+        else:
+            old = connection.get("session_id")
+            if old and old != consent.session_id:
+                await self._revoke_quietly(str(old))
+        connection.update(
+            {
+                "provider": self.provider.name,
+                "bank": flow.bank,
+                "country": flow.country,
+                "psu_type": flow.psu_type,
+                "session_id": consent.session_id,
+                "valid_until": consent.valid_until.isoformat(),
+                "status": "authorized",
+                "warned": False,
+                "accounts": [asdict(a) for a in consent.accounts],
+            }
+        )
+        self.store.save()
+        flow.connection_id, flow.status = connection["id"], "done"
+        log.info("Bank connection %s to %s (%s) granted", connection["id"], flow.bank, flow.country)
+        return flow
+
+    def flow(self, flow_id: str) -> BankFlow | None:
+        self._sweep()
+        return self.flows.get(flow_id)
+
+    def cancel(self, flow_id: str) -> None:
+        flow = self.flows.get(flow_id)
+        if flow is not None and flow.status == "waiting":
+            flow.status, flow.error, flow.state = "declined", "Given up.", None
+
+    async def refresh(self, connection_id: str) -> dict[str, Any]:
+        connection = self.store.get(connection_id)
+        if connection is None:
+            raise BankingError(404, "not_found", "No such bank connection.")
+        try:
+            consent = await self.provider.consent(str(connection.get("session_id") or ""))
+        except ProviderError as exc:
+            if exc.status in (401, 403, 404, 410):
+                connection["status"] = "revoked"
+                self.store.save()
+                return connection
+            raise BankingError(502, "upstream", str(exc)) from exc
+        connection["status"] = consent.status
+        connection["valid_until"] = consent.valid_until.isoformat()
+        if consent.accounts:
+            connection["accounts"] = [asdict(a) for a in consent.accounts]
+        self.store.save()
+        return connection
+
+    async def _revoke_quietly(self, session_id: str) -> None:
+        try:
+            await self.provider.revoke(session_id)
+        except ProviderError as exc:
+            log.warning("A bank session could not be revoked at the aggregator: %s", exc)
+
+    async def remove(self, connection_id: str) -> None:
+        connection = self.store.get(connection_id)
+        if connection is None:
+            return
+        if session := connection.get("session_id"):
+            await self._revoke_quietly(str(session))
+        self.store.connections.remove(connection)
+        self.store.save()
+        log.info("Bank connection %s removed", connection_id)
+
+    # --- What the tools read -----------------------------------------------------------------
+
+    def _usable(self) -> list[dict[str, Any]]:
+        return [
+            c for c in self.store.connections if self.connection_json(c)["status"] == "authorized"
+        ]
+
+    def own_ibans(self) -> set[str]:
+        return {
+            str(a["iban"]).replace(" ", "").upper()
+            for c in self.store.connections
+            for a in c.get("accounts") or []
+            if a.get("iban")
+        }
+
+    async def accounts_with_balances(self) -> list[dict[str, Any]]:
+        out = []
+        for connection in self.store.connections:
+            shown = self.connection_json(connection)
+            for account in shown["accounts"]:
+                entry = {
+                    **account,
+                    "bank": shown["bank"],
+                    "connection": shown["id"],
+                    "consent": shown["status"],
+                }
+                if shown["status"] == "authorized":
+                    try:
+                        balances = await self.provider.balances(str(account["id"]))
+                        entry["balances"] = [asdict(b) for b in balances]
+                    except ProviderError as exc:
+                        entry["error"] = str(exc)
+                out.append(entry)
+        return out
+
+    async def transactions(
+        self, since: date, until: date, account_id: str | None = None
+    ) -> list[Transaction]:
+        found: list[Transaction] = []
+        for connection in self._usable():
+            for account in connection.get("accounts") or []:
+                uid = str(account.get("uid") or "")
+                if account_id and uid != account_id:
+                    continue
+                try:
+                    found.extend(await self.provider.transactions(uid, since, until))
+                except ProviderError as exc:
+                    log.warning("Transactions of a bank account could not be read: %s", exc)
+        found.sort(key=lambda t: (t.booked or date.min, t.id))
+        return found
+
+    # --- The watch ---------------------------------------------------------------------------
+
+    async def check_consents(self) -> list[str]:
+        """Tells the user, once per consent, that a bank's access ends soon or ended."""
+        told = []
+        s = strings(self.language)
+        for connection in self.store.connections:
+            shown = self.connection_json(connection)
+            if (
+                connection.get("warned")
+                or shown["status"] != "authorized"
+                or not shown["expiring_soon"]
+            ):
+                continue
+            when = say_when(_moment(connection.get("valid_until")), self.timezone, self.language)
+            text = s.banking_consent_expiring.format(bank=shown["bank"], when=when)
+            if self.tell is not None:
+                await self.tell(s.banking_title, text)
+            connection["warned"] = True
+            told.append(connection["id"])
+        if told:
+            self.store.save()
+        return told
+
+    async def watch(self) -> None:
+        while True:
+            try:
+                await self.check_consents()
+            except Exception:  # noqa: BLE001 - the watch must not die on one failure
+                log.exception("Bank consents check failed")
+            await asyncio.sleep(WATCH_INTERVAL)
+
+
+def _fold(text: str) -> str:
+    import unicodedata
+
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c)
+    )
+
+
+# --- Burn rate -----------------------------------------------------------------------------
+
+
+def income_kind(transaction: Transaction) -> str:
+    text = f"{transaction.label} {transaction.counterparty or ''} {transaction.category or ''}"
+    for kind, pattern in _INCOME_KINDS:
+        if pattern.search(text):
+            return kind
+    return "other"
+
+
+def internal_transfers(transactions: list[Transaction], own_ibans: set[str]) -> set[str]:
+    """The ids of the movements between the user's own accounts: a counterparty IBAN of
+    theirs, or a debit and a credit of the same amount on two accounts within a few days."""
+    internal = {
+        t.id
+        for t in transactions
+        if t.counterparty_iban and t.counterparty_iban.replace(" ", "").upper() in own_ibans
+    }
+    credits = [t for t in transactions if t.amount > 0 and t.id not in internal and t.booked]
+    for debit in transactions:
+        if debit.amount >= 0 or not debit.booked:
+            continue
+        for credit in credits:
+            if (
+                credit.id not in internal
+                and credit.account_uid != debit.account_uid
+                and abs(credit.amount + debit.amount) < 0.005
+                and credit.currency == debit.currency
+                and abs((credit.booked - debit.booked).days) <= TRANSFER_WINDOW_DAYS  # type: ignore[operator]
+            ):
+                internal.update((debit.id, credit.id))
+                break
+    return internal
+
+
+def _month(day: date) -> str:
+    return f"{day.year:04d}-{day.month:02d}"
+
+
+def _months_before(today: date, count: int) -> list[str]:
+    first = today.replace(day=1)
+    out = []
+    for _ in range(count):
+        first = (first - timedelta(days=1)).replace(day=1)
+        out.append(_month(first))
+    return list(reversed(out))
+
+
+def _avg(values: list[float]) -> float:
+    return round(sum(values) / len(values), 2) if values else 0.0
+
+
+def burn_rate(
+    transactions: list[Transaction], own_ibans: set[str], months: int, today: date
+) -> dict[str, Any]:
+    """Average spending and income per month over the last complete months, the net, how
+    it moves over 3, 6 and 12 months, internal transfers left out."""
+    months = min(max(months, 1), 12)
+    internal = internal_transfers(transactions, own_ibans)
+    booked = [t for t in transactions if t.status == "booked" and t.booked and t.id not in internal]
+    wanted = _months_before(today, months)
+    by_month: dict[str, dict[str, Any]] = {
+        m: {"month": m, "income": 0.0, "expenses": 0.0, "income_by_kind": defaultdict(float)}
+        for m in wanted
+    }
+    categories: defaultdict[str, float] = defaultdict(float)
+    current = {"month": _month(today), "income": 0.0, "expenses": 0.0}
+    currency = next((t.currency for t in booked), "EUR")
+    for t in booked:
+        month = _month(t.booked)  # type: ignore[arg-type]
+        if month == current["month"]:
+            current["income" if t.amount > 0 else "expenses"] += abs(t.amount)
+            continue
+        if month not in by_month:
+            continue
+        if t.amount > 0:
+            by_month[month]["income"] += t.amount
+            by_month[month]["income_by_kind"][income_kind(t)] += t.amount
+        else:
+            by_month[month]["expenses"] += -t.amount
+            categories[t.category or "uncategorized"] += -t.amount
+    rows = []
+    for m in wanted:
+        row = by_month[m]
+        rows.append(
+            {
+                "month": m,
+                "income": round(row["income"], 2),
+                "expenses": round(row["expenses"], 2),
+                "net": round(row["income"] - row["expenses"], 2),
+                "income_by_kind": {
+                    k: round(v, 2) for k, v in sorted(row["income_by_kind"].items())
+                },
+            }
+        )
+    income_kinds: defaultdict[str, list[float]] = defaultdict(list)
+    for row in rows:
+        for kind in ("salary", "refund", "rent", "other"):
+            income_kinds[kind].append(row["income_by_kind"].get(kind, 0.0))
+
+    def over(count: int) -> dict[str, Any] | None:
+        last = rows[-count:]
+        if len(last) < count:
+            return None
+        return {
+            "average_expenses": _avg([r["expenses"] for r in last]),
+            "average_income": _avg([r["income"] for r in last]),
+            "average_net": _avg([r["net"] for r in last]),
+        }
+
+    recent, earlier = rows[-3:], rows[-6:-3]
+    direction = None
+    if len(recent) == 3 and len(earlier) == 3 and sum(r["expenses"] for r in earlier):
+        change = (
+            _avg([r["expenses"] for r in recent]) / _avg([r["expenses"] for r in earlier]) - 1
+        ) * 100
+        direction = {
+            "expenses_change_percent": round(change, 1),
+            "direction": "up" if change > 5 else "down" if change < -5 else "flat",
+        }
+    excluded = [t for t in transactions if t.id in internal]
+    return {
+        "currency": currency,
+        "months": months,
+        "period": {"from": wanted[0], "to": wanted[-1]},
+        "average_monthly_expenses": _avg([r["expenses"] for r in rows]),
+        "average_monthly_income": _avg([r["income"] for r in rows]),
+        "average_monthly_net": _avg([r["net"] for r in rows]),
+        "income_by_kind": {k: _avg(v) for k, v in income_kinds.items() if any(v)},
+        "top_expense_categories": [
+            {"category": k, "monthly_average": round(v / months, 2)}
+            for k, v in sorted(categories.items(), key=lambda kv: -kv[1])[:6]
+        ],
+        "trend": {f"{n}_months": over(n) for n in (3, 6, 12) if n <= months},
+        "recent_vs_earlier": direction,
+        "by_month": rows,
+        "month_to_date": {
+            k: (round(v, 2) if isinstance(v, float) else v) for k, v in current.items()
+        },
+        "internal_transfers_excluded": {
+            "count": len(excluded),
+            "total": round(sum(abs(t.amount) for t in excluded if t.amount < 0), 2),
+        },
+        "pending_left_out": sum(1 for t in transactions if t.status == "pending"),
+    }

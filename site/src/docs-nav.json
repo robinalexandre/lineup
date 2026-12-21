@@ -93,6 +93,7 @@
         ["hosting", "Your servers", "Vos serveurs"],
         ["wake", "Waking your computers", "Réveiller vos ordinateurs"],
         ["investments", "Investments", "Placements"],
+        ["banking", "Bank accounts", "Comptes bancaires"],
         ["startup-reviews", "Startup reviews", "Analyses de startups"]
       ]
     },

@@ -75,6 +75,7 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     "wake": ("tools.wake",),
     "hosting": ("tools.hosting",),
     "investments": ("tools.trade_republic",),
+    "banking": ("tools.banking",),
     "startups": ("tools.startups",),
     "memory": (
         "tools.memory",
