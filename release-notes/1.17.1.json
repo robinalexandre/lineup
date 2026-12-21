@@ -1,0 +1,25 @@
+{
+  "version": "1.17.1",
+  "notes": {
+    "en": [
+      "Chat: when a message arrives while the chat is open, the thread stays drawn and follows it to the end, instead of a blank screen.",
+      "Chat: opening the chat on iPhone or Mac clears its notifications from the Notification Center, and only those.",
+      "Chat: the app icon's badge is updated right after those notifications are cleared."
+    ],
+    "fr": [
+      "Discussion : quand un message arrive pendant que la discussion est ouverte, elle reste affichée et défile jusqu’au dernier message, sans écran vide.",
+      "Discussion : ouvrir la discussion sur iPhone ou Mac efface ses notifications du centre de notifications, et seulement celles-là.",
+      "Discussion : la pastille de l’icône est mise à jour juste après l’effacement de ces notifications."
+    ],
+    "es": [
+      "Chat: cuando llega un mensaje con el chat abierto, la conversación sigue visible y baja hasta el último mensaje, sin pantalla en blanco.",
+      "Chat: abrir el chat en iPhone o Mac borra sus notificaciones del centro de notificaciones, y solo esas.",
+      "Chat: el globo del icono se actualiza justo después de borrar esas notificaciones."
+    ],
+    "zh-Hans": [
+      "聊天：聊天打开时收到新消息，对话会保持显示并滚动到最后一条，不再出现空白屏幕。",
+      "聊天：在 iPhone 或 Mac 上打开聊天会从通知中心清除聊天的通知，且只清除这些通知。",
+      "聊天：清除这些通知后，应用图标上的标记会随即更新。"
+    ]
+  }
+}
