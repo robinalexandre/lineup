@@ -394,6 +394,13 @@ const PATHS = {
     </>
   ),
   moon: <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" />,
+  profile: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="10" r="3" />
+      <path d="M6.6 19a6.2 6.2 0 0 1 10.8 0" />
+    </>
+  ),
   portrait: (
     <>
       <circle cx="12" cy="8.5" r="4" />

@@ -116,15 +116,20 @@ struct HubRow: View {
 
     private var route: Route { place.route(from: hub) }
 
+    /// A meal's photo stays one tap away from Perso, where Santé stands for the journal.
+    private var hasCamera: Bool {
+        place == .meals || (place == .health && HubCapabilities.offering(.meals))
+    }
+
     /// The place shown in the detail pane beside the hub.
     private var isSelected: Bool { pane.isSelected(route) }
 
     var body: some View {
         HStack(spacing: Spacing.s) {
-            PaneLink(value: route, showsChevron: place != .meals) {
+            PaneLink(value: route, showsChevron: !hasCamera) {
                 label
             }
-            if place == .meals {
+            if hasCamera {
                 // The camera sits before the chevron, which stays at the trailing edge.
                 Button(ShellCopy.string("shell.compose.meal_photo"), systemImage: "camera.fill") {
                     router.open(.meals(.new(day: nil, capture: .photo)))

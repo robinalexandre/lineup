@@ -44,7 +44,9 @@ struct MealsDayContent {
     let totals: MealTotals
     /// The totals with the meals still on their way counted in `meals`.
     let shownTotals: MealTotals
-    let targets: MealTargets
+    /// `nil` when nobody set the target.
+    let proteinTarget: TargetBand?
+    let energyTarget: TargetBand?
     /// Days before `date` that have meals, newest first (at most 30).
     let previous: [MealDaySummary]
     /// The seven days that end on `date`, oldest first; a day without meals is zero.
@@ -62,7 +64,8 @@ struct MealsDayContent {
         saving: Set<String> = [], queued: Set<String> = [], knownDaysWithMeals: Set<LocalDay> = []
     ) {
         date = day.date
-        targets = day.targets
+        proteinTarget = day.proteinTarget.map(TargetBand.init)
+        energyTarget = day.kcalTarget.map(TargetBand.init)
         let visible = day.meals.filter { !hidden.contains($0.id) }
         var cards: [Card] = visible.map { meal in
             let delivery: Delivery = queued.contains(meal.id) ? .queued : saving.contains(meal.id) ? .saving : .synced
@@ -106,15 +109,15 @@ struct MealsDayContent {
         }
     }
 
-    var proteinGauge: Gauge { Gauge(value: shownTotals.proteinG, band: TargetBand(targets.proteinG)) }
-    var energyGauge: Gauge { Gauge(value: shownTotals.kcal, band: TargetBand(targets.kcal)) }
+    var proteinGauge: Gauge? { proteinTarget.map { Gauge(value: shownTotals.proteinG, band: $0) } }
+    var energyGauge: Gauge? { energyTarget.map { Gauge(value: shownTotals.kcal, band: $0) } }
 
-    func proteinGauge(for summary: MealDaySummary) -> Gauge {
-        Gauge(value: summary.proteinG, band: TargetBand(targets.proteinG))
+    func proteinGauge(for summary: MealDaySummary) -> Gauge? {
+        proteinTarget.map { Gauge(value: summary.proteinG, band: $0) }
     }
 
-    func energyGauge(for summary: MealDaySummary) -> Gauge {
-        Gauge(value: summary.kcal, band: TargetBand(targets.kcal))
+    func energyGauge(for summary: MealDaySummary) -> Gauge? {
+        energyTarget.map { Gauge(value: summary.kcal, band: $0) }
     }
 }
 

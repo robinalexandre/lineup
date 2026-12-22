@@ -53,6 +53,8 @@ final class HubCapabilities {
         if place == .repos { return followsRepositories }
         // Under test (hub-api.md §40): only where the hub lists it, so never in the demo either.
         if place == .animalTranslation { return about?.features?.contains(HubFeature.animalTranslation.rawValue) == true }
+        if place == .healthProfile { return servesHealthProfile }
+        if place == .health { return Place.healthPlaces.contains(where: offers) }
         return place.features.isEmpty || place.features.contains(where: offers)
     }
 
@@ -400,6 +402,12 @@ final class HubCapabilities {
     /// taken for one that serves it, so the app sends nothing to it.
     var listsUsageAnalytics: Bool { about?.features?.contains(HubFeature.usageAnalytics.rawValue) == true }
 
+    /// Mon profil: the hub lists it, or this is the demo. An older hub, or one that lists no
+    /// features, keeps its screens as they were.
+    var servesHealthProfile: Bool {
+        servesEverything || about?.features?.contains(HubFeature.healthProfile.rawValue) == true
+    }
+
     /// The Bilan d'usage screen has something to show: the hub lists it, or this is the demo.
     var servesUsageAnalytics: Bool { servesEverything || listsUsageAnalytics }
 
@@ -452,8 +460,9 @@ extension Place {
         case .proReminders, .persoReminders: [.reminders]
         case .handoffs: [.handoffs]
         case .sessions: [.sessions]
-        // Sport and activity is one line: there when the hub has the guides or the goals.
-        case .sport: [.guides, .goals]
+        case .health: [.meals, .guides, .goals, .healthProfile]
+        case .healthProfile: [.healthProfile]
+        case .sport: [.guides]
         case .recipes, .guides: [.guides]
         case .meals: [.meals]
         case .activity: [.goals]
@@ -497,6 +506,8 @@ extension Route {
         case .recipes: [.guides]
         case .meals: [.meals]
         case .activity: [.goals]
+        case .health(.home): []
+        case .health(.profile): [.healthProfile]
         case .projects: [.projects]
         case .animalTranslation: [.animalTranslation]
         case .watches: [.watches]

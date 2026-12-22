@@ -64,7 +64,9 @@ final class TimerAlarms {
         #endif
     }
 
+    /// Nothing is armed in a test: its alarms would ring later on the computer that ran it.
     func arm(_ planned: [Planned]) {
+        guard !DeviceSettingsStorage.isThrowaway else { return }
         enqueue { [weak self] in
             await self?.clear()
             guard let self, !planned.isEmpty else { return false }

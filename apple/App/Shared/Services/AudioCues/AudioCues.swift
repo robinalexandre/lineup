@@ -39,7 +39,7 @@ final class AudioCues {
     }
 
     func play(_ cue: Cue, force: Bool) {
-        guard isEnabled || force, let buffer = buffer(for: cue) else { return }
+        guard !DeviceSettingsStorage.isThrowaway, isEnabled || force, let buffer = buffer(for: cue) else { return }
         session.begin(.tones)
         guard start() else {
             session.end(.tones)

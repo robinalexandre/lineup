@@ -87,6 +87,9 @@ enum DeepLink: Hashable, Sendable {
         case "sessions" where segments.isEmpty:
             self = .route(.sessions(.list))
             return
+        case "health-profile" where segments.isEmpty:
+            self = .route(.health(.profile))
+            return
         case "activity" where segments.isEmpty:
             self = .route(.activity)
             return
@@ -197,6 +200,7 @@ enum DeepLink: Hashable, Sendable {
         case .settings(.mailsHome): components.host = "mails"
         case .settings(.tools): components.host = "tools"
         case .activity: components.host = "activity"
+        case .health(.profile): components.host = "health-profile"
         case .projects(.plan(let id, let space)):
             components.host = "project"
             components.path = "/\(id)"

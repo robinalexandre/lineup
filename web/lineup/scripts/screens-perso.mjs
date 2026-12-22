@@ -70,12 +70,49 @@ export function persoApi(fixture) {
   };
 }
 
+// My profile and the Health group: the fixtures' hub with those features, a measured weight,
+// a calorie target from the server and no protein target.
+const HEALTH_PROFILE = {
+  profile: { weight_kg: null, height_cm: 178, birth_year: 1990, sex: 'male', activity: 'moderate', goal: 'gain', goal_words: 'Reprendre la course', kcal: null, protein_g: null, weight_unasked: null, updated_at: null },
+  weight: { value: 74.5, source: 'measured' },
+  targets: { kcal: { band: [2300, 2500], source: 'server' } },
+  suggested: { kcal: [2700, 3000], protein_g: [120, 165], missing: [], held: null },
+  weight_unasked: true,
+  choices: { sex: ['female', 'male'], activity: ['sedentary', 'light', 'moderate', 'high'], goal: ['lose', 'maintain', 'gain'] },
+};
+const healthApi = (fixture) => ({
+  'GET /hub/v1/about': () => {
+    const about = JSON.parse(fixture('about'));
+    return JSON.stringify({ ...about, features: [...about.features, 'goals', 'health_profile'] });
+  },
+  'GET /hub/v1/health-profile': () => JSON.stringify(HEALTH_PROFILE),
+  'GET /hub/v1/meals': () => JSON.stringify({ ...JSON.parse(fixture('meals')), targets_set: ['kcal'] }),
+  'GET /hub/v1/overview': () => {
+    const overview = JSON.parse(fixture('overview'));
+    overview.today.meals.targets_set = ['kcal'];
+    return JSON.stringify(overview);
+  },
+});
+const fixtureFile = (name) => readFileSync(new URL(`../src/test/responses/${name}.json`, import.meta.url), 'utf8');
+const HEALTH_API = healthApi(fixtureFile);
+/** At a phone's width the sidebar is a drawer. */
+const openSidebar = async (page) => {
+  const button = page.getByRole('button', { name: 'Afficher la barre latérale' });
+  if (await button.isVisible()) await button.click();
+};
+
 /**
  * Shots at 1280 × 800 (and 420 × 800 with `narrow: true`), in light and dark: `{ name, path,
  * click?, act?, settleMs?, scrollToEnd?, init? }`. `init` runs in the page before the app
  * (to seed localStorage: a saved run, timers).
  */
 export const PERSO_SCREENS = [
+  // --- health
+  { name: 'health-profile', path: '/lineup/health/profile', api: HEALTH_API, narrow: true },
+  { name: 'health-profile-end', path: '/lineup/health/profile', api: HEALTH_API, scrollToEnd: true, narrow: true },
+  { name: 'health-sidebar', path: '/lineup/health/profile', api: HEALTH_API, act: openSidebar, narrow: true },
+  { name: 'health-meals', path: '/lineup/meals', api: HEALTH_API, narrow: true },
+  { name: 'health-today', path: '/lineup/today', api: HEALTH_API, narrow: true, init: () => window.localStorage.setItem('lineup.scope', 'perso') },
   // --- sport
   { name: 'sport', path: '/lineup/sport', narrow: true },
   { name: 'sport-history-day', path: '/lineup/sport?day=2026-11-24', narrow: true },

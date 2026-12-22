@@ -1,0 +1,35 @@
+.health__fields {
+  display: grid;
+  gap: var(--space-xxl);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.health__unit {
+  min-width: 2.5em;
+}
+.health__target {
+  flex-wrap: wrap;
+}
+.health__target .form-input--number {
+  width: 64px;
+}
+.health__measured {
+  align-items: flex-start;
+  padding-block: var(--space-s);
+}
+.health__reading {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+.health__note {
+  padding: var(--space-s) var(--space-m);
+}
+.health__problem {
+  color: var(--status-attention-text);
+}
+.health__save {
+  justify-self: start;
+}

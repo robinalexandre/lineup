@@ -36,6 +36,9 @@ import { useScreenKeys } from '../../shared/keys';
 import { inScope, useScope } from '../../shared/scope';
 import { useOverview } from '../../shared/useOverview';
 import { sessionWorkStatus } from '../../shared/workStatus';
+import { mealsCopy } from '../meals/copy';
+import { bandsOf } from '../meals/mealsModel';
+import { offers } from '../../shared/assistant';
 import { todayCopy, type TodaySectionId } from './copy';
 import { PersoHero } from './PersoHero';
 import { attentionUnread, useOpenRow } from './useNeedsYou';
@@ -509,6 +512,8 @@ function TodayRows({ overview, scope, now }: { overview: Overview; scope: Scope;
   const workout = scope !== 'pro' ? today.last_workout : null;
   const reminders = inScope(today.reminders_later, scope);
   const tasks = inScope(today.tasks, scope);
+  const bands = meals ? bandsOf(meals.targets, meals.targets_set) : null;
+  const unset = meals && bands && meals.meals > 0 && (!bands.kcal || !bands.protein_g) && offers('health_profile');
   return (
     <ListSection id="today-today" title={todayCopy.section.today}>
       {reminders.map((reminder) => (
@@ -544,11 +549,19 @@ function TodayRows({ overview, scope, now }: { overview: Overview; scope: Scope;
         >
           {meals.meals > 0 ? (
             <span className="today-gauges">
-              <MealGauge label={todayCopy.meals.protein} value={meals.protein_g} band={meals.targets.protein_g} unit="g" />
-              <MealGauge label={todayCopy.meals.energy} value={meals.kcal} band={meals.targets.kcal} unit="kcal" />
+              <MealGauge label={todayCopy.meals.protein} value={meals.protein_g} band={bands!.protein_g} unit="g" />
+              <MealGauge label={todayCopy.meals.energy} value={meals.kcal} band={bands!.kcal} unit="kcal" />
             </span>
           ) : null}
         </ItemRow>
+      ) : null}
+      {unset ? (
+        <ItemRow
+          key="meals-target"
+          to={paths.healthProfile()}
+          title={mealsCopy.setTarget}
+          symbol={{ icon: 'profile', color: 'var(--tint)' }}
+        />
       ) : null}
       {workout ? (
         <ItemRow
@@ -574,7 +587,15 @@ function TodayRows({ overview, scope, now }: { overview: Overview; scope: Scope;
   );
 }
 
-function MealGauge({ label, value, band, unit }: { label: string; value: number; band: [number, number]; unit: string }) {
+function MealGauge({ label, value, band, unit }: { label: string; value: number; band: [number, number] | null; unit: string }) {
+  if (!band) {
+    return (
+      <span className="today-gauge">
+        <span className="t-caption t-secondary">{label}</span>
+        <span className="t-caption">{`${number(value)} ${unit}`}</span>
+      </span>
+    );
+  }
   const [low, high] = band;
   const state = gaugeState(value, low, high);
   const words = { under: todayCopy.meals.under, within: todayCopy.meals.within, over: todayCopy.meals.over }[state];

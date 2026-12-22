@@ -17,12 +17,15 @@ enum Place: String, Hashable, Sendable, CaseIterable {
     case proReminders
     case handoffs
     case sessions
-    /// Sport and activity, one line: the programmes and sessions, and from there the goals and
-    /// this week at a glance (`.activity`, a screen of this line and no row of its own).
+    /// Santé: a row of the Perso hub on iPhone, a group of the Mac sidebar, holding `healthPlaces`.
+    case health
+    /// The programmes and sessions.
     case sport
     case meals
-    /// Goals and this week at a glance (hub-api.md §30): a screen under the Sport line.
+    /// Goals and this week at a glance (hub-api.md §30).
     case activity
+    /// Mon profil: weight, goal and daily targets (hub-api.md §43).
+    case healthProfile
     /// Projects (hub-api.md §33): a row of each hub and an item of each group on Mac.
     case proProjects
     case persoProjects
@@ -57,9 +60,12 @@ enum Place: String, Hashable, Sendable, CaseIterable {
     case timers
 
     static let proHub: [Place] = [.pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .proProjects, .proBanking, .knowledge, .repos]
-    static let persoHub: [Place] = [.sport, .meals, .recipes, .guides, .persoReminders, .persoProjects, .tasks, .persoBanking, .knowledge, .animalTranslation, .watches, .mails, .places]
+    static let persoHub: [Place] = [.health, .guides, .persoReminders, .persoProjects, .tasks, .persoBanking, .knowledge, .animalTranslation, .watches, .mails, .places]
     static let proSidebar: [Place] = [.pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .proProjects, .proBanking, .repos]
-    static let persoSidebar: [Place] = [.sport, .meals, .recipes, .guides, .persoReminders, .persoProjects, .tasks, .persoBanking, .animalTranslation, .watches, .mails]
+    static let persoSidebar: [Place] = [.guides, .persoReminders, .persoProjects, .tasks, .persoBanking, .animalTranslation, .watches, .mails]
+
+    /// What Santé holds, on every device.
+    static let healthPlaces: [Place] = [.meals, .recipes, .sport, .activity, .healthProfile]
 
     static func hub(_ space: Space) -> [Place] { space == .pro ? proHub : persoHub }
 
@@ -85,6 +91,8 @@ enum Place: String, Hashable, Sendable, CaseIterable {
         case .sport: "figure.strengthtraining.traditional"
         case .meals: "fork.knife"
         case .activity: "figure.walk"
+        case .health: "heart.text.square"
+        case .healthProfile: "person.text.rectangle"
         case .proProjects, .persoProjects: "flag"
         case .recipes: "frying.pan"
         case .guides: "list.bullet.clipboard"
@@ -103,7 +111,7 @@ enum Place: String, Hashable, Sendable, CaseIterable {
     /// Domain colours tint symbols only (DESIGN §12.1); Pro places keep the app tint.
     var tint: Color {
         switch self {
-        case .sport, .activity: .hub.domainSport
+        case .sport, .activity, .health, .healthProfile: .hub.domainSport
         case .meals: .hub.domainMeals
         case .recipes: .hub.domainRecipes
         case .guides: .hub.domainGuides
@@ -120,7 +128,7 @@ enum Place: String, Hashable, Sendable, CaseIterable {
         switch self {
         case .today, .chat, .knowledge, .assistant, .places, .mails, .timers: nil
         case .pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .repos, .proProjects, .proBanking: .pro
-        case .sport, .meals, .activity, .recipes, .guides, .persoReminders, .tasks, .watches, .animalTranslation, .persoProjects, .persoBanking: .perso
+        case .health, .healthProfile, .sport, .meals, .activity, .recipes, .guides, .persoReminders, .tasks, .watches, .animalTranslation, .persoProjects, .persoBanking: .perso
         }
     }
 
@@ -146,6 +154,8 @@ enum Place: String, Hashable, Sendable, CaseIterable {
         case .sport: .sport(.home)
         case .meals: .meals(.day(nil))
         case .activity: .activity
+        case .health: .health(.home)
+        case .healthProfile: .health(.profile)
         case .proProjects: .projects(.list(space: .pro))
         case .persoProjects: .projects(.list(space: .perso))
         case .recipes: .recipes(.list(kind: .recipe))
@@ -189,7 +199,9 @@ enum Place: String, Hashable, Sendable, CaseIterable {
         case .recipes, .guide: .recipes
         case .timers: .timers
         case .meals: .meals
-        case .activity: .sport
+        case .activity: .activity
+        case .health(.home): .health
+        case .health(.profile): .healthProfile
         case .projects(.list(let space)), .projects(.plan(_, let space)): space == .pro ? .proProjects : .persoProjects
         case .knowledge: .knowledge
         case .banking(let route): route.space == .pro ? .proBanking : .persoBanking

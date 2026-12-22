@@ -78,7 +78,7 @@ final class OneBackButtonTests: XCTestCase {
     /// A hub that serves nothing of Pro: no Pro tab, and a link to a pull request lands on
     /// Aujourd'hui with the feature-off screen above it.
     func testTheBarLeavesOutASpaceTheHubDoesNotServe() {
-        let off = ["-HubFeaturesOff", "dev,reminders,handoffs,sessions,kb"]
+        let off = ["-HubFeaturesOff", "dev,reminders,handoffs,sessions,kb,projects,banking,qonto"]
         let app = launch(tab: "today", extra: off)
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 10))

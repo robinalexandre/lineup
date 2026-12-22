@@ -42,7 +42,7 @@ final class Speech {
 
     func say(_ text: String, force: Bool) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isEnabled || force, !text.isEmpty, !Self.isVoiceOverRunning else { return }
+        guard !DeviceSettingsStorage.isThrowaway, isEnabled || force, !text.isEmpty, !Self.isVoiceOverRunning else { return }
         if synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .word) }
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice

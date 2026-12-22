@@ -10,6 +10,11 @@ describe('the place of a Perso page', () => {
     expect(at('/guide/detartrer-la-machine-a-cafe', { place: 'guides' })).toBe('guides');
   });
 
+  it('gives the week’s activity and the profile their own places', () => {
+    expect(at('/activity')).toBe('activity');
+    expect(at('/health/profile')).toBe('healthProfile');
+  });
+
   it('keeps the runner and a logged session in Sport', () => {
     expect(at('/workout/programme-haut-du-corps/0')).toBe('sport');
     expect(at('/log/b314700461e0')).toBe('sport');

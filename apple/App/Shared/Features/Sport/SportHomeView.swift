@@ -28,15 +28,6 @@ struct SportHomeView: View {
                 }
             }
 
-            if capabilities.offers(.goals) {
-                // Sport and activity are one line of the hubs: the goals and the week sit under it.
-                Section {
-                    Button { router.open(.activity) } label: {
-                        Label(Place.activity.title, systemImage: Place.activity.symbol)
-                    }
-                }
-            }
-
             programmes
 
             PlannedSessionsSection()

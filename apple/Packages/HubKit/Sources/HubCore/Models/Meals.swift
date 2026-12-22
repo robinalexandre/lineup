@@ -342,6 +342,9 @@ public struct MealsDay: Codable, Hashable, Sendable {
     /// A new advice is being made.
     public var advising: Bool
     public var targets: MealTargets
+    /// The targets someone set (`kcal`, `protein_g`): `targets` holds a general figure for the
+    /// others, not shown. `nil` from a hub up to 1.22.0, where both are.
+    public var targetsSet: [String]?
     /// The French label of each moment, from the server (`breakfast` → `Petit-déj`).
     public var moments: [String: String]
     /// The 30 latest days with meals, up to `date`, newest first.
@@ -350,7 +353,8 @@ public struct MealsDay: Codable, Hashable, Sendable {
     public init(
         date: LocalDay, meals: [Meal] = [], totals: MealTotals = MealTotals(), estimating: [String] = [],
         advice: MealAdvice? = nil, advising: Bool = false,
-        targets: MealTargets = MealTargets(), moments: [String: String] = [:], days: [MealDaySummary] = []
+        targets: MealTargets = MealTargets(), moments: [String: String] = [:], days: [MealDaySummary] = [],
+        targetsSet: [String]? = nil
     ) {
         self.date = date
         self.meals = meals
@@ -359,12 +363,14 @@ public struct MealsDay: Codable, Hashable, Sendable {
         self.advice = advice
         self.advising = advising
         self.targets = targets
+        self.targetsSet = targetsSet
         self.moments = moments
         self.days = days
     }
 
     enum CodingKeys: String, CodingKey {
         case date, meals, totals, estimating, advice, advising, targets, moments, days
+        case targetsSet = "targets_set"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -376,9 +382,13 @@ public struct MealsDay: Codable, Hashable, Sendable {
         advice = try? c.decodeIfPresent(MealAdvice.self, forKey: .advice)
         advising = try c.decodeIfPresent(Bool.self, forKey: .advising) ?? false
         targets = try c.decode(MealTargets.self, forKey: .targets)
+        targetsSet = try? c.decodeIfPresent([String].self, forKey: .targetsSet)
         moments = try c.decode([String: String].self, forKey: .moments)
         days = try c.decode([MealDaySummary].self, forKey: .days)
     }
+
+    public var proteinTarget: Band? { targets.shown("protein_g", \.proteinG, set: targetsSet) }
+    public var kcalTarget: Band? { targets.shown("kcal", \.kcal, set: targetsSet) }
 
     /// The advice of a day with meals, in the state the card draws.
     public var adviceState: AdviceState {

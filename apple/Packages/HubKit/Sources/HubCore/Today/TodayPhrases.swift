@@ -106,12 +106,16 @@ extension MealsToday {
         return TodayText.string("today.meals.summary \(meals) \(Int(proteinG.rounded()))")
     }
 
-    public var proteinGauge: Gauge {
-        Gauge(value: proteinG, band: TargetBand(low: targets.proteinG.low, high: targets.proteinG.high))
+    public var proteinTarget: Band? { targets.shown("protein_g", \.proteinG, set: targetsSet) }
+    public var kcalTarget: Band? { targets.shown("kcal", \.kcal, set: targetsSet) }
+
+    /// `nil` when nobody set the target: a figure alone, measured against nothing.
+    public var proteinGauge: Gauge? {
+        proteinTarget.map { Gauge(value: proteinG, band: TargetBand(low: $0.low, high: $0.high)) }
     }
 
-    public var kcalGauge: Gauge {
-        Gauge(value: kcal, band: TargetBand(low: targets.kcal.low, high: targets.kcal.high))
+    public var kcalGauge: Gauge? {
+        kcalTarget.map { Gauge(value: kcal, band: TargetBand(low: $0.low, high: $0.high)) }
     }
 }
 

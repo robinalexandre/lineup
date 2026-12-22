@@ -468,6 +468,8 @@ struct PalettePlace: Sendable {
             PalettePlace(id: "meals", title: SearchCopy.string("search.place.meals"), symbol: "fork.knife", aliases: ["repas"], route: .meals(.day(nil))),
             PalettePlace(id: "recipes", title: SearchCopy.string("search.place.recipes"), symbol: "frying.pan", aliases: ["cuisine"], route: .recipes(.list(kind: .recipe))),
             PalettePlace(id: "guides", title: SearchCopy.string("search.place.guides"), symbol: "book.pages", route: .recipes(.list(kind: .guide))),
+            PalettePlace(id: "activity", title: SearchCopy.string("search.place.activity"), symbol: Place.activity.symbol, route: .activity),
+            PalettePlace(id: "health_profile", title: SearchCopy.string("search.place.health_profile"), symbol: Place.healthProfile.symbol, aliases: ["poids", "calories", "weight"], route: .health(.profile)),
             PalettePlace(id: "tasks", title: SearchCopy.string("search.place.tasks"), symbol: "sparkles", aliases: ["assistant"], route: .tasks(.list)),
             PalettePlace(id: "timers", title: SearchCopy.string("search.place.timers"), symbol: "timer", route: .timers(.board)),
         ]

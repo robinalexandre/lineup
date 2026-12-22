@@ -226,7 +226,7 @@ final class ShellLinkTests: XCTestCase {
 
         router.reveal(.sport(.programme(guideID: "g")))
         XCTAssertEqual(router.tab, .perso)
-        XCTAssertEqual(router.stacks[.perso], [.sport(.home), .sport(.programme(guideID: "g"))])
+        XCTAssertEqual(router.stacks[.perso], [.health(.home), .sport(.home), .sport(.programme(guideID: "g"))])
         XCTAssertEqual(router.stacks[.pro], [.dev(.pullRequests), .dev(.pullRequest(id: "p"))], "other tabs keep their path")
 
         router.reveal(.dev(.issues))
@@ -267,8 +267,8 @@ final class ShellLinkTests: XCTestCase {
     func testTheIPhoneBarNeverHoldsMoreThanItsFiveTabs() {
         let assistant = Set([HubFeature.chat] + Place.assistant.features)
         let pro = Set(Place.hub(.pro).flatMap(\.features))
-        // Animal translation shows only where /about lists it (HubCapabilities.offers(_: Place)).
-        let perso = Set(Place.hub(.perso).flatMap(\.features)).subtracting([.animalTranslation])
+        // These two show only where /about lists them (HubCapabilities.offers(_: Place)).
+        let perso = Set(Place.hub(.perso).flatMap(\.features)).subtracting([.animalTranslation, .healthProfile])
         let features = Array(assistant.union(pro).union(perso)).sorted { $0.rawValue < $1.rawValue }
         var combinations: [Set<HubFeature>] = [[], Set(features)]
         for (index, first) in features.enumerated() {

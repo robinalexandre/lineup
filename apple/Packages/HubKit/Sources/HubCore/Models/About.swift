@@ -476,6 +476,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// (`GET /qonto`). Listed when the hub has a Qonto connector.
     case qonto
 
+    /// The user's health profile and their own daily targets (§43). Checked with
+    /// `HubCapabilities.servesHealthProfile`.
+    case healthProfile = "health_profile"
+
     /// One animal's sounds learned from the user's recordings (§40), under test: turned on on the
     /// server alone. An older hub never has it.
     case animalTranslation = "animal_translation"
@@ -509,6 +513,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
         case "/animal-translation": self = .animalTranslation
         case "/goals", "/activity": self = .goals
         case "/health": self = .appleHealth
+        case "/health-profile": self = .healthProfile
         case "/projects": self = .projects
         case "/sessions/remote": self = .sessionsRemote
         case "/sessions/usage": self = .sessionsUsage

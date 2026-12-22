@@ -1667,6 +1667,35 @@
         }
       }
     },
+    "today.meals.spoken.energy.plain %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energy, %lld kilocalories."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Energía, %lld kilocalorías."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Énergie, %lld kilocalories."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "能量，%lld 千卡。"
+          }
+        }
+      }
+    },
     "today.meals.spoken.protein %lld %@ %lld %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1692,6 +1721,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "蛋白质 %1$lld 克，%2$@（%3$lld 至 %4$lld）。"
+          }
+        }
+      }
+    },
+    "today.meals.spoken.protein.plain %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protein, %lld grams."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proteínas, %lld gramos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protéines, %lld grammes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "蛋白质，%lld 克。"
           }
         }
       }

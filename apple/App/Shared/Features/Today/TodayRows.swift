@@ -261,8 +261,8 @@ struct TodayMealsRow: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.s))
             : AnyLayout(HStackLayout(alignment: .top, spacing: Spacing.l))
         return layout {
-            gauge(TodayCopy.string("today.meals.protein"), meals.proteinGauge)
-            gauge(TodayCopy.string("today.meals.energy"), meals.kcalGauge)
+            if let protein = meals.proteinGauge { gauge(TodayCopy.string("today.meals.protein"), protein) }
+            if let energy = meals.kcalGauge { gauge(TodayCopy.string("today.meals.energy"), energy) }
         }
     }
 
@@ -281,10 +281,13 @@ struct TodayMealsRow: View {
     /// sous la cible de 2 300 à 2 500."
     static func spoken(_ meals: MealsToday) -> String {
         guard meals.meals > 0 else { return meals.summary }
-        let protein = TodayCopy.string(
-            "today.meals.spoken.protein \(Int(meals.proteinG.rounded())) \(band(meals.proteinGauge.state)) \(Int(meals.targets.proteinG.low)) \(Int(meals.targets.proteinG.high))")
-        let energy = TodayCopy.string(
-            "today.meals.spoken.energy \(Int(meals.kcal.rounded())) \(band(meals.kcalGauge.state)) \(Int(meals.targets.kcal.low)) \(Int(meals.targets.kcal.high))")
+        let grams = Int(meals.proteinG.rounded()), kcal = Int(meals.kcal.rounded())
+        let protein = meals.proteinTarget.map {
+            TodayCopy.string("today.meals.spoken.protein \(grams) \(band(meals.proteinGauge?.state ?? .under)) \(Int($0.low)) \(Int($0.high))")
+        } ?? TodayCopy.string("today.meals.spoken.protein.plain \(grams)")
+        let energy = meals.kcalTarget.map {
+            TodayCopy.string("today.meals.spoken.energy \(kcal) \(band(meals.kcalGauge?.state ?? .under)) \(Int($0.low)) \(Int($0.high))")
+        } ?? TodayCopy.string("today.meals.spoken.energy.plain \(kcal)")
         return TodayCopy.string("today.meals.spoken \(TodayCopy.string("today.meals.count \(meals.meals)")) \(protein) \(energy)")
     }
 

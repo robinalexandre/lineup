@@ -11,8 +11,11 @@ const fr = {
   groups: {
     pro: 'Pro',
     perso: 'Perso',
+    health: 'Santé',
   },
   place: {
+    activity: 'Activité et objectifs',
+    healthProfile: 'Mon profil',
     today: 'Aujourd’hui',
     chat: 'Discussion',
     knowledge: 'Savoir',
@@ -26,7 +29,7 @@ const fr = {
     proReminders: 'Rappels',
     handoffs: 'Handoffs',
     sessions: 'Sessions',
-    sport: 'Sport et activité',
+    sport: 'Sport',
     animalTranslation: 'Traduction animale',
     meals: 'Journal alimentaire',
     persoProjects: 'Projets',
@@ -84,8 +87,11 @@ const en: typeof fr = {
   groups: {
     pro: 'Pro',
     perso: 'Perso',
+    health: 'Health',
   },
   place: {
+    activity: 'Activity and goals',
+    healthProfile: 'My profile',
     today: 'Today',
     chat: 'Chat',
     knowledge: 'Knowledge',
@@ -99,7 +105,7 @@ const en: typeof fr = {
     proReminders: 'Reminders',
     handoffs: 'Handoffs',
     sessions: 'Sessions',
-    sport: 'Sport and activity',
+    sport: 'Sport',
     animalTranslation: 'Animal translation',
     meals: 'Food journal',
     persoProjects: 'Projects',
@@ -158,8 +164,11 @@ const es: typeof fr = {
   groups: {
     pro: 'Pro',
     perso: 'Perso',
+    health: 'Salud',
   },
   place: {
+    activity: 'Actividad y objetivos',
+    healthProfile: 'Mi perfil',
     today: 'Hoy',
     chat: 'Chat',
     knowledge: 'Conocimiento',
@@ -175,7 +184,7 @@ const es: typeof fr = {
     proReminders: 'Recordatorios',
     handoffs: 'Handoffs',
     sessions: 'Sesiones',
-    sport: 'Deporte y actividad',
+    sport: 'Deporte',
     animalTranslation: 'Traducción animal',
     meals: 'Diario de comidas',
     persoProjects: 'Proyectos',
@@ -232,8 +241,11 @@ const zh: typeof fr = {
   groups: {
     pro: 'Pro',
     perso: 'Perso',
+    health: '健康',
   },
   place: {
+    activity: '活动与目标',
+    healthProfile: '我的资料',
     today: '今天',
     chat: '聊天',
     knowledge: '知识库',
@@ -249,7 +261,7 @@ const zh: typeof fr = {
     proReminders: '提醒',
     handoffs: '交接',
     sessions: '会话',
-    sport: '运动与活动',
+    sport: '运动',
     animalTranslation: '动物翻译',
     meals: '饮食日志',
     persoProjects: '项目',

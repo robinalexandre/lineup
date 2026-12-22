@@ -20,6 +20,8 @@ enum Route: Hashable, Sendable {
     case meals(MealsRoute)
     /// Activité: the long-term goals and this week at a glance (hub-api.md §30). `hub://activity`.
     case activity
+    /// Santé and Mon profil (hub-api.md §43). `hub://health-profile`.
+    case health(HealthRoute)
     /// Projets: plans of dated steps, and the goals as measured projects (hub-api.md §32).
     case projects(ProjectsRoute)
     /// Veilles: searches and prices followed across sites (hub-api.md §26).
@@ -57,7 +59,7 @@ enum Route: Hashable, Sendable {
         case .recipes(let route): route.presentation
         case .timers: .sheet
         case .meals(let route): route.presentation
-        case .watches, .activity, .animalTranslation, .projects, .banking: .push
+        case .watches, .activity, .health, .animalTranslation, .projects, .banking: .push
         case .knowledge(let route): route.presentation
         case .search: .push
         case .onboarding: .cover
@@ -65,6 +67,12 @@ enum Route: Hashable, Sendable {
         case .chat(let route): route.presentation
         }
     }
+}
+
+enum HealthRoute: Hashable, Sendable {
+    /// iPhone: the list of what Santé holds; the Mac has it in its sidebar.
+    case home
+    case profile
 }
 
 enum ChatRoute: Hashable, Sendable {

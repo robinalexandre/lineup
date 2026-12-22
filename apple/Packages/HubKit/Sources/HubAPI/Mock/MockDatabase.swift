@@ -100,6 +100,7 @@ struct MockDatabase: Sendable {
     var usageRetentionDays = 90
     var usageCleared = false
     var goals: [Goal] = []
+    var healthProfile = HealthProfile(heightCm: 178, sex: .male, goal: .gain)
     var goalCatalog = GoalCatalog()
     /// Projects (§33): the plans of dated steps.
     var plans: [ProjectPlan] = []

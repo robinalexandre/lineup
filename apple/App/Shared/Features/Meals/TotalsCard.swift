@@ -7,6 +7,8 @@ import SwiftUI
 struct TotalsCard: View {
     let content: MealsDayContent
     let sideBySide: Bool
+    @Environment(HubCapabilities.self) private var capabilities
+    @Environment(Router.self) private var router
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
@@ -18,7 +20,7 @@ struct TotalsCard: View {
                     title: MealsCopy.string("meals.totals.protein"),
                     value: content.shownTotals.proteinG,
                     unit: .grams,
-                    band: content.targets.proteinG,
+                    band: content.proteinTarget,
                     gauge: content.proteinGauge
                 )
                 if !sideBySide { Divider() }
@@ -26,9 +28,14 @@ struct TotalsCard: View {
                     title: MealsCopy.string("meals.totals.energy"),
                     value: content.shownTotals.kcal,
                     unit: .kcal,
-                    band: content.targets.kcal,
+                    band: content.energyTarget,
                     gauge: content.energyGauge
                 )
+            }
+            if content.proteinGauge == nil || content.energyGauge == nil, capabilities.servesHealthProfile {
+                Button(HealthProfileCopy.string("health.targets.set"), systemImage: "target") { router.open(.health(.profile)) }
+                    .font(.hub.rowContext.weight(.semibold))
+                    .buttonStyle(.borderless)
             }
             footer
         }
@@ -80,13 +87,13 @@ struct TotalsCard: View {
     }
 }
 
-/// One gauge with its title, value, target band and state word.
+/// One figure with its title, and its target band and state word when a target is set.
 struct GaugeBlock: View {
     let title: String
     let value: Double
     let unit: MealsCopy.Unit
-    let band: Band
-    let gauge: HubCore.Gauge
+    let band: TargetBand?
+    let gauge: HubCore.Gauge?
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -95,13 +102,13 @@ struct GaugeBlock: View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             if stacked {
                 Text(title).font(.hub.cardTitle)
-                StateWord(state: gauge.state)
+                if let gauge { StateWord(state: gauge.state) }
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                     Text(title)
                         .font(.hub.cardTitle)
                     Spacer(minLength: Spacing.s)
-                    StateWord(state: gauge.state)
+                    if let gauge { StateWord(state: gauge.state) }
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
@@ -118,25 +125,34 @@ struct GaugeBlock: View {
             }
             .lineLimit(1)
             .minimumScaleFactor(0.8)
-            BandGauge(gauge)
+            if let gauge { BandGauge(gauge) }
             if stacked { bandCaption }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(HubMotion.gaugeFill, value: value)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(
-            MealsCopy.string(
-                "meals.a11y.gauge \(unit == .grams ? MealsCopy.grams(value) : MealsCopy.kcal(value)) \(gauge.state.label) \(MealsCopy.band(band, unit: unit))"
-            ))
+        .accessibilityValue(spokenValue)
+    }
+
+    private var spokenValue: String {
+        let figure = unit == .grams ? MealsCopy.grams(value) : MealsCopy.kcal(value)
+        guard let gauge, let caption else { return figure }
+        return MealsCopy.string("meals.a11y.gauge \(figure) \(gauge.state.label) \(caption)")
+    }
+
+    fileprivate var caption: String? {
+        band.map { MealsCopy.band(Band(low: $0.low, high: $0.high), unit: unit) }
     }
 }
 
 extension GaugeBlock {
-    fileprivate var bandCaption: some View {
-        Text(MealsCopy.band(band, unit: unit))
-            .font(.hub.meta)
-            .foregroundStyle(.secondary)
+    @ViewBuilder fileprivate var bandCaption: some View {
+        if let caption {
+            Text(caption)
+                .font(.hub.meta)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 

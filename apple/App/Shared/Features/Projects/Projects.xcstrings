@@ -58,10 +58,10 @@
     "projects.goals.footer" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Goals are set under Sport and activity." } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Los objetivos se ajustan en Deporte y actividad." } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les objectifs se règlent dans Sport et activité." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "目标在“运动与活动”中设置。" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Goals are set under Health, Activity and goals." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Los objetivos se ajustan en Salud, Actividad y objetivos." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les objectifs se règlent dans Santé, Activité et objectifs." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "目标在“健康”的“活动与目标”中设置。" } }
       }
     },
     "projects.count.steps %lld" : {

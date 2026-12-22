@@ -187,7 +187,7 @@ struct TodayTests {
         let meals = try #require(overview.today.meals)
         #expect(meals.summary == "3 repas · 68 g prot")
         #expect(MealsToday(date: Fixtures.today).summary == "Rien de noté aujourd’hui")
-        #expect(meals.proteinGauge.state == .under)
+        #expect(meals.proteinGauge?.state == .under)
         let workout = try #require(overview.today.lastWorkout)
         #expect(workout.summary(today: Fixtures.today) == "Dernière séance\u{202F}: mardi · Séance A")
         #expect(ReadySummary.lines(overview.ready) == ["2 PR prêtes à fusionner"])

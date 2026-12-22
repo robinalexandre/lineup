@@ -2,32 +2,38 @@ import HubCore
 import HubDesign
 import SwiftUI
 
-/// Journal alimentaire: the day's targets, read-only, set on the server.
+/// Journal alimentaire: the day's targets, read-only here: Mon profil sets them.
 struct MealsSettings: View {
     @Environment(SettingsStore.self) private var settings
+    @Environment(HubCapabilities.self) private var capabilities
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        let targets = settings.mealTargets
         Form {
             Section {
                 target(
                     SettingsCopy.string("settings.meals.protein"), symbol: "fish.fill",
-                    value: SettingsCopy.string("settings.meals.protein.value \(Self.number(targets.proteinG.low)) \(Self.number(targets.proteinG.high))"))
+                    value: settings.meals?.proteinTarget.map { SettingsCopy.string("settings.meals.protein.value \(Self.number($0.low)) \(Self.number($0.high))") })
                 target(
                     SettingsCopy.string("settings.meals.energy"), symbol: "flame.fill",
-                    value: SettingsCopy.string("settings.meals.energy.value \(Self.number(targets.kcal.low)) \(Self.number(targets.kcal.high))"))
+                    value: settings.meals?.kcalTarget.map { SettingsCopy.string("settings.meals.energy.value \(Self.number($0.low)) \(Self.number($0.high))") })
+                if capabilities.servesHealthProfile {
+                    Button { model.router.reveal(.health(.profile)) } label: {
+                        Label(Place.healthProfile.title, systemImage: Place.healthProfile.symbol)
+                    }
+                }
             } header: {
                 Text(SettingsCopy.string("settings.meals.targets"))
             } footer: {
-                SettingsFooter(SettingsCopy.string("settings.meals.footer"))
+                SettingsFooter(SettingsCopy.string(capabilities.servesHealthProfile ? "settings.meals.footer.profile" : "settings.meals.footer"))
             }
         }
         .task { if settings.overview.value == nil { await settings.refreshOverview() } }
     }
 
-    private func target(_ title: String, symbol: String, value: String) -> some View {
+    private func target(_ title: String, symbol: String, value: String?) -> some View {
         LabeledContent {
-            Text(value)
+            Text(value ?? SettingsCopy.string("settings.meals.unset"))
                 .font(.hub.body.monospacedDigit())
                 .foregroundStyle(.secondary)
         } label: {

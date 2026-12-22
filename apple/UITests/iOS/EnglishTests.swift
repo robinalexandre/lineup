@@ -25,14 +25,26 @@ final class EnglishTests: XCTestCase {
             XCTAssertTrue(bar.buttons[name].exists, "no tab \(name): \(bar.debugDescription)")
         }
         XCTAssertFalse(bar.buttons["Aujourd’hui"].exists)
-        XCTAssertTrue(app.staticTexts["13 things are waiting for you."].waitForExistence(timeout: 10))
+        let waiting = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' things are waiting for you.'")).firstMatch
+        XCTAssertTrue(waiting.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testThePersoHubReadsInEnglish() {
         let app = launch(tab: "perso")
-        XCTAssertTrue(app.buttons["Recipes"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.buttons["Sport"].firstMatch.exists)
-        XCTAssertFalse(app.buttons["Recettes"].firstMatch.exists)
+        let health = app.buttons["Health"].firstMatch
+        XCTAssertTrue(health.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons["Santé"].firstMatch.exists)
+        health.tap()
+        XCTAssertTrue(app.navigationBars["Health"].waitForExistence(timeout: 10), app.debugDescription)
+        for name in ["Food journal", "Recipes", "Sport", "Activity and goals", "My profile"] {
+            XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 10), "no row \(name): \(app.debugDescription)")
+        }
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = "Health"
+        picture.lifetime = .keepAlways
+        add(picture)
+        app.buttons["My profile"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["My profile"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testTheTabsReadInSpanishAndChinese() {

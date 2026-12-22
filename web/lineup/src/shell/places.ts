@@ -25,8 +25,10 @@ export interface Place {
   space: Space | null;
   /** The part of the server it needs (`GET /about`); none: always there. */
   feature?: Feature;
-  /** A place that several parts of the server feed (Sport and activity): shown when any is offered. */
+  /** A place that several parts of the server feed (the business banks): shown when any is offered. */
   anyOf?: Feature[];
+  /** The sidebar's group inside its space. */
+  group?: 'health';
   /** Whether the current location belongs to this place. */
   matches: (pathname: string, search: URLSearchParams, state: unknown) => boolean;
   count?: (overview: Overview, scope: Scope) => number;
@@ -258,19 +260,69 @@ export const PRO_PLACES: Place[] = [
 
 export const PERSO_PLACES: Place[] = [
   {
+    id: 'meals',
+    group: 'health',
+    feature: 'meals',
+    get title() {
+      return shellCopy.place.meals;
+    },
+    icon: 'meals',
+    color: 'var(--domain-meals)',
+    to: paths.meals(),
+    space: 'perso',
+    matches: under('/meals'),
+  },
+  {
+    id: 'recipes',
+    group: 'health',
+    feature: 'guides',
+    get title() {
+      return shellCopy.place.recipes;
+    },
+    icon: 'recipes',
+    color: 'var(--domain-recipes)',
+    to: paths.recipes(),
+    space: 'perso',
+    matches: (pathname, search, state) => under('/recipes')(pathname) || guideOf('recipes')(pathname, search, state),
+  },
+  {
     id: 'sport',
-    anyOf: ['guides', 'goals'],
+    group: 'health',
+    feature: 'guides',
     get title() {
       return shellCopy.place.sport;
     },
     icon: 'sport',
     color: 'var(--domain-sport)',
-    // The sessions first; a server with goals only (no guides) opens the week's activity.
-    get to() {
-      return offers('guides') ? paths.sport() : paths.activity();
-    },
+    to: paths.sport(),
     space: 'perso',
-    matches: (pathname, search, state) => under('/sport', '/workout', '/log', '/activity')(pathname) || guideOf('sport')(pathname, search, state),
+    matches: (pathname, search, state) => under('/sport', '/workout', '/log')(pathname) || guideOf('sport')(pathname, search, state),
+  },
+  {
+    id: 'activity',
+    group: 'health',
+    feature: 'goals',
+    get title() {
+      return shellCopy.place.activity;
+    },
+    icon: 'goals',
+    color: 'var(--domain-sport)',
+    to: paths.activity(),
+    space: 'perso',
+    matches: under('/activity'),
+  },
+  {
+    id: 'healthProfile',
+    group: 'health',
+    feature: 'health_profile',
+    get title() {
+      return shellCopy.place.healthProfile;
+    },
+    icon: 'profile',
+    color: 'var(--tint)',
+    to: paths.healthProfile(),
+    space: 'perso',
+    matches: under('/health/profile'),
   },
   {
     id: 'animalTranslation',
@@ -283,18 +335,6 @@ export const PERSO_PLACES: Place[] = [
     to: paths.animalTranslation(),
     space: 'perso',
     matches: under('/animal-translation'),
-  },
-  {
-    id: 'meals',
-    feature: 'meals',
-    get title() {
-      return shellCopy.place.meals;
-    },
-    icon: 'meals',
-    color: 'var(--domain-meals)',
-    to: paths.meals(),
-    space: 'perso',
-    matches: under('/meals'),
   },
   {
     id: 'persoProjects',
@@ -319,18 +359,6 @@ export const PERSO_PLACES: Place[] = [
     to: paths.bankAccounts('perso'),
     space: 'perso',
     matches: under('/banks/perso'),
-  },
-  {
-    id: 'recipes',
-    feature: 'guides',
-    get title() {
-      return shellCopy.place.recipes;
-    },
-    icon: 'recipes',
-    color: 'var(--domain-recipes)',
-    to: paths.recipes(),
-    space: 'perso',
-    matches: (pathname, search, state) => under('/recipes')(pathname) || guideOf('recipes')(pathname, search, state),
   },
   {
     id: 'guides',

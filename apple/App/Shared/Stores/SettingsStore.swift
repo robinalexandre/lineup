@@ -50,8 +50,8 @@ final class SettingsStore {
 
     var sources: Sources? { overview.value?.sources }
 
-    /// The server's meal targets, or the defaults it ships with.
-    var mealTargets: MealTargets { overview.value?.today.meals?.targets ?? MealTargets() }
+    /// Today's meals, whose targets are the ones in force.
+    var meals: MealsToday? { overview.value?.today.meals }
 
     /// Shown at once, then the same change is applied to `preferences.json` on top of what the
     /// file holds (another window may have changed another field since), and the file's value

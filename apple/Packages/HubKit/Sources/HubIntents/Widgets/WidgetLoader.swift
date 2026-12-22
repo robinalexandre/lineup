@@ -149,8 +149,8 @@ public struct WidgetLoader: Sendable {
             meals: day.meals.count,
             proteinG: day.totals.proteinG,
             kcal: day.totals.kcal,
-            proteinBand: TargetBand(low: day.targets.proteinG.low, high: day.targets.proteinG.high),
-            kcalBand: TargetBand(low: day.targets.kcal.low, high: day.targets.kcal.high),
+            proteinBand: day.proteinTarget.map { TargetBand(low: $0.low, high: $0.high) },
+            kcalBand: day.kcalTarget.map { TargetBand(low: $0.low, high: $0.high) },
             dataTime: snapshot.checkedAt,
             now: now
         )
