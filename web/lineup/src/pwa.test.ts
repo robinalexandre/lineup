@@ -78,4 +78,29 @@ describe('PWA', () => {
     expect(sw).toContain("const API_CACHE = 'lineup-api'");
     expect(sw).toContain('/hub/v1/devices/pair');
   });
+
+  it('leaves the live chat stream to the page, and still handles the other reads', () => {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const worker = {
+      registration: { scope: 'https://hub.example.com/lineup/' },
+      location: { origin: 'https://hub.example.com' },
+      addEventListener: (name: string, listener: (event: unknown) => void) => listeners.set(name, listener),
+    };
+    const source = read('sw/sw.js').toString('utf8').replace('__LINEUP_PRECACHE__', '[]');
+    new Function('self', 'fetch', 'caches', source)(
+      worker,
+      () => Promise.resolve(new Response('{}', { status: 404 })),
+      {},
+    );
+    const handles = (path: string, accept: string) => {
+      let handled = false;
+      listeners.get('fetch')!({
+        request: { method: 'GET', mode: 'cors', url: `https://hub.example.com${path}`, headers: new Headers({ Accept: accept }) },
+        respondWith: () => (handled = true),
+      });
+      return handled;
+    };
+    expect(handles('/hub/v1/chat/messages', 'application/json')).toBe(true);
+    expect(handles('/hub/v1/chat/events', 'text/event-stream')).toBe(false);
+  });
 });

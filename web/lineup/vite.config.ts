@@ -13,13 +13,22 @@ const pkg = JSON.parse(readFileSync(here('./package.json'), 'utf8')) as { versio
  * Emits `sw.js` from `sw/sw.js`, with the list of the build's files to precache and a
  * version derived from them: every deploy that changes a file changes the worker's bytes,
  * so the browser installs the new one.
+ *
+ * It runs last: Vite drops the empty scripts of CSS-only chunks late, and one listed file
+ * that is missing keeps the browser from installing the worker at all.
  */
 function serviceWorker(): Plugin {
+  let files: string[] = [];
   return {
     name: 'lineup-service-worker',
     apply: 'build',
+    enforce: 'post',
+    writeBundle(_options, bundle) {
+      const missing = files.filter((name) => !(name in bundle));
+      if (missing.length) this.error(`sw.js lists files the build does not have: ${missing.join(', ')}`);
+    },
     generateBundle(_options, bundle) {
-      const files = Object.keys(bundle)
+      files = Object.keys(bundle)
         .filter((name) => !name.endsWith('.map'))
         .sort();
       const shell = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/favicon-32.png', ...files];

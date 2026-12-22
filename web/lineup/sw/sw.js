@@ -71,6 +71,8 @@ self.addEventListener('fetch', (event) => {
 
   if (url.pathname.startsWith(API_PREFIX)) {
     if (NO_CACHE_API.some((path) => url.pathname.startsWith(path))) return;
+    // The live chat: keeping an answer waits for its end, and a stream's comes minutes later.
+    if (request.headers.get('Accept') === 'text/event-stream') return;
     // Read with a passkey check: what it unlocked (a reply saying where the user was) is
     // never kept for later.
     if (request.headers.has('X-Hub-Step-Up')) return;
