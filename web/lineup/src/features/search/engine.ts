@@ -570,6 +570,8 @@ const PLACE_ALIASES: Partial<Record<PlaceId, string[]>> = {
   sport: ['programme', 'séance', 'workout', 'training'],
   meals: ['repas', 'food'],
   recipes: ['cuisine', 'cooking'],
+  activity: ['objectifs', 'goals', 'pas', 'steps'],
+  healthProfile: ['santé', 'health', 'poids', 'weight', 'calories'],
   tasks: ['assistant', 'tâches', 'tasks'],
   places: ['zones', 'positions', 'maison', 'spots', 'house'],
   settings: ['préférences', 'paramètres', 'preferences', 'options'],

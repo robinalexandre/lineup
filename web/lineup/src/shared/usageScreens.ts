@@ -47,6 +47,7 @@ const SCREENS: Record<string, string> = {
   watch: 'watches',
   repos: 'followed_repos',
   activity: 'activity',
+  health: 'health_profile',
 };
 
 /** Réglages' own pages, by their second segment. */

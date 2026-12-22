@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { devFixtures } from '../features/dev/testFixtures';
@@ -36,6 +36,40 @@ describe('Shell', () => {
     expect(within(sidebar).getAllByRole('link', { name: /Rappels/ })[1]).toHaveTextContent('3');
     expect(within(sidebar).getByText(/À jour/)).toBeInTheDocument();
     expect(within(sidebar).getByText('PC')).toBeInTheDocument();
+  });
+
+  it('groups the health entries under Santé, in order, with Pas à pas outside', async () => {
+    aboutStore.set({ assistant_name: 'Sam', languages: ['fr'], features: ['guides', 'meals', 'goals', 'health_profile', 'tasks'] });
+    signIn();
+    mockFetch({ 'GET /hub/v1/overview': { body: fixtures.overview } });
+    renderApp('/today');
+    const title = await screen.findByRole('button', { name: 'Santé' });
+    const health = within(title.parentElement!);
+    expect(health.getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Journal alimentaire',
+      'Recettes',
+      'Sport',
+      'Activité et objectifs',
+      'Mon profil',
+    ]);
+    expect(health.getByRole('link', { name: 'Mon profil' })).toHaveAttribute('href', '/lineup/health/profile');
+    const sidebar = screen.getByRole('complementary', { name: 'Barre latérale' });
+    expect(within(sidebar).getByRole('link', { name: 'Pas à pas' })).toBeInTheDocument();
+    expect(health.queryByRole('link', { name: 'Pas à pas' })).toBeNull();
+    await userEvent.click(title);
+    expect(health.queryByRole('link', { name: 'Sport' })).toBeNull();
+  });
+
+  it('keeps the served health entries only, and drops the group without any', async () => {
+    aboutStore.set({ assistant_name: 'Sam', languages: ['fr'], features: ['goals', 'tasks'] });
+    signIn();
+    mockFetch({ 'GET /hub/v1/overview': { body: fixtures.overview } });
+    renderApp('/today');
+    const title = await screen.findByRole('button', { name: 'Santé' });
+    expect(within(title.parentElement!).getAllByRole('link').map((link) => link.textContent)).toEqual(['Activité et objectifs']);
+    act(() => aboutStore.set({ assistant_name: 'Sam', languages: ['fr'], features: ['tasks'] }));
+    expect(screen.queryByRole('button', { name: 'Santé' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Perso' })).toBeInTheDocument();
   });
 
   it('switches the scope with the picker and with Ctrl+1 2 3', async () => {

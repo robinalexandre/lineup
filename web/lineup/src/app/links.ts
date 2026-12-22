@@ -64,6 +64,8 @@ export const DEEP_LINKS = {
   repos: 'repos/:id?',
   /** Goals and this week's activity (§30). */
   activity: 'activity',
+  /** My profile (§43); the screen's own path is health/profile. */
+  'health-profile': 'health-profile',
   /** One plan and its steps (§33); `hub://project/<id>?space=`. */
   project: 'project/:id',
   /** The issue trackers' screen (§37), where a followed issue's push leads. */
@@ -96,6 +98,7 @@ export const PAGES = {
   /** Prompts sent on a schedule or an event to a session or a job (§34), or one of them. */
   automations: 'automations/:id?',
   sport: 'sport',
+  healthProfile: 'health/profile',
   /** Projects of a space (§33). */
   projects: 'projects',
   /** A space's bank accounts (§41), and Qonto in Pro; one account's recent movements. */
@@ -206,6 +209,7 @@ export const paths = {
   sport: (day?: string | null) => withQuery('/sport', { day }),
   recipes: () => '/recipes',
   activity: () => '/activity',
+  healthProfile: () => '/health/profile',
   /** Animal translation, beta (§40): a web path only, the native app has no hub:// link for it yet. */
   animalTranslation: () => '/animal-translation',
   projects: (space: 'pro' | 'perso') => withQuery('/projects', { space }),
@@ -253,7 +257,7 @@ export const paths = {
  * this table does not know. `hub://pr/x` -> `/pr/x`; the query is kept as it is.
  */
 export function webPathOf(link: string): string | null {
-  const match = /^hub:\/\/([a-z]+)(\/[^?#]*)?(\?[^#]*)?$/i.exec(link.trim());
+  const match = /^hub:\/\/([a-z-]+)(\/[^?#]*)?(\?[^#]*)?$/i.exec(link.trim());
   if (!match) return null;
   const kind = match[1]!.toLowerCase();
   if (!(kind in DEEP_LINKS)) return null;

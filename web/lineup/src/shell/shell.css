@@ -61,6 +61,22 @@
   background: transparent;
   color: var(--label-secondary);
 }
+.sidebar__group .sidebar__group {
+  margin-bottom: var(--space-s);
+}
+.sidebar__group .sidebar__group .sidebar__group-title {
+  min-height: 30px;
+  color: var(--label);
+}
+.sidebar__group .sidebar__group .t-section-header {
+  font-size: inherit;
+  color: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.sidebar__group .sidebar__group .sidebar__item {
+  padding-left: var(--space-xl);
+}
 .sidebar__item {
   display: flex;
   align-items: center;
