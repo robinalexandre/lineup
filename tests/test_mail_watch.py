@@ -446,6 +446,18 @@ def test_what_was_told_is_kept_two_weeks(tmp_path):
     assert again.by("Home", "<a@x>") is None and again.by("Home", "<c@x>") == "watch"
 
 
+def test_the_id_an_email_was_handed_with_gives_its_message_id(tmp_path):
+    clock = [datetime(2026, 1, 1, tzinfo=UTC)]
+    told = MailTold(tmp_path / "told.json", now=lambda: clock[0])
+    told.mark("Home", ["<a@x>", "uid:4"], "watch", {"<a@x>": "3"})
+    clock[0] += timedelta(days=1)
+    told.mark("Home", ["<b@x>"], "task", {"<b@x>": "3"})  # the inbox was renumbered
+
+    again = MailTold(tmp_path / "told.json", now=lambda: clock[0])
+    assert again.message_id("home", "3") == "<b@x>"
+    assert again.message_id("Home", "4") == "" == again.message_id("Work", "3")
+
+
 class Inbox:
     name = "Home"
 

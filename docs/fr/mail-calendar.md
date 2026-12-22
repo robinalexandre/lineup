@@ -1,6 +1,6 @@
 ---
 source: docs/mail-calendar.md
-source-sha256: 894a4bf5ee13fcceb5d89dac9555b152348c7dfc206608f48d5f16d60d8e4e2b
+source-sha256: c6a4acc26bb42a673de5b8f16cada5ce349d5b11f07eb0f4214bf94c598d5c1a
 ---
 
 # Mails, agenda et contacts
@@ -238,6 +238,9 @@ d'exécution qu'une tâche récurrente : elle démarre *non sûre*, les lit avec
   arrive marqué `told_in_real_time` : la tâche ne le signale pas à nouveau, mais le range
   quand même si c'est son travail ; un mail qu'une tâche a vu en premier n'est pas
   signalé à nouveau par la surveillance.
+- **Déplacé entre-temps.** Un mail que vous classez ou supprimez avant que l'exécution ne
+  le lise est retrouvé par son `Message-ID`, là où il est maintenant ; s'il est supprimé,
+  c'est dit.
 - **Les identifiants** ne partent vers le serveur que dans la commande `LOGIN` ; aucune
   ligne du journal ne contient l'identifiant, le mot de passe ou la réponse du serveur à
   une connexion refusée.

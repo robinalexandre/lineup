@@ -13,6 +13,7 @@ import pytest
 
 from lineup_agent.config import MailAccount
 from lineup_agent.conversations import Attachment
+from lineup_agent.mail_watch import MailTold
 from lineup_agent.main import with_waiting
 from lineup_agent.tools import (
     ImapMailbox,
@@ -570,6 +571,49 @@ async def test_sent_emails_are_searched_and_read_but_never_filed_or_flagged(ctx)
     with pytest.raises(ToolError, match="email id given by get_recent_emails"):
         await box.move("40@Sent Messages", "Café Orders", box)
     assert list(server.boxes["Sent Messages"]) == ["40"]
+
+
+def reader(server, tmp_path, told_as="12", message_id="<a1@example.com>"):
+    """read_email over a mailbox whose email was handed to a run under this id."""
+    told = MailTold(tmp_path / "told.json")
+    told.mark("Home", [message_id], "watch", {message_id: told_as})
+    *_, read, _ = build_email_tools([mailbox("Home", server)], "Europe/Paris", told)
+    return read
+
+
+async def test_an_email_filed_since_it_was_listed_is_read_where_it_is_now(ctx, tmp_path):
+    server = plain(inbox={"13": mail("<other@example.com>", "Other")})
+    server.boxes["Café Orders"] = {"5": mail()}
+
+    found = await reader(server, tmp_path).handler({"account": "Home", "id": "12"}, ctx)
+
+    assert found["subject"] == "Insurance certificate"
+    assert (found["id"], "deleted" in found) == ("5@Café Orders", False)
+
+
+async def test_an_email_deleted_since_it_was_listed_is_read_and_said_deleted(ctx, tmp_path):
+    server = plain()
+    server.boxes["Deleted Messages"] = {"8": mail()}
+
+    found = await reader(server, tmp_path).handler({"account": "Home", "id": "12"}, ctx)
+
+    assert found["deleted"] is True and found["id"] == "8@Deleted Messages"
+
+
+async def test_an_email_gone_for_good_or_never_listed_is_said_so(ctx, tmp_path):
+    # The server matches a part of the header: another email's longer id is not this one.
+    server = plain(inbox={"13": mail("<x<a1@example.com>")})
+    read = reader(server, tmp_path)
+    with pytest.raises(ToolError, match="no longer in the mailbox"):
+        await read.handler({"account": "Home", "id": "12"}, ctx)
+    with pytest.raises(ToolError, match="No email with this id"):
+        await read.handler({"account": "Home", "id": "99"}, ctx)
+
+
+async def test_an_email_still_there_is_read_without_a_search(ctx, tmp_path):
+    server = plain(inbox={"12": mail()})
+    found = await reader(server, tmp_path).handler({"account": "Home", "id": "12"}, ctx)
+    assert "id" not in found and server.searches == []
 
 
 async def test_gmail_sent_mail_is_found_by_its_mark_not_a_folder_named_sent(ctx):

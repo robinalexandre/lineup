@@ -212,6 +212,8 @@ text) to the same run a repeating task gets: it starts *tainted*, reads them wit
   handled comes marked `told_in_real_time`, so the task does not report it again, and
   still files it when that is the task's job; an email a task saw first is not told
   again by the watch.
+- **Moved in the meantime.** An email you file or delete before the run reads it is found
+  again by its `Message-ID`, where it is now; one you deleted is said to be.
 - **Credentials** go to the server in the `LOGIN` command only; no log line carries the
   login, the password or the server's answer to a refused login.
 
