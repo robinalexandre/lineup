@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 
 from lineup_agent.engine import ClaudeCodeEngine, subscription_first
 from lineup_agent.guides import GuideError, check_date
+from lineup_agent.health_profile import HealthProfileStore
 from lineup_agent.i18n import strings
 from lineup_agent.leave_out import rule as leave_out_rule
 from lineup_agent.llm import LLMClient, LLMResponse
@@ -249,7 +250,7 @@ def llm_meal_estimator(
     llm: LLMClient,
     model: str,
     language: str = "en",
-    goal: str = "",
+    goal: str | Callable[[], str] = "",
     engine: ClaudeCodeEngine | None = None,
     leave_out: Iterable[str] = (),
 ) -> Estimator:
@@ -258,7 +259,8 @@ def llm_meal_estimator(
     meals it can't (``llm`` sends a meal without a photo to the plan by itself)."""
 
     async def estimate(meal: dict[str, Any], photo: bytes | None) -> dict[str, Any]:
-        prompt = estimate_prompt(meal, photo is not None, language, goal, leave_out)
+        words = goal if isinstance(goal, str) else goal()
+        prompt = estimate_prompt(meal, photo is not None, language, words, leave_out)
 
         async def on_api() -> str:
             content: list[dict[str, Any]] = []
@@ -364,6 +366,7 @@ def advice_prompt(
         else "The day is over: say what would have balanced it, for the next days."
     )
     band = ", ".join(f"{name} {low}-{high}" for name, (low, high) in targets.items())
+    band = band or "none set (judge the meals on their own, and state no target)"
     totals = day["totals"]
     return ADVICE_PROMPT.format(
         targets=band,
@@ -493,6 +496,9 @@ class MealStore:
     # The language of the advice, and the user's goal in their words (MEALS_GOAL).
     language: str = "en"
     goal: str = ""
+    # The user's own targets and goal (health_profile.py), read at each use: they replace
+    # ``targets`` and ``goal``, and a target nobody set is then unknown.
+    profile: HealthProfileStore | None = None
     # Topics the advice never brings up (DREAMS_LEAVE_OUT).
     leave_out: tuple[str, ...] = ()
     # Told of each day's advice made (None when it failed), and whether the day's
@@ -512,6 +518,15 @@ class MealStore:
         # cancellation lands): holding a task keeps it alive until it ends.
         self._tasks: set[asyncio.Task[None]] = set()
         self._slots = asyncio.Semaphore(ESTIMATES_AT_ONCE)
+
+    def targets_set(self) -> dict[str, tuple[int, int]]:
+        """The day's targets someone set, by name: none is made up."""
+        if self.profile is None:
+            return self.targets
+        return {name: found["band"] for name, found in self.profile.targets().items()}
+
+    def current_goal(self) -> str:
+        return self.goal if self.profile is None else self.profile.goal()
 
     @property
     def _file(self) -> Path:
@@ -753,11 +768,11 @@ class MealStore:
                 activity = ""
             prompt = advice_prompt(
                 shown,
-                self.targets,
+                self.targets_set(),
                 self._now_on(day),
                 recipes,
                 self.language,
-                self.goal,
+                self.current_goal(),
                 self.leave_out,
                 activity,
             )
@@ -872,7 +887,14 @@ class MealStore:
         return path if path.is_file() else None
 
     def targets_json(self) -> dict[str, list[int]]:
-        return {name: list(band) for name, band in self.targets.items()}
+        """Every target, for the apps: the general one stands in for a target nobody set,
+        which an older app needs; ``targets_set`` tells the newer ones which are real."""
+        return {n: list(b) for n, b in {**DEFAULT_TARGETS, **self.targets_set()}.items()}
+
+    def targets_told(self) -> dict[str, list[int]] | str:
+        """The targets as the assistant reads them."""
+        found = {name: list(band) for name, band in self.targets_set().items()}
+        return found or "none set: the user can set them in Lineup, under Health"
 
 
 def shift(day: str, days: int) -> str:

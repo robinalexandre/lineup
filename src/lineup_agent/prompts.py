@@ -239,8 +239,12 @@ class PromptConfig:
     # the meals' advice and every reply follow it.
     leave_out: tuple[str, ...] = ()
     # The user's weight and body measurements may come up unasked
-    # (BODY_MEASUREMENTS_UNASKED).
-    measurements_unasked: bool = True
+    # (BODY_MEASUREMENTS_UNASKED); a callable: read at each turn (health_profile.py).
+    measurements_unasked: bool | Callable[[], bool] = True
+
+    def may_mention_measurements(self) -> bool:
+        chosen = self.measurements_unasked
+        return chosen if isinstance(chosen, bool) else chosen()
 
 
 def build_system_prompt(
@@ -764,7 +768,7 @@ def _daily_help(cfg: PromptConfig) -> str:
             "You may bring them up when it helps what you are saying (a goal, a "
             "meal, a training week, a change worth knowing), in the briefing or the recap "
             "too; never in an unrelated answer. Give"
-            if cfg.measurements_unasked
+            if cfg.may_mention_measurements()
             else "Never bring them up unasked, nor in the briefing or the recap. When the user "
             "asks, give"
         )
@@ -1028,7 +1032,7 @@ def _daily_help(cfg: PromptConfig) -> str:
             'do X", answer yes or no first.'
         )
     lines.extend(_notes_and_tasks(t))
-    lines.extend(_guides(t, cfg.measurements_unasked))
+    lines.extend(_guides(t, cfg.may_mention_measurements()))
     lines.extend(_documents(t))
     return "\n".join(lines)
 

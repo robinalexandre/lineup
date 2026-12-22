@@ -109,6 +109,7 @@ from lineup_agent.foresight import Foresight, ForesightBook, Profile
 from lineup_agent.goals import GoalSources, GoalStore
 from lineup_agent.guides import GuideStore
 from lineup_agent.ha_client import HomeAssistantClient
+from lineup_agent.health_profile import HealthProfileStore
 from lineup_agent.home_devices import (
     build_home_device_tools,
     has_extra,
@@ -168,6 +169,7 @@ from lineup_agent.hub_goals import router as hub_goals_router
 from lineup_agent.hub_guides import router as hub_guides_router
 from lineup_agent.hub_handoff_trust import router as hub_handoff_trust_router
 from lineup_agent.hub_health import router as hub_health_router
+from lineup_agent.hub_health_profile import router as hub_health_profile_router
 from lineup_agent.hub_kb import open_kb
 from lineup_agent.hub_kb import router as hub_kb_router
 from lineup_agent.hub_locate import PhoneLocator
@@ -1316,6 +1318,7 @@ def build_registry(
         getattr(registry, "withings", None),
         lambda: getattr(registry, "meals", None),
         registry.health,
+        health_profile(settings).weight,
     )
     registry.goals = GoalStore(Path(settings.goals_path)) if settings.goals_enabled else None
     registry.extend(build_goal_tools(registry.goals, registry.goal_sources, settings.language))
@@ -1525,6 +1528,25 @@ def build_watches(
     )
 
 
+def health_profile(settings: Settings) -> HealthProfileStore:
+    """The user's health profile (docs/health-profile.md), read from its file at each use:
+    what the server's settings say holds until the user says otherwise in the app."""
+    bands = {
+        "protein_g": ("meals_protein_target_g", settings.meals_protein_target_g),
+        "kcal": ("meals_kcal_target", settings.meals_kcal_target),
+    }
+    return HealthProfileStore(
+        Path(settings.data_dir) / "health-profile.json",
+        server_targets={
+            name: (band[0], band[1])
+            for name, (setting, band) in bands.items()
+            if setting in settings.model_fields_set
+        },
+        server_goal=settings.meals_goal,
+        server_unasked=settings.body_measurements_unasked,
+    )
+
+
 def build_meals(
     settings: Settings,
     llm: LLMClient,
@@ -1536,13 +1558,12 @@ def build_meals(
     The advice weighs what Apple Health says of the day (steps, sport) when it holds it."""
     if not settings.meals_enabled:
         return None
-    protein, kcal = settings.meals_protein_target_g, settings.meals_kcal_target
+    profile = health_profile(settings)
     store = MealStore(
         Path(settings.meals_path),
-        targets={"protein_g": (protein[0], protein[1]), "kcal": (kcal[0], kcal[1])},
         timezone=settings.timezone,
         language=settings.language,
-        goal=settings.meals_goal,
+        profile=profile,
         leave_out=tuple(settings.dreams_leave_out),
     )
     if health is not None:
@@ -1557,7 +1578,7 @@ def build_meals(
             client,
             model,
             settings.language,
-            settings.meals_goal,
+            profile.goal,
             plan_for(llm, engine),
             settings.dreams_leave_out,
         )
@@ -1824,7 +1845,7 @@ def prompt_config(settings: Settings, plugins: Plugins | None = None) -> PromptC
         persona=read_persona(settings),
         sections=list(plugins.sections) if plugins is not None else [],
         leave_out=tuple(settings.dreams_leave_out),
-        measurements_unasked=settings.body_measurements_unasked,
+        measurements_unasked=health_profile(settings).unasked,
     )
 
 
@@ -3656,6 +3677,7 @@ def start_hub(
     serve_guides(app, getattr(registry, "guides", None))
     serve_meals(app, getattr(registry, "meals", None))
     serve_goals(app, getattr(registry, "goals", None), getattr(registry, "goal_sources", None))
+    serve_health_profile(app, settings)
     serve_animal_translation(app, getattr(registry, "animal_translation", None))
     serve_projects(app, settings, getattr(registry, "projects", None))
     serve_watches(app, getattr(registry, "watches", None))
@@ -3691,6 +3713,7 @@ def start_hub(
             "meals",
             "watches",
             "goals",
+            "health_profile",
             "projects",
             "animal_translation",
             "banking",
@@ -3874,6 +3897,18 @@ def serve_goals(app: FastAPI, store: GoalStore | None, sources: GoalSources | No
         store.on_changed.append(
             lambda: loop.call_soon_threadsafe(push.refresh_devices, {"goals"}, [])
         )
+
+
+def serve_health_profile(app: FastAPI, settings: Settings) -> None:
+    """The health profile the hub serves; a change refreshes the apps, the food journal's
+    targets with it."""
+    app.state.health_profile = store = health_profile(settings)
+    loop, push = asyncio.get_running_loop(), app.state.hub_push
+    store.on_changed.append(
+        lambda: loop.call_soon_threadsafe(
+            push.refresh_devices, {"health_profile", "meals", "goals"}, []
+        )
+    )
 
 
 def serve_animal_translation(app: FastAPI, store: AnimalSoundStore | None) -> None:
@@ -5433,6 +5468,7 @@ app.include_router(server_bricks_router)
 app.include_router(hub_guides_router)
 app.include_router(hub_meals_router)
 app.include_router(hub_goals_router)
+app.include_router(hub_health_profile_router)
 app.include_router(hub_animal_translation_router)
 app.include_router(hub_health_router)
 app.include_router(hub_usage_router)

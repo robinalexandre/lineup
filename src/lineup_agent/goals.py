@@ -206,6 +206,9 @@ class GoalSources:
     withings: Withings | None = None
     meals: Callable[[], MealStore | None] = lambda: None
     health: HealthStore | None = None
+    # The weight the user typed in their health profile (health_profile.py), used when no
+    # source measures one.
+    typed_weight: Callable[[], float | None] = lambda: None
 
     @property
     def tz(self) -> ZoneInfo:
@@ -222,7 +225,9 @@ class GoalSources:
             "steps": self.withings is not None or self.health is not None,
             "active_minutes": self.withings is not None or can_sessions,
             "meal_days": self.meals() is not None,
-            "weight_kg": self.withings is not None or self.health is not None,
+            "weight_kg": self.withings is not None
+            or self.health is not None
+            or self.typed_weight() is not None,
             "fat_percent": self.withings is not None,
         }
 
@@ -265,7 +270,12 @@ class GoalSources:
         return found
 
     async def latest(self, name: str) -> float | None:
-        """The user's latest reading of a body measure in the last months."""
+        """The user's latest reading of a body measure, else the weight they typed."""
+        found = await self.measured(name)
+        return self.typed_weight() if found is None and name == "weight_kg" else found
+
+    async def measured(self, name: str) -> float | None:
+        """The latest reading a source gives of a body measure in the last months."""
         from lineup_agent.apple_health import merge_weigh_ins
         from lineup_agent.tools.withings import MEASURES
 

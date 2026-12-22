@@ -948,7 +948,7 @@ call, built from what this hub serves.
   "today": {
     "reminders_later": [Reminder],
     "tasks": [Task],
-    "meals": {"date": "2026-11-26", "meals": 2, "protein_g": 64, "kcal": 1180, "targets": {"protein_g": [100, 125], "kcal": [2300, 2500]}},
+    "meals": {"date": "2026-11-26", "meals": 2, "protein_g": 64, "kcal": 1180, "targets": {"protein_g": [100, 125], "kcal": [2300, 2500]}, "targets_set": ["kcal", "protein_g"]},
     "last_workout": {"log_id": "a1b2c3d4e5f6", "day": "2026-11-24", "guide_title": "Full body", "session": "Session A"},
     "workout_schedule": WorkoutSchedule
   },
@@ -4986,6 +4986,8 @@ Estimate = {"protein_g", "kcal", "fat_g"?, "carbs_g"?, "comment", "at": instant,
 Day = {"date", "meals": [Meal], "totals": {"protein_g", "kcal", "fat_g", "carbs_g", "meals", "estimated"},
   "estimating": [meal id], "advice": Advice | null, "advising": bool,
   "targets": {"protein_g": [low, high], "kcal": [low, high]},
+  "targets_set": ["kcal", "protein_g"] (those someone set; for the others `targets` holds a general
+    figure for older apps: show none. Missing on a server up to 1.22.0: both are set),
   "moments": {"breakfast": "Breakfast", …} (in the server's LANGUAGE), "days": [{"date", totals' fields}] (the last 30 days with meals up to `date`, newest first)}
 
 Advice = {"balanced": bool, "headline", "summary", "suggestions": [{"text", "recipe": {"id", "title"} | null}],
@@ -7888,3 +7890,41 @@ name, `label` its label; `balance` is a number or `null` when the sign-in may no
  "read_at": "2026-12-22T10:00:00+00:00"}
 ```
 
+## 43. Health profile
+
+What the user fills in about themselves, the day's targets and what a formula suggests
+(`hub_health_profile.py` over `health_profile.py`; [health-profile.md](health-profile.md)).
+
+- **Feature detection.** `health_profile` in `GET /about`'s `features`. An older server does
+  not list it and answers `404`: the app keeps its screens as they were.
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /health-profile` | | `HealthProfile` |
+| `PUT /health-profile` | any of `Profile`'s fields but `updated_at`: `null` empties one, one not sent stays | `HealthProfile`. `422` with its `field` for a wrong value, and nothing is saved |
+
+```json
+HealthProfile = {
+  "profile": Profile,
+  "weight": {"value": 80.0 | null, "source": "measured" | "typed" | null},
+  "targets": {"kcal"?: Target, "protein_g"?: Target},      // only those someone set
+  "suggested": {"kcal": [2600, 2850] | null, "protein_g": [95, 130] | null,
+                "missing": ["height_cm", ...],             // what the calories still need
+                "held": "minor" | "underweight" | null},
+  "weight_unasked": true,                                  // what applies now
+  "choices": {"sex": [...], "activity": [...], "goal": [...]}
+}
+Target = {"band": [low, high], "source": "profile" | "server"}
+Profile = {
+  "weight_kg": 20-400 | null, "height_cm": 90-250 | null, "birth_year": 1990 | null,
+  "sex": "female" | "male" | null,
+  "activity": "sedentary" | "light" | "moderate" | "high" | null,
+  "goal": "lose" | "maintain" | "gain" | null, "goal_words": text (at most 200) | null,
+  "kcal": [low, high] | null, "protein_g": [low, high] | null,
+  "weight_unasked": bool | null, "updated_at": "...Z" | null
+}
+```
+
+`suggested` is never applied by itself: the app sends the figures the user accepts. `held` is
+`minor` when nothing is suggested under 18, `underweight` when losing weight was asked and the
+figures keep the weight instead. Weights and heights are metric: the app converts.

@@ -596,6 +596,7 @@ def _meals(request: Request, ctx: Context) -> dict[str, Any] | None:
         "protein_g": totals["protein_g"],
         "kcal": totals["kcal"],
         "targets": meals.targets_json(),
+        "targets_set": sorted(meals.targets_set()),
     }
 
 
