@@ -629,3 +629,8 @@
   width: 28px;
   min-height: 28px;
 }
+
+.recipes__intro {
+  margin: 0;
+  padding: 0 var(--space-s);
+}

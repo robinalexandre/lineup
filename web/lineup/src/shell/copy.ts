@@ -34,7 +34,7 @@ const fr = {
     persoBanking: 'Comptes bancaires',
     proBanking: 'Comptes bancaires',
     recipes: 'Recettes',
-    guides: 'Guides',
+    guides: 'Pas à pas',
     persoReminders: 'Rappels',
     get tasks() {
       return `Tâches ${ofAssistant()}`;

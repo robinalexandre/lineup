@@ -2510,7 +2510,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Guides"
+            "value" : "Pas à pas"
           }
         },
         "zh-Hans" : {
@@ -2916,7 +2916,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Guides"
+            "value" : "Pas à pas"
           }
         },
         "zh-Hans" : {

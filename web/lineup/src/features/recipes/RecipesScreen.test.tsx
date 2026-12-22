@@ -62,13 +62,42 @@ describe('Recettes and Guides', () => {
     expect(screen.queryByText('Détartrer la machine à café')).toBeNull();
 
     await router.navigate('/guides');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Guides' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pas à pas' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Détartrer la machine à café/ })).toHaveTextContent(fold(`3 étapes·30${NBSP}min`));
   });
 
   it('says when there is nothing yet', async () => {
     open('/recipes', { 'GET /hub/v1/guides': { body: fixtures.guidesEmpty } });
     expect(await screen.findByText(fold(`Rien ici pour l’instant${NNBSP}: demande à Sam.`))).toBeInTheDocument();
+  });
+
+  it('says what a guide is for when there is none, and asks Sam for one', async () => {
+    const running = { request: { ...fixtures.assistantRequest.request, status: 'running' } };
+    const { calls, router } = open('/guides', {
+      'GET /hub/v1/guides': { body: fixtures.guidesEmpty },
+      'POST /hub/v1/assistant/requests': { status: 202, body: fixtures.assistantRequest },
+      'GET /hub/v1/assistant/requests/r_fabb875a635c': { body: running },
+    });
+    expect(await screen.findByText(/utilise Projets/)).toBeInTheDocument();
+    await screen.findByText(/Rien ici pour l’instant/);
+    const [, empty] = screen.getAllByRole('button', { name: 'Demander à Sam' });
+    await userEvent.click(empty!);
+    const dialog = await screen.findByRole('dialog', { name: 'Demander à Sam' });
+    expect(within(dialog).queryByRole('textbox', { name: 'Ingrédients' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: /Envoyer/ })).toBeDisabled();
+
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Que veux-tu faire/ }), 'changer un robinet');
+    const text = `Écris-moi un guide pas à pas${NNBSP}: changer un robinet. Enregistre-le dans mes guides.`;
+    expect(within(dialog).getByRole('textbox', { name: 'Message à Sam' })).toHaveValue(text);
+    await userEvent.click(within(dialog).getByRole('button', { name: /Envoyer/ }));
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]!.body).toEqual({ text });
+    expect(await screen.findByText('Sam écrit ton guide…')).toBeInTheDocument();
+    // The recipes' list says nothing of a guide being written.
+    await router.navigate('/recipes');
+    await screen.findByRole('heading', { level: 1, name: 'Recettes' });
+    expect(screen.queryByText('Sam écrit ton guide…')).toBeNull();
   });
 
   it('opens a programme as Sport’s screen', async () => {

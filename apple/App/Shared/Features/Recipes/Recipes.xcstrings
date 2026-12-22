@@ -436,6 +436,35 @@
         }
       }
     },
+    "recipes.ask.prompt.guide %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write me a step-by-step guide: %@. Save it in my guides."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escríbeme una guía paso a paso: %@. Guárdala en mis guías."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écris-moi un guide pas à pas : %@. Enregistre-le dans mes guides."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "给我写一份分步指南：%@。把它保存到我的指南里。"
+          }
+        }
+      }
+    },
     "recipes.ask.prompt.many %lld %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -755,6 +784,64 @@
         }
       }
     },
+    "recipes.ask.subject" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What do you want to do?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Qué quieres hacer?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Que veux-tu faire ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你想做什么？"
+          }
+        }
+      }
+    },
+    "recipes.ask.subject.placeholder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descale the coffee machine"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descalcificar la cafetera"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détartrer la machine à café"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "给咖啡机除垢"
+          }
+        }
+      }
+    },
     "recipes.assistant.done %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -822,6 +909,35 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "recipes.assistant.done.guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your guide is ready."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu guía está lista."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton guide est prêt."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的指南已准备好。"
           }
         }
       }
@@ -909,6 +1025,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "助手正在找食谱…"
+          }
+        }
+      }
+    },
+    "recipes.assistant.running.guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The assistant is writing your guide…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El asistente está escribiendo tu guía…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’assistant écrit ton guide…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "助手正在编写你的指南…"
           }
         }
       }
@@ -2131,6 +2276,35 @@
         }
       }
     },
+    "recipes.guide.intro" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Step-by-step instructions for anything that isn’t a recipe or a workout: descale the coffee machine, fit a tap, set up a device. You follow them one step at a time. For something that runs over days or weeks, use Projects."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instrucciones paso a paso para todo lo que no es una receta ni un entrenamiento: descalcificar la cafetera, cambiar un grifo, instalar un aparato. Las sigues de una en una. Para algo que dura días o semanas, usa Proyectos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Des instructions étape par étape pour tout ce qui n’est ni une recette ni une séance : détartrer la machine à café, changer un robinet, installer un appareil. Tu les suis une étape à la fois. Pour ce qui dure des jours ou des semaines, utilise Projets."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "食谱和训练以外的分步说明：给咖啡机除垢、更换水龙头、设置设备。你可以一步一步照着做。如果是持续数天或数周的事情，请使用“项目”。"
+          }
+        }
+      }
+    },
     "recipes.in_progress %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3119,7 +3293,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Guides"
+            "value" : "Pas à pas"
           }
         },
         "zh-Hans" : {

@@ -25,6 +25,8 @@ final class GuidesStore {
     var editDrafts: [String: RecipeDraft] = [:]
     /// The latest request to the assistant and its state, followed until she has answered.
     private(set) var assistantRequest: AssistantRequest?
+    /// Whether the latest request asked for recipes or for a guide.
+    private(set) var assistantRequestKind = GuideKind.recipe
     /// The `rev` each draft started from, so a save never overwrites a change it has not seen.
     private var editRevisions: [String: String] = [:]
     @ObservationIgnored private var assistantFollower: Task<Void, Never>?
@@ -145,10 +147,11 @@ final class GuidesStore {
 
     /// Sends the user's words to the assistant; she answers in WhatsApp, and the recipes she saves come
     /// back with the request's state (or the `guides` silent push).
-    func ask(_ text: String, idempotencyKey: String) async throws(APIError) -> Outcome {
+    func ask(_ text: String, for kind: GuideKind = .recipe, idempotencyKey: String) async throws(APIError) -> Outcome {
         switch try await repository.send(Routes.Assistant.send(text, idempotencyKey: idempotencyKey), label: RecipesCopy.outboxAsk) {
         case .sent(let response):
             assistantRequest = response.request
+            assistantRequestKind = kind
             follow(response.request.id)
             return .sent
         case .queued:
@@ -172,11 +175,12 @@ final class GuidesStore {
         }
     }
 
-    /// The recipes the latest request brought, once it is done and they are in the list.
-    var assistantRecipes: [GuideSummary] {
+    /// The recipes or the guide the latest request brought, once it is done and they are in
+    /// the list.
+    var assistantGuides: [GuideSummary] {
         guard let request = assistantRequest, request.status == .done else { return [] }
         let saved = Set(request.guides)
-        return (state.value?.guides ?? []).filter { saved.contains($0.id) && $0.kind == .recipe }
+        return (state.value?.guides ?? []).filter { saved.contains($0.id) && $0.kind == assistantRequestKind }
     }
 
     func dismissAssistantRequest() {
