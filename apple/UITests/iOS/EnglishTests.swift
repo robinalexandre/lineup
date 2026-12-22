@@ -30,9 +30,20 @@ final class EnglishTests: XCTestCase {
 
     func testThePersoHubReadsInEnglish() {
         let app = launch(tab: "perso")
-        XCTAssertTrue(app.buttons["Recipes"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.buttons["Sport"].firstMatch.exists)
-        XCTAssertFalse(app.buttons["Recettes"].firstMatch.exists)
+        let health = app.buttons["Health"].firstMatch
+        XCTAssertTrue(health.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons["Santé"].firstMatch.exists)
+        health.tap()
+        XCTAssertTrue(app.navigationBars["Health"].waitForExistence(timeout: 10), app.debugDescription)
+        for name in ["Food journal", "Recipes", "Sport", "Activity and goals", "My profile"] {
+            XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 10), "no row \(name): \(app.debugDescription)")
+        }
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = "Health"
+        picture.lifetime = .keepAlways
+        add(picture)
+        app.buttons["My profile"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["My profile"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testTheTabsReadInSpanishAndChinese() {
