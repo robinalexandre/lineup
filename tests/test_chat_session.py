@@ -244,6 +244,8 @@ async def test_a_vote_runs_exactly_the_chosen_writes():
     assert [p.number for p in chat.conv.proposals] == [1, 3]
     # Nothing was left to do: the agent's silent answer leaves no message nor trace.
     assert chat.agent.calls[-1].startswith(RESUME_TAG)
+    # The two others still wait there: it is told, so it doesn't ask for them again.
+    assert "where you showed it: 2." in chat.agent.calls[-1]
     assert not any(SILENT_REPLY in str(m) for m in chat.conv.messages)
 
     await chat.session.chose("P1", [VALIDATE])  # nothing ticked

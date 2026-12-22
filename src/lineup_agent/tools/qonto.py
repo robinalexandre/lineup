@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 from datetime import date
 from typing import Any
 from urllib.parse import urlsplit
@@ -67,6 +68,8 @@ READ_TOOLS = {
 }
 # What the paperwork needs of the server, and the scopes that grant it (docs/qonto.md).
 WRITE_SCOPES = "attachment.read attachment.write client_invoice.write"
+_MOMENT_FILTER = re.compile(r"_at_(from|to)$")
+_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _SCHEMA_KEYS = {"type", "required", "items", "enum", "format", "minimum", "maximum", "default"}
 
 
@@ -101,6 +104,18 @@ def required_choice(schema: Any) -> str:
         if choices := [c for c in choices if c]:
             return f" Needs {' or '.join(choices)}."
     return ""
+
+
+def with_times(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Qonto refuses a day alone on a filter over a moment (created_at_from,
+    settled_at_to): the day's first second, or its last for a "to", is added."""
+    out = dict(arguments)
+    for key, value in arguments.items():
+        bound = _MOMENT_FILTER.search(key)
+        if bound and isinstance(value, str) and _DAY.fullmatch(value.strip()):
+            time = "23:59:59" if bound[1] == "to" else "00:00:00"
+            out[key] = f"{value.strip()}T{time}Z"
+    return out
 
 
 def _find(data: Any, key: str) -> Any:
@@ -334,7 +349,7 @@ class Qonto:
         arguments = args.get("arguments") or {}
         if not isinstance(arguments, dict):
             raise ToolError("arguments are the tool's own arguments, as an object.")
-        return name, arguments
+        return name, with_times(arguments)
 
     async def help(self, args: dict[str, Any], _: ToolContext) -> str:
         wanted = [str(n) for n in args.get("tools") or []]
