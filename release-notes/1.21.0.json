@@ -1,0 +1,25 @@
+{
+  "version": "1.21.0",
+  "notes": {
+    "en": [
+      "Qonto: tap an account to see its last 30 days of transactions, pending ones included.",
+      "Qonto: tap an invoice or a draft to open its PDF, then share or download it.",
+      "The assistant and its jobs now use Claude Sonnet 5.6 and Fable 5.2, unless you chose another model."
+    ],
+    "fr": [
+      "Qonto : touche un compte pour voir ses 30 derniers jours d’opérations, y compris celles en attente.",
+      "Qonto : touche une facture ou un brouillon pour ouvrir son PDF, puis le partager ou le télécharger.",
+      "L’assistant et ses tâches utilisent maintenant Claude Sonnet 5.6 et Fable 5.2, sauf si tu as choisi un autre modèle."
+    ],
+    "es": [
+      "Qonto: toca una cuenta para ver sus últimos 30 días de movimientos, incluidos los pendientes.",
+      "Qonto: toca una factura o un borrador para abrir su PDF y luego compartirlo o descargarlo.",
+      "El asistente y sus tareas usan ahora Claude Sonnet 5.6 y Fable 5.2, salvo que hayas elegido otro modelo."
+    ],
+    "zh-Hans": [
+      "Qonto：点按账户即可查看最近 30 天的交易，包括处理中的交易。",
+      "Qonto：点按发票或草稿即可打开其 PDF，然后分享或下载。",
+      "助手及其任务现在默认使用 Claude Sonnet 5.6 和 Fable 5.2，除非你选择了其他模型。"
+    ]
+  }
+}
