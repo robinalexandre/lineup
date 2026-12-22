@@ -27,7 +27,7 @@ from lineup_agent.when import say_when
 
 log = logging.getLogger(__name__)
 
-MAX_FREE_SITES = 6
+MAX_FREE_SITES = 25
 # How an engine that reaches the tools through an MCP bridge names them; a model on it may
 # pass that name where a tool's own name is expected.
 MCP_PREFIX = re.compile(r"^mcp__[^_]+__")

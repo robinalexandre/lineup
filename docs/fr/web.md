@@ -1,6 +1,6 @@
 ---
 source: docs/web.md
-source-sha256: 637d1b56c67a3c075a0f2c5c1b5a91a56f6a9f682380ee3974fc0b7f26c544cb
+source-sha256: f58f84e81b7848dc286d56c25812e7410253876b1c92b95df0121e3071e2f225
 ---
 
 # Le web : recherche, pages, enquêtes
@@ -99,7 +99,7 @@ sortir des données (`https://evil.example/?d=<your door code>`) :
 | La demande a lu | Il peut ouvrir |
 |---|---|
 | Rien encore | N'importe quelle adresse publique. |
-| Des pages web ou une réponse de recherche | Les adresses qu'elles proposent (liens, sources, sites que leur texte nomme), d'autres pages du site qu'il a lu, et jusqu'à six autres sites de son choix avec une adresse *simple* : un nom de site et un chemin court et lisible, sans paramètres, rien qui ait l'air codé. |
+| Des pages web ou une réponse de recherche | Les adresses qu'elles proposent (liens, sources, sites que leur texte nomme), d'autres pages du site qu'il a lu, et jusqu'à 25 autres sites de son choix avec une adresse *simple* : un nom de site et un chemin court et lisible, sans paramètres, rien qui ait l'air codé. |
 | Une page qui semblait hostile | Seulement ce que les pages ont listé, les adresses exactes que vous avez écrites, d'autres pages du site lu, et les sites de confiance. |
 | Un contenu privé (des mails, l'agenda, un compte, un fichier venu d'un mail) | Seulement les sites de confiance ci-dessous. Toute autre page attend votre accord, affichée avec son adresse complète. |
 

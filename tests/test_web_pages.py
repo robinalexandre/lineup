@@ -276,7 +276,7 @@ async def test_after_web_content_the_agent_reads_from_site_to_site_with_plain_ad
 
 @respx.mock
 async def test_the_agent_goes_to_a_few_sites_of_its_own_choosing_per_request(ctx):
-    hosts = [f"site{n}.example" for n in range(8)]
+    hosts = [f"site{n}.example" for n in range(25)]
     for host in hosts:
         respx.get(f"https://{host}/").mock(return_value=httpx.Response(200, html=PAGE))
     respx.get("https://linked.example/").mock(return_value=httpx.Response(200, html=PAGE))
@@ -284,19 +284,19 @@ async def test_the_agent_goes_to_a_few_sites_of_its_own_choosing_per_request(ctx
     ctx.offer_urls(["https://linked.example/"])
     open_page = tool()
 
-    for host in hosts[:6]:
+    for host in hosts:
         await open_page.handler({"url": f"https://{host}/"}, ctx)
-    with pytest.raises(ToolError, match="already went to 6 sites of its own choosing"):
-        await open_page.handler({"url": "https://site6.example/"}, ctx)
+    with pytest.raises(ToolError, match="already went to 25 sites of its own choosing"):
+        await open_page.handler({"url": "https://site25.example/"}, ctx)
     # Sites it already went to, and addresses pages offered, are not counted.
     await open_page.handler({"url": "https://site0.example/"}, ctx)
     await open_page.handler({"url": "https://linked.example/"}, ctx)
-    assert ctx.free_hosts == set(hosts[:6])
+    assert ctx.free_hosts == set(hosts)
 
 
 @respx.mock
 async def test_sites_the_user_named_are_not_of_the_agents_own_choosing(ctx):
-    hosts = [f"site{n}.example" for n in range(6)]
+    hosts = [f"site{n}.example" for n in range(25)]
     for host in [*hosts, "docs.example", "www.news.example", "other.example"]:
         respx.get(f"https://{host}/").mock(return_value=httpx.Response(200, html=PAGE))
     ctx.web_read = True
@@ -307,7 +307,7 @@ async def test_sites_the_user_named_are_not_of_the_agents_own_choosing(ctx):
         await open_page.handler({"url": f"https://{host}/"}, ctx)
     await open_page.handler({"url": "https://docs.example/"}, ctx)
     await open_page.handler({"url": "https://www.news.example/"}, ctx)
-    with pytest.raises(ToolError, match="already went to 6 sites of its own choosing"):
+    with pytest.raises(ToolError, match="already went to 25 sites of its own choosing"):
         await open_page.handler({"url": "https://other.example/"}, ctx)
     # Still only a plain address on them, and nothing once private content was read.
     with pytest.raises(ToolError, match="can't be opened: this address"):
