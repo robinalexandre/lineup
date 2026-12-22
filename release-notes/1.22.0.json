@@ -1,0 +1,33 @@
+{
+  "version": "1.22.0",
+  "notes": {
+    "en": [
+      "More web pages open: when a site refuses the assistant, it now tries another way before the remote browser.",
+      "An email you filed or deleted in the meantime is found again, and the assistant says when it is in the trash.",
+      "Ask how far a town is at any point in a request, even after the assistant has read an email or a file.",
+      "Shorter answers: the figure first for money questions, and a document you ask to check comes back fixed.",
+      "Your weight can now come up without you asking, when it helps. A server setting keeps it for when you ask."
+    ],
+    "fr": [
+      "Plus de pages web s’ouvrent : quand un site refuse l’assistant, il essaie maintenant une autre voie avant le navigateur distant.",
+      "Un mail que tu as classé ou supprimé entre-temps est retrouvé, et l’assistant te dit s’il est dans la corbeille.",
+      "Demande à quelle distance est une ville à tout moment, même après que l’assistant a lu un mail ou un fichier.",
+      "Des réponses plus courtes : le chiffre d’abord pour les questions d’argent, et un document à vérifier revient corrigé.",
+      "Ton poids peut maintenant être évoqué sans que tu le demandes, quand c’est utile. Un réglage du serveur permet de l’éviter."
+    ],
+    "es": [
+      "Se abren más páginas web: cuando un sitio rechaza al asistente, ahora prueba otra vía antes del navegador remoto.",
+      "Un correo que archivaste o borraste mientras tanto se vuelve a encontrar, y el asistente te dice si está en la papelera.",
+      "Pregunta a qué distancia está una ciudad en cualquier momento, incluso después de que el asistente haya leído un correo o un archivo.",
+      "Respuestas más cortas: primero la cifra en las preguntas de dinero, y un documento que pides revisar vuelve corregido.",
+      "Tu peso ahora puede mencionarse sin que lo pidas, cuando ayuda. Un ajuste del servidor permite evitarlo."
+    ],
+    "zh-Hans": [
+      "可以打开更多网页：当网站拒绝助手时，它会先尝试另一种方式，再使用远程浏览器。",
+      "你在此期间归档或删除的邮件也能重新找到，如果在废纸篓中，助手会告诉你。",
+      "随时可以询问某个城镇有多远，即使助手刚读过邮件或文件。",
+      "回答更简短：涉及金钱的问题先给出数字，请助手检查的文档会直接改好发回。",
+      "助手现在可以在有帮助时主动提到你的体重。如果只想在询问时提到，可在服务器设置中关闭。"
+    ]
+  }
+}
