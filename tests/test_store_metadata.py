@@ -86,6 +86,13 @@ def test_missing_fields_keywords_and_forbidden_words(tmp_path):
     assert "en-US/promotional_text.txt: 'beta' must not appear in the store texts" in errors
 
 
+def test_the_review_notes_of_each_platform_are_checked(tmp_path):
+    write(tmp_path / "en-US", BASE)
+    write(tmp_path / "review_information", {"notes.txt": "Fine", "notes_mac.txt": "x" * 4001})
+    errors = checker.check(tmp_path, release=False)
+    assert errors == ["review_information/notes_mac.txt: 4001 characters, at most 4000"]
+
+
 def test_a_mark_the_description_may_name_stays_out_of_the_other_fields(tmp_path):
     texts = {"description.txt": "Talk to it on Acme.", "promotional_text.txt": "Acme inside"}
     write(tmp_path / "en-US", {**BASE, **texts})

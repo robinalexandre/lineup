@@ -224,11 +224,10 @@ def check(
 
     for path in sorted(root.glob("*.txt")):
         words(path.name, read(path))
-    notes = root / "review_information" / "notes.txt"
-    if notes.exists():
+    for notes in sorted((root / "review_information").glob("notes*.txt")):
         text = read(notes)
-        limit("review_information/notes.txt", text, REVIEW_NOTES_LIMIT)
-        words("review_information/notes.txt", text)
+        limit(f"review_information/{notes.name}", text, REVIEW_NOTES_LIMIT)
+        words(f"review_information/{notes.name}", text)
     for page in PAGES:
         path = root.parent / page
         if path.exists():

@@ -1,6 +1,6 @@
 ---
 source: docs/app-store.md
-source-sha256: 64e21383fb35e1d9006a92f5603077c677a30b13eae5cb8c98f70154007e9423
+source-sha256: bb43130232037a7fc7a0d352cdefc0daf2764810cc73baa50593bbf2b50eddc4
 ---
 
 # Publier Lineup sur l'App Store
@@ -233,13 +233,14 @@ ia,privé,auto-hébergé,chatbot,domotique,maison connectée,mail,agenda,rappels
 
 <!-- metadata: fr-FR/release_notes.txt -->
 ```text
-• Sessions : parle aux agents de code qui tournent sur tes ordinateurs, lances-en un depuis l’app, suis-le en direct, vois son plan, envoie une capture annotée et lance une commande shell une fois que tu l’autorises.
-• Pull requests : leurs fichiers, une revue groupée avec des notes, les réponses, le merge, les validations de déploiement, et les échecs de CI ou les commentaires envoyés à la session qui s’en occupe.
-• Aujourd’hui : une seule boîte « À toi de jouer » pour tout ce qui t’attend, comptée sur l’icône de l’app.
-• Santé Apple sur iPhone et iPad : partage avec ton propre serveur les types que tu choisis, en lecture seule.
-• Projets : planifie une longue tâche en étapes datées ; Sport et activité ne font plus qu’une ligne.
-• Chat : réponds à n’importe quel message, colle ou dépose des fichiers, partage depuis n’importe quelle app et saute à la fin.
-• Réglages : les mises à jour de ton serveur, les sorties du navigateur avec des règles par site, et les listes confidentielles.
+• Santé : ton journal alimentaire, tes recettes, ton sport, ton activité et tes objectifs au même endroit, avec un profil pour ton poids et les calories et protéines que tu vises.
+• Comptes bancaires : connecte tes banques, en lecture seule, et vois tes soldes et tes dernières opérations ; tes factures Qonto aussi.
+• Sessions : choisis le modèle de chaque message, reviens en arrière ou duplique une session, parcours ses fichiers, ouvre un terminal et vois ce qu’elle a changé. Quatre agents de code de plus sont pris en charge.
+• Modèles : connecte d’autres modèles d’IA depuis l’app et change celui qui répond.
+• Pull requests : modifie le titre, la description et les relecteurs, et ne relance que ce qui a échoué. Les tickets Linear et Jira dans l’app.
+• Veilles : masque une annonce dont tu ne veux pas, choisis un lieu sur une carte et vois les sites visités.
+• Navigateur : les longues tâches tournent dans leur propre onglet et envoient leurs fichiers dans le chat.
+• Aujourd’hui : marque n’importe quel élément comme traité.
 ```
 
 URL d'assistance `https://lineup-agent.tech/fr/docs/support/`, URL de la politique de
@@ -324,13 +325,14 @@ ai,private,self-hosted,chatbot,smart home,email,calendar,reminders,meals,workout
 
 <!-- metadata: en-US/release_notes.txt -->
 ```text
-• Sessions: talk to the coding agents running on your computers, start one from the app, follow it live, see its plan, send a screenshot you marked up, and run a shell command once you allow it.
-• Pull requests: their files, a batched review with notes, replies, merge, deployment approvals, and CI failures or review comments sent to the session working on them.
-• Today: one "Needs you" inbox for everything waiting on you, counted on the app icon.
-• Apple Health on iPhone and iPad: share the types you pick with your own server, read only.
-• Projects: plan a long task in dated steps; Sport and activity are now one line.
-• Chat: reply to any message, paste or drop files, share from any app, and jump to the end.
-• Settings: your server's updates, browser exits with per-site rules, and the confidential lists.
+• Health: your food journal, recipes, sport, activity and goals in one place, with a profile for your weight and the calories and protein you aim for.
+• Bank accounts: connect your banks, read-only, and see balances and recent transactions; Qonto invoices too.
+• Sessions: choose the model for each message, rewind or fork a session, browse its files, open a terminal and see what it changed. Four more coding agents are supported.
+• Models: connect more AI models from the app and switch the one that answers.
+• Pull requests: edit the title, description and reviewers, and re-run only what failed. Linear and Jira issues in the app.
+• Watches: hide a listing you don't want, pick a place on a map, and see the sites visited.
+• Browser: long tasks run in their own tab and send their files to the chat.
+• Today: mark anything as handled.
 ```
 
 URL d'assistance `https://lineup-agent.tech/docs/support/`, URL de la politique de
@@ -347,7 +349,9 @@ bouton de démo (« Probar la demo », « 试用演示 ») est celui de l'app.
 
 App Store Connect › la version › Informations pour la revue › Notes. Connexion requise :
 **non**. Contact : une personne qui répond dans la journée. Les notes restent en anglais,
-la langue de la revue.
+la langue de la revue. Celles-ci sont pour l'iPhone et l'iPad ; la version Mac a les
+siennes, dans
+[notes_mac.txt](../../apple/AppStore/metadata/review_information/notes_mac.txt).
 
 <!-- metadata: review_information/notes.txt -->
 ```text
@@ -360,9 +364,6 @@ HOW TO REVIEW (iPhone)
 4. Every tab can be explored: Today, Work (Pro), Personal (Perso), the assistant's chat, Places, Search. Settings is the gear button at the top of Today.
 5. Settings > About has the privacy policy and support links, and "Leave the demo" (the banner too).
 The interface follows the device language: English, French, Spanish or Simplified Chinese.
-
-ON THE MAC
-The same "Try the demo" button is in the welcome window; Lineup > Settings (Cmd-,) > About leaves it.
 
 A LIVE SERVER, IF YOU PREFER
 Reply in App Store Connect and we will send a test hub's address and a pairing code valid during your review.
@@ -393,8 +394,9 @@ Notifications are optional.
 PUSH NOTIFICATIONS
 Unless the user's hub has an Apple push key of its own, it hands pushes to our push relay (lineup-agent.tech), which signs them and passes them to APNs. The relay gets only a generic text, the kind of event, a badge and an opaque reference; the app's Notification Service Extension fetches the real text from the user's hub. The relay keeps a SHA-256 hash of the push token, declared in App Privacy as Device ID, not linked, not used for tracking.
 
-ENCRYPTION
-Only Apple's HTTPS stack, Keychain and a SHA-256 hash (exempt). ITSAppUsesNonExemptEncryption is NO.
+NEW SINCE 1.0.4
+- Bank accounts: read-only balances and transactions, read by the user's own server with the user's own access (Enable Banking or Qonto); no payment possible.
+- Sessions: terminal and coding agents run on the user's computers, not in the app.
 ```
 
 ## Questionnaires
