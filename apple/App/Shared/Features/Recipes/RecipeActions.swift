@@ -88,6 +88,7 @@ struct RecipeMenuItems: View {
 /// The latest request to the assistant above the recipes: under way, then what came of it.
 struct AssistantRequestBanner: View {
     let request: AssistantRequest
+    let kind: GuideKind
     let found: [GuideSummary]
     let open: (String) -> Void
     let dismiss: () -> Void
@@ -104,7 +105,7 @@ struct AssistantRequestBanner: View {
             }
             .frame(width: 24)
             .accessibilityHidden(true)
-            Text(RecipesCopy.assistantStatus(request, found: found.count))
+            Text(RecipesCopy.assistantStatus(request, kind: kind, found: found.count))
                 .font(.hub.body)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)

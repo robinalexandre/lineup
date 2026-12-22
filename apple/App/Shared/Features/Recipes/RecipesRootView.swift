@@ -40,8 +40,8 @@ struct RecipesRootView: View {
             GuideLookup(guideID: id) { RecipeEditorSheet(guide: $0) }
         case .addMeal(let id):
             GuideLookup(guideID: id) { RecipeMealSheet(guide: $0) }
-        case .askAssistant(let id):
-            AskAssistantSheet(guideID: id)
+        case .askAssistant(let id, let kind):
+            AskAssistantSheet(guideID: id, kind: kind)
         }
     }
 

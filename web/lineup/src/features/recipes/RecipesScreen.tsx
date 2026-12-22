@@ -128,7 +128,7 @@ export function RecipesScreen() {
   useScreenKeys(({ key, mod, shift }) => {
     if (mod && !shift && key === 'z') return deletions.undoLast();
     if (readOnly) return false;
-    if (!mod && key === 'n' && kind === 'recipe') {
+    if (!mod && key === 'n') {
       setPrompt({ kind: 'ask', guide: steps?.kind === 'recipe' ? steps : null });
       return true;
     }
@@ -177,7 +177,7 @@ export function RecipesScreen() {
     <div className="recipes" data-list>
       <header className="recipes__header">
         <h1 className="t-title2">{title}</h1>
-        {kind === 'recipe' && offers('requests') ? (
+        {offers('requests') ? (
           <button
             type="button"
             className="button button--icon"
@@ -191,7 +191,8 @@ export function RecipesScreen() {
         ) : null}
       </header>
       <div className="recipes__banners">
-        {kind === 'recipe' && assistantRequest ? <AssistantBanner summaries={list.data?.data.guides ?? []} /> : null}
+        {kind === 'guide' ? <p className="t-subheadline t-secondary recipes__intro">{copy.guideIntro}</p> : null}
+        {assistantRequest && (assistantRequest.asked ?? 'recipe') === kind ? <AssistantBanner summaries={list.data?.data.guides ?? []} /> : null}
         {list.data?.offline ? (
           <Banner icon="offline">{commonCopy.banner.offlineShort}</Banner>
         ) : list.error && isHubError(list.error) && list.data ? (
@@ -200,7 +201,13 @@ export function RecipesScreen() {
           </Banner>
         ) : null}
       </div>
-      <GuideRows kind={kind} guides={shown} selected={id} query={list} />
+      <GuideRows
+        kind={kind}
+        guides={shown}
+        selected={id}
+        query={list}
+        onAsk={offers('requests') && !readOnly ? () => setPrompt({ kind: 'ask', guide: null }) : undefined}
+      />
     </div>
   );
 
@@ -257,7 +264,7 @@ export function RecipesScreen() {
       ) : null}
       {prompt?.kind === 'meal' ? <AddMealDialog guide={prompt.guide} onClose={() => setPrompt(null)} /> : null}
       {prompt?.kind === 'edit' ? <RecipeEditorDialog guide={prompt.guide} onClose={() => setPrompt(null)} /> : null}
-      {prompt?.kind === 'ask' ? <AskAssistantDialog guide={prompt.guide} onClose={() => setPrompt(null)} /> : null}
+      {prompt?.kind === 'ask' ? <AskAssistantDialog guide={prompt.guide} kind={kind} onClose={() => setPrompt(null)} /> : null}
       {prompt?.kind === 'delete' ? (
         <ConfirmDialog
           title={copy.delete.title(prompt.guideKind)}
@@ -280,11 +287,13 @@ function GuideRows({
   guides,
   selected,
   query,
+  onAsk,
 }: {
   kind: StepsKind;
   guides: GuideSummary[];
   selected: string | undefined;
   query: { data?: unknown; error: unknown; refetch: () => unknown };
+  onAsk: (() => void) | undefined;
 }) {
   const cooking = cookingStore.use();
   const running = useTimers().filter(isRunning);
@@ -308,7 +317,11 @@ function GuideRows({
       </div>
     );
   }
-  if (guides.length === 0) return <EmptyState>{copy.empty}</EmptyState>;
+  if (guides.length === 0) {
+    return (
+      <EmptyState action={onAsk ? { label: copy.action.askAssistant, onClick: onAsk } : undefined}>{copy.empty}</EmptyState>
+    );
+  }
   return (
     <ListSection>
       {guides.map((guide) => {
@@ -353,11 +366,15 @@ function AssistantBanner({ summaries }: { summaries: GuideSummary[] }) {
   const text =
     request.status === 'done'
       ? found.length > 0
-        ? copy.assistant.done(found.length)
+        ? request.asked === 'guide'
+          ? copy.assistant.doneGuide
+          : copy.assistant.done(found.length)
         : copy.assistant.doneNone
       : request.status === 'failed'
         ? copy.assistant.failed
-        : copy.assistant.running;
+        : request.asked === 'guide'
+          ? copy.assistant.runningGuide
+          : copy.assistant.running;
   return (
     <div className={`banner assistant-banner${request.status === 'failed' ? ' banner--red' : ''}`} role="status">
       {finished ? <Icon name={request.status === 'done' ? 'sparkles' : 'warning'} size={16} /> : <span className="assistant-banner__spinner" aria-hidden="true" />}

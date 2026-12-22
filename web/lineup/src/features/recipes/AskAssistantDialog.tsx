@@ -29,11 +29,21 @@ import {
   startingIngredients,
 } from './model';
 
-export function AskAssistantDialog({ guide, onClose }: { guide?: StepsGuide | null; onClose: () => void }) {
+export function AskAssistantDialog({
+  guide,
+  kind = 'recipe',
+  onClose,
+}: {
+  guide?: StepsGuide | null;
+  /** Recipes have their options; a guide only asks what the person wants to do. */
+  kind?: 'recipe' | 'guide';
+  onClose: () => void;
+}) {
   const ids = useId();
   const toast = useToast();
   const [ingredients, setIngredients] = useState<string[]>(() => startingIngredients(guide));
   const [typed, setTyped] = useState('');
+  const [subject, setSubject] = useState('');
   const [count, setCount] = useState(3);
   const [maxMinutes, setMaxMinutes] = useState<number | null>(null);
   const [servings, setServings] = useState<number | null>(null);
@@ -42,7 +52,9 @@ export function AskAssistantDialog({ guide, onClose }: { guide?: StepsGuide | nu
   const key = useRef(newIdempotencyKey());
   const ingredientField = useRef<HTMLInputElement>(null);
 
-  const generated = askPrompt(ingredients, count, maxMinutes, servings);
+  const wanted = subject.trim();
+  const generated =
+    kind === 'recipe' ? askPrompt(ingredients, count, maxMinutes, servings) : wanted ? copy.ask.guidePrompt(wanted) : '';
   const text = own ?? generated;
   const trimmed = text.trim();
 
@@ -65,7 +77,7 @@ export function AskAssistantDialog({ guide, onClose }: { guide?: StepsGuide | nu
     setSending(true);
     try {
       const { request } = await sendAssistantRequest(hub, trimmed, key.current);
-      assistantRequestStore.set(request);
+      assistantRequestStore.set({ ...request, asked: kind });
       toast.show({ text: copy.toast.asked });
       onClose();
     } catch (error) {
@@ -97,111 +109,135 @@ export function AskAssistantDialog({ guide, onClose }: { guide?: StepsGuide | nu
       }
     >
       <form id={`${ids}-form`} className="dialog-form" onSubmit={(event) => void send(event)} noValidate>
-        <section className="form-section" aria-label={copy.ask.ingredients}>
-          <h3 className="t-section-header form-section-title">{copy.ask.ingredients}</h3>
-          <div className="form-card">
-            {ingredients.length > 0 ? (
-              <div className="form-row form-chips ask-chips">
-                {ingredients.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    className="ask-chip"
-                    aria-label={copy.ask.remove(name)}
-                    onClick={() => setIngredients((current) => current.filter((other) => other !== name))}
-                  >
-                    {name}
-                    <Icon name="close" size={11} />
-                  </button>
-                ))}
+        {kind === 'guide' ? (
+          <section className="form-section" aria-label={copy.ask.subject}>
+            <h3 className="t-section-header form-section-title">
+              <label htmlFor={`${ids}-subject`}>{copy.ask.subject}</label>
+            </h3>
+            <div className="form-card">
+              <div className="form-row">
+                <input
+                  id={`${ids}-subject`}
+                  className="form-input"
+                  placeholder={copy.ask.subjectHint}
+                  value={subject}
+                  onChange={(event) => setSubject(event.target.value)}
+                  data-autofocus
+                />
               </div>
-            ) : null}
-            <div className="form-row">
-              <input
-                ref={ingredientField}
-                className="form-input"
-                aria-label={copy.ask.ingredients}
-                placeholder={copy.ask.ingredientPlaceholder}
-                value={typed}
-                onChange={(event) => setTyped(event.target.value)}
-                onKeyDown={onIngredientKey}
-                data-autofocus
-              />
-              <button
-                type="button"
-                className="button button--plain"
-                disabled={!typed.trim() || ingredients.length >= ASK_INGREDIENT_LIMIT}
-                onClick={add}
-              >
-                {copy.ask.add}
-              </button>
             </div>
-          </div>
-        </section>
+            <p className="t-subheadline t-secondary form-footnote">{copy.guideIntro}</p>
+          </section>
+        ) : (
+          <>
+            <section className="form-section" aria-label={copy.ask.ingredients}>
+              <h3 className="t-section-header form-section-title">{copy.ask.ingredients}</h3>
+              <div className="form-card">
+                {ingredients.length > 0 ? (
+                  <div className="form-row form-chips ask-chips">
+                    {ingredients.map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        className="ask-chip"
+                        aria-label={copy.ask.remove(name)}
+                        onClick={() => setIngredients((current) => current.filter((other) => other !== name))}
+                      >
+                        {name}
+                        <Icon name="close" size={11} />
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="form-row">
+                  <input
+                    ref={ingredientField}
+                    className="form-input"
+                    aria-label={copy.ask.ingredients}
+                    placeholder={copy.ask.ingredientPlaceholder}
+                    value={typed}
+                    onChange={(event) => setTyped(event.target.value)}
+                    onKeyDown={onIngredientKey}
+                    data-autofocus
+                  />
+                  <button
+                    type="button"
+                    className="button button--plain"
+                    disabled={!typed.trim() || ingredients.length >= ASK_INGREDIENT_LIMIT}
+                    onClick={add}
+                  >
+                    {copy.ask.add}
+                  </button>
+                </div>
+              </div>
+            </section>
 
-        <section className="form-section" aria-label={copy.ask.options}>
-          <h3 className="t-section-header form-section-title">{copy.ask.options}</h3>
-          <div className="form-card">
-            <div className="form-row">
-              <span id={`${ids}-count`}>{copy.ask.count}</span>
-              <span className="form-row__end" role="group" aria-labelledby={`${ids}-count`}>
-                <button
-                  type="button"
-                  className="button button--icon"
-                  aria-label={copy.ask.fewer}
-                  disabled={count <= ASK_COUNTS.min}
-                  onClick={() => setCount((value) => Math.max(ASK_COUNTS.min, value - 1))}
-                >
-                  <Icon name="minus" size={14} />
-                </button>
-                <output className="recipe-stepper__value" aria-live="polite">
-                  {number(count)}
-                </output>
-                <button
-                  type="button"
-                  className="button button--icon"
-                  aria-label={copy.ask.more}
-                  disabled={count >= ASK_COUNTS.max}
-                  onClick={() => setCount((value) => Math.min(ASK_COUNTS.max, value + 1))}
-                >
-                  <Icon name="plus" size={14} />
-                </button>
-              </span>
-            </div>
-            <div className="form-row">
-              <label htmlFor={`${ids}-time`}>{copy.ask.maxTime}</label>
-              <select
-                id={`${ids}-time`}
-                className="field__input"
-                value={maxMinutes ?? ''}
-                onChange={(event) => setMaxMinutes(event.target.value ? Number(event.target.value) : null)}
-              >
-                <option value="">{copy.ask.any}</option>
-                {ASK_TIMES.map((minutes) => (
-                  <option key={minutes} value={minutes}>
-                    {durationText(minutes * 60)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="form-row">
-              <label htmlFor={`${ids}-people`}>{copy.ask.servings}</label>
-              <select
-                id={`${ids}-people`}
-                className="field__input"
-                value={servings ?? ''}
-                onChange={(event) => setServings(event.target.value ? Number(event.target.value) : null)}
-              >
-                <option value="">{copy.ask.any}</option>
-                {ASK_PEOPLE.map((people) => (
-                  <option key={people} value={people}>
-                    {number(people)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </section>
+            <section className="form-section" aria-label={copy.ask.options}>
+              <h3 className="t-section-header form-section-title">{copy.ask.options}</h3>
+              <div className="form-card">
+                <div className="form-row">
+                  <span id={`${ids}-count`}>{copy.ask.count}</span>
+                  <span className="form-row__end" role="group" aria-labelledby={`${ids}-count`}>
+                    <button
+                      type="button"
+                      className="button button--icon"
+                      aria-label={copy.ask.fewer}
+                      disabled={count <= ASK_COUNTS.min}
+                      onClick={() => setCount((value) => Math.max(ASK_COUNTS.min, value - 1))}
+                    >
+                      <Icon name="minus" size={14} />
+                    </button>
+                    <output className="recipe-stepper__value" aria-live="polite">
+                      {number(count)}
+                    </output>
+                    <button
+                      type="button"
+                      className="button button--icon"
+                      aria-label={copy.ask.more}
+                      disabled={count >= ASK_COUNTS.max}
+                      onClick={() => setCount((value) => Math.min(ASK_COUNTS.max, value + 1))}
+                    >
+                      <Icon name="plus" size={14} />
+                    </button>
+                  </span>
+                </div>
+                <div className="form-row">
+                  <label htmlFor={`${ids}-time`}>{copy.ask.maxTime}</label>
+                  <select
+                    id={`${ids}-time`}
+                    className="field__input"
+                    value={maxMinutes ?? ''}
+                    onChange={(event) => setMaxMinutes(event.target.value ? Number(event.target.value) : null)}
+                  >
+                    <option value="">{copy.ask.any}</option>
+                    {ASK_TIMES.map((minutes) => (
+                      <option key={minutes} value={minutes}>
+                        {durationText(minutes * 60)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-row">
+                  <label htmlFor={`${ids}-people`}>{copy.ask.servings}</label>
+                  <select
+                    id={`${ids}-people`}
+                    className="field__input"
+                    value={servings ?? ''}
+                    onChange={(event) => setServings(event.target.value ? Number(event.target.value) : null)}
+                  >
+                    <option value="">{copy.ask.any}</option>
+                    {ASK_PEOPLE.map((people) => (
+                      <option key={people} value={people}>
+                        {number(people)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </section>
+
+          </>
+        )}
 
         <section className="form-section" aria-label={copy.ask.message}>
           <h3 className="t-section-header form-section-title">
