@@ -163,8 +163,7 @@ extension AppModel {
             let kind: GuideKind = place == .recipes ? .recipe : .guide
             return summarize(guides.state) { response in
                 let count = response.guides.filter { $0.kind == kind }.count
-                let key: String.LocalizationValue = kind == .recipe ? "shell.summary.recipes \(count)" : "shell.summary.guides \(count)"
-                return PlaceSummary(line: .text(ShellCopy.text(key)), isHidden: count == 0)
+                return Self.guides(kind, count: count)
             }
 
         case .tasks:
@@ -194,6 +193,14 @@ extension AppModel {
     /// otherwise.
     var bothSpaces: Loadable<Overview> {
         overview.scope == .all ? overview.state : placesOverview.state
+    }
+
+    /// Both stay when there are none: their screen says what they are for and asks the
+    /// assistant for one.
+    static func guides(_ kind: GuideKind, count: Int) -> PlaceSummary {
+        guard count > 0 else { return PlaceSummary(line: .about) }
+        let key: String.LocalizationValue = kind == .recipe ? "shell.summary.recipes \(count)" : "shell.summary.guides \(count)"
+        return PlaceSummary(line: .text(ShellCopy.text(key)))
     }
 
     /// "3 repas · 64 g de protéines", with the protein and energy gauges.

@@ -72,7 +72,7 @@ const fr = {
     sport: 'Sport',
     projects: 'Projets',
     recipes: 'Recettes',
-    guides: 'Guides',
+    guides: 'Pas à pas',
     tasks: 'Tâches',
     knowledge: 'Savoir',
     search: 'Recherche',

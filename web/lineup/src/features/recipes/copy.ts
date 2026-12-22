@@ -27,11 +27,12 @@ export function durationText(seconds: number): string {
 
 const fr = {
   recipes: 'Recettes',
-  guides: 'Guides',
-  listTitle: (kind: StepsKind) => byKind(kind, 'Recettes', 'Guides'),
+  guides: 'Pas à pas',
+  listTitle: (kind: StepsKind) => byKind(kind, 'Recettes', 'Pas à pas'),
   kicker: (kind: StepsKind) => byKind(kind, 'Recette', 'Guide'),
   checklistTitle: (kind: StepsKind) => byKind(kind, 'Ingrédients', 'Matériel'),
 
+  guideIntro: 'Des instructions étape par étape pour tout ce qui n’est ni une recette ni une séance : détartrer la machine à café, changer un robinet, installer un appareil. Tu les suis une étape à la fois. Pour ce qui dure des jours ou des semaines, utilise Projets.',
   get empty() {
     return `Rien ici pour l’instant : demande à ${assistantName()}.`;
   },
@@ -189,6 +190,9 @@ const fr = {
   },
 
   ask: {
+    subject: 'Que veux-tu faire ?',
+    subjectHint: 'Détartrer la machine à café',
+    guidePrompt: (subject: string) => `Écris-moi un guide pas à pas : ${subject}. Enregistre-le dans mes guides.`,
     get title() {
       return `Demander à ${assistantName()}`;
     },
@@ -230,6 +234,10 @@ const fr = {
   },
 
   assistant: {
+    get runningGuide() {
+      return `${assistantName()} écrit ton guide…`;
+    },
+    doneGuide: 'Ton guide est prêt.',
     get running() {
       return `${assistantName()} cherche des recettes…`;
     },
@@ -251,6 +259,7 @@ const en: typeof fr = {
   kicker: (kind: StepsKind) => byKind(kind, 'Recipe', 'Guide'),
   checklistTitle: (kind: StepsKind) => byKind(kind, 'Ingredients', 'Equipment'),
 
+  guideIntro: 'Step-by-step instructions for anything that isn’t a recipe or a workout: descale the coffee machine, fit a tap, set up a device. You follow them one step at a time. For something that runs over days or weeks, use Projects.',
   get empty() {
     return `Nothing here yet: ask ${assistantName()}.`;
   },
@@ -403,6 +412,9 @@ const en: typeof fr = {
   },
 
   ask: {
+    subject: 'What do you want to do?',
+    subjectHint: 'Descale the coffee machine',
+    guidePrompt: (subject: string) => `Write me a step-by-step guide: ${subject}. Save it in my guides.`,
     get title() {
       return `Ask ${assistantName()}`;
     },
@@ -443,6 +455,10 @@ const en: typeof fr = {
   },
 
   assistant: {
+    get runningGuide() {
+      return `${assistantName()} is writing your guide…`;
+    },
+    doneGuide: 'Your guide is ready.',
     get running() {
       return `${assistantName()} is looking for recipes…`;
     },
@@ -464,6 +480,7 @@ const es: typeof fr = {
   kicker: (kind: StepsKind) => byKind(kind, 'Receta', 'Guía'),
   checklistTitle: (kind: StepsKind) => byKind(kind, 'Ingredientes', 'Material'),
 
+  guideIntro: 'Instrucciones paso a paso para todo lo que no es una receta ni un entrenamiento: descalcificar la cafetera, cambiar un grifo, instalar un aparato. Las sigues de una en una. Para algo que dura días o semanas, usa Proyectos.',
   get empty() {
     return `Aún no hay nada aquí: pídeselo a ${assistantName()}.`;
   },
@@ -616,6 +633,9 @@ const es: typeof fr = {
   },
 
   ask: {
+    subject: '¿Qué quieres hacer?',
+    subjectHint: 'Descalcificar la cafetera',
+    guidePrompt: (subject: string) => `Escríbeme una guía paso a paso: ${subject}. Guárdala en mis guías.`,
     get title() {
       return `Preguntar a ${assistantName()}`;
     },
@@ -656,6 +676,10 @@ const es: typeof fr = {
   },
 
   assistant: {
+    get runningGuide() {
+      return `${assistantName()} está escribiendo tu guía…`;
+    },
+    doneGuide: 'Tu guía está lista.',
     get running() {
       return `${assistantName()} está buscando recetas…`;
     },
@@ -677,6 +701,7 @@ const zh: typeof fr = {
   kicker: (kind: StepsKind) => byKind(kind, '食谱', '指南'),
   checklistTitle: (kind: StepsKind) => byKind(kind, '食材', '用具'),
 
+  guideIntro: '食谱和训练以外的分步说明：给咖啡机除垢、更换水龙头、设置设备。你可以一步一步照着做。如果是持续数天或数周的事情，请使用“项目”。',
   get empty() {
     return `这里还没有内容：去问问${assistantName()}吧。`;
   },
@@ -828,6 +853,9 @@ const zh: typeof fr = {
   },
 
   ask: {
+    subject: '你想做什么？',
+    subjectHint: '给咖啡机除垢',
+    guidePrompt: (subject: string) => `给我写一份分步指南：${subject}。把它保存到我的指南里。`,
     get title() {
       return `问${assistantName()}`;
     },
@@ -868,6 +896,10 @@ const zh: typeof fr = {
   },
 
   assistant: {
+    get runningGuide() {
+      return `${assistantName()}正在编写你的指南…`;
+    },
+    doneGuide: '你的指南已准备好。',
     get running() {
       return `${assistantName()}正在找食谱…`;
     },

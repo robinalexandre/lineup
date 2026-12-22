@@ -28,7 +28,7 @@ const fr = {
     issues: 'Issues',
     programmes: 'Programmes',
     recipes: 'Recettes',
-    guides: 'Guides',
+    guides: 'Pas à pas',
     notes: 'Fiches',
     meals: 'Repas',
     sessions: 'Sessions',
