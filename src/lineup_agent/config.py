@@ -504,11 +504,12 @@ class Settings(BaseSettings):
     # openai-compatible; for a named provider it replaces the usual address (e.g. Ollama
     # on another machine: http://192.168.1.20:11434/v1).
     llm_base_url: str | None = None
-    max_tokens: int = 1024
+    # The model's thinking counts toward both limits: the prompt sets how long a reply is.
+    max_tokens: int = 4096
     max_tool_iterations: int = 8
     # A reply read in a chat (display "chat") may be longer and take more rounds of tools
     # than a spoken one: the user can wait for it.
-    max_chat_tokens: int = 4096
+    max_chat_tokens: int = 8192
     max_chat_tool_iterations: int = 30
 
     # --- Claude on a Claude subscription instead of the API (docs/subscription.md) -----

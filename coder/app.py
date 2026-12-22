@@ -126,6 +126,7 @@ _REPO = re.compile(r"^[\w.-]+/[\w.-]+$")
 _BRANCH = re.compile(r"^[\w./-]+$")
 _ID = re.compile(r"^[a-z0-9]{1,16}$")
 _MODEL = re.compile(r"^[\w.-]{0,64}$")
+_EFFORT = re.compile(r"^model:.*\beffort:\s*(low|medium|high|xhigh|max)\b", re.M)
 
 
 def now() -> str:
@@ -322,6 +323,17 @@ def house_rules(path: Path = RULES_FILE, extra: Path | None = None) -> str:
     return "\n\n".join(part for part in parts if part)
 
 
+def coder_effort(path: Path = RULES_FILE) -> str | None:
+    """The effort agents/coder.md names on its model line, the one Managed Agents read too;
+    None leaves Claude Code its default."""
+    try:
+        head = path.read_text().split("\n---\n", 1)[0]
+    except OSError:
+        return None
+    found = _EFFORT.search(head)
+    return found[1] if found else None
+
+
 @dataclass
 class Remote:
     """A job shown in the Claude app: its name there, and the remote session to reattach."""
@@ -397,6 +409,7 @@ async def run_turn(
         max_budget_usd=MAX_BUDGET_USD,
         max_buffer_size=MAX_MESSAGE_BYTES,
         model=model or None,
+        effort=coder_effort(),
         resume=resume or None,
         env=login_environment() if remote is not None else {},
     )

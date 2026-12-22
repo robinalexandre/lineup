@@ -330,6 +330,71 @@ def test_the_pin_script_writes_the_pin_from_the_vendor_s_manifest(monkeypatch, c
         pins.main(["claude-code", "latest"])
 
 
+def test_the_coder_has_the_same_claude_code_as_the_agent():
+    dockerfile = (ROOT / "coder/Dockerfile").read_text()
+    assert f'"claude-agent-sdk=={engine_cli.CLAUDE_AGENT_SDK}"' in dockerfile
+    assert f"@anthropic-ai/claude-code@{CLAUDE_CODE.version} " in dockerfile
+
+
+def test_latest_writes_every_pin_of_the_newest_pair_old_enough(monkeypatch, tmp_path, capsys):
+    from datetime import UTC, datetime, timedelta
+
+    pins = load_pins()
+    names = ("src/lineup_agent/engine_cli.py", "pyproject.toml", "coder/Dockerfile")
+    for name in names:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text((ROOT / name).read_text())
+    source = tar_gz(
+        {"sdk-99.0.1/src/claude_agent_sdk/_cli_version.py": b'__cli_version__ = "98.7.6"\n'}
+    )
+
+    def release(days: float, *, yanked: bool = False):
+        at = (datetime.now(UTC) - timedelta(days=days)).isoformat().replace("+00:00", "Z")
+        return [
+            {
+                "packagetype": "sdist",
+                "yanked": yanked,
+                "upload_time_iso_8601": at,
+                "url": "https://files.example/sdk.tar.gz",
+                "digests": {"sha256": sha(source)},
+            }
+        ]
+
+    answers = {
+        pins.SDK_RELEASES: {
+            "releases": {
+                "99.0.0": release(9),
+                "99.0.1": release(3),
+                "99.0.2": release(3, yanked=True),
+                "99.0.3": release(1),
+                "99.1.0rc1": release(9),
+            }
+        },
+        f"{pins.CLAUDE_CODE}/98.7.6/manifest.json": {
+            "version": "98.7.6",
+            "platforms": {key: {"checksum": "a" * 64, "size": 7} for key in pins.PLATFORMS},
+        },
+    }
+    monkeypatch.setattr(pins, "fetch_json", answers.__getitem__)
+    monkeypatch.setattr(pins, "fetch", lambda url: source)
+    monkeypatch.setattr(pins, "ROOT", tmp_path)
+
+    assert pins.main(["claude-code", "--latest"]) == 0
+    assert capsys.readouterr().out == "Claude Code 98.7.6 (claude-agent-sdk 99.0.1)\n"
+    engine, project, dockerfile = ((tmp_path / name).read_text() for name in names)
+    assert 'CLAUDE_AGENT_SDK = "99.0.1"' in engine and '    "98.7.6",' in engine
+    assert engine.count("a" * 64) == len(pins.PLATFORMS) and "CODEX = _codex(" in engine
+    assert "claude-agent-sdk==99.0.1" in project and "claude-agent-sdk==99.0.1" in dockerfile
+    assert "@anthropic-ai/claude-code@98.7.6 " in dockerfile
+
+    assert pins.main(["claude-code", "--latest"]) == 0
+    assert capsys.readouterr().out == ""
+
+    monkeypatch.setattr(pins, "fetch", lambda url: b"something else")
+    with pytest.raises(SystemExit, match="doesn't match"):
+        pins.main(["claude-code", "--latest", "--min-age-days", "0"])
+
+
 class Clock:
     def __init__(self) -> None:
         self.now = 1000.0

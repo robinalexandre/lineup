@@ -942,7 +942,7 @@ def picture_describer(
         async def on_api() -> str:
             response = await llm.create(
                 model=model,
-                max_tokens=200,
+                max_tokens=2000,
                 messages=[
                     {
                         "role": "user",
