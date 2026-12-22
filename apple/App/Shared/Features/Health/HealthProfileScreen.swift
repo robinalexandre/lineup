@@ -19,14 +19,14 @@ struct HealthProfileScreen: View {
         Form {
             if let error {
                 Section {
-                    if case .invalid(_, let detail) = error {
+                    if case .invalid(let field, _) = error {
                         SettingsNotice(
                             symbol: "exclamationmark.circle.fill", tone: .hub.statusPending,
-                            text: HealthProfileCopy.string("health.invalid \(detail)"))
+                            text: HealthProfileCopy.refused(field))
                     } else {
                         AssistantErrorRow(error: error, off: HealthProfileCopy.string("health.off")) {
                             self.error = nil
-                            Task { await load() }
+                            Task { page == nil ? await load() : await save() }
                         }
                     }
                 }
@@ -48,7 +48,7 @@ struct HealthProfileScreen: View {
                     .disabled(saving || changes?.isEmpty ?? true)
             }
         }
-        .task { await load() }
+        .task { if page == nil { await load() } }
     }
 
     // MARK: Sections
@@ -73,7 +73,7 @@ struct HealthProfileScreen: View {
 
     private var goalSection: some View {
         Section(HealthProfileCopy.string("health.goal")) {
-            choice(HealthProfileCopy.string("health.goal"), $draft.goal, ProfileGoal.offered, HealthProfileCopy.goal)
+            choice(HealthProfileCopy.string("health.goal.pick"), $draft.goal, ProfileGoal.offered, HealthProfileCopy.goal)
             TextField(HealthProfileCopy.string("health.goal.words"), text: $draft.goalWords, axis: .vertical)
                 .lineLimit(1...3)
                 .onChange(of: draft.goalWords) { _, words in

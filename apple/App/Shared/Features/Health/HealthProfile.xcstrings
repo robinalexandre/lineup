@@ -471,7 +471,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gain muscle"
+            "value" : "gain muscle"
           }
         },
         "es" : {
@@ -500,7 +500,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lose weight"
+            "value" : "lose weight"
           }
         },
         "es" : {
@@ -529,7 +529,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep my weight"
+            "value" : "keep my weight"
           }
         },
         "es" : {
@@ -548,6 +548,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保持体重"
+          }
+        }
+      }
+    },
+    "health.goal.pick" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I want to"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quiero"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je veux"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我想"
           }
         }
       }
@@ -668,31 +697,60 @@
         }
       }
     },
+    "health.invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not saved. Check your figures."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No guardado. Revisa tus cifras."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas enregistré. Vérifie tes chiffres."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未保存。请检查你填写的数值。"
+          }
+        }
+      }
+    },
     "health.invalid %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not saved: %@"
+            "value" : "Not saved. Check: %@."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No guardado: %@"
+            "value" : "No guardado. Revisa: %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pas enregistré : %@"
+            "value" : "Pas enregistré. À vérifier : %@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未保存：%@"
+            "value" : "未保存。请检查：%@。"
           }
         }
       }

@@ -46,6 +46,21 @@ enum HealthProfileCopy {
         }
     }
 
+    /// What the hub refused, by the name the screen gives it.
+    static func refused(_ field: String?) -> String {
+        let name: String? =
+            switch field {
+            case "weight_kg": string("health.weight")
+            case "height_cm": string("health.height")
+            case "birth_year": string("health.birth_year")
+            case "kcal": string("health.calories")
+            case "protein_g": string("health.protein")
+            case "goal_words": string("health.goal.words")
+            default: nil
+            }
+        return name.map { string("health.invalid \($0)") } ?? string("health.invalid")
+    }
+
     /// "Pour les calories, il manque : la taille, l'année de naissance."; `nil` when nothing is.
     static func missing(_ fields: [String]) -> String? {
         let names = fields.compactMap { field -> String? in
