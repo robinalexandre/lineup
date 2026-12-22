@@ -42,6 +42,7 @@ nonisolated(unsafe) private let models: [String: any Codable.Type] = [
     "banking-transactions": BankTransactionsPage.self,
     // Written by hand from the Qonto contract (`GET /qonto`).
     "qonto": QontoPage.self,
+    "qonto-invoice": QontoInvoiceResponse.self,
     // Written by hand from §41.1 (hub_banking.py).
     "banking-setup": BankingSetupAnswer.self,
     "banking-setup-checked": BankingSetupChecked.self,

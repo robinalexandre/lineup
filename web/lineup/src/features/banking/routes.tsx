@@ -3,7 +3,7 @@ import { Navigate, useLocation, useParams, type RouteObject } from 'react-router
 import { DEEP_LINKS, PAGES, paths } from '../../app/links';
 import { offers } from '../../shared/assistant';
 import { Offered } from '../settings/FeatureGate';
-import { BankAccountScreen, BankAccountsScreen } from './BankAccountsScreen';
+import { BankAccountScreen, BankAccountsScreen, QontoAccountScreen } from './BankAccountsScreen';
 import { BankingScreen } from './BankingScreen';
 
 /** `hub://banking/consent?flow=` opened on the web: Réglages › Comptes bancaires reads the flow. */
@@ -27,4 +27,5 @@ function BankHubGate({ children }: { children: ReactNode }) {
 export const bankHubRoutes: RouteObject[] = [
   { path: PAGES.bankAccounts, element: <BankHubGate><BankAccountsScreen /></BankHubGate> },
   { path: PAGES.bankAccount, element: <BankHubGate><BankAccountScreen /></BankHubGate> },
+  { path: PAGES.qontoAccount, element: <Offered feature="qonto"><QontoAccountScreen /></Offered> },
 ];

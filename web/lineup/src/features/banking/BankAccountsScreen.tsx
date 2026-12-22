@@ -1,18 +1,29 @@
 /**
  * The hubs' Bank accounts (docs/hub-api.md §41): one screen for both spaces. Perso lists the
  * personal banks, Pro the business ones and then Qonto when the hub has it. The totals per
- * currency come first, then each account; an account opens its last 30 days read at the bank.
+ * currency come first, then each account; an account opens its last 30 days read at the bank,
+ * a Qonto invoice its PDF, or its lines when Qonto gives none.
  * Adding, renewing and removing a bank stay in Réglages › Comptes bancaires (the gear).
  * Bank names, labels and clients come from the hub as text: React renders them, never markup.
  */
 
-import { useQuery } from '@tanstack/react-query';
-import { useId, useState, type ReactNode } from 'react';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
-import { bankingQuery, bankTransactionsQuery, spaceOf, type BankAccount, type BankTransaction, type Connection, type Space } from '../../api/banking';
+import { bankingQuery, bankTransactionsQuery, spaceOf, type BankAccount, type BankTransaction, type BankTransactions, type Connection, type Space } from '../../api/banking';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
-import { organisationTitle, qontoQuery, type QontoInvoice, type QontoOrganisation } from '../../api/qonto';
+import {
+  organisationTitle,
+  qontoInvoicePdfQuery,
+  qontoInvoiceQuery,
+  qontoQuery,
+  qontoTransactionsQuery,
+  type QontoAccount,
+  type QontoInvoice,
+  type QontoInvoiceDetail,
+  type QontoOrganisation,
+} from '../../api/qonto';
 import { paths } from '../../app/links';
 import { Dialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
@@ -78,7 +89,7 @@ export function BankAccountsScreen() {
   const showsQonto = space === 'pro' && offers('qonto');
   const banks = useQuery({ ...bankingQuery(hub), retry: false, enabled: showsBanks });
   const qonto = useQuery({ ...qontoQuery(hub), retry: false, enabled: showsQonto });
-  const [invoice, setInvoice] = useState<QontoInvoice | null>(null);
+  const [opened, setOpened] = useState<{ org: string; invoice: QontoInvoice } | null>(null);
 
   const connections = (banks.data?.connections ?? []).filter((c) => spaceOf(c) === space);
   const accounts = connections.flatMap((connection) => connection.accounts.map((account) => ({ connection, account })));
@@ -123,9 +134,9 @@ export function BankAccountsScreen() {
       ) : null}
       {showsQonto && qonto.error ? <AssistantProblem text={bankingErrorText(qonto.error)} onRetry={() => void qonto.refetch()} /> : null}
       {organisations.map((org) => (
-        <QontoOrganisationPart key={org.name} org={org} onOpen={setInvoice} />
+        <QontoOrganisationPart key={org.name} org={org} onOpen={(invoice) => setOpened({ org: org.name, invoice })} />
       ))}
-      {invoice ? <InvoiceDialog invoice={invoice} onClose={() => setInvoice(null)} /> : null}
+      {opened ? <InvoiceDialog org={opened.org} invoice={opened.invoice} onClose={() => setOpened(null)} /> : null}
     </BankPage>
   );
 }
@@ -159,8 +170,6 @@ export function BankAccountScreen() {
   const banks = useQuery({ ...bankingQuery(hub), retry: false });
   const movements = useQuery({ ...bankTransactionsQuery(hub, id), retry: false });
   const found = (banks.data?.connections ?? []).flatMap((connection) => connection.accounts.map((account) => ({ connection, account }))).find((pair) => pair.account.id === id);
-  const read = parseInstant(movements.data?.read_at);
-  const ended = isHubError(movements.error) && movements.error.status === 409;
 
   return (
     <BankPage title={found?.account.name ?? copy.title} back={{ to: paths.bankAccounts(space), label: copy.back }}>
@@ -169,12 +178,40 @@ export function BankAccountScreen() {
           <AccountLine space={space} connection={found.connection} account={found.account} now={now} />
         </FormSection>
       ) : null}
-      {ended ? <AssistantProblem text={copy.consentEnded} /> : null}
-      {movements.error && !ended ? (
-        <AssistantProblem
-          text={isHubError(movements.error) && movements.error.status === 404 ? copy.unknownAccount : bankingErrorText(movements.error)}
-          onRetry={() => void movements.refetch()}
-        />
+      <Movements movements={movements} missing={copy.unknownAccount} now={now} />
+    </BankPage>
+  );
+}
+
+/** One Qonto account: its balance, then its movements like any other bank's. */
+export function QontoAccountScreen() {
+  const { org = '', id = '' } = useParams();
+  const now = useNow();
+  const page = useQuery({ ...qontoQuery(hub), retry: false });
+  const movements = useQuery({ ...qontoTransactionsQuery(hub, org, id), retry: false });
+  const account = page.data?.organisations.find((entry) => entry.name === org)?.accounts.find((entry) => entry.id === id);
+
+  return (
+    <BankPage title={account?.name ?? copy.title} back={{ to: paths.bankAccounts('pro'), label: copy.back }}>
+      {account ? (
+        <FormSection>
+          <QontoAccountLine org={org} account={account} />
+        </FormSection>
+      ) : null}
+      <Movements movements={movements} missing={copy.qonto.movementsMissing} now={now} />
+    </BankPage>
+  );
+}
+
+/** The last 30 days read at the bank; `missing` says what a `404` means here. */
+function Movements({ movements, missing, now }: { movements: UseQueryResult<BankTransactions>; missing: string; now: Date }) {
+  const read = parseInstant(movements.data?.read_at);
+  const status = isHubError(movements.error) ? movements.error.status : null;
+  return (
+    <>
+      {status === 409 ? <AssistantProblem text={copy.consentEnded} /> : null}
+      {movements.error && status !== 409 ? (
+        <AssistantProblem text={status === 404 ? missing : bankingErrorText(movements.error)} onRetry={() => void movements.refetch()} />
       ) : null}
       {movements.isPending ? (
         <div className="banking__skeleton" aria-busy="true" aria-label={bankingCopy.loading}>
@@ -190,7 +227,7 @@ export function BankAccountScreen() {
           ))}
         </FormSection>
       ) : null}
-    </BankPage>
+    </>
   );
 }
 
@@ -227,20 +264,26 @@ function QontoOrganisationPart({ org, onOpen }: { org: QontoOrganisation; onOpen
       <FormSection title={`${organisationTitle(org)} · Qonto`}>
         {org.error ? <AssistantProblem text={org.error} /> : null}
         {org.accounts.map((account) => (
-          <div key={account.id} className="assistant-row banking__account">
-            <div className="assistant-row__text">
-              <p className="t-headline" data-hub-content>
-                {account.name}
-              </p>
-              {account.iban_tail ? <p className="t-subheadline t-secondary">{bankingCopy.ibanTail(account.iban_tail)}</p> : null}
-            </div>
-            <p className="t-headline banking__amount">{account.balance === null ? bankingCopy.noBalance : money(account.balance, account.currency)}</p>
-          </div>
+          <QontoAccountLine key={account.id} org={org.name} account={account} />
         ))}
       </FormSection>
       <Invoices title={copy.qonto.unpaid} empty={copy.qonto.unpaidNone} invoices={org.unpaid_invoices} onOpen={onOpen} />
       <Invoices title={copy.qonto.drafts} empty={copy.qonto.draftsNone} invoices={org.draft_invoices} onOpen={onOpen} />
     </div>
+  );
+}
+
+function QontoAccountLine({ org, account }: { org: string; account: QontoAccount }) {
+  return (
+    <Link className="assistant-row banking__account bank-hub__account" to={paths.qontoAccount(org, account.id)} data-testid={`qonto-account-${account.id}`}>
+      <div className="assistant-row__text">
+        <p className="t-headline" data-hub-content>
+          {account.name}
+        </p>
+        {account.iban_tail ? <p className="t-subheadline t-secondary">{bankingCopy.ibanTail(account.iban_tail)}</p> : null}
+      </div>
+      <p className="t-headline banking__amount">{account.balance === null ? bankingCopy.noBalance : money(account.balance, account.currency)}</p>
+    </Link>
   );
 }
 
@@ -275,35 +318,128 @@ function Invoices({ title, empty, invoices, onOpen }: { title: string; empty: st
   );
 }
 
-function InvoiceDialog({ invoice, onClose }: { invoice: QontoInvoice; onClose: () => void }) {
-  const rows: [string, string | null][] = [
-    [copy.qonto.client, invoice.client],
-    [copy.qonto.number, invoice.number ?? copy.qonto.noNumber],
-    [copy.qonto.amount, invoice.amount === null ? null : money(invoice.amount, invoice.currency)],
-    [copy.qonto.status, invoice.status || null],
-    [copy.qonto.issued, day(invoice.issued_on)],
-    [copy.qonto.dueOn, day(invoice.due_on)],
-  ];
+/** The invoice itself: its PDF when Qonto has one, a draft's too, else its lines and totals. */
+function InvoiceDialog({ org, invoice, onClose }: { org: string; invoice: QontoInvoice; onClose: () => void }) {
+  const detail = useQuery({ ...qontoInvoiceQuery(hub, org, invoice.id), retry: false });
+  const hasPdf = detail.data?.pdf === true;
+  const pdf = useQuery({ ...qontoInvoicePdfQuery(hub, org, invoice.id), retry: false, enabled: hasPdf });
+  const loading = detail.isPending || (hasPdf && pdf.isPending);
+  // An older server knows no detail: what the list gave is still shown.
+  const problem = detail.error && !(isHubError(detail.error) && detail.error.status === 404) ? bankingErrorText(detail.error) : null;
   return (
     <Dialog
       title={invoice.number ?? copy.qonto.invoice}
       onClose={onClose}
+      size="wide"
       footer={
         <button type="button" className="button button--primary" onClick={onClose} data-autofocus>
           {copy.qonto.close}
         </button>
       }
     >
-      <dl className="bank-hub__invoice-details">
-        {rows
-          .filter((row): row is [string, string] => row[1] !== null)
-          .map(([term, value]) => (
-            <div key={term}>
-              <dt className="t-secondary">{term}</dt>
-              <dd data-hub-content>{value}</dd>
-            </div>
-          ))}
-      </dl>
+      {loading ? (
+        <div className="banking__skeleton" aria-busy="true" aria-label={bankingCopy.loading}>
+          <span className="skeleton" />
+          <span className="skeleton" />
+        </div>
+      ) : pdf.data ? (
+        <InvoicePdf file={pdf.data} name={`${invoice.number ?? copy.qonto.invoice}.pdf`} />
+      ) : (
+        <>
+          {problem ? <AssistantProblem text={problem} onRetry={() => void detail.refetch()} /> : null}
+          {pdf.error ? <AssistantProblem text={copy.qonto.pdfFailed} onRetry={() => void pdf.refetch()} /> : null}
+          <InvoiceDetails invoice={detail.data ?? invoice} detail={detail.data ?? null} />
+        </>
+      )}
     </Dialog>
+  );
+}
+
+function InvoicePdf({ file, name }: { file: Blob; name: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const made = URL.createObjectURL(file);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [file]);
+  if (!url) return null;
+  return (
+    <div className="bank-hub__pdf">
+      <iframe src={url} title={name} className="bank-hub__pdf-frame" />
+      <a className="button button--plain" href={url} download={name}>
+        {copy.qonto.download}
+      </a>
+    </div>
+  );
+}
+
+function InvoiceDetails({ invoice, detail }: { invoice: QontoInvoice; detail: QontoInvoiceDetail | null }) {
+  const vat = detail?.vat_amount ?? null;
+  const net = vat !== null && invoice.amount !== null ? invoice.amount - vat : null;
+  const amount = (value: number | null) => (value === null ? null : money(value, invoice.currency));
+  const statuses: Record<string, string> = { draft: copy.qonto.statusDraft, unpaid: copy.qonto.statusUnpaid };
+  const facts: [string, string | null][] = [
+    [copy.qonto.client, invoice.client],
+    [copy.qonto.number, invoice.number ?? copy.qonto.noNumber],
+    [copy.qonto.status, statuses[invoice.status] ?? (invoice.status || null)],
+    [copy.qonto.issued, day(invoice.issued_on)],
+    [copy.qonto.dueOn, day(invoice.due_on)],
+  ];
+  const sums: [string, string | null][] = [
+    [copy.qonto.net, amount(net)],
+    [copy.qonto.vat, amount(vat)],
+    [copy.qonto.amount, amount(invoice.amount)],
+  ];
+  return (
+    <>
+      {detail && !detail.pdf && invoice.status === 'draft' ? <p className="t-footnote t-secondary">{copy.qonto.draftNote}</p> : null}
+      <Facts rows={facts} />
+      {detail?.header ? <p data-hub-content className="bank-hub__invoice-text">{detail.header}</p> : null}
+      {detail && detail.items.length > 0 ? (
+        <ul className="bank-hub__lines" data-testid="qonto-invoice-lines">
+          {detail.items.map((item, index) => (
+            <li key={index} className="bank-hub__line">
+              <div className="assistant-row__text">
+                <p className="t-headline" data-hub-content>
+                  {item.title}
+                </p>
+                {item.description ? (
+                  <p className="t-subheadline t-secondary bank-hub__invoice-text" data-hub-content>
+                    {item.description}
+                  </p>
+                ) : null}
+                {item.quantity !== null && item.unit_price !== null ? (
+                  <p className="t-footnote t-secondary">{`${item.quantity.toLocaleString(locale())} × ${money(item.unit_price, invoice.currency)}`}</p>
+                ) : null}
+              </div>
+              <p className="t-headline banking__amount">{amount(item.subtotal) ?? '—'}</p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <Facts rows={sums} />
+      {[detail?.terms, detail?.footer].map((words, index) =>
+        words ? (
+          <p key={index} className="t-footnote t-secondary bank-hub__invoice-text" data-hub-content>
+            {words}
+          </p>
+        ) : null,
+      )}
+    </>
+  );
+}
+
+function Facts({ rows }: { rows: [string, string | null][] }) {
+  return (
+    <dl className="bank-hub__invoice-details">
+      {rows
+        .filter((row): row is [string, string] => row[1] !== null)
+        .map(([term, value]) => (
+          <div key={term}>
+            <dt className="t-secondary">{term}</dt>
+            <dd data-hub-content>{value}</dd>
+          </div>
+        ))}
+    </dl>
   );
 }

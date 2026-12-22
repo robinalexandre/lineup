@@ -165,6 +165,108 @@ public struct QontoInvoice: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+public struct QontoInvoiceItem: Codable, Hashable, Sendable {
+    public var title: String
+    public var description: String?
+    public var quantity: Double?
+    public var unitPrice: Double?
+    /// `0.2` for 20 %.
+    public var vatRate: Double?
+    /// Without VAT.
+    public var subtotal: Double?
+
+    public init(
+        title: String, description: String? = nil, quantity: Double? = nil, unitPrice: Double? = nil, vatRate: Double? = nil, subtotal: Double? = nil
+    ) {
+        self.title = title
+        self.description = description
+        self.quantity = quantity
+        self.unitPrice = unitPrice
+        self.vatRate = vatRate
+        self.subtotal = subtotal
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        description = try? c.decodeIfPresent(String.self, forKey: .description)
+        quantity = try? c.decodeIfPresent(Double.self, forKey: .quantity)
+        unitPrice = try? c.decodeIfPresent(Double.self, forKey: .unitPrice)
+        vatRate = try? c.decodeIfPresent(Double.self, forKey: .vatRate)
+        subtotal = try? c.decodeIfPresent(Double.self, forKey: .subtotal)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case title, description, quantity, subtotal
+        case unitPrice = "unit_price"
+        case vatRate = "vat_rate"
+    }
+}
+
+/// One invoice in full (`GET /qonto/{name}/invoices/{id}`); a draft's PDF may be missing.
+public struct QontoInvoiceDetail: Codable, Hashable, Sendable {
+    public var invoice: QontoInvoice
+    public var hasPDF: Bool
+    public var vatAmount: Double?
+    public var header: String?
+    public var footer: String?
+    public var terms: String?
+    public var items: [QontoInvoiceItem]
+
+    public init(
+        invoice: QontoInvoice, hasPDF: Bool = false, vatAmount: Double? = nil, header: String? = nil, footer: String? = nil, terms: String? = nil,
+        items: [QontoInvoiceItem] = []
+    ) {
+        self.invoice = invoice
+        self.hasPDF = hasPDF
+        self.vatAmount = vatAmount
+        self.header = header
+        self.footer = footer
+        self.terms = terms
+        self.items = items
+    }
+
+    public init(from decoder: any Decoder) throws {
+        invoice = try QontoInvoice(from: decoder)
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        hasPDF = (try? c.decodeIfPresent(Bool.self, forKey: .hasPDF)) ?? false
+        vatAmount = try? c.decodeIfPresent(Double.self, forKey: .vatAmount)
+        header = try? c.decodeIfPresent(String.self, forKey: .header)
+        footer = try? c.decodeIfPresent(String.self, forKey: .footer)
+        terms = try? c.decodeIfPresent(String.self, forKey: .terms)
+        items = (try? c.decodeIfPresent([Lenient<QontoInvoiceItem>].self, forKey: .items))?.compactMap(\.value) ?? []
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        try invoice.encode(to: encoder)
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(hasPDF, forKey: .hasPDF)
+        try c.encodeIfPresent(vatAmount, forKey: .vatAmount)
+        try c.encodeIfPresent(header, forKey: .header)
+        try c.encodeIfPresent(footer, forKey: .footer)
+        try c.encodeIfPresent(terms, forKey: .terms)
+        try c.encode(items, forKey: .items)
+    }
+
+    /// The total without VAT.
+    public var net: Double? {
+        guard let amount = invoice.amount, let vatAmount else { return nil }
+        return amount - vatAmount
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case header, footer, terms, items
+        case hasPDF = "pdf"
+        case vatAmount = "vat_amount"
+    }
+}
+
+public struct QontoInvoiceResponse: Codable, Hashable, Sendable {
+    public var invoice: QontoInvoiceDetail
+
+    public init(invoice: QontoInvoiceDetail) { self.invoice = invoice }
+}
+
 public struct QontoOrganisation: Codable, Hashable, Identifiable, Sendable {
     public var name: String
     public var label: String

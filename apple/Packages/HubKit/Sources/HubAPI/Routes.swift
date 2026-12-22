@@ -1524,6 +1524,24 @@ extension Routes {
     /// The Qonto organisations' accounts, unpaid invoices and drafts, read-only (feature `qonto`).
     public enum Qonto {
         public static func page() -> Endpoint<QontoPage> { .get("/qonto", timeout: .seconds(60)) }
+
+        /// One account's movements of the last `days`. `404` from a server older than the route.
+        public static func transactions(organisation: String, accountID: String, days: Int = 30) -> Endpoint<BankTransactionsPage> {
+            .get(
+                "/qonto/\(segment(organisation))/accounts/\(segment(accountID))/transactions", query: [QueryItem("days", String(days))],
+                timeout: .seconds(60))
+        }
+
+        public static func invoice(organisation: String, id: String) -> Endpoint<QontoInvoiceResponse> {
+            .get("/qonto/\(segment(organisation))/invoices/\(segment(id))", timeout: .seconds(60))
+        }
+
+        /// `502 upstream` when Qonto has no PDF of it.
+        public static func invoicePDF(organisation: String, id: String) -> Endpoint<Data> {
+            Endpoint(
+                method: .get, path: "/qonto/\(segment(organisation))/invoices/\(segment(id))/pdf", timeout: .seconds(60), accept: "application/pdf",
+                decode: { $0 })
+        }
     }
 
     /// The models the assistant may answer with, and the one that does (hub-api.md §36). A key

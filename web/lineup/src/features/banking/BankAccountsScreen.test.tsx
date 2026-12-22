@@ -64,11 +64,49 @@ describe('Bank accounts in the hubs', () => {
     expect(within(studio).getByTestId('qonto-invoice-qi_3')).toHaveTextContent('Pas encore de numéro');
     expect(screen.getByTestId('qonto-holding')).toHaveTextContent('Qonto did not answer.');
 
+    // An older server has no detail (404): what the list gave is shown.
     await userEvent.click(late);
     const dialog = screen.getByRole('dialog', { name: 'F-2026-041' });
-    expect(dialog).toHaveTextContent('Atelier Nord');
+    expect(await within(dialog).findByText('Atelier Nord')).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('Impayée');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Fermer' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('opens a draft with its lines and totals', async () => {
+    const { calls } = open('/banks/pro', { 'GET /hub/v1/qonto/studio/invoices/qi_3': { body: fixtures.qontoInvoice } });
+    await userEvent.click(await screen.findByTestId('qonto-invoice-qi_3'));
+    const lines = await screen.findByTestId('qonto-invoice-lines');
+    expect(lines).toHaveTextContent('Carte et affiches');
+    expect(lines).toHaveTextContent(/2 × 175.€/);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(/Total HT350.€/);
+    expect(dialog).toHaveTextContent(/TVA70.€/);
+    expect(dialog).toHaveTextContent(/Qonto n’a pas fourni de PDF de ce brouillon/);
+    expect(calls.some((call) => call.path.endsWith('/pdf'))).toBe(false);
+  });
+
+  it('opens a finalized invoice on its PDF', async () => {
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:invoice'), revokeObjectURL: vi.fn() });
+    const detail = { invoice: { ...fixtures.qonto.organisations[0]!.unpaid_invoices[0], pdf: true, items: [] } };
+    open('/banks/pro', {
+      'GET /hub/v1/qonto/studio/invoices/qi_1': { body: detail },
+      'GET /hub/v1/qonto/studio/invoices/qi_1/pdf': { body: {} },
+    });
+    await userEvent.click(await screen.findByTestId('qonto-invoice-qi_1'));
+    expect(await screen.findByTitle('F-2026-041.pdf')).toHaveAttribute('src', 'blob:invoice');
+    expect(screen.getByRole('link', { name: 'Télécharger' })).toHaveAttribute('download', 'F-2026-041.pdf');
+  });
+
+  it('opens a Qonto account on its movements, and says when the server is too old', async () => {
+    const first = open('/banks/pro/qonto/studio/qa_main', {
+      'GET /hub/v1/qonto/studio/accounts/qa_main/transactions': { body: fixtures.bankingTransactions },
+    });
+    expect(await screen.findByTestId('bank-movement-tx_5')).toHaveTextContent('NETFLIX.COM');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Compte principal' })).toBeInTheDocument();
+    first.unmount();
+    open('/banks/pro/qonto/studio/qa_main');
+    expect(await screen.findByText(/Ton serveur ne sait pas encore lire ces mouvements/)).toBeInTheDocument();
   });
 
   it('says when a space has no bank, with the way to Réglages', async () => {

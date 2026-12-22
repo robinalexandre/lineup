@@ -13,6 +13,7 @@ struct BankingRootView: View {
         switch route {
         case .accounts(let space): BankAccountsScreen(space: space)
         case .account(let id, let space): BankAccountScreen(accountID: id, space: space)
+        case .qontoAccount(let organisation, let id): QontoAccountScreen(organisation: organisation, accountID: id)
         }
     }
 }
@@ -21,7 +22,7 @@ struct BankAccountsScreen: View {
     let space: Space
     @Environment(AppModel.self) private var model
     @Environment(HubCapabilities.self) private var capabilities
-    @State private var invoice: QontoInvoice?
+    @State private var opened: OpenedInvoice?
     private let ages = RelativeAge()
 
     private var store: BankHubStore { model.bankHub }
@@ -37,7 +38,7 @@ struct BankAccountsScreen: View {
                 Section { ProgressView().frame(maxWidth: .infinity) }
             } else {
                 if showsBanks { banks }
-                if showsQonto { QontoSections(store: store, open: { invoice = $0 }) }
+                if showsQonto { QontoSections(store: store, open: { opened = $0 }) }
             }
         }
         .settingsForm()
@@ -50,7 +51,7 @@ struct BankAccountsScreen: View {
         }
         .task { if store.fetchedAt == nil { await reload() } }
         .refreshable { await reload() }
-        .sheet(item: $invoice) { QontoInvoiceSheet(invoice: $0) }
+        .sheet(item: $opened) { QontoInvoiceSheet(opened: $0) }
     }
 
     @ViewBuilder private var banks: some View {
@@ -181,26 +182,70 @@ struct BankAccountScreen: View {
     let accountID: String
     let space: Space
     @Environment(AppModel.self) private var model
+    private let ages = RelativeAge()
+
+    var body: some View {
+        let found = model.bankHub.account(id: accountID)
+        BankMovementsForm(id: accountID, load: { () async throws(APIError) in try await model.bankHub.transactions(accountID: accountID) }) {
+            if let found {
+                Section {
+                    BankAccountLine(bank: found.connection.bank, account: found.account, consent: found.connection, ages: ages)
+                }
+            }
+        }
+        .navigationTitle(found?.account.name ?? (space == .pro ? Place.proBanking.title : Place.persoBanking.title))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { BankSettingsButton() }
+        }
+    }
+}
+
+/// One Qonto account: its balance, then its movements like any other bank's.
+struct QontoAccountScreen: View {
+    let organisation: String
+    let accountID: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let account = model.bankHub.qontoAccount(organisation: organisation, id: accountID)
+        BankMovementsForm(
+            id: accountID, missing: BankingCopy.string("banking.qonto.movements_missing"),
+            load: { () async throws(APIError) in
+                try await model.bankHub.qontoTransactions(organisation: organisation, accountID: accountID)
+            }
+        ) {
+            if let account {
+                Section { QontoAccountRow(account: account) }
+            }
+        }
+        .navigationTitle(account?.name ?? Place.proBanking.title)
+    }
+}
+
+/// An account's `header`, then its last 30 days read at the bank when the screen opens, newest first.
+struct BankMovementsForm<Header: View>: View {
+    let id: String
+    /// What a `404` means here, when it is not the shared error's.
+    var missing: String?
+    let load: () async throws(APIError) -> BankTransactionsPage
+    @ViewBuilder let header: Header
     @State private var page: BankTransactionsPage?
     @State private var error: APIError?
     @State private var loaded = false
     private let ages = RelativeAge()
 
     var body: some View {
-        let found = model.bankHub.account(id: accountID)
         Form {
-            if let found {
-                Section {
-                    BankAccountLine(bank: found.connection.bank, account: found.account, consent: found.connection, ages: ages)
-                }
-            }
+            header
             if let error {
                 Section {
-                    if case .server(_, "consent_ended"?, _) = error {
+                    if error == .notFound, let missing {
+                        SettingsNotice(symbol: "arrow.down.circle", tone: .hub.statusPending, text: missing)
+                    } else if case .server(_, "consent_ended"?, _) = error {
                         SettingsNotice(symbol: "exclamationmark.triangle.fill", tone: .hub.statusPending, text: BankingCopy.string("banking.account.consent_ended"))
                         BankSettingsButton()
                     } else {
-                        BankingErrorRow(error: error) { Task { await load() } }
+                        BankingErrorRow(error: error) { Task { await read() } }
                     }
                 }
             }
@@ -223,17 +268,13 @@ struct BankAccountScreen: View {
             }
         }
         .settingsForm()
-        .navigationTitle(found?.account.name ?? (space == .pro ? Place.proBanking.title : Place.persoBanking.title))
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) { BankSettingsButton() }
-        }
-        .task(id: accountID) { await load() }
-        .refreshable { await load() }
+        .task(id: id) { await read() }
+        .refreshable { await read() }
     }
 
-    private func load() async {
+    private func read() async {
         do throws(APIError) {
-            page = try await model.bankHub.transactions(accountID: accountID)
+            page = try await load()
             error = nil
         } catch {
             if error != .cancelled { self.error = error }
@@ -285,7 +326,7 @@ struct BankTransactionRow: View {
 /// Pro's Qonto part, per organisation: its accounts, its unpaid invoices, its drafts.
 struct QontoSections: View {
     let store: BankHubStore
-    let open: (QontoInvoice) -> Void
+    let open: (OpenedInvoice) -> Void
 
     var body: some View {
         if let error = store.qontoError {
@@ -297,40 +338,58 @@ struct QontoSections: View {
                     SettingsNotice(symbol: "exclamationmark.circle.fill", tone: .hub.statusPending, text: error)
                 }
                 ForEach(org.accounts) { account in
-                    HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
-                        VStack(alignment: .leading, spacing: Spacing.xxs) {
-                            Text(account.name).font(.hub.rowTitle)
-                            if let tail = account.ibanTail, !tail.isEmpty {
-                                Text(BankingCopy.string("banking.account.tail \(tail)")).font(.hub.rowContext).foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer(minLength: Spacing.s)
-                        Text(account.balance.map { BankingCopy.amount($0, currency: account.currency) } ?? "—")
-                            .font(.hub.body.monospacedDigit())
+                    PaneLink(value: Route.banking(.qontoAccount(organisation: org.name, id: account.id))) {
+                        QontoAccountRow(account: account)
                     }
-                    .accessibilityElement(children: .combine)
                 }
             } header: {
                 Text(verbatim: "\(org.title) · Qonto")
             }
-            invoices(org.unpaidInvoices, title: "banking.qonto.unpaid", empty: "banking.qonto.unpaid.none")
-            invoices(org.draftInvoices, title: "banking.qonto.drafts", empty: "banking.qonto.drafts.none")
+            invoices(org.unpaidInvoices, of: org, title: "banking.qonto.unpaid", empty: "banking.qonto.unpaid.none")
+            invoices(org.draftInvoices, of: org, title: "banking.qonto.drafts", empty: "banking.qonto.drafts.none")
         }
     }
 
-    private func invoices(_ list: [QontoInvoice], title: String.LocalizationValue, empty: String.LocalizationValue) -> some View {
+    private func invoices(_ list: [QontoInvoice], of org: QontoOrganisation, title: String.LocalizationValue, empty: String.LocalizationValue) -> some View {
         Section {
             if list.isEmpty {
                 Text(BankingCopy.string(empty)).font(.hub.rowContext).foregroundStyle(.secondary)
             }
             ForEach(list) { invoice in
-                Button { open(invoice) } label: { QontoInvoiceRow(invoice: invoice) }
+                Button { open(OpenedInvoice(organisation: org.name, invoice: invoice)) } label: { QontoInvoiceRow(invoice: invoice) }
                     .buttonStyle(.plain)
             }
         } header: {
             Text(BankingCopy.string(title))
         }
     }
+}
+
+struct QontoAccountRow: View {
+    let account: QontoAccount
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text(account.name).font(.hub.rowTitle)
+                if let tail = account.ibanTail, !tail.isEmpty {
+                    Text(BankingCopy.string("banking.account.tail \(tail)")).font(.hub.rowContext).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: Spacing.s)
+            Text(account.balance.map { BankingCopy.amount($0, currency: account.currency) } ?? "—")
+                .font(.hub.body.monospacedDigit())
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// An invoice tapped, with the organisation it is read from.
+struct OpenedInvoice: Identifiable {
+    let organisation: String
+    let invoice: QontoInvoice
+
+    var id: String { "\(organisation)/\(invoice.id)" }
 }
 
 struct QontoInvoiceRow: View {
@@ -361,37 +420,167 @@ struct QontoInvoiceRow: View {
     }
 }
 
-/// An invoice's details, read-only.
+/// The invoice itself: its PDF when Qonto has one, a draft's too, else its lines and totals.
 struct QontoInvoiceSheet: View {
-    let invoice: QontoInvoice
+    let opened: OpenedInvoice
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var detail: QontoInvoiceDetail?
+    @State private var pdf: Data?
+    @State private var file: URL?
+    @State private var error: APIError?
+    @State private var pdfFailed = false
+    @State private var loading = true
+
+    private var invoice: QontoInvoice { detail?.invoice ?? opened.invoice }
+    private var title: String { opened.invoice.number ?? BankingCopy.string("banking.qonto.invoice") }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    LabeledContent(BankingCopy.string("banking.qonto.client"), value: invoice.client ?? "—")
-                    LabeledContent(BankingCopy.string("banking.qonto.number"), value: invoice.number ?? BankingCopy.string("banking.qonto.no_number"))
-                    LabeledContent(BankingCopy.string("banking.qonto.amount"), value: invoice.amount.map { BankingCopy.amount($0, currency: invoice.currency) } ?? "—")
-                    LabeledContent(BankingCopy.string("banking.qonto.status"), value: invoice.status)
-                    if let issued = invoice.issuedOn.flatMap(BankingCopy.day(iso:)) {
-                        LabeledContent(BankingCopy.string("banking.qonto.issued"), value: issued)
-                    }
-                    if let due = invoice.dueOn.flatMap(BankingCopy.day(iso:)) {
-                        LabeledContent(BankingCopy.string("banking.qonto.due_on"), value: due)
-                            .foregroundStyle(invoice.overdue ? Color.hub.statusAttentionText : .primary)
-                    }
+            Group {
+                if loading {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let pdf {
+                    SessionPDFPreview(data: pdf)
+                        .ignoresSafeArea(edges: .bottom)
+                } else {
+                    details
                 }
             }
-            .settingsForm()
-            .navigationTitle(invoice.number ?? BankingCopy.string("banking.qonto.invoice"))
+            .navigationTitle(title)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
+                if let file {
+                    ToolbarItem(placement: .primaryAction) { ShareLink(item: file) }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(CommonCopy.done) { dismiss() }
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        #if os(macOS)
+        .frame(minWidth: 560, minHeight: 640)
+        #endif
+        .task { await load() }
+        .onDisappear { if let file { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) } }
+    }
+
+    private var details: some View {
+        Form {
+            if let error {
+                Section { BankingErrorRow(error: error) { Task { await load() } } }
+            }
+            if pdfFailed {
+                Section { SettingsNotice(symbol: "exclamationmark.circle.fill", tone: .hub.statusPending, text: BankingCopy.string("banking.qonto.pdf_failed")) }
+            }
+            Section {
+                LabeledContent(BankingCopy.string("banking.qonto.client"), value: invoice.client ?? "—")
+                LabeledContent(BankingCopy.string("banking.qonto.number"), value: invoice.number ?? BankingCopy.string("banking.qonto.no_number"))
+                LabeledContent(BankingCopy.string("banking.qonto.status"), value: status)
+                if let issued = invoice.issuedOn.flatMap(BankingCopy.day(iso:)) {
+                    LabeledContent(BankingCopy.string("banking.qonto.issued"), value: issued)
+                }
+                if let due = invoice.dueOn.flatMap(BankingCopy.day(iso:)) {
+                    LabeledContent(BankingCopy.string("banking.qonto.due_on"), value: due)
+                        .foregroundStyle(invoice.overdue ? Color.hub.statusAttentionText : .primary)
+                }
+                if let header = detail?.header { Text(verbatim: header).font(.hub.rowContext) }
+            } footer: {
+                if detail?.hasPDF == false, invoice.status == "draft" { SettingsFooter(BankingCopy.string("banking.qonto.draft_note")) }
+            }
+            if let items = detail?.items, !items.isEmpty {
+                Section {
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                        QontoInvoiceLine(item: item, currency: invoice.currency)
+                    }
+                }
+            }
+            Section {
+                if let net = detail?.net { LabeledContent(BankingCopy.string("banking.qonto.net"), value: amount(net)) }
+                if let vat = detail?.vatAmount { LabeledContent(BankingCopy.string("banking.qonto.vat"), value: amount(vat)) }
+                LabeledContent(BankingCopy.string("banking.qonto.amount"), value: invoice.amount.map(amount) ?? "—")
+                    .fontWeight(.semibold)
+            }
+            ForEach([detail?.terms, detail?.footer].compactMap { $0 }, id: \.self) { words in
+                Section { Text(verbatim: words).font(.hub.footnote).foregroundStyle(.secondary) }
+            }
+        }
+        .settingsForm()
+    }
+
+    private var status: String {
+        switch invoice.status {
+        case "draft": BankingCopy.string("banking.qonto.status.draft")
+        case "unpaid": BankingCopy.string("banking.qonto.status.unpaid")
+        default: invoice.status
+        }
+    }
+
+    private func amount(_ value: Double) -> String { BankingCopy.amount(value, currency: invoice.currency) }
+
+    /// An older server knows no detail (`404`): what the list gave is still shown.
+    private func load() async {
+        loading = true
+        error = nil
+        pdfFailed = false
+        defer { loading = false }
+        do throws(APIError) {
+            detail = try await model.bankHub.qontoInvoice(organisation: opened.organisation, id: opened.invoice.id)
+        } catch {
+            if error != .cancelled, error != .notFound { self.error = error }
+            return
+        }
+        guard detail?.hasPDF == true else { return }
+        do throws(APIError) {
+            let data = try await model.bankHub.qontoInvoicePDF(organisation: opened.organisation, id: opened.invoice.id)
+            file = savedCopy(data)
+            pdf = data
+        } catch {
+            pdfFailed = error != .cancelled
+        }
+    }
+
+    /// A copy under the invoice's name for the Share button, removed when the sheet closes.
+    private func savedCopy(_ data: Data) -> URL? {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "invoice-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let name = title.map { $0.isLetter || $0.isNumber || "-_ ".contains($0) ? $0 : "_" }
+        let url = folder.appending(path: "\(String(name)).pdf", directoryHint: .notDirectory)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+}
+
+/// A line of an invoice: what, how many at which price, and its sum without VAT.
+struct QontoInvoiceLine: View {
+    let item: QontoInvoiceItem
+    let currency: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text(verbatim: item.title).font(.hub.rowTitle)
+                if let description = item.description {
+                    Text(verbatim: description).font(.hub.rowContext).foregroundStyle(.secondary)
+                }
+                if let quantity = item.quantity, let price = item.unitPrice {
+                    Text(verbatim: "\(quantity.formatted(.number.locale(.hub))) × \(BankingCopy.amount(price, currency: currency))")
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: Spacing.s)
+            Text(item.subtotal.map { BankingCopy.amount($0, currency: currency) } ?? "—")
+                .font(.hub.body.monospacedDigit())
+        }
+        .padding(.vertical, Spacing.xxs)
+        .accessibilityElement(children: .combine)
     }
 }
 

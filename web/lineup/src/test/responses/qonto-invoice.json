@@ -1,0 +1,11 @@
+{
+  "invoice": {
+    "id": "qi_3", "number": null, "client": "Café Lumière", "amount": 420.0, "currency": "EUR", "status": "draft",
+    "issued_on": null, "due_on": null, "overdue": false,
+    "pdf": false, "vat_amount": 70.0, "header": null, "footer": "Merci de votre confiance.", "terms": null,
+    "items": [
+      {"title": "Carte et affiches", "description": "Mise en page, deux formats", "quantity": 2.0,
+       "unit_price": 175.0, "vat_rate": 0.2, "subtotal": 350.0}
+    ]
+  }
+}

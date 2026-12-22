@@ -23,7 +23,9 @@ MCP_SERVERS=[{"name":"shop","label":"Jo's shop","url":"https://mcp.qonto.com/mcp
 
 The app shows each organisation too (`GET /hub/v1/qonto`, [hub-api.md §42](hub-api.md)):
 its accounts with their balances, its unpaid client invoices (overdue ones marked) and its
-drafts, read only and kept a minute between two reads.
+drafts, read only and kept a minute between two reads. An account opens its last 30 days of
+movements; an invoice or a draft opens its PDF, or its lines, VAT and total when Qonto
+gives none. The PDF needs the `attachment.read` scope below.
 
 ## Signing in
 

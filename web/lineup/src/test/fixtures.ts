@@ -90,6 +90,7 @@ import bankingFlowWaiting from './responses/banking-flow-waiting.json';
 import bankingFlowDone from './responses/banking-flow-done.json';
 import bankingTransactions from './responses/banking-transactions.json';
 import qonto from './responses/qonto.json';
+import qontoInvoice from './responses/qonto-invoice.json';
 import mailActivity from './responses/mail-activity.json';
 import mailActivityEn from './responses/mail-activity-en.json';
 import type { MailActivity, MailRules } from '../api/mailAutomations';
@@ -209,6 +210,7 @@ export const fixtures = {
   bankingFlowDone,
   bankingTransactions,
   qonto,
+  qontoInvoice,
   mailActivity: mailActivity as unknown as MailActivity,
   mailActivityEn: mailActivityEn as unknown as MailActivity,
   // Veilles (Perso): written by the hub's own code (watches.py); the hub sends no words
