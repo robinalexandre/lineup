@@ -109,6 +109,17 @@ def _named(destination: str, places: set[str]) -> str:
     return next((p for p in sorted(places) if _same_text(p) == wanted), "")
 
 
+def users_own_place(destination: str, own_words: str) -> str:
+    """The place as the user wrote it in this request, "" when they didn't. The slice of
+    their own message is what goes out, so the model can only pick among their words."""
+    words = re.findall(r"\w+", destination)
+    if not any(len(w) > 2 and not w.isdigit() for w in words):
+        return ""
+    spelled = r"\W{1,3}".join(re.escape(w) for w in words)
+    found = re.search(rf"(?<!\w){spelled}(?!\w)", own_words, re.IGNORECASE)
+    return " ".join(found.group(0).split()) if found else ""
+
+
 def calendar_place(
     destination: str, coordinates: tuple[Any, Any] | None, places: set[str]
 ) -> tuple[str, Point | None]:
@@ -128,7 +139,8 @@ def calendar_place(
         return named, None
     addresses = sorted(p for p in places if _coordinates(p) is None)
     raise ToolError(
-        "In this request, travel time only works for the place of a calendar event, "
+        "In this request, travel time only works for a place the user's message names, "
+        "spelled as they wrote it, or for the place of a calendar event, "
         "as get_calendar_events gave it"
         + (f": {' | '.join(addresses)}." if addresses else " (none read yet).")
         + " Use one of them, or leave the travel time out."
@@ -151,9 +163,12 @@ def build_travel_tools(
     async def get_travel_time(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         destination = str(args.get("destination") or "").strip()
         has_coordinates = args.get("latitude") is not None and args.get("longitude") is not None
-        if ctx.tainted:
-            # The destination leaves the server: after reading third-party content, only
-            # places that came from the user's own calendar may go out, as it wrote them.
+        # The destination leaves the server: after reading third-party content, only places
+        # the user's own message names or their calendar holds may go out, as written there.
+        own = "" if has_coordinates else users_own_place(destination, ctx.own_words)
+        if ctx.tainted and own:
+            destination = own
+        elif ctx.tainted:
             destination, coordinates = calendar_place(
                 destination,
                 (args["latitude"], args["longitude"]) if has_coordinates else None,
@@ -203,7 +218,8 @@ def build_travel_tools(
             description=(
                 "Driving time from home to a place (no live traffic) and, given the "
                 "appointment time, when to leave including a safety margin. Pass the "
-                "coordinates of a calendar event when it has them, otherwise its address."
+                "coordinates of a calendar event when it has them, otherwise its address; a "
+                "place the user names, spelled as they wrote it."
             ),
             input_schema={
                 "type": "object",
