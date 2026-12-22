@@ -38,7 +38,7 @@ LINEUP_GOOGLE_IOS_CLIENT_ID = 814447775749-d7k68jif2mbhdg60u50nn4e2v303j8qp.apps
 LINEUP_GOOGLE_URL_SCHEME = com.googleusercontent.apps.814447775749-d7k68jif2mbhdg60u50nn4e2v303j8qp
 
 // The server's release number (scripts/release_check.py refuses a tag where they differ).
-MARKETING_VERSION = 1.23.0
+MARKETING_VERSION = 1.23.1
 CURRENT_PROJECT_VERSION = 5
 
 IPHONEOS_DEPLOYMENT_TARGET = 27.0

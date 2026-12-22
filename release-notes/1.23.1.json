@@ -1,0 +1,25 @@
+{
+  "version": "1.23.1",
+  "notes": {
+    "en": [
+      "On the web, the assistant's replies show up in the chat by themselves again, with no need to reload the page.",
+      "On the web, Lineup opens again without a connection, showing what it last had.",
+      "The privacy policy now says how your Google data is protected."
+    ],
+    "fr": [
+      "Sur le web, les réponses de l’assistant s’affichent de nouveau toutes seules dans le chat, sans recharger la page.",
+      "Sur le web, Lineup s’ouvre de nouveau sans connexion, avec ce qu’il avait affiché en dernier.",
+      "La politique de confidentialité explique maintenant comment tes données Google sont protégées."
+    ],
+    "es": [
+      "En la web, las respuestas del asistente vuelven a aparecer solas en el chat, sin recargar la página.",
+      "En la web, Lineup vuelve a abrirse sin conexión, con lo último que mostró.",
+      "La política de privacidad explica ahora cómo se protegen tus datos de Google."
+    ],
+    "zh-Hans": [
+      "在网页版中，助手的回复会重新自动显示在聊天里，无需刷新页面。",
+      "在网页版中，没有网络时也能重新打开 Lineup，并显示上次的内容。",
+      "隐私政策现在说明了如何保护你的 Google 数据。"
+    ]
+  }
+}
