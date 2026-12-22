@@ -92,6 +92,22 @@ final class BankHubStore {
         try await repository.client.send(Routes.Banking.transactions(accountID: accountID, days: days))
     }
 
+    func qontoAccount(organisation: String, id: String) -> QontoAccount? {
+        qonto?.organisations.first { $0.name == organisation }?.accounts.first { $0.id == id }
+    }
+
+    func qontoTransactions(organisation: String, accountID: String, days: Int = 30) async throws(APIError) -> BankTransactionsPage {
+        try await repository.client.send(Routes.Qonto.transactions(organisation: organisation, accountID: accountID, days: days))
+    }
+
+    func qontoInvoice(organisation: String, id: String) async throws(APIError) -> QontoInvoiceDetail {
+        try await repository.client.send(Routes.Qonto.invoice(organisation: organisation, id: id)).invoice
+    }
+
+    func qontoInvoicePDF(organisation: String, id: String) async throws(APIError) -> Data {
+        try await repository.client.send(Routes.Qonto.invoicePDF(organisation: organisation, id: id))
+    }
+
     /// The hub row's line: the totals, "No bank connected", or a placeholder until read. Pro's
     /// row leaves the hub when it has neither banks nor Qonto; its count is the overdue invoices.
     func summary(of space: Space, unpaired: Bool) -> PlaceSummary {

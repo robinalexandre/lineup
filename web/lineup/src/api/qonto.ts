@@ -5,6 +5,7 @@
  */
 
 import { queryOptions } from '@tanstack/react-query';
+import { readBankTransactions } from './banking';
 import type { HubClient } from './client';
 
 export interface QontoAccount {
@@ -25,6 +26,27 @@ export interface QontoInvoice {
   issued_on: string | null;
   due_on: string | null;
   overdue: boolean;
+}
+
+export interface QontoInvoiceItem {
+  title: string;
+  description: string | null;
+  quantity: number | null;
+  unit_price: number | null;
+  /** `0.2` for 20 %. */
+  vat_rate: number | null;
+  /** Without VAT. */
+  subtotal: number | null;
+}
+
+/** One invoice in full; a draft has no `pdf` at Qonto yet. */
+export interface QontoInvoiceDetail extends QontoInvoice {
+  pdf: boolean;
+  vat_amount: number | null;
+  header: string | null;
+  footer: string | null;
+  terms: string | null;
+  items: QontoInvoiceItem[];
 }
 
 export interface QontoOrganisation {
@@ -77,6 +99,33 @@ export function readInvoice(value: unknown): QontoInvoice | null {
   };
 }
 
+function readItem(value: unknown): QontoInvoiceItem | null {
+  if (!isObject(value)) return null;
+  return {
+    title: text(value.title),
+    description: textOrNull(value.description),
+    quantity: numberOrNull(value.quantity),
+    unit_price: numberOrNull(value.unit_price),
+    vat_rate: numberOrNull(value.vat_rate),
+    subtotal: numberOrNull(value.subtotal),
+  };
+}
+
+export function readInvoiceDetail(value: unknown): QontoInvoiceDetail | null {
+  const raw = isObject(value) ? value.invoice : null;
+  const invoice = readInvoice(raw);
+  if (!invoice || !isObject(raw)) return null;
+  return {
+    ...invoice,
+    pdf: raw.pdf === true,
+    vat_amount: numberOrNull(raw.vat_amount),
+    header: textOrNull(raw.header),
+    footer: textOrNull(raw.footer),
+    terms: textOrNull(raw.terms),
+    items: all(raw.items, readItem),
+  };
+}
+
 function readOrganisation(value: unknown): QontoOrganisation | null {
   if (!isObject(value) || typeof value.name !== 'string' || !value.name) return null;
   return {
@@ -101,6 +150,39 @@ export function qontoQuery(client: HubClient) {
   return queryOptions({
     queryKey: ['qonto'] as const,
     queryFn: async () => readQonto(await client.request<unknown>('/qonto')),
+    staleTime: 60_000,
+  });
+}
+
+const invoicePath = (org: string, id: string) => `/qonto/${encodeURIComponent(org)}/invoices/${encodeURIComponent(id)}`;
+
+export function qontoInvoiceQuery(client: HubClient, org: string, id: string) {
+  return queryOptions({
+    queryKey: ['qonto', 'invoice', org, id] as const,
+    queryFn: async () => readInvoiceDetail(await client.request<unknown>(invoicePath(org, id))),
+    staleTime: 60_000,
+  });
+}
+
+export function qontoInvoicePdfQuery(client: HubClient, org: string, id: string) {
+  return queryOptions({
+    queryKey: ['qonto', 'invoice', org, id, 'pdf'] as const,
+    queryFn: async ({ signal }) => client.blob(`${invoicePath(org, id)}/pdf`, { signal, timeoutMs: 60_000 }),
+    staleTime: 60_000,
+    gcTime: 0,
+  });
+}
+
+/** One Qonto account's movements of the last `days`, in the shape of the other banks'. */
+export function qontoTransactionsQuery(client: HubClient, org: string, accountId: string, days = 30) {
+  return queryOptions({
+    queryKey: ['qonto', 'transactions', org, accountId, days] as const,
+    queryFn: async () =>
+      readBankTransactions(
+        await client.request<unknown>(`/qonto/${encodeURIComponent(org)}/accounts/${encodeURIComponent(accountId)}/transactions`, {
+          query: { days: String(days) },
+        }),
+      ),
     staleTime: 60_000,
   });
 }

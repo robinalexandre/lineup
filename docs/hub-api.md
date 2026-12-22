@@ -7855,6 +7855,19 @@ read-only.
 | Method + path | Request | Response |
 |---|---|---|
 | `GET /qonto` | | `{organisations: [Organisation], read_at}` |
+| `GET /qonto/{name}/accounts/{account_id}/transactions?days=30` | `days` 1 to 90 (`422 invalid` otherwise) | `{account_id, transactions: [Transaction], read_at}`: the Transaction of §41, pending ones included, newest first, 500 at most |
+| `GET /qonto/{name}/invoices/{id}` | | `{invoice: InvoiceDetail}`, a draft too |
+| `GET /qonto/{name}/invoices/{id}/pdf` | | `application/pdf`, never cached |
+
+The last three ask Qonto when called: `404` for an unknown organisation or an id that can't
+be one, `502 upstream` when Qonto refuses or does not answer (a draft has no PDF; the PDF
+needs the sign-in's `attachment.read` scope). A server up to 1.20.0 answers `404`: the app
+then shows what `GET /qonto` already gave.
+
+`InvoiceDetail` is an `Invoice` with `{pdf, vat_amount, header, footer, terms,
+items: [{title, description, quantity, unit_price, vat_rate, subtotal}]}`: `pdf` says
+whether Qonto has made its PDF, amounts and `quantity` are numbers or `null`, `unit_price`
+and `subtotal` are without VAT, `vat_rate` is `0.2` for 20 %.
 
 `Organisation` is `{name, label, error, accounts: [{id, name, iban_tail, balance, currency}],
 unpaid_invoices: [Invoice], draft_invoices: [Invoice]}`: `name` is the connector's short

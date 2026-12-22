@@ -502,6 +502,7 @@ extension Route {
         case .watches: [.watches]
         // Pro's screen stands on the banks or on Qonto alone: it shows what the hub serves.
         case .banking(.accounts(space: .pro)): []
+        case .banking(.qontoAccount): [.qonto]
         case .banking: [.banking]
         case .knowledge: [.knowledge]
         case .settings(let route): route.features

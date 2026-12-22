@@ -101,6 +101,7 @@ export const PAGES = {
   /** A space's bank accounts (§41), and Qonto in Pro; one account's recent movements. */
   bankAccounts: 'banks/:space',
   bankAccount: 'banks/:space/:id',
+  qontoAccount: 'banks/:space/qonto/:org/:id',
   recipes: 'recipes',
   guides: 'guides',
   tasks: 'tasks',
@@ -211,6 +212,7 @@ export const paths = {
   project: (id: string) => `/project/${enc(id)}`,
   bankAccounts: (space: 'pro' | 'perso') => `/banks/${space}`,
   bankAccount: (space: 'pro' | 'perso', id: string) => `/banks/${space}/${enc(id)}`,
+  qontoAccount: (org: string, id: string) => `/banks/pro/qonto/${enc(org)}/${enc(id)}`,
   guides: () => '/guides',
   tasks: () => '/tasks',
   mails: () => '/mails',

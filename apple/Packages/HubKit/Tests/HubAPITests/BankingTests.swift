@@ -135,6 +135,20 @@ struct BankingTests {
         await #expect(throws: APIError.self) { try await client.send(Routes.Banking.transactions(accountID: "acct_7a6b5c4d", days: 91)) }
         let qonto = try await client.send(Routes.Qonto.page())
         #expect(qonto.organisations.first?.unpaidInvoices.count == 2)
+        let movements2 = try await client.send(Routes.Qonto.transactions(organisation: "studio", accountID: "qa_main"))
+        #expect(movements2.accountID == "qa_main" && movements2.transactions.count == 5)
+        let draft = try await client.send(Routes.Qonto.invoice(organisation: "studio", id: "qi_3")).invoice
+        #expect(draft.invoice.status == "draft" && !draft.hasPDF && draft.items.count == 1)
+        await #expect(throws: APIError.self) { try await client.send(Routes.Qonto.invoice(organisation: "nope", id: "qi_3")) }
+    }
+
+    @Test("An invoice decodes in full, a draft with its lines and totals; its routes")
+    func qontoInvoice() throws {
+        let detail = try Fixtures.decode(QontoInvoiceResponse.self, from: "qonto-invoice").invoice
+        #expect(detail.invoice.client == "Café Lumière" && !detail.hasPDF && detail.net == 350 && detail.vatAmount == 70)
+        #expect(detail.items == [QontoInvoiceItem(title: "Carte et affiches", description: "Mise en page, deux formats", quantity: 2, unitPrice: 175, vatRate: 0.2, subtotal: 350)])
+        #expect(Routes.Qonto.invoicePDF(organisation: "studio", id: "i1").routeDescription == "GET /qonto/studio/invoices/i1/pdf")
+        #expect(Routes.Qonto.transactions(organisation: "studio", accountID: "a").routeDescription == "GET /qonto/studio/accounts/a/transactions")
     }
 
     @Test("The setup decodes: the certificate to upload, the redirect URL, the application checked")

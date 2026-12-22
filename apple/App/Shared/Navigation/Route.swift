@@ -318,10 +318,13 @@ enum BankingRoute: Hashable, Sendable {
     case accounts(space: Space)
     /// One account's balance and recent movements; `space` is the list it was opened from.
     case account(id: String, space: Space)
+    /// One Qonto account's movements; Qonto belongs to Pro.
+    case qontoAccount(organisation: String, id: String)
 
     var space: Space {
         switch self {
         case .accounts(let space), .account(_, let space): space
+        case .qontoAccount: .pro
         }
     }
 }

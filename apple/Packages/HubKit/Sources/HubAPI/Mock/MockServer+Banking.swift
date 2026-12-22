@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 import HubCore
 
@@ -103,10 +104,47 @@ extension MockServer {
         }
     }
 
-    /// `GET /qonto`: the demo's organisations as the fixture has them.
+    /// `GET /qonto`: the demo's organisations as the fixture has them; an account opens the
+    /// demo's movements, an invoice one line of its amount, a finalized one its PDF.
     func qontoRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
-        guard request.method == "GET", parts == ["qonto"] else { throw .notFound }
-        return .json(db.qonto)
+        guard request.method == "GET" else { throw .notFound }
+        if parts == ["qonto"] { return .json(db.qonto) }
+        guard parts.count >= 4, let organisation = db.qonto.organisations.first(where: { $0.name == parts[1] }) else { throw .notFound }
+        if parts.count == 5, parts[2] == "accounts", parts[4] == "transactions", organisation.accounts.contains(where: { $0.id == parts[3] }) {
+            return .json(BankTransactionsPage(accountID: parts[3], transactions: db.bankTransactions, readAt: db.clock.now))
+        }
+        if parts.count == 5, parts[2] == "invoices", parts[4] == "pdf",
+            let invoice = organisation.unpaidInvoices.first(where: { $0.id == parts[3] })
+        {
+            return MockResponse(status: 200, body: Self.demoPDF(of: invoice, from: organisation), contentType: "application/pdf")
+        }
+        if parts.count == 4, parts[2] == "invoices",
+            let invoice = (organisation.unpaidInvoices + organisation.draftInvoices).first(where: { $0.id == parts[3] })
+        {
+            let net = invoice.amount.map { $0 / 1.2 }
+            let vat = invoice.amount.flatMap { amount in net.map { amount - $0 } }
+            let item = QontoInvoiceItem(title: "Prestation", quantity: 1, unitPrice: net, vatRate: 0.2, subtotal: net)
+            return .json(QontoInvoiceResponse(invoice: QontoInvoiceDetail(invoice: invoice, hasPDF: invoice.status != "draft", vatAmount: vat, items: [item])))
+        }
+        throw .notFound
+    }
+
+    /// A one-page invoice: who, for whom, its number and its amount.
+    private static func demoPDF(of invoice: QontoInvoice, from organisation: QontoOrganisation) -> Data {
+        let data = NSMutableData()
+        var page = CGRect(x: 0, y: 0, width: 595, height: 842)
+        guard let consumer = CGDataConsumer(data: data), let context = CGContext(consumer: consumer, mediaBox: &page, nil) else { return Data() }
+        context.beginPDFPage(nil)
+        let lines = [organisation.title, invoice.number ?? "", invoice.client ?? "", "\(invoice.amount ?? 0) \(invoice.currency)"]
+        for (index, line) in lines.enumerated() {
+            let font = CTFontCreateWithName("Helvetica" as CFString, index == 0 ? 28 : 18, nil)
+            let words = NSAttributedString(string: line, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+            context.textPosition = CGPoint(x: 60, y: 740 - CGFloat(index) * 48)
+            CTLineDraw(CTLineCreateWithAttributedString(words), context)
+        }
+        context.endPDFPage()
+        context.closePDF()
+        return data as Data
     }
 
     /// The step-by-step setup (§41.1): keys made once, an application ID checked. The demo's

@@ -43,3 +43,28 @@
 .bank-hub__invoice-details dd {
   margin: 0;
 }
+.bank-hub__invoice-text {
+  white-space: pre-line;
+}
+.bank-hub__lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bank-hub__line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-m);
+  padding-block: var(--space-s);
+  border-block-start: 1px solid var(--separator);
+}
+.bank-hub__pdf {
+  display: grid;
+  gap: var(--space-s);
+  justify-items: start;
+}
+.bank-hub__pdf-frame {
+  width: 100%;
+  height: 70vh;
+  border: 0;
+}

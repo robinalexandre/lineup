@@ -13,7 +13,7 @@ import respx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from test_hub_autonomy import _pair
-from test_qonto import URL, FakeQonto, connector
+from test_qonto import DOWNLOAD, INVOICE, URL, FakeQonto, connector
 
 from lineup_agent import main
 from lineup_agent.config import get_settings
@@ -147,6 +147,118 @@ async def test_the_answer_is_kept_a_minute(hub):
         clock[0] += 31
         await http.get(f"{BASE}/qonto")
     assert len(company.called("list_bank_accounts")) == 2
+
+
+def movement(id_: str, **fields) -> dict:
+    return {
+        "id": id_,
+        "amount": 12.5,
+        "currency": "EUR",
+        "side": "debit",
+        "status": "completed",
+        "label": "SHOP*42",
+        "clean_counterparty_name": None,
+        "emitted_at": "2026-12-20T10:45:29.368Z",
+    } | fields
+
+
+@respx.mock
+async def test_an_accounts_movements_every_page_in_the_banks_shape(hub):
+    http, server = hub
+    pages = {
+        1: [movement("t1", status="pending", clean_counterparty_name="Shop")],
+        2: [movement("t2", side="credit", amount="900.00")],
+    }
+
+    def answer(args):
+        page = args["page"]
+        return {"transactions": pages[page], "meta": {"next_page": 2 if page == 1 else None}}
+
+    company = FakeQonto(list_transactions=answer)
+    async with httpx.AsyncClient() as mcp_http:
+        server.state.qonto = QontoBoard([connector(mcp_http)])
+        path = f"{BASE}/qonto/bank/accounts/acc-1/transactions"
+        found = await http.get(f"{path}?days=30")
+        too_long = await http.get(f"{path}?days=91")
+        unknown = await http.get(f"{BASE}/qonto/nope/accounts/acc-1/transactions")
+    assert found.status_code == 200, found.text
+    assert found.json()["transactions"] == [
+        {
+            "id": "t1",
+            "date": "2026-12-20",
+            "amount": 12.5,
+            "currency": "EUR",
+            "direction": "out",
+            "status": "pending",
+            "label": "SHOP*42",
+            "counterparty": "Shop",
+        },
+        {
+            "id": "t2",
+            "date": "2026-12-20",
+            "amount": 900.0,
+            "currency": "EUR",
+            "direction": "in",
+            "status": "booked",
+            "label": "SHOP*42",
+            "counterparty": None,
+        },
+    ]
+    first = company.called("list_transactions")[0]
+    assert first["bank_account_id"] == "acc-1" and first["status"] == ["pending", "completed"]
+    assert too_long.status_code == 422 and unknown.status_code == 404
+
+
+@respx.mock
+async def test_a_draft_opens_with_its_lines_and_no_full_iban(hub):
+    http, server = hub
+    draft = INVOICE["client_invoice"] | {
+        "status": "draft",
+        "number": None,
+        "attachment_id": None,
+        "vat_amount": {"value": "1100.00", "currency": "EUR"},
+        "payment_methods": [{"iban": "FR76 3000 6000 0112 3456 7890 189"}],
+    }
+    FakeQonto(get_client_invoice=draft)
+    async with httpx.AsyncClient() as mcp_http:
+        server.state.qonto = QontoBoard([connector(mcp_http)])
+        answer = await http.get(f"{BASE}/qonto/bank/invoices/i1")
+        pdf = await http.get(f"{BASE}/qonto/bank/invoices/i1/pdf")
+    assert answer.status_code == 200, answer.text
+    shown = answer.json()["invoice"]
+    assert (shown["pdf"], shown["status"], shown["number"]) == (False, "draft", None)
+    assert (shown["amount"], shown["vat_amount"]) == (6600.0, 1100.0)
+    assert shown["footer"] == "Thank you"
+    assert shown["items"] == [
+        {
+            "title": "Dev",
+            "description": None,
+            "quantity": 10.0,
+            "unit_price": 550.0,
+            "vat_rate": 0.2,
+            "subtotal": None,
+        }
+    ]
+    assert "3000" not in answer.text
+    assert pdf.status_code == 502 and pdf.json()["code"] == "upstream"
+
+
+@respx.mock
+async def test_a_finalized_invoice_opens_its_pdf(hub):
+    http, server = hub
+    FakeQonto()
+    file = respx.get(DOWNLOAD).respond(content=b"%PDF-1.7 invoice")
+    async with httpx.AsyncClient() as mcp_http:
+        server.state.qonto = QontoBoard([connector(mcp_http)])
+        detail = await http.get(f"{BASE}/qonto/bank/invoices/i1")
+        pdf = await http.get(f"{BASE}/qonto/bank/invoices/i1/pdf")
+        file.respond(content=b"<html>expired link</html>")
+        broken = await http.get(f"{BASE}/qonto/bank/invoices/i1/pdf")
+    assert detail.json()["invoice"]["pdf"] is True
+    assert pdf.status_code == 200 and pdf.content == b"%PDF-1.7 invoice"
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.headers["cache-control"] == "no-store"
+    assert broken.status_code == 502 and "html" not in broken.text
 
 
 async def test_without_a_qonto_connector_the_route_is_not_found(hub):

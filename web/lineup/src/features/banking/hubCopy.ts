@@ -38,6 +38,14 @@ const fr = {
     issued: 'Émise le',
     dueOn: 'Échéance',
     close: 'Fermer',
+    net: 'Total HT',
+    vat: 'TVA',
+    statusDraft: 'Brouillon',
+    statusUnpaid: 'Impayée',
+    draftNote: `Brouillon${NNBSP}: Qonto crée le PDF quand la facture est finalisée.`,
+    pdfFailed: `Le PDF n’a pas pu être ouvert${NNBSP}: voici le détail.`,
+    movementsMissing: `Ton serveur ne sait pas encore lire ces mouvements${NNBSP}: mets-le à jour.`,
+    download: 'Télécharger',
   },
 };
 
@@ -74,6 +82,14 @@ const en: typeof fr = {
     issued: 'Issued',
     dueOn: 'Due date',
     close: 'Close',
+    net: 'Total excl. VAT',
+    vat: 'VAT',
+    statusDraft: 'Draft',
+    statusUnpaid: 'Unpaid',
+    draftNote: 'Draft: Qonto makes the PDF once the invoice is finalized.',
+    pdfFailed: 'The PDF could not be opened: here are the details.',
+    movementsMissing: 'Your server can’t read these movements yet: update it.',
+    download: 'Download',
   },
 };
 
@@ -110,6 +126,14 @@ const es: typeof fr = {
     issued: 'Emitida',
     dueOn: 'Vencimiento',
     close: 'Cerrar',
+    net: 'Total sin IVA',
+    vat: 'IVA',
+    statusDraft: 'Borrador',
+    statusUnpaid: 'Pendiente de cobro',
+    draftNote: 'Borrador: Qonto crea el PDF cuando se finaliza la factura.',
+    pdfFailed: 'No se pudo abrir el PDF: aquí está el detalle.',
+    movementsMissing: 'Tu servidor aún no puede leer estos movimientos: actualízalo.',
+    download: 'Descargar',
   },
 };
 
@@ -146,6 +170,14 @@ const zh: typeof fr = {
     issued: '开具日期',
     dueOn: '到期日',
     close: '关闭',
+    net: '不含税合计',
+    vat: '增值税',
+    statusDraft: '草稿',
+    statusUnpaid: '未付',
+    draftNote: '草稿：发票定稿后 Qonto 才会生成 PDF。',
+    pdfFailed: '无法打开 PDF：以下是详细信息。',
+    movementsMissing: '你的服务器尚无法读取这些交易：请更新服务器。',
+    download: '下载',
   },
 };
 
