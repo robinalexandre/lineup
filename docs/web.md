@@ -64,7 +64,7 @@ scripts write the page), two other ways follow, in this order:
 1. **Anthropic's web fetch**, with `LLM_PROVIDER=anthropic` and an API key (on a Claude
    subscription too: the key is what pays for it). It leaves from Anthropic's servers, may
    answer with a copy from a little earlier, and runs no JavaScript. The request holds the
-   address and nothing of the conversation, and costs the page's tokens on a small model, six
+   address and nothing of the conversation, and costs the page's tokens on a small model, 25
    pages per request at most. `WEB_FETCH_FALLBACK=false` turns it off. On 2026-12-22,
    from a home connection, it read five or six, depending on the run, of the seven
    large sites that had refused the reader.

@@ -1,6 +1,6 @@
 ---
 source: docs/web.md
-source-sha256: 82cefb60bd38677b091b6d87af058a6aab609140fff0f391c777446184b50d7e
+source-sha256: 637d1b56c67a3c075a0f2c5c1b5a91a56f6a9f682380ee3974fc0b7f26c544cb
 ---
 
 # Le web : recherche, pages, enquêtes
@@ -74,7 +74,7 @@ ses scripts écrivent la page), deux autres voies suivent, dans cet ordre :
    abonnement Claude aussi : c'est la clé qui paie). Il part des serveurs d'Anthropic, peut
    répondre avec une copie un peu plus ancienne, et n'exécute pas de JavaScript. La requête
    contient l'adresse et rien de la conversation, et coûte les jetons de la page sur un petit
-   modèle, six pages au plus par demande. `WEB_FETCH_FALLBACK=false` le coupe. Le 22 décembre
+   modèle, 25 pages au plus par demande. `WEB_FETCH_FALLBACK=false` le coupe. Le 22 décembre
    2026, depuis une connexion à domicile, il a lu, selon l'essai, cinq ou six des sept grands
    sites qui avaient refusé le lecteur.
 2. **Le navigateur à distance** et ses sorties, quand vous l'avez : de lui-même pour une page

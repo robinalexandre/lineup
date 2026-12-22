@@ -85,7 +85,7 @@ FINAL_STATUSES = frozenset({401, 404, 410})
 # A page with scripts and less text than this is one its scripts write.
 THIN_TEXT_CHARS = 200
 # Pages one request may read through Anthropic's web fetch, which costs tokens.
-MAX_OUTSIDE_READS = 6
+MAX_OUTSIDE_READS = 25
 VOID_TAGS = frozenset(
     {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param",
      "source", "track", "wbr"}
