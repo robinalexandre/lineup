@@ -1824,6 +1824,7 @@ def prompt_config(settings: Settings, plugins: Plugins | None = None) -> PromptC
         persona=read_persona(settings),
         sections=list(plugins.sections) if plugins is not None else [],
         leave_out=tuple(settings.dreams_leave_out),
+        measurements_unasked=settings.body_measurements_unasked,
     )
 
 

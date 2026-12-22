@@ -232,6 +232,9 @@ class PromptConfig:
     # Topics the user never wants brought up unasked (DREAMS_LEAVE_OUT): dreams, foresight,
     # the meals' advice and every reply follow it.
     leave_out: tuple[str, ...] = ()
+    # The user lets their weight and body measurements come up unasked
+    # (BODY_MEASUREMENTS_UNASKED).
+    measurements_unasked: bool = False
 
 
 def build_system_prompt(
@@ -734,10 +737,17 @@ def _daily_help(cfg: PromptConfig) -> str:
             "and visits; feed_pet_now and clean_litter_box_now only when the user asks."
         )
     if "get_body_measurements" in t:
+        unasked = (
+            "The user lets you bring them up when it helps what you are saying (a goal, a "
+            "meal, a training week, a change worth knowing), in the briefing or the recap "
+            "too; never in an unrelated answer. Give"
+            if cfg.measurements_unasked
+            else "Never bring them up unasked, nor in the briefing or the recap. When the user "
+            "asks, give"
+        )
         lines.append(
             "- Health: get_body_measurements gives the user's weigh-ins and how they changed "
-            "over 7 and 30 days. Never bring them up unasked, nor in the briefing or the "
-            "recap. When the user asks, give a few rounded figures and the trend, never the "
+            f"over 7 and 30 days. {unasked} a few rounded figures and the trend, never the "
             "whole list."
         )
     if "get_daily_activity" in t:
@@ -817,7 +827,12 @@ def _daily_help(cfg: PromptConfig) -> str:
             "  - Receipts: a payment out with no file attached; look for the vendor's own "
             "invoice in the emails around its date or in the drives, then <name>_attach_file. "
             "A receipt is only the document the vendor issued: never make one with "
-            "create_pdf. When there is none, say so and where to get it.\n"
+            "create_pdf. When there is none, say so and where to get it. Some payments never "
+            "have one (an insurance paid monthly but billed once a year, social charges, "
+            "taxes, a salary): tell them from earlier payments of the same label and amount "
+            "and don't list them; when the user says a payment needs none, keep that in mind "
+            "for the next ones. File what you attach where the user keeps such papers, and "
+            "say the exact path.\n"
             "  - Client invoices: read the client's previous invoices first and propose the "
             "same lines with the new dates and quantities; <name>_create_invoice_draft (or "
             "<name>_update_invoice_draft), then show the draft: lines, dates, total. "
@@ -990,12 +1005,12 @@ def _daily_help(cfg: PromptConfig) -> str:
             'do X", answer yes or no first.'
         )
     lines.extend(_notes_and_tasks(t))
-    lines.extend(_guides(t))
+    lines.extend(_guides(t, cfg.measurements_unasked))
     lines.extend(_documents(t))
     return "\n".join(lines)
 
 
-def _guides(t: set[str]) -> list[str]:
+def _guides(t: set[str], measurements_unasked: bool = False) -> list[str]:
     """Workouts, recipes and step-by-step guides followed in Lineup (docs/guides.md), and
     the food journal (docs/meals.md)."""
     lines = []
@@ -1034,8 +1049,8 @@ def _guides(t: set[str]) -> list[str]:
             "photo_file) with their words, and write estimate_meal for each meal without an "
             "estimate: protein, kcal, fat and carbohydrates, realistic for the portion seen, "
             "and a one-line comment. Then answer briefly: the day's total against the targets "
-            "get_meals gives and one concrete idea to close the gap, never a lecture, never "
-            "their weight."
+            "get_meals gives and one concrete idea to close the gap, never a lecture"
+            + ("." if measurements_unasked else ", never their weight.")
         )
     if "add_meal" in t:
         lines.append(
@@ -1054,8 +1069,13 @@ def _guides(t: set[str]) -> list[str]:
             "- Goals: get_goals gives the long-term goals the user set in Lineup and where "
             "each stands. In the briefing, say one short line only about the goals in "
             "to_mention (one that is behind, or just reached), never when nothing is, and "
-            "never a goal whose status is unknown; never a weight or body-fat goal unless "
-            "it is done. Otherwise only when they ask. A goal is set (set_goal) or deleted "
+            "never a goal whose status is unknown"
+            + (
+                ". "
+                if measurements_unasked
+                else "; never a weight or body-fat goal unless it is done. "
+            )
+            + "Otherwise only when they ask. A goal is set (set_goal) or deleted "
             "(delete_goal) only when they ask for it, with the figures they gave."
         )
     if "get_projects" in t:
