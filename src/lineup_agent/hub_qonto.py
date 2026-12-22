@@ -109,7 +109,7 @@ def invoice_json(invoice: dict[str, Any], today: date) -> dict[str, Any]:
 
 
 def invoice_detail_json(invoice: dict[str, Any], today: date) -> dict[str, Any]:
-    """The invoice as its page shows it, a draft included: Qonto has no PDF of a draft."""
+    """The invoice as its page shows it, a draft included: `pdf` is whether Qonto has one."""
     items = [i for i in invoice.get("items") or [] if isinstance(i, dict)]
     return invoice_json(invoice, today) | {
         "pdf": bool(invoice.get("attachment_id")),

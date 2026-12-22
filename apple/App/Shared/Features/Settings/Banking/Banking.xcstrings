@@ -3951,25 +3951,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Draft: Qonto makes the PDF once the invoice is finalized."
+            "value": "Qonto gave no PDF of this draft: here is what it holds."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Borrador: Qonto crea el PDF cuando se finaliza la factura."
+            "value": "Qonto no dio ningún PDF de este borrador: aquí está su contenido."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Brouillon : Qonto crée le PDF quand la facture est finalisée."
+            "value": "Qonto n'a pas fourni de PDF de ce brouillon : voici son contenu."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "草稿：发票定稿后 Qonto 才会生成 PDF。"
+            "value": "Qonto 未提供此草稿的 PDF：以下是其内容。"
           }
         }
       }

@@ -82,7 +82,7 @@ describe('Bank accounts in the hubs', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent(/Total HT350.€/);
     expect(dialog).toHaveTextContent(/TVA70.€/);
-    expect(dialog).toHaveTextContent(/Qonto crée le PDF quand la facture est finalisée/);
+    expect(dialog).toHaveTextContent(/Qonto n’a pas fourni de PDF de ce brouillon/);
     expect(calls.some((call) => call.path.endsWith('/pdf'))).toBe(false);
   });
 

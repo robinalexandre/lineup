@@ -39,7 +39,7 @@ export interface QontoInvoiceItem {
   subtotal: number | null;
 }
 
-/** One invoice in full; a draft has no `pdf` at Qonto yet. */
+/** One invoice in full; `pdf` says whether Qonto has one, a draft's may be missing. */
 export interface QontoInvoiceDetail extends QontoInvoice {
   pdf: boolean;
   vat_amount: number | null;

@@ -7860,7 +7860,8 @@ read-only.
 | `GET /qonto/{name}/invoices/{id}/pdf` | | `application/pdf`, never cached |
 
 The last three ask Qonto when called: `404` for an unknown organisation or an id that can't
-be one, `502 upstream` when Qonto refuses or does not answer (a draft has no PDF; the PDF
+be one, `502 upstream` when Qonto refuses or does not answer (a draft has its PDF too, a few
+seconds after it is made; the PDF
 needs the sign-in's `attachment.read` scope). A server up to 1.20.0 answers `404`: the app
 then shows what `GET /qonto` already gave.
 
@@ -7873,7 +7874,7 @@ and `subtotal` are without VAT, `vat_rate` is `0.2` for 20 %.
 unpaid_invoices: [Invoice], draft_invoices: [Invoice]}`: `name` is the connector's short
 name, `label` its label; `balance` is a number or `null` when the sign-in may not read it.
 `Invoice` is `{id, number, client, amount, currency, status, issued_on, due_on, overdue}`:
-`number` is `null` on a draft, `amount` the total with VAT, dates `YYYY-MM-DD` or `null`,
+`number` may be `null` or provisional (`320-PROFORMA`) on a draft, `amount` the total with VAT, dates `YYYY-MM-DD` or `null`,
 `overdue` true for an unpaid invoice whose due date has passed.
 
 ```json

@@ -2,7 +2,7 @@
  * The hubs' Bank accounts (docs/hub-api.md §41): one screen for both spaces. Perso lists the
  * personal banks, Pro the business ones and then Qonto when the hub has it. The totals per
  * currency come first, then each account; an account opens its last 30 days read at the bank,
- * a Qonto invoice its PDF, and a draft (which has none yet) its lines.
+ * a Qonto invoice its PDF, or its lines when Qonto gives none.
  * Adding, renewing and removing a bank stay in Réglages › Comptes bancaires (the gear).
  * Bank names, labels and clients come from the hub as text: React renders them, never markup.
  */
@@ -318,7 +318,7 @@ function Invoices({ title, empty, invoices, onOpen }: { title: string; empty: st
   );
 }
 
-/** The invoice itself: its PDF when Qonto has made it, else (a draft) its lines and totals. */
+/** The invoice itself: its PDF when Qonto has one, a draft's too, else its lines and totals. */
 function InvoiceDialog({ org, invoice, onClose }: { org: string; invoice: QontoInvoice; onClose: () => void }) {
   const detail = useQuery({ ...qontoInvoiceQuery(hub, org, invoice.id), retry: false });
   const hasPdf = detail.data?.pdf === true;

@@ -1536,7 +1536,7 @@ extension Routes {
             .get("/qonto/\(segment(organisation))/invoices/\(segment(id))", timeout: .seconds(60))
         }
 
-        /// `502 upstream` when Qonto has no PDF of it (a draft).
+        /// `502 upstream` when Qonto has no PDF of it.
         public static func invoicePDF(organisation: String, id: String) -> Endpoint<Data> {
             Endpoint(
                 method: .get, path: "/qonto/\(segment(organisation))/invoices/\(segment(id))/pdf", timeout: .seconds(60), accept: "application/pdf",

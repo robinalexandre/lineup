@@ -420,7 +420,7 @@ struct QontoInvoiceRow: View {
     }
 }
 
-/// The invoice itself: its PDF when Qonto has made it, else (a draft) its lines and totals.
+/// The invoice itself: its PDF when Qonto has one, a draft's too, else its lines and totals.
 struct QontoInvoiceSheet: View {
     let opened: OpenedInvoice
     @Environment(AppModel.self) private var model

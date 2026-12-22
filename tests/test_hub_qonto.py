@@ -210,7 +210,7 @@ async def test_an_accounts_movements_every_page_in_the_banks_shape(hub):
 
 
 @respx.mock
-async def test_a_draft_opens_with_its_lines_and_no_full_iban(hub):
+async def test_a_draft_without_a_pdf_opens_with_its_lines_and_no_full_iban(hub):
     http, server = hub
     draft = INVOICE["client_invoice"] | {
         "status": "draft",
@@ -244,9 +244,10 @@ async def test_a_draft_opens_with_its_lines_and_no_full_iban(hub):
 
 
 @respx.mock
-async def test_a_finalized_invoice_opens_its_pdf(hub):
+@pytest.mark.parametrize("status", ["unpaid", "draft"])
+async def test_an_invoice_or_a_draft_opens_its_pdf(hub, status):
     http, server = hub
-    FakeQonto()
+    FakeQonto(get_client_invoice=INVOICE["client_invoice"] | {"status": status})
     file = respx.get(DOWNLOAD).respond(content=b"%PDF-1.7 invoice")
     async with httpx.AsyncClient() as mcp_http:
         server.state.qonto = QontoBoard([connector(mcp_http)])

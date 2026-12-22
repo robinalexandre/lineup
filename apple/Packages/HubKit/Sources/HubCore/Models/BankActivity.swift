@@ -203,7 +203,7 @@ public struct QontoInvoiceItem: Codable, Hashable, Sendable {
     }
 }
 
-/// One invoice in full (`GET /qonto/{name}/invoices/{id}`); a draft has no PDF at Qonto yet.
+/// One invoice in full (`GET /qonto/{name}/invoices/{id}`); a draft's PDF may be missing.
 public struct QontoInvoiceDetail: Codable, Hashable, Sendable {
     public var invoice: QontoInvoice
     public var hasPDF: Bool
