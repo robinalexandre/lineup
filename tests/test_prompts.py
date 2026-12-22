@@ -281,6 +281,34 @@ def test_live_wind_and_alerts_are_only_mentioned_with_their_tools():
     assert "Outdoor activities:" in only and "set_activity_alert" in only
 
 
+@pytest.mark.parametrize(
+    ("tool", "rule"),
+    [
+        ("open_web_page", "a read is never parked with propose_action"),
+        ("open_web_page", "list the site's stations first and take the nearest"),
+        ("data_gouv", "by the name the user said, never by a number you read"),
+        ("browser_open", "One login per reply"),
+        ("browser_open", "type the place and the dates in its form"),
+        ("find_procedure", "at once when the steps you had found failed"),
+        ("create_pdf", "fix what is wrong and send it again without asking"),
+        ("get_live_wind", "never a chart by eye"),
+    ],
+)
+def test_a_rule_from_real_requests_comes_with_its_tool(tool, rule):
+    assert rule in prompt(tools={tool})
+    assert rule not in prompt(tools={"get_weather"})
+
+
+def test_a_refused_call_is_never_sent_twice_and_the_chat_answers_the_figure_first():
+    assert "never send the same call twice" in prompt(tools={"get_weather"})
+    assert "never send the same call twice" not in prompt(tools=set())
+    cfg = PromptConfig("Nova", "en", "UTC")
+    chat = " ".join(build_system_prompt(cfg, display="chat").split())
+    assert "the figure or the yes/no first" in chat
+    assert "naming the document that settles it" in chat
+    assert "The same message twice in a row" in chat
+
+
 def test_briefing_follows_the_enabled_sections():
     text = prompt(brief_sections=["calendar", "weather"], weather_detail="detailed")
     briefing = text.split("Morning briefing", 1)[1]

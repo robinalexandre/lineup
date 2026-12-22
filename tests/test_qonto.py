@@ -190,6 +190,29 @@ async def test_reads_are_a_curated_list_in_our_words_and_taint(ctx):
 
 
 @respx.mock
+async def test_a_day_alone_gets_its_time_in_a_filter_over_a_moment(ctx):
+    server = FakeQonto()
+    given = {
+        "filter_created_at_from": "2026-09-01",
+        "filter_created_at_to": "2026-09-30",
+        "settled_at_from": "2026-09-01T08:00:00Z",
+        "issue_date_from": "2026-09-01",
+    }
+    async with httpx.AsyncClient() as http:
+        await registry(http).run(
+            "bank_read", {"tool": "list_client_invoices", "arguments": given}, ctx
+        )
+
+    assert server.called("list_client_invoices") == [
+        given
+        | {
+            "filter_created_at_from": "2026-09-01T00:00:00Z",
+            "filter_created_at_to": "2026-09-30T23:59:59Z",
+        }
+    ]
+
+
+@respx.mock
 async def test_transactions_without_an_account_go_through_every_account(ctx):
     accounts = [{"id": "acc-1", "name": "Main"}, {"id": "acc-2", "name": "Taxes"}]
     server = FakeQonto(

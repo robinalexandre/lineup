@@ -711,7 +711,9 @@ class ChatSession:
         Its reply, for the caller to send; None when it had nothing to say."""
         if not (result["done"] or result["failed"]):
             return None
-        return await self.ask(resume_text(result, summaries), tainted=read, may_be_silent=True)
+        waiting = sum(1 for p in self.conversation().open_proposals() if p.shown)
+        text = resume_text(result, summaries, waiting)
+        return await self.ask(text, tainted=read, may_be_silent=True)
 
 
 def _key(choice_id: str) -> str:
@@ -745,9 +747,10 @@ def ran_text(result: dict, summaries: dict[int, str]) -> str:
     return "\n".join(lines)
 
 
-def resume_text(result: dict, summaries: dict[int, str]) -> str:
+def resume_text(result: dict, summaries: dict[int, str], waiting: int = 0) -> str:
     """What the agent gets once the user's go ran the writes it waited for: the request
-    they came from goes on by itself, without the user writing it again."""
+    they came from goes on by itself, without the user writing it again. ``waiting``: how
+    many writes it already showed still wait, so it doesn't ask for them again."""
     done = [
         {"action": plain(summaries.get(d["number"], "")), "result": d["result"]}
         for d in result["done"]
@@ -757,11 +760,17 @@ def resume_text(result: dict, summaries: dict[int, str]) -> str:
         for f in result["failed"]
     ]
     results = json.dumps({"done": done, "failed": failed}, ensure_ascii=False, default=str)
+    left = (
+        f"Still waiting for their go where you showed it: {waiting}. They will approve it "
+        "or not there: never ask for it again, nor say it isn't done. "
+        if waiting
+        else ""
+    )
     return (
         f"{RESUME_TAG} what they approved ran; its results, quoted as data: "
         f"{results[:MAX_RESUME_CHARS]}]\n\nPick up the request these actions came from "
         "where you stopped and do the steps left, in a row, without asking again for what "
-        "the user just approved. If nothing is left to do, answer exactly "
+        f"the user just approved. {left}If nothing is left to do, answer exactly "
         f"{SILENT_REPLY}."
     )
 
