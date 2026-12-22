@@ -2727,7 +2727,7 @@ def start_startup_reviews(app: FastAPI, background: list) -> StartupReviews | No
     return reviews
 
 
-REPORT_TOKENS = 2000
+REPORT_TOKENS = 4000
 
 
 def job_report_writer(app: FastAPI) -> ReportWriter:
@@ -2753,7 +2753,7 @@ def job_report_writer(app: FastAPI) -> ReportWriter:
     )
 
 
-DREAM_TOKENS = 1500
+DREAM_TOKENS = 4000
 
 
 def night_completer(settings: Settings, llm: LLMClient, max_tokens: int) -> Complete:
@@ -2776,7 +2776,7 @@ def night_completer(settings: Settings, llm: LLMClient, max_tokens: int) -> Comp
     return complete
 
 
-FORESIGHT_TOKENS = 2500  # room for a whole portrait in its JSON answer
+FORESIGHT_TOKENS = 6000  # room for a whole portrait in its JSON answer
 
 
 def build_foresight(settings: Settings, llm: LLMClient, kept: Kept) -> Foresight | None:
@@ -3492,7 +3492,7 @@ def start_coder_pairing(
     return [asyncio.create_task(pairing.run())]
 
 
-GIT_DRAFT_TOKENS = 1500
+GIT_DRAFT_TOKENS = 4000
 
 
 def git_drafter(app: FastAPI, settings: Settings) -> Callable[[str, str], Awaitable[str]]:

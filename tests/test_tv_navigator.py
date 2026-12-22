@@ -290,6 +290,27 @@ def test_older_screens_lose_their_picture():
     assert pictures == [False, False, True, True]
 
 
+def test_the_reasoning_goes_with_the_first_picture_dropped():
+    def rounds(count):
+        history = [{"role": "user", "content": "Goal"}]
+        for i in range(count):
+            call = {"type": "tool_use", "id": str(i)}
+            thought = {"type": "thinking", "thinking": "", "signature": "s"}
+            screen = [{"type": "text", "text": "screen"}, {"type": "image", "source": {}}]
+            history.append({"role": "assistant", "content": [thought, call]})
+            result = {"type": "tool_result", "tool_use_id": str(i), "content": screen}
+            history.append({"role": "user", "content": [result]})
+        return history
+
+    untouched = rounds(nav.KEEP_SCREENS)
+    assert nav._older_screens_dropped(untouched) == untouched
+
+    history = rounds(nav.KEEP_SCREENS + 1)
+    sent = nav._older_screens_dropped(history)
+    assert [b["type"] for m in sent[1::2] for b in m["content"]] == ["tool_use"] * 3
+    assert history == rounds(nav.KEEP_SCREENS + 1)
+
+
 async def test_tool_wants_a_goal_and_a_known_app(ctx):
     tool = build_navigator_tools(navigator(FakeRemote(), FakeScreen()), "projector")[0]
     assert tool.name == "navigate_tv" and tool.needs_clean_turn and tool.taints

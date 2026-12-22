@@ -510,6 +510,20 @@ def test_a_turn_shown_in_the_app_runs_on_the_login_in_the_same_session(monkeypat
     assert clients[0].options.env == {"CLAUDE_CODE_OAUTH_TOKEN": ""}
 
 
+def test_a_turn_runs_at_the_effort_the_rules_file_names(monkeypatch, tmp_path):
+    rules = Path(__file__).parents[1] / "agents" / "coder.md"
+    assert coder.coder_effort(rules) == "high"
+    (tmp_path / "plain.md").write_text("Rules.\nmodel: {effort: low}, said in passing")
+    (tmp_path / "none.md").write_text("---\nmodel: some-model\n---\nmodel: {effort: low}")
+    assert coder.coder_effort(tmp_path / "none.md") is None
+    assert coder.coder_effort(tmp_path / "missing.md") is None
+
+    clients = fake_sdk(monkeypatch)
+    monkeypatch.setattr(coder, "coder_effort", lambda: "high")
+    asyncio.run(collect(None))
+    assert clients[0].options.given["effort"] == "high"
+
+
 def test_a_turn_remote_control_refuses_runs_again_on_the_setup_token(monkeypatch):
     clients = fake_sdk(monkeypatch, Exception("Claude.ai login was rejected"))
     items = asyncio.run(collect(coder.Remote("Code · Fix")))

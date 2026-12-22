@@ -4,10 +4,12 @@ from the checksums its vendor publishes. Standard library only.
 
     python3 scripts/engine_pins.py claude-code 2.1.340
     python3 scripts/engine_pins.py codex 0.175.0
+    python3 scripts/engine_pins.py claude-code --latest [--min-age-days 2]
 
 Claude Code: the release's manifest.json on downloads.claude.ai, the same file Anthropic's
-installer checks against. Bump CLAUDE_AGENT_SDK and pyproject.toml's pin with it, to the SDK
-release that bundles that version (its _cli_version.py).
+installer checks against. Its version goes with the SDK release that bundles it
+(_cli_version.py): --latest finds the newest SDK out for that many days and writes every pin
+of the pair (engine_cli.py, pyproject.toml, coder/Dockerfile), or nothing when it is there.
 
 Codex: GitHub's own SHA-256 digest of each release archive; each archive is then downloaded
 (some 120 MB each), checked against that digest, and the program inside is hashed too.
@@ -23,7 +25,12 @@ import re
 import sys
 import tarfile
 import urllib.request
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
+SDK_RELEASES = "https://pypi.org/pypi/claude-agent-sdk/json"
+VERSION = r"\d+\.\d+\.\d+"
 CLAUDE_CODE = "https://downloads.claude.ai/claude-code-releases"
 PLATFORMS = (
     "linux-x64",
@@ -94,12 +101,109 @@ def codex(version: str) -> str:
     return "\n".join(lines)
 
 
+def numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def newest_sdk(min_age: timedelta) -> tuple[str, dict]:
+    """The newest SDK release whose files are all older than ``min_age``, and its source
+    package: (version, the file's entry on PyPI)."""
+    before = datetime.now(UTC) - min_age
+    ready = {}
+    for version, files in fetch_json(SDK_RELEASES)["releases"].items():
+        source = next((f for f in files if f["packagetype"] == "sdist"), None)
+        if source is None or not re.fullmatch(VERSION, version):
+            continue
+        if any(f["yanked"] or _uploaded(f) > before for f in files):
+            continue
+        ready[version] = source
+    if not ready:
+        raise SystemExit("PyPI lists no SDK release old enough")
+    version = max(ready, key=numbers)
+    return version, ready[version]
+
+
+def _uploaded(file: dict) -> datetime:
+    return datetime.fromisoformat(file["upload_time_iso_8601"])
+
+
+def bundled_claude_code(source: dict) -> str:
+    """The Claude Code version an SDK release was made with, read from its source package."""
+    archive = fetch(source["url"])
+    if hashlib.sha256(archive).hexdigest() != source["digests"]["sha256"]:
+        raise SystemExit("the SDK's archive doesn't match PyPI's digest")
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+        for member in tar.getmembers():
+            if member.name.endswith("/claude_agent_sdk/_cli_version.py") and member.isfile():
+                text = tar.extractfile(member).read().decode()
+                if found := re.search(rf'__cli_version__ = "({VERSION})"', text):
+                    return found[1]
+    raise SystemExit("the SDK's archive names no Claude Code version")
+
+
+def write_pins(root: Path, sdk: str, cli: str, block: str) -> None:
+    edits = {
+        "src/lineup_agent/engine_cli.py": [
+            (rf'^CLAUDE_AGENT_SDK = "{VERSION}"$', f'CLAUDE_AGENT_SDK = "{sdk}"'),
+            (r"^CLAUDE_CODE = _claude_code\(\n.*?^\)$", block),
+        ],
+        "pyproject.toml": [(rf"claude-agent-sdk=={VERSION}", f"claude-agent-sdk=={sdk}")],
+        "coder/Dockerfile": [
+            (rf"claude-agent-sdk=={VERSION}", f"claude-agent-sdk=={sdk}"),
+            (rf"@anthropic-ai/claude-code@{VERSION}", f"@anthropic-ai/claude-code@{cli}"),
+        ],
+    }
+    written = {}
+    for name, changes in edits.items():
+        text = (root / name).read_text()
+        for pattern, new in changes:
+            text, count = re.subn(pattern, lambda _, new=new: new, text, flags=re.M | re.S)
+            if count != 1:
+                raise SystemExit(f"{name}: {count} matches for {pattern!r}, expected one")
+        written[name] = text
+    for name, text in written.items():
+        (root / name).write_text(text)
+
+
+def formatted(block: str) -> str:
+    """The block as `ruff format` leaves it, so the bump needs nothing installed."""
+    return re.sub(
+        r'^        (".*?"): \((".*?"), (\d+)\),$',
+        r"        \1: (\n            \2,\n            \3,\n        ),",
+        block,
+        flags=re.M,
+    )
+
+
+def latest(root: Path, min_age: timedelta) -> str | None:
+    """Writes the newest pair's pins; what changed in one line, None when already there."""
+    current = re.search(
+        rf'^CLAUDE_AGENT_SDK = "({VERSION})"$',
+        (root / "src/lineup_agent/engine_cli.py").read_text(),
+        flags=re.M,
+    )[1]
+    sdk, source = newest_sdk(min_age)
+    if numbers(sdk) <= numbers(current):
+        return None
+    cli = bundled_claude_code(source)
+    write_pins(root, sdk, cli, formatted(claude_code(cli)))
+    return f"Claude Code {cli} (claude-agent-sdk {sdk})"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("program", choices=["claude-code", "codex"])
-    parser.add_argument("version", help="an exact version, e.g. 2.1.340 (never latest)")
+    parser.add_argument("version", nargs="?", default="", help="an exact version, e.g. 2.1.340")
+    parser.add_argument("--latest", action="store_true", help="write the newest pair's pins")
+    parser.add_argument("--min-age-days", type=float, default=2)
     args = parser.parse_args(argv)
-    if not re.fullmatch(r"\d+\.\d+\.\d+", args.version):
+    if args.latest:
+        if args.program != "claude-code" or args.version:
+            parser.error("--latest is for claude-code, without a version")
+        if changed := latest(ROOT, timedelta(days=args.min_age_days)):
+            print(changed)
+        return 0
+    if not re.fullmatch(VERSION, args.version):
         parser.error("an exact version, like 2.1.340")
     print(claude_code(args.version) if args.program == "claude-code" else codex(args.version))
     print("\nThen run `ruff format src/lineup_agent/engine_cli.py`.", file=sys.stderr)

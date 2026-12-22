@@ -275,7 +275,7 @@ def llm_meal_estimator(
                 )
             content.append({"type": "text", "text": prompt})
             response = await llm.create(
-                model=model, max_tokens=1000, messages=[{"role": "user", "content": content}]
+                model=model, max_tokens=4000, messages=[{"role": "user", "content": content}]
             )
             return _text_of(response)
 
@@ -432,7 +432,7 @@ def llm_meal_adviser(llm: LLMClient, model: str) -> Adviser:
 
     async def advise(prompt: str) -> str:
         response = await llm.create(
-            model=model, max_tokens=1200, messages=[{"role": "user", "content": prompt}]
+            model=model, max_tokens=4000, messages=[{"role": "user", "content": prompt}]
         )
         return _text_of(response)
 

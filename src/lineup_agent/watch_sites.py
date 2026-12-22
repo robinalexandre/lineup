@@ -71,7 +71,8 @@ MAX_PAGE_CHARS = 20_000
 MAX_OFFERS_PER_PAGE = 30
 # Pages one search may lead to in a run; each one the code can't read costs a model call.
 MAX_PAGES_PER_SEARCH = 4
-EXTRACT_TOKENS = 1500
+EXTRACT_TOKENS = 4000
+SEARCH_TOKENS = 4000
 
 # What a status says to the apps (docs/hub-api.md, Watches).
 READY, NEEDS_SETUP, NEEDS_COMPUTER = "ready", "needs_setup", "needs_computer"
@@ -910,7 +911,7 @@ class SearchUrls:
             assert self._llm is not None
             response = await self._llm.create(
                 model=self._model,
-                max_tokens=800,
+                max_tokens=SEARCH_TOKENS,
                 system=_SEARCH_SYSTEM,
                 tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 2}],
                 messages=[{"role": "user", "content": query}],

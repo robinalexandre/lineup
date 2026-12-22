@@ -56,8 +56,8 @@ Two kinds of settings share `.env`:
 | `LLM_API_KEY` | required, except local servers and a subscription | The provider's key (`ANTHROPIC_API_KEY` also accepted). |
 | `LLM_MODEL` | `claude-sonnet-5-6` with Anthropic, else required | The model that answers; it must support tool calling (`ANTHROPIC_MODEL` also accepted). |
 | `LLM_BASE_URL` | the provider's | The server's address, usually ending in `/v1`; required for `openai-compatible`. |
-| `MAX_TOKENS`, `MAX_TOOL_ITERATIONS` | `1024`, `8` | Length of a spoken reply, and how many rounds of tools one request may take. |
-| `MAX_CHAT_TOKENS`, `MAX_CHAT_TOOL_ITERATIONS` | `4096`, `30` | The same for a reply read in a chat (`"display": "chat"`). |
+| `MAX_TOKENS`, `MAX_TOOL_ITERATIONS` | `4096`, `8` | The most a spoken reply may use, the model's thinking included, and how many rounds of tools one request may take. |
+| `MAX_CHAT_TOKENS`, `MAX_CHAT_TOOL_ITERATIONS` | `8192`, `30` | The same for a reply read in a chat (`"display": "chat"`). |
 | `ENGINE` | `api` | `subscription`: Claude Code answers on your Claude plan (only with `LLM_PROVIDER=anthropic`, needs the `subscription` extra). `chatgpt-subscription`: Codex answers on your ChatGPT plan (only with `LLM_PROVIDER=openai`; [chatgpt-subscription.md](chatgpt-subscription.md)). |
 | `CLAUDE_CODE_OAUTH_TOKEN` | unset | The token `claude setup-token` prints; also the coder's login for [coding jobs](jobs.md). |
 | `SUBSCRIPTION_MODEL` | `LLM_MODEL` | The model the subscription answers with. On a ChatGPT plan with neither set, Codex picks the plan's own. |

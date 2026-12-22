@@ -22,13 +22,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && echo "deb [signed-by=/etc/apt/keyrings/doppler.gpg] https://packages.doppler.com/public/cli/deb/debian any-version main" \
         > /etc/apt/sources.list.d/doppler-cli.list \
     && apt-get update && apt-get install -y --no-install-recommends nodejs gh doppler \
-    && npm install -g @anthropic-ai/claude-code@2.1.325 \
+    && npm install -g @anthropic-ai/claude-code@2.1.355 \
     && rm -rf /var/lib/apt/lists/* /root/.npm
 
 # A wheel, so the Claude Code binary comes with the SDK. Pinned: the jobs' Remote Control
 # goes through its internal control channel (coder/app.py, open_remote_control). httpx
 # downloads Codex, with JOBS_ENGINE=codex, at its first use (coder/codex.py).
-RUN pip install --only-binary=claude-agent-sdk "claude-agent-sdk==0.2.185" \
+RUN pip install --only-binary=claude-agent-sdk "claude-agent-sdk==0.2.202" \
         "fastapi>=0.115" "uvicorn[standard]>=0.30" "httpx>=0.27" \
     && useradd --create-home --uid 10002 coder && mkdir /work && chown coder /work
 

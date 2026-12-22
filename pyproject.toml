@@ -112,7 +112,7 @@ onepassword = ["onepassword-sdk>=0.3"]
 # it installs at its first start (engine_cli.py, pinned to the version this SDK was
 # released with), never the one the SDK's wheels carry: the Dockerfile installs the SDK
 # from its source package, without it. Without the extra the API answers.
-subscription = ["claude-agent-sdk==0.2.190"]
+subscription = ["claude-agent-sdk==0.2.202"]
 # Voice messages sent in a chat, transcribed on the server (WHISPER_MODEL, docs/chat.md).
 # Without it a voice message gets a line asking to write instead. PyAV 19 dropped an
 # argument faster-whisper 1.2.1 still passes to av.open.

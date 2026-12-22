@@ -49,6 +49,8 @@ KEYS = {
 KEY_PAUSE = 0.6
 SETTLE = 1.5
 KEEP_SCREENS = 2
+MAX_TOKENS = 4096
+THINKING = ("thinking", "redacted_thinking")
 
 SYSTEM = """You drive the screen of a Google TV / Android TV device, like a person holding \
 its remote, to reach the goal you are given. Each action returns the screen after it: the \
@@ -223,7 +225,7 @@ class Navigator:
                 return
             response = await self._llm.create(
                 model=self._model,
-                max_tokens=1024,
+                max_tokens=MAX_TOKENS,
                 system=self._system,
                 tools=self._definitions,
                 messages=_older_screens_dropped(history),
@@ -310,7 +312,9 @@ async def describe_screen(run: Run, apps: dict[str, App] | None = None) -> list[
 
 
 def _older_screens_dropped(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Only the last screens keep their picture: the older ones cost tokens for nothing."""
+    """Only the last screens keep their picture: the older ones cost tokens for nothing.
+    Once a picture is gone the reasoning goes too: Claude refuses a thinking block sent back
+    after anything before it changed."""
     keep_from = len(history) - 2 * KEEP_SCREENS
     trimmed = []
     for i, message in enumerate(history):
@@ -326,7 +330,14 @@ def _older_screens_dropped(history: list[dict[str, Any]]) -> list[dict[str, Any]
                 }
             content.append(block)
         trimmed.append({**message, "content": content})
-    return trimmed
+    if trimmed == history:
+        return history
+    return [_without_thinking(m) if m["role"] == "assistant" else m for m in trimmed]
+
+
+def _without_thinking(message: dict[str, Any]) -> dict[str, Any]:
+    kept = [b for b in message["content"] if b.get("type") not in THINKING]
+    return {**message, "content": kept}
 
 
 def build_navigator_tools(navigator: Navigator | None, name: str = "TV") -> list[Tool]:
