@@ -141,6 +141,7 @@ def test_a_second_read_within_a_minute_asks_nothing(client, app_token, uploader,
 
 def test_compact_is_offered_only_where_the_agent_takes_it(client, app_token, uploader, runner):
     a_session(client, uploader)
+    beat(client, runner, compact=False)
     response, _ = menu(client, app_token, runner, {"result": "done", "items": []}, compact=False)
     assert [i["name"] for i in response.json()["items"]] == ["init", "review", "security-review"]
 
