@@ -1275,6 +1275,10 @@ class Settings(BaseSettings):
     # withings_login: a link to connect Withings again from the phone, which brings the
     # user back to PUBLIC_URL/v1/withings/callback (registered in the Withings app).
     withings_login_link: bool = False
+    # The user's weight and body measurements may come up in replies, the briefing and the
+    # recap without being asked for; false: only when they ask. The night dreams never
+    # bring them up.
+    body_measurements_unasked: bool = True
 
     # --- Parcels the agent notes when it reads a shipping email (needs MAIL_ACCOUNTS) ---
     deliveries_enabled: bool = True

@@ -185,6 +185,7 @@ All *(Compose)*; [setup.md, step 4](setup.md#4-reaching-the-agent).
 | `SENTINEL_PRESENCE_ENTITY` | unset | A Home Assistant entity that says whether you are home (`person.sam`, `device_tracker.phone`): read for motion while away, beside Lineup's location and the Wi-Fi departure watch, which need no Home Assistant. |
 | `SENTINEL_DESCRIBE_MODEL` | `DRIVE_OCR_MODEL`'s | The model that describes an event's picture in one line; the picture goes to its provider. |
 | `WITHINGS_CLIENT_ID`, `WITHINGS_CLIENT_SECRET`, `WITHINGS_REFRESH_TOKEN` | unset | Weigh-ins, activity, sleep and the week's sport sessions from Withings, read-only (`scripts/withings_login.py`). |
+| `BODY_MEASUREMENTS_UNASKED` | `true` | Your weight and body measurements may come up in replies, the briefing and the recap without you asking; `false`: only when you ask. The night dreams never bring them up. |
 | `WITHINGS_LOGIN_LINK` | `false` | `withings_login`: a link to connect Withings again from the phone. Needs `PUBLIC_URL` and `<PUBLIC_URL>/v1/withings/callback` registered in the Withings app ([health.md](health.md#reconnect-from-the-phone)). |
 
 ### Mail and calendar
