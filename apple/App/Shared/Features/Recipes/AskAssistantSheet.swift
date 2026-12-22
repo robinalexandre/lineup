@@ -15,11 +15,14 @@ struct AskAssistantSheet: View {
 
     /// The recipe it was opened from: its ingredients start the list.
     let guideID: String?
+    /// Recipes have their options; a guide only asks what the person wants to do.
+    var kind = GuideKind.recipe
     @Environment(GuidesStore.self) private var store
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.dismiss) private var dismiss
     @State private var ingredients: [String] = []
     @State private var newIngredient = ""
+    @State private var subject = ""
     @State private var count = 3
     @State private var maxMinutes: Int?
     @State private var servings: Int?
@@ -32,7 +35,7 @@ struct AskAssistantSheet: View {
     @FocusState private var addsIngredient: Bool
 
     private var generated: String {
-        RecipesCopy.prompt(ingredients: ingredients, count: count, maxMinutes: maxMinutes, servings: servings)
+        kind == .guide ? RecipesCopy.guidePrompt(subject) : RecipesCopy.prompt(ingredients: ingredients, count: count, maxMinutes: maxMinutes, servings: servings)
     }
 
     private var message: Binding<String> {
@@ -48,8 +51,12 @@ struct AskAssistantSheet: View {
 
     var body: some View {
         Form {
-            ingredientsSection
-            optionsSection
+            if kind == .guide {
+                subjectSection
+            } else {
+                ingredientsSection
+                optionsSection
+            }
             messageSection
         }
         .formStyle(.grouped)
@@ -81,6 +88,20 @@ struct AskAssistantSheet: View {
     }
 
     // MARK: Sections
+
+    private var subjectSection: some View {
+        Section {
+            TextField(
+                RecipesCopy.string("recipes.ask.subject"), text: $subject,
+                prompt: Text(RecipesCopy.string("recipes.ask.subject.placeholder")), axis: .vertical)
+                .lineLimit(1...4)
+                .labelsHidden()
+        } header: {
+            Text(RecipesCopy.string("recipes.ask.subject"))
+        } footer: {
+            Text(RecipesCopy.string("recipes.guide.intro"))
+        }
+    }
 
     private var ingredientsSection: some View {
         Section {
@@ -213,7 +234,7 @@ struct AskAssistantSheet: View {
         Task {
             defer { isSending = false }
             do throws(APIError) {
-                switch try await store.ask(words, idempotencyKey: key) {
+                switch try await store.ask(words, for: kind, idempotencyKey: key) {
                 case .sent:
                     toasts.show(ToastItem(RecipesCopy.asked, symbol: "paperplane.fill", symbolColor: .hub.domainRecipes, actionTitle: nil, duration: 4))
                 case .queued:

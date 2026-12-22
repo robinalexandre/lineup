@@ -14,23 +14,27 @@ import { localValue } from '../../shared/localValue';
 /** How often a running request is asked again; tests shorten it. */
 export const assistantPoll = { ms: 3000 };
 
-function readRequest(raw: unknown): AssistantRequest | null {
+function readRequest(raw: unknown): KeptRequest | null {
   if (!raw || typeof raw !== 'object') return null;
   const request = raw as Partial<AssistantRequest>;
-  return typeof request.id === 'string' && typeof request.status === 'string' ? (request as AssistantRequest) : null;
+  return typeof request.id === 'string' && typeof request.status === 'string' ? (request as KeptRequest) : null;
 }
 
-export const assistantRequestStore = localValue<AssistantRequest | null>('lineup.assistant-request.v1', null, readRequest);
+/** The request, and whether it asked for a guide: the server does not say. */
+export type KeptRequest = AssistantRequest & { asked?: 'recipe' | 'guide' };
+
+export const assistantRequestStore = localValue<KeptRequest | null>('lineup.assistant-request.v1', null, readRequest);
 
 export function isFinished(request: AssistantRequest): boolean {
   return request.status === 'done' || request.status === 'failed';
 }
 
 /** Asks the server about the kept request until it is done; reloads the guides when it is. */
-export function useAssistantRequestPolling(): AssistantRequest | null {
+export function useAssistantRequestPolling(): KeptRequest | null {
   const request = assistantRequestStore.use();
   const queryClient = useQueryClient();
   const id = request && !isFinished(request) ? request.id : null;
+  const asked = request?.asked;
 
   useEffect(() => {
     if (!id) return;
@@ -40,7 +44,7 @@ export function useAssistantRequestPolling(): AssistantRequest | null {
       try {
         const { request: next } = await getAssistantRequest(hub, id);
         if (stopped) return;
-        assistantRequestStore.set(next);
+        assistantRequestStore.set({ ...next, asked });
         if (isFinished(next)) {
           void queryClient.invalidateQueries({ queryKey: ['guides'] });
           return;
@@ -59,7 +63,7 @@ export function useAssistantRequestPolling(): AssistantRequest | null {
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [id, queryClient]);
+  }, [id, asked, queryClient]);
 
   return request;
 }

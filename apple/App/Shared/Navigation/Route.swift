@@ -266,7 +266,7 @@ enum RecipesRoute: Hashable, Sendable {
     /// "Ajouter comme repas" on a recipe (sheet).
     case addMeal(guideID: String)
     /// "Demander à l’assistant" from the list, or from a recipe whose ingredients it starts from (sheet).
-    case askAssistant(guideID: String?)
+    case askAssistant(guideID: String?, kind: GuideKind = .recipe)
 
     var presentation: Route.Presentation {
         switch self {

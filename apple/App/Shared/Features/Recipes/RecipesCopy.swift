@@ -103,10 +103,11 @@ enum RecipesCopy {
     }
 
     /// "L’assistant cherche…", "2 nouvelles recettes de l’assistant", "L’assistant n’a pas pu répondre…".
-    static func assistantStatus(_ request: AssistantRequest, found: Int) -> String {
+    static func assistantStatus(_ request: AssistantRequest, kind: GuideKind = .recipe, found: Int) -> String {
         switch request.status {
-        case .queued, .running: string("recipes.assistant.running")
-        case .done: found > 0 ? string("recipes.assistant.done \(found)") : string("recipes.assistant.done.none")
+        case .queued, .running: kind == .guide ? string("recipes.assistant.running.guide") : string("recipes.assistant.running")
+        case .done where found == 0: string("recipes.assistant.done.none")
+        case .done: kind == .guide ? string("recipes.assistant.done.guide") : string("recipes.assistant.done \(found)")
         case .failed, .unknown: string("recipes.assistant.failed")
         }
     }
@@ -125,6 +126,12 @@ enum RecipesCopy {
         if let servings { parts.append(string("recipes.ask.prompt.servings \(servings)")) }
         parts.append(count == 1 ? string("recipes.ask.prompt.save.one") : string("recipes.ask.prompt.save.many"))
         return parts.joined(separator: " ")
+    }
+
+    /// The message for a guide; empty until the person says what they want to do.
+    static func guidePrompt(_ subject: String) -> String {
+        let subject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        return subject.isEmpty ? "" : string("recipes.ask.prompt.guide \(subject)")
     }
 
     /// The error of DESIGN §10 that a failed fetch shows.

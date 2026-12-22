@@ -1681,8 +1681,8 @@ Then an inset grouped list:
 |---|---|---|
 | Sport | `figure.strengthtraining.traditional` | "3 programmes · dernière séance mardi", or "Programmes et historique des séances" when empty. Always shown |
 | Journal alimentaire | `fork.knife` | Two mini gauges, "Aujourd'hui · 2 repas · 64 g prot", or "Rien de noté aujourd'hui", or "Repas et estimations de l’assistant" if the fetch failed. Trailing `camera.fill` button |
-| Recettes | `frying.pan` | "3 recettes". Hidden when empty |
-| Guides | `list.bullet.clipboard` | "2 guides". Hidden when empty |
+| Recettes | `frying.pan` | "3 recettes". Stays when empty, with "Tes recettes, pas à pas" |
+| Pas à pas (Guides) | `list.bullet.clipboard` | "2 guides". Stays when empty, with "Tes guides pas à pas" |
 | Rappels | `bell` | "1 maintenant" |
 | Tâches de l’assistant | `sparkles` | "2 aujourd'hui" |
 | Savoir | `point.3.connected.trianglepath.dotted` | "262 fiches · 11 groupes" (§7.12; opens with the space filter on Perso) |
@@ -3091,7 +3091,7 @@ is retired: its address (`/guides/<token>/`) redirects to the Lineup web app
 | Home: date kicker | §5 (kicker) |
 | Home: Journal tile with camera quick action and its three subtitles | §7.1 (Journal row), §5 (meal line) |
 | Home: Sport tile always shown, empty subtitle | §7.1 |
-| Home: Recettes and Guides tiles shown only when non-empty, with counts | §7.1 |
+| Home: Recettes and Pas à pas tiles always shown, with counts | §7.1 |
 | Home: Claude Code tiles Rappels and Handoffs | §6.1 (Pro hub), §7.1 (Perso Rappels) |
 | Home: offline line "les guides gardés s'ouvrent quand même" | §7.1 |
 | Category list per kind, subtitles (sessions joined / "N étapes · durée") | §7.2, §7.7 |

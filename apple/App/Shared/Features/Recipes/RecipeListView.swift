@@ -18,10 +18,19 @@ struct RecipeListView: View {
     var body: some View {
         List {
             if let banner { Section { banner.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) } }
-            if kind == .recipe, let request = store.assistantRequest {
+            if kind == .guide {
+                Section {
+                    Text(RecipesCopy.string("recipes.guide.intro"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .listRowInsets(EdgeInsets(top: 0, leading: Spacing.s, bottom: 0, trailing: Spacing.s))
+                        .listRowBackground(Color.clear)
+                }
+            }
+            if store.assistantRequestKind == kind, let request = store.assistantRequest {
                 Section {
                     AssistantRequestBanner(
-                        request: request, found: store.assistantRecipes,
+                        request: request, kind: kind, found: store.assistantGuides,
                         open: { router.open(.recipes(.overview(guideID: $0))) },
                         dismiss: { store.dismissAssistantRequest() })
                 }
@@ -35,7 +44,7 @@ struct RecipeListView: View {
         #endif
         .navigationTitle(RecipesCopy.listTitle(kind))
         .toolbar {
-            if kind == .recipe, HubCapabilities.offering(.requests) {
+            if HubCapabilities.offering(.requests) {
                 ToolbarItem(placement: .primaryAction) {
                     Button(RecipesCopy.askAssistant, systemImage: "sparkles", action: askAssistant)
                 }
@@ -44,7 +53,7 @@ struct RecipeListView: View {
         .recipeDeleteConfirmation(kind, isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             if let deleting { actions(deleting).delete() }
         }
-        .menuBarActions(\.sectionActions, SectionActions(newItem: kind == .recipe && HubCapabilities.offering(.requests) ? askAssistant : nil, refresh: { await store.refresh() }))
+        .menuBarActions(\.sectionActions, SectionActions(newItem: HubCapabilities.offering(.requests) ? askAssistant : nil, refresh: { await store.refresh() }))
         .refreshable { await store.refresh() }
         .task { await store.refresh() }
     }
@@ -57,7 +66,7 @@ struct RecipeListView: View {
         RecipeActions(id: guide.id, title: guide.title, kind: guide.kind, store: store, toasts: toasts, router: router)
     }
 
-    private func askAssistant() { router.open(.recipes(.askAssistant(guideID: nil))) }
+    private func askAssistant() { router.open(.recipes(.askAssistant(guideID: nil, kind: kind))) }
 
     @ViewBuilder
     private var content: some View {
@@ -74,7 +83,10 @@ struct RecipeListView: View {
             }
         case (let guides?, _) where guides.isEmpty:
             Section {
-                EmptyState(RecipesCopy.empty, symbol: symbol)
+                EmptyState(
+                    RecipesCopy.empty, symbol: symbol,
+                    actionTitle: HubCapabilities.offering(.requests) ? RecipesCopy.askAssistant : nil,
+                    action: askAssistant)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
