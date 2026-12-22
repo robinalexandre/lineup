@@ -81,8 +81,8 @@ private struct DaySummaryRow: View {
                 }
                 Spacer(minLength: Spacing.s)
                 VStack(alignment: .trailing, spacing: Spacing.xs + Spacing.xxs) {
-                    BandGauge(content.proteinGauge(for: summary), style: .mini)
-                    BandGauge(content.energyGauge(for: summary), style: .mini)
+                    if let protein = content.proteinGauge(for: summary) { BandGauge(protein, style: .mini) }
+                    if let energy = content.energyGauge(for: summary) { BandGauge(energy, style: .mini) }
                 }
                 .frame(width: gaugeWidth)
                 Image(systemName: "chevron.forward")
@@ -113,8 +113,8 @@ private struct DaySummaryRow: View {
     }
 
     private var spokenValue: String {
-        let protein = content.proteinGauge(for: summary).state.label
-        let energy = content.energyGauge(for: summary).state.label
+        guard let protein = content.proteinGauge(for: summary)?.state.label, let energy = content.energyGauge(for: summary)?.state.label
+        else { return detail }
         return detail + ". " + MealsCopy.string("meals.a11y.row_states \(protein) \(energy)")
     }
 }
@@ -133,9 +133,11 @@ private struct ProteinStrip: View {
                 Text(MealsCopy.string("meals.previous.strip"))
                     .font(.hub.cardTitle)
                 Spacer(minLength: Spacing.s)
-                Text(MealsCopy.band(content.targets.proteinG, unit: .grams))
-                    .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                if let band = content.proteinTarget {
+                    Text(MealsCopy.band(Band(low: band.low, high: band.high), unit: .grams))
+                        .font(.hub.meta)
+                        .foregroundStyle(.secondary)
+                }
             }
             HStack(alignment: .bottom, spacing: Spacing.s) {
                 ForEach(content.strip) { day in
@@ -146,7 +148,9 @@ private struct ProteinStrip: View {
     }
 
     private func bar(_ day: MealsDayContent.StripDay) -> some View {
-        let gauge = HubCore.Gauge(value: day.proteinG, band: TargetBand(content.targets.proteinG))
+        let gauge = content.proteinTarget.map { HubCore.Gauge(value: day.proteinG, band: $0) }
+        // No target: the bars are measured against the week's highest.
+        let fill = gauge?.fillFraction ?? day.proteinG / max(content.strip.map(\.proteinG).max() ?? 0, 1)
         let isShown = day.date == content.date
         let isFuture = day.date > today
         return Button {
@@ -157,14 +161,16 @@ private struct ProteinStrip: View {
                     let height = proxy.size.height
                     ZStack(alignment: .bottom) {
                         RoundedRectangle.hub(Radius.thumbnail).fill(.fill.quaternary)
-                        Rectangle()
-                            .fill(Color.hub.gaugeBand)
-                            .frame(height: height * (gauge.bandTo - gauge.bandFrom) / 100)
-                            .offset(y: -height * gauge.bandFrom / 100)
+                        if let gauge {
+                            Rectangle()
+                                .fill(Color.hub.gaugeBand)
+                                .frame(height: height * (gauge.bandTo - gauge.bandFrom) / 100)
+                                .offset(y: -height * gauge.bandFrom / 100)
+                        }
                         if day.meals > 0 {
                             RoundedRectangle.hub(Radius.thumbnail)
-                                .fill(gauge.state.fillColor.gradient)
-                                .frame(height: max(height * gauge.fillFraction, Spacing.xs))
+                                .fill((gauge?.state.fillColor ?? Color.hub.domainMeals).gradient)
+                                .frame(height: max(height * fill, Spacing.xs))
                         }
                     }
                     .clipShape(.rect(cornerRadius: Radius.thumbnail, style: .continuous))
@@ -189,7 +195,7 @@ private struct ProteinStrip: View {
         .accessibilityLabel(Formatters.dayTitle(day.date, today: today))
         .accessibilityValue(
             day.meals > 0
-                ? MealsCopy.string("meals.a11y.strip_day \(MealsCopy.grams(day.proteinG)) \(gauge.state.label)")
+                ? gauge.map { MealsCopy.string("meals.a11y.strip_day \(MealsCopy.grams(day.proteinG)) \($0.state.label)") } ?? MealsCopy.grams(day.proteinG)
                 : MealsCopy.string("meals.a11y.strip_empty"))
         .accessibilityAddTraits(isShown ? .isSelected : [])
     }

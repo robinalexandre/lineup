@@ -29,12 +29,24 @@ final class ProjectsGatingTests: XCTestCase {
         XCTAssertTrue(Place.proHub.contains(.proProjects) && Place.proSidebar.contains(.proProjects))
     }
 
-    func testSportAndActivityAreOneLineThatStaysWithEitherFeature() {
-        XCTAssertFalse(Place.persoHub.contains(.activity) || Place.persoSidebar.contains(.activity))
-        XCTAssertTrue(capabilities(["guides"]).offers(.sport))
-        XCTAssertTrue(capabilities(["goals"]).offers(.sport))
-        XCTAssertFalse(capabilities(["dev"]).offers(.sport))
-        XCTAssertEqual(Place.parent(of: .activity), .sport)
+    func testHealthHoldsItsPlacesAndStaysWithAnyOfThem() {
+        XCTAssertEqual(Place.persoHub.first, .health)
+        XCTAssertEqual(Place.healthPlaces, [.meals, .recipes, .sport, .activity, .healthProfile])
+        XCTAssertTrue(Set(Place.healthPlaces).isDisjoint(with: Place.persoHub + Place.persoSidebar))
+        for feature in ["guides", "goals", "meals", "health_profile"] { XCTAssertTrue(capabilities([feature]).offers(.health), feature) }
+        XCTAssertFalse(capabilities(["dev"]).offers(.health))
+        XCTAssertFalse(capabilities(["goals"]).offers(.sport))
+        XCTAssertFalse(capabilities(["meals"]).offers(Place.healthProfile), "an older hub has no profile")
+        XCTAssertEqual(Place.parent(of: .activity), .activity)
+    }
+
+    func testBackFromAScreenOfHealthLeadsToHealth() {
+        let phone = Router(layout: .tabs)
+        phone.reveal(.meals(.day(nil)))
+        XCTAssertEqual(phone.stacks[.perso], [.health(.home), .meals(.day(nil))])
+        phone.reveal(.health(.profile))
+        XCTAssertEqual(phone.stacks[.perso], [.health(.home), .health(.profile)])
+        XCTAssertEqual(DeepLink("hub://health-profile", linkHost: nil), .route(.health(.profile)))
     }
 
     func testAPlanLinkOpensThePlanInItsSpace() {

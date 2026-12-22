@@ -1282,6 +1282,15 @@ extension Routes {
         public static func delete(_ id: String) -> Endpoint<NoContent> { .send(.delete, "/goals/\(segment(id))") }
     }
 
+    /// The health profile (§43). A save sends only what changed; `null` empties a field.
+    public enum HealthProfiles {
+        public static func page() -> Endpoint<HealthProfilePage> { .get("/health-profile") }
+
+        public static func save(_ patch: HealthProfilePatch) -> Endpoint<HealthProfilePage> {
+            .send(.put, "/health-profile", body: patch)
+        }
+    }
+
     /// Apple Health (§32): what the app reads from Health on an iPhone or iPad, type by type as the
     /// person allows it, sent to this hub only. A sample is kept under its id, so every write here
     /// is safe to send again.

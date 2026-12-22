@@ -153,6 +153,9 @@ extension AppModel {
                 return PlaceSummary(line: .text(parts.joined(separator: " · ")))
             }
 
+        case .health:
+            return capabilities.offers(Place.meals) ? servedSummary(of: .meals, now: now) : PlaceSummary(line: .about)
+
         case .meals:
             return summarize(bothSpaces) { overview in
                 guard let meals = overview.today.meals else { return PlaceSummary(line: .about) }
@@ -173,7 +176,7 @@ extension AppModel {
                     line: .text(today > 0 ? ShellCopy.text("shell.summary.tasks \(today)") : ShellCopy.string("shell.summary.tasks.none")))
             }
 
-        case .assistant, .places, .mails, .watches, .animalTranslation, .activity, .repos, .proProjects, .persoProjects:
+        case .assistant, .places, .mails, .watches, .animalTranslation, .activity, .healthProfile, .repos, .proProjects, .persoProjects:
             return PlaceSummary(line: .about)
 
         case .persoBanking, .proBanking:
@@ -205,10 +208,7 @@ extension AppModel {
 
     /// "3 repas · 64 g de protéines", with the protein and energy gauges.
     private static func meals(_ meals: MealsToday) -> PlaceSummary {
-        let gauges = [
-            HubCore.Gauge(value: meals.proteinG, band: TargetBand(low: meals.targets.proteinG.low, high: meals.targets.proteinG.high)),
-            HubCore.Gauge(value: meals.kcal, band: TargetBand(low: meals.targets.kcal.low, high: meals.targets.kcal.high)),
-        ]
+        let gauges = [meals.proteinGauge, meals.kcalGauge].compactMap { $0 }
         if meals.meals == 0 { return PlaceSummary(line: .text(ShellCopy.string("shell.summary.meals.none")), gauges: gauges) }
         let protein = Int(meals.proteinG.rounded())
         return PlaceSummary(

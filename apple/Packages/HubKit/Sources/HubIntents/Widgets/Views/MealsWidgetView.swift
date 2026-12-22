@@ -87,8 +87,8 @@ public struct MealsWidgetView: View {
             GaugeLine(
                 label: WidgetCopy.string("widgets.meals.protein"),
                 value: WidgetCopy.string("widgets.meals.protein.value \(Int(model.proteinG.rounded()))"),
-                target: WidgetCopy.string("widgets.meals.protein.band \(Int(model.proteinBand.low)) \(Int(model.proteinBand.high))"),
-                shortTarget: WidgetCopy.string("widgets.meals.protein.band.short \(Int(model.proteinBand.low)) \(Int(model.proteinBand.high))"),
+                target: model.proteinBand.map { WidgetCopy.string("widgets.meals.protein.band \(Int($0.low)) \(Int($0.high))") },
+                shortTarget: model.proteinBand.map { WidgetCopy.string("widgets.meals.protein.band.short \(Int($0.low)) \(Int($0.high))") },
                 gauge: model.protein,
                 showsLabel: labels
             )
@@ -96,8 +96,8 @@ public struct MealsWidgetView: View {
                 GaugeLine(
                     label: WidgetCopy.string("widgets.meals.energy"),
                     value: WidgetCopy.string("widgets.meals.kcal.value \(Int(model.kcal.rounded()))"),
-                    target: WidgetCopy.string("widgets.meals.kcal.band \(Int(model.kcalBand.low)) \(Int(model.kcalBand.high))"),
-                    shortTarget: WidgetCopy.string("widgets.meals.kcal.band.short \(Int(model.kcalBand.low)) \(Int(model.kcalBand.high))"),
+                    target: model.kcalBand.map { WidgetCopy.string("widgets.meals.kcal.band \(Int($0.low)) \(Int($0.high))") },
+                    shortTarget: model.kcalBand.map { WidgetCopy.string("widgets.meals.kcal.band.short \(Int($0.low)) \(Int($0.high))") },
                     gauge: model.energy,
                     showsLabel: labels
                 )
@@ -106,12 +106,14 @@ public struct MealsWidgetView: View {
     }
 
     private var proteinLine: String {
-        WidgetCopy.string("widgets.meals.protein.inline \(Int(model.proteinG.rounded())) \(Int(model.proteinBand.low)) \(Int(model.proteinBand.high))")
+        guard let band = model.proteinBand else { return WidgetCopy.string("widgets.meals.protein.value \(Int(model.proteinG.rounded()))") }
+        return WidgetCopy.string("widgets.meals.protein.inline \(Int(model.proteinG.rounded())) \(Int(band.low)) \(Int(band.high))")
     }
 
     #if os(iOS)
     private var circular: some View {
-        let top = model.proteinBand.high * HubCore.Gauge.headroom
+        // No target: a full ring around the figure.
+        let top = model.proteinBand.map { $0.high * HubCore.Gauge.headroom } ?? max(model.proteinG, 1)
         return SwiftUI.Gauge(value: min(model.proteinG, top), in: 0...top) {
             Image(systemName: "fork.knife")
         } currentValueLabel: {
@@ -130,9 +132,9 @@ public struct MealsWidgetView: View {
 struct GaugeLine: View {
     let label: String
     let value: String
-    let target: String
-    let shortTarget: String
-    let gauge: HubCore.Gauge
+    let target: String?
+    let shortTarget: String?
+    let gauge: HubCore.Gauge?
     var showsLabel = true
 
     var body: some View {
@@ -157,27 +159,31 @@ struct GaugeLine: View {
                     targetText(shortTarget)
                 }
             }
-            BandGauge(gauge, style: .mini)
-                .widgetAccentable()
-                .accessibilityHidden(true)
+            if let gauge {
+                BandGauge(gauge, style: .mini)
+                    .widgetAccentable()
+                    .accessibilityHidden(true)
+            }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label), \(value) \(target), \(gauge.state.label)")
+        .accessibilityLabel(["\(label), \(value)", target, gauge?.state.label].compactMap { $0 }.joined(separator: ", "))
     }
 
     private var valueText: some View {
         Text(value)
             .font(.hub.number(.headline, weight: .bold))
-            .foregroundStyle(gauge.state == .within ? Color.hub.statusOkText : Color.primary)
+            .foregroundStyle(gauge?.state == .within ? Color.hub.statusOkText : Color.primary)
             .lineLimit(1)
             .fixedSize()
     }
 
-    private func targetText(_ text: String) -> some View {
-        Text(text)
-            .font(.hub.meta)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .fixedSize()
+    @ViewBuilder private func targetText(_ text: String?) -> some View {
+        if let text {
+            Text(text)
+                .font(.hub.meta)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize()
+        }
     }
 }

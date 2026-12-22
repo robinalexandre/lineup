@@ -223,14 +223,15 @@ public struct MealsModel: TimedWidgetModel, Hashable {
     public var meals: Int
     public var proteinG: Double
     public var kcal: Double
-    public var proteinBand: TargetBand
-    public var kcalBand: TargetBand
+    /// `nil`: nobody set the target.
+    public var proteinBand: TargetBand?
+    public var kcalBand: TargetBand?
     public var dataTime: Date?
     public var now: Date
 
     public init(
         availability: WidgetAvailability = .ready, day: LocalDay, meals: Int = 0, proteinG: Double = 0, kcal: Double = 0,
-        proteinBand: TargetBand = TargetBand(low: 100, high: 125), kcalBand: TargetBand = TargetBand(low: 2300, high: 2500),
+        proteinBand: TargetBand? = TargetBand(low: 100, high: 125), kcalBand: TargetBand? = TargetBand(low: 2300, high: 2500),
         dataTime: Date? = nil, now: Date = .now
     ) {
         self.availability = availability
@@ -244,8 +245,8 @@ public struct MealsModel: TimedWidgetModel, Hashable {
         self.now = now
     }
 
-    public var protein: Gauge { Gauge(value: proteinG, band: proteinBand) }
-    public var energy: Gauge { Gauge(value: kcal, band: kcalBand) }
+    public var protein: Gauge? { proteinBand.map { Gauge(value: proteinG, band: $0) } }
+    public var energy: Gauge? { kcalBand.map { Gauge(value: kcal, band: $0) } }
 }
 
 /// "Séance": the week and what comes next.

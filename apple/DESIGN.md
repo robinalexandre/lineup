@@ -341,7 +341,7 @@ trapped and restored on close.
 `hub://log/<id>` (a logged session, in its log form §7.6; the assistant's `add_workout_session` link),
 `hub://workout/<guideId>/<sessionIndex>`, `hub://meals/<date>?new=photo|text`,
 `hub://timers`, `hub://note/<id>` (a fiche of Savoir, §7.12),
-`hub://portrait` (what the assistant knows of you) and `hub://dreams` (its nights), both
+`hub://health-profile` (Mon profil, under Santé), `hub://portrait` (what the assistant knows of you) and `hub://dreams` (its nights), both
 under the assistant's tab (§3.1), `hub://places` (Lieux: the last row of Perso on iPhone,
 its sidebar item on Mac, `/places` on the web),
 `hub://repos` (the followed repositories; `hub://repos/<account>?q=` opens an account's
@@ -1679,15 +1679,35 @@ Then an inset grouped list:
 
 | Row | Symbol (domain tint) | Summary |
 |---|---|---|
-| Sport | `figure.strengthtraining.traditional` | "3 programmes · dernière séance mardi", or "Programmes et historique des séances" when empty. Always shown |
-| Journal alimentaire | `fork.knife` | Two mini gauges, "Aujourd'hui · 2 repas · 64 g prot", or "Rien de noté aujourd'hui", or "Repas et estimations de l’assistant" if the fetch failed. Trailing `camera.fill` button |
-| Recettes | `frying.pan` | "3 recettes". Stays when empty, with "Tes recettes, pas à pas" |
+| Santé | `heart.text.square` | The food journal's summary (two mini gauges, "Aujourd'hui · 2 repas · 64 g prot") and its trailing `camera.fill` button; "Repas, recettes, sport et ton profil" without the journal |
 | Pas à pas (Guides) | `list.bullet.clipboard` | "2 guides". Stays when empty, with "Tes guides pas à pas" |
 | Rappels | `bell` | "1 maintenant" |
 | Tâches de l’assistant | `sparkles` | "2 aujourd'hui" |
 | Savoir | `point.3.connected.trianglepath.dotted` | "262 fiches · 11 groupes" (§7.12; opens with the space filter on Perso) |
 
 Offline with a cache: footer "Hors ligne : les guides gardés s'ouvrent quand même."
+
+**Santé** holds what is about the person's body, on every device. iPhone: a pushed screen,
+today first (calories and protein, each with its gauge when a target is set, and the steps),
+then the rows below. Mac: a group that opens inside Perso in the sidebar, with the same rows.
+A deep link to one of them lands on it with Santé under it.
+
+| Row | Symbol (domain tint) | Summary |
+|---|---|---|
+| Journal alimentaire | `fork.knife` | Two mini gauges, "Aujourd'hui · 2 repas · 64 g prot", or "Rien de noté aujourd'hui", or "Repas et estimations de l’assistant" if the fetch failed. Trailing `camera.fill` button |
+| Recettes | `frying.pan` | "3 recettes". Stays when empty, with "Tes recettes, pas à pas" |
+| Sport | `figure.strengthtraining.traditional` | "3 programmes · dernière séance mardi", or "Programmes et historique des séances" when empty |
+| Activité et objectifs | `figure.walk` | "Tes objectifs et ta semaine en un coup d’œil" |
+| Mon profil | `person.text.rectangle` | "Poids, but et objectifs du jour". Only when the hub lists `health_profile` |
+
+**Mon profil** is one form with Enregistrer in the bar: À propos de toi (a weight a scale
+measured is shown, not typed), Ton objectif, Objectifs du jour (low and high; the server's own
+figures stand in grey until the person types theirs), the suggestion with "Utiliser cette
+suggestion" (it fills the fields, nothing is saved before Enregistrer), and whether the
+assistant may bring up the weight unasked. It says it is an estimate, not medical advice.
+
+**A target nobody set** has no gauge, no band and no state word anywhere (journal, Santé,
+Aujourd'hui, widget): the figure alone, and "Régler tes objectifs" in the journal and Santé.
 
 ### 7.2 Sport
 

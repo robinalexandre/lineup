@@ -222,6 +222,7 @@ struct ShellSidebar: View {
     @Environment(AppModel.self) private var model
     @State private var proExpanded = true
     @State private var persoExpanded = true
+    @State private var healthExpanded = true
 
     var body: some View {
         @Bindable var router = model.router
@@ -234,8 +235,20 @@ struct ShellSidebar: View {
                 }
             }
             let perso = model.capabilities.offers(Space.perso) ? Place.persoSidebar.filter(isShown) : []
-            if !perso.isEmpty {
+            let health = model.capabilities.offers(Space.perso) ? Place.healthPlaces.filter(isShown) : []
+            if !perso.isEmpty || !health.isEmpty {
                 Section(ShellCopy.hub(.perso), isExpanded: $persoExpanded) {
+                    if !health.isEmpty {
+                        DisclosureGroup(isExpanded: $healthExpanded) {
+                            ForEach(health, id: \.self, content: row)
+                        } label: {
+                            Label {
+                                Text(Place.health.title)
+                            } icon: {
+                                Image(systemName: Place.health.symbol).foregroundStyle(Place.health.tint)
+                            }
+                        }
+                    }
                     ForEach(perso, id: \.self, content: row)
                 }
             }

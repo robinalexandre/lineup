@@ -8088,6 +8088,35 @@
         }
       }
     },
+    "settings.meals.footer.profile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set in Perso › Health › My profile, the same on all your devices."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se ajustan en Perso › Salud › Mi perfil y son los mismos en todos tus dispositivos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se règlent dans Perso › Santé › Mon profil, les mêmes sur tous tes appareils."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“个人 › 健康 › 我的资料”中设置，所有设备上都相同。"
+          }
+        }
+      }
+    },
     "settings.meals.protein" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8171,6 +8200,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "每日目标"
+          }
+        }
+      }
+    },
+    "settings.meals.unset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not set"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin fijar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non réglé"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未设置"
           }
         }
       }

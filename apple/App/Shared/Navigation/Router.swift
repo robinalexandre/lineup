@@ -353,7 +353,9 @@ final class Router {
                 let target = Tab(hub)
                 tab = target
                 let list = place.route(from: hub)
-                stacks[target] = route == list || route.isList ? [route] : [list, route]
+                // A screen of Santé has its list under it, so Back leads there.
+                let above: [Route] = Place.healthPlaces.contains(place) ? [Place.health.route()] : []
+                stacks[target] = above + (route == list || route.isList ? [route] : [list, route])
             }
         }
     }
@@ -436,7 +438,7 @@ extension Route {
         case .sport(.home), .sport(.history), .recipes(.list), .meals(.day), .knowledge(.home), .search: true
         // The assistant's card is the list of its screens: on the open Duo it takes the list
         // pane, Back leading to the chat, and the screen it opens shows beside it.
-        case .settings(.assistantHome), .settings(.assistantCard), .settings(.placesHome), .settings(.mailsHome), .watches(.list), .activity, .animalTranslation, .projects(.list), .banking(.accounts), .chat(.threads): true
+        case .settings(.assistantHome), .settings(.assistantCard), .settings(.placesHome), .settings(.mailsHome), .watches(.list), .activity, .health, .animalTranslation, .projects(.list), .banking(.accounts), .chat(.threads): true
         default: false
         }
     }

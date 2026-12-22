@@ -5,8 +5,16 @@
 | **What it does** | Keeps what you say about yourself (weight, height, year of birth, sex, usual activity, goal) and the day's calories and protein you aim for. The food journal is measured against your figures, not general ones. |
 | **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. Every field is optional. |
 | **Settings** | None to turn it on. `MEALS_KCAL_TARGET`, `MEALS_PROTEIN_TARGET_G`, `MEALS_GOAL` and `BODY_MEASUREMENTS_UNASKED` hold until you say otherwise in the app ([settings.md](settings.md#food-journal)). |
-| **Check it works** | `GET /hub/v1/about` lists `health_profile`; `PUT /hub/v1/health-profile` with a target changes the next `GET /hub/v1/meals`. |
+| **Check it works** | `GET /hub/v1/about` lists `health_profile`; `PUT /hub/v1/health-profile` with a target changes the next `GET /hub/v1/meals`. In the app: Perso, then Health, then My profile. |
 | **Verified** | The test suite only, against a simulated app; the formulas against figures worked out by hand. |
+
+## In the app
+
+Perso has a **Health** section with everything about your body: the food journal, the
+recipes, sport, activity and goals, and **My profile**, where you fill in the above. On
+iPhone it is one row that opens on today against your targets; on the Mac and the web it is
+a group of the sidebar. My profile needs a server from 1.23.0; the rest shows with an older
+one too.
 
 ## Your targets
 

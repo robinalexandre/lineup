@@ -272,6 +272,13 @@ public struct MealTargets: Codable, Hashable, Sendable {
     }
 }
 
+extension MealTargets {
+    /// The band to draw: `nil` for a target nobody set.
+    func shown(_ name: String, _ band: KeyPath<MealTargets, Band>, set: [String]?) -> Band? {
+        set?.contains(name) ?? true ? self[keyPath: band] : nil
+    }
+}
+
 /// The meal line of Today: "2 repas · 64 g prot".
 public struct MealsToday: Codable, Hashable, Sendable {
     public var date: LocalDay
@@ -279,17 +286,24 @@ public struct MealsToday: Codable, Hashable, Sendable {
     public var proteinG: Double
     public var kcal: Double
     public var targets: MealTargets
+    /// As `MealsDay.targetsSet`.
+    public var targetsSet: [String]?
 
-    public init(date: LocalDay, meals: Int = 0, proteinG: Double = 0, kcal: Double = 0, targets: MealTargets = MealTargets()) {
+    public init(
+        date: LocalDay, meals: Int = 0, proteinG: Double = 0, kcal: Double = 0, targets: MealTargets = MealTargets(),
+        targetsSet: [String]? = nil
+    ) {
         self.date = date
         self.meals = meals
         self.proteinG = proteinG
         self.kcal = kcal
         self.targets = targets
+        self.targetsSet = targetsSet
     }
 
     enum CodingKeys: String, CodingKey {
         case date, meals, kcal, targets
+        case targetsSet = "targets_set"
         case proteinG = "protein_g"
     }
 }

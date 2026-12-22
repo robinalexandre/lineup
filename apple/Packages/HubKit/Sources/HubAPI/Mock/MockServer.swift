@@ -158,6 +158,7 @@ public actor MockServer: HubTransport {
         case "watches": return try watchesRoute(request, parts: parts)
         case "automations": return try automationsRoute(request, parts: parts)
         case "goals", "activity": return try goalsRoute(request, parts: parts)
+        case "health-profile": return try healthProfileRoute(request, parts: parts)
         case "usage": return try usageRoute(request, parts: parts)
         case "projects": return try projectsRoute(request, parts: parts)
         case "accounts": return try accountsRoute(request, parts: parts)
