@@ -1,0 +1,64 @@
+name: Coder CLI
+
+# Once a week, the newest CLI the coding jobs and the subscription engine run (and its SDK),
+# out for two days at least: its pins are written on one branch, kept up to date, and an
+# issue gives the link that opens the pull request. A person opens it, so CI runs on it and
+# nothing here needs the right to open or approve one. Only the repository's own script
+# runs, standard library alone: nothing it downloads is executed.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency: coder-cli
+
+jobs:
+  bump:
+    if: github.repository == 'robinalexandre/lineup'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: chore/deps/coder-cli
+      TITLE: "chore(deps): bump the coder CLI"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Write the newest pins
+        id: pins
+        run: |
+          changed=$(python3 scripts/engine_pins.py claude-code --latest)
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "${changed:-Already on the newest version.}"
+      - name: Push them and say so
+        if: steps.pins.outputs.changed != ''
+        env:
+          CHANGED: ${{ steps.pins.outputs.changed }}
+        run: |
+          if git fetch -q origin "$BRANCH" 2>/dev/null \
+            && git merge-base --is-ancestor origin/main FETCH_HEAD \
+            && git diff --quiet FETCH_HEAD; then
+            echo "The branch already has them."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -q -C "$BRANCH"
+          git commit -qam "$TITLE" -m "$CHANGED"
+          git push -q --force origin "$BRANCH"
+          number=$(gh issue list --state open --app github-actions --search "in:title \"$TITLE\"" \
+            --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            url=$(gh issue create --title "$TITLE" --body "$CHANGED" \
+              --assignee "$GITHUB_REPOSITORY_OWNER")
+            number=${url##*/}
+          fi
+          link=$(jq -rn --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" \
+            --arg title "$TITLE" --arg body "Closes #$number"$'\n\n'"$CHANGED" \
+            '"https://github.com/\($repo)/compare/main...\($branch)?quick_pull=1&title=\($title|@uri)&body=\($body|@uri)"')
+          gh issue edit "$number" --body "$CHANGED is out. [Open the pull request]($link), then merge it once CI is green."
