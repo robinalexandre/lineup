@@ -648,7 +648,7 @@ async def test_after_web_pages_the_browser_reads_from_site_to_site_too(browser, 
 
 async def test_the_browser_counts_the_sites_the_agent_chooses_too(browser, ctx):
     ctx.read_page("www.harbour.example")
-    ctx.free_hosts = {f"site{n}.example" for n in range(6)}
+    ctx.free_hosts = {f"site{n}.example" for n in range(25)}
     open_page = tools(browser)["browser_open"]
     with pytest.raises(ToolError, match="only trusted sites"):
         await open_page.handler({"url": "https://www.club.example/calendar/"}, ctx)
@@ -656,7 +656,7 @@ async def test_the_browser_counts_the_sites_the_agent_chooses_too(browser, ctx):
     await open_page.handler(
         {"url": "https://www.revenue.gov.example/"}, ctx
     )  # trusted, not counted
-    assert ctx.free_hosts == {f"site{n}.example" for n in range(6)}
+    assert ctx.free_hosts == {f"site{n}.example" for n in range(25)}
 
 
 async def test_no_plain_addresses_once_a_logged_in_site_was_shown(browser, ctx):
