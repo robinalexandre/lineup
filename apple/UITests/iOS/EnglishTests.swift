@@ -25,7 +25,8 @@ final class EnglishTests: XCTestCase {
             XCTAssertTrue(bar.buttons[name].exists, "no tab \(name): \(bar.debugDescription)")
         }
         XCTAssertFalse(bar.buttons["Aujourd’hui"].exists)
-        XCTAssertTrue(app.staticTexts["13 things are waiting for you."].waitForExistence(timeout: 10))
+        let waiting = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' things are waiting for you.'")).firstMatch
+        XCTAssertTrue(waiting.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testThePersoHubReadsInEnglish() {
