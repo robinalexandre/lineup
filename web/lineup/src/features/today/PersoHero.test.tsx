@@ -46,7 +46,17 @@ function withSchedule(schedule: WorkoutSchedule) {
   return { ...fixtures.overview, today: { ...fixtures.overview.today, workout_schedule: schedule } };
 }
 
-function timer(partial: Partial<KitchenTimer> & { key: string; label: string }): KitchenTimer {
+describe('the meals row', () => {
+  it('draws no band for a target nobody set, and links to the profile', async () => {
+    const meals = { ...fixtures.overview.today.meals!, meals: 2, targets_set: ['protein_g'] };
+    open({ 'GET /hub/v1/overview': { body: { ...fixtures.overview, today: { ...fixtures.overview.today, meals } } } });
+    const link = await screen.findByRole('link', { name: 'Fixer un objectif dans Mon profil' });
+    expect(link).toHaveAttribute('href', '/lineup/health/profile');
+    expect(document.querySelectorAll('.today-gauge .gauge')).toHaveLength(1);
+  });
+});
+
+function timer(partial:Partial<KitchenTimer> & { key: string; label: string }): KitchenTimer {
   const now = Date.now();
   return { guide: null, guideId: null, total: 600, end: now + 240_000, remaining: null, done: false, created: now, ...partial };
 }

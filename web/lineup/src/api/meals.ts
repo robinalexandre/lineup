@@ -88,6 +88,8 @@ export interface MealsResponse {
   advice?: Advice | null;
   advising?: boolean;
   targets: { protein_g: [number, number]; kcal: [number, number] };
+  /** The targets someone set; for the others `targets` holds a general figure. Absent from an older server. */
+  targets_set?: string[];
   moments: Record<string, string>;
   days: MealDay[];
 }

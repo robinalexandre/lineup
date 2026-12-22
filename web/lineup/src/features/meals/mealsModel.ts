@@ -116,6 +116,20 @@ export function bandText(band: [number, number], unit: 'g' | 'kcal'): string {
 
 export type GaugeWord = 'under' | 'within' | 'over';
 
+/** The bands to draw: null for a target nobody set. */
+export interface Bands {
+  protein_g: [number, number] | null;
+  kcal: [number, number] | null;
+}
+
+/** An older server names no `targets_set`: its targets are all drawn. */
+export function bandsOf(targets: { protein_g: [number, number]; kcal: [number, number] }, set?: string[]): Bands {
+  return {
+    protein_g: !set || set.includes('protein_g') ? targets.protein_g : null,
+    kcal: !set || set.includes('kcal') ? targets.kcal : null,
+  };
+}
+
 export const HEADROOM = 1.25;
 
 export interface GaugeFigures {

@@ -9,6 +9,7 @@ const NNBSP = ' ';
 const fr = {
   title: 'Journal alimentaire',
   loading: 'Chargement du journal',
+  setTarget: 'Fixer un objectif dans Mon profil',
 
   day: {
     today: 'Aujourd’hui',
@@ -209,6 +210,7 @@ const meals = (n: number) => `${n} ${pluralEn(n, 'meal', 'meals')}`;
 const en: typeof fr = {
   title: 'Food journal',
   loading: 'Loading the journal',
+  setTarget: 'Set a target in My profile',
 
   day: {
     today: 'Today',
@@ -410,6 +412,7 @@ const comidas = (n: number) => `${n} ${pluralEs(n, 'comida', 'comidas')}`;
 const es: typeof fr = {
   title: 'Diario de comidas',
   loading: 'Cargando el diario',
+  setTarget: 'Fijar un objetivo en Mi perfil',
 
   day: {
     today: 'Hoy',
@@ -610,6 +613,7 @@ const es: typeof fr = {
 const zh: typeof fr = {
   title: '饮食日志',
   loading: '正在加载日志',
+  setTarget: '在“我的资料”中设置目标',
 
   day: {
     today: '今天',

@@ -149,6 +149,8 @@ export interface MealsToday {
   protein_g: number;
   kcal: number;
   targets: { protein_g: [number, number]; kcal: [number, number] };
+  /** As in `GET /meals`; absent from an older server. */
+  targets_set?: string[];
 }
 
 export interface LastWorkout {

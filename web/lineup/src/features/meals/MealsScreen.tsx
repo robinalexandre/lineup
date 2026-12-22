@@ -5,10 +5,12 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isHubError } from '../../api/errors';
 import type { Meal } from '../../api/meals';
 import type { LocalDay } from '../../api/types';
+import { paths } from '../../app/links';
+import { offers } from '../../shared/assistant';
 import { Banner, EmptyState } from '../../design/components';
 import { Icon } from '../../design/Icon';
 import { commonCopy, errorMessage } from '../../shared/copy';
@@ -21,7 +23,7 @@ import { CorrectionDialog } from './CorrectionDialog';
 import { MealCalendar } from './MealCalendar';
 import { MealCard } from './MealCard';
 import { MealSheet } from './MealSheet';
-import { addDays, adviceView, dayContent, dayTitle, estimateState, fullDate, isLocalDay, localDay } from './mealsModel';
+import { addDays, adviceView, bandsOf, dayContent,dayTitle, estimateState, fullDate, isLocalDay, localDay } from './mealsModel';
 import { imageOf } from './photo';
 import { PhotoViewer } from './PhotoViewer';
 import { dayPath, PreviousDays } from './PreviousDays';
@@ -196,10 +198,16 @@ export function MealsScreen() {
       );
     }
   } else {
+    const bands = bandsOf(data!.targets, data!.targets_set);
     body = (
       <>
-        {content.meals.length > 0 ? <TotalsCard totals={content.totals} targets={data!.targets} corrected={content.corrected} /> : null}
+        {content.meals.length > 0 ? <TotalsCard totals={content.totals} targets={bands} corrected={content.corrected} /> : null}
         <AdviceCard view={adviceView(data!, content.meals.length)} readOnly={readOnly} onAsk={actions.advise} />
+        {(!bands.kcal || !bands.protein_g) && offers('health_profile') ? (
+          <Link className="button button--plain meals-target-link" to={paths.healthProfile()}>
+            {copy.setTarget}
+          </Link>
+        ) : null}
         {addRow}
         {content.meals.length === 0 ? (
           <EmptyState>{isToday ? copy.empty.today : copy.empty.other}</EmptyState>
@@ -280,7 +288,7 @@ export function MealsScreen() {
       </div>
       {content && data ? (
         <aside className="meals__previous">
-          <PreviousDays content={content} targets={data.targets} today={today} />
+          <PreviousDays content={content} targets={bandsOf(data.targets, data.targets_set)} today={today} />
         </aside>
       ) : null}
 

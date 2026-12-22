@@ -5,7 +5,7 @@ import { BandGauge } from '../../design/BandGauge';
 import { Icon } from '../../design/Icon';
 import { number } from '../../shared/format';
 import { mealsCopy as copy } from './copy';
-import { bandText, estimateStatus, gauge, gaugeWord, grams, kcal, type GaugeWord } from './mealsModel';
+import { bandText, estimateStatus, gauge, gaugeWord, grams, kcal, type Bands, type GaugeWord } from './mealsModel';
 
 export function TotalsCard({
   totals,
@@ -13,7 +13,7 @@ export function TotalsCard({
   corrected,
 }: {
   totals: MealTotals;
-  targets: { protein_g: [number, number]; kcal: [number, number] };
+  targets: Bands;
   corrected: number;
 }) {
   const status = estimateStatus(totals, corrected);
@@ -49,26 +49,26 @@ export function TotalsCard({
   );
 }
 
-function GaugeBlock({ title, value, unit, band }: { title: string; value: number; unit: 'g' | 'kcal'; band: [number, number] }) {
-  const figures = gauge(value, band);
+function GaugeBlock({ title, value, unit, band }: { title: string; value: number; unit: 'g' | 'kcal'; band: [number, number] | null }) {
+  const state = band ? gauge(value, band).state : null;
   const valueText = unit === 'g' ? grams(value) : kcal(value);
-  const caption = bandText(band, unit);
+  const caption = band ? bandText(band, unit) : null;
   return (
     <div
       className="meals-gauge"
       role="group"
-      aria-label={copy.gauge.spoken(title, valueText, gaugeWord(figures.state), caption)}
+      aria-label={state && caption ? copy.gauge.spoken(title, valueText, gaugeWord(state), caption) : `${title}, ${valueText}`}
     >
       <div className="meals-gauge__head" aria-hidden="true">
         <span className="t-headline">{title}</span>
-        <StateWord state={figures.state} />
+        {state ? <StateWord state={state} /> : null}
       </div>
       <div className="meals-gauge__value" aria-hidden="true">
         <span className="meals-gauge__number t-rounded">{number(value)}</span>
         <span className="meals-gauge__unit t-rounded">{unit === 'g' ? copy.unit.gShort : copy.unit.kcalShort}</span>
-        <span className="meals-gauge__band t-caption t-secondary">{caption}</span>
+        {caption ? <span className="meals-gauge__band t-caption t-secondary">{caption}</span> : null}
       </div>
-      <BandGauge value={value} low={band[0]} high={band[1]} size="regular" label={`${title}, ${valueText}`} />
+      {band ? <BandGauge value={value} low={band[0]} high={band[1]} size="regular" label={`${title}, ${valueText}`} /> : null}
     </div>
   );
 }
