@@ -117,6 +117,7 @@ HELPERS = frozenset(
         "tools.livebox",
         "tools.mcp_client",
         "tools.memory_notes",
+        "tools.outside_fetch",
         "tools.place_names",
         "tools.ridexp",
         "tools.tunnel",

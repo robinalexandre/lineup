@@ -158,6 +158,10 @@ class ToolContext:
         self.web_read = False
         # Web searches this request ran: a few may follow public pages (tools/web.py).
         self.searches = 0
+        # Pages this request asked of Anthropic's web fetch (tools/web_pages.py).
+        self.outside_reads = 0
+        # The pages it tried and which way, for the journal (note_visit).
+        self.visits: list[dict[str, Any]] = []
         # Addresses the content read in this request put forward (a page's links and the
         # sites it names, a search answer's sources). Written by others before anything of
         # this request reached them, so opening one can't carry its data out.
@@ -328,6 +332,16 @@ class ToolContext:
     def tainted(self, value: bool) -> None:
         self.private_read = bool(value)
 
+    def note_visit(self, url: str, via: str, ok: bool | None = None) -> dict[str, Any]:
+        """A page tried through "reader", "anthropic" or "browser". The journal keeps it even
+        once others' content was read, so only the site's own name is noted: the labels
+        before it and the path could repeat that content."""
+        visit: dict[str, Any] = {"site": site_name(url), "via": via}
+        if ok is not None:
+            visit["ok"] = ok
+        self.visits.append(visit)
+        return visit
+
     def read_page(self, host: str) -> None:
         self.page_hosts.add(host.lower().rstrip("."))
 
@@ -381,6 +395,19 @@ def bare_name(name: str) -> str:
 
 def _bare(host: str) -> str:
     return host.lower().rstrip(".").removeprefix("www.")
+
+
+def site_name(url: str) -> str:
+    """The site an address is on ("example.com", "example.co.uk"), or "" when it names none
+    (an IP address, a malformed address)."""
+    try:
+        labels = (urlsplit(url).hostname or "").rstrip(".").split(".")
+    except ValueError:
+        return ""
+    if len(labels) < 2 or not labels[-1].isalpha():
+        return ""
+    second_level = len(labels[-1]) == 2 and len(labels[-2]) <= 3
+    return ".".join(labels[-3 if second_level else -2 :])
 
 
 def _address(host: str, path: str) -> str:

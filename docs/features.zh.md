@@ -271,6 +271,7 @@ iPhone、iPad 和 Mac 版已上架 App Store，网页版也可以用：「今天
 - **网页搜索**: 用任何模型从网上找答案：Claude 自带的搜索、DuckDuckGo、Brave 或 Tavily。 _内置._ [了解更多](web.md#search) <!-- tools: web -->
 - **你自己的搜索引擎**: 在助手旁边运行一个 SearXNG 容器。 _可选: Docker._ [了解更多](web.md#search)
 - **网页**: 读取公开网页和文档，可以从一个网站跳到另一个网站。 _内置._ [了解更多](web.md#reading-pages) <!-- tools: web_pages; hub: web_pages -->
+- **拒绝服务器访问的网页**: 阅读器读不到的网页，会先交给 Anthropic 的 web fetch 读取，再轮到远程浏览器。 _可选: Anthropic 的 API._ [了解更多](web.md#reading-pages) <!-- tools: outside_fetch -->
 - **识破恶意网页**: 一个对助手“说话”的网页会让自由浏览立即结束；读过私人内容后，你所在国家的公共服务网站依然可以打开。 _内置._ [了解更多](web.md#reading-pages) <!-- tools: web_pages -->
 - **调查**: 照片或文档的元数据、以图搜图、一个域名何时由谁注册及其存档、在地图上找到的地点。 _可选: 在设置中打开._ [了解更多](web.md#investigations) <!-- tools: osint; hub: investigations -->
 - **公开数据**: 法国的开放数据平台，只读，适用于住在法国的你。 _可选: 家在法国._ [了解更多](web.md) <!-- tools: data_gouv; connectors: data_gouv -->

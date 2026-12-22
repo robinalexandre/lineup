@@ -131,7 +131,7 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-315 features in 18 categories, each in a line here:
+316 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
 - **It remembers, and you see it all** (14): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
@@ -145,14 +145,14 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Weather & outdoors** (9): Weather anywhere, wind per spot, surf per beach, dry windows for a ride or a hike, the wind measured now, tides, and a message when a good window is coming.
 - **Food & health** (17): A food journal from a photo, workout programmes and their runner, recipes with timers, Withings weight, sleep, heart and sport, all kept on your server.<br><img src="docs/images/features/health.webp" width="420" alt="Food &amp; health">
 - **Reminders & tasks** (7): Scheduled tasks that stay quiet when there is nothing new, reminders on your phone, in a repository or in Apple Reminders.<br><img src="docs/images/features/tasks.webp" width="420" alt="Reminders &amp; tasks">
-- **Web & browser** (24): Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.<br><img src="docs/images/features/web.webp" width="420" alt="Web &amp; browser">
+- **Web & browser** (25): Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.<br><img src="docs/images/features/web.webp" width="420" alt="Web &amp; browser">
 - **Work & code** (71): For people who code: your Claude Code sessions followed and driven from your phone (a screenshot marked up with numbered pins, boxes and arrows goes with its notes), pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
 - **Money** (8): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
 - **Apps & services** (4): Apple Notes and the iCloud login, any service with an MCP server.
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
 - **Self-hosting** (21): A wizard, any model or your Claude subscription, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 315 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 316 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -236,7 +236,7 @@ Each feature adds its own rules on top, described on its page:
 | [Mail and calendar](docs/mail-calendar.md#what-the-agent-does) | Folders are opened read-only and nothing is marked read. Writing is off until you turn it on; even then no email is ever deleted, and a draft is sent only on your tap on that exact email, where you turned sending on. A folder suggested for an email moves it only on your tap, exactly as shown, or under a rule you gave for the whole folder (never for an email that speaks to an assistant; a rule for one sender only proposes, as a From can be forged); never in a task. |
 | [Home devices](docs/home-devices.md#safety) | A door opens only with proof only you have (an authenticator code, letters of a secret phrase) or your yes. What a lock's log, a camera, a scale report is your data: after reading it a search waits. The router is only read; the names it lists are others' text. Waking or turning a camera never runs in a task, and waits for your go after a read. |
 | [File drives](docs/drives.md#what-the-agent-does) | Reading a file taints like an email. No file is ever replaced; a deletion needs your own message and keeps a copy first. A drive can be read-only. |
-| [Web pages and investigations](docs/web.md) | After web content, the agent follows what pages put forward and plain addresses; a page that hides words for an assistant ends free navigation. A photo goes online for a reverse image search only if you sent it, without its metadata, for 15 minutes at an unguessable address. Never to identify a private person. |
+| [Web pages and investigations](docs/web.md) | After web content, the agent follows what pages put forward and plain addresses; a page that hides words for an assistant ends free navigation. With an Anthropic API key, the address of a public page the reader doesn't get is sent to Anthropic's web fetch, with nothing of the conversation. A photo goes online for a reverse image search only if you sent it, without its metadata, for 15 minutes at an unguessable address. Never to identify a private person. |
 | [Documents](docs/documents.md#what-it-may-and-may-not-do) | PDFs and drawings are rendered with nothing to load but the conversation's own images. Code runs in the provider's sandbox, never on your machine. |
 | [The app's chat](docs/hub-api.md#20-chat) | Only paired apps reach it. What waits for your go runs only on an app's explicit approval of each action's exact version (number and rev, single use, 14 days); words in a message never approve there. Files and voice messages are others' words for the taint rules, as in the other chats. |
 | [Chat channels](docs/chat.md) | Only you reach the agent: one WhatsApp chat, or the Telegram private chats you listed. A forwarded or quoted message, a file, a group's messages are others' words. With voice replies on, the spoken part of a reply goes to ElevenLabs; a forwarded voice message is never answered aloud. |

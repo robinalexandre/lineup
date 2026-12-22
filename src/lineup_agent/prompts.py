@@ -523,7 +523,9 @@ def _daily_help(cfg: PromptConfig) -> str:
         )
     if "browser_open" in t:
         reader = (
-            " A page open_web_page shows empty (it needs JavaScript) opens there too."
+            " For a public page, call open_web_page first, whatever the site: refused by it, "
+            "the reader tries other ways in by itself. Open a public page here only when "
+            "its result says so, or to click and type in it."
             if "open_web_page" in t
             else ""
         )

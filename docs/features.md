@@ -273,6 +273,7 @@ Search with any model, pages read from site to site, hostile pages caught, inves
 - **Web search**: answers from the web with any model: Claude's own search, DuckDuckGo, Brave or Tavily. _Built in._ [More](web.md#search) <!-- tools: web -->
 - **Your own search engine**: a SearXNG container next to the agent. _Optional: Docker._ [More](web.md#search)
 - **Web pages**: public pages and documents read, from site to site. _Built in._ [More](web.md#reading-pages) <!-- tools: web_pages; hub: web_pages -->
+- **Pages that refuse servers**: a page the reader doesn't get is asked of Anthropic's web fetch, before the remote browser. _Optional: the Anthropic API._ [More](web.md#reading-pages) <!-- tools: outside_fetch -->
 - **Hostile pages caught**: a page that speaks to an assistant ends free navigation; your country's public-service sites stay open after a private read. _Built in._ [More](web.md#reading-pages) <!-- tools: web_pages -->
 - **Investigations**: a photo's or a document's metadata, a reverse image search, when and with whom a domain was registered and its archives, a place found on the map. _Optional: turned on in the settings._ [More](web.md#investigations) <!-- tools: osint; hub: investigations -->
 - **Public data**: France's open data platform, read-only, when you live in France. _Optional: home in France._ [More](web.md) <!-- tools: data_gouv; connectors: data_gouv -->

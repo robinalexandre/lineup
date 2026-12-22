@@ -786,6 +786,9 @@ class Settings(BaseSettings):
     # Opening public pages and downloading public documents (no logins). Private and
     # internal addresses are always refused.
     web_pages_enabled: bool = True
+    # A page our reader doesn't get is asked of Anthropic's web fetch before the remote
+    # browser. Needs LLM_PROVIDER=anthropic and its API key; costs the page's tokens.
+    web_fetch_fallback: bool = True
     # After a request read emails, files or other private content, the only sites it can
     # still open (a URL can carry data out) are the public services of HOME_COUNTRY
     # (tools/web_pages.py, PUBLIC_SERVICES) plus these domains, subdomains included.

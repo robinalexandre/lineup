@@ -616,7 +616,7 @@ def refused_search_registry():
 async def test_a_search_refused_before_it_ran_does_not_stop_the_corrected_one():
     fake = FakeLLM(
         [
-            tool_response(("t1", "search", {"query": "price tuning piano recalibration"})),
+            tool_response(("t1", "search", {"query": "price tuning piano samtaylorhome"})),
             tool_response(("t2", "search", {"query": "price tuning piano"})),
             tool_response(("t3", "search", {"query": "price boiler service"})),
             text_response("About 40 per hour."),
@@ -624,7 +624,7 @@ async def test_a_search_refused_before_it_ran_does_not_stop_the_corrected_one():
     )
     agent = make_agent(fake, refused_search_registry())
     conv = Conversation(id="c")
-    conv.messages.append({"role": "assistant", "content": "Tuning, then recalibration."})
+    conv.messages.append({"role": "assistant", "content": "The account is samtaylorhome."})
 
     await agent.ask(conv, "Search the price for the floor", display="chat")
 
@@ -1252,19 +1252,19 @@ async def test_the_engine_turn_is_tainted_by_a_web_search_too():
 async def test_the_engine_lets_a_corrected_search_follow_a_refused_one():
     engine = FakeEngine(
         [
-            ("search", {"query": "price tuning piano recalibration"}),
+            ("search", {"query": "price tuning piano samtaylorhome"}),
             ("search", {"query": "price tuning piano"}),
         ],
         "About 40 per hour.",
     )
     agent = make_agent(FakeLLM([]), refused_search_registry(), engine=engine)
     conv = Conversation(id="c")
-    conv.messages.append({"role": "assistant", "content": "Tuning, then recalibration."})
+    conv.messages.append({"role": "assistant", "content": "The account is samtaylorhome."})
 
     await agent.ask(conv, "Search the price for the floor", display="chat")
 
     leaked, corrected = engine.results
-    assert leaked[2] and "recalibration" in leaked[1]
+    assert leaked[2] and "samtaylorhome" in leaked[1]
     assert not corrected[2]
 
 

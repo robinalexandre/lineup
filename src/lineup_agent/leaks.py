@@ -5,7 +5,8 @@ acting and from opening most addresses, and the plain-address rule bounds what o
 can spell out. This is the last net: before text the model wrote goes out (an address to
 open, a search query), it is compared with what the request holds: the memory, the agent's
 earlier replies and results, and everything its tools read this time. A number, an email
-address, a long token or a run of words found in both doesn't go out. The user's own
+address, a long token or a run of words found in both doesn't go out. A long everyday word
+("vulnerability", "investissements") may: like the shorter ones, it is no secret. The user's own
 messages are theirs to reuse, even what an email or a reply repeats of them, and addresses
 pages offered were not written by the model.
 An address's site name is not checked either: a domain registered before the request
@@ -25,6 +26,15 @@ LONG_NUMBER_DIGITS = 9
 MIN_TOKEN_CHARS = 12
 RUN_WORDS = 6
 MIN_WORD_CHARS = 4
+# A word of letters only with the ending of an everyday English, French or Spanish one, which
+# a name, an account, a reference or a password hasn't. Bounded, as words run together
+# (a passphrase) may end like one.
+MAX_EVERYDAY_CHARS = 18
+_EVERYDAY = re.compile(
+    r"[a-z]+(?:[aicps]tions?|ssions?|cion|ciones|bility|bilities|ality|ivity|ments?|mientos?"
+    r"|mente|ically|[ai]bles?|ional|ionally|ionnels?|n?elles?|logy|logies?|logia|graphy"
+    r"|graphies?|culiers?|culieres?|ances?|ences?|iveness|fulness)"
+)
 _DIGIT_GAP = re.compile(r"(?<=\d)[ .\-+_](?=\d)")
 _NUMBER = re.compile(rf"\d{{{MIN_NUMBER_DIGITS},}}")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -38,6 +48,13 @@ def _normalize(text: str) -> str:
 
 def _content_words(words: list[str]) -> list[str]:
     return [w for w in words if len(w) >= MIN_WORD_CHARS and not w.isdigit()]
+
+
+def _is_token(word: str) -> bool:
+    """Whether a word is long enough to give something away, everyday ones left out."""
+    if len(word) < MIN_TOKEN_CHARS:
+        return False
+    return len(word) > MAX_EVERYDAY_CHARS or not _EVERYDAY.fullmatch(word)
 
 
 class Leaks:
@@ -56,7 +73,7 @@ class Leaks:
         self._numbers.update(_NUMBER.findall(joined))
         self._emails.update(m.lower() for m in _EMAIL.findall(text))
         words = _normalize(joined).split()
-        self._tokens.update(w for w in words if len(w) >= MIN_TOKEN_CHARS)
+        self._tokens.update(w for w in words if _is_token(w))
         content = _content_words(words)
         for i in range(len(content) - RUN_WORDS + 1):
             self._runs.add(tuple(content[i : i + RUN_WORDS]))

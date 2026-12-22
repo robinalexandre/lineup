@@ -277,6 +277,7 @@ from lineup_agent.lineup_links import router as lineup_links_router
 from lineup_agent.lineup_web import router as lineup_web_router
 from lineup_agent.llm import (
     ANTHROPIC,
+    DEFAULT_ANTHROPIC_SEARCH_MODEL,
     WEB_SEARCH_PROVIDERS,
     LLMClient,
     LLMError,
@@ -450,6 +451,7 @@ from lineup_agent.tools.memory_notes import (
     model_topic_tagger,
 )
 from lineup_agent.tools.memory_notes import default_folder as default_notes_folder
+from lineup_agent.tools.outside_fetch import AnthropicFetch
 from lineup_agent.tools.pdf_forms import build_pdf_form_tools
 from lineup_agent.tools.pdf_pages import build_pdf_page_tools
 from lineup_agent.tools.place_names import NEIGHBOURHOOD_M, PlaceNamer
@@ -1175,7 +1177,7 @@ def build_registry(
             kept.profile, registry.foresight, settings.timezone, settings.language
         )
     )
-    registry.extend_group("web_pages", web_page_tools(settings, registry))
+    registry.extend_group("web_pages", web_page_tools(settings, registry, llm))
     if settings.data_gouv_enabled and is_france(settings.home_country):
         registry.extend(build_data_gouv_tools(data_gouv_client(http), settings.language))
     registry.browser_door = (
@@ -1632,13 +1634,19 @@ def hosting_tools(settings: Settings, http: httpx.AsyncClient) -> list[Tool]:
     return build_hosting_tools(hosting, settings.language)
 
 
-def web_page_tools(settings: Settings, registry: Any = None) -> list[Tool]:
-    """Public web pages read from site to site (docs/web.md); a page a bot protection
-    turns away goes to the registry's remote browser, built after them (docs/browser.md)."""
+def web_page_tools(
+    settings: Settings, registry: Any = None, llm: LLMClient | None = None
+) -> list[Tool]:
+    """Public web pages read from site to site (docs/web.md); a page our reader doesn't get
+    is asked of Anthropic's web fetch, then goes to the registry's remote browser, built
+    after them (docs/browser.md)."""
     if not settings.web_pages_enabled:
         return []
     trusted = trusted_domains(settings.home_country, settings.web_trusted_domains)
-    pages = WebPages(trusted, browser=lambda: getattr(registry, "browser", None))
+    outside = None
+    if settings.web_fetch_fallback and settings.llm_provider == ANTHROPIC and llm is not None:
+        outside = AnthropicFetch(llm, DEFAULT_ANTHROPIC_SEARCH_MODEL)
+    pages = WebPages(trusted, browser=lambda: getattr(registry, "browser", None), outside=outside)
     return build_web_page_tools(pages, language=settings.language)
 
 
@@ -4127,7 +4135,9 @@ def live_switches(
         "mail_send": mail_send,
         "browser_exit_fallback": browser_exit_fallback,
         "web_pages": tool_group(
-            "web_pages", "web_pages_enabled", lambda now: web_page_tools(now, registry)
+            "web_pages",
+            "web_pages_enabled",
+            lambda now: web_page_tools(now, registry, getattr(registry, "llm", None)),
         ),
         "investigations": tool_group(
             "investigations",

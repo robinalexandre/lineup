@@ -56,9 +56,25 @@ five, reads at most 10 MB and gives up after 45 seconds.
 
 It doesn't log in anywhere and doesn't run JavaScript (the optional remote browser does
 both: [browser.md](browser.md)): a page built in the browser may
-come back empty (the agent then looks for the data file the page's scripts name). A page a
-bot protection turns away (DataDome, Cloudflare's challenge, HUMAN, Akamai) goes to the remote
-browser and its exits when you have it ([browser.md](browser.md#when-a-site-is-blocked)).
+come back empty (the agent then looks for the data file the page's scripts name).
+
+**When the reader doesn't get a page** (the site refuses servers, doesn't answer, or its
+scripts write the page), two other ways follow, in this order:
+
+1. **Anthropic's web fetch**, with `LLM_PROVIDER=anthropic` and an API key (on a Claude
+   subscription too: the key is what pays for it). It leaves from Anthropic's servers, may
+   answer with a copy from a little earlier, and runs no JavaScript. The request holds the
+   address and nothing of the conversation, and costs the page's tokens on a small model, six
+   pages per request at most. `WEB_FETCH_FALLBACK=false` turns it off. On 2026-12-22,
+   from a home connection, it read five or six, depending on the run, of the seven
+   large sites that had refused the reader.
+2. **The remote browser** and its exits, when you have it: by itself for a page a bot
+   protection turned away (DataDome, Cloudflare's challenge, HUMAN, Akamai;
+   [browser.md](browser.md#when-a-site-is-blocked)), otherwise when the agent opens it there.
+
+Anthropic's web fetch follows redirects by itself, so it never gets an address the rules below
+hold to certain sites: after private content or an account's page, only the reader opens the
+trusted sites. The journal notes, for each page, the site's name and which way got it.
 
 **Only public addresses.** The agent runs inside your network, next to Home Assistant and
 your router. So it only opens `http` and `https` on the standard ports, only names that
@@ -77,7 +93,8 @@ carry data out (`https://evil.example/?d=<your door code>`):
 | Private content (emails, the calendar, an account, a file from a mail) | Only the trusted sites below. Any other page waits for your go, shown with its full address. |
 
 In every case an address that repeats a number, an email address or a sentence from what
-the request holds is refused, unless a page offered that exact address.
+the request holds is refused, unless a page offered that exact address. So is one that repeats
+a long word that could be a name or a code; an everyday one ("vulnerability") passes.
 
 **Trusted sites** are the public services of your country: sites of the administration,
 which have no reason to collect what an address could carry. The list comes from
@@ -205,6 +222,7 @@ registry records and map results.
 | `WEB_SEARCH_URL`, `WEB_SEARCH_API_KEY` | unset | SearXNG address; Brave or Tavily key. |
 | `WEB_SEARCH_MODEL`, `WEB_SEARCH_MAX_USES`, `WEB_SEARCH_RESULTS` | provider's, `3`, `5` | Model that writes the answer; searches per question (`native`); results read per search (the others). |
 | `WEB_PAGES_ENABLED` | `true` | `open_web_page`. |
+| `WEB_FETCH_FALLBACK` | `true` | Anthropic's web fetch for a page the reader doesn't get (`LLM_PROVIDER=anthropic` and its API key). |
 | `WEB_TRUSTED_DOMAINS` | empty | Sites added to your country's public services. |
 | `HOME_COUNTRY` | unset | Picks the built-in trusted sites; also local search results. |
 | `INVESTIGATIONS_ENABLED` | `false` | The investigation tools. |

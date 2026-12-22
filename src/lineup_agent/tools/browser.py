@@ -1975,6 +1975,7 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
         page (read_blocked), so that exit is not tried again: never set by the model."""
         await browser.note_open_tabs(ctx)
         url = str(args.get("url") or "").strip()
+        ctx.note_visit(url, "browser")
         host = (urlsplit(url).hostname or "").lower().rstrip(".")
         own = not ctx.tainted and not ctx.quoted
         movable = may_move(ctx, host)
