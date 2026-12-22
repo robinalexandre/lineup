@@ -1,0 +1,33 @@
+{
+  "version": "1.23.0",
+  "notes": {
+    "en": [
+      "A Health section in Perso: your food journal, recipes, sport, activity and goals in one place, opening on your day on iPhone.",
+      "My profile: enter your weight, your goal and the calories and protein you aim for, or accept a suggestion made from your figures.",
+      "Your food journal follows your own targets. Without a target, it simply shows what you ate.",
+      "Step-by-step guides stay in Perso even when you have none, and you can ask the assistant for a new one from there.",
+      "Recipes no longer disappears from the app when you have none."
+    ],
+    "fr": [
+      "Une section Santé dans Perso : ton journal alimentaire, tes recettes, ton sport, ton activité et tes objectifs au même endroit.",
+      "Mon profil : indique ton poids, ton but et les calories et protéines que tu vises, ou accepte une suggestion faite à partir de tes chiffres.",
+      "Ton journal alimentaire suit tes propres objectifs. Sans objectif, il montre simplement ce que tu as mangé.",
+      "« Guides » s’appelle maintenant « Pas à pas », reste visible même vide, et tu peux y demander un nouveau guide à l’assistant.",
+      "Recettes ne disparaît plus de l’app quand tu n’en as aucune."
+    ],
+    "es": [
+      "Una sección Salud en Perso: tu diario de comidas, recetas, deporte, actividad y objetivos en un solo lugar.",
+      "Mi perfil: indica tu peso, tu meta y las calorías y proteínas que buscas, o acepta una sugerencia hecha con tus cifras.",
+      "Tu diario de comidas sigue tus propios objetivos. Sin objetivo, solo muestra lo que has comido.",
+      "Las guías paso a paso siguen en Perso aunque no tengas ninguna, y desde ahí puedes pedir una nueva al asistente.",
+      "Recetas ya no desaparece de la app cuando no tienes ninguna."
+    ],
+    "zh-Hans": [
+      "“个人”中新增“健康”部分：饮食日志、食谱、运动、活动和目标都在一处，在 iPhone 上打开即可看到当天情况。",
+      "我的资料：填写体重、目标以及每天想达到的热量和蛋白质，或接受根据你的数据给出的建议。",
+      "饮食日志按照你自己的目标显示。没有设置目标时，只显示你吃了什么。",
+      "分步指南即使为空也会保留在“个人”中，你可以在那里请助手制作新的指南。",
+      "没有食谱时，“食谱”不再从应用中消失。"
+    ]
+  }
+}
