@@ -37,6 +37,11 @@ enum SettingsAppInfo {
         return URL(string: "https://\(host)\(french ? "/fr" : "")/docs/\(page)/")
     }
 
+    /// "Get it" on the site, the step-by-step guide to a server, in the app's language.
+    static func serverGuide(host: String? = siteHost, language: String = HubLanguage.languageCode) -> URL? {
+        host.flatMap { URL(string: "https://\($0)/\(language)/#get-it") }
+    }
+
     static var system: String {
         let os = ProcessInfo.processInfo.operatingSystemVersion
         #if os(iOS)

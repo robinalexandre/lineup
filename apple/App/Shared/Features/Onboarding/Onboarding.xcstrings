@@ -30,6 +30,238 @@
         }
       }
     },
+    "onboarding.choice.command_line" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I’m a developer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sé programar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je suis développeur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我是开发者"
+          }
+        }
+      }
+    },
+    "onboarding.choice.command_line.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The install command, and the guides to configure everything yourself."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El comando de instalación y las guías para configurarlo todo por tu cuenta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La commande d’installation, et les guides pour tout configurer toi-même."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安装命令，以及自行完成全部配置的指南。"
+          }
+        }
+      }
+    },
+    "onboarding.choice.existing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I already have a server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya tengo un servidor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "J’ai déjà un serveur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我已有服务器"
+          }
+        }
+      }
+    },
+    "onboarding.choice.existing.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pair this device with your Lineup server."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vincula este dispositivo con tu servidor Lineup."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relie cet appareil à ton serveur Lineup."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将此设备与你的 Lineup 服务器配对。"
+          }
+        }
+      }
+    },
+    "onboarding.choice.guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up my server step by step"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalar mi servidor paso a paso"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installer mon serveur pas à pas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一步步安装我的服务器"
+          }
+        }
+      }
+    },
+    "onboarding.choice.guide.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The site’s guide, in your browser: in one click at Hostinger, or at the hosting company you like."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La guía del sitio, en tu navegador: en un clic en Hostinger, o en el proveedor que prefieras."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le guide du site, dans ton navigateur : en un clic chez Hostinger, ou chez l’hébergeur de ton choix."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在浏览器中打开网站指南：在 Hostinger 一键部署，或选择你喜欢的云服务商。"
+          }
+        }
+      }
+    },
+    "onboarding.choice.simple" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I’m new to this, explain it to me"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No sé nada de esto, explícamelo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je n’y connais rien, explique-moi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我不懂技术，请讲给我听"
+          }
+        }
+      }
+    },
+    "onboarding.choice.simple.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The same path in four steps, in everyday words."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El mismo camino en cuatro pasos, con palabras de todos los días."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le même chemin en quatre étapes, avec des mots de tous les jours."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同样的过程，分四步，用日常的话来说明。"
+          }
+        }
+      }
+    },
     "onboarding.close" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -55,6 +287,209 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭"
+          }
+        }
+      }
+    },
+    "onboarding.command.after" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It installs Docker and Lineup, then prints the address of the setup page and its code. To answer in the terminal instead: sudo lineup setup --terminal"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instala Docker y Lineup, y luego muestra la dirección de la página de configuración y su código. Para responder en la terminal: sudo lineup setup --terminal"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elle installe Docker et Lineup, puis affiche l’adresse de la page d’installation et son code. Pour répondre dans le terminal : sudo lineup setup --terminal"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它会安装 Docker 和 Lineup，然后显示设置页面的地址和设置码。如需在终端中回答：sudo lineup setup --terminal"
+          }
+        }
+      }
+    },
+    "onboarding.command.copied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command copied"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comando copiado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commande copiée"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "命令已复制"
+          }
+        }
+      }
+    },
+    "onboarding.command.copy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy the command"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar el comando"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier la commande"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制命令"
+          }
+        }
+      }
+    },
+    "onboarding.command.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On an Ubuntu 24.04 or 22.04, or Debian 12 server, rented or at home, with root access. A rented server needs ports 80 and 443 open."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En un servidor Ubuntu 24.04 o 22.04, o Debian 12, alquilado o en casa, con acceso root. Un servidor alquilado necesita los puertos 80 y 443 abiertos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur un serveur Ubuntu 24.04 ou 22.04, ou Debian 12, loué ou chez toi, avec un accès root. Un serveur loué a besoin des ports 80 et 443 ouverts."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在一台 Ubuntu 24.04、22.04 或 Debian 12 服务器上运行，租用的或家里的均可，需要 root 权限。租用的服务器需开放 80 和 443 端口。"
+          }
+        }
+      }
+    },
+    "onboarding.command.install_guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install guide"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guía de instalación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guide d’installation"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安装指南"
+          }
+        }
+      }
+    },
+    "onboarding.command.setup_guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configure everything by hand"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurarlo todo a mano"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout configurer à la main"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手动完成全部配置"
+          }
+        }
+      }
+    },
+    "onboarding.command.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install with one command"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalar con un comando"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installer en une commande"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一条命令完成安装"
           }
         }
       }
@@ -1051,25 +1486,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scan the code shown on your Mac, or paste the pairing link the assistant sent you."
+            "value" : "Scan the QR code on the setup page or on a device already paired, or paste the pairing link the assistant sent you."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escanea el código que aparece en tu Mac o pega el enlace de vinculación que te envió el asistente."
+            "value" : "Escanea el código QR de la página de configuración o de un dispositivo ya vinculado, o pega el enlace de vinculación que te envió el asistente."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scanne le code affiché sur ton Mac, ou colle le lien d’appairage que l’assistant t’a envoyé."
+            "value" : "Scanne le QR code de la page d’installation ou d’un appareil déjà relié, ou colle le lien d’appairage que l’assistant t’a envoyé."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "扫描 Mac 上显示的配对码，或粘贴助手发给你的配对链接。"
+            "value" : "扫描设置页面或已配对设备上的二维码，或粘贴助手发给你的配对链接。"
           }
         }
       }
@@ -1254,25 +1689,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "With the camera, from Settings › Devices on the Mac"
+            "value" : "With the camera. On a device already paired: Settings › Devices"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Con la cámara, desde Ajustes › Dispositivos en el Mac"
+            "value" : "Con la cámara. En un dispositivo ya vinculado: Ajustes › Dispositivos"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avec l’appareil photo, depuis Réglages › Appareils sur le Mac"
+            "value" : "Avec l’appareil photo. Sur un appareil déjà relié : Réglages › Appareils"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用相机扫描 Mac 上“设置 › 设备”中的配对码"
+            "value" : "使用相机。在已配对的设备上：设置 › 设备"
           }
         }
       }
@@ -1828,35 +2263,6 @@
         }
       }
     },
-    "onboarding.welcome.action" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pair this device"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vincular este dispositivo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Appairer cet appareil"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配对此设备"
-          }
-        }
-      }
-    },
     "onboarding.welcome.demo" : {
       "comment" : "en: Try the demo",
       "extractionState" : "manual",
@@ -1913,209 +2319,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用示例数据打开应用，无需服务器。可在设置中退出演示。"
-          }
-        }
-      }
-    },
-    "onboarding.welcome.perso" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your sessions, recipes and meals"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tus sesiones, recetas y comidas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tes séances, recettes et repas"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的训练、食谱和餐食"
-          }
-        }
-      }
-    },
-    "onboarding.welcome.perso.detail" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Programmes, step-by-step cooking, the food journal."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los programas, la cocina paso a paso, el diario de comidas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les programmes, le pas à pas en cuisine, le journal alimentaire."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "训练计划、分步烹饪、饮食日志。"
-          }
-        }
-      }
-    },
-    "onboarding.welcome.pro" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your PRs, reminders and handoffs"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tus PR, recordatorios y handoffs"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tes PR, rappels et handoffs"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的 PR、提醒和交接"
-          }
-        }
-      }
-    },
-    "onboarding.welcome.pro.detail" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What’s waiting for your review, your CI, what you handed off to a computer."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lo que espera tu revisión, tu CI, lo que le encargaste a un ordenador."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce qui attend ta revue, ta CI, ce que tu as confié à un ordinateur."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "等你审查的内容、你的 CI、你交给电脑去做的事。"
-          }
-        }
-      }
-    },
-    "onboarding.welcome.sync" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The same state everywhere"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El mismo estado en todas partes"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le même état partout"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "各处状态一致"
-          }
-        }
-      }
-    },
-    "onboarding.welcome.sync.detail" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The iPhone and the Mac read the same server, and keep an offline copy."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El iPhone y el Mac leen el mismo servidor y guardan una copia sin conexión."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’iPhone et le Mac lisent le même serveur, et gardent une copie hors ligne."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone 和 Mac 读取同一个服务器，并保留一份离线副本。"
-          }
-        }
-      }
-    },
-    "onboarding.welcome.tagline" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Everything waiting for you, in one place."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todo lo que te espera, en un mismo lugar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tout ce qui t’attend, au même endroit."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所有等你处理的事，集中在一处。"
           }
         }
       }
@@ -2464,6 +2667,499 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法开启开发动态。你可以稍后在“设置 › 功能”中开启。"
+          }
+        }
+      }
+    },
+    "onboarding.server.ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My server is ready"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mi servidor está listo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mon serveur est prêt"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我的服务器已就绪"
+          }
+        }
+      }
+    },
+    "onboarding.simple.answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer the questions"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Responde a las preguntas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réponds aux questions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答几个问题"
+          }
+        }
+      }
+    },
+    "onboarding.simple.answer.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open that page in your browser and type the code. It asks for your first name, your town and the AI to use, with your subscription or an access key. If it doesn’t open, try again a minute or two later."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre esa página en tu navegador y escribe el código. Te pide tu nombre, tu ciudad y la IA que quieres usar, con tu suscripción o una clave de acceso. Si no se abre, inténtalo de nuevo uno o dos minutos después."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre cette page dans ton navigateur et tape le code. Elle te demande ton prénom, ta ville et l’IA à utiliser, avec ton abonnement ou une clé d’accès. Si elle ne s’ouvre pas, réessaie une ou deux minutes plus tard."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在浏览器中打开该网页并输入密码。它会询问你的名字、所在城市和要使用的 AI（用你的订阅或访问密钥）。如果打不开，请过一两分钟再试。"
+          }
+        }
+      }
+    },
+    "onboarding.simple.code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find your code"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encuentra tu código"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouve ton code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "找到你的设置码"
+          }
+        }
+      }
+    },
+    "onboarding.simple.code.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At Hostinger, open “Docker Manager”, the Lineup project, then the logs of the line called “setup”. They show the address of a page and a secret code: keep both."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Hostinger, abre «Docker Manager», el proyecto Lineup y luego el registro («logs») de la línea «setup». Muestra la dirección de una página y un código secreto: guarda los dos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chez Hostinger, ouvre « Docker Manager », le projet Lineup, puis le journal (« logs ») de la ligne « setup ». Il affiche l’adresse d’une page et un code secret : garde les deux."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Hostinger 打开“Docker Manager”和 Lineup 项目，再查看名为“setup”那一行的日志（logs）。里面有一个网页地址和一个密码：两个都记下来。"
+          }
+        }
+      }
+    },
+    "onboarding.simple.computer %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Easier on a computer: open %@ there, and keep this device to scan the QR code."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más fácil en un ordenador: abre %@ allí y usa este dispositivo para escanear el código QR."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus facile sur un ordinateur : ouvre %@ dessus, et garde cet appareil pour scanner le QR code."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用电脑操作更方便：在电脑上打开 %@，再用此设备扫描二维码。"
+          }
+        }
+      }
+    },
+    "onboarding.simple.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A server is a computer that stays on day and night. You rent it for a few euros a month and your assistant lives on it. Lineup is free: you pay the hosting company, and the AI you choose."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un servidor es un ordenador que está encendido día y noche. Lo alquilas por unos pocos euros al mes y tu asistente vive en él. Lineup es gratis: pagas al proveedor y la IA que elijas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un serveur est un ordinateur qui reste allumé jour et nuit. Tu le loues quelques euros par mois et ton assistant vit dessus. Lineup est gratuit : tu paies l’hébergeur, et l’IA que tu choisis."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器是一台昼夜开机的电脑。你每月花几欧元租用它，你的助手就住在上面。Lineup 免费：你只需向服务商付费，以及支付你所选 AI 的费用。"
+          }
+        }
+      }
+    },
+    "onboarding.simple.link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect this device"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conecta este dispositivo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relie cet appareil"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接此设备"
+          }
+        }
+      }
+    },
+    "onboarding.simple.link.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At the end, the page shows a QR code. Come back here, tap “My server is ready” and scan it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al final, la página muestra un código QR. Vuelve aquí, toca «Mi servidor está listo» y escanéalo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À la fin, la page affiche un QR code. Reviens ici, touche « Mon serveur est prêt » et scanne-le."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最后，网页会显示一个二维码。回到这里，点按“我的服务器已就绪”，然后扫描它。"
+          }
+        }
+      }
+    },
+    "onboarding.simple.link_mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect this Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conecta este Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relie ce Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接这台 Mac"
+          }
+        }
+      }
+    },
+    "onboarding.simple.link_mac.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At the end, the page opens Lineup on the web. Ask your assistant for a link to pair this Mac, come back here, click “My server is ready” and paste it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al final, la página abre Lineup en la web. Pide a tu asistente un enlace para vincular este Mac, vuelve aquí, haz clic en «Mi servidor está listo» y pégalo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À la fin, la page ouvre Lineup sur le web. Demande à ton assistant un lien pour relier ce Mac, reviens ici, clique sur « Mon serveur est prêt » et colle-le."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最后，可从该网页打开 Lineup 网页版。向你的助手索取配对这台 Mac 的链接，回到这里，点按“我的服务器已就绪”并粘贴。"
+          }
+        }
+      }
+    },
+    "onboarding.simple.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the guide"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir la guía"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir le guide"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开指南"
+          }
+        }
+      }
+    },
+    "onboarding.simple.rent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rent your server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alquila tu servidor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loue ton serveur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "租用服务器"
+          }
+        }
+      }
+    },
+    "onboarding.simple.rent.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the guide with the button below and tap “Deploy on Hostinger”. You create your account with them, and they prepare the server with Lineup on it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre la guía con el botón de abajo y toca «Desplegar en Hostinger». Creas tu cuenta con ellos y te preparan el servidor con Lineup dentro."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre le guide avec le bouton ci-dessous et touche « Déployer chez Hostinger ». Tu crées ton compte chez eux, et ils préparent le serveur avec Lineup dessus."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用下面的按钮打开指南，点按“部署到 Hostinger”。你在他们那里创建账号，他们会准备好装有 Lineup 的服务器。"
+          }
+        }
+      }
+    },
+    "onboarding.simple.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your server in four steps"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu servidor en cuatro pasos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton serveur en quatre étapes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "四步拥有你的服务器"
+          }
+        }
+      }
+    },
+    "onboarding.welcome.choose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How do you want to start?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cómo quieres empezar?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment veux-tu commencer ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你想怎么开始？"
+          }
+        }
+      }
+    },
+    "onboarding.welcome.server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineup is the app of your personal assistant: it follows your mail, your calendar and your home, and acts when you say yes. It runs on a small server of your own, so your data stays yours. You need that server before you start."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineup es la app de tu asistente personal: sigue tu correo, tu agenda y tu casa, y actúa cuando dices que sí. Funciona en un pequeño servidor tuyo, para que tus datos sigan siendo tuyos. Necesitas ese servidor antes de empezar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineup est l’app de ton assistant personnel : il suit tes mails, ton agenda et ta maison, et agit quand tu dis oui. Il tourne sur un petit serveur à toi, pour que tes données restent à toi. Il te faut donc ce serveur avant de commencer."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineup 是你的个人助手的 App：它关注你的邮件、日程和家，并在你同意后行动。它运行在你自己的一台小服务器上，你的数据始终属于你。开始之前，你需要先有这台服务器。"
           }
         }
       }

@@ -1,6 +1,6 @@
 ---
 source: docs/app-store.md
-source-sha256: 64e21383fb35e1d9006a92f5603077c677a30b13eae5cb8c98f70154007e9423
+source-sha256: 82dbcb8c2fc27aff12610f7f81fbfcca142730834b106e60a150bf98f18530b7
 ---
 
 # Publier Lineup sur l'App Store
@@ -355,7 +355,7 @@ Lineup is the app of a personal assistant the user hosts on their own server, ca
 
 HOW TO REVIEW (iPhone)
 1. Launch the app. The first screen is "Welcome".
-2. Tap "Try the demo" ("Essayer la démo"), the text button under "Pair this device".
+2. Tap "Try the demo" ("Essayer la démo"), the text button at the bottom, under the ways to get a server.
 3. The app opens on sample data. A banner at the top of the lists says it is a demo and that nothing is sent.
 4. Every tab can be explored: Today, Work (Pro), Personal (Perso), the assistant's chat, Places, Search. Settings is the gear button at the top of Today.
 5. Settings > About has the privacy policy and support links, and "Leave the demo" (the banner too).

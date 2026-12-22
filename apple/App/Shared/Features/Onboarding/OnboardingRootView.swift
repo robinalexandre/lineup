@@ -3,12 +3,13 @@ import HubDesign
 import SwiftUI
 
 /// First run and pairing (DESIGN §9.1), a full-screen cover on iPhone and a sheet on Mac:
-/// Bienvenue, Appairage, Autorisations, then "Par quoi commencer ?". A pairing link opened from
+/// Bienvenue (with the ways to get a server), Appairage, Autorisations, then "Par quoi commencer ?". A pairing link opened from
 /// outside starts on the confirmation, which always shows the server before anything is sent.
 struct OnboardingRootView: View {
     let route: OnboardingRoute
 
     @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step: OnboardingStep
     @State private var pairing = PairingModel()
@@ -16,6 +17,8 @@ struct OnboardingRootView: View {
     @State private var isFirstRun: Bool
     /// "Oui" to following repositories: their screen opens once the flow closes.
     @State private var opensRepos = false
+    /// Where Back leads from the pairing: the step that opened it.
+    @State private var beforePairing = OnboardingStep.hub
 
     init(route: OnboardingRoute) {
         self.route = route
@@ -64,6 +67,18 @@ struct OnboardingRootView: View {
         }
     }
 
+    private func choose(_ destination: ServerChoice.Destination) {
+        switch destination {
+        case .page(let url): openURL(url)
+        case .step(let step): go(to: step)
+        }
+    }
+
+    private func pair(from step: OnboardingStep) {
+        beforePairing = step
+        go(to: .pair)
+    }
+
     private var closeButton: some View {
         Button(OnboardingCopy.string("onboarding.close"), systemImage: "xmark") { model.router.cover = nil }
     }
@@ -71,9 +86,17 @@ struct OnboardingRootView: View {
     @ViewBuilder private var content: some View {
         switch step {
         case .welcome:
-            WelcomeStep { go(to: .hub) } tryDemo: { model.enterDemo() }
+            WelcomeStep { choose($0) } tryDemo: { model.enterDemo() }
+        case .simpleGuide:
+            SimpleGuideStep {
+                if let guide = SettingsAppInfo.serverGuide() { openURL(guide) }
+            } pair: {
+                pair(from: .simpleGuide)
+            }
+        case .commandLine:
+            CommandLineStep { pair(from: .commandLine) }
         case .hub:
-            HubAddressStep(pairing: pairing) { go(to: .pair) }
+            HubAddressStep(pairing: pairing) { pair(from: .hub) }
         case .pair:
             PairStep(pairing: pairing) { target in go(to: .confirm(target)) }
         case .confirm(let target):
@@ -134,8 +157,8 @@ struct OnboardingRootView: View {
 
     private func go(back: Bool) {
         switch step {
-        case .hub: step = .welcome
-        case .pair: step = .hub
+        case .simpleGuide, .commandLine, .hub: step = .welcome
+        case .pair: step = beforePairing
         case .confirm, .invalidLink: step = .pair
         default: break
         }
@@ -158,6 +181,10 @@ struct OnboardingRootView: View {
 
 enum OnboardingStep: Hashable {
     case welcome
+    /// Getting a server, in plain words.
+    case simpleGuide
+    /// Getting a server, with the install command.
+    case commandLine
     /// The hub's address, checked before any code is asked for.
     case hub
     case pair
@@ -191,6 +218,8 @@ enum OnboardingStep: Hashable {
     var id: String {
         switch self {
         case .welcome: "welcome"
+        case .simpleGuide: "simple-guide"
+        case .commandLine: "command-line"
         case .hub: "hub"
         case .pair: "pair"
         case .confirm(let target): "confirm-\(target.link.host)-\(target.link.code)"
@@ -212,7 +241,7 @@ enum OnboardingStep: Hashable {
 
     var allowsBack: Bool {
         switch self {
-        case .hub, .pair, .invalidLink: true
+        case .simpleGuide, .commandLine, .hub, .pair, .invalidLink: true
         default: false
         }
     }
@@ -226,7 +255,7 @@ enum OnboardingStep: Hashable {
     /// 1, 2 or 3 of DESIGN §9.1.
     var number: Int {
         switch self {
-        case .welcome: 1
+        case .welcome, .simpleGuide, .commandLine: 1
         case .hub, .pair, .confirm, .invalidLink, .paired: 2
         case .permissions, .repos, .start: 3
         }

@@ -158,11 +158,12 @@ struct UnpairedBanner: ViewModifier {
 
     private var banner: SourceBanner {
         let router = model.router
-        let pair: @MainActor () -> Void = { router.cover = .onboarding(.pair(host: nil, code: nil)) }
-        guard model.pairing == .unpaired else { return SourceBanner.unpaired(pair: pair) }
+        guard model.pairing == .unpaired else {
+            return SourceBanner.unpaired { router.cover = .onboarding(.pair(host: nil, code: nil)) }
+        }
         return SourceBanner(
             ShellCopy.string("shell.banner.unpaired"), symbol: "lock.fill",
-            action: SourceBanner.Action(ShellCopy.string("shell.banner.unpaired.action"), perform: pair))
+            action: SourceBanner.Action(ShellCopy.string("shell.banner.unpaired.action")) { router.cover = .onboarding(.welcome) })
     }
 }
 

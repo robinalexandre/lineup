@@ -573,9 +573,7 @@ final class AppModel {
                 ?? StorageLocation(root: URL.applicationSupportDirectory.appending(path: "Lineup", directoryHint: .isDirectory))
             let keychain = KeychainStore.shared()
             let stores = HubStores(location: location, keychain: keychain)
-            // An empty host or token is the pairing screen's Keychain probe, left behind when the
-            // app stopped between its save and its clear: not a pairing.
-            guard let saved = try? keychain.pairing(), !saved.host.isEmpty, !saved.token.isEmpty,
+            guard let saved = savedPairing(in: keychain),
                 let configuration = HubClient.Configuration(host: saved.host, appVersion: AppInfo.version)
             else {
                 let model = AppModel(mode: mode, client: UnpairedClient(), stores: stores, pairing: .unpaired)
@@ -598,6 +596,22 @@ final class AppModel {
             relay.model = model
             return model
         }
+    }
+
+    /// The pairing the Keychain holds. An empty host or token is the pairing screen's probe,
+    /// left behind when the app stopped between its save and its clear: not a pairing.
+    static func savedPairing(in keychain: KeychainStore) -> KeychainStore.Pairing? {
+        guard let saved = try? keychain.pairing(), !saved.host.isEmpty, !saved.token.isEmpty,
+            HubClient.Configuration(host: saved.host, appVersion: AppInfo.version) != nil
+        else { return nil }
+        return saved
+    }
+
+    /// A launch in the background before the first unlock cannot read the Keychain and takes a
+    /// paired device for a new one: true once the Keychain answers with its pairing.
+    var missedPairing: Bool {
+        guard case .live = mode, pairing == .unpaired else { return false }
+        return Self.savedPairing(in: repository.stores.keychain) != nil
     }
 
     /// Previews and snapshots: the fixtures on the fixed clock.
@@ -630,6 +644,11 @@ final class AppSession {
         let model = model ?? .launch(defaults: defaults)
         self.model = model
         model.session = self
+    }
+
+    /// Back on the saved pairing, without the welcome screen, when the launch missed it.
+    func recoverMissedPairing() {
+        if model.missedPairing { reload() }
     }
 
     /// A new model on what the Keychain now holds, opened on `route` (the next onboarding step).

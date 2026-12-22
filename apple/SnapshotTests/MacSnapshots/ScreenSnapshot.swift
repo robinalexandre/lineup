@@ -106,6 +106,16 @@ final class ShellSnapshots: XCTestCase {
                 .lineupEnvironment(model)
             try snapshotView(view, named: "onboarding-\(name)", size: CGSize(width: 520, height: 640))
         }
+        let model = AppModel.preview()
+        let guides: [(String, AnyView)] = [
+            ("simple-guide", AnyView(SimpleGuideStep {} pair: {})),
+            ("command-line", AnyView(CommandLineStep {})),
+        ]
+        for (name, step) in guides {
+            try snapshotView(
+                step.background(Color.hubGroupedBackground).lineupEnvironment(model), named: "onboarding-\(name)",
+                size: CGSize(width: 520, height: 640))
+        }
     }
 }
 

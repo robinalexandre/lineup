@@ -598,7 +598,9 @@ State/
   hoc signed binary returns `errSecMissingEntitlement` (-34018). That build runs in mock
   mode only; `KeychainError.isMissingEntitlement` lets the pairing screen say "build
   non signée : impossible d’enregistrer l’appairage" instead of failing silently.
-- **Onboarding** (`Features/Onboarding`): Bienvenue, then **the hub's address**, then the
+- **Onboarding** (`Features/Onboarding`): Bienvenue with the ways to get a server
+  (`ServerChoice`; its command and links are the site's, `tests/test_app_server_guide.py`), then
+  **the hub's address**, then the
   pairing, the permissions and the first space. The address step takes an https address
   (`http://` is refused, except a loopback development server) and checks it is a hub before
   anything else: `GET /hub/v1/about` (no token) answers with the assistant's name, or, on a hub
