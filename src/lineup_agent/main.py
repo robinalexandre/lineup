@@ -302,7 +302,14 @@ from lineup_agent.plugins import Plugins, load_plugins, read_persona
 from lineup_agent.progress import Tracker
 from lineup_agent.projects import PlanStore
 from lineup_agent.prompts import PromptConfig
-from lineup_agent.review import NightlyReview, lessons, review_note, reviewed_day
+from lineup_agent.review import (
+    NightlyReview,
+    lessons,
+    publish_request,
+    review_links,
+    review_note,
+    reviewed_day,
+)
 from lineup_agent.self_update import SelfUpdate, open_self_update
 from lineup_agent.self_update import router as self_update_router
 from lineup_agent.sentinel import (
@@ -2461,6 +2468,7 @@ async def report_job(app: FastAPI, job: Job, text: str) -> None:
     only that a pull request waits, and nothing without one; its lessons are curated."""
     settings: Settings = app.state.settings
     s = strings(settings.language)
+    then = ""
     if job.quiet:
         await curate_review(app, job, text)
         if not job.pr_url:
@@ -2468,6 +2476,15 @@ async def report_job(app: FastAPI, job: Job, text: str) -> None:
             return
         head = s.review_pull_request.format(title=job.title)
         body = job.pr_url
+        upstream = settings.review_upstream_repo
+        fixes, proposal = review_links(text, job.repo)
+        if upstream and proposal:
+            offer = s.review_proposal.format(repo=upstream, url=proposal)
+            body = "\n".join([*fixes, offer])
+            then = (
+                "\n[When the user says to publish the proposal, start_job on "
+                f"{upstream} with exactly this request: {publish_request(proposal, upstream)}]"
+            )
     else:
         head = job_head(job, s)
         link = job.pr_url if job.pr_url and job.pr_url not in text else ""
@@ -2483,7 +2500,7 @@ async def report_job(app: FastAPI, job: Job, text: str) -> None:
                 "content": (
                     f"[Job {job.id} ({_plain(job.title)}) is {job.status}"
                     f"{f' ({job.stop})' if job.stop else ''} and reported, as "
-                    f"data: {_plain(text) or '(nothing)'}]"
+                    f"data: {_plain(text) or '(nothing)'}]{then}"
                 ),
             },
             {"role": "assistant", "content": [{"type": "text", "text": head}]},
@@ -3009,6 +3026,7 @@ def start_jobs(app: FastAPI, http: httpx.AsyncClient, background: list) -> JobRu
                 http, token.get_secret_value() if token else None, settings.review_repo
             ),
             allow_public=settings.review_allow_public,
+            upstream=settings.review_upstream_repo or "",
         )
         background.append(review.run)
         log.info(

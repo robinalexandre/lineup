@@ -444,6 +444,7 @@ class Strings:
     # The nightly review (docs/review.md).
     review_title: str
     review_pull_request: str
+    review_proposal: str
     # The night's dream (dreams.py), when no briefing told it: its title, and the title
     # of the facts the night would keep.
     dream_title: str
@@ -1419,6 +1420,7 @@ LANGUAGES: dict[str, Strings] = {
         job_budget_reached="💸 The session's budget is reached: the job is paused.",
         review_title="Nightly review of {day}",
         review_pull_request="🌙 {title}: a pull request to read",
+        review_proposal='Ready for {repo}, public only if you say "publish it": {url}',
         dream_title="Last night's dream",
         dream_keep_title="Worth remembering, if you like:",
         portrait_adopt_summary="Adopt the portrait of you written last night{moved}",
@@ -2663,6 +2665,7 @@ LANGUAGES: dict[str, Strings] = {
         job_budget_reached="💸 Budget de la session atteint : le job est en pause.",
         review_title="Revue de la nuit du {day}",
         review_pull_request="🌙 {title} : une PR à relire",
+        review_proposal="Prêt pour {repo}, public seulement si tu dis « publie-la » : {url}",
         dream_title="Rêve de la nuit",
         dream_keep_title="À retenir, si tu veux :",
         portrait_adopt_summary="Adopter le portrait de toi écrit cette nuit{moved}",
@@ -3904,6 +3907,7 @@ LANGUAGES: dict[str, Strings] = {
         job_budget_reached="💸 Se ha alcanzado el presupuesto de la sesión: el job está en pausa.",
         review_title="Revisión nocturna del {day}",
         review_pull_request="🌙 {title}: una pull request para leer",
+        review_proposal="Listo para {repo}, público solo si dices «publícala»: {url}",
         dream_title="El sueño de anoche",
         dream_keep_title="Para recordar, si quieres:",
         portrait_adopt_summary="Adoptar el retrato tuyo escrito anoche{moved}",
@@ -5082,6 +5086,7 @@ LANGUAGES: dict[str, Strings] = {
         job_budget_reached="💸 会话的预算已用完：作业已暂停。",
         review_title="{day}的夜间回顾",
         review_pull_request="🌙 {title}：有一个拉取请求要读",
+        review_proposal="已为 {repo} 准备好，只有你说“发布”才会公开：{url}",
         dream_title="昨晚的梦",
         dream_keep_title="值得记住的，如果你愿意：",
         portrait_adopt_summary="采用昨晚写的你的画像{moved}",

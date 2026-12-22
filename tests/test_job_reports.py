@@ -192,6 +192,26 @@ async def test_a_quiet_job_only_says_that_a_pull_request_waits(monkeypatch):
     ]
 
 
+async def test_a_proposal_for_the_public_project_waits_for_the_users_word(monkeypatch):
+    channel = Channel("chat")
+    app = app_with(monkeypatch, channel, REVIEW_UPSTREAM_REPO="acme/agent")
+    pulls = "https://github.com/me/my-agent/pull"
+    job = Job("r1", "Nightly review", "…", "s", "me/my-agent", status=DONE, pr_url=f"{pulls}/5")
+    job.quiet = True
+
+    await main.report_job(
+        app, job, f"{pulls}/4 Shorter replies\nProposal: {pulls}/5 Proposal for acme/agent: ids"
+    )
+
+    ((_, body),) = channel.sent
+    assert body == (
+        f'{pulls}/4\nReady for acme/agent, public only if you say "publish it": {pulls}/5'
+    )
+    asked, _ = app.state.store.get("chat").messages
+    assert "start_job on acme/agent with exactly this request" in asked["content"]
+    assert f"Publish the proposal of {pulls}/5 on acme/agent." in asked["content"]
+
+
 async def test_a_permission_prompt_waits_for_the_users_go_in_their_conversation(monkeypatch):
     channel = Channel("chat")
     app = app_with(monkeypatch, channel)

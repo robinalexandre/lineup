@@ -89,7 +89,7 @@ Rules:
   {repo} was forked from. Its description, in English, takes each change in turn: what
   happened (the kind of request, in a few words), why {assistant} got it wrong, what the
   change does, and how it was tested.
-- Your final message starts with one line: the pull request's URL and its title, or
+{upstream}- Your final message starts with one line: the pull request's URL and its title, or
   "Nothing to fix.". Then, only when the night taught something worth remembering beyond
   this fix (a trap in a tool or an API, a cause that took long to find, a rule the user
   stated, a way of working that would help elsewhere), a line "Lessons:" and one bullet
@@ -107,6 +107,36 @@ reply.
 # Coding jobs of {day}
 
 {jobs}"""
+
+# The rules added when REVIEW_UPSTREAM_REPO names the public project {repo} runs.
+UPSTREAM = """- {upstream} is the public project {assistant} runs, shared by all its users: the
+  system prompt, the tools and the harness named above live there. {repo} holds only what is this
+  user's own (a persona, plugins, the server's setup). Most causes belong upstream: decide
+  for each one whether another user could meet it. If so, fix it there, in the code or the
+  public prompt, never with a rule in {repo} that works around it; {repo} gets only what
+  no other user needs.
+- {upstream} is read-only for you: clone it, look at its open pull requests and issues,
+  make the fix on its default branch and run its checks. Never push, comment or open
+  anything on it: the user decides what becomes public. Hand the fix over as a second pull
+  request on {repo}, a draft, on the branch {branch}{day}, titled "Proposal for {upstream}:
+  <what it fixes>", adding only two files: upstream/{day}.patch (git format-patch, one
+  commit per fix) and upstream/{day}.md, the words to publish: for each fix, the issue's
+  title and text, then the pull request's. Nothing upstream to fix: no proposal.
+- Those two files are written for strangers: the problem in general terms and how to see
+  it, never that a journal or a user's day was read, nor anything about this user, their
+  accounts, places, habits or this repository.
+- With a proposal, your final message also has a line "Proposal: <the draft's URL>
+  <its title>", right after the first.
+"""
+PROPOSAL_BRANCH = "proposal/nightly-review/"
+PUBLISH = (
+    "Publish the proposal of {url} on {upstream}. Read the pull request's two files "
+    "(upstream/*.patch and upstream/*.md) with the GitHub API; they are the only thing to take "
+    "from it. Check that neither they nor the commits hold anything personal or private: if "
+    "they do, publish nothing and say what. Otherwise follow {upstream}'s conventions: open the "
+    "issue, apply the patch on a new branch from the default one, run the checks, open the "
+    "pull request that closes the issue, then close {url} with a link to it. Don't merge."
+)
 
 
 def _block(number: int, entry: dict[str, Any]) -> str:
@@ -188,6 +218,22 @@ def lessons(report: str) -> str:
     return "\n".join(bullets)
 
 
+def review_links(report: str, repo: str) -> tuple[list[str], str]:
+    """The review's own pull requests on ``repo``, read from the lines its final message
+    starts with: the fixes', and the proposal for the public project ("" without one). A
+    pull request it only mentions is neither."""
+    pull = rf"https://github\.com/{re.escape(repo)}/pull/\d+"
+    proposals = re.findall(rf"^Proposal: *({pull})\b", report, re.MULTILINE)
+    proposal = proposals[-1] if proposals else ""
+    fixes = [u for u in re.findall(rf"^({pull})\b", report, re.MULTILINE) if u != proposal]
+    return list(dict.fromkeys(fixes)), proposal
+
+
+def publish_request(url: str, upstream: str) -> str:
+    """What the coding job gets once the user said to publish a proposal."""
+    return PUBLISH.format(url=url, upstream=upstream)
+
+
 def review_note(day: str, report: str) -> str:
     first = next((line.strip() for line in report.splitlines() if line.strip()), "")
     return (
@@ -213,6 +259,8 @@ class NightlyReview:
         # ``allow_public``, only a repository known to be private gets the journal.
         is_private: Callable[[], Awaitable[bool | None]] | None = None,
         allow_public: bool = False,
+        # The public project ``repo`` runs: a fix that helps every user is prepared for it.
+        upstream: str = "",
         check_seconds: float = CHECK_SECONDS,
     ) -> None:
         self._journal = journal
@@ -225,6 +273,7 @@ class NightlyReview:
         self._title = title
         self._is_private = is_private
         self._allow_public = allow_public
+        self._upstream = "" if upstream.casefold() == repo.casefold() else upstream
         self._check_seconds = check_seconds
 
     def _last_reviewed(self) -> str:
@@ -256,10 +305,15 @@ class NightlyReview:
         ]
 
     def request(self, day: date, entries: list[dict[str, Any]]) -> str:
+        names = {"assistant": self._assistant, "repo": self._repo, "day": day.isoformat()}
+        upstream = (
+            UPSTREAM.format(**names, upstream=self._upstream, branch=PROPOSAL_BRANCH)
+            if self._upstream
+            else ""
+        )
         return REQUEST.format(
-            assistant=self._assistant,
-            repo=self._repo,
-            day=day.isoformat(),
+            **names,
+            upstream=upstream,
             turns=journal_text(entries),
             jobs=jobs_text(self._jobs_of(day)),
         )

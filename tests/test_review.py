@@ -7,6 +7,7 @@ from lineup_agent.review import (
     NightlyReview,
     journal_text,
     lessons,
+    review_links,
     review_note,
     reviewed_day,
 )
@@ -103,6 +104,31 @@ async def test_the_night_reviews_the_day_before_once(tmp_path):
     assert "- save_file_to_drive -> error: Waits for the user's go." in request
     assert 'Job a1 "Cache" on me/shop: done' in request
     assert "Never loosen a guardrail" in request and "The journal is private." in request
+
+
+def test_with_a_public_project_its_fixes_are_prepared_and_never_opened_there(tmp_path):
+    day = datetime(2026, 10, 24).date()
+    entries = [entry("2026-10-24T09:12:00+02:00", "File the invoice")]
+
+    alone = review(tmp_path, FakeJobs()).request(day, entries)
+    request = review(tmp_path, FakeJobs(), upstream="acme/agent").request(day, entries)
+
+    assert "Proposal:" not in alone and "acme/agent" not in alone
+    assert review(tmp_path, FakeJobs(), upstream="Me/My-Agent").request(day, entries) == alone
+    assert "acme/agent is read-only for you" in request
+    assert "Never push, comment or open\n  anything on it" in request
+    assert "a draft, on the branch proposal/nightly-review/2026-10-24" in request
+    assert "never that a journal or a user's day was read" in request
+
+
+def test_the_reviews_own_pull_requests_are_told_from_the_ones_it_mentions():
+    pulls = "https://github.com/me/my-agent/pull"
+    report = (
+        f"{pulls}/14 Shorter replies\nProposal: {pulls}/15 Proposal for acme/agent: ids\n"
+        f"Already covered by {pulls}/9.\nProposal: https://github.com/acme/agent/pull/3 no"
+    )
+    assert review_links(report, "me/my-agent") == ([f"{pulls}/14"], f"{pulls}/15")
+    assert review_links("Nothing to fix.", "me/my-agent") == ([], "")
 
 
 async def test_a_day_without_requests_starts_no_job(tmp_path):

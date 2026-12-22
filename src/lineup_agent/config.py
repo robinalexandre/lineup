@@ -1511,6 +1511,9 @@ class Settings(BaseSettings):
     review_at: time = time(5, 30)
     # The journal only goes to a repository GitHub says is private, unless this is true.
     review_allow_public: bool = False
+    # Optional: the public project REVIEW_REPO runs ("owner/repo"). A fix every user needs
+    # is then prepared for it, as a draft on REVIEW_REPO: public only once the user says so.
+    review_upstream_repo: str | None = None
     # Optional: the notes repository your knowledge base indexes ("owner/repo",
     # GITHUB_TOKEN allowed to write its contents) and its folder; the review's lessons
     # are curated into notes there. Needs the "curation" extra. Empty: not curated.
@@ -1816,7 +1819,9 @@ class Settings(BaseSettings):
             )
         return False
 
-    @field_validator("review_repo", "review_lessons_repo", "dreams_notes_repo")
+    @field_validator(
+        "review_repo", "review_upstream_repo", "review_lessons_repo", "dreams_notes_repo"
+    )
     @classmethod
     def _owner_and_name(cls, value: str | None) -> str | None:
         value = (value or "").strip() or None
