@@ -405,7 +405,8 @@ idle; follow-ups still go through the assistant.
 - The Python SDK has no method for this request yet; the coder sends it through the SDK's
   internal control channel, which is why `claude-agent-sdk` is pinned in
   `coder/Dockerfile`. Check it still works after raising that pin: the tests use a
-  stand-in SDK.
+  stand-in SDK. Once a week `.github/workflows/coder-cli.yml` looks for a newer version
+  and prepares the pull request that raises it; servers get it with the next release.
 
 **Permission prompts.** A PermissionRequest hook (`coder/permission_hook.py`, set by
 `coder/setup.py` in the coder's Claude settings) posts each prompt of those sessions to
