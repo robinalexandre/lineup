@@ -31,8 +31,14 @@ final class FirstLaunchTests: XCTestCase {
     private func open(_ name: String, in app: XCUIApplication) {
         let card = choice(name, in: app)
         XCTAssertTrue(card.waitForExistence(timeout: 10), app.debugDescription)
-        if !card.isHittable { app.swipeUp() }
+        scroll(to: card, in: app)
         card.tap()
+    }
+
+    /// Above the bar pinned at the bottom, which covers a card XCTest still calls hittable.
+    private func scroll(to card: XCUIElement, in app: XCUIApplication) {
+        let bar = app.buttons["onboarding.welcome.demo"].firstMatch
+        for _ in 0..<8 where card.frame.midY > bar.frame.minY - 20 { app.swipeUp() }
     }
 
     func testEveryWayToAServerIsOffered() {
@@ -84,7 +90,7 @@ final class FirstLaunchTests: XCTestCase {
         XCTAssertTrue(choice("guide", in: app).waitForExistence(timeout: 10))
         keep(app, "first-launch-largest-text")
         let last = choice("existing", in: app)
-        for _ in 0..<8 where !last.isHittable { app.swipeUp() }
+        scroll(to: last, in: app)
         XCTAssertTrue(last.isHittable)
         keep(app, "first-launch-largest-text-end")
     }

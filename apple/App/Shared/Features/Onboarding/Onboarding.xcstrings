@@ -3141,25 +3141,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup is the app of your personal assistant: it follows your mail, your calendar and your home, and acts when you say yes. It runs on a small server of your own, so your data stays yours. You need that server before you start."
+            "value" : "Lineup is your personal assistant. It runs on a small server of your own, so your data stays yours: you need one to start."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup es la app de tu asistente personal: sigue tu correo, tu agenda y tu casa, y actúa cuando dices que sí. Funciona en un pequeño servidor tuyo, para que tus datos sigan siendo tuyos. Necesitas ese servidor antes de empezar."
+            "value" : "Lineup es tu asistente personal. Funciona en un pequeño servidor tuyo, para que tus datos sigan siendo tuyos: necesitas uno para empezar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup est l’app de ton assistant personnel : il suit tes mails, ton agenda et ta maison, et agit quand tu dis oui. Il tourne sur un petit serveur à toi, pour que tes données restent à toi. Il te faut donc ce serveur avant de commencer."
+            "value" : "Lineup est ton assistant personnel. Il tourne sur un petit serveur à toi, pour que tes données restent à toi : il t’en faut un pour commencer."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup 是你的个人助手的 App：它关注你的邮件、日程和家，并在你同意后行动。它运行在你自己的一台小服务器上，你的数据始终属于你。开始之前，你需要先有这台服务器。"
+            "value" : "Lineup 是你的个人助手。它运行在你自己的一台小服务器上，数据始终属于你：开始之前，你需要一台服务器。"
           }
         }
       }

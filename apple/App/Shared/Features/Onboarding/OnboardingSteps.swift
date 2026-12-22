@@ -14,7 +14,7 @@ struct OnboardingPage<Content: View, Actions: View>: View {
     let showsMark: Bool
     @ViewBuilder let content: Content
     @ViewBuilder let actions: Actions
-    @ScaledMetric(relativeTo: .largeTitle) private var markSize: CGFloat = 84
+    @ScaledMetric(relativeTo: .largeTitle) private var markSize: CGFloat = 56
 
     init(
         step: Int?, title: String, detail: String? = nil, showsMark: Bool = false, @ViewBuilder content: () -> Content,
@@ -540,21 +540,29 @@ struct OptionCard: View {
     let title: String
     let detail: String
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // Stacked at accessibility sizes, where the tile leaves room for one word a line.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.m))
+            : AnyLayout(HStackLayout(spacing: Spacing.l))
         Button(action: action) {
-            HStack(spacing: Spacing.l) {
+            layout {
                 SymbolTile(symbol: symbol, size: 44)
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(title).font(.hub.cardTitle).foregroundStyle(.primary)
                     Text(detail).font(.hub.rowContext).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.forward")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
             }
             .hubCard()
             .contentShape(.rect(cornerRadius: Radius.card))
