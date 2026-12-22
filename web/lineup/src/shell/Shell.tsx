@@ -5,7 +5,7 @@
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { hub } from '../api/hub';
 import { refreshSources } from '../api/refresh';
@@ -107,6 +107,7 @@ export function Shell() {
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   const proPlaces = PRO_PLACES.filter(offered);
   const persoPlaces = PERSO_PLACES.filter(offered);
+  const healthPlaces = persoPlaces.filter((place) => place.group === 'health');
   // The same rule as the sidebar's groups: a space the hub serves nothing of has no choice.
   const spaces = useMemo(
     () => [...(proPlaces.length > 0 ? ['pro' as const] : []), ...(persoPlaces.length > 0 ? ['perso' as const] : [])],
@@ -136,7 +137,13 @@ export function Shell() {
             <SidebarGroup title={shellCopy.groups.pro} places={proPlaces} scope={scope} collapsed={scope === 'perso'} />
           ) : null}
           {persoPlaces.length > 0 ? (
-            <SidebarGroup title={shellCopy.groups.perso} places={persoPlaces} scope={scope} collapsed={scope === 'pro'} />
+            <SidebarGroup title={shellCopy.groups.perso} places={persoPlaces} scope={scope} collapsed={scope === 'pro'}>
+              {healthPlaces.length > 0 ? (
+                <li>
+                  <SidebarGroup title={shellCopy.groups.health} places={healthPlaces} scope={scope} collapsed={false} />
+                </li>
+              ) : null}
+            </SidebarGroup>
           ) : null}
           <ul>
             <SidebarItem place={SEARCH} scope={scope} />
@@ -230,11 +237,14 @@ function SidebarGroup({
   places,
   scope,
   collapsed,
+  children,
 }: {
   title: string;
   places: Place[];
   scope: ReturnType<typeof useScope>['scope'];
   collapsed: boolean;
+  /** A sub-group, shown first; its places are then left out of the list under it. */
+  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(!collapsed);
   useEffect(() => setOpen(!collapsed), [collapsed]);
@@ -245,9 +255,12 @@ function SidebarGroup({
         <Icon name={open ? 'chevronDown' : 'chevronRight'} size={11} />
       </button>
       <ul hidden={!open}>
-        {places.map((place) => (
-          <SidebarItem key={place.id} place={place} scope={scope} />
-        ))}
+        {children}
+        {places
+          .filter((place) => !children || !place.group)
+          .map((place) => (
+            <SidebarItem key={place.id} place={place} scope={scope} />
+          ))}
       </ul>
     </div>
   );

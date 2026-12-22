@@ -545,6 +545,13 @@
 .meals-bar__fill--over {
   background: var(--gauge-over);
 }
+.meals-bar__fill--free {
+  background: var(--label-tertiary);
+}
+.meals-target-link {
+  align-self: center;
+  justify-self: center;
+}
 .meals-bar__day {
   font-size: var(--text-caption);
 }

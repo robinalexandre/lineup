@@ -14,6 +14,7 @@ import { automationsRoutes } from '../features/automations/routes';
 import { chatRoutes } from '../features/chat/routes';
 import { devRoutes } from '../features/dev/routes';
 import { handoffsRoutes } from '../features/handoffs/routes';
+import { healthRoutes } from '../features/health/routes';
 import { knowledgeRoutes } from '../features/knowledge/routes';
 import { mailRoutes } from '../features/mail/routes';
 import { mealsRoutes } from '../features/meals/routes';
@@ -80,6 +81,7 @@ export const shellRoutes: RouteObject[] = [
   ...gated('guides', sportRoutes),
   ...gated('meals', mealsRoutes),
   ...gated('goals', activityRoutes),
+  ...gated('health_profile', healthRoutes),
   ...gated('animal_translation', animalRoutes),
   ...gated('projects', projectsRoutes),
   ...gated('guides', recipesRoutes),

@@ -74,6 +74,36 @@ describe('Journal alimentaire', () => {
     expect(within(previous).getByRole('link', { name: /^mar\. 24 nov\./ })).toBeInTheDocument();
   });
 
+  it('draws no band for a target nobody set, and links to the profile once', async () => {
+    open('/meals', { 'GET /hub/v1/meals': { body: { ...fixtures.meals, targets_set: ['protein_g'] } } });
+    await loaded();
+    const totals = screen.getByRole('region', { name: 'Journal alimentaire' });
+    expect(within(totals).getByRole('group', { name: /^Protéines/ })).toHaveAccessibleName(/sous la cible/);
+    const energy = within(totals).getByRole('group', { name: /^Énergie/ });
+    expect(energy).not.toHaveAccessibleName(/cible/);
+    expect(energy.querySelector('.gauge')).toBeNull();
+    const links = screen.getAllByRole('link', { name: 'Fixer un objectif dans Mon profil' });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', '/lineup/health/profile');
+    const previous = screen.getByRole('region', { name: 'Jours précédents' });
+    expect(within(previous).getByRole('link', { name: /^Hier, 2 repas/ })).not.toHaveAccessibleName(/Énergie/);
+  });
+
+  it('draws no band at all with no target set', async () => {
+    open('/meals', { 'GET /hub/v1/meals': { body: { ...fixtures.meals, targets_set: [] } } });
+    await loaded();
+    expect(document.querySelectorAll('.gauge, .meals-bar__band')).toHaveLength(0);
+    expect(screen.getAllByRole('link', { name: 'Fixer un objectif dans Mon profil' })).toHaveLength(1);
+  });
+
+  it('keeps every band, and no link, on a server without targets_set', async () => {
+    open('/meals');
+    await loaded();
+    const totals = screen.getByRole('region', { name: 'Journal alimentaire' });
+    expect(totals.querySelectorAll('.gauge')).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: 'Fixer un objectif dans Mon profil' })).toBeNull();
+  });
+
   it('changes the day with the chevrons and the keys, never past today', async () => {
     const { router } = open('/meals');
     await loaded();

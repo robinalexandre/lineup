@@ -132,28 +132,27 @@ describe('Activity', () => {
   it('is left out of the sidebar and the routes when the server does not offer goals', async () => {
     aboutStore.set({ assistant_name: 'Sam', languages: ['fr'], features: ['chat', 'guides', 'meals'] });
     const calls = open();
-    expect(await screen.findByText(/turned off|coupé|désactivé|Objectifs/i)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Activité' })).toBeNull();
+    expect(await screen.findByRole('heading', { name: /coupée/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Activité et objectifs' })).toBeNull();
     expect(calls.some((call) => call.path.startsWith('/hub/v1/activity'))).toBe(false);
   });
 
-  it('shares one sidebar line with Sport and links to it from the header', async () => {
+  it('has its own sidebar line, apart from Sport, and links to Sport from the header', async () => {
     aboutStore.set({ assistant_name: 'Sam', languages: ['fr'], features: ['chat', 'guides', 'meals', 'goals'] });
     open();
     expect(await screen.findByTestId('week-sessions')).toBeInTheDocument();
     const sidebar = screen.getByRole('complementary', { name: 'Barre latérale' });
-    expect(within(sidebar).getAllByRole('link', { name: 'Sport et activité' })).toHaveLength(1);
-    expect(within(sidebar).queryByRole('link', { name: 'Activité' })).toBeNull();
-    expect(within(sidebar).getByRole('link', { name: 'Sport et activité' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'Sport' })).toHaveAttribute('href', '/lineup/sport');
+    expect(within(sidebar).getByRole('link', { name: 'Activité et objectifs' })).toHaveAttribute('aria-current', 'page');
+    expect(within(sidebar).getByRole('link', { name: 'Sport' })).not.toHaveAttribute('aria-current');
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Sport' })).toHaveAttribute('href', '/lineup/sport');
   });
 
-  it('opens the week from the one line when the server has goals but no guides', async () => {
+  it('keeps its own line, and none for Sport, when the server has goals but no guides', async () => {
     aboutStore.set({ assistant_name: 'Sam', languages: ['fr'], features: ['chat', 'goals'] });
     open();
     expect(await screen.findByTestId('week-sessions')).toBeInTheDocument();
     const sidebar = screen.getByRole('complementary', { name: 'Barre latérale' });
-    expect(within(sidebar).getByRole('link', { name: 'Sport et activité' })).toHaveAttribute('href', '/lineup/activity');
+    expect(within(sidebar).getByRole('link', { name: 'Activité et objectifs' })).toHaveAttribute('href', '/lineup/activity');
     expect(screen.queryByRole('link', { name: 'Sport' })).toBeNull();
   });
 });

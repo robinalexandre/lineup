@@ -13,8 +13,8 @@ const NATIVE_APP = existsSync(DEEP_LINK_SWIFT);
 /** Every `hub://<kind>` the native app parses or writes, read from DeepLink.swift itself. */
 function nativeKinds(): string[] {
   const source = readFileSync(DEEP_LINK_SWIFT, 'utf8');
-  const parsed = [...source.matchAll(/case "([a-z]+)"/g)].map((match) => match[1]!);
-  const written = [...source.matchAll(/components\.host = "([a-z]+)"/g)].map((match) => match[1]!);
+  const parsed = [...source.matchAll(/case "([a-z-]+)"/g)].map((match) => match[1]!);
+  const written = [...source.matchAll(/components\.host = "([a-z-]+)"/g)].map((match) => match[1]!);
   return [...new Set([...parsed, ...written])].sort();
 }
 
@@ -100,6 +100,8 @@ describe('deep links', () => {
       ['watch', paths.watch('w_13a8c044'), 'hub://watch/w_13a8c044'],
       ['repos', paths.repos('github-github.com', 'widgets'), 'hub://repos/github-github.com?q=widgets'],
       ['activity', paths.activity(), 'hub://activity'],
+      // Only the hub writes it; the screen's own path is health/profile.
+      ['health-profile', '/health-profile', 'hub://health-profile'],
       ['project', paths.project('p0123456789ab'), 'hub://project/p0123456789ab'],
       // Only the hub writes it (a followed tracker issue's push); the screen's own path is settings/trackers.
       ['trackers', '/trackers', 'hub://trackers'],
@@ -125,6 +127,7 @@ describe('deep links', () => {
       paths.automation('au_0123456789ab'),
       paths.sport(),
       paths.recipes(),
+      paths.healthProfile(),
       paths.guides(),
       paths.tasks(),
       paths.knowledge(),
