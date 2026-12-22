@@ -251,19 +251,18 @@ def test_workouts_and_the_withings_login_link_are_only_mentioned_with_their_tool
     assert "scripts/withings_login.py" in without
 
 
-def test_the_weight_comes_up_unasked_only_when_the_user_lets_it():
+def test_the_weight_may_come_up_unasked_unless_the_user_turns_it_off():
     tools = {"get_body_measurements", "get_meals", "get_goals"}
-    silent, open_ = prompt(tools=tools), prompt(tools=tools, measurements_unasked=True)
+    silent, open_ = prompt(tools=tools, measurements_unasked=False), prompt(tools=tools)
     for rule in ("Never bring them up unasked", "never their weight", "never a weight or"):
         assert rule in silent and rule not in open_
-    assert "The user lets you bring them up" in open_ and "in an unrelated answer" in open_
+    assert "You may bring them up when it helps" in open_ and "in an unrelated answer" in open_
     assert "never a lecture." in open_ and "is unknown. Otherwise only when" in open_
 
 
 def test_the_food_journal_is_only_mentioned_with_its_tools():
     text = prompt()
     assert "Food journal" in text and "one add_meal per meal" in text
-    assert "never their weight" in text
     names = {"add_meal", "get_meals", "estimate_meal"}
     without = prompt(tools=ALL_TOOLS - names)
     assert "Food journal" not in without and "add_meal" not in without

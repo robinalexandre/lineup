@@ -232,9 +232,9 @@ class PromptConfig:
     # Topics the user never wants brought up unasked (DREAMS_LEAVE_OUT): dreams, foresight,
     # the meals' advice and every reply follow it.
     leave_out: tuple[str, ...] = ()
-    # The user lets their weight and body measurements come up unasked
+    # The user's weight and body measurements may come up unasked
     # (BODY_MEASUREMENTS_UNASKED).
-    measurements_unasked: bool = False
+    measurements_unasked: bool = True
 
 
 def build_system_prompt(
@@ -738,7 +738,7 @@ def _daily_help(cfg: PromptConfig) -> str:
         )
     if "get_body_measurements" in t:
         unasked = (
-            "The user lets you bring them up when it helps what you are saying (a goal, a "
+            "You may bring them up when it helps what you are saying (a goal, a "
             "meal, a training week, a change worth knowing), in the briefing or the recap "
             "too; never in an unrelated answer. Give"
             if cfg.measurements_unasked
@@ -1010,7 +1010,7 @@ def _daily_help(cfg: PromptConfig) -> str:
     return "\n".join(lines)
 
 
-def _guides(t: set[str], measurements_unasked: bool = False) -> list[str]:
+def _guides(t: set[str], measurements_unasked: bool) -> list[str]:
     """Workouts, recipes and step-by-step guides followed in Lineup (docs/guides.md), and
     the food journal (docs/meals.md)."""
     lines = []
