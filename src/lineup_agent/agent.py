@@ -299,6 +299,7 @@ class Agent:
                 ctx.tainted or bool(ctx.position_words),
                 f"error: {type(exc).__name__}",
                 started,
+                ctx.visits,
             )
             # Never keep a half-finished turn: it may hold private content or dangling
             # tool results that would break the next request.
@@ -314,6 +315,7 @@ class Agent:
             ctx.tainted or bool(ctx.position_words),
             _outcome(conv.messages[start:], reply, self._fallback()),
             started,
+            ctx.visits,
         )
 
         if not (ctx.tainted or ctx.quoted):
@@ -502,6 +504,7 @@ class Agent:
         tainted: bool,
         outcome: str,
         started: float,
+        visits: list[dict[str, Any]],
     ) -> None:
         if self._journal is None:
             return
@@ -513,6 +516,7 @@ class Agent:
             seconds=time.monotonic() - started,
             at=self._journal.now(),
             secret_args=self._secret_args,
+            visits=visits,
         )
         self._journal.add(entry)
 

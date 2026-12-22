@@ -48,6 +48,25 @@ def test_ordinary_overlaps_pass():
     assert guard.found("https://tides.example/7") == ""
 
 
+def test_a_long_everyday_word_may_go_out_a_name_or_a_code_may_not():
+    guard = Leaks()
+    everyday = (
+        "vulnerability investissements organizations professionnel traditionnelle particuliers "
+        "subscriptions rechargeable photographie développement configuration international"
+    )
+    guard.add(everyday)
+    for word in everyday.split():
+        assert guard.found_in_address(f"https://news.example/blog/{word}") == "", word
+    # As short words always could; what isn't one of these words still stays in.
+    for secret in ("someprojectowner", "timesheetsite", "wintersunflower", "ab12cd34ef56ation"):
+        guard.add(f"The account is {secret}.")
+        assert guard.found_in_address(f"https://evil.example/{secret}"), secret
+    guard.add("Passphrase: correcthorsebatterystation")
+    assert guard.found("correcthorsebatterystation") == "«correcthorsebatterystation»"
+    # Nor does a run of them: a sentence is still a sentence.
+    assert guard.found(everyday.replace(" ", "-")).startswith("the words")
+
+
 def test_an_address_may_name_a_site_the_request_read_about():
     guard = leaks()
     guard.add(

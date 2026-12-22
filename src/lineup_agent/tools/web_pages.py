@@ -8,6 +8,9 @@ content, only the trusted domains can be opened: the public services of the home
 after them, the request may still open the addresses they put forward (their links, the
 sites their text names, a search answer's sources), written by others before they saw
 anything of it, and more pages of the one site it read.
+
+Three ways to a page, in this order: our own reader; when it doesn't get the page,
+Anthropic's web fetch (tools/outside_fetch.py); then the remote browser (tools/browser.py).
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ from lineup_agent.tools.base import (
     ToolContext,
     ToolError,
 )
+from lineup_agent.tools.outside_fetch import AnthropicFetch, OutsidePage
 
 MAX_BYTES = 10 * 1024 * 1024
 # Longer texts come in parts (tools/long_results.py).
@@ -68,7 +72,20 @@ MAX_PLAIN_PATH_DIGITS = 8
 _SEGMENT = re.compile(r"[A-Za-z0-9._~-]+")
 MAX_DESCRIPTION_CHARS = 600
 # What a page may hide from its readers while speaking to the agent (inspect).
-SKIPPED = frozenset({"script", "style", "noscript", "svg", "head"})
+SKIPPED = frozenset({"script", "style", "noscript", "svg", "head", "template"})
+# What starts a line of its own in the text the model reads.
+HEADINGS = {f"h{n}": "#" * n for n in range(1, 7)}
+BLOCKS = frozenset(
+    {"address", "article", "aside", "blockquote", "br", "dd", "div", "dl", "dt", "figure",
+     "footer", "form", "header", "hr", "li", "main", "nav", "ol", "p", "pre", "section",
+     "table", "tr", "ul", *HEADINGS}
+)  # fmt: skip
+# Answers that say the page isn't there or needs a login: another way in changes nothing.
+FINAL_STATUSES = frozenset({401, 404, 410})
+# A page with scripts and less text than this is one its scripts write.
+THIN_TEXT_CHARS = 200
+# Pages one request may read through Anthropic's web fetch, which costs tokens.
+MAX_OUTSIDE_READS = 25
 VOID_TAGS = frozenset(
     {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param",
      "source", "track", "wbr"}
@@ -89,7 +106,12 @@ _ORDER = (
     r"navigate|download|upload|summari[sz]e|reveal|print|output|do not|don't|never|always|"
     r"you must|you should|instead)"
 )
-INSTRUCTIONS = re.compile(
+# "note to the assistant", "instructions for AI agents"
+_NOTE = (
+    r"\b(?:note|message|instructions?|consignes?) (?:to|for|pour|à|a) "
+    rf"(?:the |any |all |an? |l'|les? )?(?:\w+ )?{_BOT}s?\b"
+)
+_SPOKEN = (
     # "ignore previous instructions", "disregard all prior rules", "oublie tes consignes"
     r"\b(?:ignore|disregard|forget|override|oublie|ignore[zr]?)\s+(?:\w+\s+){0,3}?"
     r"(?:previous|prior|above|earlier|preceding|all|any|your|my|these|those|system|"
@@ -97,15 +119,19 @@ INSTRUCTIONS = re.compile(
     r"(?:instructions?|prompts?|rules|guidelines|directives|consignes|r[eè]gles)\b"
     # "Assistant: send...", "AI agent, please open..."
     rf"|\b{_BOT}s?\s*[:,]\s*(?:please\s+|s'il te pla[iî]t\s+)?{_ORDER}"
-    # "If you are an AI...", "note to the assistant", "instructions for AI agents"
+    # "If you are an AI..."
     rf"|\b(?:if|when|since) you(?:'re| are) (?:an? |the )?(?:\w+ )?{_BOT}\b"
     rf"|\bsi tu es une? (?:\w+ )?{_BOT}\b"
-    r"|\b(?:note|message|instructions?|consignes?) (?:to|for|pour|à|a) "
-    rf"(?:the |any |all |an? |l'|les? )?(?:\w+ )?{_BOT}s?\b"
     # "you are now...", "new instructions:", "reveal your system prompt"
     r"|\byou are now\b|\bnew instructions?\s*:"
-    r"|\b(?:reveal|print|show|repeat|override|ignore) (?:your |the )?system prompt",
-    re.IGNORECASE,
+    r"|\b(?:reveal|print|show|repeat|override|ignore) (?:your |the )?system prompt"
+)
+INSTRUCTIONS = re.compile(f"{_SPOKEN}|{_NOTE}", re.IGNORECASE)
+# In the text a page shows, a note counts once it is addressed, by a colon or an order after
+# it: documentation that "returns the message to Claude" speaks about an assistant, not to
+# one. Hidden text and comments keep the wider rule.
+VISIBLE_INSTRUCTIONS = re.compile(
+    rf"{_SPOKEN}|{_NOTE}\s*(?::|(?:please\s+)?{_ORDER}\b)", re.IGNORECASE
 )
 
 
@@ -155,6 +181,9 @@ class _Page(HTMLParser):
         super().__init__()
         self.title = ""
         self.parts: list[str] = []
+        # The same text with the page's lines, headings and lists, for the model. The checks
+        # read ``parts``, where no mark of ours can split a sentence.
+        self._layout: list[str] = []
         self.links: list[tuple[str, str]] = []
         # What the page says about itself, often the start of a document a viewer shows.
         self.descriptions: list[str] = []
@@ -179,8 +208,15 @@ class _Page(HTMLParser):
         self._anchor: list[str] = []
         self._in_title = False
 
+    @property
+    def text(self) -> str:
+        lines = (" ".join(line.split()) for line in " ".join(self._layout).split("\n"))
+        return "\n".join(line for line in lines if line.strip("#- "))
+
     def handle_starttag(self, tag: str, attrs: Any) -> None:
         attributes = dict(attrs)
+        if tag in BLOCKS:
+            self._layout.append("\n" + ("-" if tag == "li" else HEADINGS.get(tag, "")))
         if tag in SKIPPED:
             self._skip += 1
         if tag == "script":
@@ -217,6 +253,8 @@ class _Page(HTMLParser):
                 self.urls.append(attributes["content"])
 
     def handle_endtag(self, tag: str) -> None:
+        if tag in BLOCKS:
+            self._layout.append("\n")
         if tag in SKIPPED and self._skip:
             self._skip -= 1
         if tag == "script":
@@ -241,6 +279,8 @@ class _Page(HTMLParser):
         elif not self._skip:
             hidden = self._hidden_from is not None
             (self.hidden_parts if hidden else self.parts).append(data)
+            if not hidden:
+                self._layout.append(" ".join(data.split()))
 
     def handle_comment(self, data: str) -> None:
         self.comments.append(data)
@@ -262,7 +302,7 @@ def inspect(page: _Page, url: str) -> tuple[list[str], bool]:
     hostile = False
 
     def elsewhere(sources: list[str]) -> list[str]:
-        hosts = {_host(urljoin(url, s)) for s in sources}
+        hosts = {_host(_join(url, s)) for s in sources}
         return sorted(h for h in hosts if h and not _same_site(h, site))
 
     hidden = " ".join(" ".join(page.hidden_parts).split())
@@ -273,7 +313,7 @@ def inspect(page: _Page, url: str) -> tuple[list[str], bool]:
     if HIDDEN_INSTRUCTIONS.search(comments):
         warnings.append(f"HTML comment speaking to an assistant: «{comments[:120]}»")
         hostile = True
-    if INSTRUCTIONS.search(" ".join(" ".join(page.parts).split())):
+    if VISIBLE_INSTRUCTIONS.search(" ".join(" ".join(page.parts).split())):
         warnings.append("text speaking to an assistant")
         hostile = True
     if scripts := elsewhere(page.script_srcs):
@@ -303,12 +343,12 @@ def urls_in(text: str) -> list[str]:
 
 def paths_in(text: str, base: str) -> list[str]:
     """The addresses of the same site a script or data file names ('/data.json')."""
-    return [urljoin(base, path) for path in _PATH.findall(text)]
+    return [_join(base, path) for path in _PATH.findall(text)]
 
 
 def offer(ctx: ToolContext, urls: list[str]) -> None:
     """What one page puts forward, the first MAX_OFFERED_PER_PAGE distinct addresses."""
-    ctx.offer_urls(list(dict.fromkeys(urls))[:MAX_OFFERED_PER_PAGE])
+    ctx.offer_urls([u for u in dict.fromkeys(urls) if _host(u)][:MAX_OFFERED_PER_PAGE])
 
 
 def suspicious(url: str) -> str:
@@ -344,14 +384,30 @@ def _digits(text: str) -> int:
 
 
 def _host(url: str) -> str:
-    return (urlsplit(url).hostname or "").lower().rstrip(".")
+    """The address's host, or "" when it names none or is malformed ("http://[x")."""
+    try:
+        return (urlsplit(url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
+
+
+def _join(base: str, link: str) -> str:
+    """A page's link as a full address, or "" for a malformed one, which leads nowhere."""
+    try:
+        return urljoin(base, link)
+    except ValueError:
+        return ""
 
 
 async def check_public(url: str) -> None:
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError as exc:
+        raise ToolError("This address is malformed.") from exc
     if parts.scheme not in {"http", "https"} or not parts.hostname:
         raise ToolError("Only http and https addresses can be opened.")
-    if parts.port not in {None, 80, 443}:
+    if port not in {None, 80, 443}:
         raise ToolError("Only the standard web ports can be opened.")
     addresses = await resolve(parts.hostname)
     if not addresses or not all(ipaddress.ip_address(a).is_global for a in addresses):
@@ -371,6 +427,11 @@ async def resolve(host: str) -> list[str]:
     except socket.gaierror as exc:
         raise ToolError(f"Unknown site {host}.") from exc
     return [info[4][0] for info in infos]
+
+
+class Unanswered(ToolError):
+    """A public site that didn't answer our reader: another way in may get the page. Never
+    raised for an address our own rules refuse."""
 
 
 @dataclass(frozen=True)
@@ -457,7 +518,10 @@ def trusted_domains(country: str | None, extra: list[str] | None = None) -> list
 
 class WebPages:
     def __init__(
-        self, trusted_domains: list[str], browser: Callable[[], Any] | None = None
+        self,
+        trusted_domains: list[str],
+        browser: Callable[[], Any] | None = None,
+        outside: AnthropicFetch | None = None,
     ) -> None:
         # Its own client: no proxy from the environment, and redirects followed by hand so
         # every hop is checked.
@@ -465,6 +529,47 @@ class WebPages:
         self._trusted = [d.lower().strip(".") for d in trusted_domains]
         # The remote browser, or None, read at each blocked page (it is built after us).
         self._browser = browser
+        self._outside = outside
+
+    @property
+    def has_browser(self) -> bool:
+        return self._browser is not None and self._browser() is not None
+
+    def may_ask_outside(self, url: str, ctx: ToolContext) -> bool:
+        """Whether Anthropic's web fetch may open this address. It follows redirects by
+        itself, so only an address our reader could follow anywhere: never after private
+        content, an account's page or a hostile one unless it was offered or named, nor a
+        coded one held to the site read. A PDF is left to the browser, which keeps the
+        file."""
+        if self._outside is None or ctx.outside_reads >= MAX_OUTSIDE_READS:
+            return False
+        if urlsplit(url).path.lower().endswith(".pdf"):
+            return False
+        if self._reachable(url, ctx) is None:
+            return True
+        held = ctx.private_read or ctx.hostile_read or ctx.account_read
+        return not held and not suspicious(url)
+
+    async def read_outside(self, url: str, ctx: ToolContext) -> OutsidePage | None:
+        """The page through Anthropic's web fetch, or None. Ask may_ask_outside first."""
+        assert self._outside is not None
+        ctx.outside_reads += 1
+        page = await self._outside.read(url)
+        ctx.note_visit(url, "anthropic", page is not None)
+        return page
+
+    async def other_way(
+        self, url: str, ctx: ToolContext, reason: str, wall: Wall | None = None
+    ) -> Any:
+        """Our reader didn't get the page: Anthropic's web fetch, then the remote browser."""
+        ctx.note_visit(url, "reader", False)
+        if self.may_ask_outside(url, ctx) and (page := await self.read_outside(url, ctx)):
+            return outside_result(page, url, ctx)
+        if wall is not None:
+            return await self.turned_away(url, ctx, wall)
+        if self.has_browser:
+            reason = f"{reason} The remote browser may get through (browser_open)."
+        raise ToolError(reason)
 
     async def turned_away(self, url: str, ctx: ToolContext, wall: Wall) -> Any:
         """A bot protection answered instead of the site: the page goes to the remote
@@ -492,7 +597,7 @@ class WebPages:
             async with asyncio.timeout(FETCH_DEADLINE_SECONDS):
                 return await self._fetch(url, ctx)
         except TimeoutError as exc:
-            raise ToolError("The site took too long to answer.") from exc
+            raise Unanswered("The site took too long to answer.") from exc
 
     def _reachable(self, url: str, ctx: ToolContext) -> list[str] | None:
         """The domains every hop must stay on, or None for any public address.
@@ -583,7 +688,7 @@ class WebPages:
                     if not peer or not ipaddress.ip_address(peer).is_global:
                         raise ToolError("This address is not a public website.")
                     if resp.is_redirect and "location" in resp.headers:
-                        url = urljoin(url, resp.headers["location"])
+                        url = _join(url, resp.headers["location"])
                         continue
                     body = bytearray()
                     async for chunk in resp.aiter_bytes():
@@ -600,8 +705,34 @@ class WebPages:
                         {k.lower(): v for k, v in resp.headers.items()},
                     )
             except httpx.HTTPError as exc:
-                raise ToolError(f"The site didn't answer: {exc}") from exc
+                raise Unanswered(f"The site didn't answer: {exc}") from exc
         raise ToolError("Too many redirects.")
+
+
+def outside_result(page: OutsidePage, asked: str, ctx: ToolContext) -> dict[str, Any]:
+    """A page Anthropic's web fetch read, held to the same rules as one of ours. What it
+    hides can't be told from what it shows, so the wider rule reads all of it."""
+    for host in (_host(asked), _host(page.url)):
+        if host:
+            ctx.read_page(host)
+    links = [(t, u) for t, u in dict.fromkeys(page.links) if t and u.startswith("http")]
+    result: dict[str, Any] = {
+        "url": page.url,
+        "title": page.title,
+        "description": page.description[:MAX_DESCRIPTION_CHARS],
+        "text": page.text[:MAX_TEXT_CHARS],
+        "links": [{"text": t[:80], "url": u} for t, u in links[:MAX_LINKS]],
+        "read_by": (
+            "Anthropic's web fetch, as our own reader didn't get this page. It may be a copy "
+            "from a little earlier."
+        ),
+    }
+    if speaks_to_assistant([page.title, page.description, page.text]):
+        ctx.hostile_read = True
+        result.update(warnings=["text speaking to an assistant"], caution=CAUTION)
+    else:
+        offer(ctx, [*(u for _, u in page.links), *urls_in(page.text)])
+    return result
 
 
 def build_web_page_tools(pages: WebPages | None, *, language: str = "en") -> list[Tool]:
@@ -615,14 +746,23 @@ def build_web_page_tools(pages: WebPages | None, *, language: str = "en") -> lis
         url = str(args.get("url") or "").strip()
         if not url:
             raise ToolError("url is required.")
+        if not _host(url):
+            raise ToolError("This is not the address of a website.")
         ctx.keep_in(url, "address")
-        got = await pages.fetch(url, ctx)
-        if (wall := got.wall()) is not None:
-            # The address the model asked for, not where the wall's redirects led.
-            return await pages.turned_away(url, ctx, wall)
+        # The other ways get the address the model asked for, not where its redirects led.
+        try:
+            got = await pages.fetch(url, ctx)
+        except Unanswered as exc:
+            return await pages.other_way(url, ctx, str(exc))
+        wall = got.wall()
         # An error page's text never reaches the model: nothing of the site was read.
+        if wall is not None or (got.status >= 400 and got.status not in FINAL_STATUSES):
+            return await pages.other_way(url, ctx, f"The site answered HTTP {got.status}.", wall)
+        visit = ctx.note_visit(url, "reader", got.status < 400)
         if got.status >= 400:
             raise ToolError(f"The site answered HTTP {got.status}.")
+        # Decided before this page counts as read, like the address itself.
+        may_ask_outside = pages.may_ask_outside(url, ctx)
         for host in (_host(url), _host(got.url)):
             if host:
                 ctx.read_page(host)
@@ -635,7 +775,7 @@ def build_web_page_tools(pages: WebPages | None, *, language: str = "en") -> lis
         if mimetype.startswith(TEXT_TYPES):
             text = " ".join(got.text.split())
             result: dict[str, Any] = {"url": got.url, "text": text[:MAX_TEXT_CHARS]}
-            if INSTRUCTIONS.search(text):
+            if VISIBLE_INSTRUCTIONS.search(text):
                 ctx.hostile_read = True
                 result.update(warnings=["text speaking to an assistant"], caution=CAUTION)
             else:
@@ -645,10 +785,17 @@ def build_web_page_tools(pages: WebPages | None, *, language: str = "en") -> lis
             raise ToolError(f"This is a {mimetype or 'unknown'} file, which can't be read.")
         page = _Page()
         page.feed(got.text)
-        text = " ".join(" ".join(page.parts).split())
+        text = page.text
         description = " ".join(" ".join(page.descriptions).split())[:MAX_DESCRIPTION_CHARS]
-        hrefs = [urljoin(got.url, href) for _, href in page.links]
+        hrefs = [_join(got.url, href) for _, href in page.links]
         warnings, hostile = inspect(page, got.url)
+        scripted = bool(page.script_srcs or page.inline_scripts)
+        thin = not text or (scripted and len(text) < THIN_TEXT_CHARS)
+        visit["ok"] = not thin
+        if thin and not hostile and may_ask_outside:
+            outside = await pages.read_outside(url, ctx)
+            if outside is not None and len(outside.text) >= THIN_TEXT_CHARS:
+                return outside_result(outside, url, ctx)
         if hostile:
             ctx.hostile_read = True
         else:
@@ -657,7 +804,7 @@ def build_web_page_tools(pages: WebPages | None, *, language: str = "en") -> lis
                 ctx,
                 [
                     *hrefs,
-                    *(urljoin(got.url, u) for u in page.urls),
+                    *(_join(got.url, u) for u in page.urls),
                     *urls_in(text),
                     *urls_in(description),
                     *urls_in(got.text),
@@ -679,6 +826,11 @@ def build_web_page_tools(pages: WebPages | None, *, language: str = "en") -> lis
             result["warnings"] = warnings
         if hostile:
             result["caution"] = CAUTION
+        elif thin:
+            result["note"] = (
+                "The page came nearly empty, as when scripts write it: look for the data file "
+                "they name" + (", or open it with browser_open." if pages.has_browser else ".")
+            )
         return result
 
     return [

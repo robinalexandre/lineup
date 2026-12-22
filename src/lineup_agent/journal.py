@@ -5,8 +5,9 @@ asked, the tools called and the errors or refusals they returned, how many messa
 agent sent while working, and the reply. A turn that read others' content (an email, a
 page, a file) keeps the tools' names and errors but neither their arguments nor the
 reply: those could repeat what that content said, and whatever reads the journal later (a
-review, a search of past conversations) must not be steered by it. Files older than
-``keep_days`` (a year) are removed.
+review, a search of past conversations) must not be steered by it. The pages a turn tried are
+kept as the site's name and the way taken (``web``: our reader, Anthropic's web fetch, the
+remote browser). Files older than ``keep_days`` (a year) are removed.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ MAX_REQUEST_CHARS = 1500
 MAX_REPLY_CHARS = 2000
 MAX_ARGS_CHARS = 300
 MAX_ERROR_CHARS = 300
+MAX_VISITS = 60
 KEEP_DAYS = 365
 # Arguments that are a proof only the user has (the code or phrase that opens a door):
 # never written to the log or the journal, whatever the tool (Tool.secret_args adds more).
@@ -65,6 +67,7 @@ class Turn:
         seconds: float,
         at: datetime,
         secret_args: SecretArgs = _none,
+        visits: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         entry: dict[str, Any] = {
             "at": at.isoformat(timespec="seconds"),
@@ -82,6 +85,8 @@ class Turn:
             entry["quoted"] = self.quoted
         if self.files:
             entry["files"] = self.files
+        if visits:
+            entry["web"] = visits[:MAX_VISITS]
         if tainted:
             entry["tainted"] = True
         else:
