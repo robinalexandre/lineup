@@ -2,7 +2,7 @@
 
 *This policy covers the Lineup app for iPhone and Mac as published on the App Store, its
 Google and Microsoft sign-ins, and this site. Its publisher is the seller named on the app's
-App Store page. Last change: 13 December 2026 (usage summary).*
+App Store page. Last change: 22 December 2026 (how your Google data is protected).*
 
 ## In short
 
@@ -128,6 +128,35 @@ says **Sign in again**.
 Google APIs will adhere to the
 [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy),
 including the Limited Use requirements.
+
+### How your Google data is protected
+
+Your calendar events, your calendar list, your email address and the Google sign-in are
+sensitive data. Security procedures are in place to protect their confidentiality:
+
+- **Encryption in transit.** Every exchange between your hub and Google uses HTTPS (TLS), and
+  so does every exchange between the app and your hub. The only exception is a hub you
+  yourself choose to run without HTTPS, at an address of your own home network.
+- **Encryption on your devices.** On an iPhone or iPad, the app's offline copy is encrypted by
+  iOS Data Protection. On every Apple device, the token that opens your hub is kept in the
+  Keychain, for that device only.
+- **Restricted access on your hub.** The Google sign-in is kept in a file only the hub's own
+  system account can read and write. The hub never sends it to the app or to another device.
+  Encrypting the disk of the server that runs your hub, which we recommend,
+  protects it at rest too.
+- **Only your paired devices.** Apart from the secret token the server's owner sets, the hub
+  answers only devices you paired, each with its own random token, of which the hub keeps a
+  fingerprint (SHA-256) and never the token itself. You can remove a device at any time in
+  Settings › Devices.
+- **The least access possible.** Lineup asks for the two calendar permissions above and
+  nothing more, and writes to your calendar only after your yes.
+- **No copy with us.** We, the developer, never receive your Google data, so no server of ours
+  can leak it.
+- **Fixes.** The code is open source, so anyone can check these measures. A security flaw can
+  be reported privately ([SECURITY.md](../SECURITY.md)), and your hub offers each update that
+  fixes one.
+
+The same measures protect the [Microsoft data](#microsoft-data) below.
 
 ## Microsoft data
 

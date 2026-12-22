@@ -1,13 +1,14 @@
 ---
 source: docs/privacy.md
-source-sha256: 619d0e5cbd7bb7d265ebc6f236db0d307f590ce55a50ec8e89f0484ef79e34f8
+source-sha256: 8a2176015ae83a90df8d5e20e12e82df2ebe611b28ec038d4c78d2ecb9ffdb3e
 ---
 
 # Politique de confidentialité de l'app Lineup
 
 *Cette politique couvre l'app Lineup pour iPhone et Mac telle que publiée sur l'App Store,
 ses connexions Google et Microsoft, et ce site. Son éditeur est le vendeur indiqué sur la
-page App Store de l'app. Dernière modification : 13 décembre 2026 (bilan d'usage).*
+page App Store de l'app. Dernière modification : 22 décembre 2026 (protection de vos
+données Google).*
 
 ## En bref
 
@@ -155,6 +156,36 @@ En français : l'utilisation et le transfert à toute autre app, par Lineup, des
 reçues des API Google respecteront le
 [règlement sur les données utilisateur des services d'API Google](https://developers.google.com/terms/api-services-user-data-policy),
 y compris les exigences d'usage limité.
+
+### Comment vos données Google sont protégées
+
+Vos événements, la liste de vos agendas, votre adresse e-mail et la connexion Google sont des
+données sensibles. Des mesures de sécurité protègent leur confidentialité :
+
+- **Chiffrement pendant le transport.** Chaque échange entre votre hub et Google passe en HTTPS
+  (TLS), et chaque échange entre l'app et votre hub aussi. La seule exception est un hub que
+  vous choisissez vous-même de faire tourner sans HTTPS, à une adresse de votre réseau
+  domestique.
+- **Chiffrement sur vos appareils.** Sur iPhone et iPad, la copie hors ligne de l'app est
+  chiffrée par la protection des données d'iOS. Sur chaque appareil Apple, le jeton qui ouvre
+  votre hub est gardé dans le trousseau, pour cet appareil seulement.
+- **Accès restreint sur votre hub.** La connexion Google est gardée dans un fichier que seul le
+  compte système du hub peut lire et modifier. Le hub ne l'envoie jamais à l'app ni à un autre
+  appareil. Chiffrer le disque du serveur qui fait tourner votre hub, ce que
+  nous recommandons, la protège aussi au repos.
+- **Vos appareils appairés seulement.** En dehors du jeton secret que fixe le propriétaire du
+  serveur, le hub ne répond qu'aux appareils que vous avez appairés, chacun avec son propre jeton aléatoire, dont le hub garde une empreinte (SHA-256)
+  et jamais le jeton lui-même. Vous pouvez retirer un appareil à tout moment dans Réglages ›
+  Appareils.
+- **Le moins d'accès possible.** Lineup demande les deux autorisations d'agenda ci-dessus et
+  rien de plus, et n'écrit dans votre agenda qu'après votre oui.
+- **Aucune copie chez nous.** Nous, le développeur, ne recevons jamais vos données Google :
+  aucun serveur à nous ne peut les laisser fuiter.
+- **Corrections.** Le code est open source : chacun peut vérifier ces mesures. Une faille de
+  sécurité peut être signalée en privé ([SECURITY.md](../../SECURITY.md)), et votre hub propose
+  chaque mise à jour qui en corrige une.
+
+Les mêmes mesures protègent les [données Microsoft](#données-microsoft) ci-dessous.
 
 ## Données Microsoft
 
