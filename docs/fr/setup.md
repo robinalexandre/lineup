@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: d39821d059e1f62fb4ce16814df4d85290c5c24c48cabb3c06ea5dccaa868c64
+source-sha256: 8d27d6c7b36fc4ba23f567371cb275f849508e4a69dd4997ea12b867749ccff2
 ---
 
 # L'installation, pas à pas
@@ -515,6 +515,7 @@ comment vérifier que ça marche, et ce qui a été vérifié ou non avec le vra
 | Outils connectés | d'autres outils (un agent de code, un autre client IA) lisent par MCP ce que vous permettez, chacun avec son jeton, et demandent dans l'app avant d'envoyer un message | le hub (`HUB_ENABLED`) ; allumé par défaut, inactif tant que vous n'avez pas créé de jeton, `CONNECTED_TOOLS=false` pour le couper | [mcp.md](../mcp.md) |
 | Bilan d'usage | les écrans et actions que vous utilisez, les lents, si une notification a mené à son écran : des noms et des comptes seulement, gardés sur votre serveur, allumé par défaut et coupé dans l'app | `USAGE_ANALYTICS_ENABLED=false` pour le couper, le hub (`HUB_ENABLED`) | [usage-analytics.md](usage-analytics.md) |
 | Objectifs et activité | quelques objectifs à long terme avec des anneaux de progression, et l'activité de la semaine d'un coup d'œil, dans Lineup | `GOALS_ENABLED=true`, le hub (`HUB_ENABLED`) ; des séances, Withings ou le journal alimentaire pour mesurer | [goals.md](goals.md) |
+| Votre profil santé | votre poids, votre taille et votre objectif, et vos propres cibles de calories et de protéines, avec une suggestion | le hub (`HUB_ENABLED`) ; rien à activer | [health-profile.md](../health-profile.md) |
 | Projets | de longues tâches (vacances, un itinéraire, un déménagement) planifiées en étapes datées dans Lineup : l'assistant propose, vous validez, chaque étape devient un rappel ; il ne réserve ni ne paie | `PROJECTS_ENABLED=true`, le hub (`HUB_ENABLED`), un dépôt de notes (`NOTES_REPO`) pour les rappels | [projects.md](projects.md) |
 | Journal alimentaire | des repas notés dans Lineup ou dits dans la discussion, estimés par le modèle, avec les totaux du jour face à vos objectifs et un mot sur son équilibre | `MEALS_ENABLED=true`, le hub (`HUB_ENABLED`), un modèle qui lit les images | [meals.md](meals.md) |
 | Veilles | une recherche ou un prix suivi sur plusieurs sites (un appartement, un objet, une voiture, un voyage, un hôtel), dit seulement quand quelque chose change ; chaque offre dans Lineup | `WATCHES_ENABLED=true` ; une recherche web pour « n'importe quel site » ; le hub pour l'écran | [watches.md](watches.md) |

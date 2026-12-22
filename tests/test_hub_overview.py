@@ -145,6 +145,9 @@ class Meals:
     def targets_json(self):
         return {"protein_g": [100, 125], "kcal": [2300, 2500]}
 
+    def targets_set(self):
+        return {"kcal": (2300, 2500)}
+
 
 class Guides:
     timezone = "Europe/Paris"
@@ -552,6 +555,7 @@ async def test_today_holds_later_reminders_tasks_meals_and_the_last_workout(hub)
         "protein_g": 64.5,
         "kcal": 1180,
         "targets": {"protein_g": [100, 125], "kcal": [2300, 2500]},
+        "targets_set": ["kcal"],
     }
     assert today["last_workout"] == {
         "log_id": "a1b2c3d4e5f6",

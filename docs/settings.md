@@ -185,7 +185,7 @@ All *(Compose)*; [setup.md, step 4](setup.md#4-reaching-the-agent).
 | `SENTINEL_PRESENCE_ENTITY` | unset | A Home Assistant entity that says whether you are home (`person.sam`, `device_tracker.phone`): read for motion while away, beside Lineup's location and the Wi-Fi departure watch, which need no Home Assistant. |
 | `SENTINEL_DESCRIBE_MODEL` | `DRIVE_OCR_MODEL`'s | The model that describes an event's picture in one line; the picture goes to its provider. |
 | `WITHINGS_CLIENT_ID`, `WITHINGS_CLIENT_SECRET`, `WITHINGS_REFRESH_TOKEN` | unset | Weigh-ins, activity, sleep and the week's sport sessions from Withings, read-only (`scripts/withings_login.py`). |
-| `BODY_MEASUREMENTS_UNASKED` | `true` | Your weight and body measurements may come up in replies, the briefing and the recap without you asking; `false`: only when you ask. The night dreams never bring them up. |
+| `BODY_MEASUREMENTS_UNASKED` | `true` | Your weight and body measurements may come up in replies, the briefing and the recap without you asking; `false`: only when you ask. The app's own switch replaces it. The night dreams never bring them up. |
 | `WITHINGS_LOGIN_LINK` | `false` | `withings_login`: a link to connect Withings again from the phone. Needs `PUBLIC_URL` and `<PUBLIC_URL>/v1/withings/callback` registered in the Withings app ([health.md](health.md#reconnect-from-the-phone)). |
 
 ### Mail and calendar
@@ -489,8 +489,8 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 |---|---|---|
 | `MEALS_ENABLED` | `false` | Meals noted in Lineup (a photo, a few words) or told in the chat, estimated by the model, with the day's totals and a word on its balance. |
 | `MEALS_DIR` | `DATA_DIR/meals` | Where the meals, their photos and the days' advice are kept. |
-| `MEALS_PROTEIN_TARGET_G`, `MEALS_KCAL_TARGET` | `60,100`, `2000,2500` | The day's targets, low then high. |
-| `MEALS_GOAL` | empty | Your goal in your own words ("build muscle"), given to the model with each estimate and advice. |
+| `MEALS_PROTEIN_TARGET_G`, `MEALS_KCAL_TARGET` | unset | The day's targets, low then high, such as `60,100` and `2000,2500`. What you choose in the app replaces them; with neither, the journal has no target ([health-profile.md](health-profile.md)). |
+| `MEALS_GOAL` | empty | Your goal in your own words ("build muscle"), given to the model with each estimate and advice. The one you set in the app replaces it. |
 | `MEALS_AUTO_ESTIMATE` | `true` | Estimate each meal noted in the app right away and give each day its advice; off, only the assistant estimates them, in a chat. |
 | `MEALS_ESTIMATE_MODEL` | `LLM_MODEL` | The model of those estimates; it must read pictures for photos. |
 

@@ -238,6 +238,7 @@ async def meals_of_day(
         "advice": _advice_out(advice),
         "advising": store.advising(day),
         "targets": store.targets_json(),
+        "targets_set": sorted(store.targets_set()),
         "moments": moments(_language(request)),
         "days": store.recent_days(day),
     }

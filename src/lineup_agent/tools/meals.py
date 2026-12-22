@@ -130,7 +130,7 @@ def build_meal_tools(
                 }
                 for d, ms in days.items()
             ],
-            "targets": store.targets_json(),
+            "targets": store.targets_told(),
             "app_url": link(),
             **({} if meals else {"note": "Nothing noted in that period."}),
         }
@@ -148,7 +148,7 @@ def build_meal_tools(
             "result": "saved",
             "day": meal["date"],
             "day_totals": store.day(meal["date"])["totals"],
-            "targets": store.targets_json(),
+            "targets": store.targets_told(),
         }
 
     def chat_photo(args: dict[str, Any], ctx: ToolContext) -> bytes | None:
@@ -228,7 +228,7 @@ def build_meal_tools(
             "moment": saved["moment"],
             "estimated": estimate is not None,
             "day_totals": store.day(saved["date"])["totals"],
-            "targets": store.targets_json(),
+            "targets": store.targets_told(),
             "url": link(saved["date"]),
         }
 
