@@ -99,6 +99,48 @@ async def test_a_calendar_place_matches_loosely_and_only_its_own_words_go_out(to
 
 
 @respx.mock
+async def test_after_a_read_a_town_the_users_message_names_goes_out_as_they_wrote_it(tool, ctx):
+    geocoder = respx.get(NOMINATIM_URL).respond(json=FOUND)
+    respx.get(ROUTE_URL).respond(json=ROUTE)
+    ctx.own_words = "How far are Springfield and Saint-Example, for my mileage claim?"
+    ctx.tainted = True
+
+    await tool.handler({"destination": "SPRINGFIELD"}, ctx)
+    await tool.handler({"destination": "saint example"}, ctx)
+
+    queries = [call.request.url.params["q"] for call in geocoder.calls]
+    assert queries == ["Springfield", "Saint-Example"]
+
+
+@pytest.mark.parametrize(
+    "destination",
+    [
+        "Springfield 4711",  # something read added to the user's word
+        "Saint-Example Springfield",  # their words, not as they put them
+        "Spring",  # part of a word
+        "Shelbyville",
+        "of",
+        "12",
+        "",
+    ],
+)
+async def test_after_a_read_anything_else_than_the_users_own_place_is_refused(
+    tool, ctx, destination
+):
+    ctx.own_words = "How far are Springfield and Saint-Example, of 12 towns?"
+    ctx.tainted = True
+    with pytest.raises(ToolError, match="the user's message names"):
+        await tool.handler({"destination": destination}, ctx)
+
+
+async def test_after_a_read_the_users_place_never_lets_coordinates_out(tool, ctx):
+    ctx.own_words = "How far is Springfield?"
+    ctx.tainted = True
+    with pytest.raises(ToolError, match="calendar event"):
+        await tool.handler({"destination": "Springfield", "latitude": 12.34, "longitude": 5}, ctx)
+
+
+@respx.mock
 async def test_home_is_asked_each_time_it_may_move(ctx):
     homes = [HOME, (0.0, 0.0)]
     route = respx.get(ROUTE_URL).respond(json=ROUTE)
