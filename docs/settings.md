@@ -605,6 +605,7 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `JOBS_BUDGET_USD`, `JOBS_MAX_ITERATIONS`, `JOBS_WORKSPACE` | `10`, `5`, `default` | `managed`: the spend cap per job, the grader's rounds, the Anthropic workspace. |
 | `REVIEW_REPO` | unset | Your own private copy of this repository, `owner/repo`. Unset: no review. |
 | `REVIEW_AT`, `REVIEW_ALLOW_PUBLIC` | `05:30`, `false` | When the day before is reviewed; whether a repository that is not private may receive the journal. |
+| `REVIEW_UPSTREAM_REPO` | unset | The public project your copy runs, `owner/repo`: a fix every user needs is prepared for it, and published only when you say so. |
 | `REVIEW_LESSONS_REPO`, `REVIEW_LESSONS_PATH` | unset (the notes on the server), `knowledge` | Where the review's lessons are curated into notes (`curation` extra). |
 
 ### Outdoor

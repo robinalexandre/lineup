@@ -4,7 +4,7 @@
 |---|---|
 | **What it does** | Each night, a coding job reads the day's journal of requests, fixes in the code what made the agent fail, and opens a pull request on your own copy of this repository. Off by default. |
 | **What you need** | The [coding jobs](jobs.md), the journal (`JOURNAL_KEEP_DAYS`), and your own **private** copy of this repository. Read the next section before turning it on: your conversations leave the agent. |
-| **Settings** | `REVIEW_REPO`, `REVIEW_AT`, `REVIEW_ALLOW_PUBLIC`; optional `REVIEW_LESSONS_REPO`, `REVIEW_LESSONS_PATH`; asked with the wizard's `jobs` item. |
+| **Settings** | `REVIEW_REPO`, `REVIEW_AT`, `REVIEW_ALLOW_PUBLIC`; optional `REVIEW_UPSTREAM_REPO`, `REVIEW_LESSONS_REPO`, `REVIEW_LESSONS_PATH`; asked with the wizard's `jobs` item. |
 | **Check it works** | The startup log says `nightly review: on <repo>, after 05:30`; the morning after a day with requests: a pull request, or nothing. |
 | **Verified** | Not run against the real service yet: the test suite only, against simulated services. |
 
@@ -48,7 +48,8 @@ it to a coding job, so before turning it on, know exactly what leaves the agent:
   (`git clone --bare`, then `git push --mirror` to yours), or use GitHub's import.
 - The review never opens a pull request on the public repository this project comes
   from. If a fix would help everyone, propose it there yourself, once you have checked it
-  holds nothing of yours.
+  holds nothing of yours, or let the review prepare it
+  ([below](#fixes-for-every-user-optional)): it still becomes public only on your word.
 
 Requests kept in the journal for less time, or not at all: `JOURNAL_KEEP_DAYS` (`0` turns
 the journal off, and the review with it).
@@ -79,6 +80,22 @@ before its job starts, so a failure is not retried in a loop.
 Merging the pull request changes your copy. To run the changed code, deploy your copy
 (`git pull` on the server, `scripts/dc up -d --build`); to keep up with the public
 repository, merge it into your copy from time to time.
+
+## Fixes for every user (optional)
+
+When your private repository only holds what is yours (a persona, plugins, your server's
+setup) and the agent itself comes from the public project, most causes are in the public
+code. Name it in `REVIEW_UPSTREAM_REPO` (`robinalexandre/lineup`) and the review sorts each
+fix: what only you need goes in the pull request on `REVIEW_REPO` as before, what any user
+could meet is fixed in a clone of the public project.
+
+Nothing is sent there. That second fix waits as a draft pull request on `REVIEW_REPO`,
+"Proposal for …", with two files: the patch, and the words of the issue and the pull
+request to publish. The night's message gives its address. Read both files, then tell the
+agent "publish it": a coding job checks them again for anything personal, opens the issue
+and the pull request on the public project, and closes the draft. Close the draft yourself
+to turn it down. The coding jobs must be allowed on the public repository, and their
+GitHub token must be able to push there.
 
 ## Lessons for your knowledge base (optional)
 
@@ -120,4 +137,5 @@ The startup log says `nightly review: on you/your-private-copy, after 05:30`.
 | `REVIEW_REPO` | unset | Your own private copy of this repository, `owner/repo`. Unset: no review. |
 | `REVIEW_AT` | `05:30` | Local time after which the day before is reviewed. |
 | `REVIEW_ALLOW_PUBLIC` | `false` | Hand the journal to a repository that is not private. |
+| `REVIEW_UPSTREAM_REPO` | unset | The public project your copy runs: fixes for every user are prepared for it, published only when you say so. |
 | `REVIEW_LESSONS_REPO`, `REVIEW_LESSONS_PATH` | unset (the notes on the server), `knowledge` | Where the lessons are curated into notes. |
