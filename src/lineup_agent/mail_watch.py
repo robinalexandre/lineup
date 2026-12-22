@@ -305,7 +305,8 @@ def _load(file: Path) -> dict[str, Any]:
 class MailTold:
     """The emails already handled, by account and Message-ID (the inbox id when there is
     none): ``watch`` for the ones the watch handed to a run as they arrived, ``task`` for
-    the ones a scheduled run listed first. Kept TOLD_DAYS in ``mail-told.json``."""
+    the ones a scheduled run listed first. Each keeps the id it was handed with, so
+    read_email finds it again once it moved. Kept TOLD_DAYS in ``mail-told.json``."""
 
     def __init__(self, file: Path, now: Callable[[], datetime] | None = None) -> None:
         self._file = file
@@ -331,9 +332,21 @@ class MailTold:
             entry = self._all().get(account.casefold(), {}).get(key)
         return entry[0] if isinstance(entry, list) and entry else None
 
-    def mark(self, account: str, keys: list[str], by: str) -> None:
+    def message_id(self, account: str, uid: str) -> str:
+        """The Message-ID of the email handled under this id, "" when none is kept: what
+        finds it again once it left the folder the id names."""
+        with self._lock:
+            entries = self._all().get(account.casefold(), {})
+            found = [(e[1], key) for key, e in entries.items() if len(e) > 2 and e[2] == uid]
+        return max(found)[1] if found else ""
+
+    def mark(
+        self, account: str, keys: list[str], by: str, ids: dict[str, str] | None = None
+    ) -> None:
+        """``ids``: the id read_email takes, for each key that is a Message-ID."""
         if not keys:
             return
+        ids = ids or {}
         now = self._now()
         cutoff = (now - timedelta(days=TOLD_DAYS)).isoformat()
         with self._lock:
@@ -341,7 +354,7 @@ class MailTold:
             entries = data.setdefault(account.casefold(), {})
             for key in keys:
                 if key not in entries:
-                    entries[key] = [by, now.isoformat()]
+                    entries[key] = [by, now.isoformat(), *([ids[key]] if key in ids else [])]
             for name, kept in data.items():
                 data[name] = {k: v for k, v in kept.items() if len(v) > 1 and v[1] >= cutoff}
             _save(self._file, data)
@@ -568,15 +581,17 @@ class MailWatch:
             return
         fresh: list[Arrival] = []
         keys: list[str] = []
+        ids: dict[str, str] = {}
         for uid, message_id in newest:
             key = self._told.key(message_id, str(uid))
             if self._told.by(account.name, key) is not None:
                 continue
             keys.append(key)
-            fresh.append(
-                Arrival(account.name, email_id(str(uid), account.mailbox, account.mailbox))
-            )
-        self._told.mark(account.name, keys, "watch")
+            arrival = Arrival(account.name, email_id(str(uid), account.mailbox, account.mailbox))
+            if message_id.strip():
+                ids[key] = arrival.id
+            fresh.append(arrival)
+        self._told.mark(account.name, keys, "watch", ids)
         if fresh:
             self._queue += fresh
             self._waiting.set()

@@ -174,6 +174,10 @@ class MailSummary:
     message_id: str = ""
 
 
+class NoSuchEmail(ToolError):
+    """The folder an id names no longer holds that email: moved, or deleted."""
+
+
 class MailSource(Protocol):
     name: str
 
@@ -191,6 +195,8 @@ class MailSource(Protocol):
     ) -> list[MailSummary]: ...
 
     async def message(self, uid: str) -> dict[str, Any]: ...
+
+    async def locate(self, message_id: str) -> tuple[str, bool]: ...
 
 
 # A folder proposed for an email the user reads: (account, id, ctx, what read_email read)
@@ -766,8 +772,30 @@ class ImapMailbox:
         except (OSError, imaplib.IMAP4.error) as exc:
             raise ToolError(f"Mailbox {self.name} unavailable: {exc}") from exc
         if raw is None:
-            raise ToolError("No email with this id.")
+            raise NoSuchEmail("No email with this id: it may have been moved or deleted.")
         return read_message(raw)
+
+    def _locate(self, message_id: str) -> tuple[str, bool]:
+        wanted = f"HEADER Message-ID {imap_string(message_id)}"
+        with self._session(timeout=30) as imap:
+            for folder in self._searched(imap):
+                try:
+                    _select(imap, folder.name, readonly=True)
+                    criteria = f"{wanted} {_ALL_MAIL_FILTER}" if folder.is_all else wanted
+                    uids = [u.decode() for u in search_uids(imap, criteria)]
+                except imaplib.IMAP4.error:
+                    continue
+                # The server's search also matches a part of the header.
+                exact = [u for u, m in _message_ids(imap, uids).items() if m == message_id]
+                if exact:
+                    newest = max(exact, key=int)
+                    return email_id(newest, folder.name, self._account.mailbox), folder.is_trash
+        raise NoSuchEmail("This email is no longer in the mailbox.")
+
+    async def locate(self, message_id: str) -> tuple[str, bool]:
+        """Where the email with this Message-ID is now, in the folders get_recent_emails
+        searches: its id, and whether that is the trash."""
+        return await self._run(self._locate, message_id)
 
     async def thread(self, uid: str) -> tuple[str, str]:
         """What a reply to the email carries to join its thread: In-Reply-To, References."""
@@ -1852,10 +1880,27 @@ def build_email_tools(
             raise ToolError(f"Unknown account {name}. Accounts: {[s.name for s in sources]}")
         source = by_name[name.casefold()]
         uid = str(args.get("id") or "")
-        message = await source.message(uid)
+        moved: dict[str, Any] = {}
+        try:
+            message = await source.message(uid)
+        except NoSuchEmail:
+            # Filed or deleted since it was listed: its Message-ID finds it where it is now.
+            message_id = told.message_id(source.name, uid) if told is not None else ""
+            if not message_id:
+                raise
+            uid, deleted = await source.locate(message_id)
+            message = await source.message(uid)
+            moved = {"moved": "since it was listed", "id": uid}
+            if deleted:
+                moved["deleted"] = True
         kept = [ctx.conversation.keep_file(f).filename for f in message.pop("files", [])]
-        result = {**message, "kept_files": kept}
-        if suggest is not None and (note := await suggest(source.name, uid, ctx, result)):
+        result = {**message, "kept_files": kept, **moved}
+        # One already moved needs no folder.
+        if (
+            suggest is not None
+            and not moved
+            and (note := await suggest(source.name, uid, ctx, result))
+        ):
             result["folder_suggestion"] = note
         return result
 
@@ -1915,7 +1960,8 @@ def build_email_tools(
                 item["told_in_real_time"] = True
                 marked = True
             else:
-                told.mark(summary.account, [key], "task")
+                ids = {key: summary.uid} if summary.message_id else {}
+                told.mark(summary.account, [key], "task", ids)
         return marked
 
     async def get_recent_emails(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
