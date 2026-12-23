@@ -65,25 +65,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup uses Face ID to lock the Work space and your locations."
+            "value" : "Lineup uses Face ID to lock the Work space and your locations, and to approve sensitive actions if you turn it on."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup usa Face ID para bloquear el espacio Trabajo y tus ubicaciones."
+            "value" : "Lineup usa Face ID para bloquear el espacio Trabajo y tus ubicaciones, y para aprobar acciones sensibles si lo activas."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup utilise Face ID pour verrouiller l’espace Pro et tes positions."
+            "value" : "Lineup utilise Face ID pour verrouiller l’espace Pro et tes positions, et pour approuver les actions sensibles si tu l’actives."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup 使用 Face ID 锁定工作空间和你的位置信息。"
+            "value" : "Lineup 使用 Face ID 锁定工作空间和你的位置信息，并在你开启后用于批准敏感操作。"
           }
         }
       }

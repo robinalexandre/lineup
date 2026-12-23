@@ -1,9 +1,10 @@
 import HubAPI
 import HubCore
 import HubDesign
+import HubStore
 import SwiftUI
 
-/// Sécurité: the Pro lock, this device's name and, on Mac, which computer it is.
+/// Sécurité: the Pro lock, Face ID or Touch ID for the cards that need a proof, this device's name and, on Mac, which computer it is.
 struct SecuritySettings: View {
     @Environment(AppModel.self) private var model
     @Environment(AppLock.self) private var lock
@@ -11,6 +12,7 @@ struct SecuritySettings: View {
     @State private var lockRefused = false
     @State private var name = ""
     @State private var saveError: APIError?
+    @State private var proof: ProofSwitch?
     @FocusState private var editingName: Bool
 
     var body: some View {
@@ -42,6 +44,8 @@ struct SecuritySettings: View {
                 SettingsFooter(lock.biometry == .unavailable ? Self.unavailable : SettingsCopy.string("settings.security.lock.footer"))
             }
 
+            if model.capabilities.takesProofCards, let proof { ProofSettingsSection(proof: proof) }
+
             Section {
                 SettingsLoadState(state: devices.state, rows: 1) { Task { await devices.refresh() } }
                 if let me = devices.me {
@@ -71,6 +75,10 @@ struct SecuritySettings: View {
                 SettingsFooter(SettingsCopy.string("settings.security.name.footer"))
                 #endif
             }
+        }
+        .modifier(ProofSettingsLifecycle(proof: proof))
+        .onChange(of: model.capabilities.takesProofCards, initial: true) { _, takes in
+            proof = takes ? ProofSwitch(proof: model.proof) : nil
         }
         .task {
             if SettingsDemo.has(.refused, model: model), !lock.isLocked { lockRefused = true }

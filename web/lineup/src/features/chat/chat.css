@@ -847,6 +847,105 @@
   opacity: 0.6;
 }
 
+/* An action the user proves, inside the card (ProofProposal.tsx). */
+.proposal-item--proof {
+  display: block;
+}
+.proof-proposal__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-s);
+}
+.proof-proposal__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-weight: 600;
+}
+.proof-proposal__title .icon {
+  color: var(--tint);
+}
+.proof-proposal__left {
+  margin-left: auto;
+  color: var(--status-pending-text);
+  font-variant-numeric: tabular-nums;
+}
+.proof-proposal__text {
+  margin: var(--space-s) 0 0;
+  padding: var(--space-s) var(--space-m);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.proof-proposal__form {
+  margin-top: var(--space-m);
+}
+.proof-proposal__label {
+  display: block;
+  font-weight: 600;
+}
+.proof-proposal__question {
+  margin: var(--space-xxs) 0 var(--space-s);
+  color: var(--label-secondary);
+}
+.proof-proposal__input {
+  width: 100%;
+  max-width: 18rem;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-m);
+  border: 1px solid var(--separator-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--label);
+  font-size: max(1rem, var(--text-body));
+  letter-spacing: 0.08em;
+}
+.proof-proposal__input:focus {
+  border-color: var(--tint);
+}
+.proof-proposal__input[aria-invalid='true'] {
+  border-color: var(--status-attention);
+}
+.proof-proposal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+  margin-top: var(--space-m);
+}
+.proof-proposal__actions .button {
+  min-height: 36px;
+  border-radius: var(--radius-md);
+}
+.proof-proposal__actions .proof-proposal__decline {
+  color: var(--status-attention-text);
+}
+.proof-proposal__state {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  margin: var(--space-s) 0 0;
+  color: var(--label-secondary);
+}
+.proof-proposal__state .icon {
+  flex: none;
+  margin-top: 2px;
+}
+.proof-proposal__state--done {
+  color: var(--status-ok-text);
+}
+.proof-proposal__state--failed {
+  color: var(--status-attention-text);
+}
+.proof-proposal--declined .proof-proposal__text,
+.proof-proposal--expired .proof-proposal__text,
+.proof-proposal--replaced .proof-proposal__text {
+  color: var(--label-secondary);
+}
+
 /* The composer. */
 .composer {
   width: 100%;

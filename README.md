@@ -131,12 +131,12 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-318 features in 18 categories, each in a line here:
+319 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
 - **It remembers, and you see it all** (14): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
 - **Talk to it** (23): A chat in the app, Siri, WhatsApp, Telegram, Home Assistant Assist, Google Home and Alexa, voice notes understood and answered aloud, push notifications, a morning briefing, your own client.<br><img src="docs/images/features/talk.webp" width="420" alt="Talk to it">
-- **The Lineup app** (29): On the App Store for iPhone, iPad and Mac, and on the web: Today and its one "Needs you" inbox, reminders, handoffs, the assistant's tasks, Work and Personal spaces, widgets, Live Activities, Shortcuts, search, notifications, a demo with no server, in English, French, Spanish and Simplified Chinese.<br><img src="docs/images/features/app.webp" width="420" alt="The Lineup app">
+- **The Lineup app** (30): On the App Store for iPhone, iPad and Mac, and on the web: Today and its one "Needs you" inbox, reminders, handoffs, the assistant's tasks, Work and Personal spaces, widgets, Live Activities, Shortcuts, search, notifications, a demo with no server, in English, French, Spanish and Simplified Chinese.<br><img src="docs/images/features/app.webp" width="420" alt="The Lineup app">
 - **Mail & calendar** (14): Any IMAP mailbox read, searched, drafted and filed, a draft sent only on your tap on it, CalDAV calendars, birthdays, follow-ups, parcels, when to leave.<br><img src="docs/images/features/mail.webp" width="420" alt="Mail &amp; calendar">
 - **Files & drives** (18): Google Drive, iCloud Drive, OneDrive, Dropbox, your NAS, S3 and many more through rclone, searched by name and content; PDFs written, forms filled, drawings and generated pictures.
 - **Home & devices** (18): Two ways, alone or together: Hue, Nuki, Netatmo, PetKit, Devialet, Google TV, Apple TV, Aqara and RTSP cameras, your router, each driven directly with no hub to install, or whatever your Home Assistant controls; a check when you leave, and a sentinel that alerts and never acts.<br><img src="docs/images/features/home.webp" width="420" alt="Home &amp; devices">
@@ -152,7 +152,7 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
 - **Self-hosting** (21): A wizard, the AI model you choose, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 318 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 319 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -596,7 +596,9 @@ was **not run against the real service** yet, collected from the feature pages:
   services; from this repository only against simulated MCP servers. Qonto's transfer
   requests never ran against the real service.
 - **Proof cards** (a code, Face ID or Touch ID on the card of the door, the car or a
-  transfer): the server's side only, by its tests; no released app shows them yet.
+  transfer): the server by its tests, the iPhone, iPad and Mac app against its demo server
+  with a software key; Face ID and Touch ID never ran on a real device, and no released app
+  shows the cards yet.
 - **Standing approvals**: the code's question and its answer were tested against a
   simulated chat only; the Mails screen's undo against a simulated IMAP server only.
 - **Follow-ups**: the watch over the Sent folder and the inboxes ran against simulated

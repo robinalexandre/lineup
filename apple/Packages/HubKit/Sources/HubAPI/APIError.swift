@@ -26,6 +26,8 @@ public enum APIError: Error, Sendable, Hashable {
     /// 422. `field` names the form field when there is one.
     case invalid(field: String?, detail: String)
     case rateLimited(retryAfter: Duration?)
+    /// 429: too many wrong codes, every code is refused for a while (§2.12); Face ID still works.
+    case proofBlocked(retryAfter: Duration?)
     /// 502: GitHub, the config repo or kb did not answer.
     case upstream(detail: String)
     /// 503: a feature that needs a server setting (APNs, host actions).
@@ -62,6 +64,7 @@ public enum APIError: Error, Sendable, Hashable {
         case .tooLarge: "too_large"
         case .invalid: "invalid"
         case .rateLimited: "rate_limited"
+        case .proofBlocked: "proof_blocked"
         case .upstream: "upstream"
         case .disabled: "disabled"
         case .server(_, let code, _): code ?? "server"
@@ -85,7 +88,7 @@ public enum APIError: Error, Sendable, Hashable {
         case .changedElsewhere: 412
         case .tooLarge: 413
         case .invalid: 422
-        case .rateLimited: 429
+        case .rateLimited, .proofBlocked: 429
         case .upstream: 502
         case .disabled: 503
         case .server(let status, _, _): status
@@ -208,6 +211,7 @@ extension APIError {
         // §29: a followed-repositories host, or its local network, the server will not reach.
         case "host_not_allowed": return .invalid(field: envelope.field ?? "host", detail: detail)
         case "rate_limited": return .rateLimited(retryAfter: Self.parseRetryAfter(retryAfter))
+        case "proof_blocked": return .proofBlocked(retryAfter: Self.parseRetryAfter(retryAfter))
         case "upstream": return .upstream(detail: detail)
         case "disabled": return .disabled(detail: detail)
         default: return .server(status: status, code: code, detail: envelope.detail)
@@ -257,7 +261,7 @@ extension APIError {
             object["current"] = current ?? .null
         case .gap(let line):
             object["expected_from_line"] = .number(Double(line))
-        case .rateLimited(let retryAfter):
+        case .rateLimited(let retryAfter), .proofBlocked(let retryAfter):
             if let retryAfter { headers["Retry-After"] = String(retryAfter.components.seconds) }
         case .server(_, let code, let detail):
             object["code"] = code.map(JSONValue.string) ?? .null

@@ -163,12 +163,13 @@ public struct ChatFile: Codable, Hashable, Sendable {
 }
 
 public enum ChatItemStatus: String, LenientEnum, CaseIterable {
-    case pending, running, done, failed, declined, expired, unknown
+    /// `replaced`: a newer card asking for a proof of the same kind took its place.
+    case pending, running, done, failed, declined, expired, replaced, unknown
 
     public static let unknownValue = ChatItemStatus.unknown
 
     /// Nothing more will happen to it.
-    public var isFinal: Bool { [.done, .failed, .declined, .expired].contains(self) }
+    public var isFinal: Bool { [.done, .failed, .declined, .expired, .replaced].contains(self) }
 }
 
 /// One action of a proposals card: approved by its `number` and `rev`.
@@ -187,11 +188,18 @@ public struct ChatItem: Codable, Hashable, Sendable, Identifiable {
     /// A send approved and held for its last seconds: cancelled with this id until `undoUntil`.
     public var hold: String?
     public var undoUntil: Date?
+    /// What its own card shows; `nil` for any other action, and for a proof this build cannot read.
+    public var proof: ChatProof?
+    /// It runs only with the user's proof, its card read or not: never approved with others.
+    public var needsProof: Bool
 
     public init(
         number: Int, rev: String, summary: String, read: ChatRead = .none, status: ChatItemStatus, note: String? = nil,
-        email: ChatEmail? = nil, sendsEmail: Bool? = nil, hold: String? = nil, undoUntil: Date? = nil
+        email: ChatEmail? = nil, sendsEmail: Bool? = nil, hold: String? = nil, undoUntil: Date? = nil,
+        proof: ChatProof? = nil, needsProof: Bool? = nil
     ) {
+        self.proof = proof
+        self.needsProof = needsProof ?? (proof != nil)
         self.number = number
         self.rev = rev
         self.summary = summary
@@ -217,7 +225,7 @@ public struct ChatItem: Codable, Hashable, Sendable, Identifiable {
     public var isSending: Bool { sendsEmail && (hold != nil || status == .running) }
 
     enum CodingKeys: String, CodingKey {
-        case number, rev, summary, read, status, note, email, hold
+        case number, rev, summary, read, status, note, email, hold, proof
         case undoUntil = "undo_until"
     }
 
@@ -234,6 +242,9 @@ public struct ChatItem: Codable, Hashable, Sendable, Identifiable {
         sendsEmail = send.sendsEmail
         hold = send.hold
         undoUntil = send.undoUntil
+        let proving = try ProofFields(from: decoder)
+        proof = proving.proof
+        needsProof = proving.needsProof
     }
 }
 
@@ -484,16 +495,21 @@ public struct ChatMessageIn: Codable, Hashable, Sendable {
     /// The id of the message this one replies to; the hub quotes it to the assistant. Left out
     /// of the body when absent (a hub that predates it refuses an unknown field).
     public var replyTo: String?
+    /// `ChatCards.proof` for a hub that lists `proof_cards`, else `nil`.
+    public var cards: [String]?
 
-    public init(text: String, files: [ChatUpload]? = nil, locked: Bool = false, replyTo: String? = nil) {
+    public init(
+        text: String, files: [ChatUpload]? = nil, locked: Bool = false, replyTo: String? = nil, cards: [String]? = nil
+    ) {
         self.text = text
         self.files = files?.isEmpty == true ? nil : files
         self.locked = locked ? true : nil
         self.replyTo = replyTo
+        self.cards = cards
     }
 
     enum CodingKeys: String, CodingKey {
-        case text, files, locked
+        case text, files, locked, cards
         case replyTo = "reply_to"
     }
 }
@@ -545,6 +561,9 @@ public struct ChatProposal: Codable, Hashable, Sendable, Identifiable {
     public var hold: String?
     public var undoUntil: Date?
     private var emailField: Bool
+    /// What its own card shows, as on the card's item.
+    public var proof: ChatProof?
+    public private(set) var needsProof: Bool
 
     /// The tool whose proposals send an email.
     public static let sendEmailTool = "send_email_draft"
@@ -552,8 +571,10 @@ public struct ChatProposal: Codable, Hashable, Sendable, Identifiable {
     public init(
         thread: String = ChatThread.lineup, number: Int, rev: String, summary: String, tool: String,
         kind: ChatProposalKind = .write, read: ChatRead = .none, message: String? = nil, createdAt: Date,
-        expiresAt: Date, email: ChatEmail? = nil, hold: String? = nil, undoUntil: Date? = nil
+        expiresAt: Date, email: ChatEmail? = nil, hold: String? = nil, undoUntil: Date? = nil, proof: ChatProof? = nil
     ) {
+        self.proof = proof
+        needsProof = proof != nil
         self.thread = thread
         self.number = number
         self.rev = rev
@@ -579,11 +600,11 @@ public struct ChatProposal: Codable, Hashable, Sendable, Identifiable {
     public var item: ChatItem {
         ChatItem(
             number: number, rev: rev, summary: summary, read: read, status: .pending, email: email, sendsEmail: sendsEmail,
-            hold: hold, undoUntil: undoUntil)
+            hold: hold, undoUntil: undoUntil, proof: proof, needsProof: needsProof)
     }
 
     enum CodingKeys: String, CodingKey {
-        case thread, number, rev, summary, tool, kind, read, message, email, hold
+        case thread, number, rev, summary, tool, kind, read, message, email, hold, proof
         case createdAt = "created_at"
         case expiresAt = "expires_at"
         case undoUntil = "undo_until"
@@ -606,6 +627,9 @@ public struct ChatProposal: Codable, Hashable, Sendable, Identifiable {
         emailField = send.sendsEmail
         hold = send.hold
         undoUntil = send.undoUntil
+        let proving = try ProofFields(from: decoder)
+        proof = proving.proof
+        needsProof = proving.needsProof
     }
 }
 
@@ -623,20 +647,32 @@ public struct ChatProposalSelection: Codable, Hashable, Sendable {
         /// The digest of the email card this app drew, on an approve only: the hub sends no email
         /// without it (`409 card_unseen`). Absent from every other item, which older hubs reject.
         public var email: String?
+        /// The user's proof, on the approve of an item that needs one, sent alone.
+        public var proof: ChatProofAnswer?
 
-        public init(number: Int, rev: String, email: String? = nil) {
+        public init(number: Int, rev: String, email: String? = nil, proof: ChatProofAnswer? = nil) {
             self.number = number
             self.rev = rev
             self.email = email
+            self.proof = proof
         }
     }
 
     public var thread: String
     public var items: [Item]
+    /// As on a message: only for a hub that lists `proof_cards`, and never on a decline.
+    public var cards: [String]?
 
-    public init(thread: String, items: [Item]) {
+    public init(thread: String, items: [Item], cards: [String]? = nil) {
         self.thread = thread
         self.items = items
+        self.cards = cards
+    }
+
+    /// One item with the user's proof.
+    public init(proving item: ChatItem, with proof: ChatProofAnswer) {
+        self.init(
+            thread: ChatThread.lineup, items: [Item(number: item.number, rev: item.rev, proof: proof)], cards: ChatCards.proof)
     }
 
     /// The items of a card of the `lineup` thread, each email naming the card drawn.
@@ -740,8 +776,13 @@ public struct ChatOutcomeResponse: Codable, Hashable, Sendable {
 
 public struct ChatChoiceAnswer: Codable, Hashable, Sendable {
     public var selected: [String]
+    /// As on a message: only for a hub that lists `proof_cards`.
+    public var cards: [String]?
 
-    public init(selected: [String]) { self.selected = selected }
+    public init(selected: [String], cards: [String]? = nil) {
+        self.selected = selected
+        self.cards = cards
+    }
 }
 
 /// The `state` event: whether the assistant works, since when, on what.

@@ -506,7 +506,7 @@ extension MockServer {
         return index
     }
 
-    private func me() throws(APIError) -> Device { db.devices[try meIndex()] }
+    func me() throws(APIError) -> Device { db.devices[try meIndex()] }
 
     /// The graph of one space, re-indexed as the server does (§14.4).
     static func filter(_ response: KBGraphResponse, to space: Scope) -> KBGraphResponse {

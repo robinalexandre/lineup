@@ -55,7 +55,9 @@ public struct ChatAsk: Sendable {
     ///   reply is not awaited, since nothing of it may be said there.
     public func run(_ text: String, locked: Bool = false) async throws(APIError) -> Outcome {
         let words = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(ChatMessageIn.textLimit))
-        guard let sent = try await post(ChatMessageIn(text: words, locked: locked)) else { return .queued }
+        guard let sent = try await post(ChatMessageIn(text: words, locked: locked, cards: FeatureAvailability.cards)) else {
+            return .queued
+        }
         if locked { return .sentLocked }
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: budget)

@@ -42,6 +42,8 @@ public struct ShareSend: Sendable {
 
     public func send(_ message: ChatMessageIn, idempotencyKey: String = UUID().uuidString.lowercased()) async -> Outcome {
         if let refused = availability { return refused }
+        var message = message
+        message.cards = FeatureAvailability.cards
         do {
             _ = try await runtime.repository.client.send(Routes.Chat.send(message, idempotencyKey: idempotencyKey))
             return .sent

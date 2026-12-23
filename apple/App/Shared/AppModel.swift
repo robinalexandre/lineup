@@ -108,6 +108,8 @@ final class AppModel {
     let settings: SettingsStore
     let knowledge: KnowledgeStore
     let chat: ChatStore
+    /// This device's Face ID / Touch ID key, for the cards that need the user's proof (§2.12).
+    let proof: DeviceProof
     /// What the assistant's card says under each of its screens, and the chat title's dot.
     let assistantCard: AssistantCardStore
     /// The server's updates: Réglages › Mises à jour and the offer of a new release.
@@ -201,7 +203,10 @@ final class AppModel {
         devices = DevicesStore(repository: repository)
         settings = SettingsStore(repository: repository)
         knowledge = KnowledgeStore(repository: repository)
-        chat = ChatStore(repository: repository)
+        let signer: any ProofSigner = mode.isMock ? MemoryProofSigner() : SecureEnclaveProofSigner()
+        proof = DeviceProof(client: client, keychain: stores.keychain, signer: signer)
+        if case .mock(let options) = mode { capabilities.mocksProofCards = options.proof != nil }
+        chat = ChatStore(repository: repository, proof: proof, drawsProofCards: { capabilities.takesProofCards })
         assistantCard = AssistantCardStore(repository: repository)
         // The demo hub always has a release waiting: it is offered only when a UI test launches with `-UpdateOffer 1`.
         serverUpdates = ServerUpdatesStore(
@@ -357,6 +362,7 @@ final class AppModel {
         guard !pairing.needsPairing else { return }
         pairing = .revoked
         chat.forget()
+        proof.forget()
         Task {
             await repository.stores.clearCache()
             notifications.removeDelivered()
