@@ -270,6 +270,9 @@ class Conversation:
     # whatever they say, never run a proposal there. Set by the id, so a restart or an
     # expiry never brings that conversation back without it.
     taps_only: bool = False
+    # The transfer drafts listed in a reply that went out (tools/qonto_transfers.py): only
+    # those can be requested. Memory only, as the drafts are.
+    shown_transfers: set[str] = field(default_factory=set, repr=False)
 
     def __post_init__(self) -> None:
         if self.id == TAPS_ONLY_CONVERSATION:

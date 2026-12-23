@@ -518,6 +518,8 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | Setting | Default | What it does |
 |---|---|---|
 | `MCP_SERVERS` | `[]` | Remote MCP servers, a JSON list of `name`, `url`, a login, and optionally `label`, `writes` (`off` or `confirm`), `read_tools`. |
+| `QONTO_TRANSFERS` | unset | Qonto connectors (their `MCP_SERVERS` names, comma-separated) that may prepare transfer requests, which you approve in Qonto ([qonto.md](qonto.md#transfer-requests)). Needs `UNLOCK_TOTP_SECRET` or `UNLOCK_PHRASE`. |
+| `QONTO_TRANSFER_MAX`, `QONTO_TRANSFER_DAILY_MAX` | `1000`, `2000` | In euros, the most one transfer request may be, and all of them together over 24 hours. |
 | `PLUGINS` | empty | Python modules of your own with a `setup(ctx)`, comma-separated, loaded at startup. |
 | `PLUGINS_DIR` | unset | A folder whose every module and package is loaded as a plugin. Installed packages with a `lineup_agent.plugins` entry point load without either. |
 | `HOSTING_PROVIDER`, `HOSTING_API_TOKEN` | unset | Your servers at `hostinger` or `hetzner`. |

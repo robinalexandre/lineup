@@ -115,6 +115,7 @@ from lineup_agent.home_devices import (
     has_extra,
     has_home_devices,
     home_network_client,
+    unlock_codes,
 )
 from lineup_agent.hub import AGENT as HUB_AGENT
 from lineup_agent.hub import ROUTE as HUB_ROUTE
@@ -466,6 +467,11 @@ from lineup_agent.tools.pdf_pages import build_pdf_page_tools
 from lineup_agent.tools.place_names import NEIGHBOURHOOD_M, PlaceNamer
 from lineup_agent.tools.proposals import build_proposal_tools
 from lineup_agent.tools.qonto import build_qonto_tools
+from lineup_agent.tools.qonto_transfers import (
+    TRANSFER_ACTION,
+    TransferRules,
+    build_transfer_tools,
+)
 from lineup_agent.tools.repos import Repositories, build_repository_tools
 from lineup_agent.tools.ridexp import RideXP
 from lineup_agent.tools.scheduled_tasks import build_task_tools
@@ -1119,6 +1125,7 @@ def build_registry(
     qonto = [c for c in registry.connectors if c.service == "qonto"]
     registry.extend(build_connector_tools([c for c in registry.connectors if c not in qonto]))
     registry.extend(build_qonto_tools(qonto))
+    registry.extend(transfer_tools(settings, qonto))
     # The notes on this server, made at the first start, before kb clones them.
     kb_store.server_store(settings)
     if settings.kb_url and (kb_token := kb_store.kb_token(settings)):
@@ -1828,6 +1835,29 @@ def build_connectors(
             )
         )
     return connectors
+
+
+def transfer_tools(settings: Settings, qonto: list[Connector]) -> list[Tool]:
+    """Transfer requests for the organisations QONTO_TRANSFERS names; none without the
+    unlock codes, as a plain yes is never enough here."""
+    if not settings.qonto_transfers:
+        return []
+    if (codes := unlock_codes(settings)) is None:
+        log.warning(
+            "QONTO_TRANSFERS is set without unlock codes: transfer requests stay off "
+            "(scripts/unlock_codes_setup.py)"
+        )
+        return []
+    wanted = set(settings.qonto_transfers)
+    if unknown := wanted - {c.name for c in qonto}:
+        log.warning("QONTO_TRANSFERS names no Qonto connector: %s", ", ".join(sorted(unknown)))
+    rules = TransferRules(
+        codes,
+        Path(settings.data_dir) / "qonto-transfers.json",
+        settings.qonto_transfer_max,
+        settings.qonto_transfer_daily_max,
+    )
+    return build_transfer_tools([c for c in qonto if c.name in wanted], rules)
 
 
 def prompt_config(settings: Settings, plugins: Plugins | None = None) -> PromptConfig:
@@ -4637,6 +4667,9 @@ def with_waiting(
             if option_chars is None or too_long_for_option(p["number"], p["summary"], option_chars)
         ]
         conv.mark_shown([p["number"] for p in proposals])
+    for transfer in (a for a in actions if a.get("type") == TRANSFER_ACTION):
+        lines += ["", transfer["summary"]] if lines else [transfer["summary"]]
+        conv.shown_transfers.add(transfer["id"])
     for login in (a for a in actions if a.get("type") == LOGIN_ACTION):
         # The fill link of the app's chat (hub_password_fill.py): only the code writes it.
         fill = s.browser_fill_link.format(site=login["site"])

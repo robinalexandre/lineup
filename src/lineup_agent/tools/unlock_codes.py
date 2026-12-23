@@ -96,12 +96,16 @@ class UnlockCodes:
         self._clock = clock
         self._draw = draw or (lambda n, k: secrets.SystemRandom().sample(range(1, n + 1), k))
 
-    def ask(self) -> str:
+    def ask(self, purpose: str = "") -> str:
         """The question for the user. With a phrase, the pending challenge is asked again until
         it is answered or expires: drawing anew on each ask would let someone re-roll until
-        the positions fall on letters already seen in the chat history."""
+        the positions fall on letters already seen in the chat history. ``purpose`` names the
+        one thing the answer is for (a transfer's draft); asking for another replaces it."""
         state = self._load()
         self._blocked(state)
+        if state.get("asked_for", "") != purpose:
+            state["asked_for"] = purpose
+            self._save(state)
         ways = []
         if self._totp:
             ways.append("the 6-digit code their authenticator app shows now")
@@ -123,10 +127,16 @@ class UnlockCodes:
             )
         return "Ask the user for " + ", or ".join(ways) + ", then call again with `code`."
 
-    def check(self, answer: str) -> None:
-        """Return when the answer is right and unspent; otherwise raise, saying why."""
+    def check(self, answer: str, purpose: str = "") -> None:
+        """Return when the answer is right and unspent; otherwise raise, saying why. With a
+        ``purpose``, only when the last question asked was for it."""
         state = self._load()
         self._blocked(state)
+        if purpose and state.get("asked_for") != purpose:
+            raise ToolError(
+                "The last question was for something else: call without `code` for a new one, "
+                "and ask the user again."
+            )
         now = self._clock()
         challenge = state.pop("challenge", None)
         digits = "".join(ch for ch in answer if ch.isdigit())

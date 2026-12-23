@@ -8,6 +8,7 @@ import ipaddress
 import re
 from collections.abc import Callable
 from datetime import date, time
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -1285,6 +1286,12 @@ class Settings(BaseSettings):
 
     # --- Connectors: remote MCP servers (a bank, a hosting provider...), JSON list ------
     mcp_servers: list[McpServer] = []
+    # Qonto connectors (their MCP_SERVERS names) that may prepare transfer requests, each
+    # approved by the user in Qonto (docs/qonto.md). Needs the unlock codes above. The limits
+    # are in euros, per request and over 24 hours.
+    qonto_transfers: CsvList = []
+    qonto_transfer_max: Decimal = Field(default=Decimal(1000), gt=0)
+    qonto_transfer_daily_max: Decimal = Field(default=Decimal(2000), gt=0)
 
     # --- The user's servers at a hosting provider (docs/hosting.md) --------------------
     # The provider and an API token made in its console. Empty: no tool. For a provider
@@ -1699,6 +1706,7 @@ class Settings(BaseSettings):
         "browser_vpn_sites",
         "browser_home_sites",
         "plugins",
+        "qonto_transfers",
         mode="before",
     )
     @classmethod
