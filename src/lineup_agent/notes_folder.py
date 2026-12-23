@@ -222,8 +222,8 @@ class FolderNotes:
             return False
         return encrypted_by(f"{folder.strip('/')}/x.md", patterns_from_attributes(attributes))
 
-    def blob_sha(self, path: str, text: str) -> str:
-        return blob_sha(text.encode())
+    def blob_sha(self, path: str, text: str | bytes) -> str:
+        return blob_sha(text.encode() if isinstance(text, str) else text)
 
     # --- Writing -------------------------------------------------------------------------
 
@@ -237,11 +237,11 @@ class FolderNotes:
             except Exception:
                 log.exception("an observer of %s failed", path)
 
-    def _write(self, path: str, text: str, *, new: bool = False) -> str:
+    def _write(self, path: str, text: str | bytes, *, new: bool = False) -> str:
         """Writes ``text`` at ``path`` at once (a reader never sees half of it); with ``new``,
         only when no file is there yet, else ``FileExistsError``. Returns its blob sha."""
         full = self._path(path)
-        data = text.encode()
+        data = text.encode() if isinstance(text, str) else text
         try:
             full.parent.mkdir(parents=True, exist_ok=True)
             # A link that appeared since the path was checked must not lead out of the folder.
@@ -344,7 +344,7 @@ class FolderNotes:
 
     async def commit(
         self,
-        changes: dict[str, str | None],
+        changes: dict[str, str | bytes | None],
         why: str,
         *,
         over: dict[str, FileVersion | None] | None = None,
@@ -356,7 +356,7 @@ class FolderNotes:
         over = over or {}
         for path, text in changes.items():
             self._path(path)
-            if text is not None and check_secrets:
+            if isinstance(text, str) and check_secrets:
                 refuse_secrets(text)
         for path, version in over.items():
             found = self._read(path)
@@ -371,7 +371,8 @@ class FolderNotes:
                 continue
             sha = self._write(path, text)
             digest.update(f"{path}\0{sha}\n".encode())
-            await self._tell(path, text, sha)
+            if isinstance(text, str):  # The observers keep texts: a picture is not theirs.
+                await self._tell(path, text, sha)
         return digest.hexdigest()
 
     async def close(self, path: str, closed_at: str) -> str:

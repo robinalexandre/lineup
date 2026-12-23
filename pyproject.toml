@@ -117,9 +117,10 @@ subscription = ["claude-agent-sdk==0.2.202"]
 # Without it a voice message gets a line asking to write instead. PyAV 19 dropped an
 # argument faster-whisper 1.2.1 still passes to av.open.
 voice = ["faster-whisper>=1.1", "av>=11,<19"]
-# The nightly review's lessons curated into the knowledge base (docs/review.md): the
-# curator of the public claude-code-kit's kb tool, pinned to the commit compose/kb.yml
-# builds. Without it the lessons are not curated.
+# The nightly review's lessons (docs/review.md) and the pictures sent in a chat
+# (docs/knowledge.md) curated into the knowledge base: the curator of the public
+# claude-code-kit's kb tool, pinned to the commit compose/kb.yml builds. The Docker image
+# always has it; without it neither is curated.
 curation = [
     "kb @ https://github.com/robinalexandre/claude-code-kit/archive/eb7d16e9575600dd4e66f14221a4c08f81518b55.zip#subdirectory=skills/kb/package",
 ]

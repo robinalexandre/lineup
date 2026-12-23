@@ -93,6 +93,8 @@ src/lineup_agent/
                     their transcripts): listed, answered, their news told to the user
   review.py         the nightly review: a quiet coding job over the day's journal
                     (docs/review.md); curation.py turns its lessons into notes
+  picture_notes.py  the pictures sent in a chat: set aside, then the useful ones filed in the
+                    notes each night with kb's curator, or at once (keep_picture)
   dreams.py         the night's dream over the day's journal, the memory and the notes,
                     told by the morning briefing (docs/dreams.md); foresight.py what the
                     night learns after it: guesses checked, ideas, a portrait the user

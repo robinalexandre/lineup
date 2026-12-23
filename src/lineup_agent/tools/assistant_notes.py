@@ -230,12 +230,12 @@ class NotesRepo:
             except Exception:
                 log.exception("an observer of %s failed", path)
 
-    def _encode(self, path: str, text: str, encrypted: bool = False) -> str:
+    def _encode(self, path: str, text: str | bytes, encrypted: bool = False) -> str:
         """``encrypted``: the file was found encrypted, so it stays so whatever the perimeter."""
         return base64.b64encode(self._stored(path, text, encrypted)).decode()
 
-    def _stored(self, path: str, text: str, encrypted: bool = False) -> bytes:
-        data = text.encode()
+    def _stored(self, path: str, text: str | bytes, encrypted: bool = False) -> bytes:
+        data = text.encode() if isinstance(text, str) else text
         if self._crypt is not None:
             data = self._crypt.encrypt(data) if encrypted else self._crypt.encode(path, data)
         return data
@@ -248,7 +248,7 @@ class NotesRepo:
         """Whether the files written in ``folder`` are encrypted (tools/memory_notes)."""
         return self.encrypts(f"{folder.strip('/')}/x.md")
 
-    def blob_sha(self, path: str, text: str) -> str:
+    def blob_sha(self, path: str, text: str | bytes) -> str:
         """The blob sha ``text`` gets once written at ``path``: git-crypt's encryption is
         deterministic, so a file already holding that text is told without reading it."""
         data = self._stored(path, text)
@@ -575,7 +575,7 @@ class NotesRepo:
 
     async def commit(
         self,
-        changes: dict[str, str | None],
+        changes: dict[str, str | bytes | None],
         why: str,
         *,
         over: dict[str, FileVersion | None] | None = None,
@@ -593,7 +593,7 @@ class NotesRepo:
         for path, text in changes.items():
             if not path or any(part in ("", ".", "..") for part in path.split("/")):
                 raise ToolError(f"Not a path of the notes repository: {path!r}")
-            if text is not None and check_secrets:
+            if isinstance(text, str) and check_secrets:
                 refuse_secrets(text)
         branch = await self._default_branch()
         blobs = {}
@@ -627,7 +627,8 @@ class NotesRepo:
             if resp.is_error:
                 raise ToolError(f"GitHub refused to move {branch}: HTTP {resp.status_code}")
             for path, text in changes.items():
-                await self._tell(path, text, blobs.get(path))
+                if not isinstance(text, bytes):  # The observers keep texts, not pictures.
+                    await self._tell(path, text, blobs.get(path))
             return commit
         raise WriteConflict("The notes repository keeps moving: the commit was not made.")
 

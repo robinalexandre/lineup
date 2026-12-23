@@ -302,6 +302,13 @@ from lineup_agent.notes_folder import FolderNotes, FolderReader
 from lineup_agent.notify import NotifyError, Ntfy
 from lineup_agent.password_fill import Filler
 from lineup_agent.pet_alerts import Ask, PetAlerts
+from lineup_agent.picture_notes import (
+    PictureInbox,
+    PictureKeeper,
+    PictureRunner,
+    build_picture_tools,
+    pictures_repo,
+)
 from lineup_agent.places import place_store, places_file
 from lineup_agent.plugins import Plugins, load_plugins, read_persona
 from lineup_agent.progress import Tracker
@@ -1133,6 +1140,11 @@ def build_registry(
         kb = KnowledgeBase(http, settings.kb_url, kb_token)
         registry.extend(build_knowledge_tools(kb))
         registry.knowledge = kb
+    # The pictures the user sends, kept there when they will be useful again.
+    registry.pictures = build_picture_keeper(settings, http, llm)
+    if registry.pictures is not None:
+        registry.extend(build_picture_tools(registry.pictures))
+        registry.jobs.append(registry.pictures.run)
     if settings.drives_enabled:
         add_drives(registry, settings, http, llm)
     if settings.web_search_enabled and settings.web_search_backend == "native":
@@ -2936,27 +2948,77 @@ def start_dreams(app: FastAPI, http: httpx.AsyncClient, background: list) -> Dre
     return dreamer
 
 
+def curated_notes(
+    settings: Settings, http: httpx.AsyncClient, repo: str | None
+) -> Notes | kb_store.NotesStore | None:
+    """Where what the curator writes goes: the notes repository ``repo``, else the notes kept
+    on this server (kb_store.py); None when there is neither."""
+    if in_notes_dir(settings, repo):
+        return notes_repo(settings, http)
+    if not repo:
+        return kb_store.server_store(settings)
+    if not settings.github_token:
+        return None
+    return NotesRepo(
+        http,
+        settings.github_token.get_secret_value(),
+        repo,
+        crypt=build_crypt(settings, repo),
+        author=folder_name(settings.assistant_name),
+    )
+
+
+def build_picture_keeper(
+    settings: Settings, http: httpx.AsyncClient, llm: LLMClient
+) -> PictureKeeper | None:
+    """The pictures sent in a chat, kept in the knowledge base (picture_notes.py)."""
+    data = Path(settings.data_dir)
+    inbox = PictureInbox(data / "kb-pictures", settings.timezone)
+    if not (settings.kb_pictures and settings.kb_url):
+        inbox.clear()
+        return None
+    repo = pictures_repo(settings)
+    notes = curated_notes(settings, http, repo)
+    if notes is None:
+        log.warning("pictures in the notes: off, the assistant cannot write to the notes")
+        return None
+    if not curation.available():
+        log.warning('pictures in the notes: off: pip install ".[curation]"')
+        return None
+    folder = settings.review_lessons_path.strip("/") or curation.NOTES_FOLDER
+
+    async def allowed() -> bool:
+        if not repo or notes.keeps_private(folder):
+            return True
+        token = settings.github_token
+        return (
+            await repo_is_private(http, token.get_secret_value() if token else None, repo) is True
+        )
+
+    model = settings.subscription_model or settings.llm_model
+    engine = plan_for(llm, subscription_engine(settings, model))
+    return PictureKeeper(
+        inbox,
+        notes,
+        lambda: PictureRunner(llm, engine, settings.llm_model, asyncio.get_running_loop()),
+        settings.kb_pictures_at,
+        settings.timezone,
+        data / "kb-pictures-done.json",
+        folder=folder,
+        allowed=allowed,
+    )
+
+
 async def curate_review(app: FastAPI, job: Job, text: str) -> None:
     """The lessons a nightly review ends with become notes of the knowledge base
     (curation.py): in REVIEW_LESSONS_REPO when set, else in the notes kept on this server
     (kb_store.py). Never in the way of the report."""
     settings: Settings = app.state.settings
     day = reviewed_day(job)
-    repo = settings.review_lessons_repo
-    notes: Notes | kb_store.NotesStore | None = None
-    if in_notes_dir(settings, repo):
-        notes = notes_repo(settings, app.state.http)
-    elif repo and settings.github_token:
-        notes = NotesRepo(
-            app.state.http,
-            settings.github_token.get_secret_value(),
-            repo,
-            crypt=build_crypt(settings, repo),
-            author=folder_name(settings.assistant_name),
-        )
-    elif not repo:
-        notes = kb_store.server_store(settings)
-    if notes is None or not (day and lessons(text)):
+    if not (day and lessons(text)):
+        return
+    notes = curated_notes(settings, app.state.http, settings.review_lessons_repo)
+    if notes is None:
         return
     if not curation.available():
         log.warning('The review\'s lessons are not curated: pip install ".[curation]"')
@@ -4532,6 +4594,7 @@ def build_agent(
         engine=brain.engine,
         engine_displays=brain.engine_displays,
         api_fallback=brain.api_fallback,
+        pictures=registry.pictures,
     )
 
 

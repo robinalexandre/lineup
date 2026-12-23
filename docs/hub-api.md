@@ -363,6 +363,7 @@ FeatureState = {
   has a screen (§22) and is listed there while it runs: `dreams`, `foresight`
   (`DREAMS_ENABLED`, `FORESIGHT_ENABLED`), `mail_realtime` (`MAIL_REALTIME`, new mail
   told as it arrives), `memory_notes` (`MEMORY_NOTES`, the memory on the knowledge map),
+  `kb_pictures` (`KB_PICTURES`, the useful pictures of the chat kept in the notes),
   `workouts`
   (Withings), `investments` (Trade Republic), `car`, `cameras`, `router`, `leaving_home`
   and `leaving_home_wifi` (the departure check started by the home zone or the Wi-Fi,

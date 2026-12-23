@@ -82,6 +82,7 @@ DOMAINS: dict[str, tuple[str, ...]] = {
         "tools.procedures",
         "tools.past_conversations",
         "tools.knowledge",
+        "picture_notes",
         "tools.turned_down",
         "tools.foresight",
     ),

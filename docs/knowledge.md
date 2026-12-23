@@ -93,6 +93,32 @@ The NAS stays in U4, the switch above it, the UPS at the bottom.
   repository keeps every version, so keep videos short. Describing a video needs `ffmpeg` on
   the computer that runs the kit.
 
+### Pictures you send the assistant
+
+A picture you send in a chat (the app, Telegram, WhatsApp) is kept too when it will be useful
+again, without asking for it:
+
+- **Each night**, after 04:15 (`KB_PICTURES_AT`), your assistant's model looks at the pictures
+  you sent since the night before. It keeps what will still serve in months and words cannot
+  replace (a device's label, some wiring, a plan, a whiteboard, where a thing is), each with a
+  note that says what it shows, and drops the rest (a meal, an error on a screen, a photo that
+  is about a person). There is no limit on how many it keeps.
+- **At once** when you ask: "keep this picture". It answers with the note's title, or says why
+  it was not kept.
+- **Never** a picture that shows a password, a key, a payment card or an identity document.
+  That is the model's eye, not a guarantee: `knowledge/.curator/<day>-chat-pictures.md` lists
+  what each night did.
+- What is kept has no metadata left (a phone writes where a photo was taken), and is at most
+  2560 pixels wide. Until the night, the pictures wait on your server only. They reach the
+  model that already read them in your message, a second time.
+- A message sent from a locked phone, and a scheduled task, keep nothing. Videos sent in a chat
+  are not kept.
+- They go to the notes on your server; with `KB_REPO`, to `REVIEW_LESSONS_REPO`, or to that
+  repository when it is also `NOTES_REPO` or `MEMORY_REPO`. A repository must be private.
+- It is on by default. The app's Features list turns it off, or `KB_PICTURES=false`.
+
+It was tested with simulated answers of the model only, never yet on a real server.
+
 ## Setup
 
 The setup page and the wizard (`scripts/setup.py`) turn it on by default, with Docker, in
