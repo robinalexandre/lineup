@@ -86,7 +86,7 @@ enum TodayMapping {
         switch error {
         case .unauthorized, .notPaired: .unauthorized
         case .notFound: .notFound
-        case .rateLimited: .rateLimited
+        case .rateLimited, .proofBlocked: .rateLimited
         case .upstream: .upstream(dataFrom: dataFrom)
         case .offline: .offline
         case .timedOut, .server, .transport, .disabled: .server(lastSync: dataFrom)

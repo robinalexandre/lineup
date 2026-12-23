@@ -71,9 +71,18 @@ final class ChatStore {
     @ObservationIgnored private var viewers = 0
     @ObservationIgnored private var audio: [String: Data] = [:]
 
-    init(repository: Repository) {
+    /// This device's Face ID / Touch ID key, for the cards that need the user's proof.
+    @ObservationIgnored let proof: DeviceProof
+    @ObservationIgnored private let drawsProofCards: @MainActor () -> Bool
+
+    init(repository: Repository, proof: DeviceProof? = nil, drawsProofCards: @escaping @MainActor () -> Bool = { false }) {
         self.repository = repository
+        self.proof = proof ?? DeviceProof(client: repository.client, keychain: repository.stores.keychain)
+        self.drawsProofCards = drawsProofCards
     }
+
+    /// The cards this app draws, named only to a hub that knows the field.
+    private var cards: [String]? { drawsProofCards() ? ChatCards.proof : nil }
 
     private var client: any HubClientProtocol { repository.client }
 
@@ -275,7 +284,8 @@ final class ChatStore {
     private func deliver(_ entry: Outgoing) async -> Bool {
         let uploads = entry.attachments.map { ChatUpload(name: $0.name, mimetype: $0.mimetype, data: $0.data) }
         do {
-            let sent = try await client.send(Routes.Chat.send(ChatMessageIn(text: entry.text, files: uploads, replyTo: entry.replyTo), idempotencyKey: entry.key))
+            let message = ChatMessageIn(text: entry.text, files: uploads, replyTo: entry.replyTo, cards: cards)
+            let sent = try await client.send(Routes.Chat.send(message, idempotencyKey: entry.key))
             outgoing.removeAll { $0.id == entry.id }
             for attachment in entry.attachments where attachment.isAudio {
                 if let file = sent.message.audio { audio[file.sha256] = attachment.data }
@@ -316,9 +326,14 @@ final class ChatStore {
         if approve, waiting.contains(where: { $0.sendsEmail && $0.email == nil }) {
             return .failed(.server(status: 409, code: "card_unseen", detail: ""))
         }
+        // An action that needs the user's proof runs from its own card alone (`prove`).
+        if approve, waiting.contains(where: \.needsProof) {
+            return .failed(.server(status: 409, code: "proof_required", detail: ""))
+        }
         answering.insert(card.id)
         defer { answering.remove(card.id) }
-        let selection = ChatProposalSelection(cardItems: waiting)
+        var selection = ChatProposalSelection(cardItems: waiting)
+        if approve { selection.cards = cards }
         let numbers = Set(waiting.map(\.number))
         do {
             let endpoint = approve ? Routes.Chat.approve(selection) : Routes.Chat.decline(selection)
@@ -338,6 +353,34 @@ final class ChatStore {
         }
     }
 
+    /// Approves one card with the user's proof, sent once and kept nowhere.
+    func prove(_ item: ChatItem, with answer: ChatProofAnswer, on card: ChatMessage) async -> ProofPrompt.Answer {
+        guard item.status == .pending, item.proof != nil, !answering.contains(card.id) else { return .changed }
+        answering.insert(card.id)
+        defer { answering.remove(card.id) }
+        do {
+            let outcome = try await client.send(Routes.Chat.prove(item, with: answer)).outcome
+            updateCard(card.id, numbers: [item.number], outcome: outcome, approved: true)
+            if let message = outcome.message { merge([message]) }
+            approvals += 1
+            nudge()
+            return .ran
+        } catch {
+            failures += 1
+            switch error {
+            case .server(409, "proposal_changed"?, _):
+                await pollOnce()
+                return .changed
+            // The answer was lost, not the approval: the card says whether it ran.
+            case .timedOut, .offline, .transport, .decoding, .server(_, nil, _):
+                await pollOnce()
+                return .refused(error)
+            default:
+                return .refused(error)
+            }
+        }
+    }
+
     private func updateCard(_ id: String, numbers: Set<Int>, outcome: ChatOutcome, approved: Bool) {
         guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
         var card = messages[index]
@@ -346,6 +389,9 @@ final class ChatStore {
             let number = card.items[item].number
             card.items[item].status = !approved ? .declined : failed.contains(number) ? .failed : .done
             if let error = outcome.failed.first(where: { $0.number == number })?.error { card.items[item].note = error }
+            if approved, card.items[item].needsProof, let done = outcome.done.first(where: { $0.number == number }) {
+                card.items[item].note = done.note
+            }
             // An email approved is held a few seconds before it goes: running until the hub says.
             if approved, card.items[item].sendsEmail, let done = outcome.done.first(where: { $0.number == number }) {
                 card.items[item].status = .running
@@ -418,8 +464,12 @@ final class ChatStore {
         if approve, proposals.contains(where: { $0.sendsEmail && $0.email == nil }) {
             return .failure(.server(status: 409, code: "card_unseen", detail: ""))
         }
+        if approve, proposals.contains(where: \.needsProof) {
+            return .failure(.server(status: 409, code: "proof_required", detail: ""))
+        }
         do {
-            let selection = ChatProposalSelection(proposals)
+            var selection = ChatProposalSelection(proposals)
+            if approve { selection.cards = cards }
             let outcome = try await client.send(approve ? Routes.Chat.approve(selection) : Routes.Chat.decline(selection)).outcome
             if approve { approvals += 1 }
             await refreshOverview()
@@ -435,7 +485,7 @@ final class ChatStore {
     func choose(_ choice: ChatChoice, _ selected: [String]) async -> Answer {
         guard !selected.isEmpty, choice.answered == nil, picked[choice.id] == nil else { return .changed }
         let outcome = await repository.mutate(
-            choice.question, Routes.Chat.choose(choice.id, selected: selected), queues: false, reports: false,
+            choice.question, Routes.Chat.choose(choice.id, selected: selected, cards: cards), queues: false, reports: false,
             apply: { picked[choice.id] = selected }, rollback: { picked[choice.id] = nil },
             settle: { answer in
                 if let turn = answer.turn {

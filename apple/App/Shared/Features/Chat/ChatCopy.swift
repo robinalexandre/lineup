@@ -22,6 +22,7 @@ enum ChatCopy {
         case .failed: string("chat.card.status.failed")
         case .declined: string("chat.card.status.declined")
         case .expired: string("chat.card.status.expired")
+        case .replaced: ProofCopy.string("proof.replaced")
         }
     }
 
@@ -54,6 +55,7 @@ enum ChatCopy {
         case .server(409, "busy"?, _): string("chat.card.busy")
         case .server(409, "proposal_changed"?, _), .server(409, "answered"?, _): string("chat.card.changed")
         case .server(409, "card_unseen"?, _): string("chat.email.unseen")
+        case .server(409, "proof_required"?, _): ProofCopy.string("proof.required")
         case .notFound: string("chat.off")
         default: ErrorCopy.message(for: SessionsCopy.errorCase(error))
         }

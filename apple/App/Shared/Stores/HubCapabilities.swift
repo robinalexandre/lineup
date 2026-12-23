@@ -408,6 +408,13 @@ final class HubCapabilities {
         servesEverything || about?.features?.contains(HubFeature.healthProfile.rawValue) == true
     }
 
+    /// The door, the car and a transfer proved on their own card, and Face ID or Touch ID in
+    /// Sécurité (hub-api.md §2.12): only where the hub lists it, so never in the demo.
+    var takesProofCards: Bool { mocksProofCards || (about?.takesProofCards ?? false) && offers(HubFeature.chat) }
+
+    /// `-HubMockProof` (`AppModel` sets it).
+    @ObservationIgnored var mocksProofCards = false
+
     /// The Bilan d'usage screen has something to show: the hub lists it, or this is the demo.
     var servesUsageAnalytics: Bool { servesEverything || listsUsageAnalytics }
 
@@ -426,6 +433,7 @@ final class HubCapabilities {
         announced = nil
         if defaults != nil {
             FeatureAvailability.missing = []
+            FeatureAvailability.takesProofCards = false
             AssistantName.forget()
         }
     }
@@ -439,7 +447,10 @@ final class HubCapabilities {
         guard let data = try? JSONEncoder().encode(Saved(about: about, missing: missing)) else { return }
         defaults?.set(data, forKey: Self.key)
         // Siri, the controls and the Shortcuts sheet say the assistant's name.
-        if defaults != nil { AssistantName.saved = about?.assistantName ?? "" }
+        if defaults != nil {
+            AssistantName.saved = about?.assistantName ?? ""
+            FeatureAvailability.takesProofCards = takesProofCards
+        }
         guard missing != announced else { return }
         announced = missing
         // The widgets, controls and intents read it from the App Group; the mock and the

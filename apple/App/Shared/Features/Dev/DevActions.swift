@@ -212,7 +212,7 @@ enum DevErrors {
         case .changedElsewhere: .changedElsewhere
         case .tooLarge: .tooLarge
         case .invalid(let field, let detail): .invalid(field: field, detail: detail)
-        case .rateLimited: .rateLimited
+        case .rateLimited, .proofBlocked: .rateLimited
         case .upstream: .upstream(dataFrom: dataFrom)
         case .offline: .offline
         case .timedOut, .server, .transport: .server(lastSync: dataFrom)

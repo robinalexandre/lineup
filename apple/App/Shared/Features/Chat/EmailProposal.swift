@@ -308,7 +308,7 @@ private struct EmailOutcome: View {
         case .done: return ChatCopy.string("chat.email.sent")
         case .expired: return ChatCopy.string("chat.email.expired")
         case .failed, .declined: return ChatCopy.string("chat.email.not_sent")
-        case .pending, .running, .unknown: return ChatCopy.status(item.status)
+        case .pending, .running, .replaced, .unknown: return ChatCopy.status(item.status)
         }
     }
 

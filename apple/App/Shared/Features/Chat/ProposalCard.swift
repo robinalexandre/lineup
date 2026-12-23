@@ -6,19 +6,28 @@ import SwiftUI
 /// The card of what waits for the user's go (API §20.5), as a native poll: one checkbox per
 /// action with the whole line of what it will do, then "Accepter la sélection", "Tout accepter"
 /// and "Refuser". Words typed in the chat never run anything: only these buttons do. An email to
-/// send has its own Envoyer, never part of a selection.
+/// send has its own Envoyer, never part of a selection; an action that needs the user's proof has
+/// a card of its own (`ProofCard`).
 struct ProposalCard: View {
     let message: ChatMessage
     @Environment(ChatStore.self) private var store
     @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
-        ProposalPoll(
-            items: message.items, isBusy: store.answering.contains(message.id),
-            approve: { items in await report(store.approve(items, on: message)) },
-            decline: { items in await report(store.decline(items, on: message)) },
-            cancel: { item in await report(store.cancelSend(item, on: message)) },
-            wasCancelled: { item in store.cancelledSends.contains(ChatStore.sendKey(card: message.id, number: item.number)) })
+        let others = message.items.filter { !$0.needsProof }
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            if !others.isEmpty || message.items.isEmpty {
+                ProposalPoll(
+                    items: others, isBusy: store.answering.contains(message.id),
+                    approve: { items in await report(store.approve(items, on: message)) },
+                    decline: { items in await report(store.decline(items, on: message)) },
+                    cancel: { item in await report(store.cancelSend(item, on: message)) },
+                    wasCancelled: { item in store.cancelledSends.contains(ChatStore.sendKey(card: message.id, number: item.number)) })
+            }
+            ForEach(message.items.filter(\.needsProof), id: \.rev) { item in
+                ProofCard(message: message, item: item, store: store)
+            }
+        }
     }
 
     private func report(_ answer: ChatStore.CancelAnswer) {
@@ -237,6 +246,7 @@ private struct ProposalRow: View {
         case .failed: "exclamationmark.circle.fill"
         case .declined: "xmark.circle"
         case .expired: "clock.badge.xmark"
+        case .replaced: "arrow.triangle.2.circlepath"
         case .pending, .unknown: "circle"
         }
     }
@@ -278,7 +288,7 @@ struct CheckboxRowStyle: ToggleStyle {
 
 /// What the request had read: a quiet note for others' words, a strong one for words aimed at
 /// an assistant.
-private struct ReadWarning: View {
+struct ReadWarning: View {
     let read: ChatRead
 
     var body: some View {

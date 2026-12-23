@@ -1039,12 +1039,25 @@ public enum Routes {
             Endpoint.send(.post, "/chat/proposals/approve", body: selection, creating: true).reusing(idempotencyKey)
         }
 
+        /// What to ask the user for a card that needs their proof (§20.5).
+        public static func proof(_ request: ProofRequest) -> Endpoint<ProofOptions> {
+            .send(.post, "/chat/proposals/proof", body: request)
+        }
+
+        /// One card approved with the user's proof. Never through the outbox, never sent twice by
+        /// hand: the hub waits for the turn under way, then for the door, the car or the bank.
+        public static func prove(_ item: ChatItem, with proof: ChatProofAnswer) -> Endpoint<ChatOutcomeResponse> {
+            .send(
+                .post, "/chat/proposals/approve", body: ChatProposalSelection(proving: item, with: proof), creating: true,
+                timeout: .seconds(90))
+        }
+
         public static func decline(_ selection: ChatProposalSelection, idempotencyKey: String? = nil) -> Endpoint<ChatOutcomeResponse> {
             Endpoint.send(.post, "/chat/proposals/decline", body: selection.declining, creating: true).reusing(idempotencyKey)
         }
 
-        public static func choose(_ id: String, selected: [String]) -> Endpoint<ChatChoiceResponse> {
-            .send(.post, "/chat/choices/\(segment(id))", body: ChatChoiceAnswer(selected: selected))
+        public static func choose(_ id: String, selected: [String], cards: [String]? = nil) -> Endpoint<ChatChoiceResponse> {
+            .send(.post, "/chat/choices/\(segment(id))", body: ChatChoiceAnswer(selected: selected, cards: cards))
         }
 
         public static func file(_ sha256: String) -> Endpoint<Data> {
@@ -1057,6 +1070,22 @@ public enum Routes {
                 method: .get, path: "/chat/events", query: seq.map { [QueryItem("after", String($0))] } ?? [],
                 timeoutSeconds: 3600, accept: "text/event-stream")
         }
+    }
+
+    // MARK: Face ID / Touch ID on this device (§2.12)
+
+    public enum Proof {
+        public static func status() -> Endpoint<ProofStatusResponse> { .get("/proof") }
+
+        public static func enrollOptions() -> Endpoint<ProofOptions> {
+            .send(.post, "/proof/device/options", body: [String: String]())
+        }
+
+        public static func enroll(_ enrollment: ProofEnrollment) -> Endpoint<ProofStatusResponse> {
+            .send(.put, "/proof/device", body: enrollment)
+        }
+
+        public static func forget() -> Endpoint<NoContent> { .send(.delete, "/proof/device") }
     }
 
     // MARK: Images (§9.4), fetched with the bearer token and stored by `ImageStore`.

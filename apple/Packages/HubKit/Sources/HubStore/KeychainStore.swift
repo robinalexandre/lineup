@@ -57,7 +57,11 @@ public struct KeychainStore: Sendable {
         (try? pairing())?.token
     }
 
+    /// Pairing with another server, or as another device, drops the Face ID key of the last pairing.
     public func save(_ pairing: Pairing) throws {
+        if let last = try? self.pairing(), last.host != pairing.host || last.deviceID != pairing.deviceID {
+            try? removeProofKey()
+        }
         try storage.set(try JSONEncoder().encode(pairing), for: Self.account)
     }
 
@@ -73,7 +77,39 @@ public struct KeychainStore: Sendable {
     }
 
     public func clear() throws {
+        try? removeProofKey()
         try storage.remove(Self.account)
+    }
+
+    // MARK: The Face ID / Touch ID key (docs/hub-api.md §2.12)
+
+    /// This device's key for its paired server: `key` is the Secure Enclave's own wrapped form,
+    /// which no other device and no app can read, and which signs only after biometrics.
+    struct ProofKeyRecord: Codable, Hashable {
+        var host: String
+        var device: String
+        var key: Data
+    }
+
+    private static let proofAccount = "proof-key"
+
+    /// The key enrolled with the server this device is paired with now, if any.
+    func proofKey() -> ProofKeyRecord? {
+        guard let data = try? storage.data(for: Self.proofAccount),
+            let record = try? JSONDecoder().decode(ProofKeyRecord.self, from: data)
+        else { return nil }
+        let pairing = try? pairing()
+        guard record.host == pairing?.host ?? "", pairing?.deviceID == nil || pairing?.deviceID == record.device else { return nil }
+        return record
+    }
+
+    func saveProofKey(_ key: Data, device: String) throws {
+        let record = ProofKeyRecord(host: try pairing()?.host ?? "", device: device, key: key)
+        try storage.set(try JSONEncoder().encode(record), for: Self.proofAccount)
+    }
+
+    public func removeProofKey() throws {
+        try storage.remove(Self.proofAccount)
     }
 }
 

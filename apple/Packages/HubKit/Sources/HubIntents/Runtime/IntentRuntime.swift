@@ -163,6 +163,18 @@ public enum FeatureAvailability {
         get { Set((defaults?.stringArray(forKey: key) ?? []).compactMap(HubFeature.init(rawValue:))) }
         set { defaults?.set(newValue.map(\.rawValue).sorted(), forKey: key) }
     }
+
+    private static let proofKey = "lineup.hub-proof-cards"
+
+    /// Whether the hub lists `proof_cards`: said outright, never taken from what is missing, since
+    /// a hub that does not refuses the message that names a card.
+    public static var takesProofCards: Bool {
+        get { defaults?.bool(forKey: proofKey) ?? false }
+        set { defaults?.set(newValue, forKey: proofKey) }
+    }
+
+    /// The `cards` of a message sent from outside the app (Siri, a notification, the share sheet).
+    static var cards: [String]? { takesProofCards ? ChatCards.proof : nil }
 }
 
 /// The client after unpairing: every call answers "not paired".

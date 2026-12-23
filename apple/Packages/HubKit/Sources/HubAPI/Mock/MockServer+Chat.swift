@@ -176,6 +176,9 @@ extension MockServer {
             let list = thread == "all" ? db.chat.proposals : db.chat.proposals.filter { $0.thread == thread }
             return .json(ChatProposalsResponse(proposals: list))
 
+        case ("POST", "proposals/*") where parts[1] == "proof":
+            return try proofOptions(request)
+
         case ("POST", "proposals/approve"):
             return try answerProposals(request, approve: true)
 
@@ -257,6 +260,12 @@ extension MockServer {
         guard chosen.count == selection.items.count, Set(selection.items.map(\.number)).count == chosen.count else {
             throw .server(status: 409, code: "proposal_changed", detail: "These actions changed: choose again.")
         }
+        if approve {
+            for (item, proposal) in zip(selection.items, chosen) where proposal.needsProof {
+                guard chosen.count == 1 else { throw .invalid(field: "items", detail: "An action the user proves is approved alone.") }
+                try checkProof(item, thread: selection.thread)
+            }
+        }
         // Each email is its own tap: a go naming two runs nothing.
         if approve, chosen.filter(\.sendsEmail).count > 1 {
             throw .invalid(field: "items", detail: "One email per tap: approve each email on its own.")
@@ -276,7 +285,11 @@ extension MockServer {
         if approve {
             for proposal in chosen {
                 guard proposal.sendsEmail else {
-                    outcome.done.append(ChatOutcome.Done(number: proposal.number, summary: proposal.summary))
+                    let note = proposal.proof?.kind == .transfer
+                        ? (db.words.isAsWritten
+                            ? "Virement demandé. Approuve-le maintenant dans Qonto : https://app.qonto.com"
+                            : "Transfer requested. Now approve it in Qonto: https://app.qonto.com") : nil
+                    outcome.done.append(ChatOutcome.Done(number: proposal.number, summary: proposal.summary, note: note))
                     continue
                 }
                 switch db.holdSend(proposal) {
@@ -310,6 +323,7 @@ extension MockServer {
                     card.items[item].note = error
                 } else {
                     card.items[item].status = approve ? .done : .declined
+                    card.items[item].note = outcome.done.first { $0.number == number }?.note ?? card.items[item].note
                 }
             }
             if card.items.allSatisfy(\.status.isFinal) { card.mark = .done }

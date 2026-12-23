@@ -2603,6 +2603,21 @@ and "Ne pas envoyer" alone: never an "Envoyer". The go on an email names its car
 a hub's `409 card_unseen` says "Ce mail n'est pas parti, car il n'a pas pu être affiché en
 entier ici."
 
+**An action to prove (`proof_cards`).** Opening the door, unlocking the car or requesting a
+transfer has a card of its own, amber-edged, never in a selection: "Prouve que c'est toi" with
+the kind's symbol and the time left ("Encore 14 min", then the seconds of the last minute), the
+hub's text with its line breaks, selectable, a prominent button named by the hub ("Demander ce
+virement"), and "Refuser". No dialog: the proof is the confirmation. With Face ID or Touch ID on,
+the button carries its symbol and asks for it, and "Utiliser un code à la place" stays under it;
+a cancel or a failure opens the code field by itself. Otherwise the button opens the field:
+"Les 6 chiffres de ton app d'authentification, ou les lettres 2, 5 et 11 de ta phrase secrète",
+focused, with the one-time-code keyboard, and the same button sends it. A refusal is said on
+the card, in red under the field, which is empty again; too many wrong codes say how long to
+wait. Then "Vérification…", and the outcome with a symbol and a word: Faite with the next step,
+Échec with the reason, Refusée, Expirée, Remplacée. VoiceOver names the action on the field
+and on each button, and speaks a refusal. A proof this build cannot read shows its sentence and
+"Refuser" alone.
+
 **Voice.** Shown when `voice.transcription` is on. Hold the microphone to talk, release to
 send; slide up to the lock to keep talking hands-free, then send or bin; slide left to
 cancel; a tap starts a hands-free note (on the Mac, a click). Pulsing dot, timer, live
@@ -2714,7 +2729,7 @@ sentence.
 | **Journal alimentaire** | Targets, read-only: "100 à 125 g · 2 300 à 2 500 kcal, réglées côté serveur" |
 | **Sessions** | "Afficher les automatisations" default; upload state per computer ("mac : envoyé il y a 5 min"). While the hub serves `sessions_remote` (hub-api.md §8.4), "Piloter depuis Lineup": one switch per computer ("Piloter les sessions depuis Lineup"), its status glyph and one line from what the hub says: "Prêt", "Hors ligne · vu il y a 5 min", "Désactivé dans l'app", "Aucun runner appairé : appairez `session_remote.py` sur cet ordinateur.", "L'ordinateur ne l'a pas autorisé : lancez `session_remote.py on` dessus." The footer says both sides must allow it. A switch applies at once; a refusal goes back with its reason in words under the section ("Cet appareil a été appairé avec un code de navigateur…" for `403 untrusted_pairing`, "Ce navigateur n'a pas de clé d'accès…" for `no_passkey`) |
 | **Assistant** (the name set on the hub) | First, "Discussion principale" (`GET/PUT /main-channels`, while the hub serves `main_channels` and has two chats set up at least): one switch per configured chat (Lineup, WhatsApp, Telegram, or one a later hub adds, with its label), several may be on; footer "<name> t'écrit et te pose ses questions ici. La première réponse compte." The last one on is disabled, "Il en faut au moins une." under it (VoiceOver reads it as the hint); a chat not set up is greyed, "Pas configuré" and the hub's `missing` line. A switch applies at once; refused, it goes back with a toast. Then three screens. "Relances": on/off, default wait (1 to 30 days), each follow-up with its status and day, "Changer le jour", "Laisser tomber". "Sentinelle": the rules with their switches and what each lacks, the latest alerts, the devices on the network ("Je le connais", "Inconnu", "Renommer", "Oublier"). "Autorisations": on/off, "Proposer après" (2 to 10 validations), the active grants with "Retirer", what is being counted ("2/3 validations"), the declined ones with "Autoriser". "Envoi des mails" (while the hub serves `mail_send`): "L'assistant envoie un mail seulement après que tu as touché Envoyer sur ce mail précis…", one switch per mailbox (off by default; greyed with the hub's `why` where it cannot send), "10 mails par heure au plus · 10 s pour annuler après ta touche", then the sends of the last 30 days (subject, recipients, Envoyé / Pas envoyé / Annulé, the mailbox, when, the files, where the copy and the draft went) |
-| **Sécurité** | "Verrouiller l'espace Pro avec Face ID" (off; Touch ID on Mac). This device's name. "Cet ordinateur est : mac / windows / aucun" (Mac only; used for "À toi") |
+| **Sécurité** | "Verrouiller l'espace Pro avec Face ID" (off; Touch ID on Mac). "Actions sensibles" while the hub lists `proof_cards`: "Approuver avec Face ID" (off; turning it on asks a code in the row below; without biometrics, a line says codes are asked and there is no switch). This device's name. "Cet ordinateur est : mac / windows / aucun" (Mac only; used for "À toi") |
 | **Appareils** | Paired devices with last seen and "Révoquer"; "Appairer un appareil"; uploader tokens listed apart as "Envoi des sessions · mac, windows" |
 | **Données** | "En attente d'envoi (2)" (the outbox: each item with "Réessayer" and "Abandonner"), cache size, "Vider le cache", sources and their freshness |
 | **Apparence** | Système / Clair / Sombre. Mac list density: Compact / Confortable |
