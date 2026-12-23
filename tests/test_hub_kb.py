@@ -65,6 +65,7 @@ def kb_node(name: str, root: str, rel: str, **extra: Any) -> dict[str, Any]:
         "weight": 0.5,
         "cluster": None,
         "pos": [0.1, 0.2, 0.3],
+        "media": [],
     }
     node.update(extra)
     return node
@@ -85,6 +86,7 @@ def kb_graph() -> dict[str, Any]:
             cluster="c1",
             pos=[0.12345678, -0.5, 0.33],
             hash="9f2c1ab04d11" + "0" * 52,
+            media=["image", "image", "video"],
         ),
         kb_node(
             "acme-rollback",
@@ -157,6 +159,11 @@ def kb_graph() -> dict[str, Any]:
     }
 
 
+def kb_media(file: str, mime: str, rev: str, **extra: Any) -> dict[str, Any]:
+    kind = mime.split("/")[0]
+    return {"file": file, "kind": kind, "mime": mime, "bytes": 5, "rev": rev, **extra}
+
+
 def kb_note(name: str, **extra: Any) -> dict[str, Any]:
     note = {
         "path": f"{SECRET_ROOT}/knowledge/{name}.md",
@@ -219,6 +226,7 @@ class FakeKb:
     gate: asyncio.Event | None = None
     calls: list[tuple[str, dict[str, list[str]], dict[str, str]]] = field(default_factory=list)
     raw: dict[str, bytes] = field(default_factory=dict)
+    media: dict[str, httpx.Response] = field(default_factory=dict)
 
     def count(self, path: str) -> int:
         return sum(1 for p, _, _ in self.calls if p == path)
@@ -253,6 +261,8 @@ class FakeKb:
             if note is None:
                 return httpx.Response(404, json={"error": "unknown note"})
             return httpx.Response(200, json=note)
+        if path in self.media:
+            return self.media[path]
         if path == "/related":
             return httpx.Response(200, json=self.related)
         if path == "/search":
@@ -476,6 +486,10 @@ def test_a_roots_kb_name_is_served_as_the_hubs(hub_root, kb_root):
         ({"weight": 10**400}, lambda n: n["weight"] == 0.0),
         ({"pos": [10**400, 0, 0]}, lambda n: n["pos"] is None),
         ({"extra": {"space": ["pro"]}}, lambda n: n["extra"] == {}),
+        ({"media": ["video", "image", "image", "pdf"]}, lambda n: n["media"] == ["image", "video"]),
+        ({"media": None}, lambda n: n["media"] == []),
+        ({"media": "image"}, lambda n: n["media"] == []),
+        ({"media": [["image"], {"kind": {}}, 3]}, lambda n: n["media"] == []),
         ({"expired": True, "valid_until": None}, lambda n: "expired" not in n),
     ],
 )
@@ -587,6 +601,7 @@ async def test_the_graph_has_the_nodes_their_space_the_groups_and_the_facets(rou
         "weight": 1.0,
         "cluster": "c1",
         "pos": [0.1235, -0.5, 0.33],
+        "media": ["image", "video"],
     }
     assert {n["id"]: n["space"] for n in graph["nodes"]} == {
         "acme-deploy-window": "pro",  # topics in the Pro list
@@ -894,8 +909,8 @@ def damaged(change: Callable[[dict[str, Any]], None]) -> str:
         "[]",
         '{"version": 9}',
         '{"version": 2}',
-        '{"version": 2, "graph": {"nodes": [{"title": "x"}]}}',
-        '{"version": 2, "graph": {"nodes": []}}',
+        '{"version": 3, "graph": {"nodes": [{"title": "x"}]}}',
+        '{"version": 3, "graph": {"nodes": []}}',
         damaged(lambda s: s.update(version=1)),
         damaged(lambda s: s["graph"].pop("rev")),
         damaged(lambda s: s["graph"]["nodes"][0].pop("valid_until")),
@@ -989,6 +1004,7 @@ async def test_a_note_with_its_links_neighbours_and_topics(routes):
         "rev": "9f2c1ab04d11",
         "body": "Deploys go out on Tuesdays. See [[acme-rollback]] and [[old-runbook]].",
         "truncated": False,
+        "media": [],
     }
     rollback = {
         "id": "acme-rollback",
@@ -1100,7 +1116,7 @@ async def test_a_graph_with_a_lone_surrogate_is_served_and_stored(routes):
     assert answer.status_code == 200, answer.text
     assert "\ud800" not in answer.text and "\udfff" not in answer.text
     stored = json.loads((routes.hub_dir / "kb-graph.json").read_text(encoding="utf-8"))
-    assert stored["version"] == 2
+    assert stored["version"] == 3
 
 
 async def test_an_unknown_note_is_404(routes):
@@ -1290,6 +1306,144 @@ async def test_a_note_with_an_unknown_space_is_400(routes, space):
     assert routes.fake.count("/notes/acme-deploy-window") == 0
 
 
+# --- GET /kb/notes/{id}/media/{n} ----------------------------------------------------------
+
+PICTURE = "/kb/notes/acme-deploy-window/media/0"
+
+
+@pytest.fixture
+def pictured(routes):
+    """The deploy note with a picture, a file kb should not list, and a video."""
+    routes.fake.notes["acme-deploy-window"]["media"] = [
+        kb_media("media/deploy board.png", "image/png", "aaa111", path=f"{SECRET_ROOT}/x.png"),
+        kb_media("media/logo.svg", "image/svg+xml", "bbb222"),
+        kb_media("../media/rollout.mp4", "video/mp4", "ccc333", kind="image"),
+    ]
+    for n, (mime, rev, data) in {
+        0: ("image/png", "aaa111", b"board"),
+        1: ("image/svg+xml", "bbb222", b"<svg>"),
+        2: ("video/mp4", "ccc333", b"movie"),
+    }.items():
+        routes.fake.media[f"/media/acme-deploy-window/{n}"] = httpx.Response(
+            200,
+            stream=httpx.ByteStream(data),
+            headers={"Content-Type": mime, "ETag": f'"{rev}"', "Content-Length": str(len(data))},
+        )
+    return routes
+
+
+async def test_a_note_lists_its_pictures_and_videos_but_no_path(pictured):
+    answer = await get(pictured.app, "/kb/notes/acme-deploy-window", pictured.token)
+    assert answer.json()["note"]["media"] == [
+        {
+            "n": 0,
+            "kind": "image",
+            "mime": "image/png",
+            "bytes": 5,
+            "rev": "aaa111",
+            "name": "deploy board.png",
+        },
+        # The number stays kb's own though the SVG before it is left out.
+        {
+            "n": 2,
+            "kind": "video",
+            "mime": "video/mp4",
+            "bytes": 5,
+            "rev": "ccc333",
+            "name": "rollout.mp4",
+        },
+    ]
+    assert SECRET_ROOT not in answer.text
+
+
+async def test_a_picture_replaced_under_its_name_moves_the_notes_etag(pictured):
+    path = "/kb/notes/acme-deploy-window"
+    etag = (await get(pictured.app, path, pictured.token)).headers["ETag"]
+    again = await get(pictured.app, path, pictured.token, {"If-None-Match": etag})
+    assert again.status_code == 304
+    pictured.fake.notes["acme-deploy-window"]["media"][0]["rev"] = "ddd444"
+    moved = await get(pictured.app, path, pictured.token, {"If-None-Match": etag})
+    assert moved.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "media",
+    [
+        None,
+        "x",
+        [None, 3, {}],
+        [kb_media("a.png", "image/png", "../x")],
+        [{"file": "a.png", "mime": ["image/png"], "rev": "a1"}],
+    ],
+)
+async def test_a_picture_list_that_is_not_one_is_empty(routes, media):
+    routes.fake.notes["acme-deploy-window"]["media"] = media
+    answer = await get(routes.app, "/kb/notes/acme-deploy-window", routes.token)
+    assert answer.status_code == 200 and answer.json()["note"]["media"] == []
+
+
+async def test_a_picture_and_a_video_are_passed_on(pictured):
+    answer = await get(pictured.app, PICTURE, pictured.token)
+    assert answer.status_code == 200 and answer.content == b"board"
+    assert answer.headers["Content-Type"] == "image/png"
+    assert answer.headers["Content-Length"] == "5"
+    assert answer.headers["ETag"] == '"aaa111"'
+    assert answer.headers["X-Content-Type-Options"] == "nosniff"
+    assert answer.headers["Cache-Control"] == "private, no-cache"
+    video = await get(pictured.app, PICTURE[:-1] + "2", pictured.token)
+    assert video.content == b"movie" and video.headers["Content-Type"] == "video/mp4"
+
+
+async def test_a_picture_the_app_holds_is_not_read_again(pictured):
+    answer = await get(pictured.app, PICTURE, pictured.token, {"If-None-Match": '"aaa111"'})
+    assert answer.status_code == 304 and answer.content == b""
+    assert pictured.fake.count("/media/acme-deploy-window/0") == 0
+
+
+@pytest.mark.parametrize("last", ["1", "3", "99", "100", "-1", "x", "٠"])
+async def test_a_file_that_is_no_picture_of_the_note_is_404(pictured, last):
+    answer = await get(pictured.app, PICTURE[:-1] + last, pictured.token)
+    assert_error(answer, 404, "not_found")
+    assert not [path for path, _, _ in pictured.fake.calls if path.startswith("/media/")]
+
+
+async def test_a_picture_of_an_unknown_note_is_404(routes):
+    assert_error(await get(routes.app, "/kb/notes/nope/media/0", routes.token), 404, "not_found")
+    assert_error(await get(routes.app, "/kb/notes/No%20Pe/media/0", routes.token), 404, "not_found")
+
+
+async def test_a_picture_follows_the_space_of_its_note(pictured):
+    pro = await get(pictured.app, f"{PICTURE}?space=pro", pictured.token)
+    assert pro.status_code == 200 and pro.content == b"board"
+    asked = pictured.fake.count("/notes/acme-deploy-window")
+    perso = await get(pictured.app, f"{PICTURE}?space=perso", pictured.token)
+    assert_error(perso, 404, "not_found")
+    assert pictured.fake.count("/notes/acme-deploy-window") == asked
+    # The file left the space since the graph was read: kb's note says so.
+    pictured.fake.notes["acme-deploy-window"].update(extra={"space": "perso"}, rev="ffffffffffff")
+    assert_error(await get(pictured.app, f"{PICTURE}?space=pro", pictured.token), 404, "not_found")
+    assert pictured.fake.count("/media/acme-deploy-window/0") == 1
+
+
+async def test_a_picture_changed_since_the_note_was_read_is_404(pictured):
+    pictured.fake.media["/media/acme-deploy-window/0"].headers["ETag"] = '"other"'
+    assert_error(await get(pictured.app, PICTURE, pictured.token), 404, "not_found")
+
+
+async def test_a_picture_kb_no_longer_has_is_404_and_a_failure_502(pictured):
+    pictured.fake.media["/media/acme-deploy-window/0"] = httpx.Response(404, json={})
+    assert_error(await get(pictured.app, PICTURE, pictured.token), 404, "not_found")
+    pictured.fake.media["/media/acme-deploy-window/0"] = httpx.Response(500, json={})
+    assert_error(await get(pictured.app, PICTURE, pictured.token), 502, "upstream")
+    pictured.fake.down = True
+    assert_error(await get(pictured.app, PICTURE, pictured.token), 502, "upstream")
+
+
+async def test_a_picture_is_for_paired_apps_only(pictured):
+    assert (await get(pictured.app, PICTURE, None)).status_code == 401
+    assert (await get(pictured.app, PICTURE, pictured.uploader)).status_code == 403
+
+
 # --- GET /kb/search ----------------------------------------------------------------------
 
 
@@ -1323,6 +1477,7 @@ async def test_search_proxies_kb_and_resolves_hits_in_the_graph(routes):
             valid_until="2026-01-01",
             type="event",
             trust="third-party",
+            media=[kb_media("media/x.png", "image/png", "aaa111")],
         ),
         hit("acme-deploy-window"),
         hit("Bad Name"),
@@ -1341,6 +1496,7 @@ async def test_search_proxies_kb_and_resolves_hits_in_the_graph(routes):
             "trust": "user",
             "score": 0.0328,
             "snippet": "«Deploys» go out on «Tuesdays».",
+            "media": ["image", "video"],
         },
         {
             "id": "wing-session-notes",
@@ -1351,6 +1507,7 @@ async def test_search_proxies_kb_and_resolves_hits_in_the_graph(routes):
             "trust": "user",
             "score": 0.0328,
             "snippet": "plain semantic text, “ cited ” [x]",
+            "media": [],
         },
         {
             "id": "unknown-yet",
@@ -1361,6 +1518,7 @@ async def test_search_proxies_kb_and_resolves_hits_in_the_graph(routes):
             "trust": "third-party",
             "score": 0.0328,
             "snippet": "«Deploys» go out on «Tuesdays».",
+            "media": ["image"],
         },
     ]
     assert SECRET_ROOT not in answer.text
@@ -1588,7 +1746,7 @@ def test_the_agent_serves_the_kb_routes_only_with_kb_set(env, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "content", ['{"version":2,"graph":{"nodes":[{"title":"x"}]}}', '{"version":2,"graph":{}}']
+    "content", ['{"version":3,"graph":{"nodes":[{"title":"x"}]}}', '{"version":3,"graph":{}}']
 )
 def test_a_damaged_stored_graph_never_stops_the_agent(env, monkeypatch, content):
     (env / "hub").mkdir(parents=True, exist_ok=True)

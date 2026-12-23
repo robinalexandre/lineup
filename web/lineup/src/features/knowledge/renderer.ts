@@ -8,7 +8,7 @@
 
 import type { LinkMode, MapTheme } from './colors';
 import { tierOf, type Projector } from './camera';
-import type { KnowledgeGraph } from './model';
+import { hasMedia, type KnowledgeGraph } from './model';
 
 export interface Scene {
   graph: KnowledgeGraph;
@@ -369,6 +369,23 @@ export function drawScene(ctx: CanvasRenderingContext2D | null, scene: Scene, pr
         ctx.stroke();
       }
     }
+  }
+
+  // A small frame at the corner of a fiche with a picture or a video, over every node.
+  for (const i of order) {
+    if (!visible[i] || !hasMedia(graph.nodes[i]!)) continue;
+    const size = Math.min(Math.max(rs[i]! * 0.9, 6), 12);
+    const x = xs[i]! + rs[i]! * 0.7 - size / 2;
+    const y = ys[i]! + rs[i]! * 0.7 - size / 2;
+    if (!onScreen(x, y, width, height, size)) continue;
+    ctx.globalAlpha = dimOthers && i !== scene.selected && !lit.has(i) ? alphas[i]! * DIMMED : 1;
+    ctx.fillStyle = theme.bg;
+    ctx.strokeStyle = theme.label;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    roundRect(ctx, x, y, size * 1.25, size, 1.5);
+    ctx.fill();
+    ctx.stroke();
   }
 
   const ring = (i: number, color: string, width: number, dash: number[]) => {

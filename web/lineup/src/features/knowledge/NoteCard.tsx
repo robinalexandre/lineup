@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
-import { noteQuery, type KBNoteDetail, type NoteRef } from '../../api/kb';
+import { mediaOf, noteQuery, type KBNoteDetail, type NoteRef } from '../../api/kb';
 import { BASE_PATH, paths } from '../../app/links';
 import { commonCopy } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
@@ -18,6 +18,7 @@ import { knowledgeCopy } from './copy';
 import { useSavoir } from './context';
 import { Markdown } from './markdown';
 import { folderKey, relationWord, scoreText, shortDay, shortFolder, longDay, sourceWord, toggled, typeWord, type Relation } from './model';
+import { NoteMedia } from './NoteMedia';
 import { NoteRow, TypeGlyph } from './parts';
 
 export interface Trail {
@@ -196,6 +197,7 @@ export function NoteCard({ id, trail, onClose }: { id: string; trail: Trail; onC
       <div className="kcard__body" aria-busy={query.isPending}>
         {note ? (
           <>
+            <NoteMedia key={note.id} id={note.id} title={note.title} items={mediaOf(note)} />
             {thirdParty ? <p className="banner">{copy.externalLinks}</p> : null}
             <Markdown source={note.body} options={{ wikilink, webLinks: !thirdParty }} />
             {note.truncated ? <p className="kpanel__note">{copy.truncated}</p> : null}

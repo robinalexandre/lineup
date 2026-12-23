@@ -1,5 +1,5 @@
 """The knowledge map (docs/hub-api.md §14): the graph of the knowledge base's fiches with
-their places in 3D, one fiche with its neighbours, and search.
+their places in 3D, one fiche with its neighbours, its pictures and videos, and search.
 
 The ``kb`` container computes everything (index, embeddings, layout, groups); the hub is a
 thin authenticated proxy to it over the internal network (``KB_URL``, ``KB_TOKEN``). It
@@ -18,7 +18,7 @@ import logging
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -27,11 +27,14 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.responses import StreamingResponse
 
 from lineup_agent.hub import (
+    HEADERS,
     ROUTE,
     AppDevice,
     HubError,
+    _matches,
     bad_request,
     folded,
     not_found,
@@ -53,7 +56,8 @@ log = logging.getLogger(__name__)
 
 GRAPH_FILE = "kb-graph.json"
 # 2: nodes no longer keep kb's ``expired``, worked out from ``valid_until`` when served.
-STORE_VERSION = 2
+# 3: nodes say which kinds of ``media`` they hold.
+STORE_VERSION = 3
 # kb's roots in the order a duplicate name is settled: the first one keeps the name.
 ROOTS = ("knowledge", "memory", "assistant", "memory-repos", "memory-folders")
 # kb names a root after its folder: the assistant's own notes, kept in a folder "facts",
@@ -69,6 +73,7 @@ STALE_AFTER = timedelta(hours=2)
 GRAPH_TIMEOUT = 5.0
 NOTE_TIMEOUT = 5.0
 SEARCH_TIMEOUT = 8.0
+MEDIA_TIMEOUT = 20.0
 BODY_LIMIT = 200 * 1024
 SIMILAR_MIN = 0.55
 SIMILAR_LIMIT = 5
@@ -92,6 +97,20 @@ _CLUSTER = re.compile(r"[A-Za-z0-9._-]{1,40}")
 _LIMIT = re.compile(r"[0-9]{1,2}")
 _READS_LIKE = re.compile(r"reads like ([01](?:\.[0-9]{1,6})?)")
 MARKS_KEPT = 40
+# What the hub passes on of a fiche's pictures and videos: files a browser shows without
+# running anything (no SVG), whatever kb says they are.
+MEDIA_KINDS = {
+    "image/png": "image",
+    "image/jpeg": "image",
+    "image/gif": "image",
+    "image/webp": "image",
+    "video/mp4": "video",
+    "video/quicktime": "video",
+    "video/webm": "video",
+}
+MEDIA_PER_NOTE = 50
+MEDIA_NAME_CHARS = 120
+_MEDIA_NUMBER = re.compile(r"[0-9]{1,2}")
 
 
 def note_space(
@@ -213,6 +232,40 @@ def _extra(value: Any) -> dict[str, str]:
     return {"space": space} if space else {}
 
 
+def _media_kinds(value: Any) -> list[str]:
+    """Which kinds of media a graph node or a hit holds, each once; an older kb says
+    nothing. A node lists kinds, a hit its files."""
+    items = value[:MEDIA_PER_NOTE] if isinstance(value, list) else []
+    kinds = [item.get("kind") if isinstance(item, Mapping) else item for item in items]
+    return [kind for kind in ("image", "video") if kind in kinds]
+
+
+def _media(value: Any) -> list[dict[str, Any]]:
+    """A fiche's pictures and videos as kb lists them, in the note's order. ``n`` is the
+    file's number at kb, kept when a file before it is left out."""
+    out: list[dict[str, Any]] = []
+    for n, item in enumerate(value[:MEDIA_PER_NOTE] if isinstance(value, list) else []):
+        if not isinstance(item, Mapping):
+            continue
+        mime, rev, file = item.get("mime"), item.get("rev"), item.get("file")
+        if not isinstance(mime, str) or mime not in MEDIA_KINDS:
+            continue
+        if not isinstance(rev, str) or not _REV.fullmatch(rev):
+            continue
+        name = _text(file, 1000).replace("\\", "/").rsplit("/", 1)[-1][-MEDIA_NAME_CHARS:]
+        out.append(
+            {
+                "n": n,
+                "kind": MEDIA_KINDS[mime],
+                "mime": mime,
+                "bytes": _count(item.get("bytes")),
+                "rev": rev,
+                "name": name,
+            }
+        )
+    return out
+
+
 def _type(value: Any) -> str:
     return value if isinstance(value, str) and TYPE.fullmatch(value) else "fact"
 
@@ -253,6 +306,7 @@ def _clean_node(raw: Mapping[str, Any]) -> dict[str, Any]:
         "weight": round(min(1.0, max(0.0, weight)), 4) if weight is not None else 0.0,
         "cluster": cluster if isinstance(cluster, str) and _CLUSTER.fullmatch(cluster) else None,
         "pos": _point(raw.get("pos")),
+        "media": _media_kinds(raw.get("media")),
     }
 
 
@@ -369,6 +423,7 @@ _NODE_SHAPE: dict[str, Callable[[Any], bool]] = {
     "weight": lambda v: _number(v) is not None,
     "cluster": lambda v: v is None or (isinstance(v, str) and _CLUSTER.fullmatch(v) is not None),
     "pos": lambda v: v is None or _is_point(v),
+    "media": lambda v: isinstance(v, list) and v == _media_kinds(v),
 }
 _CLUSTER_SHAPE: dict[str, Callable[[Any], bool]] = {
     "id": lambda v: isinstance(v, str) and _CLUSTER.fullmatch(v) is not None,
@@ -507,6 +562,7 @@ def _node_json(node: Mapping[str, Any], space: str, today: date) -> dict[str, An
         "weight": node["weight"],
         "cluster": node["cluster"],
         "pos": node["pos"],
+        "media": node["media"],
     }
 
 
@@ -761,6 +817,26 @@ class KnowledgeMap:
 
     async def note(self, name: str) -> dict[str, Any] | None:
         return await self._json(f"/notes/{quote(name, safe='')}", NOTE_TIMEOUT)
+
+    async def media(self, name: str, number: int) -> httpx.Response | None:
+        """kb's answer with the fiche's file ``number``, its body still to be read and
+        closed by the caller; None on its 404."""
+        request = self._http.build_request(
+            "GET",
+            f"{self._base}/media/{quote(name, safe='')}/{number}",
+            headers=self._auth,
+            timeout=MEDIA_TIMEOUT,
+        )
+        try:
+            resp = await self._http.send(request, stream=True)
+        except httpx.HTTPError as exc:
+            raise KbUnavailable(f"kb did not answer ({type(exc).__name__}).") from exc
+        if resp.status_code == 200:
+            return resp
+        await resp.aclose()
+        if resp.status_code == 404:
+            return None
+        raise KbUnavailable(f"kb answered HTTP {resp.status_code} on /media.")
 
     async def related(self, name: str) -> dict[str, Any]:
         data = await self._json("/related", NOTE_TIMEOUT, [("name", name), ("depth", "1")])
@@ -1091,6 +1167,31 @@ def _same_topic(name: str, topics: list[str], related: Mapping[str, Any], refs: 
     ][:SAME_TOPICS]
 
 
+def _own_node(
+    kb: KnowledgeMap, graph: dict[str, Any] | None, note_id: str, note: Mapping[str, Any]
+) -> tuple[int, dict[str, Any]] | None:
+    """The graph's node of kb's ``note``. Two files may share a name: the node is this
+    fiche only if its rev agrees."""
+    found = kb.node(graph, note_id)
+    rev = _note_rev(note)
+    return None if found is not None and rev is not None and found[1]["rev"] != rev else found
+
+
+def _note_rev(note: Mapping[str, Any]) -> str | None:
+    rev = note.get("rev")
+    return rev[:12] if isinstance(rev, str) and _REV.fullmatch(rev) else None
+
+
+def _outside_graph(note_id: str, note: Mapping[str, Any]) -> dict[str, Any]:
+    """What the space rule reads of a fiche the graph does not hold, from kb's own note."""
+    return {
+        "name": note_id,
+        "topics": _topics(note.get("topics")),
+        "root": _root(note.get("root")),
+        "extra": _extra(note.get("extra")),
+    }
+
+
 @router.get("/kb/notes/{note_id}")
 async def read_note(note_id: str, request: Request, me: AppDevice, scope: SpaceScope) -> Response:
     kb = kb_of(request)
@@ -1129,12 +1230,7 @@ async def read_note(note_id: str, request: Request, me: AppDevice, scope: SpaceS
         if isinstance(n, Mapping) and isinstance(n.get("name"), str)
     }
     refs = _Refs(kb, graph, related_nodes, topics_lists, today, scope)
-    found = kb.node(graph, note_id)
-    note_rev = note.get("rev")
-    note_rev = note_rev[:12] if isinstance(note_rev, str) and _REV.fullmatch(note_rev) else None
-    # Two files may share a name: the graph's node is this fiche only if its rev agrees.
-    if found is not None and note_rev is not None and found[1]["rev"] != note_rev:
-        found = None
+    found = _own_node(kb, graph, note_id, note)
     node = found[1] if found else None
     topics = _topics(note.get("topics"))
     valid_until = _day(note.get("valid_until"))
@@ -1148,16 +1244,12 @@ async def read_note(note_id: str, request: Request, me: AppDevice, scope: SpaceS
         root = _root(note.get("root"))
         folder = _folder(note.get("rel_path"))
         project = _project(note.get("project"), folder, root)
-        rule_input = {
-            "name": note_id,
-            "topics": topics,
-            "root": root,
-            "extra": _extra(note.get("extra")),
-        }
-        rev = note_rev or _rev(None, [note_id, note.get("title"), body])
+        rule_input = _outside_graph(note_id, note)
+        rev = _note_rev(note) or _rev(None, [note_id, note.get("title"), body])
     space = note_space(rule_input, *topics_lists)
     if not in_scope(space, scope):
         raise not_found("Unknown note.")
+    media = _media(note.get("media"))
     content = {
         "note": {
             "id": note_id,
@@ -1177,6 +1269,7 @@ async def read_note(note_id: str, request: Request, me: AppDevice, scope: SpaceS
             "rev": rev,
             "body": body,
             "truncated": cut,
+            "media": media,
         },
         "links": _links(note_id, related, refs),
         "similar": _similar(graph, found[0] if found else None, note_id, related_nodes, refs),
@@ -1184,8 +1277,66 @@ async def read_note(note_id: str, request: Request, me: AppDevice, scope: SpaceS
     }
     etag = None
     if graph is not None and node is not None:
-        etag = f'W/"{rev}-{graph["rev"]}-{settings.rev()}-{today.isoformat()}"'
+        # A picture replaced under the same name leaves the note's own rev as it was.
+        files = f"-{_rev(None, media)}" if media else ""
+        etag = f'W/"{rev}-{graph["rev"]}-{settings.rev()}-{today.isoformat()}{files}"'
     return respond(request, content, etag=etag)
+
+
+@router.get("/kb/notes/{note_id}/media/{number}")
+async def read_media(
+    note_id: str, number: str, request: Request, me: AppDevice, scope: SpaceScope
+) -> Response:
+    """One picture or video of a fiche, passed on from kb as it comes. A fiche the space
+    asked does not show has no file either: checked on the graph, then on kb's note."""
+    kb = kb_of(request)
+    if not NAME.fullmatch(note_id) or not _MEDIA_NUMBER.fullmatch(number):
+        raise not_found("Unknown picture.")
+    topics_lists = kb_rules(space_settings(request))
+    graph = await kb.stored() if scope != "all" else None
+    if scope != "all":
+        listed = kb.node(graph, note_id)
+        if listed is None or not in_scope(note_space(listed[1], *topics_lists), scope):
+            raise not_found("Unknown picture.")
+    try:
+        note = await kb.note(note_id)
+        if note is not None and scope != "all":
+            own = _own_node(kb, graph, note_id, note)
+            rule_input = own[1] if own else _outside_graph(note_id, note)
+            if not in_scope(note_space(rule_input, *topics_lists), scope):
+                note = None
+        files = _media(note.get("media")) if note is not None else []
+        item = next((f for f in files if f["n"] == int(number)), None)
+        if item is None:
+            raise not_found("Unknown picture.")
+        headers = {
+            **HEADERS,
+            "Cache-Control": "private, no-cache",
+            "ETag": f'"{item["rev"]}"',
+            "Content-Disposition": "inline",
+        }
+        if _matches(request.headers.get("if-none-match", ""), headers["ETag"]):
+            return Response(status_code=304, headers=headers)
+        answer = await kb.media(note_id, item["n"])
+    except KbUnavailable as exc:
+        raise upstream(exc) from exc
+    if answer is None:
+        raise not_found("Unknown picture.")
+    # The file changed since the note was read: the app asks the note again.
+    if answer.headers.get("ETag") != headers["ETag"]:
+        await answer.aclose()
+        raise not_found("Unknown picture.")
+    if (length := answer.headers.get("Content-Length", "")).isdecimal():
+        headers["Content-Length"] = length
+
+    async def body() -> AsyncIterator[bytes]:
+        try:
+            async for chunk in answer.aiter_raw():
+                yield chunk
+        finally:
+            await answer.aclose()
+
+    return StreamingResponse(body(), media_type=item["mime"], headers=headers)
 
 
 def _search_params(request: Request) -> tuple[str, int, list[str], bool, str]:
@@ -1248,9 +1399,10 @@ async def search(request: Request, me: AppDevice, scope: SpaceScope) -> Response
             continue
         if found is not None:
             ref = note_ref(found[1], note_space(found[1], *topics_lists), today)
-            trust = found[1]["trust"]
+            trust, media = found[1]["trust"], found[1]["media"]
         else:
             trust = hit.get("trust") if hit.get("trust") in TRUSTS else None
+            media = _media_kinds(hit.get("media"))
             node = {
                 "name": name,
                 "topics": _topics(hit.get("topics")),
@@ -1273,6 +1425,7 @@ async def search(request: Request, me: AppDevice, scope: SpaceScope) -> Response
                 "trust": trust,
                 "score": round(score, 4) if score is not None else 0.0,
                 "snippet": snippet(hit.get("snippet"), hit.get("marks")),
+                "media": media,
             }
         )
         if len(out) >= limit:

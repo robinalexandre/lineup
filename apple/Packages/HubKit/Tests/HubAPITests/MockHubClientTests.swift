@@ -976,6 +976,14 @@ struct MockHubClientTests {
         let note = try await mock.send(Routes.Knowledge.note("protein-targets"))
         #expect(note.links.out.map(\.id) == ["lentil-curry"])
         #expect(note.links.in.map(\.id) == ["rest-days"])
+        #expect(note.note.media == [])
+        let pictured = try await mock.send(Routes.Knowledge.note("lentil-curry"))
+        let picture = try #require(pictured.note.media?.first)
+        #expect(picture.kind == .image)
+        #expect(try await mock.send(Routes.Knowledge.media(picture, note: "lentil-curry")).count == picture.bytes)
+        await #expect(throws: APIError.notFound) {
+            try await mock.send(Routes.Knowledge.media(picture, note: "protein-targets"))
+        }
         let search = try await mock.send(Routes.Knowledge.search("tuesday"))
         #expect(search.hits.first?.id == "acme-deploy-window")
         #expect(search.hits.first?.snippet.contains("«Tuesdays»") == true)

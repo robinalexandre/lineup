@@ -62,6 +62,37 @@ was. Any repository with a `knowledge/` folder of Markdown notes works:
   notes from your coding sessions every morning (`kb curate`). Point `KB_REPO` at that
   repository and the agent knows what your coding assistant learned.
 
+## Pictures and videos
+
+A note can hold pictures and short videos: a diagram, a photo of a label, a screen worth
+keeping. The files sit in a `media/` folder beside the notes, and a note names them:
+
+```markdown
+---
+title: Rack plan of the homelab
+type: reference
+trust: user
+media: [media/rack.png]
+---
+
+The NAS stays in U4, the switch above it, the UPS at the bottom.
+```
+
+- **Found by what they show.** The search reads the note's text, so the text says what is in
+  the picture. The kit writes it for you: `kb add rack.png` (or asking Claude Code to keep an
+  image) has Claude look at the picture, or at a few frames of the video, and write the title,
+  the description, the text it reads in it and the subjects. That sends the picture to the
+  Claude account the kit uses; nothing else does.
+- **Curated like the rest.** The kit's morning curation (`kb curate`) gives a note to a file
+  dropped in `media/` without one, and keeps the useful images of your coding sessions, five
+  at most a day. `KB_CURATE_MEDIA=off` turns this off.
+- **Seen on the map.** In the Lineup apps and the web app, a note with a picture has a small
+  frame on the map and a mark in the list; open it to see the picture full screen or play the
+  video. A filter keeps only those notes. The kit's own map (`kb site`) shows them too.
+- PNG, JPEG, GIF, WebP, MP4, MOV and WebM, 25 MB at most each (`KB_MEDIA_MAX_MB`): a git
+  repository keeps every version, so keep videos short. Describing a video needs `ffmpeg` on
+  the computer that runs the kit.
+
 ## Setup
 
 The setup page and the wizard (`scripts/setup.py`) turn it on by default, with Docker, in

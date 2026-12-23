@@ -97,6 +97,37 @@ final class KnowledgeStore {
         self.repository = repository
         self.defaults = defaults
         restore()
+        Self.forgetVideos()
+    }
+
+    // MARK: Videos
+
+    /// Where the videos opened from a fiche are written, for the player and the share sheet.
+    /// Emptied when the store is made (the app's start) and at an unpairing.
+    static let savedVideos = FileManager.default.temporaryDirectory.appending(path: "kb-videos", directoryHint: .isDirectory)
+
+    static func forgetVideos() {
+        try? FileManager.default.removeItem(at: savedVideos)
+    }
+
+    /// A video of a fiche on disk: fetched with the token, which the system player cannot send.
+    func savedVideo(_ media: KBMedia, note: String) async throws -> URL {
+        let ending =
+            switch media.mime {
+            case "video/quicktime": "mov"
+            case "video/webm": "webm"
+            default: "mp4"
+            }
+        let digest = ImageStore.cacheName(for: media, note: note).prefix { $0 != "." }
+        let url = Self.savedVideos.appending(path: "\(digest).\(ending)", directoryHint: .notDirectory)
+        if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) { return url }
+        let data = try await repository.client.send(Routes.Knowledge.media(media, note: note))
+        let folder = Self.savedVideos
+        try await Task.detached(priority: .userInitiated) {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+        }.value
+        return url
     }
 
     /// Mock mode starts from defaults every time, so screenshots do not depend on the last run.

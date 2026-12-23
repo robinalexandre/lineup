@@ -474,6 +474,12 @@ and an older app lists it in the Sessions screens as any other. A job it starts 
 ordinary job. Turned off from the app, the routes answer `404` and nothing runs; turned on
 again, the automations come back as they were (paused or on).
 
+The pictures and videos of notes ([hub-api.md §14.7](hub-api.md#147-get-kbnotesidmedian)) are
+one optional field, `media`, on a node of the graph, on a note and on a search hit, and one new
+route, called only for an entry a note lists. An older app skips the field and shows the note's
+text, which describes the picture; a newer app on an older hub, or a hub whose kb is older,
+finds no `media` and shows no picture, no mark and no filter.
+
 Settings that an app can now change keep working from `.env` both ways too. The accounts
 (feature `accounts`, [accounts.md](accounts.md)) are the first: `.env`'s mailboxes,
 calendars and contacts are copied into `DATA_DIR/accounts.json` at each start and never

@@ -5,9 +5,11 @@
 
 import type { KeyboardEvent, ReactNode } from 'react';
 import { Link } from 'react-router';
+import type { KBMediaKind } from '../../api/kb';
 import type { Space } from '../../api/types';
 import { SpaceMarker } from '../../design/components';
-import { categoryOf, typeWord, type KBCategory } from './model';
+import { Icon } from '../../design/Icon';
+import { categoryOf, mediaWord, typeWord, type KBCategory } from './model';
 
 const GLYPHS: Record<KBCategory, ReactNode> = {
   project: <path d="M3 7.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2h9A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" />,
@@ -67,6 +69,8 @@ export interface NoteRowProps {
   space?: Space | null;
   expired?: boolean;
   selected?: boolean;
+  /** The kinds of media the fiche holds: a small mark says so. */
+  media?: KBMediaKind[];
   label?: string;
   /** Replace the history entry (walking from fiche to fiche) instead of pushing one. */
   replace?: boolean;
@@ -76,7 +80,7 @@ export interface NoteRowProps {
 
 /** A fiche in the row grammar of DESIGN §4.1: type glyph, title, "dossier · 3 liens", age, space. */
 export function NoteRow(props: NoteRowProps) {
-  const { title, type, to, context, trailing, space, expired, selected, label, replace, onOpen, children } = props;
+  const { title, type, to, context, trailing, space, expired, selected, media, label, replace, onOpen, children } = props;
   return (
     <li className="row">
       <Link
@@ -118,6 +122,12 @@ export function NoteRow(props: NoteRowProps) {
           {children}
         </span>
         <span className="row__meta">
+          {media?.length ? (
+            <span className="krow__media" title={mediaWord(media)}>
+              <Icon name={media.includes('image') ? 'photo' : 'play'} size={14} />
+              <span className="visually-hidden">{mediaWord(media)}</span>
+            </span>
+          ) : null}
           {trailing ? <span className="row__trailing t-caption">{trailing}</span> : null}
           {space ? <SpaceMarker space={space} /> : null}
         </span>

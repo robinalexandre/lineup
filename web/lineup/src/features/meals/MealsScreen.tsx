@@ -7,12 +7,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isHubError } from '../../api/errors';
+import { mealPhotoPath } from '../../api/images';
 import type { Meal } from '../../api/meals';
 import type { LocalDay } from '../../api/types';
 import { paths } from '../../app/links';
 import { offers } from '../../shared/assistant';
 import { Banner, EmptyState } from '../../design/components';
 import { Icon } from '../../design/Icon';
+import { PhotoViewer } from '../../design/PhotoViewer';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { clock } from '../../shared/format';
 import { useNow } from '../../shared/hooks';
@@ -25,7 +27,6 @@ import { MealCard } from './MealCard';
 import { MealSheet } from './MealSheet';
 import { addDays, adviceView, bandsOf, dayContent,dayTitle, estimateState, fullDate, isLocalDay, localDay } from './mealsModel';
 import { imageOf } from './photo';
-import { PhotoViewer } from './PhotoViewer';
 import { dayPath, PreviousDays } from './PreviousDays';
 import { TotalsCard } from './TotalsCard';
 import { useMealsDay } from './useMealsDay';
@@ -307,7 +308,7 @@ export function MealsScreen() {
         <MealSheet day={day} today={today} meal={prompt.meal} onClose={close} onCreate={actions.create} onUpdate={actions.update} />
       ) : null}
       {prompt?.kind === 'correct' ? <CorrectionDialog meal={prompt.meal} onClose={close} onSave={actions.correct} /> : null}
-      {prompt?.kind === 'photo' ? <PhotoViewer name={prompt.name} onClose={close} /> : null}
+      {prompt?.kind === 'photo' ? <PhotoViewer path={mealPhotoPath(prompt.name)} title={copy.viewer.title} words={copy.viewer} onClose={close} /> : null}
     </div>
   );
 }

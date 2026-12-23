@@ -84,6 +84,10 @@ struct KnowledgeFilters: View {
                 Picker(KnowledgeCopy.key("knowledge.color"), selection: $store.colorMode) {
                     ForEach(KBColorMode.allCases, id: \.self) { Text(KnowledgeCopy.colorModeWord($0)).tag($0) }
                 }
+                if store.filter.withMedia || graph.nodes.contains(where: \.hasMedia) {
+                    Toggle(KnowledgeCopy.key("knowledge.filter.media"), isOn: $store.filter.withMedia)
+                        .tint(Color.hub.tint)
+                }
                 Toggle(KnowledgeCopy.key("knowledge.filter.expired"), isOn: $store.filter.showExpired)
                     .tint(Color.hub.tint)
             }

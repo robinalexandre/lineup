@@ -21,7 +21,7 @@ export interface Display {
 }
 
 export const DEFAULT_DISPLAY: Display = {
-  filter: { categories: [], folders: [], topics: [], showExpired: false },
+  filter: { categories: [], folders: [], topics: [], withMedia: false, showExpired: false },
   colorMode: 'type',
   linkMode: 'links',
   sort: 'byGroup',
@@ -52,6 +52,7 @@ export function readDisplay(raw: string | null): Display {
       categories: strings(filter.categories).filter((c): c is KBCategory => (CATEGORIES as readonly string[]).includes(c)),
       folders: strings(filter.folders),
       topics: strings(filter.topics),
+      withMedia: filter.withMedia === true,
       showExpired: filter.showExpired === true,
     },
     colorMode: pick(value.colorMode, COLOR_MODES, DEFAULT_DISPLAY.colorMode),

@@ -8,6 +8,18 @@ export type KBRoot = 'knowledge' | 'memory' | 'assistant' | 'memory-repos' | 'me
 export type KBTrust = 'user' | 'agent' | 'third-party';
 export type KBPoint = [number, number, number];
 
+export type KBMediaKind = 'image' | 'video';
+
+/** One picture or video of a fiche (§14.7); `n` names it in its path. */
+export interface KBMedia {
+  n: number;
+  kind: KBMediaKind;
+  mime: string;
+  bytes: number;
+  rev: string;
+  name: string;
+}
+
 export interface KBNode {
   id: string;
   title: string;
@@ -28,6 +40,8 @@ export interface KBNode {
   cluster: string | null;
   /** Null while the layout is building. */
   pos: KBPoint | null;
+  /** The kinds of media the fiche holds; missing on a server older than them. */
+  media?: KBMediaKind[];
 }
 
 export interface KBCluster {
@@ -89,6 +103,8 @@ export interface KBNote {
   rev: string;
   body: string;
   truncated: boolean;
+  /** Missing on a server older than the pictures of fiches. */
+  media?: KBMedia[];
 }
 
 export interface KBNoteDetail {
@@ -102,6 +118,7 @@ export interface KBSearchHit extends NoteRef {
   score: number;
   /** Matches between `«` and `»`, or plain text. */
   snippet: string;
+  media?: KBMediaKind[];
 }
 
 export interface KBSearchResults {
@@ -135,6 +152,16 @@ export function noteQuery(client: HubClient, id: string, rev: string | undefined
     staleTime: Infinity,
     gcTime: 30 * 60_000,
   });
+}
+
+/** The fiche's pictures and videos this app can show; a kind it does not know is left out. */
+export function mediaOf(note: Pick<KBNote, 'media'> | undefined): KBMedia[] {
+  return Array.isArray(note?.media) ? note.media.filter((item) => item.kind === 'image' || item.kind === 'video') : [];
+}
+
+/** A picture or video as an API path. Its rev is in it, so a file replaced is asked again. */
+export function noteMediaPath(id: string, item: KBMedia): string {
+  return `/kb/notes/${encodeURIComponent(id)}/media/${item.n}?v=${encodeURIComponent(item.rev)}`;
 }
 
 export interface SearchParams {

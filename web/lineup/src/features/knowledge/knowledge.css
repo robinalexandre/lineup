@@ -711,6 +711,57 @@
   margin: var(--space-xs) var(--space-s);
 }
 
+/* The pictures and videos of a fiche */
+.kmedia {
+  display: grid;
+  gap: var(--space-s);
+  margin-bottom: var(--space-m);
+}
+.kmedia__picture {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: zoom-in;
+}
+.kmedia__picture .hub-image {
+  margin: 0 auto;
+  max-height: 320px;
+  object-fit: contain;
+}
+.kmedia__video {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  border-radius: var(--radius-md);
+  background: #000;
+}
+.kmedia__play {
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-m);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--fill-quaternary);
+  color: var(--tint);
+  font: inherit;
+  text-align: left;
+}
+.kmedia__name {
+  flex: 1;
+  min-width: 0;
+  color: var(--label);
+  overflow-wrap: anywhere;
+}
+.krow__media {
+  display: inline-flex;
+  color: var(--label-secondary);
+}
+
 /* Markdown */
 .kmd {
   display: grid;

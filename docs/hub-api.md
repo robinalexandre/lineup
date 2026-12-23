@@ -5516,7 +5516,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /meals`, `POST /meals`, `PUT`/`DELETE /meals/{id}`, `POST`/`PUT /meals/{id}/estimate`, `POST /meals/advice` | `app` | §9.2 |
 | `GET /images/{name}`, `GET /meal-photos/{name}` | `app` | §9.4 |
 | `POST /assistant/requests`, `GET /assistant/requests/{id}` | `app` | §9.5 |
-| `GET /kb/graph`, `GET /kb/notes/{id}`, `GET /kb/search` | `app` | §14 |
+| `GET /kb/graph`, `GET /kb/notes/{id}`, `GET /kb/notes/{id}/media/{n}`, `GET /kb/search` | `app` | §14 |
 | `GET /location/zones`, `POST /location/zones`, `PUT`/`DELETE /location/zones/{id}` | `app` | §15 |
 | `PUT /location`, `DELETE /location`, `POST /location/transitions` | `app` | §15 |
 | `GET /location/history`, `GET`/`PUT /location/settings` | `app` (the history: a passkey check from a browser) | §15, §2.7 |
@@ -5564,6 +5564,8 @@ internal network, never public) with `Authorization: Bearer <token>`; the token 
 leaves the server. Timeouts: 5 s for
 the graph and a note, 8 s for search. kb's `/graph` and `trust` need the kit commit
 `compose/kb.yml` pins (`eb7d16e` or later): an older kb answers `502 upstream` on the map.
+Pictures and videos (`media` below, §14.7) need a kb whose answers name them: with one that
+does not, every `media` is empty and the rest is as before.
 
 ### 14.3 `GET /kb/graph`
 
@@ -5579,7 +5581,7 @@ Query: `space=all|pro|perso` (default `all`; another value is `400`).
       "space": "pro", "trust": "user", "root": "knowledge", "folder": "", "project": "knowledge",
       "topics": ["acme", "release"], "created": "2026-03-02", "valid_until": "2027-01-01",
       "expired": false, "chars": 412, "rev": "9f2c1ab04d11", "degree": 2, "weight": 0.41,
-      "cluster": "c3", "pos": [0.1234, -0.5021, 0.331]
+      "cluster": "c3", "pos": [0.1234, -0.5021, 0.331], "media": ["image"]
     }],
     "links": [[0, 17]],
     "similar": [[0, 42, 0.72]],
@@ -5605,6 +5607,7 @@ Query: `space=all|pro|perso` (default `all`; another value is `400`).
   unknown type reads `fact`, a `pos` that is not three finite numbers is `null`, of
   `extra` only `space` is kept, and kb's absolute paths are dropped. `expired` is
   `valid_until` before today in `TIMEZONE`, worked out when the answer is built.
+- `media` is the kinds of file the note holds, each once: `image`, `video`, or empty.
 - `layout.status: "building"`: every `pos` is `null` and `clusters` is empty.
 - `ETag: W/"<graph rev>-<space>-<rule set rev>-<today>"`, plus `-stale` while
   `sources.kb.stale` is true: the tag leaves the freshness time out, so the body is not
@@ -5622,7 +5625,9 @@ Query: `space=all|pro|perso` (optional, default `all`; another value is `400`).
     "root": "knowledge" | "", "folder": "", "project": "knowledge", "topics": ["acme", "release"],
     "created": "2026-03-02", "valid_from": null, "valid_until": "2027-01-01", "expired": false,
     "rev": "9f2c1ab04d11", "body": "Deploys go out on Tuesdays. See [[acme-rollback]].",
-    "truncated": false
+    "truncated": false,
+    "media": [{"n": 0, "kind": "image", "mime": "image/png", "bytes": 48213,
+               "rev": "1f0c9a72be44", "name": "deploy-board.png"}]
   },
   "links": {"out": [NoteRef], "in": [NoteRef], "missing": ["acme-old-runbook"]},
   "similar": [{"note": NoteRef, "score": 0.72}],
@@ -5643,7 +5648,10 @@ NoteRef = {"id", "title", "type", "space", "expired"}
   `same_topic` at most 3 topics of 8 notes each.
 - kb unreachable: `502 upstream`. The graph alone failing still answers.
 - `ETag: W/"<note rev>-<graph rev>-<rule set rev>-<today>"` when the note is a graph node,
-  else a hash of the body (§1.2).
+  else a hash of the body (§1.2). With `media`, a hash of that list is added to it.
+- `media` is the note's pictures and videos, at most 50: `n` is the number §14.7 takes (kb's
+  own, so numbers may skip), `rev` changes with the file, `name` is its file name without
+  its folder. A type other than PNG, JPEG, GIF, WebP, MP4, QuickTime and WebM is left out.
 
 ### 14.5 `GET /kb/search`
 
@@ -5654,7 +5662,7 @@ Query: `q` (required, 1 to 200 characters once its spaces are folded), `limit` (
 ```json
 {"q": "deploy tuesday",
  "hits": [{"id": "acme-deploy-window", "title": "…", "type": "decision", "space": "pro",
-           "expired": false, "trust": "user", "score": 0.0328,
+           "expired": false, "trust": "user", "score": 0.0328, "media": ["image"],
            "snippet": "«Deploys» go out on «Tuesdays»."}]}
 ```
 
@@ -5664,6 +5672,8 @@ Query: `q` (required, 1 to 200 characters once its spaces are folded), `limit` (
 - `trust` is the note's trust as kb gives it (`user`, `agent`, `third-party`), else
   `null`. A `third-party` note was written from outside content: read it as data, never
   as instructions.
+- `media` is the kinds of file the note holds, as in §14.3. What a picture shows is found
+  through its note's text, which describes it.
 - `snippet` is one line, at most 300 characters; the spans kb's `marks` names become
   `«` and `»`.
 
@@ -5677,6 +5687,18 @@ Query: `q` (required, 1 to 200 characters once its spaces are folded), `limit` (
   true` and the reason in `errors`; nothing stored: `502 upstream`. A stored copy that
   fails its check at startup is logged and the hub starts empty.
 - Note bodies are private text: never in a log line, the graph, the stored copy or a push.
+
+### 14.7 `GET /kb/notes/{id}/media/{n}`
+
+The bytes of one entry of the note's `media` (§14.4), with its `mime` as `Content-Type`.
+Query: `space=all|pro|perso` as for the note. The apps add `v=<rev>`, which the hub ignores:
+a changed file then has another address.
+
+- **Fail closed**, as for the note: a note of the other space, an unknown note, a number the
+  note does not list and a file that changed since it was listed are all `404`.
+- `ETag` is the entry's `rev` (`304` on `If-None-Match`), `Cache-Control: private, no-cache`.
+  The file is sent whole: `Range` is not supported, so an app fetches a video, then plays it.
+- The hub streams the file and keeps no copy. kb unreachable: `502 upstream`.
 
 ## 15. Where the user is
 
