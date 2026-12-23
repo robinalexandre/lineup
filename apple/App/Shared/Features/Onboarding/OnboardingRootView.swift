@@ -86,7 +86,7 @@ struct OnboardingRootView: View {
     @ViewBuilder private var content: some View {
         switch step {
         case .welcome:
-            WelcomeStep { choose($0) } tryDemo: { model.enterDemo() }
+            WelcomeStep { choose($0) } pair: { go(to: .hub) } tryDemo: { model.enterDemo() }
         case .simpleGuide:
             SimpleGuideStep {
                 if let guide = SettingsAppInfo.serverGuide() { openURL(guide) }

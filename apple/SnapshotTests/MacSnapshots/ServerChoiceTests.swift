@@ -13,15 +13,14 @@ final class ServerChoiceTests: XCTestCase {
     private let guide = URL(string: "https://lineup-agent.tech/en/start/")!
 
     func testEachChoiceOpensItsDestination() {
-        XCTAssertEqual(ServerChoice.offered(guide: guide), [.guide, .simple, .commandLine, .existing])
+        XCTAssertEqual(ServerChoice.offered(guide: guide), [.guide, .simple, .commandLine])
         XCTAssertEqual(ServerChoice.guide.destination(guide: guide), .page(guide))
         XCTAssertEqual(ServerChoice.simple.destination(guide: guide), .step(.simpleGuide))
         XCTAssertEqual(ServerChoice.commandLine.destination(guide: guide), .step(.commandLine))
-        XCTAssertEqual(ServerChoice.existing.destination(guide: guide), .step(.hub))
     }
 
     func testABuildWithNoSiteOffersNoGuide() {
-        XCTAssertEqual(ServerChoice.offered(guide: nil), [.commandLine, .existing])
+        XCTAssertEqual(ServerChoice.offered(guide: nil), [.commandLine])
     }
 
     func testTheGuideIsTheSitesInTheAppsLanguage() {
@@ -36,7 +35,7 @@ final class ServerChoiceTests: XCTestCase {
     }
 
     func testTheWordsAreThereInEveryLanguage() {
-        let steps = SimpleGuideStep.steps.flatMap { [$0, "\($0).detail"] }
+        let steps = (SimpleGuideStep.steps + ["onboarding.choice.existing"]).flatMap { [$0, "\($0).detail"] }
         for language in HubLanguage.supported {
             HubLanguage.$pinned.withValue(language) {
                 for choice in ServerChoice.allCases {
