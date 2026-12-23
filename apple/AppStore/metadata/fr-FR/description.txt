@@ -1,5 +1,7 @@
 Votre assistant personnel, sur votre propre serveur. Il lit vos mails, tient votre journée, veille sur votre maison, suit vos repas et votre sport, et agit pour vous dès que vous dites oui. Vos données restent à vous.
 
+Lineup a besoin de deux choses à vous : un petit serveur et un compte chez une IA. L’app explique les deux pas à pas, et une démo marche sans rien installer.
+
 UN ASSISTANT QUI AGIT POUR VOUS
 • Demandez en mots simples, à l’écrit ou à la voix : il cherche sur le web, lit vos mails, vos fichiers et vos notes, et vous répond.
 • Il prépare vos mails et ne les envoie que sur votre geste, note vos rendez-vous, crée vos rappels, écrit des PDF et remplit des formulaires.
@@ -12,7 +14,7 @@ DANS LES DISCUSSIONS QUE VOUS UTILISEZ DÉJÀ
 
 VOTRE JOURNÉE SUR UN ÉCRAN
 • Aujourd’hui : tout ce qui vous attend, résumé en une phrase.
-• Un briefing le matin : votre premier rendez-vous et l’heure de partir, les mails qui attendent une réponse, vos rappels, la météo, les colis en route.
+• Un briefing le matin : votre premier rendez-vous et l’heure de partir, les mails sans réponse, vos rappels, la météo, les colis en route.
 
 TOUT SE RÈGLE DEPUIS L’APP
 • Vos mails, agendas et contacts iCloud, Google ou Microsoft, réunis dans un écran Comptes.
@@ -53,6 +55,5 @@ PRIVÉE PAR CONCEPTION
 
 COMMENT ÇA MARCHE
 • Installez le serveur, gratuit et open source, sur toute machine, puis appairez l’app par code ou QR code.
-• Envie de voir d’abord ? Touchez « Essayer la démo » et parcourez chaque écran sur des données d’exemple, sans serveur.
 
 Votre assistant, votre serveur, vos règles. Bienvenue dans Lineup.
