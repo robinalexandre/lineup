@@ -11,7 +11,8 @@ Guardrails, enforced here whatever the provider:
   request has read others' content.
 - Unlocking asks for proof only the user has (tools/unlock_codes.py): their authenticator
   code or letters of their secret phrase. Without unlock codes there is no ``unlock_car``.
-  It is never parked, as the answer would be stale by the time the user says yes.
+  It never waits for a plain go, as the answer would be stale by then; in the Lineup app it
+  waits a few minutes on a card of its own, where the proof is given.
 - Where the car is parked, and its state (whether it is being driven, when it last
   reported), are the user's own data: after reading them, the request opens no new site of
   its own choosing (ToolContext.account_read).
@@ -34,8 +35,8 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from lineup_agent.i18n import strings
-from lineup_agent.tools.base import Tool, ToolContext, ToolError
-from lineup_agent.tools.unlock_codes import CODE_SCHEMA, UnlockCodes
+from lineup_agent.tools.base import Tool, ToolContext, ToolError, park_for_proof
+from lineup_agent.tools.unlock_codes import CODE_SCHEMA, UNLOCK_CARD_SECONDS, UnlockCodes
 
 # What a command came to. Only SUCCEEDED means the car did it.
 SUCCEEDED, PENDING, SENT = "succeeded", "pending", "sent"
@@ -256,13 +257,26 @@ def build_car_tools(
     async def lock_car(_: dict[str, Any], __: ToolContext) -> dict[str, Any]:
         return result("lock", await car.lock())
 
-    async def unlock_car(args: dict[str, Any], _: ToolContext) -> dict[str, Any]:
+    async def unlock_car(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         if unlock_codes is None:
             raise ToolError("Unlocking the car is not set up.")
-        if not str(args.get("code") or "").strip():
-            return {"car": shown, "unlocked": False, "ask": unlock_codes.ask()}
-        unlock_codes.check(str(args["code"]))
+        if not ctx.proved:
+            if ctx.proof_cards:
+                return await park_for_proof(
+                    unlock_tool,
+                    {},
+                    ctx,
+                    kind="car",
+                    action=s.proof_unlock,
+                    seconds=UNLOCK_CARD_SECONDS,
+                )
+            if not str(args.get("code") or "").strip():
+                return {"car": shown, "unlocked": False, "ask": unlock_codes.ask()}
+            unlock_codes.check(str(args["code"]))
         return result("unlock", await car.unlock())
+
+    async def describe_unlock(_: dict[str, Any]) -> str:
+        return s.car_unlock_summary.format(name=shown)
 
     async def start_car_heating(args: dict[str, Any], _: ToolContext) -> dict[str, Any]:
         minutes = minutes_of(args)
@@ -368,22 +382,22 @@ def build_car_tools(
         )
     if car.can(UNLOCK) and unlock_codes is not None:
         # The answer is the user's go, and would be stale by the time a parked call ran.
-        tools.append(
-            Tool(
-                name="unlock_car",
-                description=(
-                    f"Unlock the user's car{called} remotely, once they prove it is them. Call "
-                    "it without `code` first: it returns the question to ask them (their "
-                    "authenticator code, or letters of their secret phrase). Ask it and stop; "
-                    "when they answer, call again with their answer as `code`."
-                ),
-                input_schema={
-                    "type": "object",
-                    "properties": {"code": CODE_SCHEMA},
-                },
-                handler=unlock_car,
-                needs_clean_turn=True,
-                never_park=True,
-            )
+        unlock_tool = Tool(
+            name="unlock_car",
+            description=(
+                f"Unlock the user's car{called} remotely, once they prove it is them. Call "
+                "it without `code` first: it returns the question to ask them (their "
+                "authenticator code, or letters of their secret phrase). Ask it and stop; "
+                "when they answer, call again with their answer as `code`."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"code": CODE_SCHEMA},
+            },
+            handler=unlock_car,
+            describe=describe_unlock,
+            needs_clean_turn=True,
+            never_park=True,
         )
+        tools.append(unlock_tool)
     return tools

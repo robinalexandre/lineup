@@ -162,6 +162,16 @@ _SCHEMA = (
     """
     ALTER TABLE pairing_codes ADD COLUMN setup TEXT;
     """,
+    # The key each device signs its proofs with after Face ID or Touch ID (hub_proof.py):
+    # the public half only, one per device.
+    """
+    CREATE TABLE proof_keys (
+        device_id TEXT PRIMARY KEY,
+        public_key BLOB NOT NULL,
+        created_at TEXT NOT NULL,
+        last_used_at TEXT
+    );
+    """,
 )
 # An item opened longer ago than this is forgotten: shown again, it is unread.
 SEEN_LIFETIME = timedelta(days=30)
@@ -629,6 +639,7 @@ class HubStore:
                 )
                 # Its passkeys go with its pairing: paired again, it enrolls anew.
                 self._db.execute("DELETE FROM passkeys WHERE device_id = ?", (current,))
+                self._db.execute("DELETE FROM proof_keys WHERE device_id = ?", (current,))
                 self._db.execute("UPDATE devices SET passkey_until = NULL WHERE id = ?", (current,))
                 if not cascade:
                     continue
@@ -743,6 +754,42 @@ class HubStore:
             return (
                 self._db.execute("DELETE FROM passkeys WHERE id = ?", (passkey_id,)).rowcount == 1
             )
+
+    # --- The key a device signs its proofs with (API §2.12)---------------------------
+
+    def set_proof_key(self, device_id: str, public_key: bytes) -> bool:
+        """Keeps the device's key, in place of its earlier one; False once it is revoked."""
+        with self._lock, self._db:
+            return (
+                self._db.execute(
+                    "INSERT OR REPLACE INTO proof_keys (device_id, public_key, created_at) "
+                    "SELECT id, ?, ? FROM devices WHERE id = ? AND revoked_at IS NULL",
+                    (public_key, self._stamp(), device_id),
+                ).rowcount
+                == 1
+            )
+
+    def proof_key(self, device_id: str) -> tuple[bytes, str, str | None] | None:
+        """The public key, when it was enrolled and when it was last used."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT k.public_key, k.created_at, k.last_used_at FROM proof_keys k "
+                "JOIN devices d ON d.id = k.device_id "
+                "WHERE k.device_id = ? AND d.revoked_at IS NULL",
+                (device_id,),
+            ).fetchone()
+        return (bytes(row[0]), row[1], row[2]) if row else None
+
+    def used_proof_key(self, device_id: str) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE proof_keys SET last_used_at = ? WHERE device_id = ?",
+                (self._stamp(), device_id),
+            )
+
+    def delete_proof_key(self, device_id: str) -> None:
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM proof_keys WHERE device_id = ?", (device_id,))
 
     # --- Push registration (API §11.1) -----------------------------------------------
 

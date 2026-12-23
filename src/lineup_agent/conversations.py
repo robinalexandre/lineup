@@ -74,6 +74,22 @@ class Proposal:
     # The polls it was an option of before being listed again, by poll id: the user may
     # still tick it in one of those, as long as it waits.
     earlier_polls: dict[str, str] = field(default_factory=dict)
+    # Runs only once the user proved it is them on its card in the app (hub_proof.py): what
+    # the card shows ({"kind", "action", "text"}), when it stops waiting, and whether the
+    # proof was given, set just before it runs. Memory only (ConversationStore.save).
+    proof: dict[str, str] | None = None
+    ends_at: float = 0.0
+    proved: bool = False
+
+    @property
+    def expires_at(self) -> float:
+        return self.ends_at or self.created_at + PROPOSAL_DAYS * 86400
+
+    def saved(self) -> dict[str, Any]:
+        """As the conversation's file keeps it: without the proof's fields, which an older
+        release would refuse, and the whole conversation with them."""
+        fields = asdict(self)
+        return {k: v for k, v in fields.items() if k not in ("proof", "ends_at", "proved")}
 
     def relist(self) -> None:
         """Listed again in a new poll: the current one stays valid for a later tick."""
@@ -311,8 +327,8 @@ class Conversation:
         return file
 
     def open_proposals(self) -> list[Proposal]:
-        cutoff = time.time() - PROPOSAL_DAYS * 86400
-        expired = [p for p in self.proposals if p.created_at < cutoff]
+        now = time.time()
+        expired = [p for p in self.proposals if p.expires_at < now]
         if expired:
             self.decline(expired)
         return self.proposals
@@ -453,7 +469,8 @@ class ConversationStore:
                     "turn": conv.turn,
                     "messages": conv.messages,
                     "ttl_seconds": conv.ttl_seconds,
-                    "proposals": [asdict(p) for p in conv.open_proposals()],
+                    # What needs a proof lives minutes: a restart drops it.
+                    "proposals": [p.saved() for p in conv.open_proposals() if p.proof is None],
                     "questions": conv.questions[-MAX_OPEN_QUESTIONS:],
                     "clean_replies": conv.clean_replies,
                     "saved_at": time.time(),
@@ -509,5 +526,5 @@ class ConversationStore:
 
 def _still_waiting(proposals: list[Proposal]) -> list[Proposal]:
     """The writes listed to the user that have not expired yet."""
-    cutoff = time.time() - PROPOSAL_DAYS * 86400
-    return [p for p in proposals if p.shown and p.created_at >= cutoff]
+    now = time.time()
+    return [p for p in proposals if p.shown and p.expires_at >= now]

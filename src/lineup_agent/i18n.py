@@ -146,6 +146,15 @@ class Strings:
     # The same in the Lineup app's chat, where what waits is a card with a checkbox per
     # action and buttons (hub_chat.py), and what it says once the user declined some there.
     waiting_in_card: str
+    # Under a reply whose card asks for the user's proof (hub_proof.py), and the button that
+    # names what it does there.
+    waiting_for_proof: str
+    proof_unlock: str
+    proof_open: str
+    proof_transfer: str
+    car_unlock_summary: str  # {name}
+    qonto_transfer_summary: str  # {label} {amount} {beneficiary} {iban}
+    qonto_transfer_requested: str  # {link}
     card_declined: str
     poll_name: str
     poll_validate: str
@@ -911,6 +920,15 @@ LANGUAGES: dict[str, Strings] = {
         chat_choice_expired="This one is too old for me: ask me again.",
         waiting_in_poll="🕒 *Waiting for your go*, pick below 👇",
         waiting_in_card="🕒 *Waiting for your go*: tick what you want me to do, then approve.",
+        waiting_for_proof="🔐 Check the card below and prove it's you there.",
+        proof_unlock="Unlock",
+        proof_open="Open the door",
+        proof_transfer="Request this transfer",
+        car_unlock_summary="Unlock {name}",
+        qonto_transfer_summary=(
+            "{label}: request a transfer of {amount} EUR to {beneficiary} ({iban})"
+        ),
+        qonto_transfer_requested="Requested. Approve it in Qonto: {link}",
         card_declined="Declined, I won't do those.",
         poll_name="Which ones do I do? Tick, then Go",
         poll_validate="✅ Go",
@@ -2138,6 +2156,15 @@ LANGUAGES: dict[str, Strings] = {
         waiting_in_card=(
             "🕒 *En attente de ton accord* : coche ce que tu veux que je fasse, puis accepte."
         ),
+        waiting_for_proof="🔐 Vérifie la carte ci-dessous et prouve que c'est toi.",
+        proof_unlock="Déverrouiller",
+        proof_open="Ouvrir la porte",
+        proof_transfer="Demander ce virement",
+        car_unlock_summary="Déverrouiller {name}",
+        qonto_transfer_summary=(
+            "{label} : demander un virement de {amount} EUR vers {beneficiary} ({iban})"
+        ),
+        qonto_transfer_requested="Demandé. Approuve-le dans Qonto : {link}",
         card_declined="Refusé, je ne les fais pas.",
         poll_name="Je fais lesquels ? Coche, puis Valider",
         poll_validate="✅ Valider",
@@ -3424,6 +3451,15 @@ LANGUAGES: dict[str, Strings] = {
         waiting_in_card=(
             "🕒 *Esperando tu aprobación*: marca lo que quieres que haga y luego aprueba."
         ),
+        waiting_for_proof="🔐 Revisa la tarjeta de abajo y demuestra ahí que eres tú.",
+        proof_unlock="Desbloquear",
+        proof_open="Abrir la puerta",
+        proof_transfer="Solicitar esta transferencia",
+        car_unlock_summary="Desbloquear {name}",
+        qonto_transfer_summary=(
+            "{label}: solicitar una transferencia de {amount} EUR a {beneficiary} ({iban})"
+        ),
+        qonto_transfer_requested="Solicitada. Apruébala en Qonto: {link}",
         card_declined="Rechazado, no haré eso.",
         poll_name="¿Cuáles hago? Marca y luego Adelante",
         poll_validate="✅ Adelante",
@@ -4673,6 +4709,13 @@ LANGUAGES: dict[str, Strings] = {
         chat_choice_expired="这个选项太久了，我处理不了：请再问我一次。",
         waiting_in_poll="🕒 *等你同意*，在下面选择 👇",
         waiting_in_card="🕒 *等你同意*：勾选你要我做的事，然后批准。",
+        waiting_for_proof="🔐 请核对下方卡片，并在卡片上验证是你本人。",
+        proof_unlock="解锁",
+        proof_open="开门",
+        proof_transfer="申请此转账",
+        car_unlock_summary="解锁 {name}",
+        qonto_transfer_summary="{label}：申请向 {beneficiary} 转账 {amount} EUR（{iban}）",
+        qonto_transfer_requested="已申请。请在 Qonto 中批准：{link}",
         card_declined="已拒绝，这些我不会做。",
         poll_name="我做哪些？勾选后点“执行”",
         poll_validate="✅ 执行",

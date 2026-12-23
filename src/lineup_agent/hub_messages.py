@@ -39,6 +39,37 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "El ordenador ya respondió a esta solicitud.",
         "电脑已回复此请求。",
     ),
+    # The user's proof on an action's card (§2.12, §20.5).
+    "This action needs your proof, on its own card.": (
+        "Cette action demande une preuve que c'est toi, sur sa propre carte.",
+        "Esta acción necesita una prueba de que eres tú, en su propia tarjeta.",
+        "此操作需要在其卡片上验证是你本人。",
+    ),
+    "This proof is wrong, expired or already used.": (
+        "Cette preuve est fausse, expirée ou déjà utilisée.",
+        "Esta prueba es incorrecta, ha caducado o ya se usó.",
+        "此验证有误、已过期或已被使用。",
+    ),
+    "Too many wrong answers: try again later.": (
+        "Trop de mauvaises réponses : réessaie plus tard.",
+        "Demasiadas respuestas incorrectas: inténtalo más tarde.",
+        "错误次数过多：请稍后再试。",
+    ),
+    "No unlock code is set up on this server.": (
+        "Aucun code de déverrouillage n'est configuré sur ce serveur.",
+        "No hay ningún código de desbloqueo configurado en este servidor.",
+        "此服务器未设置解锁码。",
+    ),
+    "Face ID or Touch ID is not turned on for this device.": (
+        "Face ID ou Touch ID n'est pas activé pour cet appareil.",
+        "Face ID o Touch ID no está activado en este dispositivo.",
+        "此设备未开启面容 ID 或触控 ID。",
+    ),
+    "Face ID and Touch ID are for a trusted Apple app only.": (
+        "Face ID et Touch ID sont réservés à une app Apple de confiance.",
+        "Face ID y Touch ID son solo para una app de Apple de confianza.",
+        "面容 ID 和触控 ID 仅适用于受信任的 Apple App。",
+    ),
     # The hub and the features (§2.5, §2.8).
     "The hub is off on this server (HUB_ENABLED).": (
         "Le hub est désactivé sur ce serveur (HUB_ENABLED).",

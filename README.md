@@ -595,6 +595,8 @@ was **not run against the real service** yet, collected from the feature pages:
 - **Qonto and Rentila**: ported from a private deployment where they run against the real
   services; from this repository only against simulated MCP servers. Qonto's transfer
   requests never ran against the real service.
+- **Proof cards** (a code, Face ID or Touch ID on the card of the door, the car or a
+  transfer): the server's side only, by its tests; no released app shows them yet.
 - **Standing approvals**: the code's question and its answer were tested against a
   simulated chat only; the Mails screen's undo against a simulated IMAP server only.
 - **Follow-ups**: the watch over the Sent folder and the inboxes ran against simulated

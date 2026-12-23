@@ -112,7 +112,9 @@ Then, for each transfer:
 3. **You prove it is you**: your authenticator's code, or the letters asked of your secret
    phrase. The answer counts for that one transfer: a changed one is a new draft with a new
    question, an answer asked for the door never sends a transfer, and one asked for a
-   transfer never opens the door or the car.
+   transfer never opens the door or the car. In a version of the Lineup app that shows
+   proof cards, the transfer has [a card of its own](home-devices.md#in-the-lineup-app) and
+   you answer there, not in the chat.
 4. **The request is created** (`<name>_request_transfer`, which takes only the draft and
    your answer, never an amount or an IBAN), and you approve it in Qonto.
 

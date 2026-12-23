@@ -407,6 +407,13 @@ never tells `cut_off` and ignores `task_stops`; a runner 1.19 on an older hub ne
 one. The hub's expected runner version rises to 1.19. Editing, reordering, merging, Retry and
 Stop take the trust sending takes; none of them queues a message that was not sent.
 
+The user's proof on a card (`proof_cards`, hub-api.md §2.12 and §20.5) adds the `/proof`
+routes, `POST /chat/proposals/proof`, an optional `cards` on a message, a choice and an
+approval, an optional `proof` on an approved item, and `proof` and the status `replaced` on a
+card's item. An app sends `cards` only to a hub that lists the feature; one that does not send
+it is asked for the code in the chat, as before. An older app that meets such a card (another
+device asked for it) gets `409 proof_required` when it approves, and nothing runs.
+
 Taking a session over from a terminal (`sessions_take_over`, hub-api.md §8.17) adds an optional
 `take_over` on a send, the route `send-now`, a `take_over` field on a command and the `held`
 values `terminal_busy` and `terminal_stays`. A send that does not say `take_over` waits for the

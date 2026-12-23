@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: dfc9078e48714b1f6349962772dea2eb0798cae8f2f3f715ec7db73667b57967
+source-sha256: 83302365a1c91662e854b21e43c91402e7fe9a5cd5b497f7a52e2e22008a2c17
 ---
 
 # Lineup
@@ -645,6 +645,9 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
 - **Qonto et Rentila** : repris d'un déploiement privé où ils tournent face aux vrais
   services ; depuis ce dépôt, seulement face à des serveurs MCP simulés. Les demandes de
   virement Qonto n'ont jamais tourné face au vrai service.
+- **Cartes de preuve** (un code, Face ID ou Touch ID sur la carte de la porte, de la voiture
+  ou d'un virement) : le côté serveur seulement, par ses tests ; aucune app publiée ne les
+  affiche encore.
 - **Accords permanents** : la question du code et sa réponse ont été testées seulement face
   à une discussion simulée ; l'annulation de l'écran Mails seulement face à un serveur IMAP
   simulé.
