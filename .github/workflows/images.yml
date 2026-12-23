@@ -113,7 +113,7 @@ jobs:
           # (tests/test_images.py keeps the two in step); its Dockerfile is the context's.
           - name: kb
             image: lineup-kb
-            context: https://github.com/robinalexandre/claude-code-kit.git#fbb486d51c38364234ef79ab2068d5fef1f78176:skills/kb/package
+            context: https://github.com/robinalexandre/claude-code-kit.git#68e7e83258a64a104fef38d2ec9130a6b9f4a517:skills/kb/package
             file: ""
             suffix: ""
             build-args: ""

@@ -122,7 +122,7 @@ voice = ["faster-whisper>=1.1", "av>=11,<19"]
 # claude-code-kit's kb tool, pinned to the commit compose/kb.yml builds. The Docker image
 # always has it; without it neither is curated.
 curation = [
-    "kb @ https://github.com/robinalexandre/claude-code-kit/archive/fbb486d51c38364234ef79ab2068d5fef1f78176.zip#subdirectory=skills/kb/package",
+    "kb @ https://github.com/robinalexandre/claude-code-kit/archive/68e7e83258a64a104fef38d2ec9130a6b9f4a517.zip#subdirectory=skills/kb/package",
 ]
 # Animations as MP4 videos (PyAV brings its own FFmpeg, some 40 MB); GIFs without it.
 video = ["av>=11"]
