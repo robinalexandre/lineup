@@ -79,10 +79,12 @@ class Bench:
         self.now += 30
         return totp(SECRET, int(self.now // 30))
 
-    def request(self, draft: str, code: str = "", ctx: ToolContext | None = None):
-        return self.tools.run(
-            "bank_request_transfer", {"draft": draft, "code": code}, ctx or self.ctx()
-        )
+    def request(
+        self, draft: str, code: str = "", ctx: ToolContext | None = None, said: str | None = None
+    ):
+        ctx = ctx or self.ctx()
+        ctx.own_words = f"ok, {code}" if said is None else said
+        return self.tools.run("bank_request_transfer", {"draft": draft, "code": code}, ctx)
 
     @property
     def created(self) -> list[dict[str, Any]]:
@@ -142,8 +144,9 @@ async def test_a_transfer_is_shown_whole_by_the_code_then_requested_on_the_proof
 async def test_without_a_right_answer_nothing_is_requested(http, tmp_path):
     bench = Bench(http, tmp_path)
     made = await bench.prepare()
-    code = bench.answer()
+    bench.conv.turn += 1
     assert (await bench.request(made["draft"]))["requested"] is False
+    code = bench.answer()
     wrong = "000000" if code != "000000" else "111111"
     for _ in range(MAX_WRONG_CODES):
         with pytest.raises(ToolError):
@@ -200,9 +203,26 @@ async def test_an_answer_asked_for_the_door_sends_no_transfer(http, tmp_path):
     bench = Bench(http, tmp_path)
     made = await bench.prepare()
     bench.codes.ask()
+    code = bench.answer()
     with pytest.raises(ToolError, match="something else"):
-        await bench.request(made["draft"], bench.answer())
+        await bench.request(made["draft"], code)
+    # Asking again for the transfer does not turn the same message's code into its answer.
+    await bench.request(made["draft"])
+    with pytest.raises(ToolError, match="not seen"):
+        await bench.request(made["draft"], code)
     assert not bench.created
+    assert (await bench.request(made["draft"], bench.answer()))["requested"]
+
+
+@respx.mock
+async def test_a_code_the_user_did_not_just_write_is_refused(http, tmp_path):
+    bench = Bench(http, tmp_path)
+    made = await bench.prepare()
+    code = bench.answer()
+    with pytest.raises(ToolError, match="not in the user's message"):
+        await bench.request(made["draft"], code, said="yes, go")
+    spaced = f"{code[:3]} {code[3:]}"
+    assert (await bench.request(made["draft"], code, said=f"yes: {spaced}"))["requested"]
 
 
 @respx.mock

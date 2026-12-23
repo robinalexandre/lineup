@@ -3,7 +3,9 @@ import pytest
 from lineup_agent.tools.base import ToolError
 from lineup_agent.tools.unlock_codes import (
     LOCKOUT_SECONDS,
+    MAX_DRAWS,
     MAX_WRONG_CODES,
+    PURPOSE_SECONDS,
     UnlockCodes,
     letters,
     new_secret,
@@ -83,6 +85,39 @@ def test_asking_again_cannot_reroll_the_positions(tmp_path):
     assert "expires in 4 min" in c.ask()
     clock.now += 5 * 60
     assert "letters 4, 5 and 6" in c.ask()
+
+
+def test_an_answer_counts_only_for_what_it_was_asked_for(tmp_path):
+    clock = Clock()
+    c = codes(tmp_path, clock)
+    c.ask("transfer:1")
+    for purpose in ("", "transfer:2"):
+        for answer in ("287082", "hil"):
+            with pytest.raises(ToolError, match="something else"):
+                c.check(answer, purpose)
+    c.check("287082", "transfer:1")
+
+    # A question left without an answer no longer stands in the door's way.
+    c.ask("transfer:3")
+    clock.now += PURPOSE_SECONDS
+    c.check(totp(RFC_SECRET, int(clock.now // 30)))
+
+
+def test_another_purpose_draws_other_letters_but_not_without_end(tmp_path):
+    clock = Clock()
+    draws = iter([[n, n + 1, n + 2] for n in range(1, 20)])
+    c = UnlockCodes(tmp_path / "c.json", None, PHRASE, clock=clock, draw=lambda n, k: next(draws))
+    assert "letters 1, 2 and 3" in c.ask()
+    assert "letters 2, 3 and 4" in c.ask("transfer:1")
+    with pytest.raises(ToolError, match="Wrong"):
+        c.check("the", "transfer:1")
+    for n in range(MAX_DRAWS - 2):
+        c.ask(f"transfer:{n + 2}")
+    for purpose in ("", "transfer:99", "transfer:99"):
+        with pytest.raises(ToolError, match="Too many questions"):
+            c.ask(purpose)
+    clock.now += LOCKOUT_SECONDS
+    assert "letters" in c.ask()
 
 
 def test_a_challenge_expires(tmp_path):

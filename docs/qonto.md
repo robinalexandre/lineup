@@ -111,7 +111,8 @@ Then, for each transfer:
    amount to the same beneficiary in the last 25 days, or with the same reference.
 3. **You prove it is you**: your authenticator's code, or the letters asked of your secret
    phrase. The answer counts for that one transfer: a changed one is a new draft with a new
-   question, and an answer asked for the door never sends a transfer.
+   question, an answer asked for the door never sends a transfer, and one asked for a
+   transfer never opens the door or the car.
 4. **The request is created** (`<name>_request_transfer`, which takes only the draft and
    your answer, never an amount or an IBAN), and you approve it in Qonto.
 
