@@ -103,6 +103,18 @@ def test_an_answer_counts_only_for_what_it_was_asked_for(tmp_path):
     c.check(totp(RFC_SECRET, int(clock.now // 30)))
 
 
+@pytest.mark.parametrize("other", ["", "transfer:2"])
+def test_asking_for_something_else_spends_the_code_given_for_a_transfer(tmp_path, other):
+    clock = Clock()
+    c = codes(tmp_path, clock, phrase=None)
+    c.ask("transfer:1")
+    c.ask(other)
+    with pytest.raises(ToolError, match="already used"):
+        c.check("287082", other)
+    clock.now += 30
+    c.check(totp(RFC_SECRET, int(clock.now // 30)), other)
+
+
 def test_another_purpose_draws_other_letters_but_not_without_end(tmp_path):
     clock = Clock()
     draws = iter([[n, n + 1, n + 2] for n in range(1, 20)])

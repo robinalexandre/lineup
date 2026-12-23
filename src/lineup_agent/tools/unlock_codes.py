@@ -109,8 +109,13 @@ class UnlockCodes:
         state = self._load()
         self._blocked(state)
         now = self._clock()
-        if self._asked_for(state) != purpose:
+        if (earlier := self._asked_for(state)) != purpose:
             state.pop("challenge", None)
+            if earlier:
+                # The code just given for a transfer is spent too: asking for the door in the
+                # same breath must not make it the door's answer.
+                step = int(now // STEP_SECONDS)
+                state["last_step"] = max(step, state.get("last_step", -1))
         state |= {"asked_for": purpose, "asked_until": now + PURPOSE_SECONDS}
         challenge = state.get("challenge")
         if self._phrase and (not challenge or now >= challenge["expires"]):
