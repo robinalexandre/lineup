@@ -14,7 +14,7 @@ struct OnboardingPage<Content: View, Actions: View>: View {
     let showsMark: Bool
     @ViewBuilder let content: Content
     @ViewBuilder let actions: Actions
-    @ScaledMetric(relativeTo: .largeTitle) private var markSize: CGFloat = 84
+    @ScaledMetric(relativeTo: .largeTitle) private var markSize: CGFloat = 56
 
     init(
         step: Int?, title: String, detail: String? = nil, showsMark: Bool = false, @ViewBuilder content: () -> Content,
@@ -151,39 +151,140 @@ struct SymbolTile: View {
 
 // MARK: 1. Bienvenue
 
+/// What Lineup is, why it needs a server, and the ways to one (`ServerChoice`).
 struct WelcomeStep: View {
-    let next: () -> Void
+    let choose: (ServerChoice.Destination) -> Void
     /// "Essayer la démo": the app on sample data, for App Review and for anyone without a hub.
     let tryDemo: () -> Void
 
     var body: some View {
         OnboardingPage(step: 1, title: OnboardingCopy.string("onboarding.welcome.title"),
-                       detail: OnboardingCopy.string("onboarding.welcome.tagline"), showsMark: true) {
-            VStack(alignment: .leading, spacing: Spacing.xl) {
-                feature("chevron.left.forwardslash.chevron.right", tint: .hub.tint, "onboarding.welcome.pro")
-                feature("house", tint: .hub.domainSport, "onboarding.welcome.perso")
-                feature("arrow.triangle.2.circlepath", tint: .hub.domainGuides, "onboarding.welcome.sync")
+                       detail: OnboardingCopy.string("onboarding.welcome.server"), showsMark: true) {
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                Text(OnboardingCopy.string("onboarding.welcome.choose"))
+                    .hubSectionHeaderStyle()
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(ServerChoice.offered(), id: \.self) { choice in
+                    OptionCard(symbol: choice.symbol, title: choice.title, detail: choice.detail) {
+                        if let destination = choice.destination() { choose(destination) }
+                    }
+                    .accessibilityIdentifier("onboarding.choice.\(choice.rawValue)")
+                }
             }
         } actions: {
-            OnboardingPrimaryButton(title: OnboardingCopy.string("onboarding.welcome.action"), action: next)
             OnboardingSecondaryButton(title: OnboardingCopy.string("onboarding.welcome.demo"), action: tryDemo)
+                .frame(maxWidth: .infinity)
                 .accessibilityHint(OnboardingCopy.string("onboarding.welcome.demo.hint"))
                 .accessibilityIdentifier("onboarding.welcome.demo")
         }
     }
+}
 
-    private func feature(_ symbol: String, tint: Color, _ key: String) -> some View {
+/// The site's guide in plain words, for someone who has never had a server.
+struct SimpleGuideStep: View {
+    let openGuide: () -> Void
+    let pair: () -> Void
+
+    var body: some View {
+        OnboardingPage(step: 1, title: OnboardingCopy.string("onboarding.simple.title"),
+                       detail: OnboardingCopy.string("onboarding.simple.detail")) {
+            VStack(alignment: .leading, spacing: Spacing.xl) {
+                ForEach(Array(Self.steps.enumerated()), id: \.element) { index, key in
+                    NumberedStep(
+                        number: index + 1, title: OnboardingCopy.string(key), detail: OnboardingCopy.string("\(key).detail"))
+                }
+                #if os(iOS)
+                    if let page = SettingsAppInfo.siteHost.map({ "\($0)/start" }) {
+                        SourceBanner(OnboardingCopy.text("onboarding.simple.computer \(page)"), symbol: "desktopcomputer")
+                    }
+                #endif
+            }
+        } actions: {
+            OnboardingPrimaryButton(title: OnboardingCopy.string("onboarding.simple.open"), action: openGuide)
+            OnboardingSecondaryButton(title: OnboardingCopy.string("onboarding.server.ready"), action: pair)
+        }
+    }
+
+    /// The Mac has no camera step: its pairing link comes from the assistant.
+    static var steps: [String] {
+        #if os(macOS)
+            let last = "onboarding.simple.link_mac"
+        #else
+            let last = "onboarding.simple.link"
+        #endif
+        return ["onboarding.simple.server", "onboarding.simple.ai", "onboarding.simple.answer", last]
+    }
+}
+
+private struct NumberedStep: View {
+    let number: Int
+    let title: String
+    let detail: String
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 32
+
+    var body: some View {
         HStack(alignment: .top, spacing: Spacing.l) {
-            SymbolTile(symbol: symbol, tint: tint)
+            Text(number, format: .number)
+                .font(.headline)
+                .foregroundStyle(Color.hub.tint)
+                .frame(width: size, height: size)
+                .background(Color.hub.tint.opacity(0.14), in: .circle)
             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text(OnboardingCopy.string(key)).font(.hub.cardTitle)
-                Text(OnboardingCopy.string("\(key).detail"))
+                Text(title).font(.hub.cardTitle)
+                Text(detail)
+                    .font(.hub.rowContext)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// For a developer: the install command to copy, and the technical guides.
+struct CommandLineStep: View {
+    let pair: () -> Void
+    @State private var copied = false
+
+    var body: some View {
+        OnboardingPage(step: 1, title: OnboardingCopy.string("onboarding.command.title"),
+                       detail: OnboardingCopy.string("onboarding.command.detail")) {
+            VStack(alignment: .leading, spacing: Spacing.l) {
+                Text(verbatim: ServerInstall.command)
+                    .font(.hub.ref(.footnote))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .hubCard()
+                Text(OnboardingCopy.string("onboarding.command.after"))
                     .font(.hub.rowContext)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                page("install", title: "onboarding.command.install_guide", symbol: "book")
+                page("setup", title: "onboarding.command.setup_guide", symbol: "wrench.and.screwdriver")
             }
+        } actions: {
+            OnboardingPrimaryButton(
+                title: OnboardingCopy.string(copied ? "onboarding.command.copied" : "onboarding.command.copy")
+            ) {
+                SettingsAppInfo.copyToPasteboard(ServerInstall.command)
+                copied = true
+                AccessibilityNotification.Announcement(OnboardingCopy.string("onboarding.command.copied")).post()
+            }
+            OnboardingSecondaryButton(title: OnboardingCopy.string("onboarding.server.ready"), action: pair)
         }
-        .accessibilityElement(children: .combine)
+        .sensoryFeedback(.success, trigger: copied)
+    }
+
+    @ViewBuilder private func page(_ name: String, title: String, symbol: String) -> some View {
+        if let url = SettingsAppInfo.sitePage(name) {
+            Link(destination: url) {
+                Label(OnboardingCopy.string(title), systemImage: symbol)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.hub.tint)
+            }
+            .hubTouchTarget()
+        }
     }
 }
 
@@ -439,21 +540,29 @@ struct OptionCard: View {
     let title: String
     let detail: String
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // Stacked at accessibility sizes, where the tile leaves room for one word a line.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.m))
+            : AnyLayout(HStackLayout(spacing: Spacing.l))
         Button(action: action) {
-            HStack(spacing: Spacing.l) {
+            layout {
                 SymbolTile(symbol: symbol, size: 44)
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(title).font(.hub.cardTitle).foregroundStyle(.primary)
                     Text(detail).font(.hub.rowContext).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.forward")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
             }
             .hubCard()
             .contentShape(.rect(cornerRadius: Radius.card))

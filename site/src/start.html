@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{start_page_title}}</title>
+<meta name="description" content="{{start_description}}">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#5856d6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0c10" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="{{base_url}}/{{lang}}/start/">
+[[start_alternates]]
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/site.css">
+<script type="module" src="/assets/langs.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">{{skip}}</a>
+<header class="bar">
+  <a class="brand" href="/{{lang}}/" aria-label="Lineup">[[mark]]<span>Lineup</span></a>
+  <nav aria-label="{{nav_label}}">
+    <a href="/{{lang}}/features/">{{nav_features}}</a>
+    <a href="{{docs_url}}">{{nav_docs}}</a>
+    <a href="{{repo_url}}">{{nav_github}}</a>
+    [[start_lang_switch]]
+  </nav>
+</header>
+
+<main id="main" class="start">
+  <h1>{{start_title}}</h1>
+  <p class="lead">{{start_lead}}</p>
+
+  <section aria-labelledby="server-title">
+    <h2 id="server-title">{{start_server_title}}</h2>
+    <p>{{start_server_text}}</p>
+    <p>{{start_server_needs}}</p>
+  </section>
+
+  <section aria-labelledby="ai-title">
+    <h2 id="ai-title">{{start_ai_title}}</h2>
+    <p>{{start_ai_text}}</p>
+    <p>{{start_ai_key}}</p>
+  </section>
+
+  <section aria-labelledby="steps-title">
+    <h2 id="steps-title">{{start_steps_title}}</h2>
+    <ol class="start-steps">
+      <li><h3>{{start_step1_title}}</h3><p>{{start_step1_text}}</p></li>
+      <li><h3>{{start_step2_title}}</h3><p>{{start_step2_text}}</p></li>
+      <li><h3>{{start_step3_title}}</h3><p>{{start_step3_text}}</p></li>
+      <li><h3>{{start_step4_title}}</h3><p>{{start_step4_text}}</p></li>
+    </ol>
+  </section>
+
+  <section>
+    <p>{{start_next}}</p>
+    <p class="actions">
+      <a class="button" href="{{install_url}}">{{get_guide}}</a>
+      <a class="button secondary" href="/{{lang}}/#get-it">{{start_home}}</a>
+    </p>
+    [[docs_language_note]]
+  </section>
+</main>
+
+<footer class="foot">
+  <p>{{footer_privacy}}</p>
+  <p><a href="{{privacy_url}}">{{footer_privacy_policy}}</a> · <a href="{{terms_url}}">{{footer_terms}}</a> · <a href="{{repo_url}}">{{footer_source}}</a> · AGPL-3.0</p>
+</footer>
+</body>
+</html>

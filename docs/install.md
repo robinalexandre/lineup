@@ -17,8 +17,9 @@ by hand from there.
 - **Ports 80 and 443** open to the server (the provider's firewall, if you use one), for
   its HTTPS certificate and the page; and 22 for SSH. A server at home needs none of
   them: [a server at home](#a-server-at-home).
-- An API key for the model you choose (step 2 of [setup.md](setup.md#2-the-model)), or
-  your Claude subscription's token, or a local model.
+- An API key for the model you choose (step 2 of [setup.md](setup.md#2-the-model)), or a
+  local model. A subscription to a chat app is not an API key
+  ([a Claude plan](subscription.md), [a ChatGPT plan](chatgpt-subscription.md)).
 
 ## How big a server
 
@@ -29,7 +30,7 @@ bridge 0.3 to 0.5 GB, the coding agent about 2.2 GB; some 6 GB used in all.
 
 | What you want | Memory | Processors | Disk | At Hostinger |
 |---|---|---|---|---|
-| **The essentials**: chat, mail, calendar, memory, your notes (the knowledge base), dreams; the AI by API key or your Claude subscription | 4 GB | 1 to 2 vCPU | 20 GB | KVM 1 |
+| **The essentials**: chat, mail, calendar, memory, your notes (the knowledge base), dreams; the AI by API key | 4 GB | 1 to 2 vCPU | 20 GB | KVM 1 |
 | **Everything** (recommended): the essentials, plus WhatsApp, the remote browser, several mailboxes | 8 GB | 2 vCPU | 40 GB | KVM 2 |
 | **With the coding agent**: coding jobs on your repositories, on top of everything | 16 GB | 4 vCPU | 80 GB | KVM 4 |
 
@@ -40,7 +41,7 @@ bridge 0.3 to 0.5 GB, the coding agent about 2.2 GB; some 6 GB used in all.
   agent keeps (mail, documents, memory) and for the system's own updates.
 - **A local AI (Ollama)** is not recommended on a rented server: without a graphics card a
   model answers slowly, and it needs 16 GB of memory or more on top of the rest. An API key
-  or your Claude subscription answers faster for less.
+  answers faster for less.
 - Hostinger's plans ([its VPS page](https://www.hostinger.com/vps-hosting), checked on
   2026-12-08): KVM 1 is 1 vCPU, 4 GB, 50 GB of disk; KVM 2 is 2 vCPU, 8 GB, 100 GB; KVM 4
   is 4 vCPU, 16 GB, 200 GB. Any provider works with the same numbers.
@@ -237,7 +238,8 @@ At `https://<the server's address>/setup`, in English, French, Spanish or Simpli
 
 1. **You**: the assistant's name, your first name, its language, your time zone.
 2. **The AI**: an API key (Anthropic, OpenAI, Mistral, Gemini, Groq, OpenRouter, with a
-   link to where each is made), your **Claude subscription** (run `claude setup-token` on
+   link to where each is made), your **Claude subscription**, as far as
+   Anthropic's terms allow (run `claude setup-token` on
    a computer with a browser and paste the token, as in the terminal), a model on the
    server with Ollama (not on the Hostinger path), or any OpenAI-compatible server.
 3. **Home**: your town, looked up with Open-Meteo for the weather and travel times.

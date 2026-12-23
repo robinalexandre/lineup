@@ -426,7 +426,7 @@ Tenu par le code, quoi qu'on dise au modèle : ce qu'il lit ne peut pas le faire
 
 <!-- category: hosting -->
 
-Un assistant d'installation, n'importe quel modèle ou votre abonnement Claude, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
+Un assistant d'installation, le modèle d'IA de votre choix, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
 
 - **Installé en une commande** : sur un serveur Debian ou Ubuntu neuf, une commande (ou un bloc collé à la création du serveur, ou un clic chez Hostinger) installe Docker et Lineup, ouvre une page de configuration dans votre navigateur pour les questions, et le lance à chaque démarrage. _Intégré._ [En savoir plus](install.md)
 - **Assistant d'installation** : quelques questions, puis un seul menu de fonctions en option ; relancez-le pour en ajouter une. _Intégré._ [En savoir plus](setup.md)
@@ -434,7 +434,7 @@ Un assistant d'installation, n'importe quel modèle ou votre abonnement Claude, 
 - **N'importe quel modèle** : Claude, OpenAI, Mistral, Gemini, Groq, OpenRouter, un modèle local avec Ollama ou LM Studio, tout serveur compatible OpenAI. _Intégré._ [En savoir plus](setup.md#2-the-model)
 - **Changer de modèle, tout garder** : connectez plusieurs modèles depuis l'app (une clé d'API, votre abonnement Claude ou ChatGPT, un serveur local), testez-les et passez de l'un à l'autre dans les Réglages ou près de la zone de saisie du chat. Votre mémoire, vos conversations, vos comptes, vos connecteurs et vos automatisations vivent sur votre serveur, pas chez le fournisseur du modèle ; le message suivant continue donc et chaque fonction marche pareil, quel que soit le modèle qui répond. Chaque appel au modèle passe par celui que vous choisissez, travail de fond compris, et vous pouvez donner au travail de fond un modèle à part. Les clés restent sur votre serveur. Le changement depuis l'app n'est essayé que contre des doublures. _Intégré (depuis l'app avec le hub, allumé par défaut)._ [En savoir plus](models.md) <!-- hub: models -->
 - **Un modèle local à côté** : Ollama dans un conteneur près de l'agent, rien ne quitte la machine. _En option : Docker et assez de mémoire._ [En savoir plus](setup.md#2-the-model)
-- **Votre abonnement Claude** : Claude répond sur votre propre abonnement via Claude Code au lieu de l'API. _En option : un abonnement Claude._ [En savoir plus](subscription.md)
+- **Votre abonnement Claude** : Claude répond sur votre propre abonnement via Claude Code au lieu de l'API. _En option : un abonnement Claude, dans la limite des conditions d'Anthropic._ [En savoir plus](subscription.md)
 - **Votre abonnement ChatGPT** : ChatGPT répond sur votre propre abonnement via Codex au lieu de l'API, connecté depuis la discussion. _En option : un abonnement ChatGPT._ [En savoir plus](chatgpt-subscription.md)
 - **Tourne partout** : Docker Compose ou Python simple, sur un serveur à la maison, un Raspberry Pi, un NAS ou un VPS. _Intégré._ [En savoir plus](deployment.md)
 - **Le joindre en sécurité** : le réseau de la maison, Tailscale ou Tailscale Funnel, Cloudflare Tunnel, ou votre propre domaine derrière Caddy ou Traefik. _En option : l'un d'eux._ [En savoir plus](setup.md#4-reaching-the-agent)

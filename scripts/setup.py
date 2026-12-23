@@ -62,7 +62,7 @@ KEYLESS = {"ollama", "lmstudio", "openai-compatible"}
 # instead of the API (ENGINE=subscription, docs/subscription.md).
 SUBSCRIPTION = "claude-subscription"
 SUBSCRIPTION_HELP = (
-    "Claude, on your Claude subscription through Claude Code: no API bill, slower replies"
+    "Claude, on your Claude subscription, as far as Anthropic's terms allow: slower replies"
 )
 # The same for OpenAI: answered by Codex on a ChatGPT plan (ENGINE=chatgpt-subscription,
 # docs/chatgpt-subscription.md).

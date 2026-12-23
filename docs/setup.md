@@ -136,7 +136,7 @@ calendar or switches a light.
 | Choice | `.env` | Notes |
 |---|---|---|
 | Claude, API key | `LLM_PROVIDER=anthropic`, `LLM_API_KEY=` (console.anthropic.com) | The default. `LLM_MODEL` defaults to `claude-sonnet-5-6`. |
-| Claude, your Claude subscription | `LLM_PROVIDER=anthropic`, `ENGINE=subscription`, `CLAUDE_CODE_OAUTH_TOKEN=`, `EXTRAS=documents,subscription` | No API bill; a few seconds slower per reply. See below. |
+| Claude, your Claude subscription | `LLM_PROVIDER=anthropic`, `ENGINE=subscription`, `CLAUDE_CODE_OAUTH_TOKEN=`, `EXTRAS=documents,subscription` | Only as far as Anthropic's terms allow; a few seconds slower per reply. See below. |
 | OpenAI | `LLM_PROVIDER=openai`, `LLM_API_KEY=`, `LLM_MODEL=` | |
 | OpenAI, your ChatGPT subscription | `LLM_PROVIDER=openai`, `ENGINE=chatgpt-subscription` | No API bill; a few seconds slower per reply; you sign in from the chat. [chatgpt-subscription.md](chatgpt-subscription.md). |
 | Mistral | `LLM_PROVIDER=mistral`, `LLM_API_KEY=`, `LLM_MODEL=` | |
@@ -160,7 +160,8 @@ with a browser run `claude setup-token` and paste the token (the wizard's
 "claude-subscription" choice). Each reply starts a Claude Code process: fine in a chat or
 for a briefing, slow for a voice assistant. It can't read a file you send; with an API
 key as well, the API takes those turns and the spoken replies
-(`SUBSCRIPTION_DISPLAYS`). It is your own plan for your own use: read its terms.
+(`SUBSCRIPTION_DISPLAYS`). Don't count on the plan alone: Anthropic asks products like this
+one to use an API key, and decides what a plan may be used for.
 [subscription.md](subscription.md) has the details.
 
 **A local model with Ollama**:

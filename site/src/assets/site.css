@@ -722,6 +722,7 @@ h2 {
   font: 15px var(--font-mono);
 }
 
+.ai,
 .hostinger {
   margin-top: 28px;
   padding: clamp(18px, 3vw, 28px);
@@ -729,10 +730,12 @@ h2 {
   border: 1px solid var(--separator);
 }
 
+.ai h3,
 .hostinger h3 {
   font-size: 1.2rem;
 }
 
+.ai > p,
 .hostinger > p {
   margin-top: 10px;
   max-width: 44em;
@@ -837,6 +840,51 @@ h2 {
   margin-top: 12px;
   max-width: 44em;
   color: var(--label-secondary);
+}
+
+.size .ai-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 10px;
+  font-size: 14.5px;
+}
+
+/* Before you start: one column to read */
+.start {
+  max-width: 44em;
+  padding: clamp(32px, 6vw, 72px) var(--gutter);
+}
+
+.start > section {
+  margin-top: 36px;
+}
+
+.start h2 {
+  font-size: 1.4rem;
+}
+
+.start section p {
+  margin-top: 12px;
+  color: var(--label-secondary);
+}
+
+.start-steps {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.start-steps > li {
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-grouped);
+}
+
+.start-steps h3 {
+  font-size: 1.05rem;
 }
 
 .get-generic {

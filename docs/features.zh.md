@@ -423,7 +423,7 @@ Apple 备忘录和 iCloud 登录，任何提供 MCP 服务器的服务。
 
 <!-- category: hosting -->
 
-一个安装向导，任何模型或你的 Claude 订阅，任何地方的 Docker，Tailscale 或你自己的域名，Doppler 里的机密，一条命令完成更新和备份。
+一个安装向导，你选择的 AI 模型，任何地方的 Docker，Tailscale 或你自己的域名，Doppler 里的机密，一条命令完成更新和备份。
 
 - **一条命令安装**: 在一台新的 Debian 或 Ubuntu 服务器上，一条命令（或创建服务器时粘贴一段配置，或在 Hostinger 点一下）就能安装 Docker 和 Lineup，在你的浏览器里打开一个设置页面回答问题，并让它每次开机自动启动。 _内置._ [了解更多](install.md)
 - **安装向导**: 回答几个问题，然后在一个菜单里选择可选功能；再运行一次就能添加功能。 _内置._ [了解更多](setup.md)
@@ -431,7 +431,7 @@ Apple 备忘录和 iCloud 登录，任何提供 MCP 服务器的服务。
 - **任何模型**: Claude、OpenAI、Mistral、Gemini、Groq、OpenRouter，用 Ollama 或 LM Studio 运行的本地模型，任何兼容 OpenAI 的服务器。 _内置._ [了解更多](setup.md#2-the-model)
 - **随时换模型，一切照旧**: 在 App 中连接多个模型（API 密钥、你的 Claude 或 ChatGPT 订阅、本地服务器），测试它们，并在“设置”或聊天输入框旁切换；你的记忆、对话、账号、连接器和自动化都在你自己的服务器上，而不在模型提供方那里，所以下一条消息照常延续，无论由哪个模型回答，每项功能都一样好用。每一次模型调用都使用你选的模型，包括后台工作，你也可以给后台工作单独指定一个模型。密钥只保存在你的服务器上。在 App 中切换仅用模拟环境测试过。 _内置 (在 App 中切换需要 hub，默认开启)._ [了解更多](models.md) <!-- hub: models -->
 - **旁边放一个本地模型**: 在助手旁的容器里运行 Ollama，任何东西都不离开这台机器。 _可选: Docker 和足够的内存._ [了解更多](setup.md#2-the-model)
-- **你的 Claude 订阅**: Claude 通过 Claude Code 使用你自己的订阅回答，而不是走 API。 _可选: 一个 Claude 订阅._ [了解更多](subscription.md)
+- **你的 Claude 订阅**: Claude 通过 Claude Code 使用你自己的订阅回答，而不是走 API。 _可选: 一个 Claude 订阅，仅限 Anthropic 条款允许的范围._ [了解更多](subscription.md)
 - **你的 ChatGPT 订阅**: ChatGPT 通过 Codex 使用你自己的订阅回答，而不是走 API，在聊天里登录。 _可选: 一个 ChatGPT 订阅._ [了解更多](chatgpt-subscription.md)
 - **在哪儿都能运行**: Docker Compose 或纯 Python，在家用服务器、树莓派、NAS 或 VPS 上都行。 _内置._ [了解更多](deployment.md)
 - **安全地访问它**: 家庭网络、Tailscale 或 Tailscale Funnel、Cloudflare Tunnel，或者放在 Caddy 或 Traefik 后面的你自己的域名。 _可选: 其中之一._ [了解更多](setup.md#4-reaching-the-agent)

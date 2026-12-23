@@ -2658,8 +2658,22 @@ One field, `ScopePicker` chips under it.
 
 ### 9.1 First run (full-screen cover, three steps)
 
-1. **Bienvenue.** "Tout ce qui t'attend, au même endroit." Button "Appairer cet
-   appareil".
+1. **Bienvenue**, while the app is paired with no server. Two sentences say what Lineup is and
+   the two things it needs, a server of the person's own and an account with an AI, then "Comment veux-tu commencer ?" offers one card
+   per way (`ServerChoice`):
+   - "Installer mon serveur pas à pas" opens the site's "Before you start" page (`/<lang>/start/`) in
+     the browser, in the app's language.
+   - "Je n'y connais rien, explique-moi": the same path in four numbered steps, in everyday
+     words, with "Voir le guide d'installation" and "Mon serveur est prêt" (to the pairing).
+   - "Je suis développeur": the install command to copy, the technical guides, "Mon serveur est
+     prêt".
+   - "J'ai déjà un serveur": the hub's address, then the pairing.
+
+   Nothing here sells: no price, no "Acheter" nor "S'abonner", no hosting company, no link to a
+   page of offers (App Review 3.1.1(a) and 3.1.3(f)). The offers are on the site.
+
+   "Essayer la démo" stays under them. A device already paired never sees this step, also when
+   the app was started before the first unlock and could not read the Keychain yet.
 2. **Appairage.**
    - iPhone: "Scanner le code" (camera, "Scanne le code affiché sur ton Mac") or
      "Coller le code". A `hub://pair` link opened on the device pairs directly (the assistant can

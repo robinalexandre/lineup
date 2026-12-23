@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 import yaml
@@ -184,9 +185,38 @@ def test_the_hostinger_button_carries_the_code_and_says_it_is_an_affiliate_link(
         assert "REFERRALCODE=JO123" in url and "example%2Flineup" in url
         assert 'rel="sponsored noopener"' in page
         notice = words[lang]["hostinger_affiliate"]
-        assert notice.split(":")[0] in page.replace("&#x27;", "'")
+        assert html.escape(notice) in page
     with pytest.raises(build.SettingError):
         built(tmp_path, LINEUP_SITE_HOSTINGER_REFERRAL="x&y=1")
+
+
+def test_get_it_says_where_to_make_an_ai_key_without_posing_as_a_partner(tmp_path):
+    out = built(tmp_path, LINEUP_SITE_HOSTINGER_REFERRAL="JO123")
+    words = json.loads((SITE / "src" / "strings.json").read_text())
+    for lang in build.LANGUAGES:
+        page = (out / lang / "index.html").read_text()
+        for _, keys, prices in build.AI_ACCOUNTS:
+            for url in (keys, prices):
+                assert f'<a class="more" href="{url}">' in page and "?" not in url
+        assert html.escape(words[lang]["ai_independent"]) in page
+        assert f'href="/{lang}/start/"' in page
+        block = page[page.index('<div class="ai"') : page.index('<div class="hostinger"')]
+        assert "<img" not in block and "<svg" not in block
+
+
+def test_before_you_start_explains_and_sells_nothing(tmp_path):
+    """The app opens this page: App Review 3.1.1(a) wants no way to a purchase there."""
+    out = built(tmp_path, LINEUP_SITE_HOSTINGER_REFERRAL="JO123")
+    sellers = [urlsplit(url).hostname for _, *urls in build.AI_ACCOUNTS for url in urls]
+    for lang in build.LANGUAGES:
+        page = (out / lang / "start" / "index.html").read_text()
+        assert f'<html lang="{lang}">' in page and "{{" not in page and "[[" not in page
+        assert f'hreflang="{lang}" href="https://lineup-agent.tech/{lang}/start/"' in page
+        assert "docs/install/" in page
+        for word in ("hostinger", "REFERRALCODE", "sponsored", "euro", "€", "欧元", *sellers):
+            assert word.lower() not in page.lower(), f"{lang}: {word}"
+    conf = (SITE / "nginx.conf").read_text()
+    assert "try_files /$site_lang/start/index.html" in conf
 
 
 def test_the_get_it_page_makes_secrets_from_the_setup_pages_alphabet():
@@ -369,9 +399,8 @@ def test_nginx_answers_a_french_address_in_french():
     assert '"~^/fr/" fr;' in errors and "default $site_lang;" in errors
     not_found = re.search(r"location = /404\.html \{(.*?)\}", conf, re.S).group(1)
     assert "/$error_lang/404.html" in not_found
-    slash = re.search(r"location ~ \^/\(\(en\|fr\|es\|zh\)/features\|([^ ]+) \{", conf).group(1)
-    pattern = "^/((en|fr|es|zh)/features|" + slash
-    for path in ("/fr/docs", "/fr/docs/setup", "/docs", "/docs/setup", "/zh/features"):
+    pattern = re.search(r"location ~ (\^/\(\(en\|fr\|es\|zh\)/\([^ ]+) \{", conf).group(1)
+    for path in ("/fr/docs", "/fr/docs/setup", "/docs", "/docs/setup", "/zh/features", "/es/start"):
         assert re.match(pattern, path), path
 
 

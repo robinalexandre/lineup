@@ -58,7 +58,8 @@ figure; the project publishes none it hasn't measured. What decides the bill:
   limit (for half an hour) or after an error (for five minutes); without one, the agent
   says it can't answer that turn. The server's own model calls (a web search answer,
   reading a scanned PDF) also go to the plan first. Anthropic decides what a plan may be
-  used for: read its terms, and use an API key for anything you share with others.
+  used for and asks products like this one to use an API key: don't count on the plan alone,
+  read its terms, and use an API key for anything you share with others.
   Details: [subscription.md](subscription.md).
 - **A local model** (Ollama, LM Studio, llama.cpp...): no bill per request, only your
   hardware and its power. Small local models call tools less reliably than large hosted

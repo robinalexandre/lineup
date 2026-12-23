@@ -1,6 +1,6 @@
 ---
 source: docs/subscription.md
-source-sha256: 582263e3fccd6d46168b3516df2907f4c29aa0aab3c4500df472e8be9f01ead4
+source-sha256: cb35c84a70733990c41e749b8f06ce708ec2417d3b33126af90858f155d229b5
 ---
 
 # Claude avec votre abonnement Claude
@@ -35,9 +35,14 @@ modèle.
 | Limites | votre crédit d'API | les limites de votre abonnement, partagées avec vos propres sessions Claude Code, par périodes de quelques heures |
 | Bac à sable de code (`CODE_EXECUTION_ENABLED`) | oui | API seulement |
 
-C'est votre propre abonnement, utilisé par votre propre agent, pour vous-même. Anthropic
-décide de ce à quoi un abonnement peut servir et peut le changer ; c'est à vous de
-l'utiliser comme ses conditions le permettent : lisez les
+**Commencez par une clé d'API ; ne comptez pas sur un abonnement Claude seul.** Anthropic
+demande aux produits bâtis sur le SDK Agent, comme ce moteur, d'utiliser des clés d'API, et
+ne laisse pas d'autres développeurs proposer la connexion à un abonnement Claude ni y faire
+passer les requêtes de leurs utilisateurs
+([ses règles](https://code.claude.com/docs/en/legal-and-compliance), lues le 2026-12-23). Elles ne
+disent pas si un agent que vous hébergez vous-même, pour vous seul, est permis. Anthropic peut
+le refuser ou le changer à tout moment, et c'est à vous d'utiliser votre abonnement comme ses
+conditions le permettent : lisez les
 [conditions d'utilisation d'Anthropic](https://www.anthropic.com/legal/consumer-terms) et
 celles de votre abonnement, et utilisez une clé d'API pour tout ce que vous partagez avec
 d'autres personnes. Avec un abonnement ChatGPT à la place :

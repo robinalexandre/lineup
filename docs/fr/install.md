@@ -1,6 +1,6 @@
 ---
 source: docs/install.md
-source-sha256: 4c073f4f9465cd987a3b09ef2f9a052a9e28771a3b727892095cfa21350afd00
+source-sha256: a72b04652c6172487349c577cf1a49341c5129e2a71de9a7232cd46e47e38b4d
 ---
 
 # Installer sur un serveur, en une commande
@@ -24,8 +24,9 @@ fait peut se faire à la main à partir de là.
   vous en utilisez un), pour son certificat HTTPS et la page ; et le 22 pour SSH. Un
   serveur à la maison n'en a besoin d'aucun : [un serveur à la maison](#un-serveur-à-la-maison).
 - Une clé d'API pour le modèle que vous choisissez (étape 2 de
-  [setup.md](setup.md#2-le-modèle)), ou le jeton de votre abonnement Claude, ou un modèle
-  local.
+  [setup.md](setup.md#2-le-modèle)), ou un modèle local. Un abonnement à une app de
+  discussion n'est pas une clé d'API ([un abonnement Claude](subscription.md),
+  [un abonnement ChatGPT](chatgpt-subscription.md)).
 
 ## Quelle taille de serveur
 
@@ -37,7 +38,7 @@ navigateur distant environ 1 Go, le pont WhatsApp 0,3 à 0,5 Go, l'agent de code
 
 | Ce que vous voulez | Mémoire | Processeurs | Disque | Chez Hostinger |
 |---|---|---|---|---|
-| **L'essentiel** : discussion, mails, agenda, mémoire, vos notes (la base de connaissances), rêves ; l'IA par clé d'API ou votre abonnement Claude | 4 Go | 1 à 2 vCPU | 20 Go | KVM 1 |
+| **L'essentiel** : discussion, mails, agenda, mémoire, vos notes (la base de connaissances), rêves ; l'IA par clé d'API | 4 Go | 1 à 2 vCPU | 20 Go | KVM 1 |
 | **Complet** (conseillé) : l'essentiel, plus WhatsApp, le navigateur distant, plusieurs boîtes mail | 8 Go | 2 vCPU | 40 Go | KVM 2 |
 | **Avec l'agent de code** : des tâches de code sur vos dépôts, en plus de tout le reste | 16 Go | 4 vCPU | 80 Go | KVM 4 |
 
@@ -49,7 +50,7 @@ navigateur distant environ 1 Go, le pont WhatsApp 0,3 à 0,5 Go, l'agent de code
   mémoire) et pour les mises à jour du système.
 - **Une IA locale (Ollama)** n'est pas conseillée sur un serveur loué : sans carte
   graphique, un modèle répond lentement, et il lui faut 16 Go de mémoire ou plus en plus du
-  reste. Une clé d'API ou votre abonnement Claude répondent plus vite pour moins cher.
+  reste. Une clé d'API répond plus vite pour moins cher.
 - Les offres de Hostinger ([sa page VPS](https://www.hostinger.com/fr/vps), vérifiée le
   2026-12-08) : KVM 1, c'est 1 vCPU, 4 Go, 50 Go de disque ; KVM 2, 2 vCPU, 8 Go, 100 Go ;
   KVM 4, 4 vCPU, 16 Go, 200 Go. N'importe quel hébergeur convient avec les mêmes chiffres.
@@ -265,7 +266,8 @@ abonnement Claude qui répond dans ce parcours, amd64.
 
 1. **Vous** : le nom de l'assistant, votre prénom, sa langue, votre fuseau horaire.
 2. **L'IA** : une clé d'API (Anthropic, OpenAI, Mistral, Gemini, Groq, OpenRouter, avec un
-   lien vers l'endroit où chacune se crée), votre **abonnement Claude** (lancez
+   lien vers l'endroit où chacune se crée), votre **abonnement Claude**, dans la limite
+   des conditions d'Anthropic (lancez
    `claude setup-token` sur un ordinateur avec un navigateur et collez le jeton, comme dans
    le terminal), un modèle sur le serveur avec Ollama (pas dans le parcours Hostinger), ou
    tout serveur compatible OpenAI.

@@ -8,13 +8,15 @@ source, maintained in [github.com/robinalexandre/lineup](https://github.com/robi
 
 1. Set up your hub: [install.md](install.md) puts it on a server in a few steps, then
    [hub.md](hub.md) turns on what the app needs.
-2. Open Lineup and tap **Pair this device**.
+2. Open Lineup and tap **I already have a server**. The same screen explains how to get a
+   server when you have none: the site's step-by-step guide, the same in plain words, or the
+   install command.
 3. Type your hub's address: Lineup checks that a hub answers there.
 4. Type the pairing code your hub gives you, scan its QR code, or open the pairing link it
    sent.
 5. Confirm the server's address, then choose which notifications to allow.
 
-No hub yet? Tap **Try the demo** on the first screen to explore the app on sample data.
+Only want to look? Tap **Try the demo** on the first screen to explore the app on sample data.
 Nothing is sent anywhere. Leave the demo from Settings › About › **Leave the demo**, or
 from the banner at the top of the lists.
 

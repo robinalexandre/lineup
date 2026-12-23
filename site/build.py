@@ -1,8 +1,8 @@
-"""Builds lineup-agent.tech: the landing page and the features page in English, French,
-Spanish and Simplified Chinese, the docs in English and French (/docs/, site/docsite.py), the
-page of a shared link (/h/…), a 404, and the apple-app-site-association that hands /h/
-links to the published app. The sponsors come from site/src/sponsors.json. Needs
-site/requirements.txt for the docs' Markdown.
+"""Builds lineup-agent.tech: the landing page, the features page and "Before you start" in
+English, French, Spanish and Simplified Chinese, the docs in English and French (/docs/,
+site/docsite.py), the page of a shared link (/h/…), a 404, and the
+apple-app-site-association that hands /h/ links to the published app. The sponsors come from
+site/src/sponsors.json. Needs site/requirements.txt for the docs' Markdown.
 
     python3 site/build.py --out site/public [--env site/site.env]
 
@@ -59,6 +59,16 @@ DEFAULTS = {
 APP_STORE_BADGE_HEIGHT = 48
 APP_STORE_BADGE_WIDTHS = {"en": 144, "fr": 152, "es": 144, "zh": 131}
 HOSTINGER = "https://www.hostinger.com/docker-hosting"
+# Where each AI provider makes an API key, and its prices.
+AI_ACCOUNTS = (
+    ("claude", "https://platform.claude.com/keys/api-keys", "https://claude.com/pricing"),
+    (
+        "openai",
+        "https://platform.openai.com/api-keys",
+        "https://developers.openai.com/api/docs/pricing",
+    ),
+    ("mistral", "https://console.mistral.ai/api-keys", "https://mistral.ai/pricing"),
+)
 CLOUD_INIT = HERE.parent / "deploy" / "cloud-init.yaml"
 INSTALL_COMMAND = (
     "curl -fsSL https://raw.githubusercontent.com/robinalexandre/lineup/main/deploy/install.sh"
@@ -247,6 +257,27 @@ def hostinger_block(text: dict[str, str], values: dict[str, str]) -> str:
     )
 
 
+def ai_block(text: dict[str, str]) -> str:
+    """The AI providers most people start with: where to make a key and see the prices.
+    Plain links, and said to be no partners; no logo of theirs."""
+    items = "".join(
+        f'<li class="size"><p class="size-name">{html.escape(text[f"ai_{name}_name"])}</p>'
+        f'<p class="size-what">{html.escape(text[f"ai_{name}_what"])}</p>'
+        f'<p class="ai-links">{link(keys, text["ai_key"], "more")}'
+        f"{link(prices, text['ai_price'], 'more')}</p></li>"
+        for name, keys, prices in AI_ACCOUNTS
+    )
+    return (
+        '<div class="ai" id="ai">'
+        f"<h3>{html.escape(text['ai_title'])}</h3>"
+        f"<p>{html.escape(text['ai_lead'])}</p>"
+        f'<ul class="size-list">{items}</ul>'
+        f"<p>{html.escape(text['ai_others'])}</p>"
+        f'<p class="note">{html.escape(text["ai_independent"])}</p>'
+        "</div>"
+    )
+
+
 def link(href: str, label: str, css: str = "button") -> str:
     return f'<a class="{css}" href="{html.escape(href)}">{html.escape(label)}</a>'
 
@@ -294,6 +325,7 @@ def fragments(
         "mark": (SRC / "mark.svg").read_text().strip(),
         "cloud_config": html.escape(CLOUD_INIT.read_text()),
         "install_command": html.escape(INSTALL_COMMAND),
+        "ai": ai_block(text),
         "hostinger": hostinger,
         "sizing": "" if hostinger else sizing_block(text, plans=False, heading="h3"),
         "get_generic": f'<h3 class="get-generic">{html.escape(generic)}</h3>',
@@ -308,11 +340,12 @@ def fragments(
     }
 
 
-def feature_fragments(lang: str, words: dict, values: dict[str, str], page, md, links) -> dict:
+def page_languages(lang: str, words: dict, values: dict[str, str], page: str) -> tuple[str, str]:
+    """The language menu and the alternate links of /<lang>/<page>/."""
     base = html.escape(values["LINEUP_SITE_URL"])
     switch = docsite.lang_menu(
         [
-            f'<a href="/{other}/features/" hreflang="{other}" lang="{other}"'
+            f'<a href="/{other}/{page}/" hreflang="{other}" lang="{other}"'
             + (' aria-current="page"' if other == lang else "")
             + f">{html.escape(words[other]['lang_name'])}</a>"
             for other in LANGUAGES
@@ -320,9 +353,14 @@ def feature_fragments(lang: str, words: dict, values: dict[str, str], page, md, 
         words[lang]["lang_name"],
     )
     alternates = "\n".join(
-        f'<link rel="alternate" hreflang="{other}" href="{base}/{other}/features/">'
+        f'<link rel="alternate" hreflang="{other}" href="{base}/{other}/{page}/">'
         for other in LANGUAGES
     )
+    return switch, alternates
+
+
+def feature_fragments(lang: str, words: dict, values: dict[str, str], page, md, links) -> dict:
+    switch, alternates = page_languages(lang, words, values, "features")
     return {
         "feature_categories": docsite.categories_html(page),
         "feature_lang_switch": switch,
@@ -433,6 +471,14 @@ def build(
         (out / lang / "features").mkdir()
         features = render((SRC / "features.html").read_text(), text, raw)
         (out / lang / "features" / "index.html").write_text(features)
+        raw["start_lang_switch"], raw["start_alternates"] = page_languages(
+            lang, words, values, "start"
+        )
+        # The app's first screen opens this page: it explains, with no price, offer nor
+        # affiliate link (App Review 3.1.1(a)); those stay on the landing page.
+        (out / lang / "start").mkdir()
+        start = render((SRC / "start.html").read_text(), text, raw)
+        (out / lang / "start" / "index.html").write_text(start)
     build_docs(out, values, (SRC / "mark.svg").read_text().strip())
     assets = [
         "site.css",

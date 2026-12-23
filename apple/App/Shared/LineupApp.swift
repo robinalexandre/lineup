@@ -129,6 +129,9 @@ struct ShellRoot: View {
             Task { await model.open(url) }
         }
         .task { await model.start() }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active { model.session?.recoverMissedPairing() }
+        }
         .onChange(of: scenePhase) { _, phase in
             // What the local usage summary holds goes out before the app is suspended.
             if phase == .background { Task { await model.usage?.flush() } }

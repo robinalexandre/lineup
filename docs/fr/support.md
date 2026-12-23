@@ -1,6 +1,6 @@
 ---
 source: docs/support.md
-source-sha256: 1ab63b29d9860ddd5186034ffc7adcdda655df2e1371b916a496416c25212d91
+source-sha256: bbe9d42c9636e8bf76c863c0f779386a2e71731978745cac22788885b748a40b
 ---
 
 # Assistance de Lineup
@@ -14,13 +14,15 @@ Les deux sont open source, maintenus sur
 
 1. Installez votre hub : [install.md](install.md) le met sur un serveur en quelques étapes,
    puis [hub.md](hub.md) active ce dont l'app a besoin.
-2. Ouvrez Lineup et touchez **Appairer cet appareil**.
+2. Ouvrez Lineup et touchez **J'ai déjà un serveur**. Le même écran explique comment avoir un
+   serveur si vous n'en avez pas : le guide pas à pas du site, le même avec des mots simples, ou
+   la commande d'installation.
 3. Tapez l'adresse de votre hub : Lineup vérifie qu'un hub y répond.
 4. Tapez le code d'appairage que votre hub vous donne, scannez son QR code, ou ouvrez le lien
    d'appairage qu'il vous a envoyé.
 5. Confirmez l'adresse du serveur, puis choisissez les notifications à autoriser.
 
-Pas encore de hub ? Touchez **Essayer la démo** sur le premier écran pour découvrir l'app
+Juste envie de regarder ? Touchez **Essayer la démo** sur le premier écran pour découvrir l'app
 sur des données d'exemple. Rien n'est envoyé. Quittez la démo depuis Réglages › À propos ›
 **Quitter la démo**, ou depuis le bandeau en haut des listes.
 
