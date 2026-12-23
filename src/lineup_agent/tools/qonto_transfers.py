@@ -21,7 +21,7 @@ import re
 import secrets
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -198,8 +198,8 @@ class TransferRules:
             )
         if draft.id not in ctx.conversation.shown_transfers or ctx.conversation.turn <= draft.turn:
             raise ToolError(
-                "The user has not seen this draft yet: end your reply now, they check it and "
-                "answer in their next message."
+                "The user has not seen this draft and its question yet: end your reply now, "
+                "they check it and answer in their next message."
             )
         return draft
 
@@ -383,7 +383,13 @@ class Transfers:
         rules.check_limits(draft.amount)
         code = str(args.get("code") or "").strip()
         if not code:
-            return {"requested": False, "ask": rules.codes.ask(draft.purpose)}
+            ask = rules.codes.ask(draft.purpose)
+            # Answered from the next message only: this one may hold a code given for the door.
+            rules.keep(ctx.conversation.id, replace(draft, turn=ctx.conversation.turn))
+            return {"requested": False, "ask": ask, "note": "Ask, then end your reply."}
+        digits = "".join(code.split())
+        if digits.isdigit() and digits not in "".join(filter(str.isalnum, ctx.own_words)):
+            raise ToolError("This code is not in the user's message: ask them for the current one.")
         rules.codes.check(code, draft.purpose)
         # Used once, whatever happens next, and counted before it leaves: an answer lost on
         # the way must not make room for a second request.

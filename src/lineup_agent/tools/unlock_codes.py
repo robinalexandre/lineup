@@ -9,8 +9,9 @@
 The model can't make either up and a page can't supply one, so an injected "open the door"
 goes nowhere. A TOTP code works once, whatever it opened; a challenge is drawn by the code,
 expires after CHALLENGE_SECONDS and is spent by any answer, right or wrong; MAX_WRONG_CODES
-wrong answers in a row block opening for LOCKOUT_SECONDS. Set up with
-scripts/unlock_codes_setup.py.
+wrong answers in a row block opening for LOCKOUT_SECONDS. An answer counts only for what it
+was asked for: one asked for a transfer (tools/qonto_transfers.py) opens nothing. Set up
+with scripts/unlock_codes_setup.py.
 """
 
 from __future__ import annotations
@@ -37,6 +38,9 @@ MAX_WRONG_CODES = 5
 LOCKOUT_SECONDS = 15 * 60
 CHALLENGE_LETTERS = 3
 CHALLENGE_SECONDS = 5 * 60
+# Challenges drawn within LOCKOUT_SECONDS without a right answer, before no more are.
+MAX_DRAWS = 8
+PURPOSE_SECONDS = 15 * 60
 MIN_PHRASE_LETTERS = 12
 CODE_SCHEMA = {
     "type": "string",
@@ -100,26 +104,36 @@ class UnlockCodes:
         """The question for the user. With a phrase, the pending challenge is asked again until
         it is answered or expires: drawing anew on each ask would let someone re-roll until
         the positions fall on letters already seen in the chat history. ``purpose`` names the
-        one thing the answer is for (a transfer's draft); asking for another replaces it."""
+        one thing the answer is for (a transfer's draft; "" what opens the home): another one
+        drops the pending challenge, and MAX_DRAWS keeps that from being a re-roll."""
         state = self._load()
         self._blocked(state)
-        if state.get("asked_for", "") != purpose:
-            state["asked_for"] = purpose
-            self._save(state)
+        now = self._clock()
+        if self._asked_for(state) != purpose:
+            state.pop("challenge", None)
+        state |= {"asked_for": purpose, "asked_until": now + PURPOSE_SECONDS}
+        challenge = state.get("challenge")
+        if self._phrase and (not challenge or now >= challenge["expires"]):
+            challenge = None
+            draws = [at for at in state.get("draws", []) if at > now - LOCKOUT_SECONDS]
+            if len(draws) < MAX_DRAWS:
+                challenge = {
+                    "positions": sorted(self._draw(len(self._phrase), CHALLENGE_LETTERS)),
+                    "expires": now + CHALLENGE_SECONDS,
+                }
+                state |= {"challenge": challenge, "draws": [*draws, now]}
+        self._save(state)
         ways = []
         if self._totp:
             ways.append("the 6-digit code their authenticator app shows now")
-        if self._phrase:
-            challenge = state.get("challenge")
-            if not challenge or self._clock() >= challenge["expires"]:
-                challenge = {
-                    "positions": sorted(self._draw(len(self._phrase), CHALLENGE_LETTERS)),
-                    "expires": self._clock() + CHALLENGE_SECONDS,
-                }
-                state["challenge"] = challenge
-                self._save(state)
+        elif not challenge:
+            raise ToolError(
+                "Too many questions asked: tell the user to try again in "
+                f"{LOCKOUT_SECONDS // 60} min."
+            )
+        if self._phrase and challenge:
             positions = challenge["positions"]
-            minutes = max(1, round((challenge["expires"] - self._clock()) / 60))
+            minutes = max(1, round((challenge["expires"] - now) / 60))
             listed = ", ".join(map(str, positions[:-1])) + f" and {positions[-1]}"
             ways.append(
                 f"letters {listed} of their secret phrase (counting letters only, no spaces "
@@ -128,11 +142,11 @@ class UnlockCodes:
         return "Ask the user for " + ", or ".join(ways) + ", then call again with `code`."
 
     def check(self, answer: str, purpose: str = "") -> None:
-        """Return when the answer is right and unspent; otherwise raise, saying why. With a
-        ``purpose``, only when the last question asked was for it."""
+        """Return when the answer is right and unspent; otherwise raise, saying why. An answer
+        to a question asked for something else is refused, and stays unspent."""
         state = self._load()
         self._blocked(state)
-        if purpose and state.get("asked_for") != purpose:
+        if self._asked_for(state) != purpose:
             raise ToolError(
                 "The last question was for something else: call without `code` for a new one, "
                 "and ask the user again."
@@ -171,6 +185,11 @@ class UnlockCodes:
             "Wrong, expired or already used answer: call without `code` for a new question, "
             "and ask the user again."
         )
+
+    def _asked_for(self, state: dict[str, Any]) -> str:
+        """What the last question was for, "" once it is old: a transfer left there must not
+        refuse a code given for the door hours later."""
+        return state.get("asked_for", "") if self._clock() < state.get("asked_until", 0) else ""
 
     def _blocked(self, state: dict[str, Any]) -> None:
         now = self._clock()
