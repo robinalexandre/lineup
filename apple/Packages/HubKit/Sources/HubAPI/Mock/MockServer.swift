@@ -37,6 +37,7 @@ public actor MockServer: HubTransport {
         self.db = MockDatabase(
             clock: MockClock(options.clock), empty: options.scenario == .empty, words: MockWords(language: options.language))
         if !options.plansWorkout { db.workoutSlots = [] }
+        if let card = options.proof { db.seedProofCard(card) }
         failures = options.failures
         if options.scenario == .failing {
             failures.append(MockFailure("GET *"))
@@ -53,8 +54,8 @@ public actor MockServer: HubTransport {
     public func send(_ urlRequest: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let request = MockRequest(urlRequest)
         let size = request.body?.count ?? 0
-        // A login typed from the phone's passwords is never kept, not even by the demo.
-        let keepsBody = size <= Self.recordedBodyLimit && request.path != "/browser/fill"
+        // A login typed from the phone's passwords, a code or a signature is never kept, not even by the demo.
+        let keepsBody = size <= Self.recordedBodyLimit && request.path != "/browser/fill" && !Self.holdsProof(request)
         recorded.append(
             RecordedRequest(
                 method: request.method, path: request.path, query: request.query.mapValues { $0.last ?? "" },
@@ -169,6 +170,7 @@ public actor MockServer: HubTransport {
         case "portrait": return try portraitRoute(request, parts: parts)
         case "dreams": return try dreamsRoute(request, parts: parts)
         case "chat": return try chatRoute(request, parts: Array(parts.dropFirst()))
+        case "proof": return try proofRoute(request, parts: parts)
         default: throw .notFound
         }
     }

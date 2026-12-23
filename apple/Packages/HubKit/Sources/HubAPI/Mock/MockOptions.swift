@@ -43,11 +43,19 @@ public struct MockOptions: Sendable, Hashable {
     /// Whether the mock starts with a session planned an hour from now (`soonSlot`); without
     /// one, Aujourd'hui never offers the next session.
     public var plansWorkout: Bool
+    /// The hub takes the user's proof on a card (hub-api.md §2.12), with one waiting in the chat;
+    /// `nil`, as in the demo, for a hub that does not.
+    public var proof: ProofCard?
+
+    public enum ProofCard: String, Sendable, Hashable, CaseIterable {
+        case transfer, door
+    }
 
     public init(
         scenario: Scenario = .standard, latency: Duration = .zero, clock: Clock = .live, failures: [MockFailure] = [],
-        isDemo: Bool = false, language: String? = nil, plansWorkout: Bool = true
+        isDemo: Bool = false, language: String? = nil, plansWorkout: Bool = true, proof: ProofCard? = nil
     ) {
+        self.proof = proof
         self.scenario = scenario
         self.latency = latency
         self.clock = clock
@@ -145,7 +153,8 @@ public enum HubMode: Sendable, Hashable {
     /// `-HubMockClock live|fixed`, `-HubMockFail "GET /dev,PUT /reminders/*=changed_elsewhere,POST /meals=413"`
     /// (see `MockFailure(rule:)`), `-HubMockLanguage fr|en|es|zh-Hans|app` (the demo content in that
     /// language, `app` for the app's own; unset, as written), `-HubMockWorkoutSchedule soon|none` (a
-    /// session planned an hour from now, the default, or none). Screenshots meant to be compared use `-HubMockClock fixed`: with the
+    /// session planned an hour from now, the default, or none), `-HubMockProof transfer|door` (a card
+    /// that needs the user's proof waits in the chat; its code is 123456). Screenshots meant to be compared use `-HubMockClock fixed`: with the
     /// live clock they depend on the hour of the run. A value the mock does not know, a key with no
     /// value and a key in the wrong case (keys are case-sensitive) are logged and ignored.
     public static func from(arguments: [String]) -> HubMode {
@@ -156,7 +165,7 @@ public enum HubMode: Sendable, Hashable {
 
     static let keys = [
         "HubMock", "HubMockScenario", "HubMockLatency", "HubMockClock", "HubMockFail", "HubMockLanguage",
-        "HubMockWorkoutSchedule",
+        "HubMockWorkoutSchedule", "HubMockProof",
     ]
 
     /// `from(arguments:)` with the warnings it logs, for tests.
@@ -222,6 +231,10 @@ public enum HubMode: Sendable, Hashable {
             case "none": options.plansWorkout = false
             default: warnings.append("-HubMockWorkoutSchedule \(raw): expected soon or none")
             }
+        }
+        if let raw = value("HubMockProof", in: arguments) {
+            options.proof = MockOptions.ProofCard(rawValue: raw.lowercased())
+            if options.proof == nil { warnings.append("-HubMockProof \(raw): expected transfer or door") }
         }
         return (.mock(options), warnings)
     }

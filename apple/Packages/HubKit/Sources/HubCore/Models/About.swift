@@ -241,6 +241,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features.map { $0.contains(HubFeature.automations.rawValue) } ?? true
     }
 
+    /// The hub takes the user's proof on an action's own card, and Face ID or Touch ID (hub-api.md
+    /// §2.12): it lists `proof_cards`. An older hub refuses the `cards` field with `422`.
+    public var takesProofCards: Bool {
+        features?.contains(HubFeature.proofCards.rawValue) == true
+    }
+
     /// The name to show: the hub's, trimmed and at most 40 characters, else "Assistant".
     public var displayName: String {
         let trimmed = (assistantName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -483,6 +489,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// One animal's sounds learned from the user's recordings (§40), under test: turned on on the
     /// server alone. An older hub never has it.
     case animalTranslation = "animal_translation"
+
+    /// The door, the car and a transfer proved on their own card, by a code or Face ID / Touch ID
+    /// (§2.12, §20.5). Checked with `HubAbout.takesProofCards`.
+    case proofCards = "proof_cards"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).

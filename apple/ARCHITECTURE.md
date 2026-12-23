@@ -635,6 +635,22 @@ State/
   App Shortcuts cannot be removed at run time: they land on `FeatureOffView` or the refusal.
 - `AppLock`: optional Face ID / Touch ID gate on the Pro space (LocalAuthentication),
   re-armed after 5 minutes in the background.
+- **The user's proof** (`proof_cards`, docs/hub-api.md §2.12 and §20.5): `Features/Chat/ProofCard.swift`
+  and `Features/Settings/ProofSettings.swift` draw it; the logic is HubStore's and runs in
+  `swift test`. `ProofPrompt` is one card, `ProofSwitch` the setting, `DeviceProof` the key of
+  this pairing and what it signs (`HubCore/ProofMessage`, the server's own format). The key is
+  behind `ProofSigner`: `SecureEnclaveProofSigner` (P-256, `privateKeyUsage` and
+  `biometryCurrentSet`, when unlocked, this device only, no passcode) in the app,
+  `MemoryProofSigner` (a software key, no prompt) in tests, previews and mock mode. The
+  Keychain holds the Enclave's wrapped form in an item of its own (`proof-key`), dropped with the
+  pairing, on a `401` and when another server is paired. The code typed lives in the prompt's
+  `code` only, emptied once sent, on expiry, when the card leaves the screen or the app goes to
+  the background; `ChatProofAnswer` and `ProofEnrollment` print as dots, and the mock records
+  no body that holds one. It goes straight through the client, never the outbox. `cards: ["proof"]`
+  is sent only when `/about` lists `proof_cards` (`HubCapabilities.takesProofCards`; for Siri,
+  the share sheet and a reply from a notification, `FeatureAvailability.takesProofCards`), since
+  an older hub refuses the field. The demo has none of it; `-HubMockProof transfer|door` puts a
+  card in the mock's chat (its code is 123456).
 - « Mes positions » (`Features/Settings/PositionHistoryView.swift`, docs/hub-api.md §15):
   its own gate (`PositionsGate`), always on, asked each time the screen opens and each
   time the app comes back to the front; the stays stay in the view's memory only, never

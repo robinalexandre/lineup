@@ -148,6 +148,7 @@ struct MockDatabase: Sendable {
     var notesSource: SourceFreshness
     var counter = 0
     var chat = MockChat()
+    var proof = MockProof()
     /// The Configure sheets the demo serves (Fixtures "feature-settings-*"), as the user changed them.
     var featureSheets: [String: FeatureSheet] = MockServer.demoSheets
     /// The features switched or set up in this run, over the fixture's.
