@@ -154,6 +154,50 @@ const FOLDER_PROPOSALS = [
   },
 ];
 
+// The door and a transfer to prove on their own card (docs/hub-api.md §20.5); the clock is 14:35.
+const TRANSFER_TEXT = [
+  'Virement à vérifier (rien n’est encore envoyé)',
+  'Depuis : Atelier Exemple, Compte principal (0000)',
+  'Vers : Librairie des Quais',
+  'IBAN : FR00 0000 0000 0000 0000 0000 000',
+  'Montant : 120,00 EUR',
+  'Référence : Facture 1042',
+  '⚠️ Aucun virement précédent vers Librairie des Quais : vérifie l’IBAN avec eux, à un numéro que tu as déjà.',
+].join('\n');
+
+const proofMessage = (request, proof, status = 'pending') => [
+  msg(1, { role: 'user', text: request, device: 'd_1' }),
+  msg(2, { turn: 't_1', text: '🔐 Vérifie la carte ci-dessous et prouve que c’est toi.' }),
+  msg(3, {
+    kind: 'proposals',
+    turn: 't_1',
+    items: [{ number: 1, rev: rev(1), summary: proof.action, read: 'none', status, note: null, proof }],
+  }),
+];
+
+const transfer = (expires) => ({ kind: 'transfer', action: 'Demander ce virement', text: TRANSFER_TEXT, expires_at: expires });
+const TRANSFER = proofMessage('Paie la facture 1042 de la librairie', transfer('2026-11-26T14:47:00Z'));
+const DOOR = proofMessage('Ouvre la porte d’entrée', {
+  kind: 'door',
+  action: 'Ouvrir la porte',
+  text: 'Ouvrir la porte « Entrée » : la déverrouiller et tirer le pêne (Nuki)',
+  expires_at: '2026-11-26T14:39:00Z',
+});
+const EXPIRED = proofMessage('Paie la facture 1042 de la librairie', transfer('2026-11-26T14:20:00Z'), 'expired');
+
+const PROOF_API = {
+  'GET /hub/v1/about': () =>
+    JSON.stringify({ assistant_name: 'Sam', languages: ['fr'], features: ['chat', 'proof_cards'] }),
+  'POST /hub/v1/chat/proposals/proof': () =>
+    JSON.stringify({ question: { authenticator: true, letters: [2, 5, 11], expires_at: '2026-11-26T14:37:00Z' } }),
+  'POST /hub/v1/chat/proposals/approve': () => ({ status: 403, body: JSON.stringify({ detail: 'No.', code: 'proof_refused' }) }),
+};
+
+const openCard = async (page, action) => {
+  await page.getByRole('button', { name: action }).click();
+  await page.getByRole('textbox', { name: `Code pour « ${action} »` }).waitFor();
+};
+
 const sse = (event, data, id) => `${id ? `id: ${id}\n` : ''}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 
 const VARIANTS = {
@@ -163,10 +207,13 @@ const VARIANTS = {
   folder: { messages: FOLDER, proposals: FOLDER_PROPOSALS },
   email: { messages: EMAIL, proposals: EMAIL_PROPOSALS, alone: true },
   'email-undo': { messages: EMAIL_UNDO, proposals: [], alone: true },
+  transfer: { messages: TRANSFER, proposals: [], alone: true, api: PROOF_API },
+  door: { messages: DOOR, proposals: [], alone: true, api: PROOF_API },
+  expired: { messages: EXPIRED, proposals: [], alone: true, api: PROOF_API },
 };
 
 export function chatApi(variant = 'thread') {
-  const { messages, proposals, alone } = VARIANTS[variant];
+  const { messages, proposals, alone, api } = VARIANTS[variant];
   const thread = variant === 'working' ? { ...THREAD, working: true, turn: 't_3', since: at(34), progress: 'Je lis la page de l’offre…' } : THREAD;
   const shown = variant === 'working' ? messages.slice(0, 7) : messages;
   const whatsapp = { id: 'whatsapp', label: 'WhatsApp', working: false, turn: null, since: null, progress: null, pending: 1 };
@@ -178,6 +225,7 @@ export function chatApi(variant = 'thread') {
       contentType: 'text/event-stream',
       body: sse('state', { working: thread.working, turn: thread.turn, since: thread.since, progress: thread.progress }),
     }),
+    ...api,
   };
 }
 
@@ -206,4 +254,27 @@ export const CHAT_SCREENS = [
     },
   },
   { name: 'chat-send-undo', path: '/lineup/chat', variant: 'email-undo', narrow: true },
+  { name: 'chat-proof-transfer', path: '/lineup/chat', variant: 'transfer', narrow: true },
+  {
+    name: 'chat-proof-transfer-code',
+    path: '/lineup/chat',
+    variant: 'transfer',
+    narrow: true,
+    act: (page) => openCard(page, 'Demander ce virement'),
+  },
+  { name: 'chat-proof-door', path: '/lineup/chat', variant: 'door', narrow: true },
+  { name: 'chat-proof-door-code', path: '/lineup/chat', variant: 'door', narrow: true, act: (page) => openCard(page, 'Ouvrir la porte') },
+  {
+    name: 'chat-proof-wrong-code',
+    path: '/lineup/chat',
+    variant: 'door',
+    narrow: true,
+    act: async (page) => {
+      await openCard(page, 'Ouvrir la porte');
+      await page.getByRole('textbox', { name: 'Code pour « Ouvrir la porte »' }).fill('000000');
+      await page.getByRole('button', { name: 'Ouvrir la porte' }).click();
+      await page.getByRole('alert').waitFor();
+    },
+  },
+  { name: 'chat-proof-expired', path: '/lineup/chat', variant: 'expired', narrow: true },
 ];

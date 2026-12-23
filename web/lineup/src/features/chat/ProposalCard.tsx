@@ -7,15 +7,17 @@
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { emailOf, isEmailItem, type CardItem, type Chosen, type Decision } from '../../api/chat';
+import { emailOf, isEmailItem, isProofItem, proofOf, type CardItem, type Chosen, type Decision } from '../../api/chat';
 import { isHubError } from '../../api/errors';
 import { Icon, type IconName } from '../../design/Icon';
 import { PendingButton } from '../../design/PendingButton';
 import { errorMessage } from '../../shared/copy';
 import { assistantName } from '../../shared/assistant';
-import { cardRead, defaultSelection, pendingItems, statusWord } from './chatModel';
+import { cardRead, defaultSelection, expireProofs, pendingItems, statusWord } from './chatModel';
 import { chatCopy } from './copy';
 import { EmailProposal } from './EmailProposal';
+import { ProofProposal } from './ProofProposal';
+import { useNow } from '../../shared/hooks';
 
 const GLYPH: Record<CardItem['status'], IconName> = {
   pending: 'waiting',
@@ -24,6 +26,7 @@ const GLYPH: Record<CardItem['status'], IconName> = {
   failed: 'attention',
   declined: 'close',
   expired: 'history',
+  replaced: 'history',
 };
 
 export interface CardProps {
@@ -35,10 +38,14 @@ export interface CardProps {
   title?: string;
 }
 
-export function ProposalCard({ items, onDecide, note, title }: CardProps) {
-  // An email to send is approved on its own (EmailProposal): never ticked, never in Accept all,
-  // and one this app can't draw is only ever declined.
-  const plain = items.filter((item) => !isEmailItem(item));
+export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) {
+  const ticking = sent.some((item) => item.status === 'pending' && isProofItem(item));
+  const now = useNow(ticking ? 1000 : 60_000);
+  const items = expireProofs(sent, now);
+  // An email to send and an action to prove are approved on their own (EmailProposal,
+  // ProofProposal): never ticked, never in Accept all, and one this app can't draw is only ever
+  // declined.
+  const plain = items.filter((item) => !isEmailItem(item) && !isProofItem(item));
   const waiting = pendingItems(items).length;
   const pending = pendingItems(plain);
   const read = cardRead(plain);
@@ -127,7 +134,15 @@ export function ProposalCard({ items, onDecide, note, title }: CardProps) {
       ) : null}
       <ul className="proposal-card__items">
         {items.map((item) => {
-          const email = emailOf(item);
+          const proof = proofOf(item);
+          if (proof) {
+            return (
+              <li key={`${item.number}-${item.rev}`} className={`proposal-item proposal-item--proof proposal-item--${item.status}`}>
+                <ProofProposal item={item} proof={proof} now={now} onDecide={onDecide} />
+              </li>
+            );
+          }
+          const email = isProofItem(item) ? null : emailOf(item);
           if (email) {
             return (
               <li key={item.number} className={`proposal-item proposal-item--email proposal-item--${item.status}`}>
@@ -135,26 +150,27 @@ export function ProposalCard({ items, onDecide, note, title }: CardProps) {
               </li>
             );
           }
-          if (isEmailItem(item)) {
+          if (isEmailItem(item) || isProofItem(item)) {
             const open = item.status === 'pending';
+            const unshown = isProofItem(item) ? chatCopy.proof.unreadable : chatCopy.email.unshown;
             return (
               <li key={item.number} className={`proposal-item proposal-item--email proposal-item--${item.status}`}>
                 <span className="proposal-item__status" aria-hidden="true">
-                  <Icon name={GLYPH[item.status]} size={14} />
+                  <Icon name={GLYPH[item.status] ?? 'info'} size={14} />
                 </span>
                 <div className="proposal-item__text">
                   <span className="proposal-item__number t-caption">{item.number}</span>
                   <span className="proposal-item__summary">{item.summary}</span>
                   {open ? (
                     <>
-                      <span className="proposal-item__state t-footnote">{chatCopy.email.unshown}</span>
+                      <span className="proposal-item__state t-footnote">{unshown}</span>
                       <button
                         type="button"
                         className="button button--plain email-proposal__decline"
                         onClick={() => void run('decline', [item], 'decline')}
                         disabled={busy !== null}
                       >
-                        {chatCopy.email.dontSend}
+                        {isProofItem(item) ? chatCopy.proof.decline : chatCopy.email.dontSend}
                       </button>
                     </>
                   ) : (
@@ -182,7 +198,7 @@ export function ProposalCard({ items, onDecide, note, title }: CardProps) {
                 />
               ) : (
                 <span className="proposal-item__status" aria-hidden="true">
-                  <Icon name={GLYPH[item.status]} size={14} />
+                  <Icon name={GLYPH[item.status] ?? 'info'} size={14} />
                 </span>
               )}
               <label htmlFor={open ? id : undefined} className="proposal-item__text">
