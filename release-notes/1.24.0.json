@@ -1,0 +1,37 @@
+{
+  "version": "1.24.0",
+  "notes": {
+    "en": [
+      "Clearer screens on iPhone, Mac and the web: every place says what it is for, and the two spaces are now called Work and Personal.",
+      "Sessions that wait for you come first in the list, with the reason in plain sight.",
+      "Each code change you follow says at the top what to do next, with the button to do it.",
+      "On iPhone, the New button sits at the bottom, under your thumb. On the web, phones get a tab bar.",
+      "On Mac, a shorter sidebar: Health and the assistant's pages fold, and what you open stays open.",
+      "Opening the door, unlocking the car or requesting a Qonto transfer waits on its own card: approve it there with your code, Face ID or Touch ID."
+    ],
+    "fr": [
+      "Des écrans plus clairs sur iPhone, Mac et le web : chaque endroit dit à quoi il sert.",
+      "Les sessions qui t’attendent passent en premier dans la liste, avec la raison bien visible.",
+      "Chaque changement de code que tu suis dit en haut quoi faire ensuite, avec le bouton pour le faire.",
+      "Sur iPhone, le bouton Nouveau est en bas, sous le pouce. Sur le web, les téléphones ont une barre d’onglets.",
+      "Sur Mac, une barre latérale plus courte : Santé et les pages de l’assistant se replient, et ce que tu ouvres reste ouvert.",
+      "Ouvrir la porte, déverrouiller la voiture ou demander un virement Qonto attend sur sa propre carte : tu l’approuves là, avec ton code, Face ID ou Touch ID."
+    ],
+    "es": [
+      "Pantallas más claras en iPhone, Mac y la web: cada lugar dice para qué sirve, y los dos espacios se llaman ahora Trabajo y Personal.",
+      "Las sesiones que te esperan aparecen primero en la lista, con el motivo a la vista.",
+      "Cada cambio de código que sigues dice arriba qué hacer a continuación, con el botón para hacerlo.",
+      "En iPhone, el botón Nuevo está abajo, al alcance del pulgar. En la web, los teléfonos tienen una barra de pestañas.",
+      "En Mac, una barra lateral más corta: Salud y las páginas del asistente se pliegan, y lo que abres queda abierto.",
+      "Abrir la puerta, desbloquear el coche o pedir una transferencia de Qonto espera en su propia tarjeta: la apruebas ahí con tu código, Face ID o Touch ID."
+    ],
+    "zh-Hans": [
+      "iPhone、Mac 和网页版的界面更清晰：每个位置都说明用途，两个空间现在叫“工作”和“个人”。",
+      "等待你处理的会话排在列表最前面，原因一目了然。",
+      "你关注的每个代码变更都在顶部说明下一步该做什么，并附上对应的按钮。",
+      "在 iPhone 上，“新建”按钮位于底部，拇指即可触及。在网页版上，手机有了标签栏。",
+      "在 Mac 上，边栏更短：“健康”和助手的页面可以折叠，你打开的会保持打开。",
+      "开门、解锁汽车或申请 Qonto 转账会在各自的卡片上等待：你在卡片上用验证码、面容 ID 或触控 ID 批准。"
+    ]
+  }
+}
