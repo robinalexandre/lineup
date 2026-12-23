@@ -276,7 +276,7 @@ public struct ItemRow<Unfold: View>: View {
     private var contextView: some View {
         Text(contextString)
             .font(.hub.rowContext)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .lineLimit(typeSize.isAccessibilitySize ? 3 : density == .expanded ? 2 : 1)
             .truncationMode(.tail)
             .opacity(isDimmed ? 0.8 : 1)
@@ -287,7 +287,7 @@ public struct ItemRow<Unfold: View>: View {
         if let detail {
             Text(detail)
                 .font(.hub.rowContext)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .lineLimit(1)
         }
     }
@@ -352,7 +352,7 @@ public struct ItemRow<Unfold: View>: View {
             }
         }
         .font(.hub.meta)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.hub.rowSecondary)
         .lineLimit(1)
         .fixedSize()
     }

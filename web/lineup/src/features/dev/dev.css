@@ -132,7 +132,7 @@
 }
 .dev-row__detail {
   font-size: var(--text-subheadline);
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -283,6 +283,10 @@ a.dev-chip--tint:hover {
 }
 .dev-state__text {
   flex: 1;
+}
+.dev-state__next {
+  justify-self: start;
+  margin-top: var(--space-xs);
 }
 .dev-caption {
   display: flex;

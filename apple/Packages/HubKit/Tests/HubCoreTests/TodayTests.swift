@@ -73,7 +73,7 @@ struct TodayTests {
     @Test func allScopeShowsEverySectionWithContentInOrder() throws {
         let overview = try Fixtures.overview
         let layout = TodayLayout(overview: overview, scope: .all, now: now, timeZone: paris, hasHero: true)
-        #expect(layout.sections == [.running, .hero, .attention, .news, .today, .resume, .ready])
+        #expect(layout.sections == [.attention, .running, .hero, .news, .today, .resume, .ready])
         #expect(layout.attention.count == 5)
         #expect(layout.attentionTotal == overview.attention.count)
         #expect(layout.failures.isEmpty)

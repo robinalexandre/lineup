@@ -4,6 +4,7 @@ import SwiftUI
 public struct HubColors: Sendable {
     public enum Token: String, CaseIterable, Sendable {
         case tint, onTint
+        case rowSecondary
         case statusAttention, statusAttentionText, statusPending, statusPendingText, statusOk, statusOkText
         case phaseWorkStart, phaseWorkEnd, phaseRestStart, phaseRestEnd, phasePrepareStart, phasePrepareEnd
         case runnerBackground, runnerText
@@ -32,6 +33,16 @@ public struct HubColors: Sendable {
     public var statusOk: Color { color(.statusOk) }
     public var statusOkText: Color { color(.statusOkText) }
     public var statusQuiet: Color { .secondary }
+
+    /// The second line of a row. On white the system's secondary label is about 4:1; this is
+    /// above 4.5:1 (DESIGN §14). The Mac keeps the system's: it turns white on a selected row.
+    public var rowSecondary: Color {
+        #if os(iOS)
+        color(.rowSecondary)
+        #else
+        .secondary
+        #endif
+    }
 
     public var runnerBackground: Color { color(.runnerBackground) }
     public var runnerText: Color { color(.runnerText) }

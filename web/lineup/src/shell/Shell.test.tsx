@@ -108,11 +108,11 @@ describe('Shell', () => {
   it('moves between rows with J and K', async () => {
     await openToday();
     await userEvent.keyboard('j');
-    expect(document.activeElement).toHaveAttribute('href', '/lineup/run/b_96f8c7ec');
+    expect(document.activeElement).toHaveAttribute('href', '/lineup/handoff/2026-11-26-flaky-e2e');
     await userEvent.keyboard('j');
-    expect(document.activeElement).toHaveAttribute('href', '/lineup/handoff/2026-11-26-upgrade-deps');
+    expect(document.activeElement).toHaveAttribute('href', '/lineup/handoff/2026-11-26-fix-the-importer');
     await userEvent.keyboard('k');
-    expect(document.activeElement).toHaveAttribute('href', '/lineup/run/b_96f8c7ec');
+    expect(document.activeElement).toHaveAttribute('href', '/lineup/handoff/2026-11-26-flaky-e2e');
   });
 
   it('opens the palette with Ctrl+K and goes to a place', async () => {

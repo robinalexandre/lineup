@@ -19,7 +19,10 @@ struct RootTabView: View {
             Tab(ShellCopy.tab(.today), systemImage: "tray.full", value: Router.Tab.today) {
                 TabPanes(tab: .today) {
                     TodayRootView(route: .inbox)
-                        .toolbar { TodayToolbar(scope: model.scope.space) }
+                        .toolbar {
+                            ToolbarItem(placement: .primaryAction) { SettingsButton() }
+                        }
+                        .composeButton(space: model.scope.space)
                 }
             }
             .badge(model.todayBadge)
@@ -152,16 +155,49 @@ private struct PaneRouteView: View {
     }
 }
 
-/// Aujourd'hui's bar (DESIGN §3.1): the compose menu, then Réglages, in one group so the folded
-/// strip lists the primary action first (§19.2 rule 3, §19.4).
-private struct TodayToolbar: ToolbarContent {
-    let scope: Space?
+extension View {
+    /// The compose menu of Aujourd'hui and the hubs (DESIGN §3.1), where the thumb is.
+    func composeButton(space: Space?) -> some View { modifier(ComposeButton(space: space)) }
+}
 
-    var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            ComposeMenu(space: scope)
-            SettingsButton()
+/// A round button above the tab bar, at the trailing edge of the list. The folded Duo's strip is
+/// already under the thumb and the iPad has a pointer's bar: both keep it as a bar item.
+private struct ComposeButton: ViewModifier {
+    let space: Space?
+
+    func body(content: Content) -> some View {
+        if #available(iOS 27.1, *) {
+            ToolbarEdgeReader { edge in
+                place(content, inBar: edge != nil || !Router.isPhone)
+            }
+        } else {
+            place(content, inBar: !Router.isPhone)
         }
+    }
+
+    /// Both placements are always applied with conditional contents, so folding never changes
+    /// the identity of the screen under them (DESIGN §19.5).
+    private func place(_ content: Content, inBar: Bool) -> some View {
+        content
+            .toolbar {
+                if inBar {
+                    ToolbarItem(placement: .primaryAction) { ComposeMenu(space: space) }
+                }
+            }
+            .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
+                if !inBar {
+                    ComposeMenu(space: space)
+                        .labelStyle(.iconOnly)
+                        .font(.title2.weight(.semibold))
+                        .buttonStyle(.glassProminent)
+                        .buttonBorderShape(.circle)
+                        .controlSize(.large)
+                        .tint(Color.hub.tint)
+                        .padding(.trailing, Spacing.screenMargin)
+                        .padding(.bottom, Spacing.s)
+                        .accessibilityIdentifier("Compose")
+                }
+            }
     }
 }
 

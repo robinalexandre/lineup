@@ -196,6 +196,14 @@ describe('optional features', () => {
       'href',
       'https://lineup-agent.tech/docs/drives/',
     );
+    // "Set up" opens its group; a group this server does not list leaves only the guide.
+    const mail = () => screen.getByRole('button', { name: /^Mails et agenda/ });
+    expect(mail()).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(within(todo).getByRole('button', { name: 'Configurer\u202f: Agenda et anniversaires' }));
+    expect(mail()).toHaveAttribute('aria-expanded', 'true');
+    expect(mail()).toHaveFocus();
+    await userEvent.click(mail());
+    expect(within(todo).queryByRole('button', { name: /espaces de stockage/ })).toBeNull();
     // Then the setup's groups, in its order, folded, each with its count and how many are on.
     const groups = [...document.querySelectorAll('.feature-group__label')].map((label) => label.textContent);
     expect(groups).toEqual([

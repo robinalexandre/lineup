@@ -114,7 +114,7 @@ extension AppModel {
                 return PlaceSummary(
                     line: .text(Self.join([
                         yours > 0 ? ShellCopy.text("shell.summary.mine \(yours)") : nil,
-                        open.isEmpty ? nil : ShellCopy.text("shell.summary.open \(open.count)"),
+                        open.count - yours > 0 ? ShellCopy.text("shell.summary.open \(open.count - yours)") : nil,
                     ], none: "shell.summary.handoffs.none")),
                     count: yours)
             }

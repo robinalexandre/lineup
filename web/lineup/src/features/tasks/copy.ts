@@ -71,8 +71,8 @@ const en: typeof fr = {
     skip: 'Skip today',
     cancel: 'Cancel task',
     cancelShort: 'Cancel',
-    movePro: 'Move to Pro',
-    movePerso: 'Move to Perso',
+    movePro: 'Move to Work',
+    movePerso: 'Move to Personal',
   },
   toast: {
     skipped: 'Skipped for today',
@@ -124,8 +124,8 @@ const es: typeof fr = {
     skip: 'Saltar hoy',
     cancel: 'Cancelar tarea',
     cancelShort: 'Cancelar',
-    movePro: 'Mover a Pro',
-    movePerso: 'Mover a Perso',
+    movePro: 'Mover a Trabajo',
+    movePerso: 'Mover a Personal',
   },
   toast: {
     skipped: 'Saltada por hoy',
@@ -177,8 +177,8 @@ const zh: typeof fr = {
     skip: '今天跳过',
     cancel: '取消任务',
     cancelShort: '取消',
-    movePro: '移到 Pro',
-    movePerso: '移到 Perso',
+    movePro: '移到“工作”',
+    movePerso: '移到“个人”',
   },
   toast: {
     skipped: '今天已跳过',

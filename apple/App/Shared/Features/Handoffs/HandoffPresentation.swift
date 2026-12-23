@@ -65,8 +65,9 @@ extension Handoff {
     var isQueued: Bool { runsByItself && (status == nil || status == .queued) && state == .open }
 
     /// An unsigned run note (a reply from the app dropped its signature): it does not run by
-    /// itself until a trusted computer signs it (DESIGN §6.6).
-    var needsSigning: Bool { runsByItself && state == .open && !signed }
+    /// itself until a trusted computer signs it (DESIGN §6.6). One that runs now or has finished
+    /// asks for nothing.
+    var needsSigning: Bool { runsByItself && state == .open && !signed && status != .running && status != .done }
 
     var itemStatus: ItemStatus {
         switch state {

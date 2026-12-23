@@ -7,11 +7,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import type { SearchScope } from '../../api/sessions';
-import { EmptyState, ListDetail } from '../../design/components';
+import { ListDetail } from '../../design/components';
 import { AutomationsLink } from '../automations/entry';
 import { Icon } from '../../design/Icon';
-import { commonCopy } from '../../shared/copy';
 import { useNow } from '../../shared/hooks';
+import { PlaceIntro } from '../../shell/PlaceIntro';
 import { sessionsCopy } from './copy';
 import { listPath } from './links';
 import { listHidden } from './listVisibility';
@@ -26,7 +26,7 @@ import {
   type ListFilter,
 } from './model';
 import { useSessionsList } from './queries';
-import { ScopePickerRow, SearchHome, SearchResultsPane, SessionsListPane } from './SessionsList';
+import { ScopePickerRow, SearchHome, SearchResultsPane, SessionsListPane, WaitingSessions } from './SessionsList';
 import { SessionsRemoteBar } from './remote/entry';
 import { RightsView } from './remote/RightsView';
 import { TranscriptView } from './TranscriptView';
@@ -128,8 +128,9 @@ export function SessionsScreen({ rights = false, changes = false, files = false 
 
   const searching = raw.trim().length > 0;
   const list = (
-    <div className="sessions-column" ref={column}>
+    <div className="sessions-column" ref={column} data-list>
       <h1 className="visually-hidden">{sessionsCopy.title}</h1>
+      {searching || searchActive ? null : <WaitingSessions filter={filter} selectedId={id ?? null} keep={params} now={now} />}
       <SessionsRemoteBar />
       <AutomationsLink />
       <RacesStrip />
@@ -195,7 +196,7 @@ export function SessionsScreen({ rights = false, changes = false, files = false 
     <TranscriptView key={`${id}/${stream}`} sessionId={id} stream={stream} message={message} keep={params} findSignal={findSignal} />
   ) : (
     <div className="sessions-nothing">
-      <EmptyState>{commonCopy.nothingSelected}</EmptyState>
+      <PlaceIntro />
     </div>
   );
 

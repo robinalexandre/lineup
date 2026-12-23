@@ -33,6 +33,7 @@ import { agoAge, parseInstant } from '../../shared/format';
 import { useNow } from '../../shared/hooks';
 import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
+import { PlaceIntro } from '../../shell/PlaceIntro';
 import { AssistantProblem, FormSection } from '../settings/AssistantParts';
 import { modeLabel } from '../sessions/remote/model';
 import { trusted } from '../sessions/remote/queries';
@@ -200,7 +201,7 @@ export function AutomationsScreen() {
       />
     ) : (
       <div className="sessions-nothing">
-        <EmptyState>{commonCopy.nothingSelected}</EmptyState>
+        <PlaceIntro />
       </div>
     );
 

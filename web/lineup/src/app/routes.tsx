@@ -41,7 +41,8 @@ import { todayRoutes } from '../features/today/routes';
 import { watchesRoutes } from '../features/watches/routes';
 import { shellCopy } from '../shell/copy';
 import { Shell } from '../shell/Shell';
-import { paths } from './links';
+import { SpaceHub } from '../shell/SpaceHub';
+import { PAGES, paths } from './links';
 
 /** Every screen of the shell needs a paired device; otherwise pairing, then back here. */
 function RequireSession({ children }: { children: ReactNode }) {
@@ -93,6 +94,7 @@ export const shellRoutes: RouteObject[] = [
   ...gated('dreams', dreamsRoutes),
   ...gated('location', placesRoutes),
   ...timersRoutes,
+  { path: PAGES.space, element: <SpaceHub /> },
   ...searchRoutes,
   ...gated('accounts', accountsRoutes),
   ...gated('banking', bankingRoutes),

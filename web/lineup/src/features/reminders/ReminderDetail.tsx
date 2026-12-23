@@ -6,7 +6,7 @@
 
 import type { ReactNode } from 'react';
 import type { Reminder } from '../../api/reminders';
-import { SpaceMarker, StatusGlyph, type ItemStatus } from '../../design/components';
+import { StatusGlyph, type ItemStatus } from '../../design/components';
 import { Icon, type IconName } from '../../design/Icon';
 import { commonCopy } from '../../shared/copy';
 import { assistantCopy } from '../assistant/copy';
@@ -146,7 +146,6 @@ export function ReminderDetail({
             {copy.detail.space}
           </span>
           <span className="fact__value reminder-detail__space">
-            <SpaceMarker space={reminder.space} />
             {reminder.space === 'pro' ? commonCopy.space.pro : commonCopy.space.perso}
           </span>
         </li>

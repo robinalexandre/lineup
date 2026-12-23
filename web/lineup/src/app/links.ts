@@ -110,6 +110,8 @@ export const PAGES = {
   tasks: 'tasks',
   knowledge: 'note',
   search: 'search',
+  /** Pro and Perso as a list of their places: the phone's tabs. */
+  space: 'space/:space',
   chat: 'chat',
   /** The assistant's card, opened from the chat's title. */
   assistantCard: 'assistant',
@@ -224,6 +226,11 @@ export const paths = {
   watch: (id: string) => `/watch/${enc(id)}`,
   knowledge: () => '/note',
   search: () => '/search',
+  space: (space: 'pro' | 'perso') => `/space/${space}`,
+  /** `new=1` opens the screen's creation form once (`useNewParam`). */
+  newReminder: (space: 'pro' | 'perso') => withQuery('/reminder', { space, new: 1 }),
+  newHandoff: () => '/handoff?new=1',
+  newTimer: () => '/timers?new=1',
   chat: () => '/chat',
   fill: () => '/fill',
   assistantCard: () => '/assistant',

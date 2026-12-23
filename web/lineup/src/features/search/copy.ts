@@ -215,8 +215,8 @@ const en: typeof fr = {
     sessionsQuery: (q: string) => `Search “${q}” in the sessions`,
     refresh: 'Refresh',
     scopeAll: 'Show all',
-    scopePro: 'Switch to Pro',
-    scopePerso: 'Switch to Perso',
+    scopePro: 'Switch to Work',
+    scopePerso: 'Switch to Personal',
   },
 
   hint: {
@@ -348,8 +348,8 @@ const es: typeof fr = {
     sessionsQuery: (q: string) => `Buscar «${q}» en las sesiones`,
     refresh: 'Actualizar',
     scopeAll: 'Mostrar todo',
-    scopePro: 'Cambiar a Pro',
-    scopePerso: 'Cambiar a Perso',
+    scopePro: 'Cambiar a Trabajo',
+    scopePerso: 'Cambiar a Personal',
   },
 
   hint: {
@@ -481,8 +481,8 @@ const zh: typeof fr = {
     sessionsQuery: (q: string) => `在会话中搜索“${q}”`,
     refresh: '刷新',
     scopeAll: '显示全部',
-    scopePro: '切换到 Pro',
-    scopePerso: '切换到 Perso',
+    scopePro: '切换到“工作”',
+    scopePerso: '切换到“个人”',
   },
 
   hint: {

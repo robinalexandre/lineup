@@ -74,7 +74,7 @@ web/lineup/
    │                              FreshnessChip, Banner, ListDetail…), Icon, BandGauge
    ├─ shared/                     common copy, French dates and ages, freshness, scope,
    │                              toasts, hooks, useOverview
-   ├─ shell/                      sidebar, toolbar, palette, shortcuts, placeholder page
+   ├─ shell/                      sidebar, the phone's tab bar and hubs, toolbar, palette, shortcuts
    └─ features/<name>/            one folder per feature: routes.tsx, copy.ts, screens, css
 ```
 

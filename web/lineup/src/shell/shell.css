@@ -44,7 +44,10 @@
 .sidebar__nav {
   flex: 1;
   overflow: auto;
-  padding: 0 var(--space-s) var(--space-m);
+  padding: 0 var(--space-s) var(--space-xl);
+  scroll-padding-block: var(--space-xl);
+  /* The last rows fade: the list goes on under the edge. */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--space-xl)), transparent);
 }
 .sidebar__nav > ul + .sidebar__group,
 .sidebar__group + .sidebar__group,
@@ -116,20 +119,13 @@
   padding: var(--space-s) var(--space-m) var(--space-m);
   border-top: 1px solid var(--separator);
 }
-.sidebar__device {
-  display: flex;
-  align-items: center;
-  gap: var(--space-s);
-  min-height: 28px;
-  padding: 0 var(--space-xs);
-  border-radius: 6px;
-  color: var(--label-secondary);
-}
-.sidebar__device:hover {
-  background: var(--fill-quaternary);
-  color: var(--label);
+.sidebar__foot .sidebar__item {
+  margin: 0 calc(-1 * var(--space-xs));
 }
 .sidebar__device-name {
+  max-width: 50%;
+  color: var(--label-secondary);
+  font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -168,14 +164,50 @@
   background: var(--bg-toolbar);
 }
 .toolbar__title {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+.toolbar__title > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.toolbar__search {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--touch-target);
+  padding: 0 var(--space-xs) 0 var(--space-s);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--fill-tertiary);
+  color: var(--label-secondary);
+  white-space: nowrap;
+}
+.toolbar__search:hover {
+  color: var(--label);
+}
+.toolbar__search kbd {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--bg-elevated);
+  font: inherit;
+  font-size: var(--text-caption);
+}
+@media (max-width: 1100px) {
+  .toolbar__search span {
+    display: none;
+  }
 }
 .toolbar__actions {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-xs);
+}
+/* At the end of the bar, with or without the scope picker in the middle. */
+.shell:not(.shell--narrow) .toolbar__actions {
+  grid-column: 3;
 }
 .button.is-spinning .icon {
   animation: spin 0.9s linear infinite;
@@ -196,53 +228,176 @@
   overflow: auto;
 }
 
-/* Narrow window: the sidebar is a drawer, the toolbar wraps the scope picker under it. */
+/* A phone: the tab bar replaces the sidebar, the toolbar wraps the scope picker under it. */
 .shell--narrow {
   grid-template-columns: minmax(0, 1fr);
-}
-.shell--narrow .sidebar {
-  position: fixed;
-  inset: 0 auto 0 0;
-  z-index: 30;
-  width: min(280px, 85vw);
-  transform: translateX(-100%);
-  transition: transform var(--duration) var(--ease);
-  box-shadow: var(--shadow-float);
-}
-.shell--narrow.shell--drawer-open .sidebar {
-  transform: none;
-}
-.shell__scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  background: rgba(0, 0, 0, 0.25);
 }
 .shell--narrow .toolbar {
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    'menu title actions'
+    'back title actions'
     'scope scope scope';
+  gap: 0;
   height: auto;
-  row-gap: var(--space-s);
-  padding: var(--space-s) var(--space-s) var(--space-s) var(--space-s);
+  padding: calc(var(--space-xs) + env(safe-area-inset-top)) var(--space-s) var(--space-xs) var(--space-s);
 }
-.shell--narrow .toolbar > .button--icon {
-  grid-area: menu;
+.shell--narrow .toolbar__back {
+  grid-area: back;
+  color: var(--tint);
 }
 .shell--narrow .toolbar__title {
   grid-area: title;
+  padding-left: var(--space-s);
+}
+.shell--narrow .toolbar__about {
+  display: none;
+}
+.tab-bar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding: 0 var(--space-xs) env(safe-area-inset-bottom);
+  border-top: 1px solid var(--separator);
+  background: var(--bg-toolbar);
+}
+.tab-bar__item {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 52px;
+  color: var(--label-secondary);
+  -webkit-tap-highlight-color: transparent;
+}
+.tab-bar__item:active {
+  opacity: 0.6;
+}
+.tab-bar__item.is-active {
+  color: var(--tint);
+}
+.tab-bar__icon {
+  position: relative;
+  display: inline-flex;
+}
+.tab-bar__badge {
+  position: absolute;
+  top: -4px;
+  left: calc(100% - 8px);
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-capsule);
+  background: var(--status-attention-text);
+  color: var(--bg);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+.tab-bar__title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* Pro and Perso on a phone */
+.place-tile {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+.place-tile--large {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-md);
+}
+.space-hub {
+  max-width: 720px;
+  padding: var(--space-l) var(--space-l) var(--space-3xl);
+}
+.space-hub__list {
+  margin-top: var(--space-m);
+}
+.space-hub__list li + li {
+  border-top: 1px solid var(--separator);
+}
+.space-hub__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  min-height: 60px;
+  padding: var(--space-s) 0;
+  color: var(--label);
+}
+.space-hub__row > .icon {
+  flex: none;
+  color: var(--label-secondary);
+}
+.space-hub__row:active {
+  opacity: 0.6;
+}
+.space-hub__text {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+.space-hub__title {
+  font-weight: 500;
+}
+.space-hub__about {
+  font-size: var(--text-subheadline);
+  line-height: 1.35;
+  color: var(--label-secondary);
+}
+.space-hub__count {
+  min-width: 24px;
+  padding: 0 7px;
+  border-radius: var(--radius-capsule);
+  background: var(--fill-tertiary);
+  font-size: var(--text-subheadline);
+  font-weight: 600;
+  line-height: 24px;
+  text-align: center;
+}
+
+/* A detail pane before anything is open */
+.place-intro {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-s);
+  min-height: 70%;
+  padding: var(--space-xl);
+  text-align: center;
+  text-wrap: balance;
+}
+.place-intro .place-tile {
+  margin-bottom: var(--space-xs);
 }
 .shell--narrow .toolbar__actions {
   grid-area: actions;
 }
 .shell--narrow .toolbar__center {
   grid-area: scope;
+  padding: var(--space-xs) 0;
   display: grid;
 }
 .shell--narrow .segmented {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+}
+.shell--narrow .segmented__item {
+  height: 40px;
+}
+/* The screen says its own title: the bar does not repeat it. */
+.shell--narrow .shell__main:has(main h1:not(.visually-hidden, .today__sentence)) .toolbar__title .t-headline {
+  visibility: hidden;
 }
 .shell--narrow .shell__banners {
   padding: var(--space-s) var(--space-s) 0;

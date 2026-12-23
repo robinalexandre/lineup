@@ -89,7 +89,7 @@
   flex: none;
 }
 .goal-card__none {
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
   font-size: var(--text-title2);
 }
 .goal-card__body {

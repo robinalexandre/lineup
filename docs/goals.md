@@ -5,7 +5,7 @@
 | **What it does** | You set a few long-term goals (sport sessions, steps a day, active minutes, days with meals noted, a weight or body fat to reach), each over a week, a month or a year. The Activity view shows this week at a glance (sessions, steps and active minutes per day) with a progress ring per goal; the assistant mentions a goal in the briefing only when it is meaningfully behind or just reached. |
 | **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. Data to measure against: sport sessions ([guides.md](guides.md) logs or [health.md](health.md)), Withings for steps, active minutes and body measures, the food journal ([meals.md](meals.md)) for meal days. |
 | **Settings** | `GOALS_ENABLED=true`, `GOALS_DIR`. All of them: [settings.md](settings.md#goals-and-activity). |
-| **Check it works** | In Lineup, open Activity (Perso), add "3 sport sessions a week": the ring fills as sessions are logged. In the chat, "what are my goals?" lists them with where each stands. |
+| **Check it works** | In Lineup, open Activity (Personal), add "3 sport sessions a week": the ring fills as sessions are logged. In the chat, "what are my goals?" lists them with where each stands. |
 | **Verified** | The test suite only, against simulated sources and a simulated app. |
 
 The goals live on the server (`DATA_DIR/goals`, or `GOALS_DIR`, in `goals.json`) and Lineup

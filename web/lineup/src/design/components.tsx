@@ -110,10 +110,9 @@ export function StatusGlyph({
   );
 }
 
-/** A 6 px square (Pro) or circle (Perso), shown in the Tout scope (DESIGN §2.2). */
+/** The item's space in a word, shown in the Tout scope (DESIGN §2.2). */
 export function SpaceMarker({ space }: { space: Space }) {
-  const name = space === 'pro' ? commonCopy.space.pro : commonCopy.space.perso;
-  return <span className={`space-marker space-marker--${space}`} role="img" aria-label={name} title={name} />;
+  return <span className="space-marker t-caption">{space === 'pro' ? commonCopy.space.pro : commonCopy.space.perso}</span>;
 }
 
 // --- ItemRow -------------------------------------------------------------------------------
@@ -206,11 +205,6 @@ export function ItemRow(props: ItemRowProps) {
           <span className="row__context">
             {context.map((part, index) => (
               <span key={index} className="row__part">
-                {index > 0 ? (
-                  <span className="row__sep" aria-hidden="true">
-                    ·
-                  </span>
-                ) : null}
                 <span
                   className={[part.mono ? 't-mono' : '', part.tone ? `tone-text--${part.tone}` : '']
                     .filter(Boolean)
@@ -218,6 +212,11 @@ export function ItemRow(props: ItemRowProps) {
                 >
                   {part.text}
                 </span>
+                {index < context.length - 1 ? (
+                  <span className="row__sep" aria-hidden="true">
+                    ·
+                  </span>
+                ) : null}
               </span>
             ))}
             {capsules.map((capsule) => (

@@ -574,7 +574,7 @@ a.capsule--tint:hover,
   display: flex;
   align-items: center;
   gap: var(--space-s);
-  min-height: 32px;
+  min-height: max(32px, var(--row-compact));
   padding: 0 var(--space-m);
   border: 0;
   border-radius: 6px;

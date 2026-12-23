@@ -21,7 +21,7 @@ final class EnglishTests: XCTestCase {
         let app = launch(tab: "today")
         let bar = app.tabBars.firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 10))
-        for name in ["Today", "Assistant", "Pro", "Perso", "Search"] {
+        for name in ["Today", "Assistant", "Work", "Personal", "Search"] {
             XCTAssertTrue(bar.buttons[name].exists, "no tab \(name): \(bar.debugDescription)")
         }
         XCTAssertFalse(bar.buttons["Aujourd’hui"].exists)
@@ -49,8 +49,8 @@ final class EnglishTests: XCTestCase {
 
     func testTheTabsReadInSpanishAndChinese() {
         let cases = [
-            ("es", "es_ES", ["Hoy", "Pro", "Perso", "Buscar"]),
-            ("zh-Hans", "zh_CN", ["今天", "Pro", "Perso", "搜索"]),
+            ("es", "es_ES", ["Hoy", "Trabajo", "Personal", "Buscar"]),
+            ("zh-Hans", "zh_CN", ["今天", "工作", "个人", "搜索"]),
         ]
         for (language, locale, tabs) in cases {
             let app = launch(tab: "today", language: language, locale: locale)

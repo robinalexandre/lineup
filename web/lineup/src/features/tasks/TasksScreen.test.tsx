@@ -64,7 +64,7 @@ describe('Tâches de Sam', () => {
     expect(colis).toHaveClass('task-row--nested');
     expect(colis.textContent).toContain('dans « Briefing du matin »');
     // Tout mixes both spaces: each row has its marker.
-    expect(within(rowOf('Veille techno')).getByRole('img', { name: 'Pro' })).toBeInTheDocument();
+    expect(within(rowOf('Veille techno')).getByText('Pro')).toBeInTheDocument();
 
     const past = section(/Faites/);
     expect(titles(past)).toEqual([]);

@@ -28,6 +28,7 @@ import {
 } from './handoffsModel';
 import { Markdown } from './Markdown';
 import { ReplyComposer } from './ReplyComposer';
+import { signCommand } from '../settings/trustCommands';
 import { offers } from '../../shared/assistant';
 import { language } from '../../shared/i18n';
 
@@ -39,7 +40,7 @@ export interface HandoffDetailActions {
   edit: () => void;
   sendToAssistant: () => void;
   messageAssistant: () => void;
-  copyCommand: () => void;
+  copyCommand: (command: string) => void;
 }
 
 export function HandoffDetail({
@@ -81,7 +82,9 @@ export function HandoffDetail({
   if (kase === 'openPlain' || kase === 'awaitingAnswer') {
     menu.push({ label: copy.action.cancel, icon: 'close', onSelect: actions.cancel, disabled: readOnly });
   }
-  if (offersCommand) menu.push({ label: copy.action.copyCommand, icon: 'terminal', onSelect: actions.copyCommand });
+  if (offersCommand) {
+    menu.push({ label: copy.action.copyCommand, icon: 'terminal', onSelect: () => actions.copyCommand(resumeCommand(handoff)) });
+  }
   if (offersAssistant) menu.push({ label: copy.action.sendToAssistant, icon: 'paperplane', onSelect: actions.sendToAssistant });
   if (offersAssistantMessage) menu.push({ label: assistantCopy.action, icon: 'paperplane', onSelect: actions.messageAssistant });
   if (menu.length > 0) menu.push('divider');
@@ -121,7 +124,7 @@ export function HandoffDetail({
         now={now}
         sendingToAssistant={sendingToAssistant}
         hasReport={lastReport !== undefined}
-        command={offersCommand ? resumeCommand(handoff) : null}
+        command={offersCommand ? resumeCommand(handoff) : kase === 'awaitingAnswer' && !handoff.signed ? signCommand(handoff.id) : null}
         onReadReport={() => reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
         onCopyCommand={actions.copyCommand}
         onRestore={readOnly ? null : actions.restore}
@@ -234,15 +237,16 @@ function detailLine(handoff: Handoff, now: Date, showsCommand: boolean): string 
     if (!showsCommand) return null;
     return handoff.waits_for_you ? copy.state.fromElsewhereDetail : copy.state.openDetail;
   }
+  const unsigned = showsCommand ? copy.state.unsignedDetail : copy.reply.footnote;
   switch (handoff.status) {
     case 'running': {
       const when = noteMoment(handoff.started, now);
       return when ? copy.state.since(when) : null;
     }
     case 'needs-you':
-      return handoff.signed ? copy.state.needsYouDetail : copy.state.unsignedDetail;
+      return handoff.signed ? copy.state.needsYouDetail : unsigned;
     case 'failed':
-      return handoff.signed ? copy.state.failedDetail : copy.state.unsignedDetail;
+      return handoff.signed ? copy.state.failedDetail : unsigned;
     case 'done': {
       const when = noteMoment(handoff.ended, now);
       return when ? copy.state.ended(when) : null;
@@ -271,7 +275,7 @@ function StateCard({
   hasReport: boolean;
   command: string | null;
   onReadReport: () => void;
-  onCopyCommand: () => void;
+  onCopyCommand: (command: string) => void;
   onRestore: (() => void) | null;
   onSendToAssistant: (() => void) | null;
   onMessageAssistant: (() => void) | null;
@@ -279,12 +283,13 @@ function StateCard({
   const status = itemStatus(handoff);
   const kase = caseOf(handoff);
   const detail = detailLine(handoff, now, command !== null);
+  const copyLabel = kase === 'openPlain' ? copy.action.copyCommand : copy.action.copyApproval;
   return (
     <section className={`state-card${status === 'attention' ? ' state-card--attention' : ''}`} aria-label={headline(handoff, now)}>
       <div className="state-card__line">
         <StatusGlyph status={status} />
         <div className="state-card__text">
-          <p className={`state-card__headline${status === 'attention' ? ' tone-text--attention' : ''}`}>{headline(handoff, now)}</p>
+          <p className={`state-card__headline${status === 'attention' ? ' tone-text--pending' : ''}`}>{headline(handoff, now)}</p>
           {detail ? <p className="t-subheadline">{detail}</p> : null}
           {handoff.assistant_job ? (
             <p className="state-card__assistant t-subheadline">
@@ -299,10 +304,10 @@ function StateCard({
           ) : null}
         </div>
       </div>
-      {kase === 'openPlain' && command ? (
+      {command ? (
         <div className="command-block">
           <span className="t-mono command-block__text">{command}</span>
-          <button type="button" className="button button--icon" aria-label={copy.action.copyCommand} title={copy.action.copyCommand} onClick={onCopyCommand}>
+          <button type="button" className="button button--icon" aria-label={copyLabel} title={copyLabel} onClick={() => onCopyCommand(command)}>
             <Icon name="copy" size={15} />
           </button>
         </div>

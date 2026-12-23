@@ -65,6 +65,7 @@ export function useDevCommands() {
             mode: item.attention ? 'fix' : 'review',
             space: item.space,
           }),
+        diagnose: () => ui.open({ kind: 'delegate', about: { kind: 'pr', id: item.id }, mode: 'diagnose', space: item.space }),
         sendCi: (check?: string) =>
           ui.open({
             kind: 'toSession',

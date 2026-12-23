@@ -107,7 +107,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: 4px;
-  background: var(--status-attention);
+  background: var(--status-pending);
 }
 .state-card__line {
   display: flex;

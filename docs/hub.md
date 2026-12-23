@@ -43,7 +43,8 @@ caller shares one budget, which slows pairing down but weakens nothing.
 
 ## Pro and Perso
 
-The app shows two spaces. The rule set is yours: by default only the reminders of the
+The app shows two spaces, named Work and Personal in English. The settings, the API and these
+docs call them Pro and Perso. The rule set is yours: by default only the reminders of the
 group `work` are Pro and everything else is Perso, until you change it in the app's
 settings or ahead of time in `.env`:
 

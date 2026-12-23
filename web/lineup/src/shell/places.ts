@@ -23,6 +23,8 @@ export interface Place {
   color: string;
   to: string;
   space: Space | null;
+  /** What the place is for, in one line. */
+  readonly about: string;
   /** The part of the server it needs (`GET /about`); none: always there. */
   feature?: Feature;
   /** A place that several parts of the server feed (the business banks): shown when any is offered. */
@@ -63,6 +65,9 @@ export const TODAY: Place = {
   get title() {
     return shellCopy.place.today;
   },
+  get about() {
+    return shellCopy.about.today;
+  },
   icon: 'today',
   color: 'var(--tint)',
   to: paths.today(),
@@ -79,6 +84,9 @@ export const CHAT: Place = {
   get title() {
     return shellCopy.place.chat;
   },
+  get about() {
+    return shellCopy.about.chat;
+  },
   icon: 'chat',
   color: 'var(--assistant-text)',
   to: paths.chat(),
@@ -93,6 +101,9 @@ export const KNOWLEDGE: Place = {
   get title() {
     return shellCopy.place.knowledge;
   },
+  get about() {
+    return shellCopy.about.knowledge;
+  },
   icon: 'knowledge',
   color: 'var(--tint)',
   to: paths.knowledge(),
@@ -106,6 +117,9 @@ export const PORTRAIT: Place = {
   get title() {
     return shellCopy.place.portrait;
   },
+  get about() {
+    return shellCopy.about.portrait;
+  },
   icon: 'portrait',
   color: 'var(--assistant-text)',
   to: paths.portrait(),
@@ -118,6 +132,9 @@ export const DREAMS: Place = {
   feature: 'dreams',
   get title() {
     return shellCopy.place.dreams;
+  },
+  get about() {
+    return shellCopy.about.dreams;
   },
   icon: 'moon',
   color: 'var(--assistant-text)',
@@ -133,6 +150,9 @@ export const PLACES: Place = {
   get title() {
     return shellCopy.place.places;
   },
+  get about() {
+    return shellCopy.about.places;
+  },
   icon: 'places',
   color: 'var(--tint)',
   to: paths.places(),
@@ -147,6 +167,9 @@ export const PRO_PLACES: Place[] = [
     get title() {
       return shellCopy.place.pullRequests;
     },
+    get about() {
+      return shellCopy.about.pullRequests;
+    },
     icon: 'pullRequests',
     color: 'var(--tint)',
     to: paths.pullRequests(),
@@ -159,6 +182,9 @@ export const PRO_PLACES: Place[] = [
     feature: 'dev',
     get title() {
       return shellCopy.place.reviews;
+    },
+    get about() {
+      return shellCopy.about.reviews;
     },
     icon: 'reviews',
     color: 'var(--tint)',
@@ -173,6 +199,9 @@ export const PRO_PLACES: Place[] = [
     get title() {
       return shellCopy.place.pipelines;
     },
+    get about() {
+      return shellCopy.about.pipelines;
+    },
     icon: 'pipelines',
     color: 'var(--tint)',
     to: paths.pipelines(),
@@ -186,6 +215,9 @@ export const PRO_PLACES: Place[] = [
     get title() {
       return shellCopy.place.issues;
     },
+    get about() {
+      return shellCopy.about.issues;
+    },
     icon: 'issues',
     color: 'var(--tint)',
     to: paths.issues(),
@@ -197,6 +229,9 @@ export const PRO_PLACES: Place[] = [
     feature: 'reminders',
     get title() {
       return shellCopy.place.proReminders;
+    },
+    get about() {
+      return shellCopy.about.proReminders;
     },
     icon: 'reminders',
     color: 'var(--domain-reminders)',
@@ -211,6 +246,9 @@ export const PRO_PLACES: Place[] = [
     get title() {
       return shellCopy.place.handoffs;
     },
+    get about() {
+      return shellCopy.about.handoffs;
+    },
     icon: 'handoffs',
     color: 'var(--domain-handoffs)',
     to: paths.handoffs(),
@@ -223,6 +261,9 @@ export const PRO_PLACES: Place[] = [
     feature: 'sessions',
     get title() {
       return shellCopy.place.sessions;
+    },
+    get about() {
+      return shellCopy.about.sessions;
     },
     icon: 'sessions',
     color: 'var(--tint)',
@@ -237,6 +278,9 @@ export const PRO_PLACES: Place[] = [
     get title() {
       return shellCopy.place.proProjects;
     },
+    get about() {
+      return shellCopy.about.proProjects;
+    },
     icon: 'projects',
     color: 'var(--tint)',
     to: paths.projects('pro'),
@@ -249,6 +293,9 @@ export const PRO_PLACES: Place[] = [
     anyOf: ['banking', 'qonto'],
     get title() {
       return shellCopy.place.proBanking;
+    },
+    get about() {
+      return shellCopy.about.proBanking;
     },
     icon: 'bank',
     color: 'var(--tint)',
@@ -266,6 +313,9 @@ export const PERSO_PLACES: Place[] = [
     get title() {
       return shellCopy.place.meals;
     },
+    get about() {
+      return shellCopy.about.meals;
+    },
     icon: 'meals',
     color: 'var(--domain-meals)',
     to: paths.meals(),
@@ -278,6 +328,9 @@ export const PERSO_PLACES: Place[] = [
     feature: 'guides',
     get title() {
       return shellCopy.place.recipes;
+    },
+    get about() {
+      return shellCopy.about.recipes;
     },
     icon: 'recipes',
     color: 'var(--domain-recipes)',
@@ -292,6 +345,9 @@ export const PERSO_PLACES: Place[] = [
     get title() {
       return shellCopy.place.sport;
     },
+    get about() {
+      return shellCopy.about.sport;
+    },
     icon: 'sport',
     color: 'var(--domain-sport)',
     to: paths.sport(),
@@ -304,6 +360,9 @@ export const PERSO_PLACES: Place[] = [
     feature: 'goals',
     get title() {
       return shellCopy.place.activity;
+    },
+    get about() {
+      return shellCopy.about.activity;
     },
     icon: 'goals',
     color: 'var(--domain-sport)',
@@ -318,6 +377,9 @@ export const PERSO_PLACES: Place[] = [
     get title() {
       return shellCopy.place.healthProfile;
     },
+    get about() {
+      return shellCopy.about.healthProfile;
+    },
     icon: 'profile',
     color: 'var(--tint)',
     to: paths.healthProfile(),
@@ -329,6 +391,9 @@ export const PERSO_PLACES: Place[] = [
     feature: 'animal_translation',
     get title() {
       return shellCopy.place.animalTranslation;
+    },
+    get about() {
+      return shellCopy.about.animalTranslation;
     },
     icon: 'paw',
     color: 'var(--domain-meals)',
@@ -342,6 +407,9 @@ export const PERSO_PLACES: Place[] = [
     get title() {
       return shellCopy.place.persoProjects;
     },
+    get about() {
+      return shellCopy.about.persoProjects;
+    },
     icon: 'projects',
     color: 'var(--tint)',
     to: paths.projects('perso'),
@@ -353,6 +421,9 @@ export const PERSO_PLACES: Place[] = [
     feature: 'banking',
     get title() {
       return shellCopy.place.persoBanking;
+    },
+    get about() {
+      return shellCopy.about.persoBanking;
     },
     icon: 'bank',
     color: 'var(--tint)',
@@ -366,6 +437,9 @@ export const PERSO_PLACES: Place[] = [
     get title() {
       return shellCopy.place.guides;
     },
+    get about() {
+      return shellCopy.about.guides;
+    },
     icon: 'guides',
     color: 'var(--domain-guides)',
     to: paths.guides(),
@@ -377,6 +451,9 @@ export const PERSO_PLACES: Place[] = [
     feature: 'reminders',
     get title() {
       return shellCopy.place.persoReminders;
+    },
+    get about() {
+      return shellCopy.about.persoReminders;
     },
     icon: 'reminders',
     color: 'var(--domain-reminders)',
@@ -391,6 +468,9 @@ export const PERSO_PLACES: Place[] = [
     get title() {
       return shellCopy.place.tasks;
     },
+    get about() {
+      return shellCopy.about.tasks;
+    },
     icon: 'tasks',
     color: 'var(--assistant-text)',
     to: paths.tasks(),
@@ -403,6 +483,9 @@ export const PERSO_PLACES: Place[] = [
     get title() {
       return shellCopy.place.mails;
     },
+    get about() {
+      return shellCopy.about.mails;
+    },
     icon: 'envelopeOpen',
     color: 'var(--tint)',
     to: paths.mails(),
@@ -414,6 +497,9 @@ export const PERSO_PLACES: Place[] = [
     feature: 'watches',
     get title() {
       return shellCopy.place.watches;
+    },
+    get about() {
+      return shellCopy.about.watches;
     },
     icon: 'tag',
     color: 'var(--tint)',
@@ -428,6 +514,9 @@ export const SEARCH: Place = {
   get title() {
     return shellCopy.place.search;
   },
+  get about() {
+    return shellCopy.about.search;
+  },
   icon: 'search',
   color: 'var(--tint)',
   to: paths.search(),
@@ -440,6 +529,9 @@ export const SETTINGS: Place = {
   get title() {
     return shellCopy.place.settings;
   },
+  get about() {
+    return shellCopy.about.settings;
+  },
   icon: 'settings',
   color: 'var(--label-secondary)',
   to: paths.settings(),
@@ -451,6 +543,9 @@ export const TIMERS: Place = {
   id: 'timers',
   get title() {
     return shellCopy.place.timers;
+  },
+  get about() {
+    return shellCopy.about.timers;
   },
   icon: 'timers',
   color: 'var(--timer-alarm)',
@@ -469,4 +564,24 @@ export function offered(place: Place): boolean {
 
 export function currentPlace(pathname: string, search: URLSearchParams, state: unknown): Place | undefined {
   return ALL_PLACES.find((place) => place.matches(pathname, search, state));
+}
+
+/** The assistant's own places: a group of the sidebar under its name. */
+export const ASSISTANT_PLACES: Place[] = [CHAT, PORTRAIT, DREAMS];
+
+/** The places of no space that a phone lists in Perso, where its tab bar has no room for them. */
+const PERSO_EXTRAS: Place[] = [KNOWLEDGE, PLACES, PORTRAIT, DREAMS];
+
+/** What a phone's Pro or Perso tab lists. */
+export function hubPlaces(space: Space): Place[] {
+  return (space === 'pro' ? PRO_PLACES : [...PERSO_PLACES, ...PERSO_EXTRAS]).filter(offered);
+}
+
+/** The phone's tab a screen belongs to, when it is one of the two hubs. */
+export function currentHub(pathname: string, search: URLSearchParams, state: unknown): Space | null {
+  if (pathname === paths.space('pro')) return 'pro';
+  if (pathname === paths.space('perso')) return 'perso';
+  const place = currentPlace(pathname, search, state);
+  if (!place) return null;
+  return place.space ?? (PERSO_EXTRAS.includes(place) ? 'perso' : null);
 }

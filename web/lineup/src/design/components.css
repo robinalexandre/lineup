@@ -26,7 +26,7 @@
   padding: 0 5px;
   border-radius: var(--radius-capsule);
   background: var(--tint);
-  color: #fff;
+  color: var(--tint-contrast);
   font-size: 11px;
   font-weight: 600;
   line-height: 18px;
@@ -81,17 +81,8 @@
 }
 
 .space-marker {
-  display: inline-block;
   flex: none;
-  width: var(--dot);
-  height: var(--dot);
-  background: var(--label-secondary);
-}
-.space-marker--pro {
-  border-radius: 1px;
-}
-.space-marker--perso {
-  border-radius: 50%;
+  color: var(--label-secondary);
 }
 
 /* ItemRow (DESIGN §4.1), Mac comfortable density */

@@ -627,7 +627,10 @@ struct TodayInbox: View {
     private func link(_ id: String, _ route: Route?, @ViewBuilder label: () -> some View) -> some View {
         #if os(iOS)
         if let route {
-            PaneLink(value: TodayPaneSelection(rowID: id, route: route), label: label).id(id)
+            // The row has its own padding; the list's on top of it cost a row per screen.
+            PaneLink(value: TodayPaneSelection(rowID: id, route: route), label: label)
+                .listRowInsets(.vertical, 0)
+                .id(id)
         } else {
             label().id(id)
         }

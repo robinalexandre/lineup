@@ -34,7 +34,7 @@ const fr = {
     for: (machine: string) => `pour ${machine}`,
     runsOn: (machine: string) => `s’exécute seul sur ${machine}`,
     runsAlone: 's’exécute seul',
-    toSign: 'à signer sur un ordinateur',
+    toSign: 'à approuver sur un ordinateur',
   },
 
   status: {
@@ -59,7 +59,7 @@ const fr = {
     needsYouDetail: `Le run s’est arrêté sur une question. Réponds en bas${NNBSP}: ta réponse est ajoutée à la note.`,
     failed: (machine: string) => `Échoué sur ${machine}`,
     failedDetail: `Lis le rapport, puis réponds en bas${NNBSP}: ta réponse est ajoutée à la note.`,
-    unsignedDetail: `Non signé${NNBSP}: il ne repart qu’une fois signé sur un ordinateur (handoff.sh sign).`,
+    unsignedDetail: `Pour repartir, il doit d’abord être approuvé sur un ordinateur. Relis la note, puis lance-y cette commande${NNBSP}:`,
     done: (machine: string) => `Terminé sur ${machine}`,
     ended: (when: string) => `Rapport rendu ${when}`,
     queued: (machine: string) => `En attente de ${machine}`,
@@ -112,6 +112,7 @@ const fr = {
     reply: 'Répondre',
     readReport: 'Lire le rapport',
     copyCommand: 'Copier la commande de reprise',
+    copyApproval: 'Copier la commande d’approbation',
     get sendToAssistant() {
       return `Envoyer à ${assistantName()}`;
     },
@@ -134,7 +135,7 @@ const fr = {
     label: (machine: string) => `Réponse pour ${machine}`,
     send: 'Envoyer la réponse',
     sendKey: 'Ctrl Entrée',
-    footnote: 'Ta réponse est ajoutée à la note. Pour relancer le run, signe-le sur un ordinateur (handoff.sh sign), puis réponds de là-bas.',
+    footnote: `Ta réponse est ajoutée à la note, mais ne relance pas le run${NNBSP}: approuve la note sur un ordinateur, puis réponds de là-bas.`,
     oneLine: 'La réponse est envoyée sur une seule ligne.',
   },
 
@@ -188,7 +189,7 @@ const fr = {
     created: 'Handoff créé',
     saved: 'Handoff enregistré',
     replied: 'Réponse ajoutée à la note',
-    commandCopied: 'Commande de reprise copiée',
+    commandCopied: 'Commande copiée',
     sentToAssistant: (job: string) => `${assistantName()} lance le job ${job}`,
     alreadySentToAssistant: (job: string) => `${assistantName()} a déjà le job ${job}`,
     undo: 'Annuler',
@@ -224,7 +225,7 @@ const en: typeof fr = {
     for: (machine: string) => `for ${machine}`,
     runsOn: (machine: string) => `runs by itself on ${machine}`,
     runsAlone: 'runs by itself',
-    toSign: 'to sign on a computer',
+    toSign: 'to approve on a computer',
   },
 
   status: {
@@ -249,7 +250,7 @@ const en: typeof fr = {
     needsYouDetail: 'The run stopped on a question. Answer below: your answer is added to the note.',
     failed: (machine: string) => `Failed on ${machine}`,
     failedDetail: 'Read the report, then answer below: your answer is added to the note.',
-    unsignedDetail: 'Not signed: it only starts again once signed on a computer (handoff.sh sign).',
+    unsignedDetail: 'To start again, it must first be approved on a computer. Read the note, then run this command there:',
     done: (machine: string) => `Done on ${machine}`,
     ended: (when: string) => `Reported ${when}`,
     queued: (machine: string) => `Waiting for ${machine}`,
@@ -302,6 +303,7 @@ const en: typeof fr = {
     reply: 'Answer',
     readReport: 'Read the report',
     copyCommand: 'Copy the pick-up command',
+    copyApproval: 'Copy the approval command',
     get sendToAssistant() {
       return `Send to ${assistantName()}`;
     },
@@ -324,7 +326,7 @@ const en: typeof fr = {
     label: (machine: string) => `Answer for ${machine}`,
     send: 'Send the answer',
     sendKey: 'Ctrl Enter',
-    footnote: 'Your answer is added to the note. To start the run again, sign it on a computer (handoff.sh sign), then answer from there.',
+    footnote: 'Your answer is added to the note, but does not start the run again: approve the note on a computer, then answer from there.',
     oneLine: 'The answer is sent on a single line.',
   },
 
@@ -378,7 +380,7 @@ const en: typeof fr = {
     created: 'Handoff created',
     saved: 'Handoff saved',
     replied: 'Answer added to the note',
-    commandCopied: 'Pick-up command copied',
+    commandCopied: 'Command copied',
     sentToAssistant: (job: string) => `${assistantName()} is starting job ${job}`,
     alreadySentToAssistant: (job: string) => `${assistantName()} already has job ${job}`,
     undo: 'Undo',
@@ -414,7 +416,7 @@ const es: typeof fr = {
     for: (machine: string) => `para ${machine}`,
     runsOn: (machine: string) => `se ejecuta solo en ${machine}`,
     runsAlone: 'se ejecuta solo',
-    toSign: 'por firmar en un ordenador',
+    toSign: 'por aprobar en un ordenador',
   },
 
   status: {
@@ -439,7 +441,7 @@ const es: typeof fr = {
     needsYouDetail: 'La ejecución se detuvo en una pregunta. Responde abajo: tu respuesta se añade a la nota.',
     failed: (machine: string) => `Falló en ${machine}`,
     failedDetail: 'Lee el informe y luego responde abajo: tu respuesta se añade a la nota.',
-    unsignedDetail: 'Sin firmar: solo vuelve a arrancar una vez firmado en un ordenador (handoff.sh sign).',
+    unsignedDetail: 'Para volver a arrancar, primero hay que aprobarlo en un ordenador. Relee la nota y ejecuta allí este comando:',
     done: (machine: string) => `Terminado en ${machine}`,
     ended: (when: string) => `Informe entregado ${when}`,
     queued: (machine: string) => `Esperando a ${machine}`,
@@ -492,6 +494,7 @@ const es: typeof fr = {
     reply: 'Responder',
     readReport: 'Leer el informe',
     copyCommand: 'Copiar el comando para retomar',
+    copyApproval: 'Copiar el comando de aprobación',
     get sendToAssistant() {
       return `Enviar a ${assistantName()}`;
     },
@@ -514,7 +517,7 @@ const es: typeof fr = {
     label: (machine: string) => `Respuesta para ${machine}`,
     send: 'Enviar la respuesta',
     sendKey: 'Ctrl Intro',
-    footnote: 'Tu respuesta se añade a la nota. Para relanzar la ejecución, fírmala en un ordenador (handoff.sh sign) y luego responde desde allí.',
+    footnote: 'Tu respuesta se añade a la nota, pero no relanza la ejecución: aprueba la nota en un ordenador y luego responde desde allí.',
     oneLine: 'La respuesta se envía en una sola línea.',
   },
 
@@ -568,7 +571,7 @@ const es: typeof fr = {
     created: 'Handoff creado',
     saved: 'Handoff guardado',
     replied: 'Respuesta añadida a la nota',
-    commandCopied: 'Comando para retomar copiado',
+    commandCopied: 'Comando copiado',
     sentToAssistant: (job: string) => `${assistantName()} inicia el job ${job}`,
     alreadySentToAssistant: (job: string) => `${assistantName()} ya tiene el job ${job}`,
     undo: 'Deshacer',
@@ -604,7 +607,7 @@ const zh: typeof fr = {
     for: (machine: string) => `给 ${machine}`,
     runsOn: (machine: string) => `在 ${machine} 上自动运行`,
     runsAlone: '自动运行',
-    toSign: '待在电脑上签名',
+    toSign: '待在电脑上批准',
   },
 
   status: {
@@ -629,7 +632,7 @@ const zh: typeof fr = {
     needsYouDetail: '运行因一个问题而停下。在下方回复：你的回复会添加到笔记中。',
     failed: (machine: string) => `在 ${machine} 上失败`,
     failedDetail: '阅读报告，然后在下方回复：你的回复会添加到笔记中。',
-    unsignedDetail: '未签名：只有在电脑上签名后（handoff.sh sign）才会重新开始。',
+    unsignedDetail: '要重新开始，必须先在电脑上批准。请先阅读笔记，再在电脑上运行此命令：',
     done: (machine: string) => `已在 ${machine} 上完成`,
     ended: (when: string) => `报告提交于 ${when}`,
     queued: (machine: string) => `等待 ${machine}`,
@@ -682,6 +685,7 @@ const zh: typeof fr = {
     reply: '回复',
     readReport: '阅读报告',
     copyCommand: '复制接续命令',
+    copyApproval: '复制批准命令',
     get sendToAssistant() {
       return `发送给 ${assistantName()}`;
     },
@@ -704,7 +708,7 @@ const zh: typeof fr = {
     label: (machine: string) => `给 ${machine} 的回复`,
     send: '发送回复',
     sendKey: 'Ctrl Enter',
-    footnote: '你的回复会添加到笔记中。要重新运行，先在电脑上签名（handoff.sh sign），再从那里回复。',
+    footnote: '你的回复会添加到笔记中，但不会重新运行：请先在电脑上批准这条笔记，再从那里回复。',
     oneLine: '回复会以单行发送。',
   },
 
@@ -758,7 +762,7 @@ const zh: typeof fr = {
     created: '交接已创建',
     saved: '交接已保存',
     replied: '回复已添加到笔记',
-    commandCopied: '接续命令已复制',
+    commandCopied: '命令已复制',
     sentToAssistant: (job: string) => `${assistantName()} 正在启动作业 ${job}`,
     alreadySentToAssistant: (job: string) => `${assistantName()} 已有作业 ${job}`,
     undo: '撤销',

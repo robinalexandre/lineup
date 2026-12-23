@@ -105,23 +105,31 @@ current scope). A reminder or an assistant task has "Déplacer vers Pro" or "Dé
 Perso" in its context menu, which writes the key. PRs, runs, issues, sessions and handoffs
 written from a repo have no such action.
 
+The names are French. The spaces read "Work" and "Personal" in English, "Trabajo" and "Personal"
+in Spanish, "工作" and "个人" in Chinese. The code, the hub's API and the settings keep `pro` and
+`perso` in every language.
+
 ### 2.2 The switch
 
 Spaces are **places** (two tabs, two sidebar groups) and a **scope** on the shared
 screens. The tab bar and the sidebar never change with the scope.
 
 - `ScopePicker`: a system segmented control "Tout | Pro | Perso".
-  - iPhone: in the navigation bar of Aujourd'hui and under the search field of Recherche.
-  - Mac: in the toolbar. It scopes Aujourd'hui, search, the palette and the menu bar
-    extra. In Pro scope the PERSO sidebar group collapses, and the reverse. The sidebar
-    never reorders.
+  - iPhone: a full-width row under the title of Aujourd'hui ("Trabajo | Personal" does not fit
+    beside the bar's buttons; an iPad keeps it in the bar) and under the search field of
+    Recherche.
+  - Mac: in the toolbar of Aujourd'hui and Savoir, the lists it changes; ⌘1, ⌘2 and ⌘3 work
+    everywhere. It also scopes search, the palette and the menu bar extra. In Pro scope the
+    PERSO sidebar group collapses, and the reverse. The sidebar never reorders.
+  - Web: in the toolbar of Aujourd'hui, Recherche, Savoir and the assistant's tasks.
+  A list the scope does not change never shows the picker: it would look broken.
 - The scope is remembered (per device). The setting "Au lancement" offers Tout, Pro,
   Perso, or "Le dernier utilisé" (default).
 - **Cross-space dot.** When the scope hides something urgent in the other space (a red
   PR, a ringing timer, a due reminder), the hidden segment carries a 6 pt dot.
   VoiceOver: "Pro, 2 éléments à traiter."
-- **Space marker** in Tout: a 6 pt filled square (Pro) or circle (Perso) in
-  `secondaryLabel`, next to the age. Shape carries the meaning. Label: "Pro" / "Perso".
+- **Space marker** in Tout: the word "Pro" or "Perso" in `secondaryLabel`, next to the age. A
+  widget, with no room for a word, keeps a 6 pt filled square (Pro) or circle (Perso).
 - **Focus filter** (`SetFocusFilterIntent`, "Espace affiché") is the only automatic scope
   change. A Work Focus sets Pro and silences Perso notifications, a personal Focus does
   the reverse. No schedule rule, no location rule (the position Lineup sends the hub,
@@ -201,8 +209,10 @@ when a list and its detail show side by side (§19).
   Edge-swipe back is never overridden.
 - **Now bar** (`tabViewBottomAccessory`): shown on every tab only while something is
   live (a workout run, a cooking stepper, one or more timers). See §7.9.
-- **Compose**: a toolbar `plus` menu on Aujourd'hui, on the two hubs and as Home Screen
-  quick actions: "Nouveau rappel", "Photo du repas", "Noter un repas", "Séance faite",
+- **Compose**: a round prominent `plus` menu above the tab bar, at the trailing edge of
+  Aujourd'hui and of the two hubs, where the thumb is; the list scrolls clear of it. On the
+  folded Duo it is an item of the side strip, already under the thumb, and on iPad a bar item
+  (`composeButton`). Also Home Screen quick actions: "Nouveau rappel", "Photo du repas", "Noter un repas", "Séance faite",
   "Nouveau handoff", "Nouveau minuteur". The Pro hub lists only the Pro entries, the
   Perso hub only the Perso ones. iOS shows at most four Home Screen quick actions, so
   they are "Nouveau rappel", "Photo du repas", "Séance faite" and "Nouveau handoff";
@@ -212,6 +222,24 @@ when a list and its detail show side by side (§19).
   was, "Cet appareil n’est plus appairé." after a `401`; "Nouveau minuteur" is local and
   still opens.
 - **Réglages**: `gearshape` toolbar button on Aujourd'hui, presented as a sheet.
+
+### 3.1.1 A place says what it is for
+
+Every place has a one-line purpose in plain words ("Le travail passé d'un ordinateur à l'autre"),
+`shell.place.<id>.about` on Apple and `shellCopy.about` on the web. A new place comes with one, in
+the four languages. Each device shows it where it has room:
+
+| Device | Where the purpose shows |
+|---|---|
+| iPhone, iPad | Under the list's large title; on the hub's row while there is nothing to count |
+| Mac | Under the heading above the list (the window shows no title); as the sidebar item's tooltip |
+| Web, wide | Under the title in the toolbar; as the sidebar item's tooltip; in the detail pane while nothing is open, with "Choisis un élément dans la liste pour l'ouvrir ici." |
+| Web, phone | On every row of the Pro and Perso tabs |
+
+The web follows how it is used. Wide, it is a work computer with a mouse: the sidebar, "Nouveau"
+and the search field stay in sight in the toolbar. On a phone (760 px and less) it has the
+iPhone's tabs at the bottom, its type sizes and 44 px targets, and the scope picker only on
+Aujourd'hui, Recherche and Savoir.
 
 ### 3.2 Modality (both platforms)
 
@@ -244,7 +272,8 @@ side itself on the Mac, and never draws "Rien de sélectionné": inside the 360 
 that showed the item twice (a squeezed copy beside the real one, each adding its buttons to
 the toolbar) and left half the window empty with nothing open. Sessions did both until #561.
 `MacLayoutSnapshots.testPlacesWithAnItemOpen` keeps one item per kind of place in view.
-Unified toolbar: `ScopePicker`, refresh, search field, `plus` menu, inspector toggle.
+Unified toolbar: `ScopePicker` (Aujourd'hui, Savoir), refresh, search field, the compose menu in words ("Nouveau": a
+list has a `plus` of its own beside it), inspector toggle.
 
 ```
 ┌ Sidebar ────────────┬ List ─────────────────────────┬ Detail ───────────────────────┐
@@ -270,10 +299,14 @@ Unified toolbar: `ScopePicker`, refresh, search field, `plus` menu, inspector to
 └─────────────────────┴───────────────────────────────┴───────────────────────────────┘
 ```
 
-- "Savoir" (§7.12) is one more sidebar item directly under "Aujourd'hui", above the PRO
-  group, with no count. "Assistant" and "Lieux" follow it, no count either: the list column
-  holds the assistant's three screens (each opens in the detail) or the places with their tasks.
-- Sidebar counts mean "needs you", never totals. Nothing pending shows no number.
+- "Discussion" follows "Aujourd'hui" and holds the assistant's pages, folded: "Assistant" (the
+  list column holds its screens, each opening in the detail) and its tasks. On a hub without the
+  chat, "Assistant" takes its place. Then "Savoir" (§7.12) and "Lieux", with no count.
+- The assistant's pages and "Santé" are folded until the user opens them, and the device
+  remembers it (`shell.sidebar.assistant.open`, `shell.sidebar.health.open`). A place reached
+  another way unfolds its group for the time being.
+- Sidebar counts mean "needs you", never totals. Nothing pending shows no number. A folded
+  group's row adds what the places it hides need.
 - "Minuteurs" appears at the sidebar foot only while a timer runs. The last line is the
   sync status ("À jour · 14:32", "Hors ligne · données de 14:32").
 - The detail pane shows together what the iPhone splits into pushes (above 900 pt, the
@@ -668,7 +701,7 @@ nothing around the control moves. VoiceOver hears "En cours".
 
 ## 5. Aujourd'hui
 
-**Layout (iPhone).** `ScopePicker` in the navigation bar. Kicker: the date in lower case
+**Layout (iPhone).** `ScopePicker` under the navigation bar. Kicker: the date in lower case
 ("jeudi 26 novembre", footnote, secondary). Then the **sentence**, in large title bold
 (SF Rounded in Perso scope):
 
@@ -682,13 +715,9 @@ The count animates with a numeric transition. The same sentence is used by the s
 widget and the menu bar popover.
 
 Sections follow, in a plain `List`, each shown only when non-empty, in this order unless
-the device has its own (below):
+the device has its own (below). What the sentence counts comes right under it:
 
-1. **En cours**: the running workout, cooking stepper or timers (one tall row with a
-   countdown, same data as the Now bar), running pipelines with a live elapsed time,
-   handoffs running on a computer.
-2. **Hero** (Perso and Tout scopes): the `PersoHero` card, §7.1.
-3. **À traiter**: at most five rows, then "Tout voir (8)" which pushes the full list.
+1. **À traiter**: at most five rows, then "Tout voir (8)" which pushes the full list.
    Order by severity, then age:
    1. handoffs with status `needs-you` or `failed`;
    2. PRs needing attention;
@@ -718,6 +747,10 @@ the device has its own (below):
      `bell.slash` before its age; VoiceOver adds "Notifications coupées". The mutes and a
      sound per kind of notification (Son / Silencieux) are listed in Réglages ›
      Notifications, for every device (§11.1).
+2. **En cours**: the running workout, cooking stepper or timers (one tall row with a
+   countdown, same data as the Now bar), running pipelines with a live elapsed time,
+   handoffs running on a computer.
+3. **Hero** (Perso and Tout scopes): the `PersoHero` card, §7.1.
 4. **Nouveautés**: unread changes that need no action (a vote, CI went green, an issue
    comment, a finished run, "L’assistant a estimé tes repas"). Every PR (merged and closed
    ones included), issue and run row carries "Marquer comme lu" (`envelope.open`): the
@@ -830,7 +863,9 @@ appears; unread rows then fade from semibold to regular.
 2. **State card**: one sentence, the largest text on the screen (title2): "CI à
    réparer." Then, when they apply: "Conflit avec main.", "Acquittée jusqu'au 2 déc. ·
    rappel créé" with "Réactiver", "De côté depuis le 20 nov. · en attente d'une
-   décision" with "Reprendre".
+   décision" with "Reprendre". Last, the **next step**, the one prominent button of the
+   screen: "Fusionner" when mergeable, "Approuver" on a review request, "Diagnostiquer avec
+   Claude…" when the CI is red, else none. Putting the PR aside is not a next step.
    **Sessions** (#441, only while the hub lists `sessions_pr_links_manual`; placed after CI):
    a card with each session working on the PR (title, "mac · branche", opening its
    transcript) and "Délier" on its trailing edge, or "Aucune session ne travaille sur cette
@@ -851,7 +886,8 @@ appears; unread rows then fade from semibold to regular.
 6. **Description**: first 40 lines, "Afficher tout". Selectable.
 7. **Infos**: "suivie depuis le…", "vérifiée il y a…".
 
-**Action bar** (bottom toolbar on iPhone, toolbar on Mac):
+**Action bar** (bottom toolbar on iPhone, toolbar on Mac), for when the state card is
+scrolled away; its buttons are plain, the card holds the prominent one:
 
 - Primary, by state: "Fusionner" when mergeable (waiting is the merge, no conflict);
   "Approuver" on a review request; otherwise "Acquitter" when it needs attention, else
@@ -1190,7 +1226,7 @@ replies), selectable, in its original language.
 |---|---|
 | Open plain note | "Terminer", "Annuler le handoff", "Lancer sur un ordinateur…" (`play.circle`), "Copier la commande de reprise", and "Envoyer à l’assistant" (`paperplane`) when it names a GitHub repo and was not sent yet |
 | Run note set for later, not started | "Lancer sur un ordinateur…" to change its computer, its time or stop it, "Annuler" |
-| Run note that waits for an answer or failed | A reply composer pinned at the bottom ("Répondre…"), "Terminer". Sending adds the reply but does not queue the run again: the server cannot sign it (API §6.2). Footnote under the composer: "Ta réponse est ajoutée à la note. Pour relancer le run, signe-le sur un ordinateur (handoff.sh sign), puis réponds de là-bas." The note stays in À toi |
+| Run note that waits for an answer or failed | A reply composer pinned at the bottom ("Répondre…"), "Terminer". Sending adds the reply but does not queue the run again: the server cannot sign it (API §6.2). Footnote under the composer: "Ta réponse est ajoutée à la note, mais ne relance pas le run : approuve la note sur un ordinateur, puis réponds de là-bas." The web's state card shows the line that approves it, to copy. The note stays in À toi |
 | Run note the hub signed, or note sent to the assistant, that waits for an answer or failed (`rescopable`) | As above, plus "Relancer avec d'autres réglages…" (`lock.open`) on the state card, in the ellipsis menu and the row's context menu. On a hub without a signing key, only a note sent to the assistant is `rescopable`: its job runs again with the new settings, under the same id |
 | Plain note, or run note the hub signed (`copyable`) | Also "Copier pour un autre dépôt…" (`doc.on.doc`) in the ellipsis menu and the row's context menu |
 | Run note done | "Lire le rapport" (scrolls to it), "Terminer" |
@@ -1254,7 +1290,13 @@ leading to it. On the iPad and the Mac, and on the web at 1100 px and above, a t
 stays on the device (`sessions.listHidden`). The header, the sub-agents strip and the composer keep
 their layout; only the container widens. Sub-agent transcripts keep the list as it was.
 
-**List.** A tree, the same on iPhone, Mac and web (after Orca's sidebar, MIT, stablyai/orca):
+**À toi first.** The sessions that wait for the user open the list, above the filters, the
+plan and the computers: a flat section "À toi", a question before a failure, each row naming its
+repository, branch and computer. A session is in one place only: there, else in "Épinglées",
+else in the tree (`SessionSections` in HubCore, `splitSessions` on the web). No section when
+nothing waits, nor in "Archivées".
+
+**List.** Then a tree, the same on iPhone, Mac and web (after Orca's sidebar, MIT, stablyai/orca):
 **computer** (section header: its symbol, its name, "3 sessions"), then **repository** (a
 folder and the name in monospace; "Hors dépôt" for sessions run outside one), then **worktree
 or branch** (a small status glyph, the most urgent state of its sessions; the branch in
@@ -2981,7 +3023,7 @@ wraps or stacks icon over label).
 - **Sizes**: touch targets 44 × 44 pt minimum; Mac rows 28 pt (compact) or 36 pt
   (comfortable); runner controls 60 pt and an 84 pt main button; stepper buttons 60 pt
   high; effort track 56 pt high; thumbnails 56 pt; status glyph 20 pt; unread dot and
-  space marker 6 pt; ring stroke 9 pt.
+  space marker 6 pt (widgets); ring stroke 9 pt.
 - **Radius (continuous corners)**: 8 (thumbnails, code blocks), 12 (controls, fields,
   small cards), 16 (cards, prompt blocks, images), 22 (hero cards: totals, `PersoHero`,
   runner exercise block), capsule (chips, pills, toasts). Nested radius = outer radius
@@ -3084,7 +3126,8 @@ VoiceOver is speaking.
 - **Colour independence**: glyph and word for every status; the phase is named in the
   ring; the effort number is always shown; gauges state the band in words. Text
   contrast is at least 4.5:1 (pending and ok text use their darker text tokens in
-  light mode). Increased Contrast swaps tinted fills for outlined ones. Differentiate
+  light mode; a row's second line uses `rowSecondary` on iOS, where `secondaryLabel` is
+  about 4:1 on white). `tertiaryLabel` is for chevrons and marks, never for words. Increased Contrast swaps tinted fills for outlined ones. Differentiate
   Without Colour adds a ring to the week-strip dots.
 - **Targets**: 44 × 44 pt on iOS, including round checkboxes and pills (expanded hit
   areas). Every swipe action also exists in the context menu and the detail screen. No

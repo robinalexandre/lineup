@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aboutStore } from '../../shared/assistant';
@@ -40,7 +40,7 @@ describe('Bank accounts in English', () => {
     await screen.findByRole('button', { name: /Normandie/ });
     expect(frenchLeft(document.body, data)).toEqual([]);
     await userEvent.click(screen.getByRole('button', { name: /Normandie/ }));
-    expect(screen.getByRole('radio', { name: 'Personal' })).toBeChecked();
+    expect(within(screen.getByRole('dialog')).getByRole('radio', { name: 'Personal' })).toBeChecked();
     expect(frenchLeft(document.body, data)).toEqual([]);
   });
 });

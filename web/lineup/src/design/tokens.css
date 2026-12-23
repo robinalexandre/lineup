@@ -14,7 +14,7 @@
 
   /* System colours, light */
   --label: #000000;
-  --label-secondary: rgba(60, 60, 67, 0.6);
+  --label-secondary: rgba(60, 60, 67, 0.74);
   --label-tertiary: rgba(60, 60, 67, 0.3);
   --separator: rgba(60, 60, 67, 0.18);
   --separator-strong: rgba(60, 60, 67, 0.29);
@@ -125,7 +125,7 @@
     --fill-selected: rgba(125, 122, 255, 0.24);
 
     --tint: #7d7aff;
-    --tint-contrast: #ffffff;
+    --tint-contrast: #0e0d24;
     --status-attention: #ff453a;
     --status-attention-text: #ff6961;
     --status-pending: #ffd60a;
@@ -146,6 +146,24 @@
     --banner-amber: rgba(255, 214, 10, 0.14);
     --banner-red: rgba(255, 69, 58, 0.16);
     --shadow-float: 0 4px 16px rgba(0, 0, 0, 0.4);
+  }
+}
+
+/* A phone reads from closer and is touched: the iPhone column of §12.2 and its 44 px targets.
+   Fields at 16 px keep iOS from zooming into them. */
+@media (max-width: 760px) {
+  :root {
+    --text-large-title: 30px;
+    --text-title2: 21px;
+    --text-title3: 18px;
+    --text-headline: 16px;
+    --text-body: 16px;
+    --text-subheadline: 14px;
+    --text-footnote: 13px;
+    --text-caption: 12px;
+    --row-compact: 44px;
+    --row-comfortable: 52px;
+    --touch-target: 44px;
   }
 }
 
@@ -174,6 +192,7 @@
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
   :root {
     --tint: #a5a3ff;
+    --tint-contrast: #0e0d24;
     --status-attention: #ff6961;
     --status-attention-text: #ff6961;
     --status-pending: #ffd426;

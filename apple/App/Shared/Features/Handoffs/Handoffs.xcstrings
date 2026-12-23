@@ -2849,25 +2849,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your answer is added to the note. To start the run again, sign it on a computer (handoff.sh sign), then answer from there."
+            "value" : "Your answer is added to the note, but does not start the run again: approve the note on a computer, then answer from there."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu respuesta se añade a la nota. Para relanzar la ejecución, fírmala en un ordenador (handoff.sh sign) y luego responde desde allí."
+            "value" : "Tu respuesta se añade a la nota, pero no relanza la ejecución: aprueba la nota en un ordenador y luego responde desde allí."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ta réponse est ajoutée à la note. Pour relancer le run, signe-le sur un ordinateur (handoff.sh sign), puis réponds de là-bas."
+            "value" : "Ta réponse est ajoutée à la note, mais ne relance pas le run : approuve la note sur un ordinateur, puis réponds de là-bas."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的回复会添加到笔记中。要重新运行，先在电脑上签名（handoff.sh sign），再从那里回复。"
+            "value" : "你的回复会添加到笔记中，但不会重新运行：请先在电脑上批准这条笔记，再从那里回复。"
           }
         }
       }
@@ -3458,25 +3458,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "to sign on a computer"
+            "value" : "to approve on a computer"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "por firmar en un ordenador"
+            "value" : "por aprobar en un ordenador"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "à signer sur un ordinateur"
+            "value" : "à approuver sur un ordinateur"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "待在电脑上签名"
+            "value" : "待在电脑上批准"
           }
         }
       }
@@ -4299,25 +4299,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not signed: it only starts again once signed on a computer (handoff.sh sign)."
+            "value" : "To start again, it must first be approved on a computer (handoff.sh sign)."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sin firmar: solo vuelve a arrancar una vez firmado en un ordenador (handoff.sh sign)."
+            "value" : "Para volver a arrancar, primero hay que aprobarlo en un ordenador (handoff.sh sign)."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non signé : il ne repart qu’une fois signé sur un ordinateur (handoff.sh sign)."
+            "value" : "Non signé : il ne repart qu’une fois approuvé sur un ordinateur (handoff.sh sign)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未签名：只有在电脑上签名后（handoff.sh sign）才会重新开始。"
+            "value" : "要重新开始，必须先在电脑上批准（handoff.sh sign）。"
           }
         }
       }

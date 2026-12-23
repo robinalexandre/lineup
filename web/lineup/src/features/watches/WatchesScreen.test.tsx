@@ -65,7 +65,7 @@ describe('Veilles', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.getAllByTestId('sparkline').length).toBeGreaterThan(1);
-    expect(screen.getAllByText('Nouveau').length).toBe(bike.groups.flatMap((g) => g.offers).filter((o) => o.new).length);
+    expect(within(main()).getAllByText('Nouveau').length).toBe(bike.groups.flatMap((g) => g.offers).filter((o) => o.new).length);
     expect(screen.getByTestId('site-any')).toHaveTextContent('Tous les sites');
     expect(main().textContent).toContain('elle n’achète rien');
     await waitFor(() => expect(writes(calls).map((call) => call.path)).toContain(`/hub/v1/watches/${bike.id}/seen`));

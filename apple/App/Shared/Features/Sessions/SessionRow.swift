@@ -80,7 +80,7 @@ struct SessionRow: View {
                 Image(systemName: "arrow.turn.down.right")
             }
             .font(.hub.rowContext)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
         }
     }
 
@@ -106,7 +106,7 @@ struct SessionRow: View {
                     .lineLimit(1)
             }
             .font(.hub.rowContext)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
         }
     }
 
@@ -144,11 +144,11 @@ struct SessionRow: View {
                 Chip(agent, tone: .neutral, size: .small).fixedSize()
             }
             if session.isPinned {
-                Image(systemName: "pin.fill").font(.hub.rowContext).foregroundStyle(.secondary)
+                Image(systemName: "pin.fill").font(.hub.rowContext).foregroundStyle(Color.hub.rowSecondary)
                     .accessibilityHidden(true)
             }
             if session.hasNote == true {
-                Image(systemName: "note.text").font(.hub.rowContext).foregroundStyle(.secondary)
+                Image(systemName: "note.text").font(.hub.rowContext).foregroundStyle(Color.hub.rowSecondary)
                     .accessibilityHidden(true)
             }
         }
@@ -166,7 +166,7 @@ struct SessionRow: View {
                 Image(systemName: SessionsCopy.phaseSymbol(of: session))
             }
             .font(.hub.rowContext)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .accessibilityElement(children: .combine)
         }
     }
@@ -181,7 +181,7 @@ struct SessionRow: View {
                 Image(systemName: "flag.checkered")
             }
             .font(.hub.rowContext)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
         }
     }
 
@@ -193,9 +193,10 @@ struct SessionRow: View {
     private var contextView: some View {
         Text(contextString)
             .font(.hub.rowContext)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-            .truncationMode(.middle)
+            // A long branch is cut in its middle, but never what the session waits for.
+            .truncationMode(SessionsCopy.liveStatus(of: session)?.status == .attention ? .tail : .middle)
     }
 
     @ViewBuilder
@@ -204,7 +205,7 @@ struct SessionRow: View {
            prompt != session.displayTitle {
             Text(prompt)
                 .font(.hub.rowContext)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
@@ -223,7 +224,7 @@ struct SessionRow: View {
                 Image(systemName: "arrow.turn.down.right")
             }
             .font(.hub.rowContext)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
         }
     }
 
@@ -240,7 +241,7 @@ struct SessionRow: View {
             Text(line)
                 .font(.hub.meta)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 .help(usageHelp)
         }
@@ -271,7 +272,7 @@ struct SessionRow: View {
             }
         }
         .font(.hub.meta)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.hub.rowSecondary)
         .lineLimit(1)
         .fixedSize()
     }
@@ -309,8 +310,12 @@ struct SessionRow: View {
                 var piece = AttributedString(ref)
                 piece.inlinePresentationIntent = .code
                 result += piece
-            case .text(let text), .status(let text, _):
+            case .text(let text):
                 result += AttributedString(text)
+            case .status(let text, let status):
+                var piece = AttributedString(text)
+                if status == .attention || status == .failed { piece.foregroundColor = status.textColor }
+                result += piece
             }
         }
         return result

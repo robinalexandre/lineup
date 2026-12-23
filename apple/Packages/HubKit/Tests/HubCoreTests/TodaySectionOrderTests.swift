@@ -9,8 +9,8 @@ struct TodaySectionOrderTests {
 
     @Test func eachScopeListsTheSectionsItCanShow() {
         #expect(Section.defaultOrder(for: .all) == Section.allCases)
-        #expect(Section.defaultOrder(for: .pro) == [.running, .attention, .news, .sinceYesterday, .today, .resume, .ready])
-        #expect(Section.defaultOrder(for: .perso) == [.running, .hero, .attention, .news, .today, .ready])
+        #expect(Section.defaultOrder(for: .pro) == [.attention, .running, .news, .sinceYesterday, .today, .resume, .ready])
+        #expect(Section.defaultOrder(for: .perso) == [.attention, .running, .hero, .news, .today, .ready])
         #expect(TodaySectionOrder().sections(in: .pro) == Section.defaultOrder(for: .pro))
         #expect(TodaySectionOrder().isDefault(in: .all))
     }
@@ -29,7 +29,7 @@ struct TodaySectionOrderTests {
     @Test func unknownIdsAreDroppedWhenRead() throws {
         let json = Data(#"{"pro": {"order": ["ready", "widgets", "attention"], "hidden": ["news", "later"]}, "maison": {"order": ["ready"]}}"#.utf8)
         let order = try JSONDecoder().decode(TodaySectionOrder.self, from: json)
-        #expect(order.sections(in: .pro) == [.running, .ready, .attention, .news, .sinceYesterday, .today, .resume])
+        #expect(order.sections(in: .pro) == [.ready, .attention, .running, .news, .sinceYesterday, .today, .resume])
         #expect(order.isHidden(.news, in: .pro))
         #expect(order.isDefault(in: .all))
         #expect(try JSONDecoder().decode(TodaySectionOrder.self, from: Data("[]".utf8)) == TodaySectionOrder())
@@ -38,7 +38,7 @@ struct TodaySectionOrderTests {
     @Test func eachScopeKeepsItsOwnOrder() throws {
         var order = TodaySectionOrder()
         order.move(fromOffsets: [4], toOffset: 0, in: .perso)
-        #expect(order.sections(in: .perso) == [.today, .running, .hero, .attention, .news, .ready])
+        #expect(order.sections(in: .perso) == [.today, .attention, .running, .hero, .news, .ready])
         #expect(order.isDefault(in: .all))
         #expect(order.isDefault(in: .pro))
         order.setHidden(true, .news, in: .pro)
@@ -53,11 +53,11 @@ struct TodaySectionOrderTests {
     @Test func movesFollowListOnMove() {
         var order = TodaySectionOrder()
         order.move(fromOffsets: [0], toOffset: 3, in: .perso)
-        #expect(order.sections(in: .perso) == [.hero, .attention, .running, .news, .today, .ready])
+        #expect(order.sections(in: .perso) == [.running, .hero, .attention, .news, .today, .ready])
+        order.move(.attention, by: -1, in: .perso)
+        #expect(order.sections(in: .perso) == [.running, .attention, .hero, .news, .today, .ready])
         order.move(.running, by: -1, in: .perso)
-        #expect(order.sections(in: .perso) == [.hero, .running, .attention, .news, .today, .ready])
-        order.move(.hero, by: -1, in: .perso)
-        #expect(order.sections(in: .perso).first == .hero)
+        #expect(order.sections(in: .perso).first == .running)
         order.move(fromOffsets: [1], toOffset: 0, in: .perso)
         #expect(order.isDefault(in: .perso))
     }
@@ -80,7 +80,7 @@ struct TodaySectionOrderTests {
         order.move(.ready, by: -7, in: .all)
         order.setHidden(true, .news, in: .all)
         let layout = TodayLayout(overview: overview, scope: .all, now: Fixtures.now, timeZone: Fixtures.timeZone, hasHero: true, order: order)
-        #expect(layout.sections == [.ready, .running, .hero, .attention, .today, .resume])
+        #expect(layout.sections == [.ready, .attention, .running, .hero, .today, .resume])
     }
 
     @Test func anEmptySectionKeepsItsPlace() {

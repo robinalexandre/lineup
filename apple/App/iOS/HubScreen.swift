@@ -42,10 +42,8 @@ struct HubScreen: View {
                         .accessibilityAddTraits(.isHeader)
                 }
             }
-            ToolbarItem(placement: .primaryAction) {
-                ComposeMenu(space: space)
-            }
         }
+        .composeButton(space: space)
         .safeAreaBar(edge: .top) { offlineBanner }
         .refreshable { await model.userRefresh(space) }
         .task(id: model.pairing) { await model.refreshHub(space, ifOlderThan: AppModel.freshFor) }
@@ -77,7 +75,7 @@ struct HubScreen: View {
             if model.guides.state.error?.isConnectivity == true, model.guides.state.value != nil {
                 Text(ShellCopy.string("shell.hub.offline_perso"))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .padding(.top, Spacing.xs)
             }
         }
@@ -173,7 +171,7 @@ struct HubRow: View {
             if summary.count > 0 {
                 Text(summary.count, format: .number)
                     .font(.hub.number(.subheadline))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .contentTransition(.numericText(value: Double(summary.count)))
                     .accessibilityHidden(true)
             }
@@ -218,7 +216,7 @@ struct HubRow: View {
     private func summaryLabel(_ text: String) -> some View {
         Text(text)
             .font(.hub.rowContext)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
             .truncationMode(.tail)
             .contentTransition(.opacity)

@@ -32,6 +32,8 @@ import { focusedRowId, useScreenKeys } from '../../shared/keys';
 import { notesErrorMessage } from '../../shared/notesErrors';
 import { useScope } from '../../shared/scope';
 import { useToast } from '../../shared/toast';
+import { useNewParam } from '../../shared/useNewParam';
+import { PlaceIntro } from '../../shell/PlaceIntro';
 import { handoffMessage, type AssistantDraft } from '../assistant/message';
 import { SendToAssistantDialog } from '../assistant/SendToAssistantDialog';
 import { handoffsCopy as copy } from './copy';
@@ -162,6 +164,8 @@ export function HandoffsScreen() {
     }
     return false;
   });
+
+  useNewParam(Boolean(data) && !readOnly, () => setCreating(true));
 
   const notes = data?.sources.notes;
   const freshness = notes ? { source: 'notes' as const, value: notes } : null;
@@ -318,7 +322,7 @@ export function HandoffsScreen() {
           edit: () => setEditing(selected.id),
           sendToAssistant: () => actions.sendToAssistant(selected),
           messageAssistant: () => setAssistantDraft(handoffMessage(selected)),
-          copyCommand: () => actions.copyCommand(selected),
+          copyCommand: actions.copyCommand,
         }}
       />
     )
@@ -331,7 +335,7 @@ export function HandoffsScreen() {
       </ListSection>
     </div>
   ) : (
-    <EmptyState>{commonCopy.nothingSelected}</EmptyState>
+    <PlaceIntro />
   );
 
   return (

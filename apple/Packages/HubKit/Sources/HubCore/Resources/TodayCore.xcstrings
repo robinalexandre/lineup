@@ -1264,7 +1264,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Failing"
+            "value" : "Failed"
           }
         },
         "es" : {
@@ -1438,7 +1438,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waiting for your go"
+            "value" : "Needs your approval"
           }
         },
         "es" : {
@@ -1496,7 +1496,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Asks for your go"
+            "value" : "Needs your approval"
           }
         },
         "es" : {

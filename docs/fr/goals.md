@@ -1,6 +1,6 @@
 ---
 source: docs/goals.md
-source-sha256: b9ceb0ec54727f4cf67679570244f2f1938ba32aafc90a723b5b460e3da438ee
+source-sha256: 0437de2ff33081a486df9eee5428e00a534c9b53238d1d82f6c11efac5afab73
 ---
 
 # Objectifs et activité

@@ -32,13 +32,16 @@ enum SessionsCopy {
     /// the list's own computer, repository and branch headers (`placed`), the state alone.
     static func context(of session: SessionSummary, placed: Bool = false) -> [ItemRow<EmptyView>.Part] {
         var parts: [ItemRow<EmptyView>.Part] = []
+        // What it waits for leads: after a long branch it would be the part that is cut.
+        let live = liveStatus(of: session)
+        if let live, live.status == .attention { parts.append(.status(live.words, live.status)) }
         if !placed {
             if let place = session.place { parts.append(.ref(place)) }
             if let branch = session.branch, !branch.isEmpty { parts.append(.ref(branch)) }
             parts.append(.text(session.machine))
         }
-        if let live = liveStatus(of: session) {
-            parts.append(.status(live.words, live.status))
+        if let live {
+            if live.status != .attention { parts.append(.status(live.words, live.status)) }
         } else if let state = session.state, knownStates.contains(state) {
             parts.append(.status(named("sessions.row.state.\(state)"), ItemStatus(WorkStatus(sessionState: state))))
         }

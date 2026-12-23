@@ -316,14 +316,31 @@ struct SessionsList: View {
     @AppStorage(SessionFolds.storageKey) private var folds = SessionFolds()
 
     var body: some View {
+        let sections = store.state.value.map {
+            SessionSections($0.sessions, archivedOnly: store.filter.archivedOnly, status: remote.workStatus(of:))
+        }
         SessionsSelectableList(selection: $selection) {
-            filterRow
-            PlanUsageRow()
-            SessionStatsRow()
-            ComputersRow()
-            RacesEntry()
-            if let banner { banner.sessionsBannerRow() }
-            content
+            // What waits for the user before anything else, whatever computer it runs on.
+            if let waiting = sections?.waiting, !waiting.isEmpty {
+                Section {
+                    ForEach(waiting) { session in
+                        SessionLinkRow(session: session)
+                            .listRowInsets(.vertical, 0)
+                    }
+                } header: {
+                    Text(StatusGroup.needsYou.title)
+                        .accessibilityIdentifier("SessionsWaiting")
+                }
+            }
+            Section {
+                filterRow
+                PlanUsageRow()
+                SessionStatsRow()
+                ComputersRow()
+                RacesEntry()
+                if let banner { banner.sessionsBannerRow() }
+            }
+            content(sections)
         }
     }
 
@@ -343,18 +360,18 @@ struct SessionsList: View {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(_ sections: SessionSections?) -> some View {
         switch store.state {
         case .empty:
             SessionsSkeletonRows(count: 6)
         case .failed(let error, nil):
             failure(error)
         default:
-            if let page = store.state.value {
+            if let page = store.state.value, let sections {
                 if page.sessions.isEmpty {
                     emptyRow
                 } else {
-                    rows(page)
+                    rows(page, sections)
                     footer(page)
                 }
             }
@@ -396,22 +413,18 @@ struct SessionsList: View {
     /// level (DESIGN §6.7). The next page is read when the list's end comes in view: in a tree
     /// the oldest session is not the last row.
     @ViewBuilder
-    private func rows(_ page: SessionsPage) -> some View {
-        // An archived session leaves the list at once; the pinned ones open it (`sessions_manage`).
-        let archivedOnly = store.filter.archivedOnly
-        let shown = page.sessions.filter { $0.isArchived == archivedOnly }
-        let pinned = archivedOnly ? [] : shown.filter(\.isPinned)
-        let tree = SessionTree(archivedOnly ? shown : shown.filter { !$0.isPinned }, status: remote.workStatus(of:))
-        if !pinned.isEmpty {
+    private func rows(_ page: SessionsPage, _ sections: SessionSections) -> some View {
+        if !sections.pinned.isEmpty {
             Section {
-                ForEach(pinned) { session in
+                ForEach(sections.pinned) { session in
                     SessionLinkRow(session: session)
+                        .listRowInsets(.vertical, 0)
                 }
             } header: {
                 Text(SessionsCopy.string("sessions.manage.pinned.header"))
             }
         }
-        ForEach(tree.computers) { computer in
+        ForEach(sections.tree.computers) { computer in
             Section {
                 if !folds.contains(.computer(computer.id)) {
                     ForEach(computer.repos) { repo in

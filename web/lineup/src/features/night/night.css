@@ -29,14 +29,14 @@
   justify-items: start;
   gap: var(--space-s);
   padding: var(--space-l) 0;
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
 }
 .night-card__dreamt {
   display: grid;
   gap: var(--space-s);
 }
 .night__line--dropped .t-body {
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
   text-decoration: line-through;
 }
 .night__line--edited .t-body {

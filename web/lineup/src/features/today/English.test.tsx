@@ -108,7 +108,7 @@ describe('the Perso hero in English', () => {
   it('offers the next session', async () => {
     at(AFTERNOON);
     openApp('perso');
-    const card = await screen.findByRole('region', { name: 'Featured in Perso' });
+    const card = await screen.findByRole('region', { name: 'Featured in Personal' });
     await waitFor(() => expect(card).toHaveTextContent('Next session'));
     expect(within(card).getByRole('link', { name: /Start/ })).toBeInTheDocument();
     expect(frenchLeft(document.querySelector('.today')!, data)).toEqual([]);
@@ -117,7 +117,7 @@ describe('the Perso hero in English', () => {
   it('asks for the meal of the window', async () => {
     at(LUNCH);
     openApp('perso', { 'GET /hub/v1/meals': { body: { ...fixtures.mealsEmpty, date: '2026-11-26' } } });
-    const card = await screen.findByRole('region', { name: 'Featured in Perso' });
+    const card = await screen.findByRole('region', { name: 'Featured in Personal' });
     await waitFor(() => expect(card).toHaveTextContent('Lunch?'));
     expect(within(card).getByRole('link', { name: 'Log a meal' })).toBeInTheDocument();
     expect(frenchLeft(document.querySelector('.today')!, data)).toEqual([]);

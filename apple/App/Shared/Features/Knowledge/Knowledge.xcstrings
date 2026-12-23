@@ -971,13 +971,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unlock the Pro space to read this note."
+            "value" : "Unlock the Work space to read this note."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desbloquea el espacio Pro para leer esta nota."
+            "value" : "Desbloquea el espacio Trabajo para leer esta nota."
           }
         },
         "fr" : {
@@ -989,7 +989,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "解锁 Pro 空间即可阅读此笔记。"
+            "value" : "解锁工作空间即可阅读此笔记。"
           }
         }
       }

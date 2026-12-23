@@ -65,13 +65,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Move to Perso"
+            "value" : "Move to Personal"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mover a Perso"
+            "value" : "Mover a Personal"
           }
         },
         "fr" : {
@@ -83,7 +83,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "移到 Perso"
+            "value" : "移到“个人”"
           }
         }
       }
@@ -94,13 +94,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Move to Pro"
+            "value" : "Move to Work"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mover a Pro"
+            "value" : "Mover a Trabajo"
           }
         },
         "fr" : {
@@ -112,7 +112,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "移到 Pro"
+            "value" : "移到“工作”"
           }
         }
       }

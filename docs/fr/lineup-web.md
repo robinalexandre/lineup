@@ -1,6 +1,6 @@
 ---
 source: docs/lineup-web.md
-source-sha256: 23e59e348fc4f076b5367b812a4b2d98662481ffa09a8872a9b728f406cbe81f
+source-sha256: 6e012c58fd5675ca618f3d264e8e56c695c58516324c7c5175a84223649ccdc6
 ---
 
 # Lineup sur le web
