@@ -10,7 +10,9 @@ Two tools per organisation named in ``QONTO_TRANSFERS``:
 
 A proof counts for one draft: it is asked for that draft by name, only the conversation's
 latest draft can be sent, only once it was shown, and only in a later message. So neither a
-changed transfer nor one prepared in the same breath as the answer can use it.
+changed transfer nor one prepared in the same breath as the answer can use it. In the Lineup
+app the draft waits on a card of its own, where the proof is given (hub_proof.py): the model
+never sees the answer.
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ from typing import Any
 
 from lineup_agent.autonomy import counterparty_key
 from lineup_agent.i18n import strings
-from lineup_agent.tools.base import Tool, ToolContext, ToolError
+from lineup_agent.tools.base import Tool, ToolContext, ToolError, park_for_proof
 from lineup_agent.tools.connectors import Connector
 from lineup_agent.tools.mcp_client import Unavailable, Unreachable
 from lineup_agent.tools.qonto import Qonto, _day, _find
@@ -184,7 +186,7 @@ class TransferRules:
 
     def shown(self, ctx: ToolContext, organisation: str, draft_id: str) -> Draft:
         """The conversation's draft, when it is the one named, still valid, and was shown to
-        the user before the message this request answers."""
+        the user before the message this request answers, or proved on its card."""
         draft = self.drafts.get(ctx.conversation.id)
         if (
             draft is None
@@ -196,6 +198,8 @@ class TransferRules:
                 "This draft expired, was already used or was replaced: nothing was requested. "
                 "Prepare the transfer again and let the user check it."
             )
+        if ctx.proved:
+            return draft
         if draft.id not in ctx.conversation.shown_transfers or ctx.conversation.turn <= draft.turn:
             raise ToolError(
                 "The user has not seen this draft and its question yet: end your reply now, "
@@ -206,6 +210,9 @@ class TransferRules:
 
 class Transfers:
     """One organisation's transfer requests."""
+
+    # What a card in the app runs on the user's proof (build_transfer_tools).
+    request_tool: Tool
 
     def __init__(self, qonto: Qonto, rules: TransferRules, language: str) -> None:
         self.q, self.rules = qonto, rules
@@ -362,8 +369,22 @@ class Transfers:
             expires=self.rules.clock() + DRAFT_SECONDS,
         )
         shown = await self._shown(draft)
+        if ctx.proof_cards:
+            self.rules.keep(ctx.conversation.id, draft)
+            return await park_for_proof(
+                self.request_tool,
+                {"draft": draft.id},
+                ctx,
+                kind="transfer",
+                action=self._s.proof_transfer,
+                seconds=DRAFT_SECONDS,
+                text=shown,
+            )
         ask = self.rules.codes.ask(draft.purpose)
         self.rules.keep(ctx.conversation.id, draft)
+        # A card of an earlier draft, from a newer app in the same thread, can't run any more.
+        cards = [p for p in ctx.conversation.proposals if (p.proof or {}).get("kind") == "transfer"]
+        ctx.conversation.decline(cards)
         # One draft at a time: an earlier one of this reply is neither shown nor usable.
         ctx.actions[:] = [a for a in ctx.actions if a.get("type") != TRANSFER_ACTION]
         ctx.actions.append({"type": TRANSFER_ACTION, "id": draft.id, "summary": shown})
@@ -377,20 +398,40 @@ class Transfers:
             "proof and stop.",
         }
 
+    async def describe_request(self, args: dict[str, Any]) -> str:
+        draft = next((d for d in self.rules.drafts.values() if d.id == args.get("draft")), None)
+        if draft is None:
+            raise ToolError("This draft expired or was replaced: prepare the transfer again.")
+        return self._s.qonto_transfer_summary.format(
+            label=self.q.label,
+            amount=draft.amount,
+            beneficiary=draft.beneficiary,
+            iban=grouped(draft.iban),
+        )
+
     async def request(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         rules = self.rules
+        if ctx.proof_cards and not ctx.proved:
+            raise ToolError(
+                "In this chat the user proves it is them on the transfer's card, never in "
+                "words: point them to it, or prepare the transfer again if it expired."
+            )
         draft = rules.shown(ctx, self.q.name, str(args.get("draft") or "").strip())
         rules.check_limits(draft.amount)
-        code = str(args.get("code") or "").strip()
-        if not code:
-            ask = rules.codes.ask(draft.purpose)
-            # Answered from the next message only: this one may hold a code given for the door.
-            rules.keep(ctx.conversation.id, replace(draft, turn=ctx.conversation.turn))
-            return {"requested": False, "ask": ask, "note": "Ask, then end your reply."}
-        digits = "".join(code.split())
-        if digits.isdigit() and digits not in "".join(filter(str.isalnum, ctx.own_words)):
-            raise ToolError("This code is not in the user's message: ask them for the current one.")
-        rules.codes.check(code, draft.purpose)
+        if not ctx.proved:
+            code = str(args.get("code") or "").strip()
+            if not code:
+                ask = rules.codes.ask(draft.purpose)
+                # Answered from the next message only: this one may hold a code given for the
+                # door.
+                rules.keep(ctx.conversation.id, replace(draft, turn=ctx.conversation.turn))
+                return {"requested": False, "ask": ask, "note": "Ask, then end your reply."}
+            digits = "".join(code.split())
+            if digits.isdigit() and digits not in "".join(filter(str.isalnum, ctx.own_words)):
+                raise ToolError(
+                    "This code is not in the user's message: ask them for the current one."
+                )
+            rules.codes.check(code, draft.purpose)
         # Used once, whatever happens next, and counted before it leaves: an answer lost on
         # the way must not make room for a second request.
         del rules.drafts[ctx.conversation.id]
@@ -423,6 +464,7 @@ class Transfers:
         return {
             "requested": True,
             "approve_at": APPROVE_AT,
+            "card_note": self._s.qonto_transfer_requested.format(link=APPROVE_AT),
             "note": "No money was sent: the request waits for the user's approval in Qonto. "
             "Say so, with the link.",
         }
@@ -445,6 +487,24 @@ def build_transfer_tools(connectors: list[Connector], rules: TransferRules) -> l
     for connector in connectors:
         transfers = Transfers(Qonto(connector), rules, connector.language)
         p, who = connector.name, f"{connector.label}, a Qonto business account"
+        transfers.request_tool = Tool(
+            name=f"{p}_request_transfer",
+            description=(
+                f"{who}: create in Qonto the request for the transfer the user just "
+                "checked, once they prove it is them. Takes the draft's id and, as `code`, "
+                "their answer. It sends no money: they approve the request in Qonto."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"draft": {"type": "string"}, "code": CODE_SCHEMA},
+                "required": ["draft"],
+            },
+            handler=transfers.request,
+            describe=transfers.describe_request,
+            needs_clean_turn=True,
+            needs_user_request=True,
+            never_park=True,
+        )
         tools += [
             Tool(
                 name=f"{p}_prepare_transfer",
@@ -478,22 +538,6 @@ def build_transfer_tools(connectors: list[Connector], rules: TransferRules) -> l
                 never_park=True,
                 secret_args=frozenset({"iban"}),
             ),
-            Tool(
-                name=f"{p}_request_transfer",
-                description=(
-                    f"{who}: create in Qonto the request for the transfer the user just "
-                    "checked, once they prove it is them. Takes the draft's id and, as `code`, "
-                    "their answer. It sends no money: they approve the request in Qonto."
-                ),
-                input_schema={
-                    "type": "object",
-                    "properties": {"draft": {"type": "string"}, "code": CODE_SCHEMA},
-                    "required": ["draft"],
-                },
-                handler=transfers.request,
-                needs_clean_turn=True,
-                needs_user_request=True,
-                never_park=True,
-            ),
+            transfers.request_tool,
         ]
     return tools

@@ -203,6 +203,7 @@ from lineup_agent.hub_pr_threads import router as hub_pr_threads_router
 from lineup_agent.hub_pr_threads import run_forever as run_thread_resolves
 from lineup_agent.hub_projects import router as hub_projects_router
 from lineup_agent.hub_projects import step_reminders
+from lineup_agent.hub_proof import router as hub_proof_router
 from lineup_agent.hub_push import PushCenter
 from lineup_agent.hub_push import router as hub_push_router
 from lineup_agent.hub_qonto import build_board as qonto_board
@@ -4660,6 +4661,9 @@ def with_waiting(
             header = s.waiting_header
         else:
             header = s.waiting_in_card if conv.taps_only else s.waiting_in_poll
+            proofs = {p.number for p in conv.proposals if p.proof}
+            if proofs.issuperset(p["number"] for p in proposals):
+                header = s.waiting_for_proof
         lines += ["", header] if lines else [header]
         lines += [
             f"{p['number']}. {p['summary']}"
@@ -4957,6 +4961,10 @@ def start_app_chat(app: FastAPI, settings: Settings, http: httpx.AsyncClient) ->
         speaker=speaker,
     )
     app.state.hub_features.add("chat")
+    # What a proof card checks the user's code with (hub_proof.py); None: no such card.
+    app.state.unlock_codes = unlock_codes(settings)
+    if app.state.unlock_codes is not None:
+        app.state.hub_features.add("proof_cards")
     log.info("hub chat: on")
     return chat
 
@@ -5510,6 +5518,7 @@ app.include_router(hub_browser_exits_router)
 app.include_router(hub_watches_router)
 app.include_router(hub_location_router)
 app.include_router(hub_passkeys_router)
+app.include_router(hub_proof_router)
 # Before the sessions' own routes: /sessions/remote is no session id.
 app.include_router(hub_session_changes_router)
 app.include_router(hub_worktree_manage_router)

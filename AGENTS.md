@@ -169,6 +169,9 @@ src/lineup_agent/
   hub_passkeys.py   the web app's passkeys (WebAuthn): enrolled right after pairing only,
                     the check that gives the step-up token a browser needs to read past
                     positions (docs/hub-api.md §2.7)
+  hub_proof.py      the user's proof on an action's own card in the app: a code, or a
+                    signature by the device's Face ID / Touch ID key (docs/hub-api.md
+                    §2.12, §20.5)
   hub_backup.py     python -m lineup_agent.hub_backup: a consistent tar of
                     HUB_DIR (docs/hub.md) and of the notes' repository (KB_STORE_DIR); a
                     new file kept there goes in FILES, REBUILT or LEFT_OUT
@@ -307,7 +310,9 @@ This is a standing rule for every change:
 - There is one mechanism for "this waits for the user's go": the registry parks the call
   and `main.with_waiting` lists it under the reply. Don't build another one in a tool.
   What asks for the user's proof (`tools/unlock_codes.py`: the door, the car, a transfer
-  request) is not a go: it is never parked, and a transfer's proof names its draft.
+  request) is not a go: it never waits for a yes, and a transfer's proof names its draft.
+  Only in the app's own thread, for an app that draws the card, it waits minutes on
+  `base.park_for_proof`, and runs once `hub_proof.py` checked the proof given there.
 - New settings go in `config.py`, `.env.example` (with a comment, in its feature's
   block) and `docs/settings.md`: `tests/test_docs.py` fails otherwise. Ask for them in
   `scripts/setup.py` if a new user needs them.

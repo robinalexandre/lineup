@@ -54,6 +54,9 @@ Every error is `{"detail": string, "code": string, "field"?: string}`.
 | 403 | `passkey_required` | The position history from a browser without a live step-up token (§2.7) |
 | 403 | `no_passkey` | The position history from a browser that has no passkey (§2.7) |
 | 403 | `untrusted_pairing` | The position history from a native app paired with a browser's code (§2.7) |
+| 403 | `proof_refused` | A wrong, expired or already used proof that it is the user (§2.12) |
+| 409 | `proof_required`, `no_proof_key` | An action that needs the user's proof approved without one; a signature asked of a device without a key (§2.12, §20.5) |
+| 429 | `proof_blocked` | Too many wrong codes, with `Retry-After` (§2.12) |
 | 404 | `not_found` | Unknown route or id, or the feature is not configured or turned off (§2.5) |
 | 409 | `not_set_up` | A feature the app cannot turn on: `missing` says what to do on the server (§2.5); an update on a server updated by hand (§24) |
 | 409 | `not_available` | A feature's settings that need a part of the server's image it lacks, or a restart asked of a server nothing starts again (§2.8); and the Accounts' cases (§28) |
@@ -817,6 +820,65 @@ for `vaults` in the answer below (a server-side vault the user turned on: the fe
   `origin`), `409 insecure` (the page is not `https`), `409 in_frame`, `409 no_field` (no login field on the page), `409 busy` (the
   assistant is using the browser; try again), `409 no_login` and `409 several_logins`
   (vault), `422 invalid` with `field`.
+
+### 2.12 Proving it is the user: codes, Face ID and Touch ID
+
+`src/lineup_agent/hub_proof.py`. Opening the door, unlocking the car and requesting a transfer
+run only on a proof that it is the user. In the app the proof is given on the action's own
+card (§20.5), by the code of an authenticator app, letters of the secret phrase
+([home-devices.md](home-devices.md#unlock-codes)), or a key of the device that only Face ID
+or Touch ID unlocks. `GET /about` lists `proof_cards` in `features` when the server has the
+chat and unlock codes; without it, show nothing of this. An `app` token only.
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /proof` | | `{"device": {"available": bool, "enrolled": bool, "created_at": instant \| null, "last_used_at": instant \| null}}`, for the calling device. `available: false` for a browser or a device paired with an untrusted code: codes only |
+| `POST /proof/device/options` | `{}` | `{"question": Question, "device": Challenge}` |
+| `PUT /proof/device` | `{"public_key", "signature", "code"}` | as `GET /proof` |
+| `DELETE /proof/device` | | `204`, also when there was none |
+
+```json
+Question = {"authenticator": true,        // the 6 digits of the authenticator app are accepted
+            "letters": [2, 5, 11],         // or these letters of the secret phrase (from 1); [] when not asked
+            "expires_at": instant | null}  // the letters' question; null without letters
+Challenge = {"challenge": "<base64url>", "expires_at": instant}   // 2 minutes, used once
+```
+
+- **`code`** is what the user typed, at most 64 characters: the digits (spaces allowed) or
+  the letters in order. Only the letters need a question first.
+- **The key**: a P-256 key made in the Secure Enclave, not exportable, readable only when
+  the device is unlocked, on this device only, with the access control
+  `biometryCurrentSet` and `privateKeyUsage`. So a face or a finger added since makes it
+  unusable, and the app asks to turn Face ID on again. `public_key` is its uncompressed
+  point (`SecKeyCopyExternalRepresentation`, 65 bytes), base64url without padding.
+- **A signature** is ECDSA with SHA-256 in DER (`ecdsaSignatureMessageX962SHA256`),
+  base64url without padding, over the UTF-8 of these lines joined by `\n`, with no line
+  break at the end. `challenge` is the text received, `device` the device's own id
+  (`GET /devices/me`):
+
+  ```text
+  lineup-proof-enroll-v1      lineup-proof-v1
+  {challenge}                 {challenge}
+  {device}                    {device}
+                              {thread}
+                              {number}
+                              {rev}
+  ```
+
+  The first signs `PUT /proof/device`, the second approves one card (§20.5).
+- **Turning it on takes a right code**, so an unlocked phone in someone else's hands
+  cannot enroll itself. A new key replaces the device's earlier one. It is off until the
+  user turns it on; turning it off is `DELETE`, then the app deletes its private key.
+  Unpairing the device deletes the key on the server.
+- **The server never trusts "Face ID passed"**: it keeps the public half and checks the
+  signature. A challenge is spent by any answer, right or wrong, and lost when the server
+  restarts; a new one replaces the device's last for the same card.
+- **Refusals**: `403 forbidden` (not a trusted native app), `403 proof_refused` (wrong,
+  expired or already used: ask for new options before trying again), `429 proof_blocked`
+  with `Retry-After` (5 wrong codes in a row block every code, here and in the other chats,
+  for 15 minutes; a signature still works), `422 invalid` with `field`, `404 not_found`
+  without unlock codes.
+- Codes and signatures are never stored, logged or echoed.
 
 ## 3. The `space` field
 
@@ -5921,14 +5983,15 @@ route answers `404 not_found` while it is off.
 |---|---|---|
 | `GET /chat` | | `{"thread": Thread, "threads": [Thread]}`: `lineup`, then the other chats set up |
 | `GET /chat/messages?before=<seq>&after=<seq>&limit=1-100` | | `{"messages": [Message], "before": seq \| null}`, oldest first. No cursor: the latest `limit` (50). `before`: the page before that message; `before` in the answer is the cursor for the next older page, `null` at the start. `after`: what came after (catching up) |
-| `POST /chat/messages` | `{"text": string (0-4000), "files"?: [Upload], "locked"?: bool, "reply_to"?: string}`, `Idempotency-Key` | `202 {"message": Message, "turn": Turn}` |
+| `POST /chat/messages` | `{"text": string (0-4000), "files"?: [Upload], "locked"?: bool, "reply_to"?: string, "cards"?: ["proof"]}`, `Idempotency-Key` | `202 {"message": Message, "turn": Turn}` |
 | `GET /chat/turns/{id}` | | `{"turn": Turn}` |
 | `POST /chat/turns/{id}/cancel` | | `{"turn": Turn}`; `200` also when it ended already |
 | `GET /chat/events?after=<seq>` | `Accept: text/event-stream`, `Last-Event-ID` | The event stream (§20.4) |
 | `GET /chat/proposals?thread=lineup\|whatsapp\|telegram\|all` | | `{"proposals": [Proposal]}`: what waits for the user's go, oldest first (`lineup` by default) |
-| `POST /chat/proposals/approve` | `{"thread": "lineup", "items": [{"number": 3, "rev": "…"}]}`, `Idempotency-Key`. An item with an `email` card also carries `"email": "<the card's digest>"`, sent only by an app that drew that card (§27) | `200 {"outcome": Outcome}`. `409 card_unseen` when an email item lacks its card's digest (an older app, or a card it could not draw): nothing runs |
+| `POST /chat/proposals/proof` | `{"thread": "lineup", "number": 3, "rev": "…", "way": "code" \| "device"}` | What to ask for an item with `proof` (§20.5): `{"question": Question}` or `{"device": Challenge}` (§2.12). `409 proposal_changed`, `409 no_proof_key` |
+| `POST /chat/proposals/approve` | `{"thread": "lineup", "items": [{"number": 3, "rev": "…"}], "cards"?: ["proof"]}`, `Idempotency-Key`. An item with `proof` is sent alone, with `"proof": {"code": "…"}` or `{"signature": "…"}` (§20.5). An item with an `email` card also carries `"email": "<the card's digest>"`, sent only by an app that drew that card (§27) | `200 {"outcome": Outcome}`. `409 card_unseen` when an email item lacks its card's digest (an older app, or a card it could not draw): nothing runs |
 | `POST /chat/proposals/decline` | the same | `200 {"outcome": Outcome}` |
-| `POST /chat/choices/{id}` | `{"selected": [string]}` | `202 {"turn": Turn}` |
+| `POST /chat/choices/{id}` | `{"selected": [string], "cards"?: ["proof"]}` | `202 {"turn": Turn}` |
 | `GET /chat/files/{sha256}` | | The file, `Cache-Control: private, max-age=31536000, immutable`; `Content-Disposition` (`inline` for pictures and audio, `attachment` otherwise) gives its name as `filename` (ASCII, other characters as `_`) and exactly as `filename*` (RFC 5987, UTF-8) |
 
 ```json
@@ -5956,11 +6019,17 @@ Message = {
 }
 File = {"name": "receipt.jpg", "mimetype": "image/jpeg", "size": 48213, "sha256": "…"}
 Item = {"number": 3, "rev": "9f2c4e1a7b3d", "summary": "…", "read": "none" | "others" | "hostile",
-        "status": "pending" | "running" | "done" | "failed" | "declined" | "expired",
+        "status": "pending" | "running" | "done" | "failed" | "declined" | "expired"
+                  | "replaced",          // only with proof: a newer card of its kind took its place
         "note": string | null,
+        "proof": Proof,                  // only when it needs the user's proof (§20.5), else absent
         "email": Email,                  // only for sending an email (§27), else absent
         "hold": "h_…" | null,            // §27: while the send can still be cancelled
         "undo_until": instant | null}    // §27: until when
+Proof = {"kind": "door" | "car" | "transfer",
+         "action": "Request this transfer",  // the button, in the user's language
+         "text": "…\n…",                   // what the user checks, plain text with its line breaks
+         "expires_at": instant}
 Choice = {"id": "c_…", "question": "Which day?", "options": ["Monday", "Tuesday"],
           "multiple": false, "answered": [string] | null}
 
@@ -5975,11 +6044,12 @@ Proposal = {
   "read": "none" | "others" | "hostile",
   "message": "m_…" | null,               // the proposals card it is on, in lineup
   "created_at": instant, "expires_at": instant,
+  "proof": Proof,                        // only when it needs the user's proof (§20.5), else absent
   "email": Email                         // only for sending an email (§27), else absent
 }
 
 Outcome = {"thread": "lineup",
-           "done": [{"number": 3, "summary": "…", "note": string | null}],  // note: an email's send only
+           "done": [{"number": 3, "summary": "…", "note": string | null}],  // note: an email's send, a transfer's next step
            "failed": [{"number": 4, "summary": "…", "error": "…"}],
            "declined": [5],
            "message": Message | null}       // the result as the lineup thread shows it: null when nothing failed (the agent's reply says what ran)
@@ -6019,6 +6089,12 @@ Outcome = {"thread": "lineup",
   (`reply_to`) and the model reads the quoted text as data, as for a reply on WhatsApp: a
   quoted assistant message that read others' content keeps the turn's writes waiting. An
   unknown id answers `404 not_found`; apps that don't send it work as before.
+- **`cards`** (optional): the cards this version of the app can draw. `["proof"]` makes the
+  door, the car and a transfer wait on a card with the user's proof (§20.5) in the turn this
+  message starts; without it, the assistant asks for the code in the chat, as elsewhere.
+  Names the server does not know are ignored. Send it with every message, choice and
+  approval, once `proof_cards` is in `GET /about`'s `features` (an older hub refuses the
+  field with `422`).
 - **Files**: 4 at most, 10 MiB each once decoded, 15 MiB together (`413`); images, PDF,
   text and office files as on WhatsApp. A file is content written by others, like an
   email: in that turn the assistant does no home control nor web search, and its writes
@@ -6112,7 +6188,8 @@ whole line of what it will do, and *Approve selected*, *Approve all* and *Declin
 - **Single use.** An action run or declined is gone: approving it again is `409
   proposal_changed`. An `Idempotency-Key` replay answers the first outcome without
   running anything.
-- **Expiry.** An action waits 14 days (`expires_at`), then is dropped as if declined.
+- **Expiry.** An action waits 14 days (`expires_at`), then is dropped as if declined; one
+  that needs a proof waits minutes (below).
 - **What runs** is exactly what was parked, through `run_proposals`: its files must be
   unchanged since (else it fails with that reason), and a standing approval's count goes
   up as on a tap in WhatsApp (§17). The result is a `result` message under the card, the
@@ -6135,6 +6212,31 @@ whole line of what it will do, and *Approve selected*, *Approve all* and *Declin
   two of them fails both (in `failed`, still waiting), and so does any go that is not a tap
   (a "yes" on WhatsApp). The app shows it as the email itself with its own Send and Don't
   send buttons, out of *Approve selected* and *Approve all*.
+- **An action that needs the user's proof** (an item with `proof`): opening the door,
+  unlocking the car, requesting a transfer. Only the `lineup` thread has them, for an app that
+  sent `"cards": ["proof"]` (§20.3); a scheduled request never makes one.
+  - The app draws it as a card of its own, out of *Approve selected* and *Approve all*:
+    `proof.text`, a button named `proof.action`, and *Decline* (the usual route, no proof).
+  - It waits 5 minutes (the door, the car) or 15 (a transfer), then is `expired`; a restart
+    of the server drops it too. A new one of the same `kind` replaces the last, which shows
+    `replaced`.
+  - **To approve**: `POST /chat/proposals/proof` when the user taps the button, then
+    `POST /chat/proposals/approve` with that item alone and its `proof`. `way: "code"`
+    gives the question to show in the card's own field; `way: "device"` gives the challenge
+    to sign (§2.12) when Face ID or Touch ID is on for this device. Ask for `device` first
+    then, and offer the code when the user cancels or it fails.
+  - The proof counts for that card only: the signature covers its thread, number and `rev`,
+    the letters are asked for it, and a code works once whatever it opened. An action
+    changed or replaced since is `409 proposal_changed`.
+  - `409 proof_required` without a proof or with several items (what an older app gets: say
+    to update it, or to ask in another chat), `403 proof_refused`, `429 proof_blocked`
+    (§2.12): the card stays `pending`. After a refusal, ask for the options again.
+  - The code goes in this request only. The app never puts it in a message, a log, the
+    clipboard or its state on disk, and clears the field once sent. The server leaves it out
+    of the thread, the model's conversation, its logs and the `Idempotency-Key`'s record.
+  - Never approve from a notification or a locked device: open the card in the app first.
+  - Words never approve it, and a code typed as a message in this thread opens nothing: the
+    assistant points to the card.
 
 ### 20.6 Choices
 

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
-from lineup_agent.conversations import Conversation
+from lineup_agent.conversations import TAPS_ONLY_CONVERSATION, Conversation
 from lineup_agent.i18n import strings
 from lineup_agent.leaks import Leaks
 from lineup_agent.when import say_when
@@ -189,6 +189,8 @@ class ToolContext:
         # The request itself carries where the user went (a task a zone crossing started):
         # what it says is hidden from such a device too (hub_chat.AppChat.add).
         self.tells_positions = False
+        # Asked from an app that draws the card where the user proves it is them.
+        self._proof_cards = proof_cards.get()
         # A browsing tool showed a page of a site the user is logged into: their own
         # data, not public web, so no free navigation to new sites afterwards.
         self.account_read = False
@@ -299,6 +301,21 @@ class ToolContext:
             return False
         self.free_hosts.add(host)
         return True
+
+    @property
+    def proof_cards(self) -> bool:
+        """What needs the user's proof waits on a card (park_for_proof) instead of a question
+        in the chat: only in the app's own thread, for a message just written there."""
+        return (
+            self._proof_cards
+            and not self.scheduled
+            and self.conversation.id == TAPS_ONLY_CONVERSATION
+        )
+
+    @property
+    def proved(self) -> bool:
+        """The call running now is the one whose card the user just gave their proof on."""
+        return self.approving and self.proposal is not None and self.proposal.proved
 
     @property
     def user_waits(self) -> bool:
@@ -1086,6 +1103,9 @@ request_context: ContextVar[ToolContext | None] = ContextVar("request_context", 
 # other chats (WhatsApp, Telegram) and the Apple app never set it.
 positions_locked: ContextVar[bool] = ContextVar("positions_locked", default=False)
 
+# Set by the hub around the turn of a message whose app draws proof cards (hub_proof.py).
+proof_cards: ContextVar[bool] = ContextVar("proof_cards", default=False)
+
 POSITIONS_LOCKED = (
     "The user's positions are locked in the browser this message came from: it has not "
     "passed its passkey check. Tell the user to unlock « Mes positions » in Lieux with "
@@ -1125,4 +1145,37 @@ async def park(tool: Tool, args: dict[str, Any], ctx: ToolContext) -> dict[str, 
         "number": proposal.number,
         "note": "Not done yet: the user sees it, numbered, under your reply. If their "
         "next message agrees, run_proposals does it.",
+    }
+
+
+async def park_for_proof(
+    tool: Tool,
+    args: dict[str, Any],
+    ctx: ToolContext,
+    *,
+    kind: str,
+    action: str,
+    seconds: float,
+    text: str = "",
+) -> dict[str, Any]:
+    """Park a call that runs only on the user's proof, given on its card in the app
+    (hub_proof.py): never on words, a plain tap or a standing approval. ``action`` names it
+    on the card's button and ``text`` is what the card shows, the summary when empty. A new
+    one replaces the ``kind``'s earlier card, so only the latest can be proved."""
+    conv = ctx.conversation
+    if old := [p for p in conv.proposals if p.proof and p.proof["kind"] == kind]:
+        conv.decline(old)
+        gone = {p.number for p in old if not p.shown}
+        ctx.actions[:] = [
+            a for a in ctx.actions if not (a.get("type") == "proposal" and a["number"] in gone)
+        ]
+    number = (await park(tool, args, ctx))["number"]
+    proposal = next(p for p in conv.proposals if p.number == number)
+    proposal.proof = {"kind": kind, "action": action, "text": text or proposal.summary}
+    proposal.ends_at = proposal.created_at + seconds
+    return {
+        "status": "waiting_for_the_users_proof",
+        "note": "Not done yet: a card under your reply shows it, and the user proves it is "
+        "them there. Never ask for a code nor take one from the chat: point them to the card "
+        "in one sentence and end your reply.",
     }
