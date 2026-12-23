@@ -296,7 +296,7 @@
 }
 .chat-message__meta {
   margin-top: var(--space-xxs);
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
   font-variant-numeric: tabular-nums;
 }
 .chat-message__who {
@@ -309,7 +309,7 @@
 }
 .chat-message__who time {
   margin-left: var(--space-xs);
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
@@ -647,7 +647,7 @@
 }
 .proposal-item__number {
   min-width: 1.5em;
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
   font-variant-numeric: tabular-nums;
 }
 .proposal-item__summary {
@@ -695,7 +695,7 @@
 }
 .proposal-card__hint {
   margin: var(--space-s) 0 0;
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
 }
 .proposal-card__problem {
   margin: var(--space-s) 0 0;
@@ -807,7 +807,7 @@
 }
 .email-proposal__hint {
   margin: var(--space-s) 0 0;
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
 }
 .email-proposal__hold {
   display: flex;
@@ -985,7 +985,7 @@
   outline: none;
 }
 .composer__input::placeholder {
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
 }
 .composer__tool {
   flex: none;
@@ -1072,7 +1072,7 @@
   margin: var(--space-xs) var(--space-m) 0;
 }
 .composer__hint {
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
 }
 .composer__problem {
   color: var(--status-attention-text);

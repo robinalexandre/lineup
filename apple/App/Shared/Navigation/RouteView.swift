@@ -19,6 +19,7 @@ struct RouteView: View {
                 FeatureOffView(feature: missing)
             } else {
                 content.proLockInStack(space: route.lockedSpace(reminderSpace: { reminders.reminder(id: $0)?.space }))
+                    .placePurpose(Place.explained(by: route))
             }
         }
         // The one place every screen passes through: its name, never its content, goes to the
@@ -69,6 +70,48 @@ struct RouteView: View {
         }
     }
 }
+
+extension View {
+    /// What the place is for, in one line under its title. The Mac's window shows no title: the
+    /// list wears its own heading there. Savoir fills the window with its map and keeps its bar.
+    @ViewBuilder fileprivate func placePurpose(_ place: Place?) -> some View {
+        #if os(macOS)
+            if let place, place != .knowledge {
+                safeAreaInset(edge: .top, spacing: 0) { PlaceHeading(place: place) }
+            } else {
+                self
+            }
+        #else
+            if let place {
+                navigationSubtitle(place.fallback)
+            } else {
+                self
+            }
+        #endif
+    }
+}
+
+#if os(macOS)
+    private struct PlaceHeading: View {
+        let place: Place
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: Spacing.xxs) {
+                Text(place.title)
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text(place.fallback)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Spacing.l)
+            .padding(.vertical, Spacing.s)
+            .background(.background)
+        }
+    }
+#endif
 
 extension Route {
     /// `.pro` for a screen that shows Pro content only: the Dev lists and items, handoffs,

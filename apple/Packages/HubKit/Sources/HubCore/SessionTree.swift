@@ -35,6 +35,35 @@ public struct SessionFolds: Hashable, Sendable, RawRepresentable {
     }
 }
 
+/// The sessions list from top to bottom (DESIGN §6.7): what waits for the user, flat and most
+/// urgent first, then the pinned ones, then the rest as a tree. A session is in one of them only;
+/// the archived ones are the tree alone.
+public struct SessionSections: Hashable, Sendable {
+    public var waiting: [SessionSummary]
+    public var pinned: [SessionSummary]
+    public var tree: SessionTree
+
+    public init(_ sessions: [SessionSummary], archivedOnly: Bool, status: (SessionSummary) -> WorkStatus) {
+        var rest = sessions.filter { $0.isArchived == archivedOnly }
+        if archivedOnly {
+            waiting = []
+            pinned = []
+        } else {
+            let asking = rest.filter { status($0) == .needsYou }
+            waiting = asking + rest.filter { status($0) == .failed }
+            rest.removeAll { status($0).group == .needsYou }
+            pinned = rest.filter(\.isPinned)
+            rest.removeAll(where: \.isPinned)
+        }
+        tree = SessionTree(rest, status: status)
+    }
+
+    /// The sessions on screen, in order, without the folded groups.
+    public func visibleSessions(_ folds: SessionFolds) -> [SessionSummary] {
+        waiting + pinned + tree.visibleSessions(folds)
+    }
+}
+
 /// The sessions of a list as a tree: computer, then repository, then worktree or branch
 /// (DESIGN §6.7). Every level is ordered by what needs a hand first, then by the latest
 /// activity; the sessions of a branch keep the list's order (newest first). A worker is under its

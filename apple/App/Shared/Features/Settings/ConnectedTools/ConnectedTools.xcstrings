@@ -181,13 +181,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What is Pro or confidential, and the topics you leave out, never leave."
+            "value" : "What is in Work or confidential, and the topics you leave out, never leave."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lo que es Pro o confidencial, y los temas que dejas fuera, nunca salen."
+            "value" : "Lo que está en Trabajo o es confidencial, y los temas que dejas fuera, nunca salen."
           }
         },
         "fr" : {
@@ -1254,7 +1254,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waiting for your go"
+            "value" : "Needs your approval"
           }
         },
         "es" : {

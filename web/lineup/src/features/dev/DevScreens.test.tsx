@@ -244,13 +244,26 @@ describe('PR detail', () => {
       [`POST ${API}/dev/prs/${id}/merge`]: { body: { pr: { ...devFixtures.dev.prs[11], status: 'merged' } } },
     });
     const bar = await within(detail()).findByRole('toolbar');
-    await user.click(within(bar).getByRole('button', { name: 'Fusionner' }));
+    // The one prominent button is in the state card, under what the PR waits for.
+    const [inBar, inCard] = within(detail()).getAllByRole('button', { name: 'Fusionner' });
+    expect(bar).toContainElement(inBar!);
+    expect(inBar).not.toHaveClass('button--primary');
+    expect(inCard!.closest('.dev-state')).not.toBeNull();
+    await user.click(inCard!);
     const dialog = screen.getByRole('alertdialog', { name: `Fusionner widgets #433 dans main${NNBSP}?` });
     expect(writes(calls)).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: 'Fusionner' }));
     await waitFor(() => expect(writes(calls).map((c) => c.path)).toEqual([`${API}/dev/prs/${id}/merge`]));
     expect(writes(calls)[0]!.headers.get('Idempotency-Key')).toMatch(/\S+/);
     expect(await screen.findByText('widgets #433 fusionnée')).toBeInTheDocument();
+  });
+
+  it('offers to diagnose a failed CI from the state card', async () => {
+    const { user } = open(`/pr/${PR}`);
+    const next = await within(detail()).findByRole('button', { name: 'Diagnostiquer avec Claude…' });
+    expect(next.closest('.dev-state')).not.toBeNull();
+    await user.click(next);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
   it('reruns one check from its CI row, after asking', async () => {

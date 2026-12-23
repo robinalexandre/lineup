@@ -36,25 +36,39 @@ public enum ScopeKind: String, CaseIterable, Hashable, Sendable {
     public var isPerso: Bool { self == .perso }
 }
 
-/// A 6 pt filled square (Pro) or circle (Perso) next to the age, in Tout scope. Shape carries
-/// the meaning, so it is drawn in `secondaryLabel`.
+/// The item's space next to the age, in Tout scope: its name, or in a widget, where a word has no
+/// room, a 6 pt filled square (Pro) or circle (Perso).
 public struct SpaceMarker: View {
+    public enum Style: Sendable {
+        case name, shape
+    }
+
     let space: SpaceKind
+    let style: Style
     @ScaledMetric(relativeTo: .caption) private var size = HubSize.dot
 
-    public init(_ space: SpaceKind) {
+    public init(_ space: SpaceKind, style: Style = .name) {
         self.space = space
+        self.style = style
     }
 
     public var body: some View {
-        Group {
-            switch space {
-            case .pro: RoundedRectangle(cornerRadius: size * 0.18, style: .continuous).fill(.secondary)
-            case .perso: Circle().fill(.secondary)
+        switch style {
+        case .name:
+            Text(space.name)
+                .font(.caption)
+                .foregroundStyle(Color.hub.rowSecondary)
+                .fixedSize()
+        case .shape:
+            Group {
+                switch space {
+                case .pro: RoundedRectangle(cornerRadius: size * 0.18, style: .continuous).fill(.secondary)
+                case .perso: Circle().fill(.secondary)
+                }
             }
+            .frame(width: size, height: size)
+            .accessibilityElement()
+            .accessibilityLabel(space.name)
         }
-        .frame(width: size, height: size)
-        .accessibilityElement()
-        .accessibilityLabel(space.name)
     }
 }

@@ -22,6 +22,7 @@ import { focusedRowId, useScreenKeys } from '../../shared/keys';
 import { cookingStore } from '../../shared/persoState';
 import { isRunning, remainingMs, useTimers, type KitchenTimer } from '../../shared/timers';
 import { useToast } from '../../shared/toast';
+import { PlaceIntro } from '../../shell/PlaceIntro';
 import { ProgrammeView } from '../sport/ProgrammeView';
 import { AddMealDialog } from './AddMealDialog';
 import { AskAssistantDialog } from './AskAssistantDialog';
@@ -247,7 +248,7 @@ export function RecipesScreen() {
       </div>
     );
   } else {
-    detailPane = <EmptyState>{commonCopy.nothingSelected}</EmptyState>;
+    detailPane = <PlaceIntro />;
   }
 
   return (

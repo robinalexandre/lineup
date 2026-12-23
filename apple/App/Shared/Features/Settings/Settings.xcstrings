@@ -3450,13 +3450,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro lock: %@"
+            "value" : "Work lock: %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloqueo Pro: %@"
+            "value" : "Bloqueo de Trabajo: %@"
           }
         },
         "fr" : {
@@ -3468,7 +3468,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro 锁：%@"
+            "value" : "工作空间锁：%@"
           }
         }
       }
@@ -5954,13 +5954,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confirm to stop locking the Pro space."
+            "value" : "Confirm to stop locking the Work space."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confirma para dejar de bloquear el espacio Pro."
+            "value" : "Confirma para dejar de bloquear el espacio Trabajo."
           }
         },
         "fr" : {
@@ -5972,7 +5972,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "确认以停止锁定 Pro 空间。"
+            "value" : "确认以停止锁定工作空间。"
           }
         }
       }
@@ -5983,13 +5983,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confirm to lock the Pro space."
+            "value" : "Confirm to lock the Work space."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confirma para bloquear el espacio Pro."
+            "value" : "Confirma para bloquear el espacio Trabajo."
           }
         },
         "fr" : {
@@ -6001,7 +6001,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "确认以锁定 Pro 空间。"
+            "value" : "确认以锁定工作空间。"
           }
         }
       }
@@ -6012,13 +6012,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unlock the Pro space."
+            "value" : "Unlock the Work space."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desbloquear el espacio Pro."
+            "value" : "Desbloquear el espacio Trabajo."
           }
         },
         "fr" : {
@@ -6030,7 +6030,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "解锁 Pro 空间。"
+            "value" : "解锁工作空间。"
           }
         }
       }
@@ -6041,13 +6041,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro space locked"
+            "value" : "Work space locked"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Espacio Pro bloqueado"
+            "value" : "Espacio Trabajo bloqueado"
           }
         },
         "fr" : {
@@ -6059,7 +6059,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro 空间已锁定"
+            "value" : "工作空间已锁定"
           }
         }
       }
@@ -8094,13 +8094,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set in Perso › Health › My profile, the same on all your devices."
+            "value" : "Set in Personal › Health › My profile, the same on all your devices."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se ajustan en Perso › Salud › Mi perfil y son los mismos en todos tus dispositivos."
+            "value" : "Se ajustan en Personal › Salud › Mi perfil y son los mismos en todos tus dispositivos."
           }
         },
         "fr" : {
@@ -8297,13 +8297,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To handle, Pro and Perso"
+            "value" : "To handle, Work and Personal"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Por atender, Pro y Perso"
+            "value" : "Por atender, Trabajo y Personal"
           }
         },
         "fr" : {
@@ -8315,7 +8315,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "待处理，Pro 和 Perso"
+            "value" : "待处理，工作和个人"
           }
         }
       }
@@ -8384,13 +8384,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To handle in Pro"
+            "value" : "To handle in Work"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Por atender en Pro"
+            "value" : "Por atender en Trabajo"
           }
         },
         "fr" : {
@@ -8402,7 +8402,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro 中待处理"
+            "value" : "“工作”中待处理"
           }
         }
       }
@@ -10543,13 +10543,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro groups"
+            "value" : "Work groups"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Grupos Pro"
+            "value" : "Grupos del espacio Trabajo"
           }
         },
         "fr" : {
@@ -10561,7 +10561,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro 分组"
+            "value" : "工作分组"
           }
         }
       }
@@ -14112,13 +14112,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lock the Pro space with %@"
+            "value" : "Lock the Work space with %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloquear el espacio Pro con %@"
+            "value" : "Bloquear el espacio Trabajo con %@"
           }
         },
         "fr" : {
@@ -14130,7 +14130,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用 %@ 锁定 Pro 空间"
+            "value" : "用 %@ 锁定工作空间"
           }
         }
       }
@@ -14141,13 +14141,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Asked when you open the Pro space, then after 5 minutes in the background. Perso stays open."
+            "value" : "Asked when you open the Work space, then after 5 minutes in the background. Personal stays open."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se pide al abrir el espacio Pro y luego tras 5 minutos en segundo plano. Perso sigue abierto."
+            "value" : "Se pide al abrir el espacio Trabajo y luego tras 5 minutos en segundo plano. Personal sigue abierto."
           }
         },
         "fr" : {
@@ -14159,7 +14159,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开 Pro 空间时需要验证，在后台超过 5 分钟后也需要。Perso 保持开放。"
+            "value" : "打开工作空间时需要验证，在后台超过 5 分钟后也需要。个人空间保持开放。"
           }
         }
       }
@@ -14170,13 +14170,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro space"
+            "value" : "Work space"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Espacio Pro"
+            "value" : "Espacio Trabajo"
           }
         },
         "fr" : {
@@ -14188,7 +14188,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro 空间"
+            "value" : "工作空间"
           }
         }
       }
@@ -14257,13 +14257,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set a passcode or Face ID on this device to be able to lock the Pro space."
+            "value" : "Set a passcode or Face ID on this device to be able to lock the Work space."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Configura un código o Face ID en este dispositivo para poder bloquear el espacio Pro."
+            "value" : "Configura un código o Face ID en este dispositivo para poder bloquear el espacio Trabajo."
           }
         },
         "fr" : {
@@ -14275,7 +14275,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在此设备上设置密码或 Face ID，才能锁定 Pro 空间。"
+            "value" : "在此设备上设置密码或 Face ID，才能锁定工作空间。"
           }
         }
       }
@@ -14286,13 +14286,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set a password or Touch ID on this Mac to be able to lock the Pro space."
+            "value" : "Set a password or Touch ID on this Mac to be able to lock the Work space."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Configura una contraseña o Touch ID en este Mac para poder bloquear el espacio Pro."
+            "value" : "Configura una contraseña o Touch ID en este Mac para poder bloquear el espacio Trabajo."
           }
         },
         "fr" : {
@@ -14304,7 +14304,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在这台 Mac 上设置密码或 Touch ID，才能锁定 Pro 空间。"
+            "value" : "在这台 Mac 上设置密码或 Touch ID，才能锁定工作空间。"
           }
         }
       }
@@ -15794,13 +15794,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro groups"
+            "value" : "Work groups"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Grupos Pro"
+            "value" : "Grupos del espacio Trabajo"
           }
         },
         "fr" : {
@@ -15812,7 +15812,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro 分组"
+            "value" : "工作分组"
           }
         }
       }
@@ -15939,13 +15939,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anything that names one of these sites, repositories or computers is filed as Pro: it stays out of the Personal space, out of notifications on this phone and out of what the assistant sums up elsewhere."
+            "value" : "Anything that names one of these sites, repositories or computers is filed as Work: it stays out of the Personal space, out of notifications on this phone and out of what the assistant sums up elsewhere."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Todo lo que nombre uno de estos sitios, repositorios u ordenadores se clasifica como Pro: queda fuera del espacio Personal, de las notificaciones de este teléfono y de lo que el asistente resume en otros sitios."
+            "value" : "Todo lo que nombre uno de estos sitios, repositorios u ordenadores se clasifica como Trabajo: queda fuera del espacio Personal, de las notificaciones de este teléfono y de lo que el asistente resume en otros sitios."
           }
         },
         "fr" : {
@@ -15957,7 +15957,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "凡是提到这些网站、仓库或电脑的内容都会归为工作（Pro）：不会出现在个人空间、这部手机的通知中，也不会出现在助手别处的摘要里。"
+            "value" : "凡是提到这些网站、仓库或电脑的内容都会归为“工作”：不会出现在个人空间、这部手机的通知中，也不会出现在助手别处的摘要里。"
           }
         }
       }
@@ -16258,13 +16258,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No groups: only reminders tied to a place or a computer are Pro."
+            "value" : "No groups: only reminders tied to a place or a computer are in Work."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ningún grupo: solo los recordatorios ligados a un lugar o un ordenador son Pro."
+            "value" : "Ningún grupo: solo los recordatorios ligados a un lugar o un ordenador están en Trabajo."
           }
         },
         "fr" : {
@@ -16276,7 +16276,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有分组：只有关联到地点或电脑的提醒才属于 Pro。"
+            "value" : "没有分组：只有关联到地点或电脑的提醒才属于“工作”。"
           }
         }
       }
@@ -16287,13 +16287,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A reminder from one of these groups counts as Pro, on all your devices."
+            "value" : "A reminder from one of these groups counts as Work, on all your devices."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un recordatorio de uno de estos grupos cuenta como Pro, en todos tus dispositivos."
+            "value" : "Un recordatorio de uno de estos grupos cuenta como Trabajo, en todos tus dispositivos."
           }
         },
         "fr" : {
@@ -16305,7 +16305,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这些分组中的提醒在你的所有设备上都算作 Pro。"
+            "value" : "这些分组中的提醒在你的所有设备上都算作“工作”。"
           }
         }
       }

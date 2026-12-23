@@ -36,6 +36,7 @@ import { agoAge, parseInstant } from '../../shared/format';
 import { useNow } from '../../shared/hooks';
 import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
+import { PlaceIntro } from '../../shell/PlaceIntro';
 import { AssistantProblem, assistantErrorText } from '../settings/AssistantParts';
 import { watchesCopy as copy } from './copy';
 import { WatchDetailPane } from './WatchDetail';
@@ -231,7 +232,7 @@ export function WatchesScreen() {
       </ListSection>
     </div>
   ) : (
-    <EmptyState>{commonCopy.nothingSelected}</EmptyState>
+    <PlaceIntro />
   );
 
   return (

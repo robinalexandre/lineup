@@ -1255,25 +1255,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing selected."
+            "value" : "Pick an item to open it here."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No hay nada seleccionado."
+            "value" : "Elige un elemento para abrirlo aquí."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rien de sélectionné."
+            "value" : "Choisis un élément pour l’ouvrir ici."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "未选择任何内容。"
+            "value" : "选择一项，在此处打开。"
           }
         }
       }
@@ -2902,13 +2902,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "Personal"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "Personal"
           }
         },
         "fr" : {
@@ -2920,7 +2920,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "个人"
           }
         }
       }
@@ -2931,13 +2931,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "Work"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "Trabajo"
           }
         },
         "fr" : {
@@ -2949,7 +2949,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "工作"
           }
         }
       }

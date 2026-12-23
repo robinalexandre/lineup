@@ -191,7 +191,44 @@ struct PullRequestDetailView: View {
                     }
                 }
             }
+            nextStep(pr)
         }
+    }
+
+    /// What moves this PR on, right under the sentence that says what it waits for. Putting it
+    /// aside is not a next step: "Acquitter" stays in the bar.
+    @ViewBuilder
+    private func nextStep(_ pr: PullRequest) -> some View {
+        switch primary(pr) {
+        case .merge:
+            nextStepButton(DevCopy.string("dev.action.merge"), systemImage: "arrow.triangle.merge", onHost: true) {
+                confirmation = .merge(pr.ref, pr.target)
+            }
+        case .approve:
+            nextStepButton(DevCopy.string("dev.action.approve"), systemImage: "checkmark.seal", onHost: true) {
+                confirmation = .approve(pr.ref)
+            }
+        case .acknowledge, .open:
+            if canDiagnose(pr) {
+                nextStepButton(DevCopy.string("dev.action.diagnose"), systemImage: "sparkles") { diagnose(pr) }
+            }
+        }
+    }
+
+    private func nextStepButton(
+        _ title: String, systemImage: String, onHost: Bool = false, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.hub.onTint)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .tint(Color.hub.tint)
+        .disabled(onHost && (isOffline || isWorking))
+        .accessibilityIdentifier("PullRequestNextStep")
     }
 
     private func ackSentence(_ pr: PullRequest) -> String {
@@ -478,7 +515,7 @@ struct PullRequestDetailView: View {
             .padding(.horizontal, Spacing.xs)
     }
 
-    // MARK: Action bar (DESIGN §6.3, §19.4)
+    // MARK: Action bar (DESIGN §6.3, §19.4). The state card holds the one prominent button.
 
     private enum Primary {
         case merge, approve, acknowledge, open
@@ -526,19 +563,16 @@ struct PullRequestDetailView: View {
             }
             .disabled(isOffline)
             .pendingFeedback(isWorking, expecting: .seconds)
-            .devProminent()
         case .approve:
             DevBarButton(DevCopy.string("dev.action.approve"), systemImage: "checkmark.seal") {
                 confirmation = .approve(pr.ref)
             }
             .disabled(isOffline)
             .pendingFeedback(isWorking, expecting: .seconds)
-            .devProminent()
         case .acknowledge:
             DevBarButton(DevCopy.string("dev.action.ack"), systemImage: "bell.slash") {
                 PRActions.acknowledgeNow(pr, actions)
             }
-            .devProminent()
         case .open:
             DevBarButton(pr.isWork ? DevCopy.string("dev.action.open_ado") : DevCopy.string("dev.action.open"), systemImage: "safari") {
                 actions.open(pr.devURL)

@@ -12,7 +12,6 @@ import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import { noteQuery, type KBNoteDetail, type NoteRef } from '../../api/kb';
 import { BASE_PATH, paths } from '../../app/links';
-import { SpaceMarker } from '../../design/components';
 import { commonCopy } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
 import { knowledgeCopy } from './copy';
@@ -127,7 +126,6 @@ export function NoteCard({ id, trail, onClose }: { id: string; trail: Trail; onC
           {typeWord(head.type)}
         </span>
         <span className="kcard__space">
-          <SpaceMarker space={head.space} />
           {commonCopy.space[head.space]}
         </span>
       </CardBar>

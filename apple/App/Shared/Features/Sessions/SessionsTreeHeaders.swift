@@ -22,7 +22,7 @@ struct SessionComputerHeader: View {
             Text(computer.machine)
             Text(count)
                 .monospacedDigit()
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(Color.hub.rowSecondary)
             if isFolded { SessionFoldedStatus(status: computer.status) }
         }
         .textCase(nil)

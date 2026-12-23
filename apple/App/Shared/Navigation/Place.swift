@@ -62,7 +62,9 @@ enum Place: String, Hashable, Sendable, CaseIterable {
     static let proHub: [Place] = [.pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .proProjects, .proBanking, .knowledge, .repos]
     static let persoHub: [Place] = [.health, .guides, .persoReminders, .persoProjects, .tasks, .persoBanking, .knowledge, .animalTranslation, .watches, .mails, .places]
     static let proSidebar: [Place] = [.pullRequests, .reviews, .pipelines, .issues, .proReminders, .handoffs, .sessions, .proProjects, .proBanking, .repos]
-    static let persoSidebar: [Place] = [.guides, .persoReminders, .persoProjects, .tasks, .persoBanking, .animalTranslation, .watches, .mails]
+    static let persoSidebar: [Place] = [.guides, .persoReminders, .persoProjects, .persoBanking, .animalTranslation, .watches, .mails]
+    /// The Mac's assistant group: the first one the hub serves, the others under it.
+    static let assistantSidebar: [Place] = [.chat, .assistant, .tasks]
 
     /// What Santé holds, on every device.
     static let healthPlaces: [Place] = [.meals, .recipes, .sport, .activity, .healthProfile]
@@ -73,7 +75,17 @@ enum Place: String, Hashable, Sendable, CaseIterable {
         self == .assistant ? HubCapabilities.savedAssistantName : ShellCopy.string("shell.place.\(rawValue)")
     }
 
-    /// What the row says when there is nothing to count yet, or the source failed.
+    /// The place whose list `route` is, for the line under its title. Aujourd'hui, the chat and
+    /// the assistant's page draw a header of their own.
+    static func explained(by route: Route) -> Place? {
+        allCases.first { place in
+            ![.today, .chat, .assistant].contains(place)
+                && (place.route() == route || place == .knowledge && Place.parent(of: route) == .knowledge && route.isList)
+        }
+    }
+
+    /// What the place is for: under its title, on its sidebar item, and on its row when there is
+    /// nothing to count yet or the source failed.
     var fallback: String { ShellCopy.string("shell.place.\(rawValue).about") }
 
     var symbol: String {

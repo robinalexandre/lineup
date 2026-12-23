@@ -69,7 +69,7 @@
   font-weight: 500;
 }
 .places-task__note {
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
 }
 .places-task--off .places-task__text {
   opacity: 0.5;

@@ -87,7 +87,6 @@ struct SpacesSettings: View {
 
     private func groupRow(_ group: String, in groups: [String]) -> some View {
         HStack(spacing: Spacing.m) {
-            SpaceMarker(.pro)
             Text(group)
                 .font(.hub.rowTitle)
             Spacer(minLength: Spacing.s)

@@ -25,12 +25,32 @@ final class SessionsListTests: XCTestCase {
         add(shot)
     }
 
+    /// Swipes up until `element` can be tapped: the tree starts under what waits for the user,
+    /// and the list only builds the rows it shows.
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<12 where !(element.exists && element.isHittable) {
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(element.exists && element.isHittable, app.debugDescription)
+    }
+
+    func testWhatWaitsForTheUserOpensTheList() {
+        let app = launch(["-HubFeature", "sessions"])
+        let waiting = app.descendants(matching: .any)["SessionsWaiting"].firstMatch
+        XCTAssertTrue(waiting.waitForExistence(timeout: 15), app.debugDescription)
+        let filter = app.buttons["Automatisations"].firstMatch
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        XCTAssertLessThan(waiting.frame.maxY, filter.frame.minY, "above the filters")
+        snapshot("sessions-waiting-first")
+    }
+
     func testTheTreeFoldsAtEveryLevel() {
         let app = launch(["-HubFeature", "sessions"])
         let computer = app.buttons["SessionsFold.computer.windows"]
         let repo = app.buttons["SessionsFold.repo.shop-api"].firstMatch
         let branch = app.buttons["SessionsFold.branch.feat/payments/refunds"].firstMatch
-        XCTAssertTrue(branch.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.descendants(matching: .any)["SessionsWaiting"].firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+        reveal(branch, in: app)
         XCTAssertEqual(branch.value as? String, "déplié")
         snapshot("sessions-tree-open")
 
@@ -45,12 +65,13 @@ final class SessionsListTests: XCTestCase {
 
         app.terminate()
         app.launch()
-        XCTAssertTrue(computer.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any)["SessionsWaiting"].firstMatch.waitForExistence(timeout: 15))
+        reveal(computer, in: app)
         XCTAssertEqual(computer.value as? String, "replié", "what is folded is remembered")
         computer.tap()
-        XCTAssertTrue(repo.waitForExistence(timeout: 5))
+        reveal(repo, in: app)
         repo.tap()
-        XCTAssertTrue(branch.waitForExistence(timeout: 5))
+        reveal(branch, in: app)
         branch.tap()
         XCTAssertEqual(branch.value as? String, "déplié")
     }

@@ -48,6 +48,27 @@ struct SessionTreeTests {
         #expect(tree.computers[1].repos.map(\.repo) == ["shop-api", "widgets"], "working before idle, whatever the age")
     }
 
+    @Test func whatWaitsForTheUserComesFirstAndOnlyOnce() {
+        var pinned = session("pinned", minutesAgo: 1)
+        pinned.pinned = true
+        var pinnedWaiting = session("pinned-waiting", minutesAgo: 2, state: "waiting")
+        pinnedWaiting.pinned = true
+        var archived = session("archived", minutesAgo: 3, state: "waiting")
+        archived.archived = true
+        let sessions = [
+            session("cut", minutesAgo: 0, state: "cut"), pinned, pinnedWaiting, archived,
+            session("running", minutesAgo: 4, state: "running"), session("asks", on: "windows", minutesAgo: 9, state: "waiting"),
+        ]
+        let sections = SessionSections(sessions, archivedOnly: false) { $0.workStatus }
+        #expect(sections.waiting.map(\.id) == ["pinned-waiting", "asks", "cut"], "a question before a failure")
+        #expect(sections.pinned.map(\.id) == ["pinned"])
+        #expect(sections.tree.computers.flatMap(\.sessions).map(\.id) == ["running"])
+        #expect(sections.visibleSessions(SessionFolds()).map(\.id) == ["pinned-waiting", "asks", "cut", "pinned", "running"])
+        let old = SessionSections(sessions, archivedOnly: true) { $0.workStatus }
+        #expect(old.waiting.isEmpty && old.pinned.isEmpty)
+        #expect(old.visibleSessions(SessionFolds()).map(\.id) == ["archived"])
+    }
+
     @Test func theStatusComesFromTheCaller() {
         let tree = SessionTree([session("a"), session("b", branch: "feat/x")]) { $0.id == "b" ? .failed : .idle }
         #expect(tree.computers[0].repos[0].branches.map(\.status) == [.failed, .idle])

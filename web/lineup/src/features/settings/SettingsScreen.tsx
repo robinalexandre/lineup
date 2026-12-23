@@ -1,9 +1,9 @@
 /**
- * Réglages (DESIGN §9.3): this device, its language and "Déconnecter", the passkeys, the
- * features, the main chats, then the assistant's screens.
+ * Réglages (DESIGN §9.3): what Lineup does, what it is connected to, the assistant's screens,
+ * the main chats and alerts, then this device with its language and, last, "Déconnecter".
  */
 
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { paths } from '../../app/links';
 import { useSession } from '../../auth/session';
@@ -54,6 +54,40 @@ export function SettingsScreen() {
       <h1 className="t-large-title" id="settings-title">
         {copy.title}
       </h1>
+      <LinkGroup title={copy.groupFeatures}>
+        <SettingsLink to={paths.features()} title={copy.features.title} footer={copy.features.linkFooter} />
+        <FollowedReposSettingsLink />
+        <TrackersSettingsLink />
+        <GithubProjectsSettingsLink />
+        {remoteOffered() ? (
+          <SettingsLink to={paths.sessionsSettings()} title={remoteCopy.settings.title} footer={remoteCopy.settings.linkFooter} />
+        ) : null}
+      </LinkGroup>
+      <LinkGroup title={copy.groupConnected}>
+        <SettingsLink to={paths.devices()} title={devicesCopy.title} footer={devicesCopy.linkFooter} />
+        {offers('accounts') ? <SettingsLink to={paths.accounts()} title={accountsCopy.title} footer={accountsCopy.linkFooter} /> : null}
+        {offers('banking') ? <SettingsLink to={paths.banking()} title={bankingCopy.title} footer={bankingCopy.linkFooter} /> : null}
+        {offers('models') ? <SettingsLink to={paths.models()} title={modelsCopy.title} footer={modelsCopy.linkFooter} /> : null}
+        <ToolsSettingsLink />
+      </LinkGroup>
+      {links.length > 0 ? (
+        <LinkGroup title={copy.assistant.title}>
+          {links.map((link) => (
+            <SettingsLink key={link.to} to={link.to} title={link.title} footer={link.footer} />
+          ))}
+        </LinkGroup>
+      ) : null}
+      <MainChannelsSection />
+      <NeedsYouSection />
+      <SessionAlertsSection />
+      <ConfidentialSection />
+      <UpdatesSection />
+      {offers('usage_analytics') ? (
+        <LinkGroup title={usageCopy.title}>
+          <SettingsLink to={paths.usage()} title={usageCopy.title} footer={usageCopy.linkFooter} />
+        </LinkGroup>
+      ) : null}
+      <PasskeysSection />
       <div className="settings__group">
         <h2 className="t-section-header">{copy.thisDevice}</h2>
         <div className="settings__card">
@@ -68,102 +102,28 @@ export function SettingsScreen() {
         </button>
         <p className="t-subheadline">{copy.signOutFooter}</p>
       </div>
-      <PasskeysSection />
-      <div className="settings__group">
-        <h2 className="t-section-header">{devicesCopy.title}</h2>
-        <nav className="settings__links" aria-label={devicesCopy.title}>
-          <Link to={paths.devices()} className="settings__link">
-            <span className="t-headline">{devicesCopy.title}</span>
-            <span className="t-subheadline t-secondary">{devicesCopy.linkFooter}</span>
-            <Icon name="chevronRight" size={14} />
-          </Link>
-        </nav>
-      </div>
-      {offers('accounts') ? (
-        <div className="settings__group">
-          <h2 className="t-section-header">{accountsCopy.title}</h2>
-          <nav className="settings__links" aria-label={accountsCopy.title}>
-            <Link to={paths.accounts()} className="settings__link">
-              <span className="t-headline">{accountsCopy.title}</span>
-              <span className="t-subheadline t-secondary">{accountsCopy.linkFooter}</span>
-              <Icon name="chevronRight" size={14} />
-            </Link>
-          </nav>
-        </div>
-      ) : null}
-      {offers('banking') ? (
-        <div className="settings__group">
-          <h2 className="t-section-header">{bankingCopy.title}</h2>
-          <nav className="settings__links" aria-label={bankingCopy.title}>
-            <Link to={paths.banking()} className="settings__link">
-              <span className="t-headline">{bankingCopy.title}</span>
-              <span className="t-subheadline t-secondary">{bankingCopy.linkFooter}</span>
-              <Icon name="chevronRight" size={14} />
-            </Link>
-          </nav>
-        </div>
-      ) : null}
-      {offers('models') ? (
-        <div className="settings__group">
-          <h2 className="t-section-header">{modelsCopy.title}</h2>
-          <nav className="settings__links" aria-label={modelsCopy.title}>
-            <Link to={paths.models()} className="settings__link">
-              <span className="t-headline">{modelsCopy.title}</span>
-              <span className="t-subheadline t-secondary">{modelsCopy.linkFooter}</span>
-              <Icon name="chevronRight" size={14} />
-            </Link>
-          </nav>
-        </div>
-      ) : null}
-      <div className="settings__group">
-        <h2 className="t-section-header">{copy.features.title}</h2>
-        <nav className="settings__links" aria-label={copy.features.title}>
-          <Link to={paths.features()} className="settings__link">
-            <span className="t-headline">{copy.features.title}</span>
-            <span className="t-subheadline t-secondary">{copy.features.linkFooter}</span>
-            <Icon name="chevronRight" size={14} />
-          </Link>
-          <FollowedReposSettingsLink />
-          <TrackersSettingsLink />
-          <GithubProjectsSettingsLink />
-          <ToolsSettingsLink />
-          {offers('usage_analytics') ? (
-            <Link to={paths.usage()} className="settings__link">
-              <span className="t-headline">{usageCopy.title}</span>
-              <span className="t-subheadline t-secondary">{usageCopy.linkFooter}</span>
-              <Icon name="chevronRight" size={14} />
-            </Link>
-          ) : null}
-          {remoteOffered() ? (
-            <Link to={paths.sessionsSettings()} className="settings__link">
-              <span className="t-headline">{remoteCopy.settings.title}</span>
-              <span className="t-subheadline t-secondary">{remoteCopy.settings.linkFooter}</span>
-              <Icon name="chevronRight" size={14} />
-            </Link>
-          ) : null}
-        </nav>
-      </div>
-      <MainChannelsSection />
-      <NeedsYouSection />
-      <SessionAlertsSection />
-      <ConfidentialSection />
-      <UpdatesSection />
-      {links.length > 0 ? (
-        <div className="settings__group">
-          <h2 className="t-section-header">{copy.assistant.title}</h2>
-          <nav className="settings__links" aria-label={copy.assistant.title}>
-            {links.map((link) => (
-              <Link key={link.to} to={link.to} className="settings__link">
-                <span className="t-headline">{link.title}</span>
-                <span className="t-subheadline t-secondary">{link.footer}</span>
-                <Icon name="chevronRight" size={14} />
-              </Link>
-            ))}
-          </nav>
-        </div>
-      ) : null}
-      <p className="t-secondary">{copy.rest}</p>
     </section>
+  );
+}
+
+function LinkGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="settings__group">
+      <h2 className="t-section-header">{title}</h2>
+      <nav className="settings__links" aria-label={title}>
+        {children}
+      </nav>
+    </div>
+  );
+}
+
+function SettingsLink({ to, title, footer }: { to: string; title: string; footer: string }) {
+  return (
+    <Link to={to} className="settings__link">
+      <span className="t-headline">{title}</span>
+      <span className="t-subheadline t-secondary">{footer}</span>
+      <Icon name="chevronRight" size={14} />
+    </Link>
   );
 }
 

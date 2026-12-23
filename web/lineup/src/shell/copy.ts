@@ -48,9 +48,61 @@ const fr = {
     search: 'Recherche',
     settings: 'Réglages',
   },
+  /** What each place is for, in one line: its toolbar, its row in a hub, its empty pane. */
+  about: {
+    activity: 'Tes objectifs et ta semaine en un coup d’œil',
+    healthProfile: 'Poids, but et objectifs du jour',
+    today: 'Ce qui t’attend, puis ta journée',
+    get chat() {
+      return `Écrire ou parler à ${assistantName()}`;
+    },
+    knowledge: 'Tes notes et leurs liens',
+    get portrait() {
+      return `Ce que ${assistantName()} a retenu de toi, à corriger ou effacer`;
+    },
+    get dreams() {
+      return `Les idées que ${assistantName()} a eues pendant la nuit`;
+    },
+    places: 'Les lieux surveillés, et ce qui se passe quand tu y arrives',
+    pullRequests: 'Tes PR, et ce que chacune attend',
+    reviews: 'Les PR qui attendent ta revue',
+    pipelines: 'Les builds et déploiements que tu suis',
+    issues: 'Les issues que tu suis',
+    proReminders: 'Ce que tu dois te rappeler au travail',
+    handoffs: 'Le travail passé d’un ordinateur à l’autre',
+    sessions: 'Tes sessions de code, sur tous tes ordinateurs',
+    sport: 'Tes programmes et tes séances',
+    animalTranslation: 'Ce que veulent peut-être dire ses sons',
+    meals: 'Tes repas, avec calories et protéines estimées',
+    persoProjects: 'Les longues tâches découpées en étapes',
+    proProjects: 'Les longues tâches découpées en étapes',
+    persoBanking: 'Les soldes et derniers mouvements de tes banques',
+    proBanking: 'Les comptes pro et leurs derniers mouvements',
+    recipes: 'Tes recettes, à suivre en cuisinant',
+    guides: 'Des marches à suivre, une étape à la fois',
+    persoReminders: 'Ce que tu dois te rappeler à la maison',
+    get tasks() {
+      return `Ce que ${assistantName()} fait pour toi, tout seul`;
+    },
+    get mails() {
+      return `Ce que ${assistantName()} fait seul sur tes mails`;
+    },
+    watches: 'Les recherches et les prix que tu suis',
+    timers: 'Tes minuteurs en cours',
+    search: 'Tout Lineup, en une recherche',
+    settings: 'Cet appareil, tes comptes et les fonctions',
+  },
+  compose: {
+    title: 'Nouveau',
+    reminder: 'Rappel',
+    handoff: 'Handoff vers un ordinateur',
+    mealPhoto: 'Photo d’un repas',
+    mealText: 'Repas en quelques mots',
+    timer: 'Minuteur',
+  },
+  tabs: 'Navigation',
+  backTo: (place: string) => `Retour à ${place}`,
   sidebar: 'Barre latérale',
-  showSidebar: 'Afficher la barre latérale',
-  hideSidebar: 'Masquer la barre latérale',
   refresh: 'Actualiser',
   search: 'Rechercher dans Lineup',
   settings: 'Réglages',
@@ -85,8 +137,8 @@ const fr = {
 const en: typeof fr = {
   appName: 'Lineup',
   groups: {
-    pro: 'Pro',
-    perso: 'Perso',
+    pro: 'Work',
+    perso: 'Personal',
     health: 'Health',
   },
   place: {
@@ -124,9 +176,60 @@ const en: typeof fr = {
     search: 'Search',
     settings: 'Settings',
   },
+  about: {
+    activity: 'Your goals and this week at a glance',
+    healthProfile: 'Weight, goal and daily targets',
+    today: 'What’s waiting for you, then your day',
+    get chat() {
+      return `Write or talk to ${assistantName()}`;
+    },
+    knowledge: 'Your notes and how they connect',
+    get portrait() {
+      return `What ${assistantName()} remembers about you, to correct or erase`;
+    },
+    get dreams() {
+      return `Ideas ${assistantName()} had overnight`;
+    },
+    places: 'Places being watched, and what happens when you arrive',
+    pullRequests: 'Your PRs, and what each one is waiting for',
+    reviews: 'PRs waiting for your review',
+    pipelines: 'The builds and deployments you follow',
+    issues: 'The issues you follow',
+    proReminders: 'What you need to remember at work',
+    handoffs: 'Work passed from one computer to another',
+    sessions: 'Your coding sessions, on all your computers',
+    sport: 'Your programmes and workouts',
+    animalTranslation: 'What your animal’s sounds may mean',
+    meals: 'Your meals, with estimated calories and protein',
+    persoProjects: 'Long tasks broken into steps',
+    proProjects: 'Long tasks broken into steps',
+    persoBanking: 'Your banks’ balances and recent movements',
+    proBanking: 'Business accounts and their recent movements',
+    recipes: 'Your recipes, to follow while cooking',
+    guides: 'How-tos, one step at a time',
+    persoReminders: 'What you need to remember at home',
+    get tasks() {
+      return `What ${assistantName()} does for you, by itself`;
+    },
+    get mails() {
+      return `What ${assistantName()} does by itself with your email`;
+    },
+    watches: 'The searches and prices you follow',
+    timers: 'Your running timers',
+    search: 'All of Lineup, in one search',
+    settings: 'This device, your accounts and features',
+  },
+  compose: {
+    title: 'New',
+    reminder: 'Reminder',
+    handoff: 'Handoff to a computer',
+    mealPhoto: 'Photo of a meal',
+    mealText: 'Meal in a few words',
+    timer: 'Timer',
+  },
+  tabs: 'Navigation',
+  backTo: (place: string) => `Back to ${place}`,
   sidebar: 'Sidebar',
-  showSidebar: 'Show the sidebar',
-  hideSidebar: 'Hide the sidebar',
   refresh: 'Refresh',
   search: 'Search Lineup',
   settings: 'Settings',
@@ -162,8 +265,8 @@ const en: typeof fr = {
 const es: typeof fr = {
   appName: 'Lineup',
   groups: {
-    pro: 'Pro',
-    perso: 'Perso',
+    pro: 'Trabajo',
+    perso: 'Personal',
     health: 'Salud',
   },
   place: {
@@ -201,9 +304,60 @@ const es: typeof fr = {
     search: 'Buscar',
     settings: 'Ajustes',
   },
+  about: {
+    activity: 'Tus objetivos y la semana de un vistazo',
+    healthProfile: 'Peso, meta y objetivos del día',
+    today: 'Lo que te espera y, después, tu día',
+    get chat() {
+      return `Escribe o habla con ${assistantName()}`;
+    },
+    knowledge: 'Tus notas y sus enlaces',
+    get portrait() {
+      return `Lo que ${assistantName()} recuerda de ti, para corregir o borrar`;
+    },
+    get dreams() {
+      return `Las ideas que ${assistantName()} tuvo por la noche`;
+    },
+    places: 'Los lugares vigilados y lo que pasa cuando llegas',
+    pullRequests: 'Tus PR y lo que espera cada una',
+    reviews: 'Las PR que esperan tu revisión',
+    pipelines: 'Los builds y despliegues que sigues',
+    issues: 'Las issues que sigues',
+    proReminders: 'Lo que debes recordar en el trabajo',
+    handoffs: 'El trabajo que pasa de un ordenador a otro',
+    sessions: 'Tus sesiones de código, en todos tus ordenadores',
+    sport: 'Tus programas y entrenamientos',
+    animalTranslation: 'Lo que pueden significar los sonidos de tu animal',
+    meals: 'Tus comidas, con calorías y proteínas estimadas',
+    persoProjects: 'Tareas largas divididas en pasos',
+    proProjects: 'Tareas largas divididas en pasos',
+    persoBanking: 'Los saldos y últimos movimientos de tus bancos',
+    proBanking: 'Las cuentas de empresa y sus últimos movimientos',
+    recipes: 'Tus recetas, para seguirlas al cocinar',
+    guides: 'Instrucciones, un paso cada vez',
+    persoReminders: 'Lo que debes recordar en casa',
+    get tasks() {
+      return `Lo que ${assistantName()} hace por ti, sin que lo pidas`;
+    },
+    get mails() {
+      return `Lo que ${assistantName()} hace por su cuenta en tu correo`;
+    },
+    watches: 'Las búsquedas y los precios que sigues',
+    timers: 'Tus temporizadores en marcha',
+    search: 'Todo Lineup, en una búsqueda',
+    settings: 'Este dispositivo, tus cuentas y las funciones',
+  },
+  compose: {
+    title: 'Nuevo',
+    reminder: 'Recordatorio',
+    handoff: 'Handoff a un ordenador',
+    mealPhoto: 'Foto de una comida',
+    mealText: 'Comida en pocas palabras',
+    timer: 'Temporizador',
+  },
+  tabs: 'Navegación',
+  backTo: (place: string) => `Volver a ${place}`,
   sidebar: 'Barra lateral',
-  showSidebar: 'Mostrar la barra lateral',
-  hideSidebar: 'Ocultar la barra lateral',
   refresh: 'Actualizar',
   search: 'Buscar en Lineup',
   settings: 'Ajustes',
@@ -239,8 +393,8 @@ const es: typeof fr = {
 const zh: typeof fr = {
   appName: 'Lineup',
   groups: {
-    pro: 'Pro',
-    perso: 'Perso',
+    pro: '工作',
+    perso: '个人',
     health: '健康',
   },
   place: {
@@ -278,9 +432,60 @@ const zh: typeof fr = {
     search: '搜索',
     settings: '设置',
   },
+  about: {
+    activity: '你的目标与本周概览',
+    healthProfile: '体重、目标和每日目标',
+    today: '等你处理的事，然后是你的一天',
+    get chat() {
+      return `给${assistantName()}发文字或语音`;
+    },
+    knowledge: '你的笔记及其关联',
+    get portrait() {
+      return `${assistantName()}记住的关于你的事，可更正或删除`;
+    },
+    get dreams() {
+      return `${assistantName()}夜里想到的点子`;
+    },
+    places: '关注的地点，以及你到达时会发生什么',
+    pullRequests: '你的 PR，以及每个 PR 在等什么',
+    reviews: '等你审查的 PR',
+    pipelines: '你关注的构建和部署',
+    issues: '你关注的议题',
+    proReminders: '工作中要记得的事',
+    handoffs: '在电脑之间交接的工作',
+    sessions: '你所有电脑上的编程会话',
+    sport: '你的训练计划和训练记录',
+    animalTranslation: '你的动物的声音可能意味着什么',
+    meals: '你的餐食，附估算的热量和蛋白质',
+    persoProjects: '拆分成步骤的长期任务',
+    proProjects: '拆分成步骤的长期任务',
+    persoBanking: '你的银行余额和最近的交易',
+    proBanking: '企业账户和最近的交易',
+    recipes: '你的食谱，边做边看',
+    guides: '操作指南，一步一步来',
+    persoReminders: '家里要记得的事',
+    get tasks() {
+      return `${assistantName()}自动为你做的事`;
+    },
+    get mails() {
+      return `${assistantName()}在你的邮件上自动执行的操作`;
+    },
+    watches: '你关注的搜索和价格',
+    timers: '正在运行的计时器',
+    search: '一次搜索整个 Lineup',
+    settings: '此设备、你的账户和功能',
+  },
+  compose: {
+    title: '新建',
+    reminder: '提醒',
+    handoff: '交接给另一台电脑',
+    mealPhoto: '餐食照片',
+    mealText: '用几个字记录一餐',
+    timer: '计时器',
+  },
+  tabs: '导航',
+  backTo: (place: string) => `返回${place}`,
   sidebar: '侧边栏',
-  showSidebar: '显示侧边栏',
-  hideSidebar: '隐藏侧边栏',
   refresh: '刷新',
   search: '在 Lineup 中搜索',
   settings: '设置',

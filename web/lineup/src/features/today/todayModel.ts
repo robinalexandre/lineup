@@ -68,8 +68,8 @@ export function todayLayout(overview: Overview, scope: Scope, now: Date): TodayL
   const failures = failingSources(overview, scope, now);
   const today = overview.today;
   const sections: TodaySectionId[] = [];
-  if (inScope(overview.running, scope).length > 0) sections.push('running');
   if (attention.length > 0 || failures.length > 0) sections.push('attention');
+  if (inScope(overview.running, scope).length > 0) sections.push('running');
   if (inScope(overview.news, scope).length > 0) sections.push('news');
   if (
     scope !== 'perso' &&

@@ -35,7 +35,7 @@ const row = (title: string) => screen.getByRole('link', { name: new RegExp(title
 describe('Reminders in English', () => {
   it('lists a space’s reminders by section, with the done ones unfolded', async () => {
     open('/reminder?space=perso');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Perso reminders' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Personal reminders' })).toBeInTheDocument();
     await screen.findAllByRole('checkbox');
     expect(screen.getByRole('region', { name: /Now/ })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: /Upcoming/ })).toBeInTheDocument();
@@ -47,9 +47,9 @@ describe('Reminders in English', () => {
     expect(frenchLeft(main(), data())).toEqual([]);
   });
 
-  it('shows Pro with its computer groups', async () => {
+  it('shows Work with its computer groups', async () => {
     open('/reminder?space=pro');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pro reminders' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Work reminders' })).toBeInTheDocument();
     await screen.findAllByRole('checkbox');
     expect(screen.getByRole('heading', { level: 3, name: 'mac only' })).toBeInTheDocument();
     expect(row('Préparer le point').textContent).toContain('done today');
@@ -85,7 +85,7 @@ describe('Reminders in English', () => {
     open('/reminder/2026-11-02-point-equipe');
     const detail = (await screen.findByRole('heading', { level: 2, name: /Préparer le point/ })).closest('article')!;
     expect(detail).toHaveTextContent('Changed on a computer.');
-    expect(within(detail).getByRole('button', { name: 'Move to Perso' })).toBeInTheDocument();
+    expect(within(detail).getByRole('button', { name: 'Move to Personal' })).toBeInTheDocument();
     expect(frenchLeft(main(), data())).toEqual([]);
   });
 

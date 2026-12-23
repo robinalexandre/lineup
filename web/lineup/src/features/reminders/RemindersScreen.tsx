@@ -22,6 +22,8 @@ import { focusedRowId, useScreenKeys } from '../../shared/keys';
 import { notesErrorMessage } from '../../shared/notesErrors';
 import { useScope } from '../../shared/scope';
 import { useToast } from '../../shared/toast';
+import { useNewParam } from '../../shared/useNewParam';
+import { PlaceIntro } from '../../shell/PlaceIntro';
 import { reminderMessage, type AssistantDraft } from '../assistant/message';
 import { SendToAssistantDialog } from '../assistant/SendToAssistantDialog';
 import { remindersCopy as copy } from './copy';
@@ -131,6 +133,7 @@ export function RemindersScreen() {
     return false;
   });
 
+  useNewParam(Boolean(data) && !readOnly, () => setPrompt({ kind: 'new' }));
   const ask = (next: Prompt) => setPrompt(next);
   const close = () => setPrompt(null);
 
@@ -314,7 +317,7 @@ export function RemindersScreen() {
       </ListSection>
     </div>
   ) : (
-    <EmptyState>{commonCopy.nothingSelected}</EmptyState>
+    <PlaceIntro />
   );
 
   return (

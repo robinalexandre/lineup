@@ -167,7 +167,18 @@ function GuideLink({ doc, label }: { doc: string | null | undefined; label: stri
   );
 }
 
-function ToConnectSection({ items, query }: { items: ToConnect[]; query: string }) {
+function ToConnectSection({
+  items,
+  query,
+  groups,
+  onShow,
+}: {
+  items: ToConnect[];
+  query: string;
+  /** The groups on the page: an item of another one has only its guide. */
+  groups: string[];
+  onShow: (group: string) => void;
+}) {
   const words = fold(query).split(/\s+/).filter(Boolean);
   items = items.filter((item) => words.every((word) => fold(`${item.label} ${item.group_label}`).includes(word)));
   if (items.length === 0) return null;
@@ -181,6 +192,11 @@ function ToConnectSection({ items, query }: { items: ToConnect[]; query: string 
           </div>
           <div className="feature-row__end">
             <GuideLink doc={item.doc} label={item.label} />
+            {groups.includes(item.group) ? (
+              <button type="button" className="button" aria-label={copy.setUpFor(item.label)} onClick={() => onShow(item.group)}>
+                {copy.setUp}
+              </button>
+            ) : null}
           </div>
         </div>
       ))}
@@ -500,6 +516,8 @@ export function FeaturesScreen() {
   const [query, setQuery] = useState('');
   // Folded while searching: reset by each new search, which opens every group it finds in.
   const [foldedInSearch, setFoldedInSearch] = useState<string[]>([]);
+  /** The group "Set up" just opened, to bring into view once drawn. */
+  const [shown, setShown] = useState<string | null>(null);
   const openGroups = openGroupsStore.use();
   const searching = query.trim() !== '';
   const all = groupFeatures(list.data?.features ?? [], copy.other);
@@ -518,6 +536,19 @@ export function FeaturesScreen() {
       openGroupsStore.set((open) => (open.includes(key) ? open.filter((k) => k !== key) : [...open, key]));
     }
   };
+
+  const show = (key: string) => {
+    search('');
+    openGroupsStore.set((open) => (open.includes(key) ? open : [...open, key]));
+    setShown(key);
+  };
+  useEffect(() => {
+    if (shown === null) return;
+    const toggle = document.querySelector<HTMLElement>(`[data-testid="group-${CSS.escape(shown)}"] button`);
+    toggle?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    toggle?.focus({ preventScroll: true });
+    setShown(null);
+  }, [shown]);
 
   return (
     <AssistantPage title={copy.title}>
@@ -539,7 +570,7 @@ export function FeaturesScreen() {
       <p className={searching ? 't-footnote t-secondary feature-search__status' : 'visually-hidden'} role="status">
         {searching ? (found > 0 ? copy.matches(found) : copy.noMatch(query.trim())) : ''}
       </p>
-      <ToConnectSection items={toConnect.data?.items ?? []} query={query} />
+      <ToConnectSection items={toConnect.data?.items ?? []} query={query} groups={all.map((group) => group.key)} onShow={show} />
       {groups.map((group, index) => (
         <FeatureGroupSection
           key={group.key || 'other'}

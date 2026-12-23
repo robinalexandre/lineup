@@ -908,13 +908,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "Personal"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "Personal"
           }
         },
         "fr" : {
@@ -926,7 +926,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "个人"
           }
         }
       }
@@ -937,13 +937,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "Work"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "Trabajo"
           }
         },
         "fr" : {
@@ -955,7 +955,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "工作"
           }
         }
       }
@@ -1140,25 +1140,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your step-by-step guides"
+            "value" : "How-tos, one step at a time"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tus guías paso a paso"
+            "value" : "Instrucciones, un paso cada vez"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tes guides pas à pas"
+            "value" : "Des marches à suivre, une étape à la fois"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的分步指南"
+            "value" : "操作指南，一步一步来"
           }
         }
       }
@@ -1488,25 +1488,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your Perso reminders"
+            "value" : "What you need to remember at home"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tus recordatorios Perso"
+            "value" : "Lo que debes recordar en casa"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tes rappels Perso"
+            "value" : "Ce que tu dois te rappeler à la maison"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的 Perso 提醒"
+            "value" : "家里要记得的事"
           }
         }
       }
@@ -1546,25 +1546,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The runs you follow"
+            "value" : "The builds and deployments you follow"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las ejecuciones que sigues"
+            "value" : "Los builds y despliegues que sigues"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les exécutions que tu suis"
+            "value" : "Les builds et déploiements que tu suis"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你关注的运行"
+            "value" : "你关注的构建和部署"
           }
         }
       }
@@ -1662,25 +1662,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your Pro reminders"
+            "value" : "What you need to remember at work"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tus recordatorios Pro"
+            "value" : "Lo que debes recordar en el trabajo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tes rappels Pro"
+            "value" : "Ce que tu dois te rappeler au travail"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的 Pro 提醒"
+            "value" : "工作中要记得的事"
           }
         }
       }
@@ -1720,25 +1720,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your PRs and their CI"
+            "value" : "Your PRs, and what each one is waiting for"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tus PR y su CI"
+            "value" : "Tus PR y lo que espera cada una"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tes PR et leur CI"
+            "value" : "Tes PR, et ce que chacune attend"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的 PR 及其 CI"
+            "value" : "你的 PR，以及每个 PR 在等什么"
           }
         }
       }
@@ -1894,25 +1894,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your session history"
+            "value" : "Your coding sessions, on all your computers"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El historial de tus sesiones"
+            "value" : "Tus sesiones de código, en todos tus ordenadores"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’historique de tes sessions"
+            "value" : "Tes sessions de code, sur tous tes ordinateurs"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的会话记录"
+            "value" : "你所有电脑上的编程会话"
           }
         }
       }
@@ -2010,25 +2010,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Long tasks planned in steps, each one a reminder"
+            "value" : "Long tasks broken into steps"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tareas largas en pasos, cada uno un recordatorio"
+            "value" : "Tareas largas divididas en pasos"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les longues tâches en étapes, chacune un rappel"
+            "value" : "Les longues tâches découpées en étapes"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "分步规划的长期任务，每一步都是提醒"
+            "value" : "拆分成步骤的长期任务"
           }
         }
       }
@@ -2068,25 +2068,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Long tasks planned in steps, each one a reminder"
+            "value" : "Long tasks broken into steps"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tareas largas en pasos, cada uno un recordatorio"
+            "value" : "Tareas largas divididas en pasos"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les longues tâches en étapes, chacune un rappel"
+            "value" : "Les longues tâches découpées en étapes"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "分步规划的长期任务，每一步都是提醒"
+            "value" : "拆分成步骤的长期任务"
           }
         }
       }
@@ -4099,13 +4099,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "Personal"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "Personal"
           }
         },
         "fr" : {
@@ -4117,7 +4117,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "个人"
           }
         }
       }
@@ -4128,13 +4128,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "Work"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "Trabajo"
           }
         },
         "fr" : {
@@ -4146,7 +4146,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "工作"
           }
         }
       }

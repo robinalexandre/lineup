@@ -300,7 +300,7 @@ const en: typeof fr = {
 
   live: {
     reason: {
-      permission: 'Waits for your go',
+      permission: 'Needs your approval',
       question: 'Asks you a question',
       plan: 'Plan to approve',
       auth: 'Sign-in needed',

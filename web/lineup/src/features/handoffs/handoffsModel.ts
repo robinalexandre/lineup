@@ -113,9 +113,11 @@ export function repoName(handoff: Handoff): string | null {
   return handoff.repo?.split('/').filter(Boolean).pop() ?? null;
 }
 
-/** An unsigned run note does not run by itself until a trusted computer signs it. */
+/** An unsigned run note does not run by itself until a trusted computer signs it. One that runs
+ * now or has finished asks for nothing. */
 export function needsSigning(handoff: Handoff): boolean {
-  return runsByItself(handoff) && handoff.state === 'open' && !handoff.signed;
+  const over = handoff.status === 'running' || handoff.status === 'done';
+  return runsByItself(handoff) && handoff.state === 'open' && !handoff.signed && !over;
 }
 
 /** A run is under way or about to start: cancelling or deleting does not stop it. */

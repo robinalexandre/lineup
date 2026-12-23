@@ -116,7 +116,7 @@ public struct AttentionWidgetView: View {
 
     private func spaceCount(_ space: SpaceKind, _ count: Int, named: Bool) -> some View {
         HStack(spacing: Spacing.xs) {
-            SpaceMarker(space)
+            SpaceMarker(space, style: .shape)
             Text(named ? WidgetCopy.string("widgets.space_count \(count) \(space.name)") : "\(count)")
                 .lineLimit(1)
                 .fixedSize()

@@ -95,11 +95,11 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
   const primaryButton: BarButton = (() => {
     switch (primary) {
       case 'merge':
-        return { label: devCopy.action.merge, onClick: c.merge, prominent: true, disabled: offline, title: offline ? commonCopy.state.unavailableOffline : undefined };
+        return { label: devCopy.action.merge, onClick: c.merge, disabled: offline, title: offline ? commonCopy.state.unavailableOffline : undefined };
       case 'approve':
-        return { label: devCopy.action.approve, onClick: c.approve, prominent: true, disabled: offline, title: offline ? commonCopy.state.unavailableOffline : undefined };
+        return { label: devCopy.action.approve, onClick: c.approve, disabled: offline, title: offline ? commonCopy.state.unavailableOffline : undefined };
       case 'acknowledge':
-        return { label: devCopy.action.ack, onClick: c.acknowledge, prominent: true, title: keyHint(devCopy.action.ack, 'A') };
+        return { label: devCopy.action.ack, onClick: c.acknowledge, title: keyHint(devCopy.action.ack, 'A') };
       case 'open':
         return { label: openLabel(pr.host), onClick: c.open, title: keyHint(openLabel(pr.host), 'O') };
     }
@@ -148,6 +148,15 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
     { label: devCopy.action.ackRepo, onSelect: c.acknowledgeRepo },
     { label: devCopy.action.stopWatching, onSelect: () => c.stopWatching(true), destructive: true, hint: 'Ctrl ⌫' },
   );
+
+  // What moves this PR on, under the sentence that says what it waits for. Putting it aside is
+  // not a next step: "Acquitter" stays in the bar.
+  const nextStep: BarButton | null =
+    primary === 'merge' || primary === 'approve'
+      ? primaryButton
+      : failed && !isFinal(pr.status)
+        ? { label: devCopy.action.diagnose, onClick: c.diagnose }
+        : null;
 
   const reason = attentionReason(pr);
   const sentence = `${reason ? `${reason}. ` : ''}${waitingPhrase(pr)}.`;
@@ -208,6 +217,11 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
           <StateLine icon="moon" action={{ label: devCopy.action.resume, onClick: c.resume }}>
             {parkSentence(pr, now)}
           </StateLine>
+        ) : null}
+        {nextStep ? (
+          <button type="button" className="button button--primary dev-state__next" onClick={nextStep.onClick} disabled={nextStep.disabled} title={nextStep.title}>
+            {nextStep.label}
+          </button>
         ) : null}
       </StateCard>
       {ado ? <Caption icon="building">{devCopy.ado.hostOnly}</Caption> : null}

@@ -123,7 +123,7 @@
 .form-input::placeholder,
 .form-textarea::placeholder,
 .field__input::placeholder {
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
 }
 .form-chips {
   justify-content: flex-start;
@@ -181,7 +181,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-s);
-  min-height: 30px;
+  min-height: max(30px, var(--row-compact));
   padding: 0 var(--space-s);
   border: 0;
   border-radius: 6px;

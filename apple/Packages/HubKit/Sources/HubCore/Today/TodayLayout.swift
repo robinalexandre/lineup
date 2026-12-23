@@ -4,10 +4,11 @@ import Foundation
 /// A section shows only when it has something and is not hidden; "Depuis hier" only before
 /// 11:00. The order is the device's own (`TodaySectionOrder`).
 public struct TodayLayout: Hashable, Sendable {
+    /// In the default order: what the sentence counts comes right under it.
     public enum Section: String, CaseIterable, Hashable, Sendable {
+        case attention
         case running
         case hero
-        case attention
         case news
         case sinceYesterday
         case today
@@ -43,9 +44,9 @@ public struct TodayLayout: Hashable, Sendable {
         let hour = Calendar.gregorian(timeZone).component(.hour, from: now)
         let today = overview.today
         var sections: [Section] = []
+        if !attention.isEmpty || !failures.isEmpty { sections.append(.attention) }
         if hasLocalActivity || !overview.running.inScope(scope).isEmpty { sections.append(.running) }
         if hasHero && scope != .pro { sections.append(.hero) }
-        if !attention.isEmpty || !failures.isEmpty { sections.append(.attention) }
         if !overview.news.inScope(scope).isEmpty { sections.append(.news) }
         if scope != .perso && hour < Self.sinceYesterdayUntilHour && !overview.sinceYesterday.inScope(scope).isEmpty {
             sections.append(.sinceYesterday)

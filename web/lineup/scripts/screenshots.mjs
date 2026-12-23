@@ -46,7 +46,13 @@ const API = {
   'GET /hub/v1/devices/me': () => JSON.stringify({ device: session.device }),
   'POST /hub/v1/refresh': () => fixture('refresh'),
   // Sessions and Recherche (Rappels and Handoffs below)
-  'GET /hub/v1/sessions': () => fixture('sessions'),
+  // One session waits for an approval: it opens the list (DESIGN §6.7).
+  'GET /hub/v1/sessions': () => {
+    const answer = JSON.parse(fixture('sessions'));
+    const at = '2026-11-26T14:30:00Z';
+    answer.sessions[0].live = { state: 'needs_you', reason: 'permission', tool: 'Bash', at, since: at };
+    return JSON.stringify(answer);
+  },
   'GET /hub/v1/sessions/facets': () => fixture('sessions-facets'),
   'GET /hub/v1/sessions/search': () => fixture('sessions-search'),
   [`GET /hub/v1/sessions/${SESSION}`]: () => fixture('session'),
@@ -580,6 +586,10 @@ try {
         settleMs: 1500,
       }),
     );
+    // The phone's Pro and Perso tabs, and a place opened from one.
+    for (const [name, path] of [['space-pro', '/lineup/space/pro'], ['space-perso', '/lineup/space/perso'], ['handoffs-list', '/lineup/handoff']]) {
+      files.push(await shoot(browser, base, { ...wide, name, path, width: 420 }));
+    }
     for (const screen of ASSISTANT_SCREENS) {
       files.push(await shoot(browser, base, { ...wide, ...screen }));
       if (screen.name === 'assistant-card') files.push(await shoot(browser, base, { ...wide, ...screen, width: 390, height: 844 }));

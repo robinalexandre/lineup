@@ -13,7 +13,8 @@ const fr = {
   signingOut: 'Déconnexion…',
   signOutConfirm: 'Déconnecter ce navigateur ? Le serveur oublie cet appareil : il faudra un nouveau code pour l’appairer à nouveau.',
   signOutFooter: 'Efface la clé de ce navigateur et ce qu’il garde des données. Les autres appareils restent appairés.',
-  rest: 'Les autres réglages arrivent bientôt.',
+  groupConnected: 'Relié à Lineup',
+  groupFeatures: 'Ce que fait Lineup',
   language: 'Langue',
   languageHub: (name: string) => `Celle du hub (${name})`,
   languageBrowser: (name: string) => `Celle du navigateur (${name})`,
@@ -150,6 +151,8 @@ const fr = {
       `${total} ${pluralFr(total, 'fonction', 'fonctions')}, ${on} ${pluralFr(on, 'activée', 'activées')}`,
     toConnect: (n: number) => `${n} ${pluralFr(n, 'chose', 'choses')} à connecter`,
     toConnectFooter: 'Configure-les ici, dans leur groupe ci-dessous, ou relance l’assistant de configuration sur le serveur.',
+    setUp: 'Configurer',
+    setUpFor: (label: string) => `Configurer\u202f: ${label}`,
     guide: 'Guide',
     guideFor: (label: string) => `Guide : ${label}`,
     perDevice: 'Se règle dans l’app Lineup de chaque téléphone, dans Réglages › Notifications.',
@@ -567,7 +570,8 @@ const en: typeof fr = {
   signingOut: 'Signing out…',
   signOutConfirm: 'Sign out this browser? The server forgets this device: you’ll need a new code to pair it again.',
   signOutFooter: 'Erases this browser’s key and the data it keeps. Your other devices stay paired.',
-  rest: 'More settings are coming soon.',
+  groupConnected: 'Connected to Lineup',
+  groupFeatures: 'What Lineup does',
   language: 'Language',
   languageHub: (name: string) => `Same as the hub (${name})`,
   languageBrowser: (name: string) => `Same as the browser (${name})`,
@@ -705,6 +709,8 @@ const en: typeof fr = {
     toConnectFooter: 'Set them up here, in their group below, or run the setup assistant on the server again.',
     guide: 'Guide',
     guideFor: (label: string) => `Guide: ${label}`,
+    setUp: 'Set up',
+    setUpFor: (label: string) => `Set up: ${label}`,
     perDevice: 'Set in the Lineup app on each phone, in Settings › Notifications.',
     serverOnly: 'Changed in the server’s settings.',
     serverFallback: 'It’s set up on the server, with the setup assistant.',
@@ -946,7 +952,7 @@ const en: typeof fr = {
   confidential: {
     title: 'Confidential work',
     footer:
-      'Anything that names one of these sites, repositories or computers is filed as Pro: it stays out of the Personal space, out of notifications on this phone and out of what the assistant sums up elsewhere.',
+      'Anything that names one of these sites, repositories or computers is filed as Work: it stays out of the Personal space, out of notifications on this phone and out of what the assistant sums up elsewhere.',
     hosts: {
       title: 'Sites',
       help: 'A site’s name (for example intranet.example.com): its subdomains count too.',
@@ -1115,7 +1121,8 @@ const es: typeof fr = {
   signingOut: 'Cerrando sesión…',
   signOutConfirm: '¿Cerrar sesión en este navegador? El servidor olvida este dispositivo: necesitarás un código nuevo para volver a vincularlo.',
   signOutFooter: 'Borra la clave de este navegador y los datos que guarda. Tus otros dispositivos siguen vinculados.',
-  rest: 'Pronto llegarán más ajustes.',
+  groupConnected: 'Conectado a Lineup',
+  groupFeatures: 'Lo que hace Lineup',
   language: 'Idioma',
   languageHub: (name: string) => `El del hub (${name})`,
   languageBrowser: (name: string) => `El del navegador (${name})`,
@@ -1254,6 +1261,8 @@ const es: typeof fr = {
     toConnectFooter: 'Configúralos aquí, en su grupo más abajo, o vuelve a abrir el asistente de configuración en el servidor.',
     guide: 'Guía',
     guideFor: (label: string) => `Guía: ${label}`,
+    setUp: 'Configurar',
+    setUpFor: (label: string) => `Configurar: ${label}`,
     perDevice: 'Se ajusta en la app Lineup de cada teléfono, en Ajustes › Notificaciones.',
     serverOnly: 'Se cambia en los ajustes del servidor.',
     serverFallback: 'Se configura en el servidor, con el asistente de configuración.',
@@ -1497,7 +1506,7 @@ const es: typeof fr = {
   confidential: {
     title: 'Trabajo confidencial',
     footer:
-      'Todo lo que nombre uno de estos sitios, repositorios u ordenadores se clasifica como Pro: queda fuera del espacio Personal, de las notificaciones de este teléfono y de lo que el asistente resume en otros sitios.',
+      'Todo lo que nombre uno de estos sitios, repositorios u ordenadores se clasifica como Trabajo: queda fuera del espacio Personal, de las notificaciones de este teléfono y de lo que el asistente resume en otros sitios.',
     hosts: {
       title: 'Sitios',
       help: 'El nombre de un sitio (por ejemplo intranet.ejemplo.es): sus subdominios también cuentan.',
@@ -1666,7 +1675,8 @@ const zh: typeof fr = {
   signingOut: '正在退出…',
   signOutConfirm: '要在此浏览器上退出登录吗？服务器会忘记此设备：重新配对需要新的配对码。',
   signOutFooter: '删除此浏览器的密钥及其保存的数据。你的其他设备仍保持配对。',
-  rest: '更多设置即将推出。',
+  groupConnected: '已连接到 Lineup',
+  groupFeatures: 'Lineup 的功能',
   language: '语言',
   languageHub: (name: string) => `跟随 hub（${name}）`,
   languageBrowser: (name: string) => `跟随浏览器（${name}）`,
@@ -1803,6 +1813,8 @@ const zh: typeof fr = {
     toConnectFooter: '可以在下方对应分组中直接配置，也可以在服务器上重新运行设置助手。',
     guide: '指南',
     guideFor: (label: string) => `指南：${label}`,
+    setUp: '设置',
+    setUpFor: (label: string) => `设置：${label}`,
     perDevice: '在每部手机的 Lineup App 中设置：设置 › 通知。',
     serverOnly: '在服务器设置中更改。',
     serverFallback: '需在服务器上通过设置助手进行设置。',
@@ -2043,7 +2055,7 @@ const zh: typeof fr = {
 
   confidential: {
     title: '机密工作',
-    footer: '凡是提到这些网站、仓库或电脑的内容都会归为工作（Pro）：不会出现在个人空间、这部手机的通知中，也不会出现在助手别处的摘要里。',
+    footer: '凡是提到这些网站、仓库或电脑的内容都会归为“工作”：不会出现在个人空间、这部手机的通知中，也不会出现在助手别处的摘要里。',
     hosts: {
       title: '网站',
       help: '网站名称（例如 intranet.example.com）：其子域名同样适用。',

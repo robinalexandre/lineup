@@ -398,13 +398,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Move to Perso"
+            "value" : "Move to Personal"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mover a Perso"
+            "value" : "Mover a Personal"
           }
         },
         "fr" : {
@@ -416,7 +416,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "移到 Perso"
+            "value" : "移到“个人”"
           }
         }
       }
@@ -427,13 +427,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Move to Pro"
+            "value" : "Move to Work"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mover a Pro"
+            "value" : "Mover a Trabajo"
           }
         },
         "fr" : {
@@ -445,7 +445,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "移到 Pro"
+            "value" : "移到“工作”"
           }
         }
       }
@@ -3400,13 +3400,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Moved to Perso"
+            "value" : "Moved to Personal"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Movido a Perso"
+            "value" : "Movido a Personal"
           }
         },
         "fr" : {
@@ -3418,7 +3418,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已移到 Perso"
+            "value" : "已移到“个人”"
           }
         }
       }
@@ -3429,13 +3429,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Moved to Pro"
+            "value" : "Moved to Work"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Movido a Pro"
+            "value" : "Movido a Trabajo"
           }
         },
         "fr" : {
@@ -3447,7 +3447,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已移到 Pro"
+            "value" : "已移到“工作”"
           }
         }
       }

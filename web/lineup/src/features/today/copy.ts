@@ -213,7 +213,7 @@ const en: typeof fr = {
     review_requested: 'Review requested',
     due: 'To do',
     needs_you: 'Waiting for your answer',
-    failed: 'Failing',
+    failed: 'Failed',
     open_elsewhere: 'Open on another computer',
     running: 'Running',
     voted: 'New vote',
@@ -227,7 +227,7 @@ const en: typeof fr = {
       return `${assistantName()} estimated your meals`;
     },
     merge: 'Ready to merge',
-    prompt: 'Asks for your go',
+    prompt: 'Needs your approval',
     question: 'Asks you a question',
     plan: 'Plan to approve',
     deploy_waiting: 'Deployment to review',
@@ -243,7 +243,7 @@ const en: typeof fr = {
 
   terminal: {
     reason: {
-      permission: 'Waits for your go',
+      permission: 'Needs your approval',
       question: 'Asks you a question',
       plan: 'Plan to approve',
       auth: 'Sign-in needed',
@@ -314,7 +314,7 @@ const en: typeof fr = {
   empty: 'Nothing here yet.',
 
   hero: {
-    label: 'Featured in Perso',
+    label: 'Featured in Personal',
     resume: 'Resume',
     start: 'Start',
     step: (step: number, steps: number) => `step ${step} of ${steps}`,
@@ -483,7 +483,7 @@ const es: typeof fr = {
   empty: 'Aquí no hay nada por ahora.',
 
   hero: {
-    label: 'Destacado en Perso',
+    label: 'Destacado en Personal',
     resume: 'Retomar',
     start: 'Empezar',
     step: (step: number, steps: number) => `paso ${step} de ${steps}`,
@@ -652,7 +652,7 @@ const zh: typeof fr = {
   empty: '这里暂时没有内容。',
 
   hero: {
-    label: 'Perso 精选',
+    label: '个人精选',
     resume: '继续',
     start: '开始',
     step: (step: number, steps: number) => `第 ${step} 步，共 ${steps} 步`,

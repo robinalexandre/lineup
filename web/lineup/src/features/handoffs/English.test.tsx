@@ -45,7 +45,7 @@ describe('Handoffs in English', () => {
     open('/handoff');
     const forYou = await screen.findByRole('region', { name: /For you/ });
     expect(within(forYou).getByRole('link', { name: /Fix the statement importer/ })).toHaveTextContent('waiting for your answer');
-    expect(within(forYou).getByRole('link', { name: /Fix the statement importer/ })).toHaveTextContent('to sign on a computer');
+    expect(within(forYou).getByRole('link', { name: /Fix the statement importer/ })).toHaveTextContent('to approve on a computer');
     const opened = screen.getByRole('region', { name: /^Open/ });
     expect(within(opened).getByRole('link', { name: /Idées pour le salon/ })).toHaveTextContent('from the iPhone');
     await userEvent.click(screen.getByRole('button', { name: /Closed/ }));

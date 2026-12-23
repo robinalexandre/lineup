@@ -214,6 +214,23 @@ export function mostUrgent(statuses: readonly WorkStatus[]): WorkStatus {
   return MOST_URGENT.find((status) => statuses.includes(status)) ?? 'idle';
 }
 
+/**
+ * The list from top to bottom: what waits for the user, a question before a failure, then the
+ * pinned ones, then the rest for the tree. A session is in one of them only; archived ones are
+ * all in the tree. `SessionSections` on Apple.
+ */
+export function splitSessions(
+  sessions: readonly SessionSummary[],
+  status: (session: SessionSummary) => WorkStatus,
+  archived: boolean,
+): { waiting: SessionSummary[]; pinned: SessionSummary[]; rest: SessionSummary[] } {
+  if (archived) return { waiting: [], pinned: [], rest: [...sessions] };
+  const having = (wanted: WorkStatus) => sessions.filter((session) => status(session) === wanted);
+  const waiting = [...having('needsYou'), ...having('failed')];
+  const others = sessions.filter((session) => !waiting.includes(session));
+  return { waiting, pinned: others.filter((session) => session.pinned), rest: others.filter((session) => !session.pinned) };
+}
+
 interface Ranked {
   rank: number;
   latest: number;

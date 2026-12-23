@@ -2561,13 +2561,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pause or add repositories whenever you like, from Pro or Settings."
+            "value" : "Pause or add repositories whenever you like, from Work or Settings."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pausa o añade repositorios cuando quieras, desde Pro o Ajustes."
+            "value" : "Pausa o añade repositorios cuando quieras, desde Trabajo o Ajustes."
           }
         },
         "fr" : {
@@ -2579,7 +2579,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "随时可在 Pro 或“设置”中暂停或添加仓库。"
+            "value" : "随时可在“工作”或“设置”中暂停或添加仓库。"
           }
         }
       }

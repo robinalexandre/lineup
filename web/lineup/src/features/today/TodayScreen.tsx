@@ -1,9 +1,9 @@
 /**
  * Aujourd'hui (DESIGN §5): the date, the sentence, then the sections in order, each only
- * when it has something: En cours, À traiter (five rows, then "Tout voir"), Nouveautés,
- * Depuis hier (mornings), Aujourd'hui, Reprendre, Prêt (folded). One freshness chip per
- * source at the foot. Every row leads to its item's deep link path. In Tout and Perso, the
- * Perso hero card (§7.1) sits between En cours and À traiter.
+ * when it has something: À traiter (five rows, then "Tout voir"), which the sentence counts,
+ * En cours, Nouveautés, Depuis hier (mornings), Aujourd'hui, Reprendre, Prêt (folded). One
+ * freshness chip per source at the foot. Every row leads to its item's deep link path. In Tout
+ * and Perso, the Perso hero card (§7.1) sits after En cours.
  */
 
 import { useState, type ReactNode } from 'react';
@@ -64,6 +64,9 @@ import {
   workoutLine,
 } from './todayModel';
 import './today.css';
+
+/** The sections above the Perso hero card. */
+const comesFirst = (id: TodaySectionId) => id === 'attention' || id === 'running';
 
 export function TodayScreen() {
   const { scope } = useScope();
@@ -280,9 +283,9 @@ export function TodayContent({
           </Banner>
         </div>
       ) : null}
-      {layout.sections.filter((id) => id === 'running').map(section)}
+      {layout.sections.filter(comesFirst).map(section)}
       {scope !== 'pro' ? hero : null}
-      {layout.sections.filter((id) => id !== 'running').map(section)}
+      {layout.sections.filter((id) => !comesFirst(id)).map(section)}
       {footer.length > 0 ? (
         <footer className="today__footer">
           {footer.map((freshness) => (

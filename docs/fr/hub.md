@@ -1,6 +1,6 @@
 ---
 source: docs/hub.md
-source-sha256: 2a20f98327aeb316900adee08fb8bf90224ad902afc8241327de118fc770e581
+source-sha256: 8995ea6b1498f59765ac0fd0878f959d78650310bdbfa6b1f68f5586e0e042dc
 ---
 
 # Le hub : l'API de l'app Lineup
@@ -51,7 +51,7 @@ plus lent, mais rien n'est affaibli.
 
 ## Pro et Perso
 
-L'app montre deux espaces. Les règles sont les vôtres : par défaut, seuls les rappels du
+L'app montre deux espaces, nommés Work et Personal en anglais. Les règles sont les vôtres : par défaut, seuls les rappels du
 groupe `work` sont Pro et tout le reste est Perso, jusqu'à ce que vous changiez cela dans
 les réglages de l'app, ou à l'avance dans `.env` :
 

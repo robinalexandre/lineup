@@ -76,7 +76,6 @@ private struct ConfidentialNames: View {
             }
             ForEach(names, id: \.self) { name in
                 HStack(spacing: Spacing.m) {
-                    SpaceMarker(.pro)
                     Text(name).font(.hub.rowTitle)
                     Spacer(minLength: Spacing.s)
                     #if os(macOS)

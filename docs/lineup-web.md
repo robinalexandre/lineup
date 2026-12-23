@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **What it does** | Lineup, the hub's app, as an installable web app (PWA) at `https://<your domain>/lineup/`: today's overview, reminders, handoffs, pull requests and runs, sessions, the knowledge map, programmes, recipes, meals, long-term goals and this week's activity, timers, the assistant's tasks, what it does to your mail by itself and your watches (searches and prices followed across sites), in Pro and Perso spaces. |
+| **What it does** | Lineup, the hub's app, as an installable web app (PWA) at `https://<your domain>/lineup/`: today's overview, reminders, handoffs, pull requests and runs, sessions, the knowledge map, programmes, recipes, meals, long-term goals and this week's activity, timers, the assistant's tasks, what it does to your mail by itself and your watches (searches and prices followed across sites), in Work and Personal spaces. |
 | **What you need** | The hub API on the same server (`/hub/v1`), the agent reachable over HTTPS (step 4 of [setup.md](setup.md)), and a paired device. The Docker image builds the app itself. |
 | **Settings** | `LINEUP_WEB_DIR` (the build folder, already right in the image). |
 | **Check it works** | Open `https://<your domain>/lineup/`: the pairing screen shows. Without a build, `/lineup/` answers 404. |

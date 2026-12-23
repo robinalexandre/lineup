@@ -529,13 +529,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso activity"
+            "value" : "Personal activity"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actividad Perso"
+            "value" : "Actividad personal"
           }
         },
         "fr" : {
@@ -547,7 +547,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso 动态"
+            "value" : "个人动态"
           }
         }
       }
@@ -558,13 +558,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro activity"
+            "value" : "Work activity"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actividad Pro"
+            "value" : "Actividad de trabajo"
           }
         },
         "fr" : {
@@ -576,7 +576,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro 动态"
+            "value" : "工作动态"
           }
         }
       }

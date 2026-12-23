@@ -67,7 +67,7 @@ describe('Handoffs', () => {
 
     const importer = within(forYou).getByRole('link', { name: /Fix the statement importer/ });
     expect(importer).toHaveTextContent('attend ta réponse');
-    expect(importer).toHaveTextContent('à signer sur un ordinateur');
+    expect(importer).toHaveTextContent('à approuver sur un ordinateur');
     expect(within(forYou).getByRole('link', { name: /Stabiliser/ })).toHaveTextContent('échoué');
     expect(within(forYou).getByRole('link', { name: /Continuer la revue/ })).toHaveTextContent('de windows');
 
@@ -76,7 +76,7 @@ describe('Handoffs', () => {
     expect(within(open_).getByRole('link', { name: /Nettoyer/ }).textContent).toContain(`prévu demain 8${NBSP}h${NBSP}00`);
     expect(within(open_).getByRole('link', { name: /Idées pour le salon/ })).toHaveTextContent('de l’iPhone');
     // Pro and Perso notes side by side: each row says its space.
-    expect(within(open_).getByRole('link', { name: /Idées pour le salon/ })).toContainElement(screen.getAllByRole('img', { name: 'Perso' })[0]!);
+    expect(within(open_).getByRole('link', { name: /Idées pour le salon/ })).toHaveTextContent('Perso');
 
     const closed = section(/Terminés/);
     expect(within(closed).queryAllByRole('link')).toHaveLength(0);
@@ -110,7 +110,10 @@ describe('Handoffs', () => {
     expect(within(article).queryByRole('button', { name: 'Modifier' })).toBeNull();
     expect(article.textContent).toContain(`Ce handoff s’exécute seul sur un ordinateur${NNBSP}: il se change là-bas.`);
     expect(stateCard()).toHaveTextContent('windows attend ta réponse');
-    expect(stateCard()).toHaveTextContent('Non signé');
+    // Not signed: it says so in plain words, with the line that approves it.
+    expect(stateCard()).toHaveTextContent('il doit d’abord être approuvé sur un ordinateur');
+    expect(stateCard()).toHaveTextContent(`handoff.sh sign '${IMPORTER}'`);
+    expect(within(stateCard()).getByRole('button', { name: 'Copier la commande d’approbation' })).toBeInTheDocument();
     expect(within(article).getByRole('region', { name: 'Rapport de windows' })).toHaveTextContent(
       'Should the old statements be imported again',
     );
@@ -123,7 +126,7 @@ describe('Handoffs', () => {
       [`POST /hub/v1/handoffs/${IMPORTER}/reply`]: { body: fixtures.handoffReplied },
     });
     const field = screen.getByRole('textbox', { name: 'Réponse pour windows' });
-    expect(screen.getByText(/Ta réponse est ajoutée à la note\. Pour relancer le run/)).toBeInTheDocument();
+    expect(screen.getByText(/Ta réponse est ajoutée à la note, mais ne relance pas le run/)).toBeInTheDocument();
     await userEvent.type(field, 'Only the new ones, from November.');
     await userEvent.keyboard('{Control>}{Enter}{/Control}');
     await waitFor(() => expect(toastText()).toContain('Réponse ajoutée à la note'));

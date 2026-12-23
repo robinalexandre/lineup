@@ -27,7 +27,7 @@ import { inResponse, useOptimistic } from '../../shared/optimistic';
 import { useStaging } from '../../shared/staging';
 import { useToast } from '../../shared/toast';
 import { handoffsCopy as copy } from './copy';
-import { assistantFailure, resumeCommand } from './handoffsModel';
+import { assistantFailure } from './handoffsModel';
 
 type Cached = HubResponse<HandoffsResponse>;
 
@@ -175,8 +175,8 @@ export function useHandoffs() {
         toast.show({ text: copy.toast.deleted, action: { label: copy.toast.undo, onClick: () => staging.undo(handoff.id) } });
       },
       sendToAssistant: (handoff: Handoff) => void sendToAssistant(handoff),
-      copyCommand: (handoff: Handoff) => {
-        void navigator.clipboard?.writeText(resumeCommand(handoff)).then(
+      copyCommand: (command: string) => {
+        void navigator.clipboard?.writeText(command).then(
           () => toast.show({ text: copy.toast.commandCopied }),
           () => undefined,
         );

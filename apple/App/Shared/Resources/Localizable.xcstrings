@@ -297,13 +297,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose the space the widget shows: all, Pro or Perso."
+            "value" : "Choose the space the widget shows: all, Work or Personal."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elige el espacio que muestra el widget: todo, Pro o Perso."
+            "value" : "Elige el espacio que muestra el widget: todo, Trabajo o Personal."
           }
         },
         "fr" : {
@@ -315,7 +315,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选择小组件显示的空间：全部、Pro 或 Perso。"
+            "value" : "选择小组件显示的空间：全部、工作或个人。"
           }
         }
       }
@@ -1196,13 +1196,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows the Pro or Perso space during this Focus and silences the other one’s notifications."
+            "value" : "Shows the Work or Personal space during this Focus and silences the other one’s notifications."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Muestra el espacio Pro o Perso durante esta Concentración y silencia las notificaciones del otro."
+            "value" : "Muestra el espacio Trabajo o Personal durante esta Concentración y silencia las notificaciones del otro."
           }
         },
         "fr" : {
@@ -1214,7 +1214,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在此专注模式期间显示 Pro 或 Perso 空间，并将另一个空间的通知静音。"
+            "value" : "在此专注模式期间显示工作或个人空间，并将另一个空间的通知静音。"
           }
         }
       }
@@ -1805,13 +1805,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "Personal"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "Personal"
           }
         },
         "fr" : {
@@ -1823,7 +1823,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "个人"
           }
         }
       }
@@ -1863,13 +1863,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "Work"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "Trabajo"
           }
         },
         "fr" : {
@@ -1881,7 +1881,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "工作"
           }
         }
       }

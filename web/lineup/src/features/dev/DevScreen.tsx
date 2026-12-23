@@ -11,6 +11,7 @@ import { offersPrFiles } from '../../api/sessionFeedback';
 import { paths } from '../../app/links';
 import { EmptyState, ListDetail } from '../../design/components';
 import { commonCopy, errorMessage } from '../../shared/copy';
+import { PlaceIntro } from '../../shell/PlaceIntro';
 import { CheckDetail } from './CheckDetail';
 import { useDevCommands } from './commands';
 import { DetailSkeleton } from './components';
@@ -81,7 +82,7 @@ function DevScreenContent({ kind, deployment }: { kind: ListKind; deployment: bo
         ) : id ? (
           <DetailFor kind={kind} id={id} check={search.get('check')} files={search.get('files') !== null} />
         ) : (
-          <EmptyState>{commonCopy.nothingSelected}</EmptyState>
+          <PlaceIntro />
         )
       }
       hasSelection={id !== undefined}

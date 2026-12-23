@@ -79,11 +79,18 @@ struct RootSplitView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         @Bindable var model = model
-        ToolbarItem(placement: .principal) {
-            ScopePicker(
-                selection: $model.scopeKind,
-                hiddenAttention: hiddenAttention)
-                .fixedSize()
+        // Only where it changes the list; ⌘1, ⌘2 and ⌘3 work everywhere.
+        if [.today, .knowledge].contains(model.router.sidebar) {
+            ToolbarItem(placement: .principal) {
+                ScopePicker(
+                    selection: $model.scopeKind,
+                    hiddenAttention: hiddenAttention)
+                    .fixedSize()
+            }
+        } else {
+            // The buttons after it stay at the end of the bar on every place.
+            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+                .sharedBackgroundVisibility(.hidden)
         }
         if focusesSession {
             ToolbarItem(placement: .navigation) {
@@ -101,7 +108,9 @@ struct RootSplitView: View {
             .symbolEffect(.rotate, isActive: isRefreshing)
             .disabled(isRefreshing)
             .help(ShellCopy.string("shell.toolbar.refresh"))
+            // In words: a list has a plus of its own beside it.
             ComposeMenu(space: nil)
+                .labelStyle(.titleAndIcon)
                 .help(ShellCopy.string("shell.compose"))
             Button(ShellCopy.string("shell.toolbar.inspector"), systemImage: "sidebar.trailing") {
                 toggleInspector()
@@ -215,19 +224,40 @@ extension Router {
     }
 }
 
-/// Aujourd'hui, Discussion, Savoir, Assistant and Lieux, then the PRO and PERSO groups, then the
-/// timers and the sync line.
+/// Aujourd'hui, Discussion with the assistant's pages under it, Savoir and Lieux, then the PRO and
+/// PERSO groups, then the timers and the sync line.
 /// In Pro scope the PERSO group folds, and the reverse; the order never changes (DESIGN §2.2).
+/// The assistant's pages and Santé are folded until the user opens them, which the device
+/// remembers; going to a folded place by another way shows it for the time being.
 struct ShellSidebar: View {
     @Environment(AppModel.self) private var model
     @State private var proExpanded = true
     @State private var persoExpanded = true
-    @State private var healthExpanded = true
+    @AppStorage("shell.sidebar.assistant.open") private var assistantKept = false
+    @AppStorage("shell.sidebar.health.open") private var healthKept = false
+    @State private var revealed: Set<Place> = []
 
     var body: some View {
         @Bindable var router = model.router
         List(selection: $router.sidebar) {
-            ForEach([Place.today, .chat, .knowledge, .assistant, .places].filter(isShown), id: \.self, content: row)
+            let assistant = Place.assistantSidebar.filter(isShown)
+            let pages = Array(assistant.dropFirst())
+            // In a section, though it has no title: a group outside one left the list drawing the
+            // selected place twice.
+            Section {
+                ForEach([.today] + assistant.prefix(1) + [Place.knowledge, .places].filter(isShown), id: \.self) { place in
+                    if place == assistant.first, !pages.isEmpty {
+                        let isOpen = expansion(of: .assistant, kept: $assistantKept)
+                        DisclosureGroup(isExpanded: isOpen) {
+                            ForEach(pages, id: \.self, content: row)
+                        } label: {
+                            row(place, hiding: isOpen.wrappedValue ? [] : pages)
+                        }
+                    } else {
+                        row(place)
+                    }
+                }
+            }
             let pro = model.capabilities.offers(Space.pro) ? Place.proSidebar.filter(isShown) : []
             if !pro.isEmpty {
                 Section(ShellCopy.hub(.pro), isExpanded: $proExpanded) {
@@ -239,7 +269,8 @@ struct ShellSidebar: View {
             if !perso.isEmpty || !health.isEmpty {
                 Section(ShellCopy.hub(.perso), isExpanded: $persoExpanded) {
                     if !health.isEmpty {
-                        DisclosureGroup(isExpanded: $healthExpanded) {
+                        let isOpen = expansion(of: .health, kept: $healthKept)
+                        DisclosureGroup(isExpanded: isOpen) {
                             ForEach(health, id: \.self, content: row)
                         } label: {
                             Label {
@@ -247,6 +278,7 @@ struct ShellSidebar: View {
                             } icon: {
                                 Image(systemName: Place.health.symbol).foregroundStyle(Place.health.tint)
                             }
+                            .badge(isOpen.wrappedValue ? 0 : count(health))
                         }
                     }
                     ForEach(perso, id: \.self, content: row)
@@ -254,12 +286,18 @@ struct ShellSidebar: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFoot() }
+        .safeAreaBar(edge: .bottom, spacing: 0) { SidebarFoot() }
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
         .onChange(of: model.scope, initial: true) { _, scope in
             withAnimation(HubMotion.spring) {
                 proExpanded = scope != .perso
                 persoExpanded = scope != .pro
             }
+        }
+        .onChange(of: router.sidebar, initial: true) { _, place in
+            guard let place else { return }
+            if Place.healthPlaces.contains(place) { revealed.insert(.health) }
+            if Place.assistantSidebar.filter(isShown).dropFirst().contains(place) { revealed.insert(.assistant) }
         }
         .task { await model.refreshHub(nil, ifOlderThan: AppModel.freshFor) }
     }
@@ -271,14 +309,29 @@ struct ShellSidebar: View {
         return (place.space != .perso && place != .proBanking) || !model.summary(of: place).isHidden
     }
 
-    private func row(_ place: Place) -> some View {
+    private func expansion(of group: Place, kept: Binding<Bool>) -> Binding<Bool> {
+        Binding {
+            kept.wrappedValue || revealed.contains(group)
+        } set: { open in
+            revealed.remove(group)
+            kept.wrappedValue = open
+        }
+    }
+
+    private func count(_ places: [Place]) -> Int { places.reduce(0) { $0 + model.summary(of: $1).count } }
+
+    private func row(_ place: Place) -> some View { row(place, hiding: []) }
+
+    /// A folded group's row counts what its hidden places need too.
+    private func row(_ place: Place, hiding hidden: [Place]) -> some View {
         let summary = model.summary(of: place)
         return Label {
             Text(place == .assistant ? model.capabilities.assistantName : place.title)
         } icon: {
             Image(systemName: place.symbol).foregroundStyle(place.tint)
         }
-        .badge(summary.count)
+        .badge(summary.count + count(hidden))
+        .help(place.fallback)
         .tag(place)
         .accessibilityValue(summary.spokenCount ?? "")
     }

@@ -100,7 +100,7 @@ struct ScopeBadge: View {
     var body: some View {
         if let space = scope.space {
             HStack(spacing: Spacing.xs) {
-                SpaceMarker(space == .pro ? .pro : .perso)
+                SpaceMarker(space == .pro ? .pro : .perso, style: .shape)
                 Text(space == .pro ? CommonCopy.string("scope.pro") : CommonCopy.string("scope.perso"))
             }
             .font(.hub.meta)
@@ -303,7 +303,7 @@ struct WidgetItemRow: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if showsSpace {
-                    SpaceMarker(item.space == .pro ? .pro : .perso)
+                    SpaceMarker(item.space == .pro ? .pro : .perso, style: .shape)
                 }
             }
         }

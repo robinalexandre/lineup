@@ -202,7 +202,7 @@ struct ReminderWidgetRow: View {
                     .privacySensitive(row.space == .pro)
                 Spacer(minLength: Spacing.xs)
                 meta
-                if showsSpace { SpaceMarker(row.space == .pro ? .pro : .perso) }
+                if showsSpace { SpaceMarker(row.space == .pro ? .pro : .perso, style: .shape) }
             }
         }
     }

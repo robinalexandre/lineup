@@ -63,8 +63,9 @@ public struct ScopePicker: View {
 }
 
 extension View {
-    /// Places the `ScopePicker` in the navigation bar, or, when the system stands the bars up
-    /// (iPhone Duo folded, DESIGN §19.2 rule 4), as a full-width bar under the title.
+    /// Places the `ScopePicker` in the navigation bar, or, on an iPhone's width and when the
+    /// system stands the bars up (iPhone Duo folded, DESIGN §19.2 rule 4), as a full-width bar
+    /// under the title.
     public func scopePicker(_ selection: Binding<ScopeKind>, hiddenAttention: [SpaceKind: Int] = [:]) -> some View {
         modifier(ScopePickerPlacement(selection: selection, hiddenAttention: hiddenAttention))
     }
@@ -73,14 +74,18 @@ extension View {
 struct ScopePickerPlacement: ViewModifier {
     @Binding var selection: ScopeKind
     let hiddenAttention: [SpaceKind: Int]
+    @Environment(\.horizontalSizeClass) private var width
+
+    /// "Work | Personal" and "Trabajo | Personal" run into the buttons of an iPhone's bar.
+    private var fitsInBar: Bool { width != .compact }
 
     func body(content: Content) -> some View {
         if #available(iOS 27.1, macOS 27.1, *) {
             ToolbarEdgeReader { edge in
-                place(content, inBar: edge == nil)
+                place(content, inBar: edge == nil && fitsInBar)
             }
         } else {
-            place(content, inBar: true)
+            place(content, inBar: fitsInBar)
         }
     }
 
@@ -107,13 +112,13 @@ struct ScopePickerPlacement: ViewModifier {
 
 /// Reads `toolbarVerticalEdge`, which only exists from iOS 27.1 and macOS 27.1.
 @available(iOS 27.1, macOS 27.1, *)
-struct ToolbarEdgeReader<Content: View>: View {
+public struct ToolbarEdgeReader<Content: View>: View {
     @Environment(\.toolbarVerticalEdge) private var edge
     let content: (HorizontalEdge?) -> Content
 
-    init(@ViewBuilder content: @escaping (HorizontalEdge?) -> Content) {
+    public init(@ViewBuilder content: @escaping (HorizontalEdge?) -> Content) {
         self.content = content
     }
 
-    var body: some View { content(edge) }
+    public var body: some View { content(edge) }
 }

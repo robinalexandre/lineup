@@ -276,10 +276,7 @@ struct ReminderDetailView: View {
     private func filingSection(_ reminder: Reminder) -> some View {
         Section {
             LabeledContent {
-                HStack(spacing: Spacing.s) {
-                    SpaceMarker(reminder.space == .pro ? .pro : .perso)
-                    Text(reminder.space == .pro ? SpaceKind.pro.name : SpaceKind.perso.name)
-                }
+                Text(reminder.space == .pro ? SpaceKind.pro.name : SpaceKind.perso.name)
             } label: {
                 Label(RemindersCopy.string("reminders.detail.space"), systemImage: "square.split.2x1")
             }

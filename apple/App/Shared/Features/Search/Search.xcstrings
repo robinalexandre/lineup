@@ -819,13 +819,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "Personal"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "Personal"
           }
         },
         "fr" : {
@@ -837,7 +837,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perso"
+            "value" : "个人"
           }
         }
       }
@@ -848,13 +848,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "Work"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "Trabajo"
           }
         },
         "fr" : {
@@ -866,7 +866,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro"
+            "value" : "工作"
           }
         }
       }
@@ -4351,13 +4351,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch to Perso"
+            "value" : "Switch to Personal"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cambiar a Perso"
+            "value" : "Cambiar a Personal"
           }
         },
         "fr" : {
@@ -4369,7 +4369,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切换到 Perso"
+            "value" : "切换到“个人”"
           }
         }
       }
@@ -4380,13 +4380,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch to Pro"
+            "value" : "Switch to Work"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cambiar a Pro"
+            "value" : "Cambiar a Trabajo"
           }
         },
         "fr" : {
@@ -4398,7 +4398,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切换到 Pro"
+            "value" : "切换到“工作”"
           }
         }
       }

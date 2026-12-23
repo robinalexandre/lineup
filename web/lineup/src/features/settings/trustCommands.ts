@@ -25,6 +25,11 @@ export function validFingerprint(fingerprint: unknown): fingerprint is string {
   return typeof fingerprint === 'string' && FINGERPRINT.test(fingerprint);
 }
 
+/** The line that approves one note on a computer, or null when its id is not one we trust. */
+export function signCommand(id: unknown): string | null {
+  return validRequestId(id) ? `${RUNNER} sign '${id}'` : null;
+}
+
 /** The approve and refuse lines, or null when the id or the fingerprint is not one we trust. */
 export function trustCommands(id: unknown, fingerprint: unknown): TrustCommands | null {
   if (!validRequestId(id) || !validFingerprint(fingerprint)) return null;

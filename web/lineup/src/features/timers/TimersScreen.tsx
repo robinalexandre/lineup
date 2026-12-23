@@ -13,6 +13,7 @@ import { useNow } from '../../shared/hooks';
 import { focusedRowId, useScreenKeys } from '../../shared/keys';
 import { isRunning, remainingMs, sortedTimers, timers, useTimers, type KitchenTimer } from '../../shared/timers';
 import { useToast } from '../../shared/toast';
+import { useNewParam } from '../../shared/useNewParam';
 import { timersCopy as copy } from './copy';
 import { NewTimerDialog } from './NewTimerDialog';
 import { useStartTimer } from './startTimer';
@@ -29,6 +30,7 @@ export function TimersScreen() {
   const start = useStartTimer();
   const toast = useToast();
   const [creating, setCreating] = useState(false);
+  useNewParam(true, () => setCreating(true));
 
   const sorted = sortedTimers(all, now);
   const ringing = sorted.filter((timer) => timer.done);

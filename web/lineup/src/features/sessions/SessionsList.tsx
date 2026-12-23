@@ -33,6 +33,7 @@ import {
   queryFilter,
   roleLabel,
   splitSecrets,
+  splitSessions,
   tokenSuggestions,
   uploadsLine,
   type ListFilter,
@@ -223,6 +224,51 @@ function FoldedStatus({ statuses }: { statuses: readonly WorkStatus[] }) {
   );
 }
 
+/** The loaded sessions: what waits for the user, the pinned ones, then the tree of the rest. */
+function useSessionSections(filter: ListFilter, now: Date) {
+  const endpoint = useMemo(() => listEndpointFilter(filter, now), [filter, now.toDateString()]);
+  const list = useSessionsList(endpoint);
+  const sessions = useMemo(() => list.data?.pages.flatMap((page) => page.data.sessions) ?? [], [list.data]);
+  const prompts = usePendingPrompts().data;
+  const groups = useMemo(() => {
+    const prompted = new Set((prompts ?? []).filter((prompt) => prompt.state === 'pending').map((prompt) => prompt.session_id));
+    const own = (session: SessionSummary) => sessionWorkStatus(session, { waitingPrompts: prompted.has(session.id) ? 1 : 0 });
+    const { waiting, pinned, rest } = splitSessions(dedupe(sessions), own, Boolean(filter.archived));
+    const { roots, under } = nestWorkers(rest);
+    const workers = (session: SessionSummary) => under.get(session.id) ?? [];
+    // A group says what its workers need too, wherever they are in it.
+    const tree = groupByPlace(
+      roots,
+      (session) => mostUrgent([own(session), ...workers(session).map((row) => own(row.session))]),
+      (session) => 1 + workers(session).length,
+    );
+    return { waiting, pinned, tree, workers, own };
+  }, [sessions, prompts, filter.archived]);
+  return { list, sessions, groups };
+}
+
+/** Flat and first, above the filters and the plan (DESIGN §6.7): the sessions that wait for the user. */
+export function WaitingSessions({ filter, selectedId, keep, now }: { filter: ListFilter; selectedId: string | null; keep: URLSearchParams; now: Date }) {
+  const { waiting } = useSessionSections(filter, now).groups;
+  if (waiting.length === 0) return null;
+  return (
+    <section className="place-computer sessions-waiting" aria-labelledby="sessions-waiting">
+      <h2 className="place-computer__head">
+        <StatusGlyph work="needsYou" decorative />
+        <span className="place-computer__name" id="sessions-waiting">
+          {commonCopy.statusGroup.needsYou}
+        </span>
+        <span className="place-computer__count t-caption">{sessionsCopy.footer.count(waiting.length)}</span>
+      </h2>
+      <ul className="list-section__rows">
+        {waiting.map((session) => (
+          <SessionRow key={session.id} session={session} now={now} to={transcriptPath(session.id, {}, keep)} selected={session.id === selectedId} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function SessionsListPane({
   filter,
   onFilter,
@@ -236,25 +282,9 @@ export function SessionsListPane({
   keep: URLSearchParams;
   now: Date;
 }) {
-  const endpoint = useMemo(() => listEndpointFilter(filter, now), [filter, now.toDateString()]);
-  const list = useSessionsList(endpoint);
   const facets = useFacets().data;
-  const sessions = useMemo(() => list.data?.pages.flatMap((page) => page.data.sessions) ?? [], [list.data]);
-  const prompts = usePendingPrompts().data;
-  const groups = useMemo(() => {
-    const waiting = new Set((prompts ?? []).filter((prompt) => prompt.state === 'pending').map((prompt) => prompt.session_id));
-    const own = (session: SessionSummary) => sessionWorkStatus(session, { waitingPrompts: waiting.has(session.id) ? 1 : 0 });
-    const { roots, under } = nestWorkers(dedupe(sessions).filter((session) => !session.pinned || filter.archived));
-    const workers = (session: SessionSummary) => under.get(session.id) ?? [];
-    // A group says what its workers need too, wherever they are in it.
-    const tree = groupByPlace(
-      roots,
-      (session) => mostUrgent([own(session), ...workers(session).map((row) => own(row.session))]),
-      (session) => 1 + workers(session).length,
-    );
-    return { tree, workers, own };
-  }, [sessions, prompts, filter.archived]);
-  const pinned = useMemo(() => (filter.archived ? [] : dedupe(sessions).filter((session) => session.pinned)), [sessions, filter.archived]);
+  const { list, sessions, groups } = useSessionSections(filter, now);
+  const { pinned } = groups;
   const sources = list.data?.pages[0]?.data.sources;
   const folds = useFolds();
 
@@ -414,7 +444,7 @@ export function SessionsListPane({
           </Banner>
         </div>
       ) : null}
-      <div data-list>{body}</div>
+      <div>{body}</div>
     </>
   );
 }

@@ -459,7 +459,7 @@
   display: grid;
   gap: var(--space-xxs);
   padding: var(--space-s) var(--space-m);
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
 }
 .main-channel--off .t-headline {
   color: var(--label-secondary);

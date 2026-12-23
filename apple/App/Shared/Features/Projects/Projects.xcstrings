@@ -319,8 +319,8 @@
     "projects.form.space.pro" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Pro" } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Pro" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Work" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Trabajo" } },
         "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pro" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "工作" } }
       }

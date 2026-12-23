@@ -15,7 +15,16 @@ export interface MenuItem {
   disabled?: boolean;
 }
 
-export function Menu({ label, items }: { label: string; items: (MenuItem | 'divider')[] }) {
+export function Menu({
+  label,
+  items,
+  trigger = { icon: 'more' },
+}: {
+  label: string;
+  items: (MenuItem | 'divider')[];
+  /** The button's symbol, and its words when it has room for them. */
+  trigger?: { icon: IconName; text?: string };
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -55,7 +64,7 @@ export function Menu({ label, items }: { label: string; items: (MenuItem | 'divi
       <button
         ref={button}
         type="button"
-        className="button button--icon"
+        className={trigger.text ? 'button' : 'button button--icon'}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -63,7 +72,8 @@ export function Menu({ label, items }: { label: string; items: (MenuItem | 'divi
         title={label}
         onClick={() => setOpen((value) => !value)}
       >
-        <Icon name="more" size={18} />
+        <Icon name={trigger.icon} size={trigger.text ? 15 : 18} />
+        {trigger.text}
       </button>
       {open ? (
         <div className="menu__list" role="menu" id={id} aria-label={label}>

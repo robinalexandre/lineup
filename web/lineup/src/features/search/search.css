@@ -51,7 +51,7 @@
 }
 .search-results__count {
   font-size: var(--text-footnote);
-  color: var(--label-tertiary);
+  color: var(--label-secondary);
   font-variant-numeric: tabular-nums;
 }
 .search-results__clear {

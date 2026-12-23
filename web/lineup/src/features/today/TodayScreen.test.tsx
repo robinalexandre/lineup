@@ -43,14 +43,14 @@ describe('Aujourd’hui', () => {
   it('shows the sections in the design’s order, each only when it has something', () => {
     show(fixtures.overview);
     // "Depuis hier" is for mornings only.
-    expect(sectionTitles()).toEqual(['En cours', 'À traiter', 'Nouveautés', 'Aujourd’hui', 'Reprendre', 'Prêt']);
+    expect(sectionTitles()).toEqual(['À traiter', 'En cours', 'Nouveautés', 'Aujourd’hui', 'Reprendre', 'Prêt']);
   });
 
   it('adds "Depuis hier" before 11:00', () => {
     show(fixtures.overview, 'all', MORNING);
     expect(sectionTitles()).toEqual([
-      'En cours',
       'À traiter',
+      'En cours',
       'Nouveautés',
       'Depuis hier',
       'Aujourd’hui',
@@ -86,10 +86,10 @@ describe('Aujourd’hui', () => {
 
   it('marks the space of each row in Tout only', () => {
     const { unmount } = show(fixtures.overview);
-    expect(within(section('À traiter')).getAllByRole('img', { name: 'Pro' }).length).toBeGreaterThan(0);
+    expect(within(section('À traiter')).getAllByText('Pro').length).toBeGreaterThan(0);
     unmount();
     show(fixtures.overview, 'pro');
-    expect(within(section('À traiter')).queryAllByRole('img', { name: 'Pro' })).toHaveLength(0);
+    expect(within(section('À traiter')).queryAllByText('Pro')).toHaveLength(0);
   });
 
   it('shows running items with the time since they started', () => {

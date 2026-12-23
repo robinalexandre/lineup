@@ -23,7 +23,7 @@ const fr = {
   preparing: 'Préparation…',
   open: 'Ouvrir',
   soon: 'Bientôt.',
-  nothingSelected: 'Rien de sélectionné.',
+  nothingSelected: 'Choisis un élément dans la liste pour l’ouvrir ici.',
   seeAll: (n: number) => `Tout voir (${n})`,
   seeLess: 'Afficher moins',
   unread: 'non lu',
@@ -166,7 +166,7 @@ const en: typeof fr = {
   preparing: 'Preparing…',
   open: 'Open',
   soon: 'Coming soon.',
-  nothingSelected: 'Nothing selected.',
+  nothingSelected: 'Pick an item in the list to open it here.',
   seeAll: (n: number) => `See all (${n})`,
   seeLess: 'Show less',
   unread: 'unread',
@@ -175,8 +175,8 @@ const en: typeof fr = {
   scope: {
     label: 'Space shown',
     all: 'All',
-    pro: 'Pro',
-    perso: 'Perso',
+    pro: 'Work',
+    perso: 'Personal',
     hiddenAttention: (n: number, name: string) =>
       `${name}, ${n} ${pluralEn(n, 'item to handle', 'items to handle')}`,
   },
@@ -269,8 +269,8 @@ const en: typeof fr = {
   },
 
   space: {
-    pro: 'Pro',
-    perso: 'Perso',
+    pro: 'Work',
+    perso: 'Personal',
   },
 
   error: {
@@ -307,7 +307,7 @@ const es: typeof fr = {
   preparing: 'Preparando…',
   open: 'Abrir',
   soon: 'Próximamente.',
-  nothingSelected: 'No hay nada seleccionado.',
+  nothingSelected: 'Elige un elemento de la lista para abrirlo aquí.',
   seeAll: (n: number) => `Ver todo (${n})`,
   seeLess: 'Mostrar menos',
   unread: 'no leído',
@@ -316,8 +316,8 @@ const es: typeof fr = {
   scope: {
     label: 'Espacio mostrado',
     all: 'Todo',
-    pro: 'Pro',
-    perso: 'Perso',
+    pro: 'Trabajo',
+    perso: 'Personal',
     hiddenAttention: (n: number, name: string) =>
       `${name}, ${n} ${pluralEs(n, 'elemento por atender', 'elementos por atender')}`,
   },
@@ -411,8 +411,8 @@ const es: typeof fr = {
   },
 
   space: {
-    pro: 'Pro',
-    perso: 'Perso',
+    pro: 'Trabajo',
+    perso: 'Personal',
   },
 
   error: {
@@ -449,7 +449,7 @@ const zh: typeof fr = {
   preparing: '正在准备…',
   open: '打开',
   soon: '即将推出。',
-  nothingSelected: '未选择任何内容。',
+  nothingSelected: '从列表中选择一项，在此处打开。',
   seeAll: (n: number) => `查看全部（${n}）`,
   seeLess: '收起',
   unread: '未读',
@@ -458,8 +458,8 @@ const zh: typeof fr = {
   scope: {
     label: '显示的空间',
     all: '全部',
-    pro: 'Pro',
-    perso: 'Perso',
+    pro: '工作',
+    perso: '个人',
     hiddenAttention: (n: number, name: string) => `${name}，${n} 项待处理`,
   },
 
@@ -551,8 +551,8 @@ const zh: typeof fr = {
   },
 
   space: {
-    pro: 'Pro',
-    perso: 'Perso',
+    pro: '工作',
+    perso: '个人',
   },
 
   error: {

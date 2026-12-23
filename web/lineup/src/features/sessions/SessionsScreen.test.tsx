@@ -111,7 +111,7 @@ describe('Sessions list', () => {
     window.localStorage.removeItem('lineup.sessions.folded');
   });
 
-  it('puts the computer whose session needs the user first, and says how many sub-agents work', async () => {
+  it('puts the sessions that wait for the user first, above the filters, and says how many sub-agents work', async () => {
     const [first, second, ...rest] = sessionFixtures.sessions.sessions;
     const live = { state: 'needs_you', reason: 'permission', tool: 'Bash', at: '2026-11-26T14:30:00Z', since: '2026-11-26T14:30:00Z' };
     open('/session', {
@@ -122,12 +122,15 @@ describe('Sessions list', () => {
         },
       },
     });
-    await screen.findByRole('region', { name: 'mac' });
-    expect(screen.getAllByRole('region').map((region) => region.getAttribute('aria-labelledby'))).toEqual(
-      expect.arrayContaining(['sessions-computer-0']),
-    );
-    expect(document.getElementById('sessions-computer-0')).toHaveTextContent('mac');
-    expect(screen.getByRole('link', { name: /Fix the statement importer dates/ })).toHaveTextContent('3 sous-agents · 1 en cours');
+    const mac = await screen.findByRole('region', { name: 'mac' });
+    const waiting = screen.getByRole('region', { name: 'À toi' });
+    const importer = within(waiting).getByRole('link', { name: /Fix the statement importer dates/ });
+    expect(importer).toHaveTextContent('3 sous-agents · 1 en cours');
+    // Out of the tree: it names its own place, and shows once.
+    expect(importer).toHaveTextContent('fix/importer/paris-dates');
+    expect(within(mac).queryByRole('link', { name: /Fix the statement importer dates/ })).toBeNull();
+    const filters = screen.getByRole('button', { name: 'Automatisations' });
+    expect(waiting.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const tower = screen.getByRole('region', { name: 'tower' });
     expect(within(tower).getByRole('heading', { level: 3 })).toHaveTextContent('Sans dépôt');
     expect(within(tower).getByRole('heading', { level: 4 })).toHaveTextContent('Sans branche');
