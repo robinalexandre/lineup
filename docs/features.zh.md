@@ -386,6 +386,7 @@ iPhone、iPad 和 Mac 版已上架 App Store，网页版也可以用：「今天
 - **银行或记账工具**: 任何为 AI 助手提供连接器的服务，可以随意读取，只有你同意才会修改。 _可选: 该服务的连接器（一个 MCP 服务器）._ [了解更多](connectors.md) <!-- tools: connectors; hub: connectors -->
 - **你的 Qonto 账户**: 一个或多个 Qonto 企业账户，各用各的名字：余额、所有账户的交易、发票、报价和客户，通过 Qonto 自己的连接器读取；它从不付款或转账。 _可选: 一个 Qonto 账户，以及登录过一次的连接器._ [了解更多](qonto.md) <!-- tools: qonto; hub: connectors; connectors: qonto -->
 - **你同意后处理 Qonto 文书**: 把收据附到对应的付款上（绝不附助手自己生成的 PDF），起草客户发票并逐行展示，只有你要求时才定稿并分享 PDF，标记为已付款。 _可选: 一个打开写入权限的 Qonto 连接器._ [了解更多](qonto.md#what-the-agent-may-do) <!-- tools: qonto -->
+- **待你批准的 Qonto 转账**: 说“付这张发票”，它就准备好转账；IBAN 是新的、有变更，或账单似乎已付过时会提醒你，并要求输入与开门相同的验证码；随后由你在 Qonto 中批准，助手自己从不汇款。 _可选: 一个 Qonto 连接器、解锁验证码，以及启用它的设置._ [了解更多](qonto.md#transfer-requests) <!-- tools: qonto_transfers -->
 - **你的出租房产**: Rentila 中的房产、租约、租客、租金和收据，可以随意读取；修改或删除只在你同意后进行，删除绝不会由任务单独完成。 _可选: Rentila 的连接器及其 API 凭据._ [了解更多](connectors.md#rentila) <!-- tools: connectors; hub: connectors; connectors: rentila -->
 
 ## 应用与服务

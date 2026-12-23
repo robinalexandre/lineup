@@ -306,6 +306,8 @@ This is a standing rule for every change:
   or the later-turn confirmation for sensitive domains, without a test that shows why.
 - There is one mechanism for "this waits for the user's go": the registry parks the call
   and `main.with_waiting` lists it under the reply. Don't build another one in a tool.
+  What asks for the user's proof (`tools/unlock_codes.py`: the door, the car, a transfer
+  request) is not a go: it is never parked, and a transfer's proof names its draft.
 - New settings go in `config.py`, `.env.example` (with a comment, in its feature's
   block) and `docs/settings.md`: `tests/test_docs.py` fails otherwise. Ask for them in
   `scripts/setup.py` if a new user needs them.

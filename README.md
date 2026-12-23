@@ -131,7 +131,7 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-317 features in 18 categories, each in a line here:
+318 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
 - **It remembers, and you see it all** (14): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
@@ -147,12 +147,12 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Reminders & tasks** (7): Scheduled tasks that stay quiet when there is nothing new, reminders on your phone, in a repository or in Apple Reminders.<br><img src="docs/images/features/tasks.webp" width="420" alt="Reminders &amp; tasks">
 - **Web & browser** (25): Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.<br><img src="docs/images/features/web.webp" width="420" alt="Web &amp; browser">
 - **Work & code** (71): For people who code: your Claude Code sessions followed and driven from your phone (a screenshot marked up with numbered pins, boxes and arrows goes with its notes), pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
-- **Money** (8): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
+- **Money** (9): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
 - **Apps & services** (4): Apple Notes and the iCloud login, any service with an MCP server.
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
 - **Self-hosting** (21): A wizard, the AI model you choose, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 317 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 318 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -241,7 +241,7 @@ Each feature adds its own rules on top, described on its page:
 | [The app's chat](docs/hub-api.md#20-chat) | Only paired apps reach it. What waits for your go runs only on an app's explicit approval of each action's exact version (number and rev, single use, 14 days); words in a message never approve there. Files and voice messages are others' words for the taint rules, as in the other chats. |
 | [Chat channels](docs/chat.md) | Only you reach the agent: one WhatsApp chat, or the Telegram private chats you listed. A forwarded or quoted message, a file, a group's messages are others' words. With voice replies on, the spoken part of a reply goes to ElevenLabs; a forwarded voice message is never answered aloud. |
 | [Connectors](docs/connectors.md#what-the-agent-may-do) | Reading taints; a write always waits, shown with its exact arguments; with `writes: off` the write tools don't exist. A Rentila deletion has a tool of its own that no scheduled task runs by itself. |
-| [Qonto](docs/qonto.md#what-the-agent-may-do) | Only a fixed list of read tools, described in the agent's own words; reading taints. No tool pays, transfers or approves. Each piece of paperwork waits for your yes, shown whole; an invoice is finalized only on your own request, and finalized or marked paid only as it was when you said yes. A file the agent made is never attached as a receipt. |
+| [Qonto](docs/qonto.md#what-the-agent-may-do) | Only a fixed list of read tools, described in the agent's own words; reading taints. No tool sends money or approves. A [transfer request](docs/qonto.md#transfer-requests), off by default, needs the same proof as the door, given for that one transfer as the code showed it, and then your approval in Qonto. Each piece of paperwork waits for your yes, shown whole; an invoice is finalized only on your own request, and finalized or marked paid only as it was when you said yes. A file the agent made is never attached as a receipt. |
 | [Updates](docs/updates.md#what-the-server-does) | The agent installs nothing: on your tap it leaves a version number, which root's side checks against the project's published releases (later, same major, three tries a day) before it installs and health-checks it, rolling back on failure. The model can only offer one (`install_server_update`), which always waits for your go in a later turn, like the Install button. On Hostinger the one container with the Docker socket has no network and a short allowlist of Docker calls. |
 | [Adding a part to the server](docs/install.md#adding-a-part-from-the-app) | A container or a part of the image is added only on a paired app's tap, confirmed after it says what it downloads. Root's supervisor, a unit of the host (no container gets the Docker socket), takes it on a socket only the agent's container reaches, signed with a key made at install, from a closed list of six parts; six a day, never during an update, rolled back when the agent does not answer after. No tool of the model can ask for one. |
 | [Hosting](docs/hosting.md#what-the-agent-may-and-may-not-do) | A fixed list of API paths. A restart needs your own clear request; a deployment always waits, shown whole. No deleting. |
@@ -593,7 +593,8 @@ was **not run against the real service** yet, collected from the feature pages:
 - **Investments (Trade Republic)**: ported from a private deployment; from this repository
   it ran only against simulated answers, never against a real account.
 - **Qonto and Rentila**: ported from a private deployment where they run against the real
-  services; from this repository only against simulated MCP servers.
+  services; from this repository only against simulated MCP servers. Qonto's transfer
+  requests never ran against the real service.
 - **Standing approvals**: the code's question and its answer were tested against a
   simulated chat only; the Mails screen's undo against a simulated IMAP server only.
 - **Follow-ups**: the watch over the Sent folder and the inboxes ran against simulated
