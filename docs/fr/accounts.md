@@ -1,6 +1,6 @@
 ---
 source: docs/accounts.md
-source-sha256: 7e54d491ac6f4b5723258ae9a5a9a330ff678deb25ad0a99c78fe603b4773ee2
+source-sha256: e68684109a114208512bb7a1090db5a569e538bc92106a7e0c1793065741ee2c
 ---
 
 # Comptes : vos boîtes mail, agendas et contacts dans une seule liste
@@ -135,10 +135,10 @@ reste de `DATA_DIR` ; qui le lit peut lire vos mails, comme avec le `.env`.
 `GOOGLE_IOS_CLIENT_ID` par défaut (`814447775749-d7k68jif2mbhdg60u50nn4e2v303j8qp.apps.googleusercontent.com`).
 C'est un **client iOS** (PKCE, sans secret, public par nature) : les apps iPhone et Mac se
 connectent avec, et l'app web demande de connecter Google Agenda depuis l'une d'elles. Il
-ne demande que les champs d'application de l'agenda. L'app est en mode **Test** chez Google
-tant que Google ne l'a pas validée : d'ici là, seuls les comptes Google ajoutés comme
-utilisateurs de test peuvent se connecter, et Google met fin à chaque connexion au bout de
-7 jours. Votre propre client
+ne demande que les champs d'application de l'agenda. L'app est **En production** chez
+Google, et sa validation est en cours : d'ici là, Google affiche « Google n'a pas validé
+cette application » (continuez par **Paramètres avancés**) et laisse au plus 100
+utilisateurs se connecter. Votre propre client
 (ci-dessous) le remplace : mettez son identifiant dans `GOOGLE_IOS_CLIENT_ID` (vide coupe la
 connexion Google), et pour votre propre build de l'app Apple, `LINEUP_GOOGLE_IOS_CLIENT_ID`
 et `LINEUP_GOOGLE_URL_SCHEME` dans `Config/Signing.xcconfig`. Un serveur avec son propre

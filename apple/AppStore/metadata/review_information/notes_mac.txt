@@ -1,0 +1,45 @@
+Lineup is the app of a personal assistant the user hosts on their own server, called their "hub" (open-source software: github.com/robinalexandre/lineup). There is no account, and no backend of ours apart from a push relay for notifications (below): the app talks only to the hub the user pairs it with. A reviewer has no hub, so the app has a built-in demo on fictional sample data that shows every screen and feature. In the demo nothing is sent over the network.
+
+HOW TO REVIEW (iPhone)
+1. Launch the app. The first screen is "Welcome".
+2. Tap "Try the demo" ("Essayer la démo"), at the bottom.
+3. The app opens on sample data. A banner at the top of the lists says it is a demo and that nothing is sent.
+4. Every tab can be explored: Today, Work (Pro), Personal (Perso), the assistant's chat, Places, Search. Settings is the gear button at the top of Today.
+5. Settings > About has the privacy policy and support links, and "Leave the demo" (the banner too).
+The interface follows the device language: English, French, Spanish or Simplified Chinese.
+
+ON THE MAC
+The same "Try the demo" button is in the welcome window; Lineup > Settings (Cmd-,) > About leaves it.
+
+A LIVE SERVER, IF YOU PREFER
+Reply in App Store Connect and we will send a test hub's address and a pairing code valid during your review.
+
+THE ASSISTANT AND AI
+The assistant's answers are written by the AI model the user chose on their own server (their own provider account or a local model). The app only shows them. The publisher runs no AI service and receives no content; the privacy policy says so. In the demo the answers are canned.
+
+PERMISSIONS
+All optional, asked when the feature is first used:
+- Notifications and alarms: the onboarding's last step (not in the demo). Alarms ring kitchen and workout timers.
+- Camera: photographing a meal, scanning the pairing QR code.
+- Photo library: attaching a photo to a meal.
+- Microphone: a voice message to the assistant.
+- Face ID: optional lock of the work space and of the position history.
+- Location: off by default, turned on in Settings > Devices > Location. Region monitoring, visits and significant changes for the user's own places; positions go only to the user's own hub.
+- Health: iPhone and iPad only.
+- Local network: reaching a hub that runs at home.
+
+BACKGROUND MODES
+- location: only for "Regular tracking" ("Suivi régulier"), a switch in Settings > Devices > Location, off by default: a position about every 100 m (blue indicator shown) for the history on the user's own server and to find a phone that went silent.
+- audio: a guided workout's spoken cues keep playing while the screen is locked.
+- fetch and remote-notification: refresh the lists and widgets when the hub reports a change.
+Notifications are optional.
+
+PUSH NOTIFICATIONS
+Unless the user's hub has an Apple push key of its own, it hands pushes to our push relay (lineup-agent.tech), which signs them and passes them to APNs. The relay gets only a generic text, the kind of event, a badge and an opaque reference; the app's Notification Service Extension fetches the real text from the user's hub. The relay keeps a SHA-256 hash of the push token, declared in App Privacy as Device ID, not linked, not used for tracking.
+
+ENCRYPTION
+Only Apple's HTTPS stack, Keychain and a SHA-256 hash (exempt). ITSAppUsesNonExemptEncryption is NO.
+
+NEW SINCE 1.0.4
+- Bank accounts: read-only balances and transactions, read by the user's own server with the user's own access (Enable Banking or Qonto). No payment is possible; we receive nothing.
+- Sessions: the terminal and coding agents run on the user's own computers, never in the app.

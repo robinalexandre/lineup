@@ -1,7 +1,8 @@
-• Sessions: talk to the coding agents running on your computers, start one from the app, follow it live, see its plan, send a screenshot you marked up, and run a shell command once you allow it.
-• Pull requests: their files, a batched review with notes, replies, merge, deployment approvals, and CI failures or review comments sent to the session working on them.
-• Today: one "Needs you" inbox for everything waiting on you, counted on the app icon.
-• Apple Health on iPhone and iPad: share the types you pick with your own server, read only.
-• Projects: plan a long task in dated steps; Sport and activity are now one line.
-• Chat: reply to any message, paste or drop files, share from any app, and jump to the end.
-• Settings: your server's updates, browser exits with per-site rules, and the confidential lists.
+• Health: your food journal, recipes, sport, activity and goals in one place, with a profile for your weight and the calories and protein you aim for.
+• Bank accounts: connect your banks, read-only, and see balances and recent transactions; Qonto invoices too.
+• Sessions: choose the model for each message, rewind or fork a session, browse its files, open a terminal and see what it changed. Four more coding agents are supported.
+• Models: connect more AI models from the app and switch the one that answers.
+• Pull requests: edit the title, description and reviewers, and re-run only what failed. Linear and Jira issues in the app.
+• Watches: hide a listing you don't want, pick a place on a map, and see the sites visited.
+• Browser: long tasks run in their own tab and send their files to the chat.
+• Today: mark anything as handled.

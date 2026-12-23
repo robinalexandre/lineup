@@ -120,10 +120,10 @@ of `DATA_DIR`; anyone who reads it can read your mail, as with `.env`.
 `GOOGLE_IOS_CLIENT_ID` (`814447775749-d7k68jif2mbhdg60u50nn4e2v303j8qp.apps.googleusercontent.com`).
 It is an **iOS client** (PKCE, no secret, public by design): the iPhone and Mac apps sign in
 with it, and the web app asks to connect Google Calendar from one of them. It asks for the
-calendar scopes only. The app is in Google's **Testing** mode until Google verifies it:
-until then only the Google accounts added as its test users can sign in, and Google ends
-each sign-in after 7 days. Your own client (below) replaces it: set `GOOGLE_IOS_CLIENT_ID`
-to its id (empty turns Google sign-in off), and for your own build of the Apple app
+calendar scopes only. The app is **In production** at Google, and its verification is under
+way: until it is done, Google shows "Google hasn't verified this app" (continue through
+**Advanced**) and lets at most 100 users sign in. Your own client (below) replaces it: set
+`GOOGLE_IOS_CLIENT_ID` to its id (empty turns Google sign-in off), and for your own build of the Apple app
 `LINEUP_GOOGLE_IOS_CLIENT_ID` and `LINEUP_GOOGLE_URL_SCHEME` in `Config/Signing.xcconfig`.
 A server with its own web client (`GOOGLE_WEB_CLIENT_ID`) signs in from the web app too.
 
