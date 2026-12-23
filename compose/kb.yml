@@ -28,7 +28,7 @@ services:
     # not on this machine yet; `up --build` builds the kit's kb here instead, at the same
     # commit (docs/deployment.md, "The images").
     image: ${KB_IMAGE:-ghcr.io/robinalexandre/lineup-kb:${LINEUP_IMAGE_TAG:-latest}}
-    build: https://github.com/robinalexandre/claude-code-kit.git#eb7d16e9575600dd4e66f14221a4c08f81518b55:skills/kb/package
+    build: https://github.com/robinalexandre/claude-code-kit.git#fbb486d51c38364234ef79ab2068d5fef1f78176:skills/kb/package
     # The agent makes the store and the token before kb reads them.
     depends_on: [agent]
     environment:
