@@ -1,0 +1,33 @@
+{
+  "version": "1.25.0",
+  "notes": {
+    "en": [
+      "Your notes can hold pictures and videos: open them from the map, the list or the note.",
+      "Useful pictures you send your assistant are kept by themselves: each night, those that will help again get a note saying what they show.",
+      "Find a picture by what it shows: a label, a plan, a whiteboard, the text written on it.",
+      "Say “keep this picture” and it is saved right away.",
+      "This needs the knowledge base and is on by default. To turn it off, open the Features list and look for “Useful pictures in your notes”."
+    ],
+    "fr": [
+      "Tes notes peuvent contenir des images et des vidéos : ouvre-les depuis la carte, la liste ou la note.",
+      "Les images utiles que tu envoies à ton assistant se gardent toutes seules : chaque nuit, elles reçoivent une note qui dit ce qu’elles montrent.",
+      "Retrouve une image par ce qu’elle montre : une étiquette, un plan, un tableau blanc, le texte écrit dessus.",
+      "Dis « garde cette image » et elle est enregistrée tout de suite.",
+      "Il faut la base de connaissances, et c’est activé par défaut. Pour l’éteindre, ouvre la liste des fonctions et cherche « Les images utiles dans tes notes »."
+    ],
+    "es": [
+      "Tus notas pueden tener imágenes y vídeos: ábrelos desde el mapa, la lista o la nota.",
+      "Las imágenes útiles que envías a tu asistente se guardan solas: cada noche reciben una nota que dice qué muestran.",
+      "Encuentra una imagen por lo que muestra: una etiqueta, un plano, una pizarra, el texto escrito en ella.",
+      "Di «guarda esta imagen» y se guarda al momento.",
+      "Necesita la base de conocimiento y viene activado. Para apagarlo, abre la lista de funciones y busca «Las imágenes útiles en tus notas»."
+    ],
+    "zh-Hans": [
+      "你的笔记现在可以包含图片和视频：从地图、列表或笔记中打开它们。",
+      "你发给助手的有用图片会自动保存：每晚，它们都会配上一条笔记，说明图中内容。",
+      "按图片内容查找：标签、平面图、白板，或图上的文字。",
+      "说“保存这张图片”，它就会立即保存。",
+      "此功能需要知识库，默认开启。要关闭它，请打开功能列表，找到“把有用的图片存入你的笔记”。"
+    ]
+  }
+}
