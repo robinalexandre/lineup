@@ -62,6 +62,13 @@ class Strings:
     qonto_finalize_summary: str  # {label} {invoice}
     qonto_paid_summary: str  # {label} {invoice}
     qonto_paid_on: str  # {date}
+    # A transfer to request, as the user checks it (tools/qonto_transfers.py).
+    qonto_transfer_draft: str  # {label} {account} {beneficiary} {iban} {amount} {reference}
+    qonto_transfer_iban_known: str  # {date}
+    qonto_transfer_iban_new: str  # {beneficiary}
+    qonto_transfer_iban_changed: str  # {beneficiary} {end}
+    qonto_transfer_unchecked: str
+    qonto_transfer_repeat: str  # {amount} {beneficiary} {date}
     # A write that ran without a go, noted under the reply so it never goes unseen.
     written_line: str
     # Example of offering details in a chat, for the prompt.
@@ -139,6 +146,15 @@ class Strings:
     # The same in the Lineup app's chat, where what waits is a card with a checkbox per
     # action and buttons (hub_chat.py), and what it says once the user declined some there.
     waiting_in_card: str
+    # Under a reply whose card asks for the user's proof (hub_proof.py), and the button that
+    # names what it does there.
+    waiting_for_proof: str
+    proof_unlock: str
+    proof_open: str
+    proof_transfer: str
+    car_unlock_summary: str  # {name}
+    qonto_transfer_summary: str  # {label} {amount} {beneficiary} {iban}
+    qonto_transfer_requested: str  # {link}
     card_declined: str
     poll_name: str
     poll_validate: str
@@ -808,6 +824,30 @@ LANGUAGES: dict[str, Strings] = {
         qonto_finalize_summary="{label}: finalize the {invoice} (it can't be changed after)",
         qonto_paid_summary="{label}: mark the {invoice} paid",
         qonto_paid_on=" on {date}",
+        qonto_transfer_draft=(
+            "Transfer to check (nothing is sent yet)\n"
+            "From: {label}, {account}\n"
+            "To: {beneficiary}\n"
+            "IBAN: {iban}\n"
+            "Amount: {amount} EUR\n"
+            "Reference: {reference}"
+        ),
+        qonto_transfer_iban_known="✓ This IBAN was already paid, on {date}.",
+        qonto_transfer_iban_new=(
+            "⚠️ No earlier transfer to {beneficiary} found: check the IBAN with them, on a "
+            "phone number you already have."
+        ),
+        qonto_transfer_iban_changed=(
+            "⚠️ The IBAN changed: {beneficiary} was last paid on one ending in {end}. This is "
+            "how invoice fraud works: call them on a number you already have."
+        ),
+        qonto_transfer_unchecked=(
+            "⚠️ Your past transfers could not be read: this IBAN was not checked against them."
+        ),
+        qonto_transfer_repeat=(
+            "⚠️ {amount} EUR to {beneficiary} was already paid or requested on {date}: check it "
+            "is not the same bill."
+        ),
         written_line="Written: {summary}",
         chat_detail_offer='"Want the details?"',
         document_title="Document",
@@ -880,6 +920,15 @@ LANGUAGES: dict[str, Strings] = {
         chat_choice_expired="This one is too old for me: ask me again.",
         waiting_in_poll="🕒 *Waiting for your go*, pick below 👇",
         waiting_in_card="🕒 *Waiting for your go*: tick what you want me to do, then approve.",
+        waiting_for_proof="🔐 Check the card below and prove it's you there.",
+        proof_unlock="Unlock",
+        proof_open="Open the door",
+        proof_transfer="Request this transfer",
+        car_unlock_summary="Unlock {name}",
+        qonto_transfer_summary=(
+            "{label}: request a transfer of {amount} EUR to {beneficiary} ({iban})"
+        ),
+        qonto_transfer_requested="Requested. Approve it in Qonto: {link}",
         card_declined="Declined, I won't do those.",
         poll_name="Which ones do I do? Tick, then Go",
         poll_validate="✅ Go",
@@ -2004,6 +2053,31 @@ LANGUAGES: dict[str, Strings] = {
         qonto_finalize_summary="{label} : finaliser la {invoice} (plus modifiable ensuite)",
         qonto_paid_summary="{label} : marquer payée la {invoice}",
         qonto_paid_on=" le {date}",
+        qonto_transfer_draft=(
+            "Virement à vérifier (rien n'est encore envoyé)\n"
+            "Depuis : {label}, {account}\n"
+            "Vers : {beneficiary}\n"
+            "IBAN : {iban}\n"
+            "Montant : {amount} EUR\n"
+            "Référence : {reference}"
+        ),
+        qonto_transfer_iban_known="✓ Cet IBAN a déjà été payé, le {date}.",
+        qonto_transfer_iban_new=(
+            "⚠️ Aucun virement précédent vers {beneficiary} : vérifie l'IBAN avec eux, à un "
+            "numéro que tu as déjà."
+        ),
+        qonto_transfer_iban_changed=(
+            "⚠️ L'IBAN a changé : le dernier virement vers {beneficiary} allait sur un IBAN "
+            "finissant par {end}. C'est ainsi que marche la fraude à la facture : appelle-les "
+            "à un numéro que tu as déjà."
+        ),
+        qonto_transfer_unchecked=(
+            "⚠️ Tes virements passés n'ont pas pu être lus : cet IBAN n'y a pas été comparé."
+        ),
+        qonto_transfer_repeat=(
+            "⚠️ {amount} EUR vers {beneficiary} déjà payés ou demandés le {date} : vérifie que "
+            "ce n'est pas la même facture."
+        ),
         written_line="Écrit : {summary}",
         chat_detail_offer='"Tu veux le détail ?"',
         document_title="Document",
@@ -2082,6 +2156,15 @@ LANGUAGES: dict[str, Strings] = {
         waiting_in_card=(
             "🕒 *En attente de ton accord* : coche ce que tu veux que je fasse, puis accepte."
         ),
+        waiting_for_proof="🔐 Vérifie la carte ci-dessous et prouve que c'est toi.",
+        proof_unlock="Déverrouiller",
+        proof_open="Ouvrir la porte",
+        proof_transfer="Demander ce virement",
+        car_unlock_summary="Déverrouiller {name}",
+        qonto_transfer_summary=(
+            "{label} : demander un virement de {amount} EUR vers {beneficiary} ({iban})"
+        ),
+        qonto_transfer_requested="Demandé. Approuve-le dans Qonto : {link}",
         card_declined="Refusé, je ne les fais pas.",
         poll_name="Je fais lesquels ? Coche, puis Valider",
         poll_validate="✅ Valider",
@@ -3268,6 +3351,30 @@ LANGUAGES: dict[str, Strings] = {
         qonto_finalize_summary="{label}: finalizar la {invoice} (ya no se podrá cambiar)",
         qonto_paid_summary="{label}: marcar como pagada la {invoice}",
         qonto_paid_on=" el {date}",
+        qonto_transfer_draft=(
+            "Transferencia por revisar (aún no se ha enviado nada)\n"
+            "Desde: {label}, {account}\n"
+            "Para: {beneficiary}\n"
+            "IBAN: {iban}\n"
+            "Importe: {amount} EUR\n"
+            "Referencia: {reference}"
+        ),
+        qonto_transfer_iban_known="✓ Ya se pagó a este IBAN, el {date}.",
+        qonto_transfer_iban_new=(
+            "⚠️ Ninguna transferencia anterior a {beneficiary}: comprueba el IBAN con ellos, en "
+            "un número que ya tengas."
+        ),
+        qonto_transfer_iban_changed=(
+            "⚠️ El IBAN ha cambiado: el último pago a {beneficiary} fue a uno que termina en "
+            "{end}. Así funciona el fraude de facturas: llámalos a un número que ya tengas."
+        ),
+        qonto_transfer_unchecked=(
+            "⚠️ No se pudieron leer tus transferencias anteriores: este IBAN no se ha comparado."
+        ),
+        qonto_transfer_repeat=(
+            "⚠️ Ya se pagaron o solicitaron {amount} EUR a {beneficiary} el {date}: comprueba "
+            "que no sea la misma factura."
+        ),
         written_line="Hecho: {summary}",
         chat_detail_offer='"¿Quieres los detalles?"',
         document_title="Documento",
@@ -3344,6 +3451,15 @@ LANGUAGES: dict[str, Strings] = {
         waiting_in_card=(
             "🕒 *Esperando tu aprobación*: marca lo que quieres que haga y luego aprueba."
         ),
+        waiting_for_proof="🔐 Revisa la tarjeta de abajo y demuestra ahí que eres tú.",
+        proof_unlock="Desbloquear",
+        proof_open="Abrir la puerta",
+        proof_transfer="Solicitar esta transferencia",
+        car_unlock_summary="Desbloquear {name}",
+        qonto_transfer_summary=(
+            "{label}: solicitar una transferencia de {amount} EUR a {beneficiary} ({iban})"
+        ),
+        qonto_transfer_requested="Solicitada. Apruébala en Qonto: {link}",
         card_declined="Rechazado, no haré eso.",
         poll_name="¿Cuáles hago? Marca y luego Adelante",
         poll_validate="✅ Adelante",
@@ -4515,6 +4631,26 @@ LANGUAGES: dict[str, Strings] = {
         qonto_finalize_summary="{label}：定稿{invoice}（之后无法再修改）",
         qonto_paid_summary="{label}：将{invoice}标记为已付",
         qonto_paid_on="，付款日 {date}",
+        qonto_transfer_draft=(
+            "待核对的转账（尚未发送）\n"
+            "付款账户：{label}，{account}\n"
+            "收款人：{beneficiary}\n"
+            "IBAN：{iban}\n"
+            "金额：{amount} EUR\n"
+            "附言：{reference}"
+        ),
+        qonto_transfer_iban_known="✓ 此 IBAN 曾付过款：{date}。",
+        qonto_transfer_iban_new=(
+            "⚠️ 未找到此前向 {beneficiary} 的转账：请用你已有的电话号码与对方核对 IBAN。"
+        ),
+        qonto_transfer_iban_changed=(
+            "⚠️ IBAN 已变更：上次付给 {beneficiary} 的账户尾号为 {end}。"
+            "发票诈骗正是这样进行的：请拨打你已有的号码与对方确认。"
+        ),
+        qonto_transfer_unchecked="⚠️ 无法读取你以往的转账：此 IBAN 未经比对。",
+        qonto_transfer_repeat=(
+            "⚠️ 已向 {beneficiary} 付过或申请过 {amount} EUR（{date}）：请确认不是同一张账单。"
+        ),
         written_line="已写入：{summary}",
         chat_detail_offer="“要看详情吗？”",
         document_title="文档",
@@ -4573,6 +4709,13 @@ LANGUAGES: dict[str, Strings] = {
         chat_choice_expired="这个选项太久了，我处理不了：请再问我一次。",
         waiting_in_poll="🕒 *等你同意*，在下面选择 👇",
         waiting_in_card="🕒 *等你同意*：勾选你要我做的事，然后批准。",
+        waiting_for_proof="🔐 请核对下方卡片，并在卡片上验证是你本人。",
+        proof_unlock="解锁",
+        proof_open="开门",
+        proof_transfer="申请此转账",
+        car_unlock_summary="解锁 {name}",
+        qonto_transfer_summary="{label}：申请向 {beneficiary} 转账 {amount} EUR（{iban}）",
+        qonto_transfer_requested="已申请。请在 Qonto 中批准：{link}",
         card_declined="已拒绝，这些我不会做。",
         poll_name="我做哪些？勾选后点“执行”",
         poll_validate="✅ 执行",

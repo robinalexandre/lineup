@@ -156,6 +156,8 @@ Changez de modèle d’IA à tout moment, vous gardez tout : mémoire, comptes
 ```text
 Votre assistant personnel, sur votre propre serveur. Il lit vos mails, tient votre journée, veille sur votre maison, suit vos repas et votre sport, et agit pour vous dès que vous dites oui. Vos données restent à vous.
 
+Lineup a besoin de deux choses à vous : un petit serveur et un compte chez une IA. L’app explique les deux pas à pas, et une démo marche sans rien installer.
+
 UN ASSISTANT QUI AGIT POUR VOUS
 • Demandez en mots simples, à l’écrit ou à la voix : il cherche sur le web, lit vos mails, vos fichiers et vos notes, et vous répond.
 • Il prépare vos mails et ne les envoie que sur votre geste, note vos rendez-vous, crée vos rappels, écrit des PDF et remplit des formulaires.
@@ -168,7 +170,7 @@ DANS LES DISCUSSIONS QUE VOUS UTILISEZ DÉJÀ
 
 VOTRE JOURNÉE SUR UN ÉCRAN
 • Aujourd’hui : tout ce qui vous attend, résumé en une phrase.
-• Un briefing le matin : votre premier rendez-vous et l’heure de partir, les mails qui attendent une réponse, vos rappels, la météo, les colis en route.
+• Un briefing le matin : votre premier rendez-vous et l’heure de partir, les mails sans réponse, vos rappels, la météo, les colis en route.
 
 TOUT SE RÈGLE DEPUIS L’APP
 • Vos mails, agendas et contacts iCloud, Google ou Microsoft, réunis dans un écran Comptes.
@@ -209,7 +211,6 @@ PRIVÉE PAR CONCEPTION
 
 COMMENT ÇA MARCHE
 • Installez le serveur, gratuit et open source, sur toute machine, puis appairez l’app par code ou QR code.
-• Envie de voir d’abord ? Touchez « Essayer la démo » et parcourez chaque écran sur des données d’exemple, sans serveur.
 
 Votre assistant, votre serveur, vos règles. Bienvenue dans Lineup.
 ```
@@ -244,6 +245,8 @@ Use any AI model and change it any time: your memory, accounts and features stay
 <!-- metadata: en-US/description.txt -->
 ```text
 Your own personal assistant, running on your own server. It reads your mail, keeps your day, watches your home, follows your meals and workouts, and acts for you the moment you say yes. Your data stays yours.
+
+Lineup needs two things of your own: a small server and an account with an AI. The app explains both step by step, and a demo works without them.
 
 AN ASSISTANT THAT ACTS FOR YOU
 • Ask in plain words, typed or spoken: it searches the web, reads your mail, your files and your notes, and answers.
@@ -300,8 +303,7 @@ PRIVATE BY DESIGN
 • Its safety rules live in its code: what it reads in an email or a web page can never make it act on its own.
 
 HOW IT WORKS
-• Install the free, open-source server on any computer or server, then pair the app with a code or a QR code.
-• Want to look first? Tap "Try the demo" and explore every screen on sample data, no server needed.
+• Install the free, open-source server on any computer, then pair the app with a code or a QR code.
 
 Your assistant, your server, your rules. Welcome to Lineup.
 ```

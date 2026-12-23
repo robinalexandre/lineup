@@ -77,6 +77,11 @@ def build_proposal_tools(
             )
             failed += [{"number": p.number, "error": error} for p in own]
             chosen = [p for p in chosen if p not in own]
+        if unproved := [p for p in chosen if p.proof is not None and not p.proved]:
+            # Left waiting, whatever the go: only its card in the app takes the proof.
+            error = "Runs only once the user proves it is them on its card in the app."
+            failed += [{"number": p.number, "error": error} for p in unproved]
+            chosen = [p for p in chosen if p not in unproved]
         for proposal in chosen:
             conv.proposals.remove(proposal)
             changed = [

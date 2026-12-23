@@ -1,5 +1,7 @@
 Tu propio asistente personal, en tu propio servidor. Lee tu correo, organiza tu día, vigila tu casa, sigue tus comidas y tu deporte, y actúa por ti en cuanto dices que sí. Tus datos son tuyos.
 
+Lineup necesita dos cosas tuyas: un pequeño servidor y una cuenta con una IA. La app explica las dos paso a paso, y hay una demo que funciona sin ellas.
+
 UN ASISTENTE QUE ACTÚA POR TI
 • Pídeselo con palabras sencillas, por escrito o de viva voz: busca en la web, lee tu correo, tus archivos y tus notas, y te responde.
 • Prepara tus correos y solo los envía cuando tú lo tocas, añade citas a tu calendario, crea recordatorios, escribe PDF y rellena formularios.
@@ -55,6 +57,5 @@ PRIVADA POR DISEÑO
 
 CÓMO FUNCIONA
 • Instala el servidor, gratuito y de código abierto, en cualquier máquina y empareja la app con un código o un código QR.
-• ¿Quieres verlo antes? Toca «Probar la demo» y recorre cada pantalla con datos de ejemplo, sin servidor.
 
 Tu asistente, tu servidor, tus reglas. Bienvenido a Lineup.

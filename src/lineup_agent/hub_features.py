@@ -304,7 +304,8 @@ FEATURES: tuple[Feature, ...] = (
             "Escribe o habla con el asistente desde la propia app.",
             "直接在 App 里给助手发消息或语音。",
         ),
-        paths=("/chat",),
+        paths=("/chat", "/proof"),
+        also=("proof_cards",),
     ),
     Feature(
         "jobs",

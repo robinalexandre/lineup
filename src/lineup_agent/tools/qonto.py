@@ -16,7 +16,8 @@ generic three of tools/connectors.py, each named after the connector (``bank`` g
   wrote with create_pdf is never attached as a receipt.
 
 Nothing here can move money: Qonto's MCP server has no tool that pays, and what it can do
-is bounded by the scopes granted at sign-in.
+is bounded by the scopes granted at sign-in. Transfer requests, which the user approves in
+Qonto, are in tools/qonto_transfers.py.
 """
 
 from __future__ import annotations

@@ -315,6 +315,17 @@ file to add to `.env`. Either one alone is fine (`--totp` or `--phrase`). Each c
 once; 5 wrong answers in a row block opening for 15 minutes. With a phrase, every answer
 shows 3 of its letters in the conversation: change it now and then (`--phrase` alone).
 
+#### In the Lineup app
+
+A version of the app that shows proof cards doesn't ask in the chat: what you are about to
+allow (the door, the car, [a transfer](qonto.md#transfer-requests)) waits on a card of its
+own, for 5 minutes (15 for a transfer), and the code is typed on that card. It counts for
+that action only, and neither the assistant's model nor the conversation ever holds it.
+An iPhone, iPad or Mac can use Face ID or Touch ID instead: turned on per device, with a code
+once, and checked by the server through a key that never leaves the device. Unpairing the
+device removes it. WhatsApp, Telegram and the other ways to talk to the assistant ask in the
+chat as before.
+
 ## Car
 
 `CAR_PROVIDER` names the make of your connected car; the agent then reads it and, when you
@@ -334,7 +345,7 @@ allow it, acts on it through the maker's cloud. The tools are the same whatever 
   it out; otherwise it says the command was sent and not confirmed yet.
 - `unlock_car`: only with [unlock codes](#unlock-codes) set, and only on your code or the
   letters of your phrase, every time. Without unlock codes the tool does not exist. It
-  is never left waiting for a yes: after the agent read anything written by others, it is
+  is never left waiting for a plain yes: after the agent read anything written by others, it is
   refused.
 
 `CAR_NAME` is how you call the car ("the Audi"); empty, it is "the car".
@@ -710,7 +721,7 @@ plain text (one line, no invisible characters, 60 characters at most) and never 
   instead, so a message can't switch your lights or lock you out.
 - Opening a door needs your code or your yes, every time (see Nuki above). Turning a
   camera's monitoring off always needs your yes.
-- Unlocking the car needs your code, every time, and is never left waiting; locking
+- Unlocking the car needs your code, every time, and never waits for a plain yes; locking
   it and its heating wait for your go after a read. Where it is parked is your own
   data, kept from the web like the rest.
 - What these accounts report (who came in, what the cameras saw, the pet's day) is your

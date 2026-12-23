@@ -31,7 +31,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import quote
 
 from fastapi import APIRouter, FastAPI, Request, Response
@@ -47,7 +47,7 @@ from lineup_agent.chat import (
     voice_note,
 )
 from lineup_agent.chat_session import ChatSession, Go
-from lineup_agent.conversations import PROPOSAL_DAYS, Attachment, Conversation, Proposal
+from lineup_agent.conversations import Attachment, Conversation, Proposal
 from lineup_agent.hub import (
     HEADERS,
     ROUTE,
@@ -63,6 +63,7 @@ from lineup_agent.hub import (
     visible,
 )
 from lineup_agent.hub_passkeys import as_device, positions_locked_for
+from lineup_agent.hub_proof import card_options, check_card, draws_cards, with_cards
 from lineup_agent.hub_push import Event
 from lineup_agent.hub_space import text_leaves
 from lineup_agent.hub_store import hide_pairing_codes
@@ -107,7 +108,7 @@ _SHA = re.compile(r"[0-9a-f]{64}")
 _MIMETYPE = re.compile(r"[a-z]+/[a-z0-9.+-]+")
 _REV = re.compile(r"[0-9a-f]{16}")
 _DIGEST = re.compile(r"[0-9a-f]{64}")
-_ITEM_KEYS = {"number", "rev", "email"}
+_ITEM_KEYS = {"number", "rev", "email", "proof"}
 # Kept on a card's email item once its send ended, never shown: the go's own update, which
 # may come after it, leaves it as it is.
 SETTLED = "_settled"
@@ -140,6 +141,11 @@ def proposal_rev(thread: str, proposal: Proposal) -> str:
     )
     stamp = repr(float(proposal.created_at))
     return hashlib.sha256(f"{material}|{stamp}".encode()).hexdigest()[:16]
+
+
+def shown_proof(proposal: Proposal) -> dict[str, str]:
+    """What an app draws for an action that needs the user's proof (hub_proof.py)."""
+    return {**(proposal.proof or {}), "expires_at": _iso(proposal.expires_at)}
 
 
 def sse(event: str, data: Any, event_id: int | None = None) -> str:
@@ -550,9 +556,12 @@ class AppChat:
         if message is not None and message.get("to_run") is not None:
             self.log.update(message_id, to_run=None)
 
-    def run_answer(self, message: dict[str, Any], picked: list[str], locked: bool) -> Turn:
+    def run_answer(
+        self, message: dict[str, Any], picked: list[str], locked: bool, cards: bool = False
+    ) -> Turn:
         """The answer, run as a turn of this thread, or in the background for a copy of
-        another chat's question (that chat's conversation answers it, and says so there)."""
+        another chat's question (that chat's conversation answers it, and says so there).
+        ``cards``: the app draws proof cards."""
         sessions = self.sessions()
         answers = message.get("answers") or {}
         session = sessions.get(answers.get("thread", ""), self.session)
@@ -572,7 +581,9 @@ class AppChat:
             self.background(as_device(locked, run()))
 
         work = aside if answers else run
-        turn = self.submit(None, lambda _t: as_device(locked, work()), counted=False)
+        turn = self.submit(
+            None, lambda _t: as_device(locked, with_cards(cards, work())), counted=False
+        )
         turn.answer = message["id"]
         return turn
 
@@ -618,8 +629,9 @@ class AppChat:
                 "read": p.read or "none",
                 "status": "pending",
                 "note": None,
-                "expires_at": _iso(p.created_at + PROPOSAL_DAYS * 86400),
+                "expires_at": _iso(p.expires_at),
                 **({"email": p.card} if p.card else {}),
+                **({"proof": shown_proof(p)} if p.proof else {}),
             }
             for p in waiting
         ]
@@ -706,17 +718,21 @@ class AppChat:
         items = message.get("items") or []
         if not any(i["status"] == "pending" for i in items) or self.session is None:
             return {**message, "items": [_item(i) for i in items]}
-        waiting = {
-            (p.number, proposal_rev(LINEUP, p))
-            for p in self.conversation().open_proposals()
-            if p.shown
-        }
+        open_now = [p for p in self.conversation().open_proposals() if p.shown]
+        waiting = {(p.number, proposal_rev(LINEUP, p)) for p in open_now}
+        newer = {p.proof["kind"] for p in open_now if p.proof}
         now = _now()
         fresh = []
         for item in items:
             if item["status"] == "pending" and (item["number"], item["rev"]) not in waiting:
                 late = item.get("expires_at", "") <= now
-                item = {**item, "status": "expired" if late else "declined"}
+                if proof := item.get("proof"):
+                    # Never declined unseen: another card took its place, or a restart
+                    # dropped it.
+                    status = "replaced" if proof["kind"] in newer and not late else "expired"
+                else:
+                    status = "expired" if late else "declined"
+                item = {**item, "status": status}
             fresh.append(_item(item))
         return {**message, "items": fresh}
 
@@ -1071,8 +1087,9 @@ def waiting_in(chat: AppChat, session: ChatSession, thread: str) -> list[dict[st
                 "read": p.read or "none",
                 "message": card["id"] if card else None,
                 "created_at": _iso(p.created_at),
-                "expires_at": _iso(p.created_at + PROPOSAL_DAYS * 86400),
+                "expires_at": _iso(p.expires_at),
                 **({"email": p.card} if p.card else {}),
+                **({"proof": shown_proof(p)} if p.proof else {}),
             }
         )
     return found
@@ -1192,11 +1209,12 @@ async def send_message(request: Request, me: AppDevice) -> Response:
     body = await read_json(request, BODY_LIMIT)
 
     async def create() -> tuple[int, Any]:
-        unknown = set(body) - {"text", "files", "locked", "reply_to"}
+        unknown = set(body) - {"text", "files", "locked", "reply_to", "cards"}
         if unknown:
             raise invalid(
-                sorted(unknown)[0], "A message holds text, files, locked and reply_to only."
+                sorted(unknown)[0], "A message holds text, files, locked, reply_to and cards only."
             )
+        cards = draws_cards(body)
         locked = body.get("locked", False)
         if not isinstance(locked, bool):
             raise invalid("locked", "locked is true or false.")
@@ -1234,8 +1252,17 @@ async def send_message(request: Request, me: AppDevice) -> Response:
             message["id"],
             lambda t: as_device(
                 hidden,
-                chat.answer(
-                    t, text, others, voice, locked=locked, quoting=under, positions_hidden=hidden
+                with_cards(
+                    cards,
+                    chat.answer(
+                        t,
+                        text,
+                        others,
+                        voice,
+                        locked=locked,
+                        quoting=under,
+                        positions_hidden=hidden,
+                    ),
                 ),
             ),
         )
@@ -1329,16 +1356,58 @@ async def list_proposals(request: Request, me: AppDevice) -> Response:
     return respond(request, {"proposals": found})
 
 
-Chosen = tuple[int, str, str | None]
+class Chosen(NamedTuple):
+    number: int
+    rev: str
+    email: str | None = None
+    # The user's proof for a card that asks for one: {"code"} or {"signature"}.
+    proof: dict[str, str] | None = None
 
 
-def _decision(body: dict[str, Any]) -> tuple[str, list[Chosen]]:
-    unknown = set(body) - {"thread", "items"}
-    if unknown:
-        raise invalid(sorted(unknown)[0], "A decision holds thread and items only.")
+def _thread(body: dict[str, Any]) -> str:
     thread = body.get("thread", LINEUP)
     if not isinstance(thread, str) or not thread:
         raise invalid("thread", "thread is the chat the actions wait in.")
+    return thread
+
+
+def _number_rev(item: dict[str, Any]) -> tuple[int, str]:
+    number, rev = item.get("number"), item.get("rev")
+    if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+        raise invalid("items", "number is the action's number.")
+    if not isinstance(rev, str) or not _REV.fullmatch(rev):
+        raise invalid("items", "rev is the action's rev, as listed.")
+    return number, rev
+
+
+def _proof(value: Any) -> dict[str, str] | None:
+    if value is None:
+        return None
+    if (
+        not isinstance(value, dict)
+        or set(value) not in ({"code"}, {"signature"})
+        or not all(isinstance(v, str) for v in value.values())
+    ):
+        raise invalid("proof", "proof is {code} or {signature}.")
+    return value
+
+
+def _without_proofs(body: dict[str, Any]) -> dict[str, Any]:
+    """The decision as the idempotency store hashes it: a short code is found from its hash."""
+    items = body.get("items")
+    if not isinstance(items, list):
+        return body
+    kept = [
+        {k: v for k, v in i.items() if k != "proof"} if isinstance(i, dict) else i for i in items
+    ]
+    return {**body, "items": kept}
+
+
+def _decision(body: dict[str, Any]) -> tuple[str, list[Chosen]]:
+    unknown = set(body) - {"thread", "items", "cards"}
+    if unknown:
+        raise invalid(sorted(unknown)[0], "A decision holds thread, items and cards only.")
+    thread = _thread(body)
     items = body.get("items")
     if not isinstance(items, list) or not 1 <= len(items) <= 50:
         raise invalid("items", "items names 1 to 50 actions: [{number, rev}].")
@@ -1346,16 +1415,15 @@ def _decision(body: dict[str, Any]) -> tuple[str, list[Chosen]]:
     for item in items:
         if not isinstance(item, dict) or not {"number", "rev"} <= set(item) <= _ITEM_KEYS:
             raise invalid("items", "Each item is {number, rev} (and email for an email).")
-        number, rev, email = item["number"], item["rev"], item.get("email")
-        if isinstance(number, bool) or not isinstance(number, int) or number < 1:
-            raise invalid("items", "number is the action's number.")
-        if not isinstance(rev, str) or not _REV.fullmatch(rev):
-            raise invalid("items", "rev is the action's rev, as listed.")
+        number, rev = _number_rev(item)
+        email, proof = item.get("email"), _proof(item.get("proof"))
         if email is not None and (not isinstance(email, str) or not _DIGEST.fullmatch(email)):
             raise invalid("items", "email is the digest of the email card the app showed.")
-        if any(n == number for n, _, _ in chosen):
+        if any(c.number == number for c in chosen):
             raise invalid("items", "Each action once.")
-        chosen.append((number, rev, email))
+        chosen.append(Chosen(number, rev, email, proof))
+    if len(chosen) > 1 and any(c.proof for c in chosen):
+        raise invalid("items", "An action the user proves is approved alone.")
     return thread, chosen
 
 
@@ -1376,15 +1444,31 @@ async def _idle(session: ChatSession) -> None:
 
 
 def _picker(
-    thread: str, items: list[Chosen], *, approving: bool
+    thread: str,
+    items: list[Chosen],
+    *,
+    approving: bool,
+    prove: Callable[[Chosen], None] = lambda _: None,
 ) -> Callable[[Conversation], list[Proposal]]:
+    """``prove`` checks the proof given for an action that needs one; it raises to refuse."""
+
     def pick(conv: Conversation) -> list[Proposal]:
         waiting = {p.number: p for p in conv.open_proposals() if p.shown}
         chosen = []
-        for number, rev, email in items:
+        for item in items:
+            number, rev, email, proof = item
             proposal = waiting.get(number)
             if proposal is None or proposal_rev(thread, proposal) != rev:
                 raise _Changed
+            if approving and proposal.proof is not None:
+                if proof is None or len(items) > 1:
+                    raise HubError(
+                        409, "proof_required", "This action needs your proof, on its own card."
+                    )
+                prove(item)
+                proposal.proved = True
+            elif approving and proof is not None:
+                raise invalid("proof", "This action needs no proof.")
             # An email goes only from an app that showed its card whole and says so with
             # the card's digest: an older app, or one that could not draw the card, has no
             # approval to give for it (it may still decline).
@@ -1411,8 +1495,13 @@ async def _decide(request: Request, me: Any, approving: bool) -> Response:
                 "Too many approvals: try again in a minute.",
                 headers={"Retry-After": str(wait)},
             )
+        cards = draws_cards(body)
         await _idle(session)
-        pick = _picker(thread, items, approving=approving)
+
+        def prove(item: Chosen) -> None:
+            check_card(request, me, item.proof or {}, thread, item.number, item.rev)
+
+        pick = _picker(thread, items, approving=approving, prove=prove)
         before = chat.log.last_seq()
         outcome: dict[str, Any] = {"thread": thread, "done": [], "failed": [], "declined": []}
         try:
@@ -1430,12 +1519,14 @@ async def _decide(request: Request, me: Any, approving: bool) -> Response:
                     if thread == LINEUP:
                         locked = positions_locked_for(request, me)
                         chat.submit(
-                            None, lambda t: as_device(locked, session.go_on(go)), counted=False
+                            None,
+                            lambda t: as_device(locked, with_cards(cards, session.go_on(go))),
+                            counted=False,
                         )
                     else:
                         chat.background(session.go_on(go))
             else:
-                note = f"[The user declined in the app: {[n for n, _, _ in items]}]"
+                note = f"[The user declined in the app: {[i.number for i in items]}]"
                 declined = await session.decline(pick, note)
                 outcome["declined"] = [p.number for p in declined]
                 if thread == LINEUP:
@@ -1461,10 +1552,10 @@ async def _decide(request: Request, me: Any, approving: bool) -> Response:
             said = said or next((chat.shown(m) for m in later if m["role"] == "assistant"), None)
         outcome["message"] = said
         verb = "approved" if approving else "declined"
-        log.info("Hub chat: %s %s %s in %s", me.id, verb, [n for n, _, _ in items], thread)
+        log.info("Hub chat: %s %s %s in %s", me.id, verb, [i.number for i in items], thread)
         return 200, {"outcome": outcome}
 
-    return await idempotent(request, f"chat:{me.id}", create, body)
+    return await idempotent(request, f"chat:{me.id}", create, _without_proofs(body))
 
 
 def _went(chat: AppChat, thread: str, go: Go, outcome: dict[str, Any]) -> None:
@@ -1473,9 +1564,10 @@ def _went(chat: AppChat, thread: str, go: Go, outcome: dict[str, Any]) -> None:
     # email's send writes its note for the card (mail_send.Outbox.note), in the user's words.
     cards = {p.number for p in go.voted if p.card is not None}
     for done in go.result["done"]:
-        result = done["result"]
+        result = done["result"] if isinstance(done["result"], dict) else {}
         number = done["number"]
-        note = result.get("note") if isinstance(result, dict) and number in cards else None
+        # ``card_note``: what a tool says on its proof card, in the user's words.
+        note = result.get("note") if number in cards else result.get("card_note")
         outcome["done"].append(
             {"number": number, "summary": go.summaries.get(number, ""), "note": note}
         )
@@ -1492,6 +1584,40 @@ def _went(chat: AppChat, thread: str, go: Go, outcome: dict[str, Any]) -> None:
     done = {d["number"] for d in go.result["done"]}
     chat.set_items([p for p in go.voted if p.number in done], "done", notes)
     chat.set_items([p for p in go.voted if p.number not in done], "failed", notes)
+
+
+@router.post("/chat/proposals/proof")
+async def proof_options(request: Request, me: AppDevice) -> Response:
+    """What to ask the user to approve one card that needs their proof (hub_proof.py)."""
+    chat = _chat(request)
+    body = await read_json(request)
+    unknown = set(body) - {"thread", "number", "rev", "way"}
+    if unknown:
+        raise invalid(sorted(unknown)[0], "This holds thread, number, rev and way only.")
+    thread = _thread(body)
+    number, rev = _number_rev(body)
+    wait = chat.decision_limiter.wait(me.id)
+    if wait:
+        raise HubError(
+            429,
+            "rate_limited",
+            "Too many approvals: try again in a minute.",
+            headers={"Retry-After": str(wait)},
+        )
+    try:
+        (proposal,) = _picker(thread, [Chosen(number, rev)], approving=False)(
+            _session(request, thread).conversation()
+        )
+    except _Changed:
+        raise HubError(
+            409,
+            "proposal_changed",
+            "These actions no longer wait as shown: here they are now.",
+            extra={"current": _proposals(request, chat, thread)},
+        ) from None
+    if proposal.proof is None:
+        raise invalid("number", "This action needs no proof.")
+    return respond(request, card_options(request, me, body.get("way"), thread, number, rev))
 
 
 @router.post("/chat/proposals/approve")
@@ -1528,8 +1654,9 @@ async def answer_choice(choice_id: str, request: Request, me: AppDevice) -> Resp
         raise not_found("The chat this question was asked in is no longer set up.")
     picked = [*selected, chat._s.poll_validate] if choice["multiple"] else list(selected)
     locked = positions_locked_for(request, me)
+    cards = draws_cards(body)
     chat.take_answer(message, selected, picked, locked)
-    turn = chat.run_answer(message, picked, locked)
+    turn = chat.run_answer(message, picked, locked, cards)
     return respond(request, {"turn": turn.as_json()}, 202)
 
 

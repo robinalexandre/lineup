@@ -1,6 +1,6 @@
 ---
 source: docs/home-devices.md
-source-sha256: cbc9337ed84d3030fc17806cb01eb3d254d44a51463e34d43d142abd8eef252c
+source-sha256: 6d506b71b81e94922c122c90fab287c11270bfafd878c529dd38b8f7493d9f0d
 ---
 
 # La maison : vos appareils en direct, ou par Home Assistant
@@ -350,6 +350,17 @@ seul suffit (`--totp` ou `--phrase`). Chaque code ne sert qu'une fois ; 5 mauvai
 de suite bloquent l'ouverture pendant 15 minutes. Avec une phrase, chaque réponse montre 3 de
 ses lettres dans la conversation : changez-la de temps en temps (`--phrase` seul).
 
+#### Dans l'app Lineup
+
+Une version de l'app qui affiche les cartes de preuve ne demande rien dans la discussion : ce
+que vous allez autoriser (la porte, la voiture, [un virement](../qonto.md#transfer-requests))
+attend sur sa propre carte, 5 minutes (15 pour un virement), et le code se tape sur cette
+carte. Il ne vaut que pour cette action, et ni le modèle de l'assistant ni la conversation ne
+le reçoivent. Un iPhone, un iPad ou un Mac peut utiliser Face ID ou Touch ID à la place :
+activé appareil par appareil, avec un code une fois, et vérifié par le serveur grâce à une clé
+qui ne quitte jamais l'appareil. Dissocier l'appareil la supprime. WhatsApp, Telegram et les
+autres façons de parler à l'assistant demandent dans la discussion, comme avant.
+
 ## Voiture
 
 `CAR_PROVIDER` nomme la marque de votre voiture connectée ; l'agent la lit alors et, quand
@@ -374,7 +385,7 @@ mêmes quelle que soit la marque :
   pas encore confirmé.
 - `unlock_car` : seulement avec des [codes d'ouverture](#codes-douverture) configurés, et
   seulement sur votre code ou les lettres de votre phrase, à chaque fois. Sans codes
-  d'ouverture, l'outil n'existe pas. Il n'est jamais mis en attente d'un oui : après que
+  d'ouverture, l'outil n'existe pas. Il n'est jamais mis en attente d'un simple oui : après que
   l'assistant a lu quoi que ce soit écrit par d'autres, il est refusé.
 
 `CAR_NAME` est le nom que vous donnez à la voiture (« l'Audi ») ; vide, c'est « la
@@ -789,8 +800,8 @@ nom ni description de photo.
   lumières ni vous enfermer dehors.
 - Ouvrir une porte demande votre code ou votre oui, à chaque fois (voir Nuki plus haut).
   Couper la surveillance d'une caméra demande toujours votre oui.
-- Déverrouiller la voiture demande votre code, à chaque fois, et n'est jamais mis en
-  attente ; la verrouiller et la chauffer attendent votre accord après une lecture. L'endroit
+- Déverrouiller la voiture demande votre code, à chaque fois, et n'attend jamais un
+  simple oui ; la verrouiller et la chauffer attendent votre accord après une lecture. L'endroit
   où elle est garée fait partie de vos données, tenu à l'écart du web comme le reste.
 - Ce que ces comptes rapportent (qui est entré, ce qu'ont vu les caméras, la journée de
   l'animal) fait partie de vos données : après les avoir lues, une recherche sur le web dans

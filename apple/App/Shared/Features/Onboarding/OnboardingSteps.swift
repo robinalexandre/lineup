@@ -151,9 +151,11 @@ struct SymbolTile: View {
 
 // MARK: 1. Bienvenue
 
-/// What Lineup is, why it needs a server, and the ways to one (`ServerChoice`).
+/// What Lineup is, why it needs a server, and the ways to one (`ServerChoice`). Whoever has
+/// one already finds the pairing in the bottom bar, in sight without scrolling.
 struct WelcomeStep: View {
     let choose: (ServerChoice.Destination) -> Void
+    let pair: () -> Void
     /// "Essayer la démo": the app on sample data, for App Review and for anyone without a hub.
     let tryDemo: () -> Void
 
@@ -172,11 +174,22 @@ struct WelcomeStep: View {
                 }
             }
         } actions: {
-            OnboardingSecondaryButton(title: OnboardingCopy.string("onboarding.welcome.demo"), action: tryDemo)
-                .frame(maxWidth: .infinity)
-                .accessibilityHint(OnboardingCopy.string("onboarding.welcome.demo.hint"))
-                .accessibilityIdentifier("onboarding.welcome.demo")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Spacing.xl) { shortcuts }
+                VStack(spacing: Spacing.s) { shortcuts }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
         }
+    }
+
+    @ViewBuilder private var shortcuts: some View {
+        OnboardingSecondaryButton(title: OnboardingCopy.string("onboarding.choice.existing"), action: pair)
+            .accessibilityHint(OnboardingCopy.string("onboarding.choice.existing.detail"))
+            .accessibilityIdentifier("onboarding.choice.existing")
+        OnboardingSecondaryButton(title: OnboardingCopy.string("onboarding.welcome.demo"), action: tryDemo)
+            .accessibilityHint(OnboardingCopy.string("onboarding.welcome.demo.hint"))
+            .accessibilityIdentifier("onboarding.welcome.demo")
     }
 }
 

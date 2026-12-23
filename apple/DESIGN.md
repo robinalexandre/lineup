@@ -2709,12 +2709,13 @@ One field, `ScopePicker` chips under it.
      words, with "Voir le guide d'installation" and "Mon serveur est prêt" (to the pairing).
    - "Je suis développeur": the install command to copy, the technical guides, "Mon serveur est
      prêt".
-   - "J'ai déjà un serveur": the hub's address, then the pairing.
 
    Nothing here sells: no price, no "Acheter" nor "S'abonner", no hosting company, no link to a
    page of offers (App Review 3.1.1(a) and 3.1.3(f)). The offers are on the site.
 
-   "Essayer la démo" stays under them. A device already paired never sees this step, also when
+   The bottom bar keeps two shortcuts in sight without scrolling, side by side or stacked when the
+   text is too large: "J'ai déjà un serveur" (the hub's address, then the pairing) and "Essayer la
+   démo". A device already paired never sees this step, also when
    the app was started before the first unlock and could not read the Keychain yet.
 2. **Appairage.**
    - iPhone: "Scanner le code" (camera, "Scanne le code affiché sur ton Mac") or

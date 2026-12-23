@@ -36,8 +36,9 @@ final class FirstLaunchTests: XCTestCase {
     }
 
     /// Above the bar pinned at the bottom, which covers a card XCTest still calls hittable.
+    /// The existing server is the bar's first button.
     private func scroll(to card: XCUIElement, in app: XCUIApplication) {
-        let bar = app.buttons["onboarding.welcome.demo"].firstMatch
+        let bar = choice("existing", in: app)
         for _ in 0..<8 where card.frame.midY > bar.frame.minY - 20 { app.swipeUp() }
     }
 
@@ -47,7 +48,9 @@ final class FirstLaunchTests: XCTestCase {
             for name in ["guide", "simple", "command_line", "existing"] {
                 XCTAssertTrue(choice(name, in: app).waitForExistence(timeout: 10), "\(language): no \(name)")
             }
-            XCTAssertTrue(app.buttons["onboarding.welcome.demo"].exists, language)
+            for shortcut in [choice("existing", in: app), app.buttons["onboarding.welcome.demo"].firstMatch] {
+                XCTAssertTrue(shortcut.isHittable, "\(language): \(shortcut) is not in sight without scrolling")
+            }
             keep(app, "first-launch-\(language)")
             app.terminate()
         }
@@ -80,7 +83,9 @@ final class FirstLaunchTests: XCTestCase {
 
     func testAnExistingServerLeadsToItsAddress() {
         let app = launch()
-        open("existing", in: app)
+        let existing = choice("existing", in: app)
+        XCTAssertTrue(existing.waitForExistence(timeout: 10), app.debugDescription)
+        existing.tap()
         XCTAssertTrue(app.staticTexts["Your hub"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
@@ -89,7 +94,8 @@ final class FirstLaunchTests: XCTestCase {
         let app = launch(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         XCTAssertTrue(choice("guide", in: app).waitForExistence(timeout: 10))
         keep(app, "first-launch-largest-text")
-        let last = choice("existing", in: app)
+        XCTAssertTrue(choice("existing", in: app).isHittable)
+        let last = choice("command_line", in: app)
         scroll(to: last, in: app)
         XCTAssertTrue(last.isHittable)
         keep(app, "first-launch-largest-text-end")

@@ -5,9 +5,10 @@ Guardrails, enforced in code:
 - Locking acts on the home: refused, or parked for the user's go, once the request has
   read others' content.
 - Unlocking (and unlatching) asks for proof only the user has when unlock codes are set up
-  (tools/unlock_codes.py), and is then never parked; without them it is always parked, even
-  in a clean request: the user sees one line saying which door opens and approves it in a
-  later message. Either way the model can never open a door on its own.
+  (tools/unlock_codes.py): in the chat, or on a card of its own in the Lineup app; it never
+  waits for a plain go. Without them it is always parked, even in a clean request: the user
+  sees one line saying which door opens and approves it in a later message. Either way the
+  model can never open a door on its own.
 - Only smart locks are driven; an Opener or a Box is listed but never acted on, as the same
   action codes mean other things there.
 - Who opened the door and when is the user's own data: after reading it, the request opens
@@ -29,8 +30,8 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from lineup_agent.i18n import strings
-from lineup_agent.tools.base import Tool, ToolContext, ToolError
-from lineup_agent.tools.unlock_codes import CODE_SCHEMA, UnlockCodes
+from lineup_agent.tools.base import Tool, ToolContext, ToolError, park_for_proof
+from lineup_agent.tools.unlock_codes import CODE_SCHEMA, UNLOCK_CARD_SECONDS, UnlockCodes
 
 API_URL = "https://api.nuki.io"
 # Smart Lock 1/2, Smartdoor, Smart Lock 3/4, Smart Lock 5: the same lock actions and states.
@@ -348,9 +349,19 @@ def build_nuki_tools(
         await nuki.action(lock["smartlockId"], LOCK)
         return {"sent": "lock", "lock": lock.get("name"), **await settled(lock, LOCK)}
 
-    async def unlock_door(args: dict[str, Any], _: ToolContext) -> dict[str, Any]:
+    async def unlock_door(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         lock = _drivable(await lock_named(args))
-        if unlock_codes is not None:
+        if unlock_codes is not None and not ctx.proved:
+            if ctx.proof_cards:
+                # The lock by its id: the card opens the one it names, whatever is renamed.
+                return await park_for_proof(
+                    unlock_tool,
+                    {"lock": str(lock["smartlockId"]), "open": bool(args.get("open"))},
+                    ctx,
+                    kind="door",
+                    action=s.proof_open if args.get("open") else s.proof_unlock,
+                    seconds=UNLOCK_CARD_SECONDS,
+                )
             if not str(args.get("code") or "").strip():
                 return {"lock": lock.get("name"), "unlocked": False, "ask": unlock_codes.ask()}
             unlock_codes.check(str(args["code"]))
@@ -443,6 +454,7 @@ def build_nuki_tools(
                 "properties": {**unlock_args, "code": CODE_SCHEMA},
             },
             handler=unlock_door,
+            describe=describe_unlock,
             needs_clean_turn=True,
             never_park=True,
         )

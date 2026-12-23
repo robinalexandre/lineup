@@ -9,8 +9,10 @@
 The model can't make either up and a page can't supply one, so an injected "open the door"
 goes nowhere. A TOTP code works once, whatever it opened; a challenge is drawn by the code,
 expires after CHALLENGE_SECONDS and is spent by any answer, right or wrong; MAX_WRONG_CODES
-wrong answers in a row block opening for LOCKOUT_SECONDS. Set up with
-scripts/unlock_codes_setup.py.
+wrong answers in a row block opening for LOCKOUT_SECONDS. An answer counts only for what it
+was asked for: one asked for a transfer (tools/qonto_transfers.py) opens nothing. In the
+Lineup app it is typed on the action's own card and never reaches the chat (hub_proof.py).
+Set up with scripts/unlock_codes_setup.py.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ import struct
 import time
 import unicodedata
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -37,7 +40,15 @@ MAX_WRONG_CODES = 5
 LOCKOUT_SECONDS = 15 * 60
 CHALLENGE_LETTERS = 3
 CHALLENGE_SECONDS = 5 * 60
+# Challenges drawn within LOCKOUT_SECONDS without a right answer, before no more are.
+MAX_DRAWS = 8
+PURPOSE_SECONDS = 15 * 60
 MIN_PHRASE_LETTERS = 12
+# How long the card of a door or the car waits for the user's proof (base.park_for_proof).
+UNLOCK_CARD_SECONDS = 5 * 60
+# Starts the purpose of an answer typed in the app, on what it is for: it comes with the card
+# it proves and never passes by the model, so asking for one spends no authenticator code.
+APP_PURPOSE = "app:"
 CODE_SCHEMA = {
     "type": "string",
     "description": "The user's answer, as they wrote it in their message: the 6 digits their "
@@ -77,6 +88,24 @@ def write_private(path: Path, data: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
+class Blocked(ToolError):
+    """No answer is taken for a while, ``seconds`` from now."""
+
+    def __init__(self, message: str, seconds: float) -> None:
+        super().__init__(message)
+        self.seconds = seconds
+
+
+@dataclass(frozen=True)
+class Question:
+    """What proves it is the user: their authenticator's code, or these letters of their
+    secret phrase (positions from 1, none when it is not asked) until ``expires``."""
+
+    authenticator: bool
+    letters: tuple[int, ...] = ()
+    expires: float = 0.0
+
+
 class UnlockCodes:
     def __init__(
         self,
@@ -96,26 +125,14 @@ class UnlockCodes:
         self._clock = clock
         self._draw = draw or (lambda n, k: secrets.SystemRandom().sample(range(1, n + 1), k))
 
-    def ask(self) -> str:
-        """The question for the user. With a phrase, the pending challenge is asked again until
-        it is answered or expires: drawing anew on each ask would let someone re-roll until
-        the positions fall on letters already seen in the chat history."""
-        state = self._load()
-        self._blocked(state)
+    def ask(self, purpose: str = "") -> str:
+        """The question for the user, as the model asks it."""
+        question = self.question(purpose)
         ways = []
-        if self._totp:
+        if question.authenticator:
             ways.append("the 6-digit code their authenticator app shows now")
-        if self._phrase:
-            challenge = state.get("challenge")
-            if not challenge or self._clock() >= challenge["expires"]:
-                challenge = {
-                    "positions": sorted(self._draw(len(self._phrase), CHALLENGE_LETTERS)),
-                    "expires": self._clock() + CHALLENGE_SECONDS,
-                }
-                state["challenge"] = challenge
-                self._save(state)
-            positions = challenge["positions"]
-            minutes = max(1, round((challenge["expires"] - self._clock()) / 60))
+        if positions := question.letters:
+            minutes = max(1, round((question.expires - self._clock()) / 60))
             listed = ", ".join(map(str, positions[:-1])) + f" and {positions[-1]}"
             ways.append(
                 f"letters {listed} of their secret phrase (counting letters only, no spaces "
@@ -123,10 +140,57 @@ class UnlockCodes:
             )
         return "Ask the user for " + ", or ".join(ways) + ", then call again with `code`."
 
-    def check(self, answer: str) -> None:
-        """Return when the answer is right and unspent; otherwise raise, saying why."""
+    def question(self, purpose: str = "") -> Question:
+        """What to ask the user. With a phrase, the pending challenge is asked again until
+        it is answered or expires: drawing anew on each ask would let someone re-roll until
+        the positions fall on letters already seen in the chat history. ``purpose`` names the
+        one thing the answer is for (a transfer's draft; "" what opens the home): another one
+        drops the pending challenge, and MAX_DRAWS keeps that from being a re-roll."""
         state = self._load()
         self._blocked(state)
+        now = self._clock()
+        if (earlier := self._asked_for(state)) != purpose:
+            state.pop("challenge", None)
+            if earlier and not purpose.startswith(APP_PURPOSE):
+                # The code just given for a transfer is spent too: asking for the door in the
+                # same breath must not make it the door's answer.
+                step = int(now // STEP_SECONDS)
+                state["last_step"] = max(step, state.get("last_step", -1))
+        state |= {"asked_for": purpose, "asked_until": now + PURPOSE_SECONDS}
+        challenge = state.get("challenge")
+        if self._phrase and (not challenge or now >= challenge["expires"]):
+            challenge = None
+            draws = [at for at in state.get("draws", []) if at > now - LOCKOUT_SECONDS]
+            if len(draws) < MAX_DRAWS:
+                challenge = {
+                    "positions": sorted(self._draw(len(self._phrase), CHALLENGE_LETTERS)),
+                    "expires": now + CHALLENGE_SECONDS,
+                }
+                state |= {"challenge": challenge, "draws": [*draws, now]}
+        self._save(state)
+        if not self._totp and not challenge:
+            raise Blocked(
+                "Too many questions asked: tell the user to try again in "
+                f"{LOCKOUT_SECONDS // 60} min.",
+                LOCKOUT_SECONDS,
+            )
+        if not self._phrase or not challenge:
+            return Question(bool(self._totp))
+        return Question(bool(self._totp), tuple(challenge["positions"]), challenge["expires"])
+
+    def check(self, answer: str, purpose: str = "") -> None:
+        """Return when the answer is right and unspent; otherwise raise, saying why. An answer
+        to a question asked for something else is refused, and stays unspent."""
+        state = self._load()
+        self._blocked(state)
+        if self._asked_for(state) != purpose:
+            if not purpose.startswith(APP_PURPOSE):
+                raise ToolError(
+                    "The last question was for something else: call without `code` for a new "
+                    "one, and ask the user again."
+                )
+            # The letters asked for something else; the authenticator's code needs none.
+            state.pop("challenge", None)
         now = self._clock()
         challenge = state.pop("challenge", None)
         digits = "".join(ch for ch in answer if ch.isdigit())
@@ -152,9 +216,10 @@ class UnlockCodes:
         if state["wrong"] >= MAX_WRONG_CODES:
             state.update(wrong=0, locked_until=now + LOCKOUT_SECONDS)
             self._save(state)
-            raise ToolError(
+            raise Blocked(
                 f"Wrong answer, {MAX_WRONG_CODES} in a row: opening is blocked for "
-                f"{LOCKOUT_SECONDS // 60} min."
+                f"{LOCKOUT_SECONDS // 60} min.",
+                LOCKOUT_SECONDS,
             )
         self._save(state)
         raise ToolError(
@@ -162,11 +227,19 @@ class UnlockCodes:
             "and ask the user again."
         )
 
+    def _asked_for(self, state: dict[str, Any]) -> str:
+        """What the last question was for, "" once it is old: a transfer left there must not
+        refuse a code given for the door hours later."""
+        return state.get("asked_for", "") if self._clock() < state.get("asked_until", 0) else ""
+
     def _blocked(self, state: dict[str, Any]) -> None:
         now = self._clock()
         if now < state.get("locked_until", 0):
-            minutes = int((state["locked_until"] - now) // 60) + 1
-            raise ToolError(f"Too many wrong answers: opening is blocked for {minutes} more min.")
+            left = state["locked_until"] - now
+            raise Blocked(
+                f"Too many wrong answers: opening is blocked for {int(left // 60) + 1} more min.",
+                left,
+            )
 
     def _load(self) -> dict[str, Any]:
         return json.loads(self._store.read_text()) if self._store.exists() else {}
