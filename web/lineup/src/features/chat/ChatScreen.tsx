@@ -336,6 +336,7 @@ function Elsewhere({
             read: p.read,
             status: 'pending',
             note: null,
+            proof: p.proof,
             email: p.email,
             hold: p.hold ?? null,
             undo_until: p.undo_until ?? null,

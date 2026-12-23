@@ -28,6 +28,10 @@ export type HubErrorCode =
   | 'proposal_changed'
   | 'busy'
   | 'answered'
+  // The user's proof on an action's card (§2.12, §20.5).
+  | 'proof_required'
+  | 'proof_refused'
+  | 'proof_blocked'
   // Passkeys and the position history (§2.7).
   | 'passkey_required'
   | 'no_passkey'
@@ -77,6 +81,9 @@ const SERVER_CODES: ReadonlySet<string> = new Set<HubErrorCode>([
   'proposal_changed',
   'busy',
   'answered',
+  'proof_required',
+  'proof_refused',
+  'proof_blocked',
   'passkey_required',
   'no_passkey',
   'untrusted_pairing',

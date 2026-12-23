@@ -1,6 +1,6 @@
 /** What the chat screen shows, from what the hub sent: pure functions, tested alone. */
 
-import type { CardItem, ChatMessage, ReadKind } from '../../api/chat';
+import { proofOf, type CardItem, type ChatMessage, type ReadKind } from '../../api/chat';
 import { locale } from '../../shared/i18n';
 import { chatCopy } from './copy';
 
@@ -75,7 +75,16 @@ export function defaultSelection(items: CardItem[]): Set<number> {
 }
 
 export function statusWord(status: CardItem['status']): string {
-  return chatCopy.card.status[status];
+  const words: Record<string, string> = chatCopy.card.status;
+  return words[status] ?? chatCopy.card.status.unknown;
+}
+
+/** A proof card past its time shows expired before the hub says so. */
+export function expireProofs(items: CardItem[], now: Date): CardItem[] {
+  return items.map((item) => {
+    const proof = item.status === 'pending' ? proofOf(item) : null;
+    return proof && Date.parse(proof.expires_at) <= now.getTime() ? { ...item, status: 'expired' } : item;
+  });
 }
 
 export function size(bytes: number): string {

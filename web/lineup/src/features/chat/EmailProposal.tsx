@@ -29,6 +29,7 @@ const GLYPH: Record<CardItem['status'], IconName> = {
   failed: 'attention',
   declined: 'close',
   expired: 'history',
+  replaced: 'history',
 };
 
 /** What this device learned from its own tap, until the hub's next word on the item. */
@@ -223,7 +224,7 @@ function EmailState({
   const status = known?.kind === 'declined' ? 'declined' : item.status;
   return (
     <p className={`email-proposal__state email-proposal__state--${status} t-footnote`}>
-      <Icon name={GLYPH[status]} size={13} />
+      <Icon name={GLYPH[status] ?? 'info'} size={13} />
       {statusWord(status)}
       {item.note && status === item.status ? <span data-hub-content>{` · ${item.note}`}</span> : null}
     </p>

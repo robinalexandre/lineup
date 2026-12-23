@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import aboutOf130 from '../test/responses/about-1.3.0.json';
 import { fixtures } from '../test/fixtures';
 import { mockFetch, renderApp, signIn } from '../test/renderApp';
-import { aboutStore, apiLevel, offers, readAbout, serverVersion } from './assistant';
+import { aboutStore, apiLevel, lists, offers, readAbout, serverVersion } from './assistant';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -24,6 +24,11 @@ describe('an older or a newer server', () => {
     expect(serverVersion()).toBeNull();
     expect(offers('chat')).toBe(true);
     expect(offers('dev')).toBe(false);
+    // Proof cards came later: the app must not tell this server it draws them.
+    expect(lists('proof_cards')).toBe(false);
+    aboutStore.set({ assistant_name: 'Sam', languages: [] });
+    expect(lists('proof_cards')).toBe(false);
+    aboutStore.set(about!);
     // Sending emails came later: an older server hides its settings, and its cards have no email.
     expect(offers('mail_send')).toBe(false);
     // Talking to a session from the app came later too: no composer, no new session, no badge.

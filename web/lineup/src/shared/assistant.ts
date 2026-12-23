@@ -66,6 +66,11 @@ export const apiLevel = (): number => aboutStore.get().api_level ?? 0;
 /** The server's release, when it told this device; null for an older server. */
 export const serverVersion = (): string | null => aboutStore.get().version ?? null;
 
+/** Whether the server names a feature: for what an older server would refuse if it were assumed. */
+export function lists(feature: Feature): boolean {
+  return aboutStore.get().features?.includes(feature) ?? false;
+}
+
 /** Whether the server offers a feature; a server that does not say offers them all. */
 export function offers(feature: Feature): boolean {
   const features = aboutStore.get().features;

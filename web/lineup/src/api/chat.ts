@@ -8,12 +8,13 @@
 
 import { API_PREFIX, newIdempotencyKey, type HubClient } from './client';
 import { currentStepUp } from '../auth/passkey';
+import { lists } from '../shared/assistant';
 import { HubError } from './errors';
 import { STEP_UP_HEADER } from './location';
 import type { Instant } from './types';
 
 export type MessageKind = 'text' | 'voice' | 'progress' | 'report' | 'proposals' | 'choice' | 'result' | 'notice';
-export type ItemStatus = 'pending' | 'running' | 'done' | 'failed' | 'declined' | 'expired';
+export type ItemStatus = 'pending' | 'running' | 'done' | 'failed' | 'declined' | 'expired' | 'replaced';
 /** What the request that parked an action had read (§20.5). */
 export type ReadKind = 'none' | 'others' | 'hostile';
 
@@ -31,6 +32,8 @@ export interface CardItem {
   read: ReadKind;
   status: ItemStatus;
   note: string | null;
+  /** Needs the user's proof on its own card (§20.5); read with `proofOf`. */
+  proof?: unknown;
   /** A `send_email_draft` write: the email as it will go (feature `mail_send`); read with `emailOf`. */
   email?: unknown;
   /** The send held after the go, cancellable until `undo_until`. */
@@ -117,6 +120,39 @@ export function emailOf(item: Pick<CardItem, 'email'>): EmailPreview | null {
   };
 }
 
+/** What the user checks and proves on an action's card (§20.5). */
+export interface Proof {
+  /** `door`, `car`, `transfer`, or a later kind drawn the same way. */
+  kind: string;
+  /** The button, in the user's language. */
+  action: string;
+  /** Plain text, its line breaks kept. */
+  text: string;
+  expires_at: Instant;
+}
+
+export function isProofItem(item: Pick<CardItem, 'proof'>): boolean {
+  return item.proof !== undefined && item.proof !== null;
+}
+
+/** Null when there is none or it can't be shown whole: such an item is only ever declined. */
+export function proofOf(item: Pick<CardItem, 'proof'>): Proof | null {
+  const raw = item.proof;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const { kind, action, text, expires_at } = raw as Record<string, unknown>;
+  if (typeof kind !== 'string' || typeof action !== 'string' || !action.trim()) return null;
+  if (typeof text !== 'string' || !text.trim()) return null;
+  if (typeof expires_at !== 'string' || Number.isNaN(Date.parse(expires_at))) return null;
+  return { kind, action, text, expires_at };
+}
+
+export interface ProofQuestion {
+  authenticator: boolean;
+  /** Positions in the secret phrase, from 1; empty when the phrase is not asked. */
+  letters: number[];
+  expires_at: Instant | null;
+}
+
 export interface Choice {
   id: string;
   question: string;
@@ -190,6 +226,7 @@ export interface Proposal {
   message: string | null;
   created_at: Instant;
   expires_at: Instant;
+  proof?: unknown;
   email?: unknown;
   hold?: string | null;
   undo_until?: Instant | null;
@@ -223,6 +260,9 @@ export function listMessages(client: HubClient, query: { before?: number; after?
   });
 }
 
+/** The cards this app draws, told only to a hub that knows the field: an older one answers 422. */
+const drawnCards = () => (lists('proof_cards') ? { cards: ['proof'] } : {});
+
 export function sendMessage(client: HubClient, body: { text: string; files?: Upload[]; reply_to?: string }, key = newIdempotencyKey()) {
   return client.request<{ message: ChatMessage; turn: Turn }>('/chat/messages', {
     method: 'POST',
@@ -230,6 +270,7 @@ export function sendMessage(client: HubClient, body: { text: string; files?: Upl
       text: body.text,
       ...(body.files?.length ? { files: body.files } : {}),
       ...(body.reply_to ? { reply_to: body.reply_to } : {}),
+      ...drawnCards(),
     },
     idempotencyKey: key,
     timeoutMs: 120_000,
@@ -261,6 +302,23 @@ export interface Chosen {
   number: number;
   rev: string;
   email?: string;
+  /** An item with `proof`, approved alone. In this request only: never kept. */
+  proof?: { code: string };
+}
+
+/** What to ask for one card's proof. The web app takes codes only. */
+export async function askProof(client: HubClient, item: { number: number; rev: string }): Promise<ProofQuestion> {
+  const answer = await client.request<{ question?: Partial<ProofQuestion> }>('/chat/proposals/proof', {
+    method: 'POST',
+    body: { thread: LINEUP_THREAD, number: item.number, rev: item.rev, way: 'code' },
+    idempotencyKey: false,
+  });
+  const question = answer?.question;
+  const letters = Array.isArray(question?.letters) ? question.letters.filter((n) => Number.isInteger(n) && n > 0) : [];
+  if (!question || (!question.authenticator && !letters.length)) {
+    throw new HubError({ code: 'decoding', status: 200, detail: 'No question in the answer.' });
+  }
+  return { authenticator: question.authenticator === true, letters, expires_at: question.expires_at ?? null };
 }
 
 /** Each action by number and rev, all or nothing (`409 proposal_changed` with `current`). */
@@ -273,7 +331,7 @@ export function decide(
 ) {
   return client.request<{ outcome: Outcome }>(`/chat/proposals/${decision}`, {
     method: 'POST',
-    body: { thread, items },
+    body: { thread, items, ...(decision === 'approve' ? drawnCards() : {}) },
     idempotencyKey: key,
     timeoutMs: 90_000,
   });
@@ -282,7 +340,7 @@ export function decide(
 export function answerChoice(client: HubClient, id: string, selected: string[]) {
   return client.request<{ turn: Turn }>(`/chat/choices/${encodeURIComponent(id)}`, {
     method: 'POST',
-    body: { selected },
+    body: { selected, ...drawnCards() },
     idempotencyKey: false,
   });
 }
