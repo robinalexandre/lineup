@@ -359,6 +359,9 @@ def main() -> None:
 
     rng = random.Random(20261126)  # noqa: S311 - seeded on purpose: the fixture stays stable
     nodes = [dict(node) for node in base_nodes]
+    for node in nodes:
+        # One fiche with a picture: the mock serves a drawing for it.
+        node["media"] = ["image"] if node["id"] == "lentil-curry" else []
     used = {node["id"] for node in nodes}
     members: dict[str, list[int]] = {g[0]: [] for g in GROUPS}
     for index, node in enumerate(nodes):

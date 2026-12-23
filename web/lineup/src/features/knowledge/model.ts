@@ -4,7 +4,7 @@
  * ids, neighbours, groups, sources, list sections, facets, the filters and the local search.
  */
 
-import type { KBCluster, KBGraph, KBNode, KBRoot } from '../../api/kb';
+import type { KBCluster, KBGraph, KBMediaKind, KBNode, KBRoot } from '../../api/kb';
 import type { Scope } from '../../api/types';
 import { commonCopy } from '../../shared/copy';
 import { locale } from '../../shared/i18n';
@@ -80,19 +80,26 @@ export interface KBFilter {
   categories: KBCategory[];
   folders: FolderKey[];
   topics: string[];
+  /** Only the fiches with a picture or a video. */
+  withMedia: boolean;
   showExpired: boolean;
 }
 
-export const EMPTY_FILTER: KBFilter = { scope: 'all', categories: [], folders: [], topics: [], showExpired: false };
+export const EMPTY_FILTER: KBFilter = { scope: 'all', categories: [], folders: [], topics: [], withMedia: false, showExpired: false };
 
 /** The filter button's badge: what only the filters show (the space is in the toolbar). */
 export function activeFilterCount(filter: KBFilter): number {
-  return filter.categories.length + filter.folders.length + filter.topics.length + (filter.showExpired ? 1 : 0);
+  return filter.categories.length + filter.folders.length + filter.topics.length + (filter.withMedia ? 1 : 0) + (filter.showExpired ? 1 : 0);
+}
+
+export function hasMedia(node: Pick<KBNode, 'media'>): boolean {
+  return (node.media?.length ?? 0) > 0;
 }
 
 export function matchesFilter(node: KBNode, filter: KBFilter): boolean {
   if (filter.scope !== 'all' && node.space !== filter.scope) return false;
   if (node.expired && !filter.showExpired) return false;
+  if (filter.withMedia && !hasMedia(node)) return false;
   if (filter.categories.length > 0 && !filter.categories.includes(categoryOf(node.type))) return false;
   if (filter.folders.length > 0 && !filter.folders.includes(folderKey(node))) return false;
   if (filter.topics.length > 0 && !node.topics.some((topic) => filter.topics.includes(topic))) return false;
@@ -534,6 +541,22 @@ export function sourceWord(source: string | null | undefined): string | null {
 }
 
 /** "Acme deploys only on Tuesdays, décision, Pro, 2 liens, 4 proches, créée le 2 mars 2026." */
+/** "avec image et vidéo". */
+export function mediaWord(kinds: readonly KBMediaKind[]): string {
+  const copy = knowledgeCopy.media;
+  if (kinds.includes('image') && kinds.includes('video')) return copy.withBoth;
+  return kinds.includes('video') ? copy.withVideo : copy.withImage;
+}
+
+/** "3,2 Mo". */
+export function megabytes(bytes: number): string {
+  const value = Math.max(bytes / (1024 * 1024), 0.1);
+  return format(
+    'megabytes',
+    (tag) => new Intl.NumberFormat(tag, { style: 'unit', unit: 'megabyte', unitDisplay: 'short', maximumFractionDigits: 1 }),
+  ).format(value);
+}
+
 export function rowAccessibility(node: KBNode, links: number, similar: number): string {
   const parts = [
     node.title,
@@ -544,6 +567,7 @@ export function rowAccessibility(node: KBNode, links: number, similar: number): 
   ];
   const created = longDay(node.created);
   if (created) parts.push(knowledgeCopy.row.created(created));
+  if (node.media?.length) parts.push(mediaWord(node.media));
   if (node.expired) parts.push(knowledgeCopy.row.expired);
   return `${parts.join(', ')}.`;
 }

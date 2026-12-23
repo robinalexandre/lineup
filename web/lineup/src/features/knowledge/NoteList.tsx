@@ -56,6 +56,7 @@ export function NoteList({ indices }: { indices: number[] }) {
                 trailing={created ? compactAge(created) : null}
                 space={scope === 'all' ? node.space : null}
                 expired={node.expired}
+                media={node.media}
                 selected={node.id === selectedId}
                 label={rowAccessibility(node, links, graph.similar[i]!.length)}
                 onOpen={() => select(node.id, { fly: true })}

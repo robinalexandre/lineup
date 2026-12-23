@@ -69,6 +69,7 @@ export function SearchResults({
                   context={[shortFolder(node)]}
                   space={scope === 'all' ? node.space : null}
                   expired={node.expired}
+                  media={node.media}
                   selected={node.id === selectedId}
                   label={rowAccessibility(node, graph.linkCount(i), graph.similar[i]!.length)}
                   onOpen={() => select(node.id, { fly: true })}
@@ -101,6 +102,7 @@ export function SearchResults({
                 context={[]}
                 space={scope === 'all' ? hit.space : null}
                 expired={hit.expired}
+                media={hit.media}
                 selected={hit.id === selectedId}
                 onOpen={() => select(hit.id, { fly: true })}
               >

@@ -164,8 +164,18 @@ struct KnowledgeLogicTests {
         #expect(release.allSatisfy { graph.nodes[$0].topics.contains("release") })
         let filter = KBFilter(scope: .pro, categories: [.decision], topics: ["release"], showExpired: true)
         #expect(filter.activeCount == 3)
+        let pictured = KBFilter(withMedia: true)
+        #expect(graph.matching(pictured).map { graph.nodes[$0].id } == ["lentil-curry"] && pictured.activeCount == 1)
         #expect(KBFilter().isActive == false)
         #expect(KBFilter(scope: .pro).isActive && KBFilter(scope: .pro).activeCount == 0)
+    }
+
+    @Test("Filters saved before pictures existed are kept, and an unknown kind of media is no picture")
+    func olderFiltersAndUnknownMedia() throws {
+        let saved = Data(#"{"scope": "pro", "categories": ["fact"], "folders": [], "topics": ["ci"], "showExpired": true}"#.utf8)
+        let filter = try JSONDecoder().decode(KBFilter.self, from: saved)
+        #expect(filter == KBFilter(scope: .pro, categories: [.fact], topics: ["ci"], showExpired: true))
+        #expect(try JSONDecoder().decode([KBMediaKind].self, from: Data(#"["image", "hologram"]"#.utf8)) == [.image, .unknown])
     }
 
     @Test("Assistant's root is one folder, after the global memory and before the repositories")

@@ -1,10 +1,12 @@
 import HubDesign
 import SwiftUI
 
-/// The meal photo full screen, always dark (DESIGN §7.10, §12.3): pinch or double-tap to zoom,
+/// A photo full screen, always dark (DESIGN §7.10, §12.3): a meal's, or a picture of a fiche: pinch or double-tap to zoom,
 /// drag to look around once zoomed, swipe down to close.
 struct PhotoViewer: View {
     let name: String
+    var title = MealsCopy.string("meals.viewer.title")
+    var label = MealsCopy.string("meals.card.photo")
     let close: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scale: CGFloat = 1
@@ -28,7 +30,7 @@ struct PhotoViewer: View {
                     .gesture(magnify)
                     .simultaneousGesture(drag(in: proxy.size))
                     .onTapGesture(count: 2) { toggleZoom() }
-                    .accessibilityLabel(MealsCopy.string("meals.card.photo"))
+                    .accessibilityLabel(label)
                     .accessibilityAddTraits(.isImage)
                     .accessibilityZoomAction { action in
                         switch action.direction {
@@ -49,7 +51,7 @@ struct PhotoViewer: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .statusBarHidden()
         #endif
-        .navigationTitle(MealsCopy.string("meals.viewer.title"))
+        .navigationTitle(title)
         #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
         #endif

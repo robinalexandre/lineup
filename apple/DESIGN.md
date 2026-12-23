@@ -2266,6 +2266,10 @@ A label is the fiche title on a `.regularMaterial` capsule (so it stays readable
 nodes and lines), offset 6 pt to the right of its node. Labels fade in and out over
 150 ms. Tapping a label is tapping its node.
 
+**A fiche with a picture or a video** carries a small frame at its lower trailing edge, drawn
+in `label` over `map.bg`, once the node is 5 pt or more in radius; smaller, it would hide the
+node. VoiceOver says "avec image", "avec vidéo" or "avec image et vidéo".
+
 **Type colours** (new tokens, §7.12.12). Nine kb types fold into six map categories so the
 palette stays readable: `project`, `feedback`, `fact`, `reference`, `decision`, and
 "Autres" (`howto`, `event`, `person`, `user`: 5 fiches today). On the map colour is a
@@ -2383,6 +2387,10 @@ Order, top to bottom:
    - origin: "Écrite par toi" (`trust: user`), "Écrite par un agent" (`agent`),
      "Source externe" (`third-party`), followed by the source when known
      ("session", "PR acme/widgets#12", "curation").
+   Then, when the fiche has some, its **pictures and videos** (`NoteMediaView`): a picture
+   220 pt high at most, tap = full screen in `PhotoViewer` (pinch, swipe down to close); a
+   video is a row with its name and size, fetched only when played, then the system player.
+   A video the system cannot play (WebM) says so and offers the share sheet.
 4. **Body**: `MarkdownText`, text selection on. `[[name]]` and `[[name|alias]]` become
    in-app links in `tint` that open that fiche. A link to a fiche that does not exist
    is secondary text with a dotted underline and the label "Fiche manquante". For a
@@ -2407,7 +2415,7 @@ neighbours), "Copier le nom", "Copier le lien", "Copier la commande" (`kb show <
 #### 7.12.8 Liste (the 2D view, and the accessible equal)
 
 A plain `List`, sections = groups (header: group label and count), rows = `ItemRow`:
-type glyph, title, context line "dossier · 3 liens", trailing the creation age and the
+type glyph, title, context line "dossier · 3 liens" ("· avec image" when it has one), trailing the creation age and the
 space marker. Sort menu: "Par groupe" (default), "Par dossier", "Par type", "Les plus
 liées", "Les plus récentes". The same filters and search as the map; selection is
 shared, so switching view keeps the place.
@@ -2465,6 +2473,7 @@ popover from the same button in the toolbar. Changes apply live.
 | **Sujets** | The 20 most used topics as chips | |
 | **Liens affichés** | "Liens" / "Liens et proches" | |
 | **Couleur** | "Type" / "Espace" | |
+| **Seulement avec image ou vidéo** | Toggle, off | Shown when a fiche has some |
 | **Afficher les fiches expirées** | Toggle, off | |
 
 Footer: "Réinitialiser" (disabled when nothing is set). Filters and the colour mode are

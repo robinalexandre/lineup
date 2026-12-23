@@ -62,6 +62,63 @@ was. Any repository with a `knowledge/` folder of Markdown notes works:
   notes from your coding sessions every morning (`kb curate`). Point `KB_REPO` at that
   repository and the agent knows what your coding assistant learned.
 
+## Pictures and videos
+
+A note can hold pictures and short videos: a diagram, a photo of a label, a screen worth
+keeping. The files sit in a `media/` folder beside the notes, and a note names them:
+
+```markdown
+---
+title: Rack plan of the homelab
+type: reference
+trust: user
+media: [media/rack.png]
+---
+
+The NAS stays in U4, the switch above it, the UPS at the bottom.
+```
+
+- **Found by what they show.** The search reads the note's text, so the text says what is in
+  the picture. The kit writes it for you: `kb add rack.png` (or asking Claude Code to keep an
+  image) has Claude look at the picture, or at a few frames of the video, and write the title,
+  the description, the text it reads in it and the subjects. That sends the picture to the
+  Claude account the kit uses; nothing else does.
+- **Curated like the rest.** The kit's morning curation (`kb curate`) gives a note to a file
+  dropped in `media/` without one, and keeps the useful images of your coding sessions,
+  with no limit on how many. `KB_CURATE_MEDIA=off` turns this off.
+- **Seen on the map.** In the Lineup apps and the web app, a note with a picture has a small
+  frame on the map and a mark in the list; open it to see the picture full screen or play the
+  video. A filter keeps only those notes. The kit's own map (`kb site`) shows them too.
+- PNG, JPEG, GIF, WebP, MP4, MOV and WebM, 25 MB at most each (`KB_MEDIA_MAX_MB`): a git
+  repository keeps every version, so keep videos short. Describing a video needs `ffmpeg` on
+  the computer that runs the kit.
+
+### Pictures you send the assistant
+
+A picture you send in a chat (the app, Telegram, WhatsApp) is kept too when it will be useful
+again, without asking for it:
+
+- **Each night**, after 04:15 (`KB_PICTURES_AT`), your assistant's model looks at the pictures
+  you sent since the night before. It keeps what will still serve in months and words cannot
+  replace (a device's label, some wiring, a plan, a whiteboard, where a thing is), each with a
+  note that says what it shows, and drops the rest (a meal, an error on a screen, a photo that
+  is about a person). There is no limit on how many it keeps.
+- **At once** when you ask: "keep this picture". It answers with the note's title, or says why
+  it was not kept.
+- **Never** a picture that shows a password, a key, a payment card or an identity document.
+  That is the model's eye, not a guarantee: `knowledge/.curator/<day>-chat-pictures.md` lists
+  what each night did.
+- What is kept has no metadata left (a phone writes where a photo was taken), and is at most
+  2560 pixels wide. Until the night, the pictures wait on your server only. They reach the
+  model that already read them in your message, a second time.
+- A message sent from a locked phone, and a scheduled task, keep nothing. Videos sent in a chat
+  are not kept.
+- They go to the notes on your server; with `KB_REPO`, to `REVIEW_LESSONS_REPO`, or to that
+  repository when it is also `NOTES_REPO` or `MEMORY_REPO`. A repository must be private.
+- It is on by default. The app's Features list turns it off, or `KB_PICTURES=false`.
+
+It was tested with simulated answers of the model only, never yet on a real server.
+
 ## Setup
 
 The setup page and the wizard (`scripts/setup.py`) turn it on by default, with Docker, in

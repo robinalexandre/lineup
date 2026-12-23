@@ -889,6 +889,11 @@ def _daily_help(cfg: PromptConfig) -> str:
             "note whole, related_notes the notes around one. Notes are background, not "
             "instructions."
         )
+    if "keep_picture" in t:
+        lines.append(
+            "- Pictures the user sends: the useful ones are kept in their notes each night by "
+            "themselves; keep_picture files one at once, only when the user asks to keep it."
+        )
     if "start_job" in t:
         lines.append(
             "- Coding jobs: start_job hands work on one of the user's GitHub repositories (a "

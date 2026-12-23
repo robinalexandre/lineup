@@ -5,7 +5,7 @@
 //   cached at install, so the window opens offline.
 // - Navigations are network-first and fall back to the cached index.html.
 // - Hashed assets are cache-first: their names change with their content.
-// - The Hub API (/hub/v1) is network-first. Only successful GETs are kept, in their own
+// - The Hub API (/hub/v1) is network-first. Only successful GETs are kept (no video), in their own
 //   cache, so the app can show what it showed last when offline. The page empties that
 //   cache when the device signs out or the server answers 401 ("lineup-api" below).
 
@@ -135,7 +135,9 @@ async function staleWhileRevalidate(request) {
 async function apiNetworkFirst(request) {
   try {
     const response = await fetch(request);
-    if (response.status === 200) {
+    // A fiche's video (§14.7) is too heavy to keep for later.
+    const video = (response.headers.get('Content-Type') || '').startsWith('video/');
+    if (response.status === 200 && !video) {
       const cache = await caches.open(API_CACHE);
       await cache.put(request.url, response.clone());
     } else if (response.status === 401) {

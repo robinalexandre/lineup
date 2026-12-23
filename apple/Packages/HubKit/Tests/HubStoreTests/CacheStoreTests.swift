@@ -1,4 +1,5 @@
 import Foundation
+import HubAPI
 import HubCore
 import HubFixtures
 import Testing
@@ -105,6 +106,23 @@ struct CacheStoreTests {
         #expect(removed == [names[1]])
         #expect(await cache.image(names[0]) != nil)
         #expect(await cache.image(names[2]) != nil)
+    }
+
+    @Test("A fiche's picture is kept under a name of its own, which moves with its revision")
+    func notePictures() async throws {
+        let cache = CacheStore(location: location)
+        let client = MockHubClient(options: .demo)
+        let images = ImageStore(cache: cache, client: client)
+        let media = try #require(try await client.send(Routes.Knowledge.note("lentil-curry")).note.media?.first)
+        let name = ImageStore.cacheName(for: media, note: "lentil-curry")
+        #expect(CacheStore.isImageName(name))
+        #expect(await cache.image(name) == nil)
+        let data = try await images.data(for: media, note: "lentil-curry")
+        #expect(await cache.image(name) == data)
+        var changed = media
+        changed.rev = "another"
+        #expect(ImageStore.cacheName(for: changed, note: "lentil-curry") != name)
+        #expect(ImageStore.cacheName(for: media, note: "rest-days") != name)
     }
 
     @Test("Image names are content hashes only")

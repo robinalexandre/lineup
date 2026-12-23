@@ -27,6 +27,7 @@ from lineup_agent.i18n import strings
 from lineup_agent.journal import Journal, Turn, masked
 from lineup_agent.llm import LLMClient
 from lineup_agent.office import is_iwork, iwork_preview, office_text
+from lineup_agent.picture_notes import PictureKeeper
 from lineup_agent.prompts import PromptConfig, build_system_prompt
 from lineup_agent.tools import ToolContext, ToolError, ToolRegistry
 from lineup_agent.tools.base import JobGrant, WithImage, bare_name, request_context
@@ -123,6 +124,7 @@ class Agent:
         engine: Engine | None = None,
         engine_displays: frozenset[str] = frozenset({"chat"}),
         api_fallback: bool = True,
+        pictures: PictureKeeper | None = None,
     ) -> None:
         self._client = llm
         # Runs the turns when it can (the user's Claude subscription); the API takes the
@@ -133,6 +135,8 @@ class Agent:
         self._engine_displays = engine_displays
         self._api_fallback = api_fallback
         self._journal = journal
+        # Sets the pictures of a message aside for the knowledge base (picture_notes.py).
+        self._pictures = pictures
         self._tools = tools
         self._prompt = prompt
         # The prompt only describes the tools that are actually registered.
@@ -317,6 +321,9 @@ class Agent:
             started,
             ctx.visits,
         )
+        if files and self._pictures is not None and not (scheduled or locked):
+            words = "" if tells_positions or ctx.position_words else kept
+            await asyncio.to_thread(self._pictures.sent, files, words, forwarded=forwarded)
 
         if not (ctx.tainted or ctx.quoted):
             conv.note_clean_reply(reply)

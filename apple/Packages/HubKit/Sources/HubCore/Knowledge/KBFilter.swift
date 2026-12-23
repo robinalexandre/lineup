@@ -75,22 +75,36 @@ public struct KBFilter: Codable, Sendable, Hashable {
     public var folders: Set<KBFolderKey>
     public var topics: Set<String>
     public var showExpired: Bool
+    /// Only the fiches with a picture or a video.
+    public var withMedia: Bool
 
     public init(
         scope: Scope = .all, categories: Set<KBCategory> = [], folders: Set<KBFolderKey> = [],
-        topics: Set<String> = [], showExpired: Bool = false
+        topics: Set<String> = [], showExpired: Bool = false, withMedia: Bool = false
     ) {
         self.scope = scope
         self.categories = categories
         self.folders = folders
         self.topics = topics
         self.showExpired = showExpired
+        self.withMedia = withMedia
+    }
+
+    /// Filters saved by a build without `withMedia` are kept.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        scope = try c.decode(Scope.self, forKey: .scope)
+        categories = try c.decode(Set<KBCategory>.self, forKey: .categories)
+        folders = try c.decode(Set<KBFolderKey>.self, forKey: .folders)
+        topics = try c.decode(Set<String>.self, forKey: .topics)
+        showExpired = try c.decode(Bool.self, forKey: .showExpired)
+        withMedia = try c.decodeIfPresent(Bool.self, forKey: .withMedia) ?? false
     }
 
     /// The badge on the filter button: the filters that only the sheet shows (the space is
     /// already on screen).
     public var activeCount: Int {
-        categories.count + folders.count + topics.count + (showExpired ? 1 : 0)
+        categories.count + folders.count + topics.count + (showExpired ? 1 : 0) + (withMedia ? 1 : 0)
     }
 
     /// Whether "Réinitialiser" has anything to do.
@@ -99,6 +113,7 @@ public struct KBFilter: Codable, Sendable, Hashable {
     public func matches(_ node: KBNode) -> Bool {
         guard scope.contains(node.space) else { return false }
         if node.expired && !showExpired { return false }
+        if withMedia && !node.hasMedia { return false }
         if !categories.isEmpty && !categories.contains(KBCategory(type: node.type)) { return false }
         if !folders.isEmpty && !folders.contains(KBFolderKey(node)) { return false }
         if !topics.isEmpty && topics.isDisjoint(with: node.topics) { return false }

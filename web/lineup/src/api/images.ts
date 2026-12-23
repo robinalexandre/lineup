@@ -1,6 +1,6 @@
 /**
- * Guide images and meal photos (docs/hub-api.md §9.4). Both need the bearer token, so they
- * load through the client into object URLs; an `<img src>` pointed at the hub would be refused.
+ * Guide images and meal photos (docs/hub-api.md §9.4), the pictures and videos of fiches
+ * (§14.7). All need the bearer token, so they load through the client into object URLs; an `<img src>` pointed at the hub would be refused.
  */
 
 import { useQuery } from '@tanstack/react-query';
@@ -21,8 +21,8 @@ export function mealPhotoPath(photo: string): string | null {
   return name ? `/meal-photos/${name}` : null;
 }
 
-export function fetchImage(client: HubClient, path: string): Promise<Blob> {
-  return client.blob(path);
+export function fetchImage(client: HubClient, path: string, timeoutMs?: number): Promise<Blob> {
+  return client.blob(path, timeoutMs === undefined ? {} : { timeoutMs });
 }
 
 /**
@@ -30,10 +30,10 @@ export function fetchImage(client: HubClient, path: string): Promise<Blob> {
  * Images never change for a name (they are named by their hash), so they are kept for the
  * session.
  */
-export function useHubImage(path: string | null): { url: string | null; failed: boolean } {
+export function useHubImage(path: string | null, timeoutMs?: number): { url: string | null; failed: boolean } {
   const query = useQuery({
     queryKey: ['image', path],
-    queryFn: () => fetchImage(hub, path!),
+    queryFn: () => fetchImage(hub, path!, timeoutMs),
     enabled: path !== null,
     staleTime: Infinity,
     gcTime: 30 * 60_000,

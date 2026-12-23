@@ -276,6 +276,15 @@ struct GraphMapView<Menu: View>: View {
                 let rim = contrast == .increased ? Color(palette.label).opacity(0.5 * alpha) : Color(palette.background).opacity(0.9 * alpha)
                 context.stroke(shape, with: .color(rim), lineWidth: contrast == .increased ? 1 : 0.75)
             }
+            // A small picture frame at the lower trailing edge, once the node is large enough.
+            if fiche.hasMedia, r >= 5 {
+                let side = max(6, r * 0.8)
+                let frame = Path(
+                    roundedRect: CGRect(x: node.point.x + r * 0.35, y: node.point.y + r * 0.35, width: side * 1.3, height: side),
+                    cornerRadius: 1.5)
+                context.fill(frame, with: .color(Color(palette.background).opacity(alpha)))
+                context.stroke(frame, with: .color(Color(palette.label).opacity(alpha)), lineWidth: 1)
+            }
             if node.emphasis == .selected {
                 let ring = rect.insetBy(dx: -3.5, dy: -3.5)
                 context.stroke(Path(ellipseIn: ring), with: .color(Color(palette.tint)), lineWidth: MapMetrics.selectionRing)

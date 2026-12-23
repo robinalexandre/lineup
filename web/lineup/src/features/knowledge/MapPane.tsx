@@ -5,11 +5,13 @@
  */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { Icon } from '../../design/Icon';
 import { useLanguage } from '../../shared/i18n';
 import { COLOR_MODES, FALLBACK_THEME, legend, readTheme, type ColorMode, type MapTheme } from './colors';
 import { knowledgeCopy } from './copy';
 import { useSavoir } from './context';
 import { GraphMap, type MapHandle } from './GraphMap';
+import { hasMedia } from './model';
 
 function useMedia(query: string): boolean {
   return useSyncExternalStore(
@@ -63,6 +65,11 @@ export function MapPane(props: MapPaneProps) {
   const entries = useMemo(
     () => legend(graph, display.colorMode, theme, props.visibleIndices),
     [graph, display.colorMode, theme, props.visibleIndices, language],
+  );
+
+  const withMedia = useMemo(
+    () => props.visibleIndices.filter((i) => hasMedia(graph.nodes[i]!)).length,
+    [graph, props.visibleIndices],
   );
 
   const selectedNode = props.selected >= 0 ? graph.nodes[props.selected] : undefined;
@@ -133,6 +140,13 @@ export function MapPane(props: MapPaneProps) {
                   <span className="kmap__entry-count">{entry.count}</span>
                 </li>
               ))}
+              {withMedia > 0 ? (
+                <li>
+                  <Icon name="photo" size={12} />
+                  <span className="kmap__entry-label">{knowledgeCopy.media.title}</span>
+                  <span className="kmap__entry-count">{withMedia}</span>
+                </li>
+              ) : null}
             </ul>
           </div>
 
