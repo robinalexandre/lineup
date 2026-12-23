@@ -1,10 +1,12 @@
-Lineup is the app of a personal assistant the user hosts on their own server, called their "hub" (open-source software: github.com/robinalexandre/lineup). There is no account, and no backend of ours apart from a push relay for notifications (below): the app talks only to the hub the user pairs it with. A reviewer has no hub, so the app has a built-in demo on fictional sample data that shows every screen and feature. In the demo nothing is sent over the network.
+Lineup is the app of a personal assistant the user hosts on their own server, called their "hub" (open-source software: github.com/robinalexandre/lineup). There is no account, and no backend of ours apart from a push relay (below): the app talks only to the hub the user pairs it with.
+The app is free and sells nothing: no in-app purchase, no price, no link to an offer. The first screen says what the user needs (their own server and AI account) and links to our install guide.
+A reviewer has no hub, so a built-in demo on fictional data shows every screen and feature, with nothing sent over the network.
 
 HOW TO REVIEW (iPhone)
 1. Launch the app. The first screen is "Welcome".
-2. Tap "Try the demo" ("Essayer la démo"), the text button at the bottom, under the ways to get a server.
-3. The app opens on sample data. A banner at the top of the lists says it is a demo and that nothing is sent.
-4. Every tab can be explored: Today, Work (Pro), Personal (Perso), the assistant's chat, Places, Search. Settings is the gear button at the top of Today.
+2. Tap "Try the demo" ("Essayer la démo"), at the bottom.
+3. The app opens on sample data. A banner says it is a demo.
+4. Explore every tab: Today, Work (Pro), Personal (Perso), the assistant's chat, Places, Search. Settings is the gear button at the top of Today.
 5. Settings > About has the privacy policy and support links, and "Leave the demo" (the banner too).
 The interface follows the device language: English, French, Spanish or Simplified Chinese.
 
@@ -21,12 +23,12 @@ HEALTH (iPhone and iPad only)
 Settings > Health appears only when the app is paired with a hub that has it on, so not in the demo: reply and we will send a test hub where it is on. The user ticks each type (steps, workouts, sleep, heart rate, resting heart rate, HRV, weight, active energy) and iOS asks for each. The app only reads Health, never writes, and sends what it reads to the user's own hub only (not to iCloud, not to us), in the background through HealthKit background delivery. Unticking a type deletes it from the hub. It lets the user's assistant answer about their week, sleep and training.
 
 PERMISSIONS
-All optional, asked when the feature is first used:
+All optional, asked at first use:
 - Notifications and alarms: the onboarding's last step (not in the demo). Alarms ring kitchen and workout timers.
 - Camera: photographing a meal, scanning the pairing QR code.
 - Photo library: attaching a photo to a meal.
 - Microphone: a voice message to the assistant.
-- Face ID: optional lock of the work space and of the position history.
+- Face ID: optional lock of the work space and position history.
 - Location: off by default, turned on in Settings > Devices > Location. Region monitoring, visits and significant changes for the user's own places; positions go only to the user's own hub.
 - Health: see above.
 - Local network: reaching a hub that runs at home.

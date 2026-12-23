@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: 8d27d6c7b36fc4ba23f567371cb275f849508e4a69dd4997ea12b867749ccff2
+source-sha256: 3f83be1ebfa761eb0a95b4b15cba125a47a0a8fe4826375641a1f880f8811a9b
 ---
 
 # L'installation, pas à pas
@@ -151,7 +151,7 @@ ainsi que l'agent lit un agenda ou allume une lumière.
 | Choix | `.env` | Notes |
 |---|---|---|
 | Claude, clé d'API | `LLM_PROVIDER=anthropic`, `LLM_API_KEY=` (console.anthropic.com) | Par défaut. `LLM_MODEL` vaut `claude-sonnet-5-6` par défaut. |
-| Claude, votre abonnement Claude | `LLM_PROVIDER=anthropic`, `ENGINE=subscription`, `CLAUDE_CODE_OAUTH_TOKEN=`, `EXTRAS=documents,subscription` | Pas de facture d'API ; quelques secondes de plus par réponse. Voir plus bas. |
+| Claude, votre abonnement Claude | `LLM_PROVIDER=anthropic`, `ENGINE=subscription`, `CLAUDE_CODE_OAUTH_TOKEN=`, `EXTRAS=documents,subscription` | Seulement dans la limite des conditions d'Anthropic ; quelques secondes de plus par réponse. Voir plus bas. |
 | OpenAI | `LLM_PROVIDER=openai`, `LLM_API_KEY=`, `LLM_MODEL=` | |
 | OpenAI, votre abonnement ChatGPT | `LLM_PROVIDER=openai`, `ENGINE=chatgpt-subscription` | Pas de facture d'API ; quelques secondes de plus par réponse ; vous vous connectez depuis la discussion. [chatgpt-subscription.md](chatgpt-subscription.md). |
 | Mistral | `LLM_PROVIDER=mistral`, `LLM_API_KEY=`, `LLM_MODEL=` | |
@@ -177,7 +177,8 @@ ordinateur avec un navigateur, lancez `claude setup-token` et collez le jeton (l
 Claude Code : très bien dans une discussion ou pour un point du matin, lent pour un
 assistant vocal. Il ne sait pas lire un fichier que vous envoyez ; si vous avez aussi une
 clé d'API, l'API prend ces tours-là et les réponses parlées (`SUBSCRIPTION_DISPLAYS`).
-C'est votre propre forfait pour votre propre usage : lisez ses conditions.
+Ne comptez pas sur le forfait seul : Anthropic demande aux produits comme celui-ci d'utiliser
+une clé d'API, et décide à quoi un forfait peut servir.
 [subscription.md](subscription.md) donne les détails.
 
 **Un modèle local avec Ollama** :

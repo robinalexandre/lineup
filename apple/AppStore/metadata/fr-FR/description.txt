@@ -52,7 +52,7 @@ PRIVÉE PAR CONCEPTION
 • Ses règles de sécurité sont dans son code : ce qu’il lit dans un mail ou une page web ne peut jamais le faire agir seul.
 
 COMMENT ÇA MARCHE
-• Installez le serveur, gratuit et open source, sur toute machine ou en un clic chez Hostinger, puis appairez l’app par code ou QR code.
+• Installez le serveur, gratuit et open source, sur toute machine, puis appairez l’app par code ou QR code.
 • Envie de voir d’abord ? Touchez « Essayer la démo » et parcourez chaque écran sur des données d’exemple, sans serveur.
 
 Votre assistant, votre serveur, vos règles. Bienvenue dans Lineup.

@@ -28,9 +28,13 @@ It is off by default and only exists with `LLM_PROVIDER=anthropic`. The wizard o
 | Limits | your API credit | your plan's limits, shared with your own Claude Code sessions, by windows of a few hours |
 | Code sandbox (`CODE_EXECUTION_ENABLED`) | yes | API only |
 
-This is your own plan, used by your own agent, for yourself. Anthropic decides what a
-subscription may be used for and can change it; you are responsible for using yours as its
-terms allow: read [Anthropic's Consumer Terms](https://www.anthropic.com/legal/consumer-terms)
+**Start with an API key; don't count on a Claude plan alone.** Anthropic asks products built
+on the Agent SDK, as this engine is, to use API keys, and doesn't let other developers offer
+the sign-in to a Claude plan or send requests through one for their users
+([its rules](https://code.claude.com/docs/en/legal-and-compliance), read on 2026-12-23). They don't
+say whether an agent you host yourself, for you alone, is allowed. Anthropic can refuse or
+change it at any time, and you are responsible for using your plan as its terms allow: read
+[Anthropic's Consumer Terms](https://www.anthropic.com/legal/consumer-terms)
 and your plan's own, and use an API key for anything you share with other people. On a
 ChatGPT plan instead: [chatgpt-subscription.md](chatgpt-subscription.md).
 

@@ -150,7 +150,7 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Money** (8): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
 - **Apps & services** (4): Apple Notes and the iCloud login, any service with an MCP server.
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
-- **Self-hosting** (21): A wizard, any model or your Claude subscription, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
+- **Self-hosting** (21): A wizard, the AI model you choose, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
 **[All 317 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->

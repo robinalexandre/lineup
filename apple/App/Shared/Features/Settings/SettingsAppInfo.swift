@@ -37,9 +37,10 @@ enum SettingsAppInfo {
         return URL(string: "https://\(host)\(french ? "/fr" : "")/docs/\(page)/")
     }
 
-    /// "Get it" on the site, the step-by-step guide to a server, in the app's language.
+    /// "Before you start" on the site, in the app's language: what a server and an AI account are, and
+    /// the steps. It explains and sells nothing (App Review 3.1.1(a)), unlike the landing page's "Get it".
     static func serverGuide(host: String? = siteHost, language: String = HubLanguage.languageCode) -> URL? {
-        host.flatMap { URL(string: "https://\($0)/\(language)/#get-it") }
+        host.flatMap { URL(string: "https://\($0)/\(language)/start/") }
     }
 
     static var system: String {

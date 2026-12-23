@@ -181,25 +181,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The site’s guide, in your browser: in one click at Hostinger, or at the hosting company you like."
+            "value" : "The site’s install guide, in your browser: the server, the AI account, then each step."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La guía del sitio, en tu navegador: en un clic en Hostinger, o en el proveedor que prefieras."
+            "value" : "La guía de instalación del sitio, en tu navegador: el servidor, la cuenta de IA y cada paso."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le guide du site, dans ton navigateur : en un clic chez Hostinger, ou chez l’hébergeur de ton choix."
+            "value" : "Le guide d’installation du site, dans ton navigateur : le serveur, le compte IA, puis chaque étape."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在浏览器中打开网站指南：在 Hostinger 一键部署，或选择你喜欢的云服务商。"
+            "value" : "在浏览器中打开网站的安装指南：服务器、AI 账号，以及每一个步骤。"
           }
         }
       }
@@ -2735,83 +2735,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open that page in your browser and type the code. It asks for your first name, your town and the AI to use, with your subscription or an access key. If it doesn’t open, try again a minute or two later."
+            "value" : "Your server gives the address of a page and a code: the guide shows where to find them. Open the page in your browser, then answer: your first name, your town, your API key. If it doesn’t open, try again a minute or two later."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abre esa página en tu navegador y escribe el código. Te pide tu nombre, tu ciudad y la IA que quieres usar, con tu suscripción o una clave de acceso. Si no se abre, inténtalo de nuevo uno o dos minutos después."
+            "value" : "Tu servidor da la dirección de una página y un código: la guía muestra dónde encontrarlos. Abre la página en tu navegador y responde: tu nombre, tu ciudad, tu clave de API. Si no se abre, inténtalo de nuevo uno o dos minutos después."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ouvre cette page dans ton navigateur et tape le code. Elle te demande ton prénom, ta ville et l’IA à utiliser, avec ton abonnement ou une clé d’accès. Si elle ne s’ouvre pas, réessaie une ou deux minutes plus tard."
+            "value" : "Ton serveur donne l’adresse d’une page et un code : le guide montre où les trouver. Ouvre la page dans ton navigateur, puis réponds : ton prénom, ta ville, ta clé API. Si elle ne s’ouvre pas, réessaie une ou deux minutes plus tard."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在浏览器中打开该网页并输入密码。它会询问你的名字、所在城市和要使用的 AI（用你的订阅或访问密钥）。如果打不开，请过一两分钟再试。"
-          }
-        }
-      }
-    },
-    "onboarding.simple.code" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Find your code"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encuentra tu código"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trouve ton code"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "找到你的设置码"
-          }
-        }
-      }
-    },
-    "onboarding.simple.code.detail" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "At Hostinger, open “Docker Manager”, the Lineup project, then the logs of the line called “setup”. They show the address of a page and a secret code: keep both."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En Hostinger, abre «Docker Manager», el proyecto Lineup y luego el registro («logs») de la línea «setup». Muestra la dirección de una página y un código secreto: guarda los dos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chez Hostinger, ouvre « Docker Manager », le projet Lineup, puis le journal (« logs ») de la ligne « setup ». Il affiche l’adresse d’une page et un code secret : garde les deux."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在 Hostinger 打开“Docker Manager”和 Lineup 项目，再查看名为“setup”那一行的日志（logs）。里面有一个网页地址和一个密码：两个都记下来。"
+            "value" : "你的服务器会给出一个网页地址和一个设置码：指南会告诉你在哪里找到。在浏览器中打开该网页，然后填写你的名字、所在城市和 API 密钥。如果打不开，请过一两分钟再试。"
           }
         }
       }
@@ -2851,25 +2793,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A server is a computer that stays on day and night. You rent it for a few euros a month and your assistant lives on it. Lineup is free: you pay the hosting company, and the AI you choose."
+            "value" : "A server is a computer that stays on day and night: your assistant lives on it. To understand you, it uses an AI, with your own account. Lineup is free and sells nothing."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un servidor es un ordenador que está encendido día y noche. Lo alquilas por unos pocos euros al mes y tu asistente vive en él. Lineup es gratis: pagas al proveedor y la IA que elijas."
+            "value" : "Un servidor es un ordenador que está encendido día y noche: tu asistente vive en él. Para entenderte usa una IA, con tu propia cuenta. Lineup es gratis y no vende nada."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un serveur est un ordinateur qui reste allumé jour et nuit. Tu le loues quelques euros par mois et ton assistant vit dessus. Lineup est gratuit : tu paies l’hébergeur, et l’IA que tu choisis."
+            "value" : "Un serveur est un ordinateur qui reste allumé jour et nuit : ton assistant vit dessus. Pour te comprendre, il se sert d’une IA, avec ton propre compte. Lineup est gratuit et ne vend rien."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器是一台昼夜开机的电脑。你每月花几欧元租用它，你的助手就住在上面。Lineup 免费：你只需向服务商付费，以及支付你所选 AI 的费用。"
+            "value" : "服务器是一台昼夜开机的电脑，你的助手就住在上面。为了理解你，它会通过你自己的账号使用一个 AI。Lineup 免费，也不出售任何东西。"
           }
         }
       }
@@ -2996,83 +2938,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open the guide"
+            "value" : "See the install guide"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abrir la guía"
+            "value" : "Ver la guía de instalación"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ouvrir le guide"
+            "value" : "Voir le guide d’installation"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打开指南"
-          }
-        }
-      }
-    },
-    "onboarding.simple.rent" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rent your server"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alquila tu servidor"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loue ton serveur"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "租用服务器"
-          }
-        }
-      }
-    },
-    "onboarding.simple.rent.detail" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open the guide with the button below and tap “Deploy on Hostinger”. You create your account with them, and they prepare the server with Lineup on it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abre la guía con el botón de abajo y toca «Desplegar en Hostinger». Creas tu cuenta con ellos y te preparan el servidor con Lineup dentro."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvre le guide avec le bouton ci-dessous et touche « Déployer chez Hostinger ». Tu crées ton compte chez eux, et ils préparent le serveur avec Lineup dessus."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用下面的按钮打开指南，点按“部署到 Hostinger”。你在他们那里创建账号，他们会准备好装有 Lineup 的服务器。"
+            "value" : "查看安装指南"
           }
         }
       }
@@ -3141,25 +3025,141 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup is your personal assistant. It runs on a small server of your own, so your data stays yours: you need one to start."
+            "value" : "Lineup is your personal assistant. To start, you need a small server of your own, where your data stays, and an account with the AI you choose."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup es tu asistente personal. Funciona en un pequeño servidor tuyo, para que tus datos sigan siendo tuyos: necesitas uno para empezar."
+            "value" : "Lineup es tu asistente personal. Para empezar necesitas un pequeño servidor tuyo, donde se quedan tus datos, y una cuenta con la IA que elijas."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup est ton assistant personnel. Il tourne sur un petit serveur à toi, pour que tes données restent à toi : il t’en faut un pour commencer."
+            "value" : "Lineup est ton assistant personnel. Pour commencer, il te faut un petit serveur à toi, où restent tes données, et un compte chez l’IA de ton choix."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lineup 是你的个人助手。它运行在你自己的一台小服务器上，数据始终属于你：开始之前，你需要一台服务器。"
+            "value" : "Lineup 是你的个人助手。开始之前，你需要一台属于自己的小服务器来存放数据，以及一个你所选 AI 的账号。"
+          }
+        }
+      }
+    },
+    "onboarding.simple.server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose your server"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige tu servidor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisis ton serveur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择服务器"
+          }
+        }
+      }
+    },
+    "onboarding.simple.server.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At a hosting company, or a computer at home. The guide explains how to choose and how to put Lineup on it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En un proveedor de hosting, o un ordenador en casa. La guía explica cómo elegir y cómo poner Lineup en él."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chez un hébergeur, ou un ordinateur à la maison. Le guide explique comment choisir et comment y mettre Lineup."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可以用云服务商的服务器，也可以用家里的电脑。指南会说明如何选择，以及如何装上 Lineup。"
+          }
+        }
+      }
+    },
+    "onboarding.simple.ai" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepare your AI account"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prepara tu cuenta de IA"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prépare ton compte IA"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "准备 AI 账号"
+          }
+        }
+      }
+    },
+    "onboarding.simple.ai.detail" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example Claude, Mistral or OpenAI. In your account with them, create an “API key”: a long secret code that lets your assistant talk to the AI. Keep it for the next step."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por ejemplo Claude, Mistral u OpenAI. En tu cuenta con ellos, crea una «clave de API»: un código secreto largo con el que tu asistente habla con la IA. Guárdalo para el paso siguiente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Par exemple Claude, Mistral ou OpenAI. Dans ton compte chez eux, crée une « clé API » : un long code secret qui permet à ton assistant de parler à l’IA. Garde-le pour l’étape suivante."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "例如 Claude、Mistral 或 OpenAI。在你的账号里创建一个“API 密钥”：一长串密码，让你的助手能与 AI 对话。留着下一步使用。"
           }
         }
       }

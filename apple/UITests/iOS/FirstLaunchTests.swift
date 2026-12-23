@@ -57,7 +57,7 @@ final class FirstLaunchTests: XCTestCase {
         let app = launch()
         open("simple", in: app)
         XCTAssertTrue(app.staticTexts["Your server in four steps"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.buttons["Open the guide"].exists)
+        XCTAssertTrue(app.buttons["See the install guide"].exists)
         keep(app, "simple-guide")
         app.buttons["My server is ready"].tap()
         XCTAssertTrue(app.staticTexts["With the camera. On a device already paired: Settings › Devices"].firstMatch.exists

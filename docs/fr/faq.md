@@ -1,6 +1,6 @@
 ---
 source: docs/faq.md
-source-sha256: f8af5a773d88237b066dd3cfa6a124b90286971aed4638f5dbb28c59fe2df858
+source-sha256: baf762bd545ed7371131e726a6ffcec950329d73ba661688b3ec1fd4150cb8e2
 ---
 
 # Questions fréquentes
@@ -68,8 +68,9 @@ facture :
   (pour une demi-heure) ou après une erreur (pour cinq minutes) ; sans clé, l'assistant dit
   qu'il ne peut pas répondre à ce tour. Les appels au modèle du serveur lui-même (une
   réponse de recherche web, la lecture d'un PDF scanné) passent aussi d'abord par le
-  forfait. C'est Anthropic qui décide à quoi un forfait peut servir : lisez ses conditions,
-  et prenez une clé d'API pour tout ce que vous partagez avec d'autres.
+  forfait. C'est Anthropic qui décide à quoi un forfait peut servir, et qui demande aux produits
+  comme celui-ci d'utiliser une clé d'API : ne comptez pas sur le forfait seul, lisez ses
+  conditions, et prenez une clé d'API pour tout ce que vous partagez avec d'autres.
   Détails : [subscription.md](subscription.md).
 - **Un modèle local** (Ollama, LM Studio, llama.cpp…) : pas de facture par demande,
   seulement votre matériel et son électricité. Les petits modèles locaux appellent les

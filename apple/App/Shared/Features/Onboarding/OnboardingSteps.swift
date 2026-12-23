@@ -194,8 +194,8 @@ struct SimpleGuideStep: View {
                         number: index + 1, title: OnboardingCopy.string(key), detail: OnboardingCopy.string("\(key).detail"))
                 }
                 #if os(iOS)
-                    if let host = SettingsAppInfo.siteHost {
-                        SourceBanner(OnboardingCopy.text("onboarding.simple.computer \(host)"), symbol: "desktopcomputer")
+                    if let page = SettingsAppInfo.siteHost.map({ "\($0)/start" }) {
+                        SourceBanner(OnboardingCopy.text("onboarding.simple.computer \(page)"), symbol: "desktopcomputer")
                     }
                 #endif
             }
@@ -212,7 +212,7 @@ struct SimpleGuideStep: View {
         #else
             let last = "onboarding.simple.link"
         #endif
-        return ["onboarding.simple.rent", "onboarding.simple.code", "onboarding.simple.answer", last]
+        return ["onboarding.simple.server", "onboarding.simple.ai", "onboarding.simple.answer", last]
     }
 }
 

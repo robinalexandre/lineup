@@ -54,7 +54,7 @@ PRIVADA POR DISEÑO
 • Sus reglas de seguridad están en su código: lo que lee en un correo o una página web nunca puede hacerle actuar solo.
 
 CÓMO FUNCIONA
-• Instala el servidor, gratuito y de código abierto, en cualquier máquina o con un clic en Hostinger, y empareja la app con un código o un código QR.
+• Instala el servidor, gratuito y de código abierto, en cualquier máquina y empareja la app con un código o un código QR.
 • ¿Quieres verlo antes? Toca «Probar la demo» y recorre cada pantalla con datos de ejemplo, sin servidor.
 
 Tu asistente, tu servidor, tus reglas. Bienvenido a Lineup.

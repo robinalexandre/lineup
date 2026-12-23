@@ -79,6 +79,7 @@ Checked on 2026-12-08 against the [App Review Guidelines](https://developer.appl
 | 2.5.1 Public APIs | No private API | None in Release: the one `dlsym` (Mac snapshots) compiles in Debug only; no `NSSelectorFromString`, `NSClassFromString` or private framework |
 | 2.5.4 Background modes | Each declared mode used for its purpose | `location` serves one user-visible feature only, "Regular tracking" (off by default, its own switch with a battery note, the blue status-bar indicator shown while it runs): the user's own location history with short trips, and a recent last known position for a lost phone, both on the user's own server. Significant changes, visits and region monitoring need no background mode. The review notes say where the switch is. `audio` plays a guided workout's spoken cues with the screen locked; `fetch` and `remote-notification` refresh the lists and widgets |
 | 2.5.6 Web browsing | WebKit for any in-app browser | No web view: links open in Safari. The server's remote browser is never shown in the app |
+| 3.1.1(a), 3.1.3(f) Purchases elsewhere | Outside the US storefront, no button, link nor call to action towards a purchase outside the app, in the app or its metadata; a free companion to a paid web service sells nothing and calls for no purchase | The app and its description name no price, no hosting company to order from and no offer. The first screen says a server and an AI account are needed, and links to `/<lang>/start/` on the project's site, a page that explains without selling. The offers, one of them an affiliate link, are on the site's landing page only. Residual risk: that page links to the landing page, and the install guide names hosting companies |
 | 4.2 Minimum functionality | More than a website, useful on its own | Native iPhone, iPad and Mac app (widgets, Live Activities, controls, Shortcuts, the share sheet, menu bar, offline copy). It needs the user's server, and the demo shows everything without one |
 | 4.5.4 Push notifications | Not required for the app to work | The app works fully without them; they are asked for on the last onboarding step, optional |
 | 5.1.1(i) Privacy policy | A link in App Store Connect **and inside the app** | Was missing in the app: Settings › About now links the privacy policy and the support page (`LINEUP_SITE_HOST`) |
@@ -87,7 +88,7 @@ Checked on 2026-12-08 against the [App Review Guidelines](https://developer.appl
 | 5.1.2(i) Third-party AI | Disclose where personal data goes, including to a third-party AI, and get permission | The app sends nothing to an AI provider: the user's own hub calls the model provider the user chose, with their own account. Settings › About says so, as do the privacy policy and the review notes. Residual risk: a reviewer may still ask for an in-app consent; the answer is that the user configured that provider on their own server |
 | 5.1.3 Health and health research | Health data not used for advertising or marketing, not stored in iCloud, not shared with third parties without consent; the policy says what is read and why | The app only reads Health, type by type as the user ticks it (Settings › Health, iOS asks for each), writes nothing, and sends what it reads to the user's own hub only: never iCloud, never the publisher, never an ad or analytics SDK. The privacy policy has an "Apple Health" section and the purpose string says the same. Unticking a type, leaving Health or unpairing has the hub delete it. HealthKit and its background delivery are entitlements (`com.apple.developer.healthkit`, `…healthkit.background-delivery`) that need the capability on the App ID. The demo has no Health screen: the review notes say so and offer a test hub where it is on |
 | 1.2 User-generated content | Filtering and reporting for content shared between users | Nothing is shared between users: each person sees only their own hub's data |
-| 5.2.1 Third-party marks | No marks without permission | The description names WhatsApp, Telegram, Home Assistant and Hostinger only to say what Lineup works with (`description_marks.txt`); no AI provider is named, and the name, subtitle, keywords and promotional text carry no mark at all (`forbidden_words.txt`, guideline 2.3.7). In the app, GitHub and Azure DevOps name the sources of the Work lists, and "Claude" the coding agent the user's own computers run (five strings, such as "Confier à Claude…"): they say what the user connected, not who made the app. A reviewer could still ask; then word them generically |
+| 5.2.1 Third-party marks | No marks without permission | The description names WhatsApp, Telegram and Home Assistant only to say what Lineup works with (`description_marks.txt`); no AI provider is named, and the name, subtitle, keywords and promotional text carry no mark at all (`forbidden_words.txt`, guideline 2.3.7). In the app, GitHub and Azure DevOps name the sources of the Work lists, and "Claude" the coding agent the user's own computers run (five strings, such as "Confier à Claude…"): they say what the user connected, not who made the app. A reviewer could still ask; then word them generically |
 | Export compliance | Encryption declared | `ITSAppUsesNonExemptEncryption` is `NO`: only Apple's HTTPS stack, the Keychain and a SHA-256 hash, all exempt. No question per build |
 | Personal data in the build | Nothing personal in a public build | None in the code, the fixtures or the strings (names like Jo and Sam, `example.com` hosts). The assistant's name comes from the hub (`GET /about`, "Assistant" by default); only `LINEUP_ASSISTANT_NAME` could add one, see above |
 | Debug tools | No test menus in the store build | The component gallery opens in Debug builds only; the screenshot hooks (`-HubMock`, `-HubRoute`…) answer only to launch arguments |
@@ -207,7 +208,7 @@ PRIVÉE PAR CONCEPTION
 • Ses règles de sécurité sont dans son code : ce qu’il lit dans un mail ou une page web ne peut jamais le faire agir seul.
 
 COMMENT ÇA MARCHE
-• Installez le serveur, gratuit et open source, sur toute machine ou en un clic chez Hostinger, puis appairez l’app par code ou QR code.
+• Installez le serveur, gratuit et open source, sur toute machine, puis appairez l’app par code ou QR code.
 • Envie de voir d’abord ? Touchez « Essayer la démo » et parcourez chaque écran sur des données d’exemple, sans serveur.
 
 Votre assistant, votre serveur, vos règles. Bienvenue dans Lineup.
@@ -298,7 +299,7 @@ PRIVATE BY DESIGN
 • Its safety rules live in its code: what it reads in an email or a web page can never make it act on its own.
 
 HOW IT WORKS
-• Install the free, open-source server on any computer or server, or in one click at Hostinger, then pair the app with a code or a QR code.
+• Install the free, open-source server on any computer or server, then pair the app with a code or a QR code.
 • Want to look first? Tap "Try the demo" and explore every screen on sample data, no server needed.
 
 Your assistant, your server, your rules. Welcome to Lineup.
@@ -337,13 +338,15 @@ Contact: a person who answers within a day.
 
 <!-- metadata: review_information/notes.txt -->
 ```text
-Lineup is the app of a personal assistant the user hosts on their own server, called their "hub" (open-source software: github.com/robinalexandre/lineup). There is no account, and no backend of ours apart from a push relay for notifications (below): the app talks only to the hub the user pairs it with. A reviewer has no hub, so the app has a built-in demo on fictional sample data that shows every screen and feature. In the demo nothing is sent over the network.
+Lineup is the app of a personal assistant the user hosts on their own server, called their "hub" (open-source software: github.com/robinalexandre/lineup). There is no account, and no backend of ours apart from a push relay (below): the app talks only to the hub the user pairs it with.
+The app is free and sells nothing: no in-app purchase, no price, no link to an offer. The first screen says what the user needs (their own server and AI account) and links to our install guide.
+A reviewer has no hub, so a built-in demo on fictional data shows every screen and feature, with nothing sent over the network.
 
 HOW TO REVIEW (iPhone)
 1. Launch the app. The first screen is "Welcome".
-2. Tap "Try the demo" ("Essayer la démo"), the text button at the bottom, under the ways to get a server.
-3. The app opens on sample data. A banner at the top of the lists says it is a demo and that nothing is sent.
-4. Every tab can be explored: Today, Work (Pro), Personal (Perso), the assistant's chat, Places, Search. Settings is the gear button at the top of Today.
+2. Tap "Try the demo" ("Essayer la démo"), at the bottom.
+3. The app opens on sample data. A banner says it is a demo.
+4. Explore every tab: Today, Work (Pro), Personal (Perso), the assistant's chat, Places, Search. Settings is the gear button at the top of Today.
 5. Settings > About has the privacy policy and support links, and "Leave the demo" (the banner too).
 The interface follows the device language: English, French, Spanish or Simplified Chinese.
 
@@ -360,12 +363,12 @@ HEALTH (iPhone and iPad only)
 Settings > Health appears only when the app is paired with a hub that has it on, so not in the demo: reply and we will send a test hub where it is on. The user ticks each type (steps, workouts, sleep, heart rate, resting heart rate, HRV, weight, active energy) and iOS asks for each. The app only reads Health, never writes, and sends what it reads to the user's own hub only (not to iCloud, not to us), in the background through HealthKit background delivery. Unticking a type deletes it from the hub. It lets the user's assistant answer about their week, sleep and training.
 
 PERMISSIONS
-All optional, asked when the feature is first used:
+All optional, asked at first use:
 - Notifications and alarms: the onboarding's last step (not in the demo). Alarms ring kitchen and workout timers.
 - Camera: photographing a meal, scanning the pairing QR code.
 - Photo library: attaching a photo to a meal.
 - Microphone: a voice message to the assistant.
-- Face ID: optional lock of the work space and of the position history.
+- Face ID: optional lock of the work space and position history.
 - Location: off by default, turned on in Settings > Devices > Location. Region monitoring, visits and significant changes for the user's own places; positions go only to the user's own hub.
 - Health: see above.
 - Local network: reaching a hub that runs at home.

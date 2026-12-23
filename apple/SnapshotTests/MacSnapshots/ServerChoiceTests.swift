@@ -10,7 +10,7 @@ import XCTest
 /// a paired device never sees it.
 @MainActor
 final class ServerChoiceTests: XCTestCase {
-    private let guide = URL(string: "https://lineup-agent.tech/en/#get-it")!
+    private let guide = URL(string: "https://lineup-agent.tech/en/start/")!
 
     func testEachChoiceOpensItsDestination() {
         XCTAssertEqual(ServerChoice.offered(guide: guide), [.guide, .simple, .commandLine, .existing])
@@ -28,7 +28,7 @@ final class ServerChoiceTests: XCTestCase {
         for (language, path) in [("fr", "fr"), ("en", "en"), ("es", "es"), ("zh-Hans", "zh")] {
             HubLanguage.$pinned.withValue(language) {
                 let url = SettingsAppInfo.serverGuide(host: "lineup-agent.tech")
-                XCTAssertEqual(url?.absoluteString, "https://lineup-agent.tech/\(path)/#get-it")
+                XCTAssertEqual(url?.absoluteString, "https://lineup-agent.tech/\(path)/start/")
                 XCTAssertNil(url.flatMap { DeepLink($0) }, "it opens in the browser, not in the app")
             }
         }

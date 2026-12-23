@@ -425,7 +425,7 @@ Enforced in the code, whatever the model is told: what it reads can't make it ac
 
 <!-- category: hosting -->
 
-A wizard, any model or your Claude subscription, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
+A wizard, the AI model you choose, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
 - **Installed in one command**: on a new Debian or Ubuntu server, one command (or one block pasted when the server is made, or one click at Hostinger) installs Docker and Lineup, opens a setup page in your browser for the questions, and starts it at every boot. _Built in._ [More](install.md)
 - **Setup wizard**: a few questions, then one menu of optional features; run it again to add one. _Built in._ [More](setup.md)
@@ -433,7 +433,7 @@ A wizard, any model or your Claude subscription, Docker anywhere, Tailscale or y
 - **Any model**: Claude, OpenAI, Mistral, Gemini, Groq, OpenRouter, a local model with Ollama or LM Studio, any OpenAI-compatible server. _Built in._ [More](setup.md#2-the-model)
 - **Change model, keep everything**: connect several models from the app (an API key, your Claude or ChatGPT plan, a local server), test them and switch in Settings or by the chat's composer; your memory, conversations, accounts, connectors and automations live on your server, not with the model provider, so the next message carries on and every feature works the same, whichever model answers. Every model call uses the model you pick, background work included, and you can give the background work a model of its own. Keys stay on your server. Switching from the app tested against stand-ins only. _Built in (from the app with the hub, on by default)._ [More](models.md) <!-- hub: models -->
 - **A local model next to it**: Ollama in a container beside the agent, nothing leaving the machine. _Optional: Docker and enough memory._ [More](setup.md#2-the-model)
-- **Your Claude subscription**: Claude answers on your own plan through Claude Code instead of the API. _Optional: a Claude plan._ [More](subscription.md)
+- **Your Claude subscription**: Claude answers on your own plan through Claude Code instead of the API. _Optional: a Claude plan, as far as Anthropic's terms allow._ [More](subscription.md)
 - **Your ChatGPT subscription**: ChatGPT answers on your own plan through Codex instead of the API, signed in from the chat. _Optional: a ChatGPT plan._ [More](chatgpt-subscription.md)
 - **Runs anywhere**: Docker Compose or plain Python, on a home server, a Raspberry Pi, a NAS or a VPS. _Built in._ [More](deployment.md)
 - **Reach it safely**: the home network, Tailscale or Tailscale Funnel, Cloudflare Tunnel, or your own domain behind Caddy or Traefik. _Optional: one of them._ [More](setup.md#4-reaching-the-agent)
