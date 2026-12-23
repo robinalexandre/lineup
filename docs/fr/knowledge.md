@@ -1,6 +1,6 @@
 ---
 source: docs/knowledge.md
-source-sha256: 0e6ee441589b900eb0f47c767f227598cfdb1e8895fea1ccabaaaed4dd3e5619
+source-sha256: 1b4af2dc1ea8a31f8cd076bfda54d326c120eaba2e5566ee2a58281872be6740
 ---
 
 # Base de connaissances
@@ -96,7 +96,7 @@ The NAS stays in U4, the switch above it, the UPS at the bottom.
   L'image est alors envoyée au compte Claude que le kit utilise ; rien d'autre ne l'envoie.
 - **Triées comme le reste.** Le tri du matin du kit (`kb curate`) donne une note à un fichier
   déposé dans `media/` sans la sienne, et garde les images utiles de vos sessions de code,
-  cinq au plus par jour. `KB_CURATE_MEDIA=off` désactive cela.
+  sans limite de nombre. `KB_CURATE_MEDIA=off` désactive cela.
 - **Visibles sur la carte.** Dans les apps Lineup et l'app web, une note avec une image porte
   un petit cadre sur la carte et une marque dans la liste ; ouvrez-la pour voir l'image en
   plein écran ou lire la vidéo. Un filtre ne garde que ces notes. La carte du kit lui-même

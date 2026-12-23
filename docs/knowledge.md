@@ -84,8 +84,8 @@ The NAS stays in U4, the switch above it, the UPS at the bottom.
   the description, the text it reads in it and the subjects. That sends the picture to the
   Claude account the kit uses; nothing else does.
 - **Curated like the rest.** The kit's morning curation (`kb curate`) gives a note to a file
-  dropped in `media/` without one, and keeps the useful images of your coding sessions, five
-  at most a day. `KB_CURATE_MEDIA=off` turns this off.
+  dropped in `media/` without one, and keeps the useful images of your coding sessions,
+  with no limit on how many. `KB_CURATE_MEDIA=off` turns this off.
 - **Seen on the map.** In the Lineup apps and the web app, a note with a picture has a small
   frame on the map and a mark in the list; open it to see the picture full screen or play the
   video. A filter keeps only those notes. The kit's own map (`kb site`) shows them too.
