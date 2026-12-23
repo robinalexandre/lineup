@@ -1,7 +1,8 @@
-• Sessions : parle aux agents de code qui tournent sur tes ordinateurs, lances-en un depuis l’app, suis-le en direct, vois son plan, envoie une capture annotée et lance une commande shell une fois que tu l’autorises.
-• Pull requests : leurs fichiers, une revue groupée avec des notes, les réponses, le merge, les validations de déploiement, et les échecs de CI ou les commentaires envoyés à la session qui s’en occupe.
-• Aujourd’hui : une seule boîte « À toi de jouer » pour tout ce qui t’attend, comptée sur l’icône de l’app.
-• Santé Apple sur iPhone et iPad : partage avec ton propre serveur les types que tu choisis, en lecture seule.
-• Projets : planifie une longue tâche en étapes datées ; Sport et activité ne font plus qu’une ligne.
-• Chat : réponds à n’importe quel message, colle ou dépose des fichiers, partage depuis n’importe quelle app et saute à la fin.
-• Réglages : les mises à jour de ton serveur, les sorties du navigateur avec des règles par site, et les listes confidentielles.
+• Santé : ton journal alimentaire, tes recettes, ton sport, ton activité et tes objectifs au même endroit, avec un profil pour ton poids et les calories et protéines que tu vises.
+• Comptes bancaires : connecte tes banques, en lecture seule, et vois tes soldes et tes dernières opérations ; tes factures Qonto aussi.
+• Sessions : choisis le modèle de chaque message, reviens en arrière ou duplique une session, parcours ses fichiers, ouvre un terminal et vois ce qu’elle a changé. Quatre agents de code de plus sont pris en charge.
+• Modèles : connecte d’autres modèles d’IA depuis l’app et change celui qui répond.
+• Pull requests : modifie le titre, la description et les relecteurs, et ne relance que ce qui a échoué. Les tickets Linear et Jira dans l’app.
+• Veilles : masque une annonce dont tu ne veux pas, choisis un lieu sur une carte et vois les sites visités.
+• Navigateur : les longues tâches tournent dans leur propre onglet et envoient leurs fichiers dans le chat.
+• Aujourd’hui : marque n’importe quel élément comme traité.

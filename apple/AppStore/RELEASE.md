@@ -12,7 +12,7 @@ for your own devices or TestFlight needs none of this: see ARCHITECTURE §0 and 
 |---|---|
 | `metadata/<locale>/*.txt` | The store texts, one file per field, in fastlane deliver's layout. French (`fr-FR`), English (`en-US`), Spanish (`es-ES`) and Chinese (`zh-Hans`), the languages the app speaks; a new locale is a new folder. docs/app-store.md shows them ready to paste (`--write-docs` copies them there) |
 | `metadata/<locale>/name_options.txt` | The store names to try, best first, each with its subtitle |
-| `metadata/review_information/notes.txt` | The notes for App Review: how to use the demo mode |
+| `metadata/review_information/notes.txt`, `notes_mac.txt` | The notes for App Review, as sent with 1.23.0: how to use the demo mode. One file for iPhone and iPad, one for the Mac: together they are over Apple's 4,000 characters |
 | `metadata/primary_category.txt`, `secondary_category.txt`, `copyright.txt` | Productivity, Utilities, the copyright line |
 | `check_metadata.py` | Checks every locale folder it finds against Apple's limits, the keywords against the name, French spacing for `fr` locales, the words of `forbidden_words.txt` (plus a gitignored `forbidden_words.local.txt` for names you would rather not commit), and that docs/app-store.md shows the files as they are. `--release` also fails on a `{{PLACEHOLDER}}` left in the texts. Run by CI (`tests/test_store_metadata.py`) |
 | `forbidden_words.txt` | Third-party marks and draft words that must not reach the store |

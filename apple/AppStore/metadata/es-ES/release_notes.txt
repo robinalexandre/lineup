@@ -1,7 +1,8 @@
-• Sesiones: habla con los agentes de código que funcionan en tus ordenadores, inicia uno desde la app, síguelo en directo, consulta su plan, envía una captura anotada y ejecuta un comando de shell cuando lo permitas.
-• Pull requests: sus archivos, una revisión agrupada con notas, respuestas, merge, aprobaciones de despliegue, y los fallos de CI o los comentarios enviados a la sesión que trabaja en ellas.
-• Hoy: una sola bandeja «Te necesita» para todo lo que te espera, contada en el icono de la app.
-• Salud de Apple en iPhone y iPad: comparte con tu propio servidor los tipos que elijas, solo lectura.
-• Proyectos: planifica una tarea larga en pasos con fecha; Deporte y actividad ahora son una sola línea.
-• Chat: responde a cualquier mensaje, pega o suelta archivos, comparte desde cualquier app y salta al final.
-• Ajustes: las actualizaciones de tu servidor, las salidas del navegador con reglas por sitio y las listas confidenciales.
+• Salud: tu diario de comidas, tus recetas, tu deporte, tu actividad y tus objetivos en un solo lugar, con un perfil para tu peso y las calorías y proteínas que buscas.
+• Cuentas bancarias: conecta tus bancos, en solo lectura, y consulta tus saldos y últimos movimientos; también tus facturas de Qonto.
+• Sesiones: elige el modelo de cada mensaje, rebobina o bifurca una sesión, explora sus archivos, abre un terminal y mira lo que ha cambiado. Ahora funciona con cuatro agentes de código más.
+• Modelos: conecta más modelos de IA desde la app y cambia el que responde.
+• Pull requests: edita el título, la descripción y los revisores, y vuelve a ejecutar solo lo que falló. Tickets de Linear y Jira en la app.
+• Búsquedas: oculta un anuncio que no quieres, elige un lugar en un mapa y mira los sitios visitados.
+• Navegador: las tareas largas se ejecutan en su propia pestaña y envían sus archivos al chat.
+• Hoy: marca cualquier elemento como resuelto.

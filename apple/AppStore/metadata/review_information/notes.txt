@@ -8,9 +8,6 @@ HOW TO REVIEW (iPhone)
 5. Settings > About has the privacy policy and support links, and "Leave the demo" (the banner too).
 The interface follows the device language: English, French, Spanish or Simplified Chinese.
 
-ON THE MAC
-The same "Try the demo" button is in the welcome window; Lineup > Settings (Cmd-,) > About leaves it.
-
 A LIVE SERVER, IF YOU PREFER
 Reply in App Store Connect and we will send a test hub's address and a pairing code valid during your review.
 
@@ -40,5 +37,6 @@ Notifications are optional.
 PUSH NOTIFICATIONS
 Unless the user's hub has an Apple push key of its own, it hands pushes to our push relay (lineup-agent.tech), which signs them and passes them to APNs. The relay gets only a generic text, the kind of event, a badge and an opaque reference; the app's Notification Service Extension fetches the real text from the user's hub. The relay keeps a SHA-256 hash of the push token, declared in App Privacy as Device ID, not linked, not used for tracking.
 
-ENCRYPTION
-Only Apple's HTTPS stack, Keychain and a SHA-256 hash (exempt). ITSAppUsesNonExemptEncryption is NO.
+NEW SINCE 1.0.4
+- Bank accounts: read-only balances and transactions, read by the user's own server with the user's own access (Enable Banking or Qonto); no payment possible.
+- Sessions: terminal and coding agents run on the user's computers, not in the app.
