@@ -76,6 +76,36 @@ Removing the model that does the background work, or turning the server's model 
 it does, sets the background back to **Same as chat**. With Models turned off, everything
 goes to `.env`'s model.
 
+## When a sign-in ends
+
+Your assistant tells you, in your main chats or by push, between 9:00 and 21:00 and once per
+trouble. These messages are written by the code: a model signed out could not write them.
+
+| | When you hear of it | How to renew it |
+|---|---|---|
+| **Claude plan** (`claude setup-token`, a year) | A month before its end; three months before when its real age is unknown (a token made elsewhere: the year is counted from the day the server first saw it) | "Renew your Claude sign-in" in the chat, with `PUBLIC_URL`; else `claude setup-token` on a computer |
+| **ChatGPT plan** (no known end) | Once it is signed out | Settings, Models: sign in again |
+| **API key**, any provider | Once the provider refused it twice in a row (401) | Settings, Models: remove the model and add it with a new key; `LLM_API_KEY` for the server's own |
+| **Google or Microsoft account** | Once the provider refused its sign-in | Settings, Accounts |
+
+**Claude, from your phone.** The link leads to a page of the server, valid ten minutes: sign
+in to Claude from there, then paste the code Claude shows on that page, never in the chat. The
+server runs `claude setup-token` itself, asks one short question with the new token, and only
+then uses it. If Claude already refuses the old token and no API key takes over, any message
+you write gets that link in reply.
+
+The new token never goes into `.env` or Doppler: it is kept in `DATA_DIR/claude-tokens.json`
+(mode 600, not in the hub's backup) and stands for the one it replaced, for every model that
+used it and for the coder, which keeps its own copy in its volume. Change
+`CLAUDE_CODE_OAUTH_TOKEN` in your settings and yours is used again.
+
+An agent that made this token by itself, in a browser signed in to your account, was left out
+on purpose: it would need the right to approve a year of access alone, which a hostile page
+could turn to its own use.
+
+Verified with Claude Code 2.1.355: the address, a refused code, an invalid token turned down.
+A whole renewal with an accepted code has only run against a stand-in.
+
 ## Turning Models off
 
 Turned off (`MODELS_IN_APP=false`, or the Models switch in the app's Features list), the

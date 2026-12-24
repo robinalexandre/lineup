@@ -256,7 +256,9 @@ async def test_the_tool_gives_a_link_and_waits_for_the_user_in_a_task(ctx):
     given = await tool.handler({}, ctx)
     assert given["link"].startswith("https://agent.example.com/v1/claude/login?state=")
     assert "never in the chat" in given["note"]
-    assert tool.input_schema["properties"] == {}
+    assert tool.input_schema["properties"] == {"which": {"type": "string", "enum": ["coder"]}}
+    with pytest.raises(ToolError, match="must be one of: coder"):
+        await tool.handler({"which": "assistant"}, ctx)
     task = ToolContext(conversation=Conversation(id="t", turn=1), scheduled=True)
     with pytest.raises(ToolError, match="not from a task"):
         await tool.handler({}, task)
@@ -404,6 +406,6 @@ def test_the_page_never_shows_an_address_that_is_not_claudes(client, monkeypatch
     assert client.get(link).status_code == 502
 
 
-def test_without_the_coder_there_is_no_page(client):
+def test_without_a_claude_sign_in_there_is_no_tool_and_no_link_works(client):
     assert client.app.state.agent.tools.get("claude_login") is None
-    assert client.get("/v1/claude/login?state=x").status_code == 404
+    assert client.get("/v1/claude/login?state=x").status_code == 400

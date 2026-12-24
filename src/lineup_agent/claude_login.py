@@ -47,11 +47,50 @@ def sign_in_address(url: object) -> str:
     raise ToolError("The coder gave an address that is not Claude's: nothing was opened.")
 
 
-class ClaudeLogin:
+class SignInLinks:
+    """One-time links to the page, and the sign-in behind it (address, take)."""
+
     PAGE_PATH = "/v1/claude/login"
     VALID_SECONDS = 600
     TRIES = 5
 
+    def __init__(self, public_url: str | None, clock: Callable[[], float]) -> None:
+        self._clock = clock
+        self.page_url = public_url.rstrip("/") + self.PAGE_PATH if public_url else None
+        # state -> (valid until, refused codes, what it renews)
+        self._links: dict[str, tuple[float, int, str]] = {}
+
+    def link(self, target: str = "") -> str:
+        now = self._clock()
+        self._links = {s: kept for s, kept in self._links.items() if kept[0] > now}
+        state = secrets.token_urlsafe(24)
+        self._links[state] = (now + self.VALID_SECONDS, 0, target)
+        return f"{self.page_url}?state={state}"
+
+    def link_valid(self, state: str) -> bool:
+        return self._links.get(state, (0.0, 0, ""))[0] > self._clock()
+
+    async def address(self) -> str:
+        raise NotImplementedError
+
+    async def take(self, code: str, target: str) -> bool:
+        raise NotImplementedError
+
+    async def submit(self, state: str, code: str) -> bool:
+        """The code typed on the page: whether Claude took it. A refused one can be tried
+        again on the same link, a few times; an accepted one spends it."""
+        if not self.link_valid(state):
+            raise ToolError("This link is unknown or expired: ask for a new one.")
+        until, refused, target = self._links.pop(state)
+        if refused + 1 < self.TRIES:
+            self._links[state] = (until, refused + 1, target)
+        if not await self.take("".join(code.split()), target):
+            return False
+        self._links.pop(state, None)
+        return True
+
+
+class ClaudeLogin(SignInLinks):
     def __init__(
         self,
         http: httpx.AsyncClient,
@@ -60,23 +99,10 @@ class ClaudeLogin:
         public_url: str | None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        super().__init__(public_url, clock)
         self._http = http
         self._url = f"{coder_url.rstrip('/')}/claude-login"
         self._headers = {"Authorization": f"Bearer {coder_token}"}
-        self._clock = clock
-        self.page_url = public_url.rstrip("/") + self.PAGE_PATH if public_url else None
-        # state -> (valid until, refused codes)
-        self._links: dict[str, tuple[float, int]] = {}
-
-    def link(self) -> str:
-        now = self._clock()
-        self._links = {s: kept for s, kept in self._links.items() if kept[0] > now}
-        state = secrets.token_urlsafe(24)
-        self._links[state] = (now + self.VALID_SECONDS, 0)
-        return f"{self.page_url}?state={state}"
-
-    def link_valid(self, state: str) -> bool:
-        return self._links.get(state, (0.0, 0))[0] > self._clock()
 
     async def _call(self, method: str, path: str = "", **kwargs: Any) -> dict[str, Any]:
         try:
@@ -95,18 +121,10 @@ class ClaudeLogin:
     async def address(self) -> str:
         return sign_in_address((await self._call("POST")).get("url"))
 
-    async def submit(self, state: str, code: str) -> bool:
-        """The code typed on the page: whether Claude took it. A refused one can be tried
-        again on the same link, a few times; an accepted one spends it."""
-        if not self.link_valid(state):
-            raise ToolError("This link is unknown or expired: ask for a new one.")
-        until, refused = self._links.pop(state)
-        if refused + 1 < self.TRIES:
-            self._links[state] = (until, refused + 1)
-        found = await self._call("POST", "/code", json={"code": "".join(code.split())})
+    async def take(self, code: str, target: str) -> bool:
+        found = await self._call("POST", "/code", json={"code": code})
         if found.get("signed_in") is not True:
             return False
-        self._links.pop(state, None)
         log.info("Claude login of the coder renewed from the page")
         return True
 
@@ -184,37 +202,68 @@ class LoginWatch:
             await asyncio.sleep(self.EVERY_SECONDS)
 
 
-def build_claude_login_tools(login: ClaudeLogin, language: str = "en") -> list[Tool]:
+CODER, ASSISTANT = "coder", "assistant"
+
+
+def build_claude_login_tools(
+    login: ClaudeLogin | None,
+    language: str = "en",
+    assistant_link: Callable[[], str | None] | None = None,
+) -> list[Tool]:
+    """``login``: the coder's; ``assistant_link``: a link that renews the token the assistant
+    itself answers with (sign_in_watch.TokenLogin), None when it has none."""
+    which = [
+        name for name, there in ((CODER, login), (ASSISTANT, assistant_link)) if there is not None
+    ]
+
     async def describe(args: dict[str, Any]) -> str:
-        return strings(language).claude_login_summary
+        s = strings(language)
+        coder = (args.get("which") or which[0]) == CODER
+        return s.claude_login_summary if coder else s.claude_plan_summary
 
     async def claude_login(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         if ctx.scheduled and not ctx.approved_plan:
             raise ToolError("A Claude login needs the user at their phone: not from a task.")
-        # Whoever holds the link chooses the account the coder works for: no free navigation
-        # after it.
+        chosen = args.get("which") or which[0]
+        if chosen not in which:
+            raise ToolError(f"which must be one of: {', '.join(which)}.")
+        # Whoever holds the link chooses the account that works for the user: no free
+        # navigation after it.
         ctx.account_read = True
+        note = (
+            "Valid 10 minutes. The user opens it, signs in to Claude from there and pastes the "
+            "code Claude shows on that same page, never in the chat. The page says when it "
+            "worked."
+        )
+        if chosen == ASSISTANT:
+            assert assistant_link is not None
+            link = assistant_link()
+            if link is None:
+                raise ToolError("No model here answers with a Claude plan: nothing to renew.")
+            return {"link": link, "note": f"{note} The new sign-in lasts a year."}
+        assert login is not None
         return {
             "link": login.link(),
             "login_now": await login.state(),
-            "note": (
-                "Valid 10 minutes. The user opens it, signs in to Claude from there and pastes "
-                "the code Claude shows on that same page, never in the chat. The page says "
-                "when it worked; Remote Control starts again by itself within a minute."
-            ),
+            "note": f"{note} Remote Control starts again by itself within a minute.",
         }
 
     return [
         Tool(
             name="claude_login",
             description=(
-                "Renew the coder's Claude login from the chat, when it ends soon or has ended "
-                "(Remote Control is off, or a job says `claude -p` can't sign in) and the user "
-                'asks for it ("reconnect Claude"). Gives a one-time link: send it as is, in '
-                "writing, and never ask for the code in the chat. login_now says whether the "
-                "login works and until when."
+                "Renew a Claude sign-in of the server from the chat, when it ends soon or has "
+                'ended and the user asks for it. which: "coder", the coder\'s login (Remote '
+                "Control is off, or a job says `claude -p` can't sign in; \"reconnect "
+                'Claude"); "assistant", the year-long one your own models answer with ("renew '
+                'your Claude sign-in"). Gives a one-time link: send it as is, in writing, and '
+                "never ask for the code in the chat. login_now says whether the coder's login "
+                "works and until when."
             ),
-            input_schema={"type": "object", "properties": {}},
+            input_schema={
+                "type": "object",
+                "properties": {"which": {"type": "string", "enum": which}},
+            },
             handler=claude_login,
             # Once others' words were read, the link waits for the user's go.
             needs_clean_turn=True,

@@ -47,7 +47,9 @@ ChatGPT plan instead: [chatgpt-subscription.md](chatgpt-subscription.md).
    ```
 
    It opens the browser to sign in to your Claude account and prints a long-lived token
-   (valid a year). That token is a login to your plan: keep it like a password.
+   (valid a year). That token is a login to your plan: keep it like a password. Your
+   assistant tells you before it ends and renews it from your phone
+   ([models.md](models.md#when-a-sign-in-ends)).
 
 2. In `.env`:
 

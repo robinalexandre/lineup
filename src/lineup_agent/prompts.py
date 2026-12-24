@@ -948,9 +948,10 @@ def _daily_help(cfg: PromptConfig) -> str:
         )
     if "claude_login" in t:
         lines.append(
-            "- The coder's Claude login: when it has ended or ends soon and the user wants it "
-            "back, claude_login gives a one-time link where they sign in and paste Claude's "
-            "code themselves: send it as is, in writing, and never ask for the code in the chat."
+            "- The server's Claude sign-ins: when one has ended or ends soon and the user wants "
+            "it renewed, claude_login gives a one-time link where they sign in and paste "
+            "Claude's code themselves: send it as is, in writing, and never ask for the code in "
+            "the chat."
         )
     if "allow_coder_permission" in t:
         lines.append(

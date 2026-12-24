@@ -37,6 +37,7 @@ from typing import Any, Protocol
 
 from lineup_agent.engine_cli import Program
 from lineup_agent.llm import LLMClient, LLMError, LLMResponse
+from lineup_agent.sign_ins import REFUSED, TOKENS, fingerprint, renewal_link
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +57,8 @@ NO_API_KEY = "none"
 LIMIT_PAUSE_SECONDS = 1800
 FAILURE_PAUSE_SECONDS = 300
 LIMIT = re.compile(r"usage limit|rate limit|limit reached|too many requests", re.IGNORECASE)
+# How Claude Code says its token is refused or has ended (2.1.355).
+SIGNED_OUT = re.compile(r"^Failed to authenticate\b", re.IGNORECASE)
 MAX_RESULT_CHARS = 400
 PROMPT = """<conversation_so_far>
 {history}
@@ -247,23 +250,38 @@ class ClaudeCodeEngine:
         self._sdk = sdk
         self._clock = clock
         self._paused_until = 0.0
+        # The token refused, if that is why the engine paused: a new one ends the pause.
+        self._refused = ""
         self._broken = False
         # Whose plan answers, in what the user is told (i18n).
         self.plan = "Claude"
 
     @property
+    def token(self) -> str:
+        """The settings' token, or the one that took its place (sign_ins.py)."""
+        return TOKENS.current(self._token)
+
+    @property
     def available(self) -> bool:
         return (
             not self._broken
-            and self._clock() >= self._paused_until
+            and (
+                self._clock() >= self._paused_until
+                or (self._refused != "" and self._refused != self.token)
+            )
             and (self._program is None or self._program.ready)
         )
+
+    def renewal_link(self) -> str | None:
+        """Where the user signs in again, once Claude refused the token."""
+        return renewal_link(self._token) if REFUSED.any(fingerprint(self.token)) else None
 
     def not_ready(self) -> EngineNotReady | None:
         return not_ready(self._program)
 
     def pause(self, seconds: float, why: str) -> None:
         self._paused_until = self._clock() + seconds
+        self._refused = ""
         log.warning("Subscription engine paused for %d s: %s", seconds, why)
 
     async def run_turn(
@@ -389,6 +407,7 @@ class ClaudeCodeEngine:
             extra["hooks"] = guard.hooks(sdk)
         if self._program is not None and self._program.path is not None:
             extra["cli_path"] = str(self._program.path)
+        token = self.token
         options = sdk.ClaudeAgentOptions(
             model=self._model,
             system_prompt=system,
@@ -401,7 +420,7 @@ class ClaudeCodeEngine:
             cwd=str(cwd or self._config_dir),
             **extra,
             env={
-                "CLAUDE_CODE_OAUTH_TOKEN": self._token,
+                "CLAUDE_CODE_OAUTH_TOKEN": token,
                 # These outrank the login and would bill the API.
                 "ANTHROPIC_API_KEY": "",
                 "ANTHROPIC_AUTH_TOKEN": "",
@@ -418,11 +437,15 @@ class ClaudeCodeEngine:
                 await client.query(prompt)
                 async for message in client.receive_response():
                     await self._take(sdk, message, turn, progress)
-        except SubscriptionUnavailable:
+        except SubscriptionUnavailable as exc:
+            if SIGNED_OUT.search(str(exc)):
+                self._refused = token
+                REFUSED.refused(fingerprint(token))
             raise
         except Exception as exc:
             self.pause(FAILURE_PAUSE_SECONDS, f"{type(exc).__name__}: {exc}")
             raise SubscriptionUnavailable(str(exc)) from exc
+        REFUSED.worked(fingerprint(token))
         return turn
 
     async def _take(

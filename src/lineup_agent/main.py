@@ -67,7 +67,12 @@ from lineup_agent.chat_session import (
     ChatSession,
     too_long_for_option,
 )
-from lineup_agent.claude_login import ClaudeLogin, LoginWatch, build_claude_login_tools
+from lineup_agent.claude_login import (
+    ClaudeLogin,
+    LoginWatch,
+    SignInLinks,
+    build_claude_login_tools,
+)
 from lineup_agent.coder_approvals import Approvals, build_coder_permission_tools
 from lineup_agent.coder_pairing import CoderPairing, hub_address
 from lineup_agent.coder_sessions import (
@@ -99,7 +104,13 @@ from lineup_agent.drive_content import (
     model_ocr,
 )
 from lineup_agent.engine import ClaudeCodeEngine, NoApi, SubscriptionFirst
-from lineup_agent.engines import check_subscription, engine_program, subscription_engine
+from lineup_agent.engine_cli import CLAUDE_CODE
+from lineup_agent.engines import (
+    check_subscription,
+    engine_program,
+    program_for,
+    subscription_engine,
+)
 from lineup_agent.feature_settings import (
     client_for,
     transport_for,
@@ -289,8 +300,8 @@ from lineup_agent.llm import (
     LLMError,
     build_llm_client,
 )
+from lineup_agent.llm_models import CLAUDE_PLAN, ModelSpec, env_spec, open_models
 from lineup_agent.llm_models import off_note as models_off_note
-from lineup_agent.llm_models import open_models
 from lineup_agent.loop_watchdog import LoopWatchdog
 from lineup_agent.mail_automations import MailAutomations
 from lineup_agent.mail_folders import FolderSuggestions
@@ -340,7 +351,11 @@ from lineup_agent.sentinel import Outbox as SentinelOutbox
 from lineup_agent.server_bricks import open_supervisor
 from lineup_agent.server_bricks import router as server_bricks_router
 from lineup_agent.service_switches import open_switches, watch_settings
+from lineup_agent.setup_token import SetupToken
 from lineup_agent.shared_links import LINKS
+from lineup_agent.sign_in_watch import CoderToken, Secret, SignInWatch, TokenLogin
+from lineup_agent.sign_ins import FILE as CLAUDE_TOKENS_FILE
+from lineup_agent.sign_ins import RENEWAL_LINKS, TOKENS
 from lineup_agent.speech import APP_OUTPUT_FORMAT, OUTPUT_FORMAT, ElevenLabs
 from lineup_agent.tasks import (
     TaskReports,
@@ -1273,8 +1288,6 @@ def build_registry(
             settings.coder_token.get_secret_value(),
             settings.public_url,
         )
-        if settings.public_url:
-            registry.extend(build_claude_login_tools(registry.claude_login, settings.language))
         registry.coder_sessions = CoderSessions(
             http, settings.coder_url, settings.coder_token.get_secret_value()
         )
@@ -3633,6 +3646,85 @@ def mail_can_send(outbox: MailOutbox | None) -> bool:
     return outbox is not None and any(outbox.why_not(m) is None for m in outbox.mailboxes)
 
 
+def start_sign_in_watch(
+    app: FastAPI,
+    settings: Settings,
+    http: httpx.AsyncClient,
+    background: list[Callable[[], Awaitable[None]]],
+) -> None:
+    """The models' sign-ins (sign_in_watch.py): the user told before one ends or once it is
+    refused, and claude_login, which renews the Claude ones from their phone."""
+    registry = getattr(app.state.agent, "tools", None)
+    if not isinstance(registry, ToolRegistry):
+        return
+    coder = settings.jobs_runner == "claude_code" and settings.coder_url and settings.coder_token
+    env_token = settings.claude_code_oauth_token
+
+    def models() -> list[ModelSpec]:
+        runtime = getattr(app.state, "models", None)
+        return runtime.models if runtime is not None else [env_spec(settings)]
+
+    def tokens() -> list[Secret]:
+        found = {
+            m.token.get_secret_value(): Secret(
+                m.shown_label if m.engine == CLAUDE_PLAN else "Claude",
+                m.token.get_secret_value(),
+                m.source == "app",
+            )
+            for m in reversed(models())
+            if m.token is not None
+        }
+        return list(found.values())
+
+    def keys() -> list[Secret]:
+        return [
+            Secret(m.shown_label, m.api_key.get_secret_value(), m.source == "app")
+            for m in models()
+            if m.api_key is not None
+        ]
+
+    login = TokenLogin(
+        SetupToken(program_for(settings, CLAUDE_CODE).ensure), settings.public_url, tokens
+    )
+    registry.token_login = login
+    follow = None
+    if coder and env_token is not None:
+        copy = CoderToken(http, settings.coder_url, settings.coder_token.get_secret_value())
+        configured = env_token.get_secret_value()
+
+        async def follow() -> None:
+            await copy.follow(configured, TOKENS.current(configured))
+
+        login.renewed = follow
+
+    def link() -> str | None:
+        target = login.neediest()
+        return login.link(target) if target is not None else None
+
+    coder_login: ClaudeLogin | None = getattr(registry, "claude_login", None)
+    RENEWAL_LINKS[:] = [login.link] if settings.public_url else []
+    if settings.public_url:
+        mine = link if tokens() else None
+        if coder_login is not None or mine is not None:
+            registry.extend(build_claude_login_tools(coder_login, settings.language, mine))
+    s = strings(settings.language)
+    watch = SignInWatch(
+        login,
+        keys,
+        Path(settings.data_dir) / "sign-ins.json",
+        settings.timezone,
+        settings.language,
+        lambda text: tell_user(app, s.claude_login_title, text),
+        coder=follow,
+        accounts=lambda: {
+            a["id"]: a["label"]
+            for a in app.state.accounts.accounts
+            if a.get("problem") == "needs_sign_in" and not a.get("paused")
+        },
+    )
+    background.append(watch.run)
+
+
 def start_coder_pairing(
     app: FastAPI, settings: Settings, http: httpx.AsyncClient
 ) -> list[asyncio.Task]:
@@ -5233,6 +5325,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             transport=transport_for(settings, "HA_URL", proxy=settings.ha_proxy_url),
         )
     http = httpx.AsyncClient(timeout=settings.open_meteo_timeout_seconds)
+    # The Claude tokens renewed from the user's phone, before anything answers (sign_ins.py).
+    TOKENS.open(Path(settings.data_dir) / CLAUDE_TOKENS_FILE)
     # Every personal account (.env's and the app's), and the mailboxes they give: what the
     # features that need one are set up from (accounts.py).
     accounts = open_accounts(settings, http)
@@ -5384,6 +5478,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.coder_approvals = None
     app.state.progress_tracker = None
     job_runner = start_jobs(app, http, background)
+    start_sign_in_watch(app, settings, http, background)
     # Startup reviews: their verdicts and memos in the chat (docs/startup-reviews.md).
     startup_reviews = start_startup_reviews(app, background)
     # Long navigations in a tab of their own: their reports in the chat (docs/browser.md).
@@ -5858,15 +5953,22 @@ margin:.4rem 0;box-sizing:border-box}}</style></head><body>
 """
 
 
-def _claude_login_of(request: Request) -> ClaudeLogin:
-    login = getattr(getattr(request.app.state.agent, "tools", None), "claude_login", None)
-    if not isinstance(login, ClaudeLogin) or login.page_url is None:
+def _claude_login_of(request: Request, state: str) -> SignInLinks:
+    """The sign-in this link renews: the coder's login or a model's token. Any of them for a
+    link neither knows: the page then says it is expired."""
+    tools = getattr(request.app.state.agent, "tools", None)
+    logins = [
+        login
+        for name in ("claude_login", "token_login")
+        if isinstance(login := getattr(tools, name, None), SignInLinks) and login.page_url
+    ]
+    if not logins:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    return login
+    return next((login for login in logins if login.link_valid(state)), logins[0])
 
 
 async def _claude_page(
-    request: Request, login: ClaudeLogin, state: str, refused: bool = False
+    request: Request, login: SignInLinks, state: str, refused: bool = False
 ) -> Response:
     language = request.app.state.settings.language
     s = strings(language)
@@ -5900,19 +6002,20 @@ async def _claude_page(
 async def claude_login_page(request: Request, state: str = "") -> Response:
     """The page of claude_login's link: Claude's sign-in, then the code it shows. No bearer
     token: the one-time link is the secret."""
-    return await _claude_page(request, _claude_login_of(request), state)
+    return await _claude_page(request, _claude_login_of(request, state), state)
 
 
 @app.post(ClaudeLogin.PAGE_PATH, include_in_schema=False)
 async def claude_login_submit(request: Request) -> Response:
     """The code, posted from the page: it goes to the coder, and is neither kept nor logged."""
-    login = _claude_login_of(request)
+    _claude_login_of(request, "")
     s = strings(request.app.state.settings.language)
     body = await body_within(request, ICLOUD_PAGE_MAX_BYTES)
     if body is None:
         return _icloud_answer(request, s.icloud_page_too_long, status.HTTP_413_CONTENT_TOO_LARGE)
     form = parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True)
     state = (form.get("state") or [""])[0]
+    login = _claude_login_of(request, state)
     if not login.link_valid(state):
         return _icloud_answer(request, s.claude_link_expired, status.HTTP_400_BAD_REQUEST)
     try:
