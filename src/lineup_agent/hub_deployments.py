@@ -267,7 +267,13 @@ class Deployments:
     async def _repo(
         self, repo: str, gate: asyncio.Semaphore
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        return await self._waiting(repo, gate), await self._held(repo, gate)
+        waiting = await self._waiting(repo, gate)
+        try:
+            return waiting, await self._held(repo, gate)
+        except HostRefused as exc:
+            # A token that may not read the pull requests still lists the deployments.
+            log.info("Hub: the held runs of %s could not be read: %s", repo, exc)
+            return waiting, []
 
     async def _held(self, repo: str, gate: asyncio.Semaphore) -> list[dict[str, Any]]:
         """The runs held for an approval at the head of an open pull request."""

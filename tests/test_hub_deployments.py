@@ -66,7 +66,7 @@ class GitHubActions:
         self.refusal: tuple[int, str] | None = None
         self.down = False
         self.held: list[dict] = []
-        self.open_prs: list[dict] = []
+        self.open_prs: list[dict] | None = []
         self.heads: list[str] = []
         self.approved: list[str] = []
         handle = wired.host.handle
@@ -78,6 +78,8 @@ class GitHubActions:
                 return httpx.Response(200, json={"workflow_runs": self.held})
             if path == "repos/acme/widgets/pulls":
                 self.heads.append(request.url.params["head"])
+                if self.open_prs is None:
+                    return httpx.Response(403, json={"message": "Resource not accessible"})
                 return httpx.Response(200, json=self.open_prs)
             if path == f"{base}/{HELD}" and request.method == "GET":
                 return httpx.Response(200, json=self.held[0])
@@ -353,6 +355,13 @@ async def test_a_held_run_of_a_closed_or_pushed_pr_is_not_listed(held):
         held.gh.open_prs = prs
         held.app.state.hub_deployments.forget()
         assert (await call(held, "GET", "/dev/deployments")).json()["runs"] == []
+
+
+async def test_a_token_that_cannot_read_the_prs_still_lists_the_deployments(held):
+    held.gh.open_prs = None
+    body = (await call(held, "GET", "/dev/deployments")).json()
+    assert [d["id"] for d in body["deployments"]] == [DEPLOY]
+    assert body["runs"] == [] and body["errors"] == []
 
 
 async def test_a_held_run_that_moved_on_is_refused(held):
