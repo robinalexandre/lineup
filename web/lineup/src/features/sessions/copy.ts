@@ -7,6 +7,7 @@ const NNB = ' ';
 
 const fr = {
   title: 'Sessions',
+  overview: 'Usage et ordinateurs',
   untitled: 'Session sans titre',
   list: 'Liste des sessions',
 
@@ -266,6 +267,7 @@ const fr = {
 
 const en: typeof fr = {
   title: 'Sessions',
+  overview: 'Usage and computers',
   untitled: 'Untitled session',
   list: 'Sessions list',
 
@@ -522,6 +524,7 @@ const en: typeof fr = {
 
 const es: typeof fr = {
   title: 'Sesiones',
+  overview: 'Uso y ordenadores',
   untitled: 'Sesión sin título',
   list: 'Lista de sesiones',
 
@@ -778,6 +781,7 @@ const es: typeof fr = {
 
 const zh: typeof fr = {
   title: '会话',
+  overview: '用量与电脑',
   untitled: '无标题会话',
   list: '会话列表',
 

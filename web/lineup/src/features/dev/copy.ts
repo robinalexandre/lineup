@@ -195,6 +195,7 @@ const fr = {
 
   state: {
     conflict: (target: string) => `Conflit avec ${target}.`,
+    failedChecks: (names: string) => `En échec\u202f: ${names}`,
     acked: 'Acquittée jusqu’à ce qu’elle change',
     ackedUntil: (day: string) => `Acquittée jusqu’au ${day}`,
     parked: 'De côté',
@@ -847,6 +848,7 @@ const en: typeof fr = {
 
   state: {
     conflict: (target: string) => `Conflict with ${target}.`,
+    failedChecks: (names: string) => `Failed: ${names}`,
     acked: 'Acknowledged until it changes',
     ackedUntil: (day: string) => `Acknowledged until ${day}`,
     parked: 'Set aside',
@@ -1500,6 +1502,7 @@ const es: typeof fr = {
 
   state: {
     conflict: (target: string) => `Conflicto con ${target}.`,
+    failedChecks: (names: string) => `Ha fallado: ${names}`,
     acked: 'Reconocida hasta que cambie',
     ackedUntil: (day: string) => `Reconocida hasta el ${day}`,
     parked: 'Apartada',
@@ -2152,6 +2155,7 @@ const zh: typeof fr = {
 
   state: {
     conflict: (target: string) => `与 ${target} 冲突。`,
+    failedChecks: (names: string) => `失败：${names}`,
     acked: '已确认，直到有变化',
     ackedUntil: (day: string) => `已确认至${day}`,
     parked: '已搁置',

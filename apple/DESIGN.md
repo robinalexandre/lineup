@@ -211,7 +211,8 @@ when a list and its detail show side by side (§19).
   live (a workout run, a cooking stepper, one or more timers). See §7.9.
 - **Compose**: a round prominent `plus` menu above the tab bar, at the trailing edge of
   Aujourd'hui and of the two hubs, where the thumb is; the list scrolls clear of it. On the
-  folded Duo it is an item of the side strip, already under the thumb, and on iPad a bar item
+  folded Duo it is an item of the side strip, already under the thumb; on the open Duo on its
+  side, where the corner is out of reach and the rows end under it, and on iPad, a bar item
   (`composeButton`). Also Home Screen quick actions: "Nouveau rappel", "Photo du repas", "Noter un repas", "Séance faite",
   "Nouveau handoff", "Nouveau minuteur". The Pro hub lists only the Pro entries, the
   Perso hub only the Perso ones. iOS shows at most four Home Screen quick actions, so
@@ -272,8 +273,9 @@ side itself on the Mac, and never draws "Rien de sélectionné": inside the 360 
 that showed the item twice (a squeezed copy beside the real one, each adding its buttons to
 the toolbar) and left half the window empty with nothing open. Sessions did both until #561.
 `MacLayoutSnapshots.testPlacesWithAnItemOpen` keeps one item per kind of place in view.
-Unified toolbar: `ScopePicker` (Aujourd'hui, Savoir), refresh, search field, the compose menu in words ("Nouveau": a
-list has a `plus` of its own beside it), inspector toggle.
+Unified toolbar: `ScopePicker` (Aujourd'hui, Savoir), refresh, search field, the compose menu in words ("Nouveau"),
+inspector toggle. One such button per screen: a list with a `plus` of its own (`Place.createsItems`)
+replaces the compose menu, whose entries stay in Fichier › Créer.
 
 ```
 ┌ Sidebar ────────────┬ List ─────────────────────────┬ Detail ───────────────────────┐
@@ -395,11 +397,14 @@ minimum), `expanded` (unfolded).
 
 ```
 [status glyph]  Title, semibold when unread (1 line Mac, 2 lines iPhone)   [age]
-                context: ref · what it waits for · who                    [space marker]
+                context: `#412` · what it waits for · who                 [space marker]
+                         what it waits for · place (any other row)
 ```
 
 - **Unread**: a 6 pt tint dot before the title.
-- **Context line** always says what the item waits for, in French.
+- **Context line** always says what the item waits for, first except after a pull request's
+  short number: cut short, a row loses its place, never its state. A place the title already
+  says is not repeated, and a terminal session says where to answer ("Réponds sur windows").
 - **Trailing meta**: relative age in caption with monospaced digits ("2 h", "hier"), or
   a countdown.
 - **Unfold** (Space on Mac, chevron tap or long-press peek on iPhone): the two or three
@@ -445,7 +450,7 @@ Web: `shared/workStatus.ts` (the type and the mappings), `StatusGlyph`, `statusW
 | Session, as its computer reports it (a terminal's `live` state first, when the hub lists `sessions_live_state` and sends a known one) | `live.state: working`; `running`, `silent` (mid-turn, quiet) | `live.state: needs_you` (a permission, a question, a plan, a sign-in, an answer: its reason in words, "Attend ton accord · Bash"); `waiting`; a remote prompt waiting for an answer | `live.state: done`; no state and every PR merged or closed (`pr_state: done`) | `live.state: failed`; `cut` (a restart interrupted it) | no live state and no state reported, open or not |
 | Message sent to a session (remote command) | `running` | | `done` | `failed` | `queued` (held or not), `canceled`, `expired` |
 | Step of Claude's plan on a session (`plan`, #412) | `in_progress` | | `completed` | | `pending`, an unknown status |
-| Pull request (after acks and parking, which are idle marks) | `ci` waiting, or CI running | conflict, CI to requeue, changes requested, an unread human comment | mergeable (`merge`), merged | CI to fix, or any red CI | waiting for review, for others, `merge_first`, closed, abandoned |
+| Pull request (after acks and parking, which are idle marks) | `ci` waiting, or CI running | conflict, changes requested, an unread human comment | mergeable (`merge`), merged | CI to fix or to requeue; a CI red besides is said on the PR's page | waiting for review, for others, `merge_first`, closed, abandoned |
 | Review requested from the user | | always | | | |
 | CI check, Actions job or step, pipeline step | `running` | | `passed`, `succeeded`, with warnings | `failed`, `broken`, `expired` | `queued`, `skipped`, `canceled` |
 | Pipeline run | `running` | | `succeeded`, partially | `failed` (acknowledged: idle mark) | `queued`, `canceled` |
@@ -861,7 +866,7 @@ appears; unread rows then fade from semibold to regular.
    middle truncation), host capsule, note ("ouverte par toi"), stacking link
    "après #398".
 2. **State card**: one sentence, the largest text on the screen (title2): "CI à
-   réparer." Then, when they apply: "Conflit avec main.", "Acquittée jusqu'au 2 déc. ·
+   réparer." Then, when they apply: "En échec : build" on a red CI, "Conflit avec main.", "Acquittée jusqu'au 2 déc. ·
    rappel créé" with "Réactiver", "De côté depuis le 20 nov. · en attente d'une
    décision" with "Reprendre". Last, the **next step**, the one prominent button of the
    screen: "Fusionner" when mergeable, "Approuver" on a review request, "Diagnostiquer avec
@@ -871,9 +876,9 @@ appears; unread rows then fade from semibold to regular.
    transcript) and "Délier" on its trailing edge, or "Aucune session ne travaille sur cette
    PR."; its last row "Lier une session…" opens a sheet of recent sessions (those of the
    PR's repository first, searchable). Optimistic like the session side (§4.5).
-3. **Nouveautés** (only when there are unread changes): one row per change with a
+3. **Nouveautés** (only when there are unread changes; after the CI when it is red): one row per change with a
    symbol (`text.bubble` comment, `hand.thumbsup` vote, `arrow.right` status,
-   `checkmark.seal` check). A comment shows the author, a "(bot)" tag, the file path in
+   `checkmark.seal` check, `xmark.seal` when it failed). A comment shows the author, a "(bot)" tag, the file path in
    monospaced and the text as plain quoted text. Third-party text is never rendered as
    markdown and links in it are not live.
 4. **CI**: a summary line ("CI échouée · 1 optionnelle échouée"), then a `CheckRow` per
@@ -896,11 +901,13 @@ scrolled away; its buttons are plain, the card holds the prominent one:
   rappel…, Réactiver, Mettre de côté… / Reprendre,
   Confier à Claude… (Diagnostiquer avec Claude… when the CI is red), Copier le prompt,
   Ouvrir dans le navigateur, Copier le lien, Tout acquitter pour ce dépôt, Ne plus suivre.
+  "Démarrer une session" is in the bar, and in this menu while the CI is red: beside
+  "Diagnostiquer avec Claude…" it would be a second way to do the same.
 
 **Red CI.** A failed or broken check, an optional one too, makes the CI red, whatever
 else the PR waits for (an ack, a conflict, a review). An open PR with a red CI always
-offers "Diagnostiquer avec Claude…" (`sparkles`): a row under its checks in the CI
-section, with "Claude cherche pourquoi la CI échoue, puis corrige et pousse sur la
+offers "Diagnostiquer avec Claude…" (`sparkles`): the state card's next step, or, when that
+is "Fusionner" or "Approuver", a row under its checks in the CI section, with "Claude cherche pourquoi la CI échoue, puis corrige et pousse sur la
 branche de la PR, ou te fait seulement un rapport : tu choisis."; the menu's entry in
 place of "Confier à Claude…"; the row's swipe and context menu; and Today's row for a
 PR whose reason is the CI to fix (or a review request that also says "CI en échec").
@@ -1311,9 +1318,14 @@ their layout; only the container widens. Sub-agent transcripts keep the list as 
 
 **À toi first.** The sessions that wait for the user open the list, above the filters, the
 plan and the computers: a flat section "À toi", a question before a failure, each row naming its
-repository, branch and computer. A session is in one place only: there, else in "Épinglées",
+repository, branch and computer, with the latest reply and nothing else. A session is in one place only: there, else in "Épinglées",
 else in the tree (`SessionSections` in HubCore, `splitSessions` on the web). No section when
 nothing waits, nor in "Archivées".
+
+**Usage et ordinateurs.** One row under the filters holds the plan's gauges, the agents'
+activity and the computers, folded until the user opens it and remembered on the device
+(`sessions.overview.open`, `lineup.sessions.overview` on the web). Folded, it keeps a chip per
+warning ("Forfait Claude · Limite proche", "Disque presque plein sur tower").
 
 **List.** Then a tree, the same on iPhone, Mac and web (after Orca's sidebar, MIT, stablyai/orca):
 **computer** (section header: its symbol, its name, "3 sessions"), then **repository** (a
@@ -1342,7 +1354,7 @@ sessions with their hits. Search field always visible.
   ones needs a hub that sends `agents_working`; an older one shows "3 sous-agents"). Third
   line (secondary, one line): the last prompt; under it, while the hub lists
   `sessions_last_reply`, the start of Claude's latest reply (`arrow.turn.down.right`, one
-  line, redacted and cut by the hub; nothing from an older hub; "Dernière réponse : …" in the
+  line, redacted and cut by the hub, in place of the prompt on an iPhone; nothing from an older hub; "Dernière réponse : …" in the
   spoken label, none in search results). Trailing PR capsules ("#135", tappable). A
   session open now on a computer says "ouverte en ce moment" in its spoken label (the green
   dot it had is gone: green now means done).
@@ -3456,7 +3468,11 @@ AdaptivePanes(path: router.stack(for: tab), isList: \.isList) {
 - Side by side, the list takes 44% of the width (320 pt minimum) and the detail the
   rest; each pane has its own `NavigationStack` and so its own bar. Tapping a row
   (`PaneLink`) replaces the detail instead of pushing. With nothing opened the detail
-  pane shows an `EmptyState`: "Rien de sélectionné."
+  pane shows an `EmptyState`: "Rien de sélectionné." A plain list (`Route.keepsListWidth`) has
+  its empty pane from the start, so its rows never stretch across the screen; a day or a
+  dashboard takes the whole width until it opens something.
+- The panes split from 700 pt of width, read alone: the Duo on its side (890 pt), not upright
+  (626 pt). Never compare the width with the height (see `MeasuredWidth`).
 - Single, the whole path is one stack.
 - The path lives in the router, not in view state. When the panes merge, the item
   becomes the top of the stack; when they split, it becomes the detail pane again and

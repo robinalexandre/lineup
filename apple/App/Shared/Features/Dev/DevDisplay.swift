@@ -220,7 +220,7 @@ struct ChangeLine: Identifiable, Hashable {
         file = change.file
         isIssue = issue
         let lower = change.text.lowercased().trimmingCharacters(in: .whitespaces)
-        failed = lower.contains("-> failed")
+        failed = lower.hasSuffix("failed")
         isLabel = lower.hasPrefix("labeled ") || lower.hasPrefix("unlabeled ")
         switch change.kind {
         case .comment:

@@ -25,7 +25,7 @@ struct TodayItemRow: View {
             row
             if let handle {
                 Button(action: handle.perform) {
-                    Image(systemName: "checkmark.circle")
+                    Image(systemName: "archivebox")
                 }
                 .buttonStyle(.borderless)
                 .help(handle.title)

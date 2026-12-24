@@ -20,7 +20,7 @@ struct SessionsOverviewRow: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityValue(Text(SessionQueueCopy.string(isOpen ? "tree.open" : "tree.folded")))
             .accessibilityIdentifier("SessionsOverview")
-            .listRowInsets(EdgeInsets(top: Spacing.s, leading: Spacing.m, bottom: Spacing.s, trailing: Spacing.m))
+            .listRowInsets(.vertical, Spacing.s)
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
             if isOpen {

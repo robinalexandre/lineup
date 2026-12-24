@@ -89,6 +89,7 @@ const PATHS = {
   ),
   plus: <path d="M12 5v14M5 12h14" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  archive: <path d="M4 5h16v4H4zM5.5 9v10h13V9M10 12.5h4" />,
   trash: (
     <>
       <path d="M4.5 6.5h15M9.5 6.5V4.5h5v2" />

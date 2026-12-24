@@ -33,6 +33,8 @@
   --status-attention: #ff3b30;
   --status-attention-text: #d70015;
   --status-pending: #ffcc00;
+  /* The "?" on the amber disc. */
+  --status-pending-mark: #1c1c1e;
   --status-pending-text: #a04800;
   --status-ok: #34c759;
   --status-ok-text: #1e7b34;
@@ -173,6 +175,7 @@
     --status-attention: #d70015;
     --status-attention-text: #d70015;
     --status-pending: #b25000;
+    --status-pending-mark: #fff;
     --status-pending-text: #8a3e00;
     --status-ok: #248a3d;
     --status-ok-text: #14602a;
@@ -196,6 +199,7 @@
     --status-attention: #ff6961;
     --status-attention-text: #ff6961;
     --status-pending: #ffd426;
+    --status-pending-mark: #1c1c1e;
     --status-pending-text: #ffd426;
     --status-ok: #30db5b;
     --status-ok-text: #30db5b;

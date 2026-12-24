@@ -201,7 +201,7 @@ export function ChangeRows({
       {lines.map((line, index) => (
         <li key={index} className="dev-change">
           <span className="dev-change__icon">
-            <DevIcon name={CHANGE_ICON[line.kind]} size={15} />
+            <DevIcon name={line.failed ? 'failed' : CHANGE_ICON[line.kind]} size={15} />
           </span>
           <div className="dev-change__body">
             <p className="dev-change__headline">

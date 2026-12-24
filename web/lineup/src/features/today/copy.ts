@@ -79,6 +79,7 @@ const fr = {
     } as Record<string, string>,
     fallback: 'Attend ta réponse',
     answerThere: 'Réponds dans le terminal',
+    answerOn: (machine: string) => `Réponds sur ${machine}`,
   },
 
   failure: {
@@ -251,6 +252,7 @@ const en: typeof fr = {
     },
     fallback: 'Waits for your answer',
     answerThere: 'Answer in the terminal',
+    answerOn: (machine: string) => `Answer on ${machine}`,
   },
 
   failure: {
@@ -421,6 +423,7 @@ const es: typeof fr = {
     },
     fallback: 'Espera tu respuesta',
     answerThere: 'Responde en el terminal',
+    answerOn: (machine: string) => `Responde en ${machine}`,
   },
 
   failure: {
@@ -590,6 +593,7 @@ const zh: typeof fr = {
     },
     fallback: '等你回答',
     answerThere: '请在终端中回答',
+    answerOn: (machine: string) => `请在 ${machine} 上回答`,
   },
 
   failure: {

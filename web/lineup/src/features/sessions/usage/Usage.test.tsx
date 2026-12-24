@@ -62,6 +62,7 @@ const shared = {
 };
 
 beforeEach(() => {
+  window.localStorage.setItem('lineup.sessions.overview', 'open');
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   inEnglish();
@@ -140,6 +141,18 @@ describe('the model', () => {
 });
 
 describe('the plan above Sessions', () => {
+  it('stays behind one row that says what warns, and remembers it was opened', async () => {
+    window.localStorage.removeItem('lineup.sessions.overview');
+    open('/sessions');
+    const row = await screen.findByRole('button', { name: /Usage and computers/ });
+    await waitFor(() => expect(row).toHaveTextContent('Claude plan · Near limit'));
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('region', { name: 'Claude plan' })).toBeNull();
+    await userEvent.click(row);
+    expect(screen.getByRole('region', { name: 'Claude plan' })).toBeInTheDocument();
+    expect(window.localStorage.getItem('lineup.sessions.overview')).toBe('open');
+  });
+
   it('shows the tightest window first, its reset and the chip from 80 %', async () => {
     open('/sessions');
     const strip = await screen.findByRole('region', { name: 'Claude plan' });

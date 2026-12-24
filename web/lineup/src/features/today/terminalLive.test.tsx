@@ -80,7 +80,7 @@ describe('Aujourd’hui: a terminal session waiting there', () => {
     expect(overviewPath(calls)).toContain('live=1');
     const row = rowOf('Fix the importer');
     expect(row).toHaveTextContent('Attend ton accord');
-    expect(row).toHaveTextContent('Réponds dans le terminal');
+    expect(row).toHaveTextContent(`Réponds sur ${TERMINAL.machine}`);
     expect(within(row).getByRole('img', { name: 'À toi' })).toBeInTheDocument();
     expect(within(row).getByRole('link')).toHaveAttribute('href', `/lineup/session/${SESSION}`);
     // Informational: nothing to allow or deny from the app, only to mark it handled.

@@ -180,7 +180,11 @@ struct PullRequestDetailView: View {
             if pr.isReviewAsked && !pr.reviewed {
                 StateLine(symbol: "eye", text: DevCopy.string("dev.review.sentence"))
             }
-            if canDiagnose(pr), !pr.failedChecks.isEmpty { failedLine(pr) }
+            // Rerunning it is in the checks, right under this card.
+            if canDiagnose(pr), !pr.failedChecks.isEmpty {
+                let names = pr.failedChecks.map(\.name).formatted(.list(type: .and).locale(.hub))
+                StateLine(symbol: "xmark.circle", text: DevCopy.string("dev.state.failed_checks \(names)"))
+            }
             if pr.conflicts {
                 StateLine(symbol: "arrow.triangle.merge", text: DevCopy.string("dev.state.conflict \(pr.target)"),
                     actionTitle: sendsToSession(pr) ? DevCopy.string("dev.action.send_to_session") : nil
@@ -218,18 +222,6 @@ struct PullRequestDetailView: View {
                 }
             }
             nextStep(pr)
-        }
-    }
-
-    /// "build a échoué", with "Relancer" where the hub can.
-    private func failedLine(_ pr: PullRequest) -> some View {
-        let failed = pr.failedChecks
-        let canRerun = pr.hostActions && !pr.isWork && !isOffline && failed.contains(where: \.canRerun)
-        return StateLine(
-            symbol: "xmark.circle", text: DevCopy.string("dev.state.failed_checks \(failed.map(\.name).formatted(.list(type: .and).locale(.hub)))"),
-            actionTitle: canRerun ? DevCopy.string("dev.action.rerun") : nil
-        ) {
-            confirmation = failed.count == 1 ? .rerunCheck(failed[0].name, pr.ref) : .rerunCI(pr.ref)
         }
     }
 

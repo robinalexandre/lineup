@@ -350,15 +350,17 @@ function TodayItemRow({
   onHandled?: () => void;
 }) {
   const status = itemStatus(item);
+  // A short number leads a pull request; elsewhere what it waits for does, so a long place is cut.
   const context: ContextPart[] = [];
-  if (item.ref) context.push({ text: item.ref, mono: isRef(item) });
+  if (item.ref && isRef(item)) context.push({ text: item.ref, mono: true });
   const phrase = itemReasonPhrase(item);
   if (phrase) {
     const tone = statusTone(status);
     context.push({ text: phrase, ...(item.tone !== 'quiet' && tone !== 'quiet' ? { tone } : {}) });
   }
   // A terminal session waits there: nothing to answer here, the row says where.
-  if (isTerminalRow(item)) context.push({ text: todayCopy.terminal.answerThere });
+  if (isTerminalRow(item)) context.push({ text: item.machine ? todayCopy.terminal.answerOn(item.machine) : todayCopy.terminal.answerThere });
+  else if (item.ref && !isRef(item) && item.ref !== item.title) context.push({ text: item.ref });
   const at = parseInstant(item.at);
   const link = itemLink(item);
   const age = at ? compactAge(at, now) : null;
@@ -399,7 +401,7 @@ function TodayItemRow({
             title={todayCopy.handled.action}
             onClick={onHandled}
           >
-            <Icon name="acknowledged" size={16} />
+            <Icon name="archive" size={16} />
           </button>
         ) : onRead ? (
           <button type="button" className="today-read" aria-label={todayCopy.read.action} title={todayCopy.read.action} onClick={onRead}>
