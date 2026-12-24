@@ -2,8 +2,8 @@
 # Turn on the coder's Remote Control, once, from a terminal on the server:
 #   docker compose exec -it coder sh /app/coder/setup-remote-control.sh
 # 1. Logs Claude Code in to the user's Claude account (open the link, sign in, paste the
-#    code). The login stays on the /work volume; Claude Code warns days before it expires,
-#    and this script logs in again.
+#    code). The login stays on the /work volume for about a month; the assistant warns days
+#    before it ends and gives a link that renews it, with no terminal (docs/jobs.md).
 # 2. Starts Remote Control once in this terminal, to answer its first questions (enable,
 #    spawn mode). Once it shows its link, stop it with Ctrl-C: the service takes over.
 set -eu

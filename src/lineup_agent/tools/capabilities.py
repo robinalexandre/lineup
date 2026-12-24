@@ -65,7 +65,7 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     "calculations": ("tools.code_runner",),
     "images": ("tools.illustrations", "tools.generation"),
     "github": ("tools.github", "tools.repos", "tools.vulnerabilities"),
-    "code": ("tools.jobs", "coder_sessions", "coder_approvals"),
+    "code": ("tools.jobs", "coder_sessions", "coder_approvals", "claude_login"),
     "tasks": (
         "tools.scheduled_tasks",
         "tools.assistant_notes",

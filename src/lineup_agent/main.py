@@ -67,6 +67,7 @@ from lineup_agent.chat_session import (
     ChatSession,
     too_long_for_option,
 )
+from lineup_agent.claude_login import ClaudeLogin, LoginWatch, build_claude_login_tools
 from lineup_agent.coder_approvals import Approvals, build_coder_permission_tools
 from lineup_agent.coder_pairing import CoderPairing, hub_address
 from lineup_agent.coder_sessions import (
@@ -558,6 +559,7 @@ class _NoLoginQuery(logging.Filter):
 
     PATHS = (
         ICloudLogin.PAGE_PATH,
+        ClaudeLogin.PAGE_PATH,
         WithingsLogin.CALLBACK_PATH,
         WEB_CALLBACK,
         BANKING_CALLBACK_PATH,
@@ -1263,7 +1265,16 @@ def build_registry(
     # (coder_sessions.py): with the jobs, and only where the coder runs them.
     registry.coder_sessions = None
     registry.session_watcher = None
+    registry.claude_login = None
     if registry.job_runner is not None and settings.jobs_runner == "claude_code":
+        registry.claude_login = ClaudeLogin(
+            http,
+            settings.coder_url,
+            settings.coder_token.get_secret_value(),
+            settings.public_url,
+        )
+        if settings.public_url:
+            registry.extend(build_claude_login_tools(registry.claude_login, settings.language))
         registry.coder_sessions = CoderSessions(
             http, settings.coder_url, settings.coder_token.get_secret_value()
         )
@@ -3117,6 +3128,16 @@ def start_jobs(app: FastAPI, http: httpx.AsyncClient, background: list) -> JobRu
         if channel is not None and channel.conversation_id is not None:
             # The user can answer: their yes or no reaches the waiting prompt.
             registry.extend(build_coder_permission_tools(approvals, settings.language))
+        claude_login: ClaudeLogin | None = getattr(registry, "claude_login", None)
+        if claude_login is not None:
+            watch = LoginWatch(
+                claude_login,
+                Path(settings.data_dir) / "claude-login.json",
+                settings.timezone,
+                settings.language,
+                lambda text: tell_user(app, s.claude_login_title, text),
+            )
+            background.append(watch.run)
         sessions: CoderSessions | None = getattr(registry, "coder_sessions", None)
         if sessions is not None and settings.coder_sessions_watch:
             watcher = SessionWatcher(
@@ -5815,6 +5836,93 @@ async def icloud_login_submit(request: Request) -> Response:
     if outcome == "connected":
         return _icloud_answer(request, s.icloud_connected)
     return _icloud_answer(request, s.icloud_code_sent)
+
+
+CLAUDE_PAGE = """<!doctype html>
+<html lang="{lang}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{title}</title>
+<style>body{{font-family:-apple-system,system-ui,sans-serif;max-width:26rem;margin:3rem auto;
+padding:0 1rem;line-height:1.4}}input,button{{font-size:1.1rem;width:100%;padding:.6rem;
+margin:.4rem 0;box-sizing:border-box}}</style></head><body>
+<h1>{title}</h1>
+{refused}<p>1. <a href="{address}" target="_blank" rel="noopener noreferrer">{open}</a></p>
+<form method="post" action="{action}" autocomplete="off">
+<input type="hidden" name="state" value="{state}">
+<label for="code">2. {code}</label>
+<input type="text" id="code" name="code" autocapitalize="off" autocorrect="off"
+ spellcheck="false" required>
+<button type="submit">{button}</button>
+</form></body></html>
+"""
+
+
+def _claude_login_of(request: Request) -> ClaudeLogin:
+    login = getattr(getattr(request.app.state.agent, "tools", None), "claude_login", None)
+    if not isinstance(login, ClaudeLogin) or login.page_url is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return login
+
+
+async def _claude_page(
+    request: Request, login: ClaudeLogin, state: str, refused: bool = False
+) -> Response:
+    language = request.app.state.settings.language
+    s = strings(language)
+    if not login.link_valid(state):
+        return _icloud_answer(request, s.claude_link_expired, status.HTTP_400_BAD_REQUEST)
+    try:
+        address = await login.address()
+    except ToolError as exc:
+        log.warning("Claude login page: %s", exc)
+        return _icloud_answer(request, s.claude_login_unavailable, status.HTTP_502_BAD_GATEWAY)
+    page = CLAUDE_PAGE.format(
+        lang=html.escape(language),
+        title=html.escape(s.claude_login_title),
+        refused=f"<p><b>{html.escape(s.claude_page_refused)}</b></p>\n" if refused else "",
+        address=html.escape(address),
+        open=html.escape(s.claude_page_open),
+        action=html.escape(ClaudeLogin.PAGE_PATH),
+        state=html.escape(state),
+        code=html.escape(s.claude_page_code),
+        button=html.escape(s.claude_page_button),
+    )
+    return Response(
+        page,
+        status_code=status.HTTP_400_BAD_REQUEST if refused else status.HTTP_200_OK,
+        media_type="text/html; charset=utf-8",
+        headers=ICLOUD_PAGE_HEADERS,
+    )
+
+
+@app.get(ClaudeLogin.PAGE_PATH, include_in_schema=False)
+async def claude_login_page(request: Request, state: str = "") -> Response:
+    """The page of claude_login's link: Claude's sign-in, then the code it shows. No bearer
+    token: the one-time link is the secret."""
+    return await _claude_page(request, _claude_login_of(request), state)
+
+
+@app.post(ClaudeLogin.PAGE_PATH, include_in_schema=False)
+async def claude_login_submit(request: Request) -> Response:
+    """The code, posted from the page: it goes to the coder, and is neither kept nor logged."""
+    login = _claude_login_of(request)
+    s = strings(request.app.state.settings.language)
+    body = await body_within(request, ICLOUD_PAGE_MAX_BYTES)
+    if body is None:
+        return _icloud_answer(request, s.icloud_page_too_long, status.HTTP_413_CONTENT_TOO_LARGE)
+    form = parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True)
+    state = (form.get("state") or [""])[0]
+    if not login.link_valid(state):
+        return _icloud_answer(request, s.claude_link_expired, status.HTTP_400_BAD_REQUEST)
+    try:
+        accepted = await login.submit(state, (form.get("code") or [""])[0])
+    except ToolError as exc:
+        log.warning("Claude login page: %s", exc)
+        accepted = False
+    if accepted:
+        return _icloud_answer(request, s.claude_connected)
+    return await _claude_page(request, login, state, refused=True)
 
 
 @app.get(WithingsLogin.CALLBACK_PATH, include_in_schema=False)

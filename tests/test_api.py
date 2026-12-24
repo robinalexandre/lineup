@@ -321,6 +321,7 @@ def test_registry_only_has_configured_tools(monkeypatch, tmp_path):
         "list_jobs",
         "stop_job",
         "allow_coder_permission",
+        "claude_login",
         "list_coder_sessions",
         "ask_coder_session",
         "coder_disk_usage",

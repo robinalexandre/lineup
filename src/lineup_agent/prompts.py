@@ -946,6 +946,12 @@ def _daily_help(cfg: PromptConfig) -> str:
             "disk fills up, coder_disk_usage says what the coder's jobs, clones and caches "
             "take there, the largest first; it cleans them by itself."
         )
+    if "claude_login" in t:
+        lines.append(
+            "- The coder's Claude login: when it has ended or ends soon and the user wants it "
+            "back, claude_login gives a one-time link where they sign in and paste Claude's "
+            "code themselves: send it as is, in writing, and never ask for the code in the chat."
+        )
     if "allow_coder_permission" in t:
         lines.append(
             "- Claude Code's permission prompts (the coder container): a prompt shown to the "
