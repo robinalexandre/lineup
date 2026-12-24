@@ -1,6 +1,6 @@
 ---
 source: docs/knowledge.md
-source-sha256: 30b44bec81e79f75077b15c98841c827a4c82bd14e568c0265aee43e95db0d6c
+source-sha256: 51f2c648aac9bae5679f5874a6ef1f77cf7fa56c04f6983d5e6aa2ded0377884
 ---
 
 # Base de connaissances
@@ -71,6 +71,66 @@ fait ; le dépôt du serveur reste tel quel. N'importe quel dépôt avec un doss
   ordinateurs, et son skill `kb` tire chaque matin des notes de vos sessions de code
   (`kb curate`). Pointez `KB_REPO` vers ce dépôt et l'assistant sait ce que votre
   assistant de code a appris.
+
+## Images et vidéos
+
+Une note peut contenir des images et de courtes vidéos : un schéma, la photo d'une
+étiquette, un écran à garder. Les fichiers sont dans un dossier `media/` à côté des notes, et
+une note les nomme :
+
+```markdown
+---
+title: Rack plan of the homelab
+type: reference
+trust: user
+media: [media/rack.png]
+---
+
+The NAS stays in U4, the switch above it, the UPS at the bottom.
+```
+
+- **Retrouvées par ce qu'elles montrent.** La recherche lit le texte de la note : c'est donc
+  lui qui dit ce qu'il y a dans l'image. Le kit l'écrit pour vous : `kb add rack.png` (ou
+  demander à Claude Code de garder une image) fait regarder l'image à Claude, ou quelques
+  images de la vidéo, et écrit le titre, la description, le texte qu'on y lit et les sujets.
+  L'image est alors envoyée au compte Claude que le kit utilise ; rien d'autre ne l'envoie.
+- **Triées comme le reste.** Le tri du matin du kit (`kb curate`) donne une note à un fichier
+  déposé dans `media/` sans la sienne, et garde les images utiles de vos sessions de code,
+  sans limite de nombre. `KB_CURATE_MEDIA=off` désactive cela.
+- **Visibles sur la carte.** Dans les apps Lineup et l'app web, une note avec une image porte
+  un petit cadre sur la carte et une marque dans la liste ; ouvrez-la pour voir l'image en
+  plein écran ou lire la vidéo. Un filtre ne garde que ces notes. La carte du kit lui-même
+  (`kb site`) les montre aussi.
+- PNG, JPEG, GIF, WebP, MP4, MOV et WebM, 25 Mo au plus chacun (`KB_MEDIA_MAX_MB`) : un dépôt
+  git garde chaque version, alors gardez des vidéos courtes. Décrire une vidéo demande
+  `ffmpeg` sur l'ordinateur qui fait tourner le kit.
+
+### Les images que vous envoyez à l'assistant
+
+Une image envoyée dans une discussion (l'app, Telegram, WhatsApp) est gardée aussi quand elle
+resservira, sans que vous le demandiez :
+
+- **Chaque nuit**, après 4 h 15 (`KB_PICTURES_AT`), le modèle de votre assistant regarde les
+  images envoyées depuis la nuit d'avant. Il garde ce qui servira encore dans des mois et que
+  les mots ne remplacent pas (l'étiquette d'un appareil, un câblage, un plan, un tableau blanc,
+  l'endroit où se trouve une chose), chacune avec une note qui dit ce qu'elle montre, et laisse
+  le reste (un repas, une erreur à l'écran, une photo qui porte sur une personne). Il n'y a pas
+  de limite au nombre d'images gardées.
+- **Tout de suite** quand vous le demandez : « garde cette image ». Il répond avec le titre de
+  la note, ou dit pourquoi elle n'a pas été gardée.
+- **Jamais** une image qui montre un mot de passe, une clé, une carte de paiement ou une pièce
+  d'identité. C'est l'œil du modèle, pas une garantie :
+  `knowledge/.curator/<day>-chat-pictures.md` liste ce que chaque nuit a fait.
+- Ce qui est gardé n'a plus de métadonnées (un téléphone y écrit où une photo a été prise) et
+  fait au plus 2560 pixels de large. Jusqu'à la nuit, les images attendent sur votre serveur
+  seulement. Elles passent une seconde fois par le modèle qui les a déjà lues dans votre message.
+- Un message envoyé d'un téléphone verrouillé et une tâche programmée ne gardent rien. Les
+  vidéos envoyées dans une discussion ne sont pas gardées.
+- Elles vont dans les notes de votre serveur ; avec `KB_REPO`, dans `REVIEW_LESSONS_REPO`, ou
+  dans ce dépôt quand c'est aussi `NOTES_REPO` ou `MEMORY_REPO`. Un dépôt doit être privé.
+- C'est allumé par défaut. La liste des fonctions de l'app l'éteint, ou `KB_PICTURES=false`.
+
+Cela n'a été testé qu'avec des réponses simulées du modèle, jamais encore sur un vrai serveur.
 
 ## Installation
 

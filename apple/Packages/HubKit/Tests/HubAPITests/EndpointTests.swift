@@ -155,6 +155,9 @@ struct EndpointTests {
         #expect(Routes.Dev.checkJob(pr: "w-1", check: "lint / ruff").path == "/dev/prs/w-1/checks/lint%20%2F%20ruff")
         #expect(Routes.Images.guide("images/abc.jpg").path == "/images/abc.jpg")
         #expect(Routes.Images.mealPhoto("abc.jpg").path == "/meal-photos/abc.jpg")
+        let media = Routes.Knowledge.media(sampleMedia, note: "lentil-curry")
+        #expect(media.path == "/kb/notes/lentil-curry/media/2")
+        #expect(query(media) == ["v": "ab12"] && media.accept == "*/*" && media.timeout == .seconds(300))
     }
 
     @Test("Pairing is the only route without the bearer token")
@@ -248,7 +251,7 @@ struct EndpointTests {
             Routes.Images.guide("n").routeDescription, Routes.Images.mealPhoto("n").routeDescription,
             Routes.notification("n").routeDescription,
             Routes.Knowledge.graph().routeDescription, Routes.Knowledge.note("n").routeDescription,
-            Routes.Knowledge.search("q").routeDescription,
+            Routes.Knowledge.search("q").routeDescription, Routes.Knowledge.media(sampleMedia, note: "n").routeDescription,
             Routes.Location.zones().routeDescription,
             Routes.Location.update(LocationFix(latitude: 47.2, longitude: -1.5, accuracyM: 50, recordedAt: .init(), source: .significant)).routeDescription,
             Routes.Location.transition(ZoneTransitionIn(zone: "home", kind: .enter, at: .init(), position: nil)).routeDescription,
@@ -296,8 +299,8 @@ struct EndpointTests {
         // docs/hub-api.md §13 without the three machine routes (ingest, open, webhook), the
         // places, the follow-ups, sentinel and standing approvals of Réglages › Assistant, and
         // the portrait and the dreams (§21, §22).
-        #expect(routes.count == 130)
-        #expect(shapes.count == 130)
+        #expect(routes.count == 131)
+        #expect(shapes.count == 131)
     }
 
     @Test("Today asks for \"Needs you\" only from a hub that serves it (§5.1)")
@@ -372,6 +375,7 @@ struct EndpointTests {
         #expect(Routes.Sentinel.setRule("new_device", enabled: false).ifMatch == nil)
     }
 
+    var sampleMedia: KBMedia { KBMedia(n: 2, kind: .video, mime: "video/mp4", bytes: 9, rev: "ab12", name: "clip.mp4") }
     var samplePlace: LocationPlaceForm { LocationPlaceForm(name: "Plage", latitude: 47.1, longitude: -2.2, radiusM: 300) }
 
     var sampleZoneTask: ZoneTaskForm { ZoneTaskForm(zones: ["home"], kind: .exit, title: "Arrosage", request: "Coupe l'arrosage.") }

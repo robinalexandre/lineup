@@ -194,8 +194,8 @@ class NotesStore:
             return False
         return True
 
-    def blob_sha(self, path: str, text: str) -> str:
-        return blob_sha(text.encode())
+    def blob_sha(self, path: str, text: str | bytes) -> str:
+        return blob_sha(text.encode() if isinstance(text, str) else text)
 
     async def list_paths(
         self, folder: str, suffix: str | tuple[str, ...] = "", recursive: bool = True
@@ -209,13 +209,13 @@ class NotesStore:
         return await asyncio.to_thread(self.read, path)
 
     async def commit(
-        self, changes: dict[str, str | None], why: str, *, check_secrets: bool = True
+        self, changes: dict[str, str | bytes | None], why: str, *, check_secrets: bool = True
     ) -> str:
-        """Writes the files of ``changes`` and removes those mapped to None, in one commit;
-        refused whole when one text holds a key or token, as on GitHub."""
+        """Writes the files of ``changes`` (a picture as bytes) and removes those mapped to
+        None, in one commit; refused whole when one text holds a key or token, as on GitHub."""
         for path, text in changes.items():
             _checked_path(path)
-            if text is not None and check_secrets:
+            if isinstance(text, str) and check_secrets:
                 refuse_secrets(text)
         return await asyncio.to_thread(self.write, changes, why)
 
@@ -276,11 +276,11 @@ class NotesStore:
                 raise ToolError(f"{path} is a folder of the notes.")
             return blob.data.decode("utf-8", "replace")
 
-    def write(self, changes: dict[str, str | None], why: str) -> str:
+    def write(self, changes: dict[str, str | bytes | None], why: str) -> str:
         with self._lock, Repo(str(self.path)) as repo:
             return self._commit_in(repo, changes, why).decode()
 
-    def _commit_in(self, repo: Repo, changes: dict[str, str | None], why: str) -> bytes:
+    def _commit_in(self, repo: Repo, changes: dict[str, str | bytes | None], why: str) -> bytes:
         """One commit on main with ``changes``; the same head when nothing changes. Made
         again on the new head when another writer moved it meanwhile."""
         for _ in range(MAX_ATTEMPTS):
@@ -296,7 +296,7 @@ class NotesStore:
                     if _exists(repo, base, name):
                         items.append((name, None, None))
                     continue
-                blob = Blob.from_string(text.encode())
+                blob = Blob.from_string(text.encode() if isinstance(text, str) else text)
                 repo.object_store.add_object(blob)
                 items.append((name, FILE_MODE, blob.id))
             tree = commit_tree_changes(repo.object_store, base, items) if items else base

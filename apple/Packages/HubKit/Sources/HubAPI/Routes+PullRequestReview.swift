@@ -30,6 +30,20 @@ extension Routes.Dev {
         keyed(Endpoint.send(.post, "/dev/prs/\(segment(id))/merge-queue", body: request, creating: true), idempotencyKey)
     }
 
+    /// Whether GitHub lets the user merge the PR before its branch rules are met, and what is
+    /// missing (feature `dev_force_merge`).
+    public static func forceMerge(pr id: String) -> Endpoint<PullRequestForceMerge> {
+        .get("/dev/prs/\(segment(id))/force-merge")
+    }
+
+    /// Merge at the head shown, skipping what the confirmation named and nothing more. A trusted
+    /// app only (`403 untrusted_pairing`).
+    public static func forceMerge(
+        pr id: String, _ request: PullRequestForceMergeRequest, idempotencyKey: String? = nil
+    ) -> Endpoint<PRResponse> {
+        keyed(Endpoint.send(.post, "/dev/prs/\(segment(id))/force-merge", body: request, creating: true), idempotencyKey)
+    }
+
     /// The stack the PR is in (feature `dev_pr_stacks`).
     public static func stack(pr id: String) -> Endpoint<PullRequestStack> {
         .get("/dev/prs/\(segment(id))/stack")

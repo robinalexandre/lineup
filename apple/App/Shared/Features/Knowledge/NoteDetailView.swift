@@ -134,6 +134,9 @@ struct NoteDetailView: View {
             case .some(let state) where state.value != nil:
                 let detail = state.value!
                 VStack(alignment: .leading, spacing: Spacing.s) {
+                    if let media = detail.note.media, !media.isEmpty {
+                        NoteMediaView(note: id, media: media)
+                    }
                     MarkdownText(
                         detail.note.body, links: node.trust == .thirdParty ? .disabled : .enabled,
                         wikiLinks: { name in graph.index(of: name) != nil ? URL(string: "hub://note/\(name)") : nil })

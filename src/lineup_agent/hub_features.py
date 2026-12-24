@@ -43,6 +43,7 @@ from lineup_agent.hub import (
 )
 from lineup_agent.hub_messages import localize
 from lineup_agent.hub_store import iso
+from lineup_agent.picture_notes import pictures_repo
 from lineup_agent.service_switches import ServiceSwitches
 from lineup_agent.vaults import bitwarden_ready, onepassword_ready
 
@@ -180,6 +181,12 @@ def _memory_notes_ready(settings: Settings) -> bool:
     notes repository."""
     where = kb_store.on_server(settings) or settings.notes_on
     return where and settings.memory_store != "off"
+
+
+def _kb_pictures_ready(settings: Settings) -> bool:
+    """The knowledge base, and notes the assistant may write to."""
+    where = kb_store.on_server(settings) or bool(settings.github_token and pictures_repo(settings))
+    return bool(settings.kb_url) and where
 
 
 FEATURES: tuple[Feature, ...] = (
@@ -795,7 +802,8 @@ FEATURES: tuple[Feature, ...] = (
         # actions taken in it (hub_pr_actions.py), and the deployments waiting for the
         # user's review (hub_deployments.py), and GitHub's auto-merge turned on or off
         # (hub_pr_actions.py), reviewers asked and taken off, a title and a description
-        # edited, and only a run's failed jobs run again (dev_pr_manage).
+        # edited, and only a run's failed jobs run again (dev_pr_manage), a PR merged before its
+        # branch rules are met (hub_pr_force.py), and a held run approved (hub_deployments.py).
         also=(
             "dev_pr_files",
             "dev_pr_notes",
@@ -807,6 +815,8 @@ FEATURES: tuple[Feature, ...] = (
             "dev_pr_stacks",
             "dev_thread_resolve",
             "dev_deployments",
+            "dev_force_merge",
+            "dev_run_approvals",
         ),
     ),
     Feature(
@@ -1138,6 +1148,32 @@ FEATURES: tuple[Feature, ...] = (
         ),
         requires=_memory_notes_ready,
         runs=lambda s: s.memory_notes and _memory_notes_ready(s),
+    ),
+    Feature(
+        "kb_pictures",
+        "KB_PICTURES",
+        {
+            "en": "Useful pictures in your notes",
+            "fr": "Les images utiles dans tes notes",
+            "es": "Las imágenes útiles en tus notas",
+            "zh": "把有用的图片存入你的笔记",
+        },
+        _wizard(
+            "Needs the knowledge base (compose/kb.yml), with notes the assistant can write to",
+            "Il faut la base de connaissances (compose/kb.yml), avec des notes que "
+            "l'assistant peut écrire",
+            "Necesita la base de conocimiento (compose/kb.yml), con notas en las que el "
+            "asistente pueda escribir",
+            "需要知识库（compose/kb.yml），并且助手可以写入笔记",
+        ),
+        _about(
+            "Each night it keeps the pictures you sent that will be useful again.",
+            "Chaque nuit, il garde les images envoyées qui resserviront.",
+            "Cada noche guarda las imágenes que enviaste y que volverán a servir.",
+            "每晚保留你发来的、以后还用得上的图片。",
+        ),
+        requires=_kb_pictures_ready,
+        runs=lambda s: s.kb_pictures and _kb_pictures_ready(s),
     ),
     Feature(
         "workouts",

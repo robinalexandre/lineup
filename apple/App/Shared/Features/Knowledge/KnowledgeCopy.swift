@@ -119,9 +119,21 @@ enum KnowledgeCopy {
     /// "Acme deploys only on Tuesdays, décision, Pro, 2 liens, 4 proches, créée le 2 mars 2026."
     static func rowAccessibility(_ node: KBNode, links: Int, similar: Int) -> String {
         var parts = [node.title, typeWord(node.type).lowercased(with: .hub), spaceWord(node.space), self.links(links), self.similar(similar)]
+        if let media = mediaWord(node) { parts.append(media) }
         if let created = longDate(node.created) { parts.append(string("knowledge.row.created \(created)")) }
         if node.expired { parts.append(key("knowledge.row.expired")) }
         return parts.joined(separator: ", ") + "."
+    }
+
+    /// "avec image", "avec vidéo", "avec image et vidéo"; nil for a fiche with neither.
+    static func mediaWord(_ node: KBNode) -> String? {
+        let media = node.media ?? []
+        switch (media.contains(.image), media.contains(.video)) {
+        case (true, true): return key("knowledge.media.with_both")
+        case (true, false): return key("knowledge.media.with_image")
+        case (false, true): return key("knowledge.media.with_video")
+        case (false, false): return nil
+        }
     }
 
     /// "lineup, sécurité, 41 fiches".

@@ -116,9 +116,12 @@ struct NoteListView: View {
         let node = graph.nodes[index]
         let links = graph.linkCount(index)
         let similar = graph.similar[index].count
+        let words: [String] = [
+            KnowledgeCopy.shortFolder(node), KnowledgeCopy.links(links), KnowledgeCopy.mediaWord(node),
+        ].compactMap { $0 }
         let content = NoteRow(
             title: node.title, type: node.type,
-            context: [.text(KnowledgeCopy.shortFolder(node)), .text(KnowledgeCopy.links(links))],
+            context: words.map { .text($0) },
             created: KnowledgeDates.date(node.created),
             space: store.filter.scope == .all ? SpaceKind(kbSpace: node.space) : nil,
             isExpired: node.expired,

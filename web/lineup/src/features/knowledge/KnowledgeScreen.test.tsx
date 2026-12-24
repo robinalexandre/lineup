@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtures } from '../../test/fixtures';
 import { mockFetch, renderApp, signIn, type MockRoutes } from '../../test/renderApp';
 import { graphFixture, mockCanvas, noteFixture, withAssistantFacts } from './testing';
@@ -214,5 +214,93 @@ describe('Savoir', () => {
     const { router } = renderApp('/note/acme-deploy-window');
     expect(await screen.findByText('Introuvable : cette fiche a été renommée ou supprimée.', raw)).toBeInTheDocument();
     await waitFor(() => expect(router.state.location.pathname).toBe('/lineup/note'));
+  });
+});
+
+describe('the pictures and videos of a fiche', () => {
+  const urls = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL };
+  const PICTURE = 'GET /hub/v1/kb/notes/acme-deploy-window/media/0';
+  const VIDEO = 'GET /hub/v1/kb/notes/acme-deploy-window/media/2';
+
+  beforeEach(() => {
+    signIn();
+    mockCanvas();
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:media'), revokeObjectURL: vi.fn() });
+  });
+  afterEach(() => {
+    Object.assign(URL, urls);
+  });
+
+  function pictured(extra: MockRoutes = {}): MockRoutes {
+    const graph = graphFixture();
+    graph.graph.nodes[0]!.media = ['image', 'video'];
+    const note = noteFixture();
+    note.note.media = [
+      { n: 0, kind: 'image', mime: 'image/png', bytes: 2048, rev: 'aaa111', name: 'deploy-board.png' },
+      { n: 1, kind: 'hologram' as 'image', mime: 'model/x', bytes: 1, rev: 'bbb', name: 'later.x' },
+      { n: 2, kind: 'video', mime: 'video/mp4', bytes: 3_400_000, rev: 'ccc333', name: 'rollout.mp4' },
+    ];
+    return routes({
+      'GET /hub/v1/kb/graph': { body: graph },
+      'GET /hub/v1/kb/notes/acme-deploy-window': { body: note },
+      [PICTURE]: { body: 'png', headers: { 'Content-Type': 'image/png' } },
+      [VIDEO]: { body: 'mp4', headers: { 'Content-Type': 'video/mp4' } },
+      ...extra,
+    });
+  }
+
+  it('shows a picture, opens it over the window and closes it with Escape', async () => {
+    const calls = mockFetch(pictured());
+    const user = userEvent.setup();
+    const { router } = renderApp('/note/acme-deploy-window');
+    await user.click(await screen.findByRole('button', { name: 'Ouvrir l’image deploy-board.png' }));
+    expect(screen.getByRole('dialog', { name: 'deploy-board.png' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Escape closed the picture, not the fiche under it.
+    expect(router.state.location.pathname).toBe('/lineup/note/acme-deploy-window');
+    const asked = calls.filter((call) => call.path.includes('/media/'));
+    expect(asked.map((call) => call.path)).toEqual(['/hub/v1/kb/notes/acme-deploy-window/media/0?v=aaa111']);
+    expect(asked[0]!.headers.get('Authorization')).toMatch(/^Bearer /);
+    expect(screen.queryByText('later.x')).toBeNull();
+  });
+
+  it('fetches a video only when it is played, and offers to save one the browser cannot read', async () => {
+    const calls = mockFetch(pictured());
+    const user = userEvent.setup();
+    renderApp('/note/acme-deploy-window');
+    const play = await screen.findByRole('button', { name: 'Lire la vidéo rollout.mp4' });
+    expect(play).toHaveTextContent('3,2');
+    expect(calls.some((call) => call.path.includes('/media/2'))).toBe(false);
+    await user.click(play);
+    const video = await screen.findByLabelText('rollout.mp4', { selector: 'video' });
+    expect(video).toHaveAttribute('src', 'blob:media');
+    fireEvent.error(video);
+    expect(screen.getByRole('link', { name: 'Enregistrer la vidéo' })).toHaveAttribute('download', 'rollout.mp4');
+  });
+
+  it('says a picture is not available, with the text still there', async () => {
+    mockFetch(pictured({ [PICTURE]: { status: 404, body: { detail: 'Unknown picture.', code: 'not_found' } } }));
+    renderApp('/note/acme-deploy-window');
+    expect(await screen.findByText(/deploy-board\.png n’est pas disponible/, undefined, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText('Tuesdays', { selector: 'strong' })).toBeInTheDocument();
+  });
+
+  it('marks its row in Liste, and keeps only such fiches when asked', async () => {
+    mockFetch(pictured());
+    const user = userEvent.setup();
+    renderApp('/note');
+    await user.click(await screen.findByRole('radio', { name: 'Liste' }));
+    expect(screen.getByRole('link', { name: /^Acme deploys only on Tuesdays, .*avec image et vidéo/ })).toBeInTheDocument();
+    await user.click(screen.getByText('Filtres', { selector: '.t-section-header' }));
+    await user.click(screen.getByRole('checkbox', { name: /Seulement avec image ou vidéo/ }));
+    expect(screen.getByText(/^1\sfiche$/, { ...raw, selector: '.klist__bar span' })).toBeInTheDocument();
+  });
+
+  it('offers no such filter on a server that says nothing of pictures', async () => {
+    mockFetch(routes());
+    renderApp('/note');
+    expect(await screen.findByRole('checkbox', { name: 'Afficher les fiches expirées' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /avec image/ })).toBeNull();
   });
 });

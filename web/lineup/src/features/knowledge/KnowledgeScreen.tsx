@@ -330,7 +330,7 @@ function KnowledgeView({ graph, response, refetch }: { graph: KnowledgeGraph; re
                 fullScreen={fullScreen}
                 onToggleFullScreen={() => setFullScreen((on) => !on)}
                 onKey={onMapKey}
-                onResetFilters={() => setFilter(() => ({ categories: [], folders: [], topics: [], showExpired: false }))}
+                onResetFilters={() => setFilter(() => ({ categories: [], folders: [], topics: [], withMedia: false, showExpired: false }))}
                 noMatch={noMatch}
               />
             ) : (

@@ -100,13 +100,16 @@ struct KnowledgeSearchResults: View {
 
     private func hitRow(_ node: KBNode, snippet: String?) -> some View {
         let index = graph.index(of: node.id) ?? 0
+        let words: [String] = [
+            KnowledgeCopy.shortFolder(node), KnowledgeCopy.typeWord(node.type), KnowledgeCopy.mediaWord(node),
+        ].compactMap { $0 }
         return Button {
             store.select(node.id)
         } label: {
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 NoteRow(
                     title: node.title, type: node.type,
-                    context: [.text(KnowledgeCopy.shortFolder(node)), .text(KnowledgeCopy.typeWord(node.type))],
+                    context: words.map { .text($0) },
                     created: KnowledgeDates.date(node.created),
                     space: store.filter.scope == .all ? SpaceKind(kbSpace: node.space) : nil, isExpired: node.expired,
                     accessibilityLabel: KnowledgeCopy.rowAccessibility(node, links: graph.linkCount(index), similar: graph.similar[index].count))

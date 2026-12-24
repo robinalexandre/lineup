@@ -1439,6 +1439,12 @@ class Settings(BaseSettings):
     # A notes repository kb indexes instead of the notes on this server (owner/repo or a
     # git URL); the store is then left as it is.
     kb_repo: str | None = None
+    # The pictures sent to the assistant in a chat: each night after KB_PICTURES_AT (local
+    # time) the useful ones become notes (picture_notes.py), where the review's lessons go
+    # (REVIEW_LESSONS_REPO, else the notes on this server, else KB_REPO when the assistant
+    # already writes to it). A repository must be private.
+    kb_pictures: bool = True
+    kb_pictures_at: time = time(4, 15)
 
     # --- File drives through an rclone sidecar (compose/drive.yml, docs/drives.md) -----
     # Where the sidecar's API is (set by compose/drive.yml) and the password both share.

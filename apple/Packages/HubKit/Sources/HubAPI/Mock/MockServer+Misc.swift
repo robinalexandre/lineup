@@ -451,7 +451,7 @@ extension MockServer {
         guard request.method == "GET" else { throw .notFound }
         guard let response = db.graph else { throw .notFound }
         let id = parts.count > 1 ? parts[1] : ""
-        switch Self.shape(parts, words: ["graph", "notes", "search"]) {
+        switch Self.shape(parts, words: ["graph", "notes", "search", "media"]) {
         case "graph":
             let space = try request.space()
             guard space != .all else { return .json(response) }
@@ -463,6 +463,13 @@ extension MockServer {
             else { throw .notFound }
             if let detail = db.noteDetail, detail.note.id == id { return .json(detail) }
             return .json(Self.noteDetail(for: node, in: response.graph))
+
+        case "notes/*/media/*":
+            // The demo's fiches with a picture all show the same one.
+            guard let node = response.graph.nodes.first(where: { $0.id == id }), node.hasMedia, parts[3] == "0",
+                let picture = try? Fixtures.mealPhoto(Self.demoNotePicture.name)
+            else { throw .notFound }
+            return MockResponse(status: 200, body: picture, contentType: Self.demoNotePicture.mime)
 
         case "search":
             guard let q = request.value("q")?.trimmingCharacters(in: .whitespaces), (1...200).contains(q.count) else {
@@ -557,6 +564,10 @@ extension MockServer {
             sameTopic: sameTopic)
     }
 
+    static let demoNotePicture = KBMedia(
+        n: 0, kind: .image, mime: "image/jpeg", bytes: 23_545, rev: "ff1ca948ad68",
+        name: "ff1ca948ad686740fc3d717d2f61f3a68f5b89bc9a765c058ed69bffd24a45d8.jpg")
+
     private static func noteOut(_ node: KBNode) -> KBNoteOut {
         KBNoteOut(
             id: node.id, title: node.title, type: node.type, space: node.space, trust: node.trust,
@@ -564,7 +575,7 @@ extension MockServer {
             project: node.project, topics: node.topics, created: node.created, validFrom: nil,
             validUntil: node.validUntil, expired: node.expired, rev: node.rev,
             body: "\(node.title).\n\nFiche d'exemple du mode démo : son texte complet vient du serveur.",
-            truncated: false)
+            truncated: false, media: node.hasMedia ? [demoNotePicture] : [])
     }
 }
 
@@ -632,6 +643,7 @@ struct KBNoteOut: Encodable {
     var rev: String
     var body: String
     var truncated: Bool
+    var media: [KBMedia]
 }
 
 struct KBNoteDetailOut: Encodable {

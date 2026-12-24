@@ -24,6 +24,14 @@ describe('markdown', () => {
     expect(screen.getByRole('button', { name: 'the old one' })).toHaveAttribute('data-name', 'acme-old-runbook');
   });
 
+  it('gives an image its words, and never fetches it', () => {
+    const { container } = render(
+      <Markdown source="Before ![The deploy board](media/board.png) after ![](https://example.com/pixel.png)." options={options()} />,
+    );
+    expect(container.textContent).toBe('Before The deploy board after .');
+    expect(container.querySelector('img, a')).toBeNull();
+  });
+
   it('never renders HTML, and links only to the web', () => {
     const { container } = render(
       <Markdown

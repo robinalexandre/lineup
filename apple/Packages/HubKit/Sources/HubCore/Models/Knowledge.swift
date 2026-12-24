@@ -73,6 +73,38 @@ public struct KBPoint: Codable, Sendable, Hashable {
     }
 }
 
+/// What a picture or a video kept beside a fiche is (`docs/hub-api.md` §14.7).
+public enum KBMediaKind: String, LenientEnum {
+    case image, video
+    case unknown
+
+    public static let unknownValue = KBMediaKind.unknown
+}
+
+/// One picture or video of a fiche. Its bytes are `GET /kb/notes/{id}/media/{n}`.
+public struct KBMedia: Codable, Sendable, Hashable, Identifiable {
+    /// Its number in the fiche, from 0, which the route takes. Numbers may skip.
+    public var n: Int
+    public var kind: KBMediaKind
+    public var mime: String
+    public var bytes: Int
+    /// Changes when the file does.
+    public var rev: String
+    /// The file's name, to show and to read aloud.
+    public var name: String
+
+    public var id: Int { n }
+
+    public init(n: Int, kind: KBMediaKind, mime: String, bytes: Int, rev: String, name: String) {
+        self.n = n
+        self.kind = kind
+        self.mime = mime
+        self.bytes = bytes
+        self.rev = rev
+        self.name = name
+    }
+}
+
 public struct KBNode: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var title: String
@@ -93,11 +125,16 @@ public struct KBNode: Codable, Sendable, Hashable, Identifiable {
     public var cluster: String?
     /// `nil` while the layout is building.
     public var pos: KBPoint?
+    /// The kinds of media the fiche holds, each once; `nil` from a hub that does not send them.
+    public var media: [KBMediaKind]?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, type, space, trust, root, folder, project, topics, created, expired, chars, rev, degree, weight, cluster, pos
+        case id, title, type, space, trust, root, folder, project, topics, created, expired, chars, rev, degree, weight, cluster, pos, media
         case validUntil = "valid_until"
     }
+
+    /// Whether it holds a picture or a video this build can show.
+    public var hasMedia: Bool { media?.contains { $0 != .unknown } ?? false }
 }
 
 /// An index pair into `nodes` of the same response.
@@ -255,9 +292,11 @@ public struct KBNote: Codable, Sendable, Hashable, Identifiable {
     public var rev: String
     public var body: String
     public var truncated: Bool
+    /// The pictures and videos beside the fiche; `nil` from a hub that does not send them.
+    public var media: [KBMedia]?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, type, space, trust, source, root, folder, project, topics, created, expired, rev, body, truncated
+        case id, title, type, space, trust, source, root, folder, project, topics, created, expired, rev, body, truncated, media
         case validFrom = "valid_from"
         case validUntil = "valid_until"
     }

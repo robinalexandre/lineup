@@ -1,6 +1,7 @@
 /**
  * « Filtres » (DESIGN §7.12.10): Type chips with their counts, the 20 most used topics, the
- * two-level Dossier list, the links shown, the colour, the expired fiches, and
+ * two-level Dossier list, the links shown, the colour, only the fiches with a picture or a
+ * video (when there are some), the expired fiches, and
  * « Réinitialiser ». Changes apply live and are remembered on this browser. The space is the
  * toolbar's scope picker, as on the Mac.
  */
@@ -8,7 +9,7 @@
 import { COLOR_MODES, type ColorMode, type LinkMode } from './colors';
 import { knowledgeCopy } from './copy';
 import { useSavoir } from './context';
-import { activeFilterCount, CATEGORIES, categoryWord, folderWord, toggled } from './model';
+import { activeFilterCount, CATEGORIES, categoryWord, folderWord, hasMedia, toggled } from './model';
 import { Segmented, TypeGlyph } from './parts';
 
 export function FiltersPanel() {
@@ -18,6 +19,7 @@ export function FiltersPanel() {
   const topics = graph.topTopics(20);
   const folders = graph.folderCounts();
   const active = activeFilterCount(filter);
+  const withMedia = graph.nodes.filter(hasMedia).length;
 
   return (
     <details className="kpanel__section kfilters" open={active > 0 ? true : undefined}>
@@ -113,6 +115,18 @@ export function FiltersPanel() {
         />
       </div>
 
+      {withMedia > 0 || filter.withMedia ? (
+        <label className="kfilters__toggle">
+          <input
+            type="checkbox"
+            checked={filter.withMedia}
+            onChange={(event) => setFilter((f) => ({ ...f, withMedia: event.target.checked }))}
+          />
+          {copy.media}
+          <span className="t-caption t-secondary">{withMedia}</span>
+        </label>
+      ) : null}
+
       <label className="kfilters__toggle">
         <input
           type="checkbox"
@@ -126,7 +140,7 @@ export function FiltersPanel() {
         type="button"
         className="button button--plain kfilters__reset"
         disabled={active === 0}
-        onClick={() => setFilter(() => ({ categories: [], folders: [], topics: [], showExpired: false }))}
+        onClick={() => setFilter(() => ({ categories: [], folders: [], topics: [], withMedia: false, showExpired: false }))}
       >
         {copy.reset}
       </button>

@@ -346,6 +346,12 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// GitHub deployments waiting for a review, approved or rejected from the app (§7.5).
     /// Checked with `HubAbout.reviewsDeployments`.
     case devDeployments = "dev_deployments"
+    /// A GitHub PR merged before its branch rules are met, when GitHub lets the user (§7.4).
+    /// Checked with `HubAbout.forcesMerges`.
+    case devForceMerge = "dev_force_merge"
+    /// Runs GitHub holds until someone approves them, an outside contributor's PR (§7.5).
+    /// Checked with `HubAbout.approvesRuns`.
+    case devRunApprovals = "dev_run_approvals"
     /// Today's one "Needs you" inbox: the sessions' prompts and the deployments waiting in "À
     /// traiter", read state synced across devices, mutes and sounds (§5.1). Checked with
     /// `HubAbout.listsNeedsYou`.

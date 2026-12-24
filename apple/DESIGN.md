@@ -1043,6 +1043,16 @@ head shown with its own key; GitHub's refusal shows as it says it. On an unresol
 après le prochain push" is a box the user ticks per thread: only those are resolved on GitHub, once, after
 a new head commit, and a thread someone answers meanwhile stays open; the footnote says so.
 
+**Fusionner sans attendre** (with the hub's `dev_force_merge`, API §7.4). On an open GitHub PR the
+plain "Fusionner" is not offered for, the hub asks GitHub whether the user may merge it all the
+same; when yes the `…` menu ends its host section with "Fusionner sans attendre…"
+(`arrow.triangle.merge`, destructive), and shows nothing otherwise. It is never the next step nor
+in a swipe. The dialog's title names the PR and the base ("Fusionner widgets #412 dans main sans
+attendre ?"), its message what is missing ("Il manque encore : contrôles en échec (build), une
+revue. Le commit 3f9c012 sera fusionné quand même, à ton nom, en passant outre les règles de la
+branche."), its button "Fusionner quand même". What was shown goes with it: anything new since is
+refused and said as a push in between is. A device the hub does not trust gets the hub's reason.
+
 **Plusieurs points à envoyer** (with the hub's `dev_batch_send`, API §8.5; an open PR with at
 least two things to send). A section above "Fichiers modifiés" lists the PR's failed checks,
 the comments people wrote and its conflict as rows with a tick (`circle` / `checkmark.circle.fill`,
@@ -1133,6 +1143,15 @@ the sync repo). Under the header: "Azure DevOps · vu par le PC il y a 3 h."
   "demandé par", then steps grouped by job with a state mark; failed steps unfold their
   error lines. Actions: Relancer (dialog), Acquitter, Acquitter avec une note… (§6.3),
   Diagnostiquer avec Claude…, Ouvrir. Empty: "Aucun pipeline récent."
+- **Runs à approuver** (with the hub's `dev_run_approvals`, API §7.5): under the deployments, the
+  runs GitHub holds for an outside contributor's PR. Row: attention glyph when the user may
+  approve (else waiting), "tests #8", context "`widgets #412` · Attend ton accord pour démarrer ·
+  Fix a typo", age. Detail (`hub://deployment/<id>`): "GitHub retient ce run : la PR vient d’un
+  contributeur externe.", the facts, and the warning "Le code de cette PR s’exécutera dans tes
+  GitHub Actions : lis ses changements avant, surtout ceux des workflows."; "Approuver et lancer"
+  (prominent, `play.circle`) asks first, with the PR, the commit and that warning. The PR's state
+  card says "Un run de cette PR attend ton accord pour démarrer." with the same action for all of
+  them, and a held run's own page (it reads as failed) says what it waits for with it too.
 - **Déploiements en attente** (with the hub's `dev_deployments`, API §7.5; GitHub only): a
   section at the top of Pipelines while some run waits on a protected environment. Row:
   attention glyph when the user may review it (else waiting), "deploy #31", context
@@ -2266,6 +2285,10 @@ A label is the fiche title on a `.regularMaterial` capsule (so it stays readable
 nodes and lines), offset 6 pt to the right of its node. Labels fade in and out over
 150 ms. Tapping a label is tapping its node.
 
+**A fiche with a picture or a video** carries a small frame at its lower trailing edge, drawn
+in `label` over `map.bg`, once the node is 5 pt or more in radius; smaller, it would hide the
+node. VoiceOver says "avec image", "avec vidéo" or "avec image et vidéo".
+
 **Type colours** (new tokens, §7.12.12). Nine kb types fold into six map categories so the
 palette stays readable: `project`, `feedback`, `fact`, `reference`, `decision`, and
 "Autres" (`howto`, `event`, `person`, `user`: 5 fiches today). On the map colour is a
@@ -2383,6 +2406,10 @@ Order, top to bottom:
    - origin: "Écrite par toi" (`trust: user`), "Écrite par un agent" (`agent`),
      "Source externe" (`third-party`), followed by the source when known
      ("session", "PR acme/widgets#12", "curation").
+   Then, when the fiche has some, its **pictures and videos** (`NoteMediaView`): a picture
+   220 pt high at most, tap = full screen in `PhotoViewer` (pinch, swipe down to close); a
+   video is a row with its name and size, fetched only when played, then the system player.
+   A video the system cannot play (WebM) says so and offers the share sheet.
 4. **Body**: `MarkdownText`, text selection on. `[[name]]` and `[[name|alias]]` become
    in-app links in `tint` that open that fiche. A link to a fiche that does not exist
    is secondary text with a dotted underline and the label "Fiche manquante". For a
@@ -2407,7 +2434,7 @@ neighbours), "Copier le nom", "Copier le lien", "Copier la commande" (`kb show <
 #### 7.12.8 Liste (the 2D view, and the accessible equal)
 
 A plain `List`, sections = groups (header: group label and count), rows = `ItemRow`:
-type glyph, title, context line "dossier · 3 liens", trailing the creation age and the
+type glyph, title, context line "dossier · 3 liens" ("· avec image" when it has one), trailing the creation age and the
 space marker. Sort menu: "Par groupe" (default), "Par dossier", "Par type", "Les plus
 liées", "Les plus récentes". The same filters and search as the map; selection is
 shared, so switching view keeps the place.
@@ -2465,6 +2492,7 @@ popover from the same button in the toolbar. Changes apply live.
 | **Sujets** | The 20 most used topics as chips | |
 | **Liens affichés** | "Liens" / "Liens et proches" | |
 | **Couleur** | "Type" / "Espace" | |
+| **Seulement avec image ou vidéo** | Toggle, off | Shown when a fiche has some |
 | **Afficher les fiches expirées** | Toggle, off | |
 
 Footer: "Réinitialiser" (disabled when nothing is set). Filters and the colour mode are

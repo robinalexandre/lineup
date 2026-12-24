@@ -112,6 +112,16 @@ describe('filters', () => {
     expect(activeFilterCount(filter({ categories: ['fact'], topics: ['a', 'b'], showExpired: true, scope: 'pro' }))).toBe(4);
   });
 
+  it('keep only the fiches with a picture or a video, none on a server that says nothing of them', () => {
+    expect(g.matching(filter({ withMedia: true }))).toEqual([]);
+    const response = graphFixture();
+    response.graph.nodes[0]!.media = ['image'];
+    response.graph.nodes[1]!.media = [];
+    expect(new KnowledgeGraph(response.graph).matching(filter({ withMedia: true }))).toEqual([0]);
+    expect(activeFilterCount(filter({ withMedia: true }))).toBe(1);
+    expect(rowAccessibility(response.graph.nodes[0]!, 1, 0)).toMatch(/, avec image\.$/);
+  });
+
   it('count types over the scope, folders in root order, the 20 most used topics', () => {
     const counts = g.categoryCounts('all', false);
     expect([...counts.values()].reduce((a, b) => a + b, 0)).toBe(254);
@@ -241,6 +251,6 @@ describe('remembered display', () => {
     );
     expect(read.colorMode).toBe('age');
     expect(read.sort).toBe('byGroup');
-    expect(read.filter).toEqual({ categories: ['fact'], folders: [], topics: ['ci'], showExpired: true });
+    expect(read.filter).toEqual({ categories: ['fact'], folders: [], topics: ['ci'], withMedia: false, showExpired: true });
   });
 });

@@ -143,9 +143,78 @@ public struct Deployment: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// A run GitHub holds until someone who can write to the repository approves it: the workflows of
+/// an outside contributor's PR (hub-api.md §7.5, feature `dev_run_approvals`).
+public struct HeldRun: Codable, Hashable, Sendable, Identifiable {
+    public struct PullRequest: Codable, Hashable, Sendable {
+        public var number: Int
+        public var title: String
+        public var author: String?
+        public var url: String
+
+        public init(number: Int, title: String = "", author: String? = nil, url: String = "") {
+            self.number = number
+            self.title = title
+            self.author = author
+            self.url = url
+        }
+    }
+
+    /// The run, described as a waiting deployment is, with no environment.
+    public var run: Deployment
+    public var pr: PullRequest
+    /// The user can write to the repository.
+    public var canApprove: Bool
+
+    public var id: String { run.id }
+
+    public init(run: Deployment, pr: PullRequest, canApprove: Bool = false) {
+        self.run = run
+        self.pr = pr
+        self.canApprove = canApprove
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case pr
+        case canApprove = "can_approve"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        run = try Deployment(from: decoder)
+        pr = try values.decode(PullRequest.self, forKey: .pr)
+        canApprove = ((try? values.decodeIfPresent(Bool.self, forKey: .canApprove)) ?? false) && !run.head.isEmpty
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        try run.encode(to: encoder)
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(pr, forKey: .pr)
+        try values.encode(canApprove, forKey: .canApprove)
+    }
+
+    /// `widgets #12`.
+    public var ref: String { "\(run.repo) #\(pr.number)" }
+}
+
+/// `POST /dev/deployments/{id}/approve-run`.
+public struct RunApprovalRequest: Codable, Hashable, Sendable {
+    public var head: String
+
+    public init(head: String) { self.head = head }
+}
+
+public struct RunApprovalResponse: Codable, Hashable, Sendable {
+    public var approved: Bool?
+
+    public init(approved: Bool? = nil) { self.approved = approved }
+}
+
 /// `GET /dev/deployments` (hub-api.md §7.5).
 public struct DeploymentsResponse: Codable, Hashable, Sendable {
     public var deployments: [Deployment]
+    /// The runs GitHub holds until someone approves them; none from an older hub.
+    public var runs: [HeldRun]
     /// The server's actions switch: without it, nothing can be reviewed from the app.
     public var canAct: Bool
     /// The repositories asked.
@@ -154,8 +223,12 @@ public struct DeploymentsResponse: Codable, Hashable, Sendable {
     public var errors: [String]
     public var fetched: Date?
 
-    public init(deployments: [Deployment] = [], canAct: Bool = false, repos: Int = 0, errors: [String] = [], fetched: Date? = nil) {
+    public init(
+        deployments: [Deployment] = [], runs: [HeldRun] = [], canAct: Bool = false, repos: Int = 0, errors: [String] = [],
+        fetched: Date? = nil
+    ) {
         self.deployments = deployments
+        self.runs = runs
         self.canAct = canAct
         self.repos = repos
         self.errors = errors
@@ -163,13 +236,14 @@ public struct DeploymentsResponse: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case deployments, repos, errors, fetched
+        case deployments, runs, repos, errors, fetched
         case canAct = "can_act"
     }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         deployments = ((try? values.decodeIfPresent([Lenient<Deployment>].self, forKey: .deployments)) ?? []).compactMap(\.value)
+        runs = ((try? values.decodeIfPresent([Lenient<HeldRun>].self, forKey: .runs)) ?? []).compactMap(\.value)
         canAct = (try? values.decodeIfPresent(Bool.self, forKey: .canAct)) ?? false
         repos = (try? values.decodeIfPresent(Int.self, forKey: .repos)) ?? 0
         errors = ((try? values.decodeIfPresent([Lenient<String>].self, forKey: .errors)) ?? []).compactMap(\.value)

@@ -31,6 +31,7 @@ export type DevSheet =
   | {
       kind: 'confirm';
       title: string;
+      message?: string;
       button: string;
       destructive?: boolean;
       /** A promise keeps the dialog open, its button pending, until the host answers. */
@@ -119,6 +120,7 @@ export function DevUiProvider({ children }: { children: ReactNode }) {
         shown = (
           <ConfirmDialog
             title={sheet.title}
+            message={sheet.message}
             button={sheet.button}
             destructive={sheet.destructive ?? false}
             pending={confirming}

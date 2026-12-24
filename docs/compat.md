@@ -127,7 +127,10 @@ Files viewed (`dev_pr_viewed`), the merge queue (`dev_merge_queue`), stacked PRs
 (`dev_pr_stacks`) and review threads resolved after a push (`dev_thread_resolve`), all listed
 with `dev`, add only new routes, none changes an existing answer: an older app never asks, an
 older server lists no name and the app shows no viewed box, no queue entry, no stack and no
-thread choice.
+thread choice. A merge before the branch rules are met (`dev_force_merge`) is two new routes,
+the plain merge unchanged; the runs GitHub holds for an approval (`dev_run_approvals`) are the
+optional `runs` of the deployments and one new route: an older app skips the field and shows
+such a run as failed, as before, an older server lists neither name and the app offers neither.
 
 A watch's radius in metres (`watches_radius_m`, listed with `watches`,
 [hub-api.md §26](hub-api.md#26-watches)) is one new field, `radius_m`, beside `radius_km`.
@@ -473,6 +476,12 @@ listed, and an older app never calls them. A session an automation starts is an 
 and an older app lists it in the Sessions screens as any other. A job it starts is an
 ordinary job. Turned off from the app, the routes answer `404` and nothing runs; turned on
 again, the automations come back as they were (paused or on).
+
+The pictures and videos of notes ([hub-api.md §14.7](hub-api.md#147-get-kbnotesidmedian)) are
+one optional field, `media`, on a node of the graph, on a note and on a search hit, and one new
+route, called only for an entry a note lists. An older app skips the field and shows the note's
+text, which describes the picture; a newer app on an older hub, or a hub whose kb is older,
+finds no `media` and shows no picture, no mark and no filter.
 
 Settings that an app can now change keep working from `.env` both ways too. The accounts
 (feature `accounts`, [accounts.md](accounts.md)) are the first: `.env`'s mailboxes,

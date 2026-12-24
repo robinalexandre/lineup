@@ -21,7 +21,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # only, under 1 MB; Claude Code itself is fetched at the first start into the data volume,
 # pinned and checked (engine_cli.py): EXTRAS=documents,subscription.
 # "voice" transcribes the voice messages sent in a chat (docs/chat.md).
-# Add "curation" for the nightly review's lessons curated into notes (docs/review.md).
 # Add "investments" for a Trade Republic portfolio, read-only (docs/investments.md).
 # Empty for the smallest image: --build-arg EXTRAS= --build-arg FONT_PACKAGES=
 ARG EXTRAS=documents
@@ -56,7 +55,9 @@ COPY clients/session_upload/*.py clients/session_upload/install.sh ./clients/ses
 # claude-agent-sdk from its source package, which has no Claude Code in it (the wheels
 # carry some 190 MB of it): the agent installs the pinned one itself (engine_cli.py).
 # /app/kb-store: the volume the agent shares with kb (compose/kb.yml), the agent's to write.
-RUN pip install --no-binary=claude-agent-sdk ".[crypt,hub${EXTRAS:+,$EXTRAS}]" && useradd --create-home --uid 10001 agent \
+# "curation" always: the kit's kb, under 1 MB, files the pictures sent in a chat and the
+# nightly review's lessons in the notes (docs/knowledge.md, docs/review.md).
+RUN pip install --no-binary=claude-agent-sdk ".[crypt,hub,curation${EXTRAS:+,$EXTRAS}]" && useradd --create-home --uid 10001 agent \
     && mkdir /app/data /app/kb-store && chown agent /app/data /app/kb-store
 
 USER agent

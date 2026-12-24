@@ -129,7 +129,8 @@ def test_every_answer_carries_the_strict_csp(dist):
         assert headers["referrer-policy"] == "no-referrer"
     assert "default-src 'self'" in CSP
     assert "connect-src 'self'" in CSP
-    assert "img-src 'self' data:" in CSP
+    # The hub's images and videos are read with the token, then shown from blob: URLs.
+    assert "img-src 'self' data: blob:;" in CSP and "media-src 'self' blob:;" in CSP
     assert "frame-ancestors 'none'" in CSP
     # A session's PDF preview (§8.21): a blob made by the app's own script, nothing else.
     assert "frame-src blob:" in CSP and "object-src 'none'" in CSP

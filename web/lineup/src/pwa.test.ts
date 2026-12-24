@@ -103,4 +103,32 @@ describe('PWA', () => {
     expect(handles('/hub/v1/chat/messages', 'application/json')).toBe(true);
     expect(handles('/hub/v1/chat/events', 'text/event-stream')).toBe(false);
   });
+
+  it('keeps a picture of a fiche for later, never a video', async () => {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const kept: string[] = [];
+    const worker = {
+      registration: { scope: 'https://hub.example.com/lineup/' },
+      location: { origin: 'https://hub.example.com' },
+      addEventListener: (name: string, listener: (event: unknown) => void) => listeners.set(name, listener),
+    };
+    const source = read('sw/sw.js').toString('utf8').replace('__LINEUP_PRECACHE__', '[]');
+    new Function('self', 'fetch', 'caches', source)(
+      worker,
+      (request: { url: string }) =>
+        Promise.resolve(new Response('x', { headers: { 'Content-Type': request.url.endsWith('/0') ? 'image/png' : 'video/mp4' } })),
+      { open: () => Promise.resolve({ put: (url: string) => Promise.resolve(void kept.push(url)) }) },
+    );
+    const ask = async (n: number) => {
+      let answer: Promise<Response> | undefined;
+      listeners.get('fetch')!({
+        request: { method: 'GET', mode: 'cors', url: `https://hub.example.com/hub/v1/kb/notes/plan/media/${n}`, headers: new Headers() },
+        respondWith: (response: Promise<Response>) => (answer = response),
+      });
+      expect((await answer!).status).toBe(200);
+    };
+    await ask(0);
+    await ask(1);
+    expect(kept).toEqual(['https://hub.example.com/hub/v1/kb/notes/plan/media/0']);
+  });
 });

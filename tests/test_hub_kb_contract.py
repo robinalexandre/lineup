@@ -6,6 +6,7 @@ What kb gained with the knowledge map (its ``/graph`` route, ``root`` and ``extr
 note, a hit and a related note, the marks of a hit) is checked when the pinned kb has it:
 before the pin moves, those checks are skipped and the rest still runs."""
 
+import base64
 import threading
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,8 @@ kb_server = pytest.importorskip("kb.server")
 
 KB_TOKEN = "kb-token-of-the-contract-tests"
 HAS_GRAPH = hasattr(kb_server.Knowledge, "refresh_graph")
+HAS_MEDIA = hasattr(kb_server.Knowledge, "media")
+needs_media = pytest.mark.skipif(not HAS_MEDIA, reason="the pinned kb predates pictures in notes")
 needs_graph = pytest.mark.skipif(not HAS_GRAPH, reason="the pinned kb predates the knowledge map")
 
 NOTES = {
@@ -39,7 +42,7 @@ NOTES = {
         "The router of the office sits by the window.",
     ),
     "knowledge/garden-plan.md": (
-        "name: garden-plan\ntitle: Garden plan\ntopics: [garden]",
+        "name: garden-plan\ntitle: Garden plan\ntopics: [garden]\nmedia: [media/garden-plan.png]",
         "- [ ] widgets for the shed\n- [x] array[0] of seeds",
     ),
     "knowledge/old-offer.md": (
@@ -59,6 +62,10 @@ NOTES = {
         "Another file of the same name.",
     ),
 }
+# The smallest PNG: one transparent pixel.
+PIXEL = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+)
 ROOTS = ("knowledge", "memory", "memory-repos", "memory-folders")
 
 
@@ -68,6 +75,9 @@ def kb_url(tmp_path: Path):
         path = tmp_path / "notes" / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"---\n{front}\n---\n{body}\n", encoding="utf-8")
+    picture = tmp_path / "notes" / "knowledge" / "media" / "garden-plan.png"
+    picture.parent.mkdir()
+    picture.write_bytes(PIXEL)
     roots = [tmp_path / "notes" / root for root in ROOTS]
     knowledge = kb_server.Knowledge(tmp_path / "kb" / "idx.sqlite", kb_embed.HashEmbedder(), roots)
     knowledge.refresh()
@@ -218,3 +228,25 @@ async def test_expiry_of_a_ref_comes_from_kbs_related_nodes(hub):
     body = (await call(hub, "/kb/notes/wing-gear")).json()
     refs = {r["id"]: r for group in body["same_topic"] for r in group["notes"]}
     assert refs["old-offer"]["expired"] is True
+
+
+@needs_media
+async def test_a_picture_from_the_real_kb(hub):
+    note = (await call(hub, "/kb/notes/garden-plan")).json()["note"]
+    (picture,) = note["media"]
+    assert picture["kind"] == "image" and picture["mime"] == "image/png"
+    assert picture["name"] == "garden-plan.png" and picture["bytes"] == len(PIXEL)
+    answer = await call(hub, f"/kb/notes/garden-plan/media/{picture['n']}")
+    assert answer.status_code == 200, answer.text
+    assert answer.content == PIXEL and answer.headers["Content-Type"] == "image/png"
+    assert (await call(hub, "/kb/notes/garden-plan/media/0?space=pro")).status_code == 404
+    assert (await call(hub, "/kb/notes/garden-plan/media/1")).status_code == 404
+    assert (await call(hub, "/kb/notes/old-offer/media/0")).status_code == 404
+
+
+@needs_media
+async def test_the_map_and_the_search_say_which_notes_have_pictures(hub):
+    nodes = (await call(hub, "/kb/graph")).json()["graph"]["nodes"]
+    assert {n["id"]: n["media"] for n in nodes if n["media"]} == {"garden-plan": ["image"]}
+    hits = (await call(hub, "/kb/search?q=widgets&mode=text")).json()["hits"]
+    assert {h["id"] for h in hits if h["media"]} == {"garden-plan"}

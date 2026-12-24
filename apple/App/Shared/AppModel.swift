@@ -362,6 +362,7 @@ final class AppModel {
         guard !pairing.needsPairing else { return }
         pairing = .revoked
         chat.forget()
+        KnowledgeStore.forgetVideos()
         proof.forget()
         Task {
             await repository.stores.clearCache()
@@ -392,6 +393,7 @@ final class AppModel {
         capabilities.forget()
         serverUpdates.forget()
         chat.forget()
+        KnowledgeStore.forgetVideos()
         #if os(iOS)
             await health.forgetPairedData()
         #endif

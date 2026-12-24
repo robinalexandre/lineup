@@ -1,7 +1,8 @@
 /**
  * A fiche's body as safe markdown (DESIGN §7.12.7): parsed into React elements, never into
  * HTML, so nothing in a note can run or style the page. Headings, paragraphs, lists, quotes,
- * code, rules, emphasis, inline code, web links (http, https and mailto only; off for a
+ * code, rules, emphasis, inline code, images as their words (the card shows a fiche's own
+ * pictures, and never fetches one from the web), web links (http, https and mailto only; off for a
  * third-party fiche) and `[[name]]` / `[[name|alias]]` wikilinks, which the caller renders.
  */
 
@@ -90,7 +91,7 @@ export function parseBlocks(source: string): Block[] {
 }
 
 const INLINE =
-  /(`+)([^`]+?)\1|\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]|\*\*(.+?)\*\*|__(.+?)__|\*(\S(?:.*?\S)?)\*|(?<![\w])_(\S(?:.*?\S)?)_(?![\w])|\[([^\]\n]+)\]\(([^)\s]+)\)|<((?:https?:\/\/|mailto:)[^>\s]+)>|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"»])/g;
+  /(`+)([^`]+?)\1|\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]|\*\*(.+?)\*\*|__(.+?)__|\*(\S(?:.*?\S)?)\*|(?<![\w])_(\S(?:.*?\S)?)_(?![\w])|\[([^\]\n]+)\]\(([^)\s]+)\)|<((?:https?:\/\/|mailto:)[^>\s]+)>|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"»])|!\[([^\]\n]*)\]\([^)\n]*\)/g;
 
 /** The URL when it is a web or mail link, else null (no `javascript:`, no relative paths). */
 export function safeUrl(url: string): string | null {
@@ -120,7 +121,7 @@ export function renderInline(text: string, options: MarkdownOptions, prefix = 'i
     const index = match.index ?? 0;
     if (index > last) out.push(text.slice(last, index));
     const key = `${prefix}-${n++}`;
-    const [, , code, wikiName, wikiAlias, bold, bold2, italic, italic2, linkText, linkUrl, angle, bare] = match;
+    const [, , code, wikiName, wikiAlias, bold, bold2, italic, italic2, linkText, linkUrl, angle, bare, image] = match;
     if (code !== undefined) out.push(<code key={key}>{code}</code>);
     else if (wikiName !== undefined) out.push(options.wikilink(wikiName.trim(), (wikiAlias ?? wikiName).trim(), key));
     else if (bold !== undefined || bold2 !== undefined)
@@ -130,6 +131,7 @@ export function renderInline(text: string, options: MarkdownOptions, prefix = 'i
     else if (linkText !== undefined && linkUrl !== undefined) out.push(link(linkUrl, renderInline(linkText, options, key), key));
     else if (angle !== undefined) out.push(link(angle, angle, key));
     else if (bare !== undefined) out.push(link(bare, bare, key));
+    else if (image) out.push(<em key={key}>{image}</em>);
     last = index + match[0].length;
   }
   if (last < text.length) out.push(text.slice(last));

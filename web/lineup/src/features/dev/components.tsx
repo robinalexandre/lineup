@@ -501,7 +501,7 @@ export function ConfirmDialog({
   onCancel,
 }: {
   title: string;
-  message?: string;
+  message?: string | undefined;
   button: string;
   destructive?: boolean;
   cancelLabel?: string;

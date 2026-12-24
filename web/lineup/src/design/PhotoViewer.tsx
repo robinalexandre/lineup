@@ -1,18 +1,35 @@
 /**
- * A meal's photo over the whole window (the native full-screen viewer): fitted, a click or
- * the + / − keys zoom in and out, the wheel zooms too, Escape or a click outside closes.
+ * An image of the hub over the whole window (the native full-screen viewer): fitted, a click
+ * or the + / − keys zoom in and out, the wheel zooms too, Escape or a click outside closes.
  */
 
 import { useEffect, useRef, useState, type WheelEvent } from 'react';
-import { mealPhotoPath, useHubImage } from '../../api/images';
-import { Icon } from '../../design/Icon';
-import { mealsCopy as copy } from './copy';
+import { createPortal } from 'react-dom';
+import { useHubImage } from '../api/images';
+import { Icon } from './Icon';
+import './photo-viewer.css';
 
 const MIN = 1;
 const MAX = 4;
 
-export function PhotoViewer({ name, onClose }: { name: string; onClose: () => void }) {
-  const { url } = useHubImage(mealPhotoPath(name));
+export interface PhotoViewerWords {
+  close: string;
+  zoomIn: string;
+  zoomOut: string;
+}
+
+export function PhotoViewer({
+  path,
+  title,
+  words,
+  onClose,
+}: {
+  path: string | null;
+  title: string;
+  words: PhotoViewerWords;
+  onClose: () => void;
+}) {
+  const { url } = useHubImage(path);
   const [zoom, setZoom] = useState(1);
   const close = useRef<HTMLButtonElement>(null);
 
@@ -25,12 +42,12 @@ export function PhotoViewer({ name, onClose }: { name: string; onClose: () => vo
   const clamp = (value: number) => Math.min(MAX, Math.max(MIN, value));
   const onWheel = (event: WheelEvent) => setZoom((current) => clamp(current * (event.deltaY < 0 ? 1.15 : 1 / 1.15)));
 
-  return (
+  return createPortal(
     <div
       className="photo-viewer"
       role="dialog"
       aria-modal="true"
-      aria-label={copy.viewer.title}
+      aria-label={title}
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.key === 'Escape') onClose();
@@ -46,12 +63,12 @@ export function PhotoViewer({ name, onClose }: { name: string; onClose: () => vo
         <button
           type="button"
           className="button button--icon photo-viewer__button"
-          aria-label={zoom > 1 ? copy.viewer.zoomOut : copy.viewer.zoomIn}
+          aria-label={zoom > 1 ? words.zoomOut : words.zoomIn}
           onClick={() => setZoom((current) => (current > 1 ? 1 : 2))}
         >
           <Icon name={zoom > 1 ? 'minus' : 'plus'} size={18} />
         </button>
-        <button ref={close} type="button" className="button button--icon photo-viewer__button" aria-label={copy.viewer.close} onClick={onClose}>
+        <button ref={close} type="button" className="button button--icon photo-viewer__button" aria-label={words.close} onClick={onClose}>
           <Icon name="close" size={18} />
         </button>
       </div>
@@ -59,15 +76,16 @@ export function PhotoViewer({ name, onClose }: { name: string; onClose: () => vo
         {url ? (
           <img
             src={url}
-            alt={copy.viewer.title}
+            alt={title}
             className="photo-viewer__image"
             style={{ transform: `scale(${zoom})` }}
             onClick={() => setZoom((current) => (current > 1 ? 1 : 2))}
           />
         ) : (
-          <span className="meal-spinner meal-spinner--large" aria-label={copy.viewer.title} />
+          <span className="photo-viewer__spinner" aria-label={title} />
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

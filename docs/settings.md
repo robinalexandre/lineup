@@ -292,6 +292,7 @@ All *(Compose)*; [setup.md, step 4](setup.md#4-reaching-the-agent).
 | `KB_TOKEN` | made in `KB_STORE_DIR` | The secret the agent and kb share; set, it wins over the one made. |
 | `KB_REPO`, `KB_GITHUB_TOKEN`, `KB_PULL_SECONDS`, `KB_CRYPT_KEY` *(Compose)* | unset (the notes on the server), unset, `300`, unset | A notes repository kb indexes instead (owner/repo or a git URL), a token that reads it, how often it is pulled, its git-crypt key if it has one. |
 | `KB_NOTES` *(Compose)* | `knowledge` and `assistant/facts` of the store; kb's defaults with `KB_REPO` | The folders of the clone kb indexes, separated by `:`; add the memory's notes there with a repository ([memory-notes.md](memory-notes.md)). |
+| `KB_PICTURES`, `KB_PICTURES_AT` | `true`, `04:15` | The useful pictures you send in a chat, described and kept in the notes each night, and the local time after which it is done ([knowledge.md](knowledge.md#pictures-you-send-the-assistant)). |
 | `MEMORY_NOTES` | `false`; `true` from the setup | The memory and the procedures as notes of the knowledge base, one per fact or how-to: in the notes on the server, else in an encrypted folder of `NOTES_REPO` ([memory-notes.md](memory-notes.md)). |
 | `MEMORY_NOTES_PATH` | `assistant/facts` on the server, `<assistant>/facts` in a repository | Their folder; keep its last folder `facts`. |
 | `MEMORY_NOTES_TOPICS_MODEL` | the agent's model | The small model that gives each note its subject topics, once per fact. |

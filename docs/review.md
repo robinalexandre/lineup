@@ -110,9 +110,8 @@ you wrote yourself is never changed. New and completed notes, and a report
 `knowledge/.curator/<day>-nightly-review.md`, are written back; the kb container finds
 them at its next pull.
 
-- It needs the `curation` extra: `EXTRAS=documents,curation` in `.env` with Docker (then
-  rebuild), or `pip install ".[curation]"`. Without it, nothing is curated and the log
-  says so.
+- It needs the `curation` extra, which the Docker image always has; without Docker,
+  `pip install ".[curation]"`. Without it, nothing is curated and the log says so.
 - `GITHUB_TOKEN` must be allowed to write that repository's contents.
 - The curator's model call (the lessons and the titles of your notes) goes to the agent's
   own model: your provider's API, or your Claude subscription first with

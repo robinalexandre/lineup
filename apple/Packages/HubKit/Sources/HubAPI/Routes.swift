@@ -1110,6 +1110,14 @@ public enum Routes {
 
         public static func note(_ id: String) -> Endpoint<KBNoteDetail> { .get("/kb/notes/\(segment(id))") }
 
+        /// The bytes of a picture or video listed in `note.media`, never asked of a hub that
+        /// lists none. A video is sent whole, so it gets time to arrive on a slow network.
+        public static func media(_ media: KBMedia, note: String) -> Endpoint<Data> {
+            Endpoint(
+                method: .get, path: "/kb/notes/\(segment(note))/media/\(media.n)", query: [QueryItem("v", media.rev)],
+                timeout: .seconds(media.kind == .video ? 300 : 60), accept: "*/*", decode: { $0 })
+        }
+
         public static func search(
             _ text: String, limit: Int = 12, space: Scope = .all, types: [String] = [],
             includeExpired: Bool = false, mode: KBSearchMode = .auto
